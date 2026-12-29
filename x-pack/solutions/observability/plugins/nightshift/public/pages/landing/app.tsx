@@ -37,6 +37,7 @@ import {
 import { RETRY_BUTTON_LABEL } from '../../common/messages';
 import { NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY } from '../../data/investigations/use_fetch_investigations';
 import { useInvestigationSections } from '../../data/investigations/use_investigation_sections';
+import { useNewInvestigations } from '../../data/investigations/use_new_investigations';
 import {
   InvestigationList,
   type InvestigationListHandle,
@@ -55,6 +56,7 @@ import {
   setNightshiftSearchQueryParam,
   setNightshiftSeverityParam,
 } from '../../common/url_params';
+import { NightshiftModelBanners } from './model_banners';
 import { DetectionSetupBanner } from './detection_setup_banner';
 import { NightshiftHeader } from './header';
 import { useDetectionSetupBanner } from './use_detection_setup_banner';
@@ -144,8 +146,10 @@ export function NightshiftApp({
     hasSeverityCountsError,
     activeInvestigationCount,
     isInitialLoading,
+    isOpenInitialLoading,
     isFetching,
     totalCount,
+    openTotalCount,
     loadedCount,
     refetchAll,
   } = useInvestigationSections({
@@ -175,9 +179,6 @@ export function NightshiftApp({
     [unfilteredSeverityCounts]
   );
 
-  const needsYouCount =
-    severityCounts.critical + severityCounts.high + severityCounts.medium + severityCounts.low;
-
   // Investigations are Agent Builder conversations listed by the agentic investigations API.
   const isInvestigationsAvailable =
     nightshiftInvestigations?.investigationsClient != null &&
@@ -188,6 +189,11 @@ export function NightshiftApp({
     () => getNightshiftInvestigationIdFromSearch(search),
     [search]
   );
+
+  const { newInvestigationIds, newSeverityCounts } = useNewInvestigations({
+    sections,
+    selectedInvestigationId,
+  });
 
   // The detection setup banner's "Configure detection" button; the header's "Show all events"
   // link is gone, the detections page stays reachable from here and from the header's Detections.
@@ -305,9 +311,19 @@ export function NightshiftApp({
     () => sections.flatMap((section) => section.investigations),
     [sections]
   );
+  const openUnratedCount = useMemo(
+    () =>
+      sections
+        .filter((section) => section.id !== 'closed')
+        .flatMap((section) => section.investigations)
+        .filter(({ metadata }) => metadata.severity === undefined).length,
+    [sections]
+  );
   // Read by effects that must not re-run when the list refetches.
   const loadedInvestigationsRef = useRef(loadedInvestigations);
   loadedInvestigationsRef.current = loadedInvestigations;
+  const openUnratedCountRef = useRef(openUnratedCount);
+  openUnratedCountRef.current = openUnratedCount;
 
   // The landing page is "viewed" once its first load lands, with what it then shows.
   useEffect(() => {
@@ -324,9 +340,7 @@ export function NightshiftApp({
     reportNightshiftHomepageViewed(analytics, {
       investigationCount: loadedCount,
       severityCounts,
-      unratedCount: loadedInvestigationsRef.current.filter(
-        ({ metadata }) => metadata.severity === undefined
-      ).length,
+      unratedCount: openUnratedCountRef.current,
     });
   }, [
     allFailed,
@@ -355,15 +369,23 @@ export function NightshiftApp({
     });
   }, [analytics, isInitialLoading, selectedInvestigationId]);
 
-  // Searching is typing, not clicking. Reported once the debounced term's results have landed,
-  // so an empty result set is distinguishable from a hit. The term itself is never reported.
+  // Searching is typing, not clicking. Reported once every section has settled for the debounced
+  // term without an unloadable error, so a failed section is not reported as a partial count.
+  // The term itself is never reported.
+  const hasUnloadableSection = sections.some(
+    (section) => section.error != null && section.investigations.length === 0
+  );
   useEffect(() => {
     const query = debouncedSearchQuery;
     if (!query) {
       reportedSearchQuery.current = undefined;
       return;
     }
-    if (isFetching || reportedSearchQuery.current === query) {
+    if (reportedSearchQuery.current === query) {
+      return;
+    }
+    reportedSearchQuery.current = undefined;
+    if (isFetching || hasUnloadableSection) {
       return;
     }
     reportedSearchQuery.current = query;
@@ -371,7 +393,7 @@ export function NightshiftApp({
       queryLength: query.length,
       resultCount: totalCount,
     });
-  }, [analytics, debouncedSearchQuery, isFetching, totalCount]);
+  }, [analytics, debouncedSearchQuery, hasUnloadableSection, isFetching, totalCount]);
 
   usePageReady({
     isReady: !isInitialLoading && !allFailed,
@@ -380,11 +402,11 @@ export function NightshiftApp({
       key1: 'investigation_count',
       value1: loadedCount,
       key2: 'investigation_total',
-      value2: totalCount,
+      value2: openTotalCount,
       key3: 'active_investigation_count',
       value3: loadedInvestigations.filter(({ in_progress: inProgress }) => inProgress).length,
       key4: 'unrated_investigation_count',
-      value4: loadedInvestigations.filter(({ metadata }) => metadata.severity === undefined).length,
+      value4: openUnratedCount,
     },
     meta: {
       description: '[ttfmp_nightshift] The nightshift landing page has loaded investigations.',
@@ -436,11 +458,14 @@ export function NightshiftApp({
         padding-bottom: calc(${euiTheme.size.xxl} * 1.5);
       `}
     >
+      <NightshiftModelBanners />
+
       <NightshiftHeader
-        isLoading={isInitialLoading || (activeInvestigationCount === 0 && areSeverityCountsLoading)}
+        isLoading={
+          isOpenInitialLoading || (activeInvestigationCount === 0 && areSeverityCountsLoading)
+        }
         hasSeverityCountsError={hasSeverityCountsError}
         activeInvestigationCount={activeInvestigationCount}
-        needsYouCount={needsYouCount}
         severityCounts={severityCounts}
       />
 
@@ -498,11 +523,12 @@ export function NightshiftApp({
             severityCounts={severityCounts}
             presentSeverities={presentSeverities}
             scrollableSeverities={scrollableSeverities}
+            newCounts={newSeverityCounts}
             // The counts are their own query. Until they land (or are replaced after a filter
             // change) a number would be a default 0 or the previous filter's, contradicting the
             // rows below, so all four tiles show a skeleton and reveal together.
             isLoading={
-              isInitialLoading ||
+              isOpenInitialLoading ||
               areSeverityCountsLoading ||
               areSeverityCountsStale ||
               areUnfilteredSeverityCountsLoading
@@ -516,6 +542,7 @@ export function NightshiftApp({
             ref={sectionsRef}
             sections={sections}
             selectedInvestigationId={selectedInvestigationId}
+            newInvestigationIds={newInvestigationIds}
             onInvestigationClick={handleInvestigationClick}
             onStartInvestigation={onStartInvestigation}
             onCreateAutomation={onCreateAutomation}

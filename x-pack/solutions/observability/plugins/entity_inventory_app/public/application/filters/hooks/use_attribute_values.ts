@@ -5,46 +5,133 @@
  * 2.0.
  */
 
-import { useEffect, useRef, useState } from 'react';
-import { getEntityInventoryAttributeValues } from '../../../mock_inventory_api/get_attribute_values';
-import type {
-  EntityInventoryAttributeValuesParams,
-  EntityInventoryAttributeValuesResponse,
-} from '../../../inventory_api_types';
+import { useMemo } from 'react';
+import type { TimeRange } from '@kbn/es-query';
+import type { QueryFunctionContext } from '@kbn/react-query';
+import { useQuery } from '@kbn/react-query';
+import { getEsQueryConfig } from '@kbn/data-service';
+import { useKibana } from '../../../hooks/use_kibana';
+import { toAbsoluteTimeRange } from '../../utils/to_absolute_time_range';
+import { buildDocumentFilter } from '../../utils/build_document_filter';
+import type { BuildDocumentFilterParams } from '../../utils/build_document_filter';
+import { normalizeSearchBarQuery } from '../../utils/normalize_search_bar_query';
+import {
+  ATTRIBUTE_VALUES_QUERY_KEY,
+  ATTRIBUTE_VALUES_STALE_TIME_MS,
+} from '../utils/attribute_values_cache';
 
-export const useAttributeValues = (params: EntityInventoryAttributeValuesParams) => {
-  // TODO: the implementation is temporary. Replace the mock call and the loading state with a `useQuery` that calls the real route in https://github.com/elastic/observability-dev/issues/6355
-  const { selected, ...otherParams } = params;
-  const selectedRef = useRef(selected);
-  selectedRef.current = selected;
-  const paramsKey = JSON.stringify(otherParams);
-  const [state, setState] = useState<
-    EntityInventoryAttributeValuesResponse & { isLoading: boolean; error?: Error }
-  >({
-    values: [],
-    invalidSelections: [],
-    isLoading: true,
+export interface AttributeValuesParams {
+  attribute: string;
+  types: string[];
+  filters: Record<string, string[]>;
+  selected: string[];
+  timeRange: TimeRange;
+  search?: string;
+  searchBar?: Pick<BuildDocumentFilterParams, 'query' | 'filters'>;
+}
+
+const NO_VALUES: string[] = [];
+
+const sorted = (values: string[]) => [...values].sort();
+
+const toError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)));
+
+const CACHE_OPTIONS = {
+  staleTime: ATTRIBUTE_VALUES_STALE_TIME_MS,
+  cacheTime: ATTRIBUTE_VALUES_STALE_TIME_MS,
+  retry: false,
+  keepPreviousData: true,
+};
+
+export const useAttributeValues = ({
+  attribute,
+  types,
+  filters,
+  selected,
+  timeRange,
+  search = '',
+  searchBar,
+}: AttributeValuesParams) => {
+  const {
+    services: { inventoryApi, uiSettings },
+  } = useKibana();
+
+  const searchText = search.trim().toLowerCase();
+  const documentFilter = useMemo(
+    () =>
+      buildDocumentFilter({
+        query: normalizeSearchBarQuery(searchBar?.query),
+        filters: searchBar?.filters,
+        esQueryConfig: getEsQueryConfig(uiSettings),
+      }),
+    [searchBar, uiSettings]
+  );
+
+  const valuesQuery = (text: string) => ({
+    queryKey: [
+      ...ATTRIBUTE_VALUES_QUERY_KEY,
+      {
+        attribute,
+        types: sorted(types),
+        filters: Object.fromEntries(
+          Object.entries(filters).map(([name, values]) => [name, sorted(values)])
+        ),
+        timeRange,
+        search: text,
+        documentFilter: documentFilter ?? null,
+      },
+    ],
+    queryFn: ({ signal }: QueryFunctionContext) => {
+      const range = toAbsoluteTimeRange(timeRange);
+      if (!range) {
+        throw new Error(`Invalid time range: ${timeRange.from} to ${timeRange.to}`);
+      }
+      return inventoryApi.getFilterValues(
+        {
+          attribute,
+          types,
+          filters,
+          selected: [],
+          ...(text ? { search: text } : {}),
+          ...(documentFilter ? { documentFilter } : {}),
+          ...range,
+        },
+        { signal }
+      );
+    },
+    ...CACHE_OPTIONS,
   });
 
-  useEffect(() => {
-    let isCurrent = true;
-    setState((current) => ({ ...current, isLoading: true, error: undefined }));
-    getEntityInventoryAttributeValues({ ...JSON.parse(paramsKey), selected: selectedRef.current })
-      .then((response) => {
-        if (isCurrent) {
-          setState({ ...response, isLoading: false });
-        }
-      })
-      .catch((error: Error) => {
-        if (isCurrent) {
-          setState({ values: [], invalidSelections: [], isLoading: false, error });
-        }
-      });
+  const base = useQuery(valuesQuery(''));
 
-    return () => {
-      isCurrent = false;
-    };
-  }, [paramsKey]);
+  const canSearchOnServer = base.data?.truncated === true;
+  const isSearchingOnServer = canSearchOnServer && searchText !== '';
+  const searched = useQuery({ ...valuesQuery(searchText), enabled: isSearchingOnServer });
 
-  return state;
+  const active = isSearchingOnServer ? searched : base;
+  const data = isSearchingOnServer ? (searched.data ?? base.data) : base.data;
+
+  const invalidSelections = useMemo(() => {
+    if (
+      isSearchingOnServer ||
+      data === undefined ||
+      data.truncated ||
+      !data.errors.every(({ kind }) => kind === 'noReadableIndex')
+    ) {
+      return NO_VALUES;
+    }
+    const offered = new Set(data.values);
+    return selected.filter((value) => !offered.has(value));
+  }, [data, selected, isSearchingOnServer]);
+
+  return {
+    values: active.isError || data === undefined ? NO_VALUES : data.values,
+    invalidSelections,
+    isLoading: active.isFetching && (active.isLoading || active.isPreviousData),
+    error: active.isError ? toError(active.error) : undefined,
+    canSearchOnServer,
+    isTruncated: data?.truncated === true,
+    totalValues: base.data?.values.length,
+    isTotalExact: base.data !== undefined && !base.data.truncated,
+  };
 };

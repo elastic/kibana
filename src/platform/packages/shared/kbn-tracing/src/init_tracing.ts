@@ -32,6 +32,7 @@ import type { SpanProcessor } from '@opentelemetry/sdk-trace';
 import { LateBindingSpanProcessor } from '..';
 import { OTLPSpanProcessor } from './otlp_span_processor';
 import { EvalSpanProcessor } from './eval_span_processor';
+import { PropagatedAttributesSpanProcessor } from './propagated_attributes_span_processor';
 
 /**
  * Initialize the OpenTelemetry tracing provider
@@ -54,6 +55,7 @@ export function initTracing({
       { baggageKey: EVAL_EXPERIMENT_ID_BAGGAGE_KEY },
     ])
   );
+  lateBindingProcessor.register(new PropagatedAttributesSpanProcessor());
 
   const allSpanProcessors: SpanProcessor[] = [lateBindingProcessor];
 

@@ -218,6 +218,31 @@ describe('createAlertEventsBatchBuilder', () => {
     });
   });
 
+  describe('events without a query row', () => {
+    it('does not give a reason to continued-breach, recovered or no-data events', () => {
+      const base = {
+        ruleId: 'rule-123',
+        ruleVersion: 1,
+        spaceId: 'default',
+        scheduledTimestamp: '2024-12-31T23:59:00.000Z',
+        type: 'alert' as const,
+      };
+
+      const docs = [
+        ...buildContinuedBreachAlertEvents({ ...base, groupHashes: ['g1'] }),
+        ...buildNoDataAlertEvents({ ...base, groupHashes: ['g1'] }),
+        ...buildRecoveryAlertEvents({
+          ...base,
+          activeGroupHashes: [{ group_hash: 'g1' }] as never,
+          breachedGroupHashes: new Set<string>(),
+        }),
+      ];
+
+      expect(docs.length).toBeGreaterThan(0);
+      docs.forEach((doc) => expect(doc).not.toHaveProperty('reason'));
+    });
+  });
+
   describe('maxGroupsPerExecution', () => {
     const createBuilder = (maxGroupsPerExecution: number) =>
       createAlertEventsBatchBuilder({
@@ -899,5 +924,123 @@ describe('buildQueryRecoveryAlertEvents', () => {
     expect(events[0].group_hash).toBe(UNGROUPED_GROUP_HASH);
     // Keeps the first matching row's data for the single series.
     expect(events[0].data).toEqual({ 'host.name': 'host-a' });
+  });
+});
+
+describe('routing.tags', () => {
+  const routingTags = ['sre', 'payments'];
+
+  it('writes routing.tags on a breached alert event and omits the field when the rule has none', () => {
+    const withTags = createAlertEventsBatchBuilder({
+      ruleId: 'rule-123',
+      ruleVersion: 1,
+      spaceId: 'default',
+      ruleAttributes: { grouping: { fields: ['host.name'] } },
+      scheduledTimestamp: '2024-12-31T23:59:00.000Z',
+      type: 'alert',
+      maxGroupsPerExecution: 10000,
+      routingTags,
+    }).buildBatch([{ 'host.name': 'host-a' }]);
+
+    expect(withTags[0].routing).toEqual({ tags: routingTags });
+
+    const withoutTags = createAlertEventsBatchBuilder({
+      ruleId: 'rule-123',
+      ruleVersion: 1,
+      spaceId: 'default',
+      ruleAttributes: { grouping: { fields: ['host.name'] } },
+      scheduledTimestamp: '2024-12-31T23:59:00.000Z',
+      type: 'alert',
+      maxGroupsPerExecution: 10000,
+    }).buildBatch([{ 'host.name': 'host-a' }]);
+
+    expect(withoutTags[0]).not.toHaveProperty('routing');
+
+    const emptyTags = createAlertEventsBatchBuilder({
+      ruleId: 'rule-123',
+      ruleVersion: 1,
+      spaceId: 'default',
+      ruleAttributes: { grouping: { fields: ['host.name'] } },
+      scheduledTimestamp: '2024-12-31T23:59:00.000Z',
+      type: 'alert',
+      maxGroupsPerExecution: 10000,
+      routingTags: [],
+    }).buildBatch([{ 'host.name': 'host-a' }]);
+
+    expect(emptyTags[0]).not.toHaveProperty('routing');
+  });
+
+  it('writes routing.tags on recovered and no-data alert events', () => {
+    const [recovered] = buildRecoveryAlertEvents({
+      ruleId: 'rule-123',
+      ruleVersion: 1,
+      spaceId: 'default',
+      activeGroupHashes: [{ group_hash: 'hash-a' }],
+      breachedGroupHashes: new Set(),
+      scheduledTimestamp: '2024-12-31T23:59:00.000Z',
+      type: 'alert',
+      routingTags,
+    });
+    const [noData] = buildNoDataAlertEvents({
+      ruleId: 'rule-123',
+      ruleVersion: 1,
+      spaceId: 'default',
+      groupHashes: ['hash-a'],
+      scheduledTimestamp: '2024-12-31T23:59:00.000Z',
+      type: 'alert',
+      routingTags,
+    });
+
+    expect(recovered.routing).toEqual({ tags: routingTags });
+    expect(noData.routing).toEqual({ tags: routingTags });
+  });
+
+  it('writes routing.tags on continued-breach and query-recovery alert events', () => {
+    const [continued] = buildContinuedBreachAlertEvents({
+      ruleId: 'rule-123',
+      ruleVersion: 1,
+      spaceId: 'default',
+      groupHashes: ['hash-a'],
+      scheduledTimestamp: '2024-12-31T23:59:00.000Z',
+      type: 'alert',
+      routingTags,
+    });
+    const [queryRecovered] = buildQueryRecoveryAlertEvents({
+      ruleId: 'rule-123',
+      ruleVersion: 1,
+      spaceId: 'default',
+      ruleAttributes: { grouping: { fields: ['host.name'] } },
+      activeGroupHashes: [
+        {
+          group_hash: buildGroupHash({
+            rowDoc: { 'host.name': 'host-a' },
+            groupKeyFields: ['host.name'],
+          }),
+        },
+      ],
+      breachedGroupHashes: new Set(),
+      rows: [{ 'host.name': 'host-a' }],
+      scheduledTimestamp: '2024-12-31T23:59:00.000Z',
+      type: 'alert',
+      routingTags,
+    });
+
+    expect(continued.routing).toEqual({ tags: routingTags });
+    expect(queryRecovered.routing).toEqual({ tags: routingTags });
+  });
+
+  it('omits routing.tags on signal events even when the rule carries tags', () => {
+    const [doc] = createAlertEventsBatchBuilder({
+      ruleId: 'rule-123',
+      ruleVersion: 1,
+      spaceId: 'default',
+      ruleAttributes: { grouping: { fields: ['host.name'] } },
+      scheduledTimestamp: '2024-12-31T23:59:00.000Z',
+      type: 'signal',
+      maxGroupsPerExecution: 10000,
+      routingTags,
+    }).buildBatch([{ 'host.name': 'host-a' }]);
+
+    expect(doc).not.toHaveProperty('routing');
   });
 });

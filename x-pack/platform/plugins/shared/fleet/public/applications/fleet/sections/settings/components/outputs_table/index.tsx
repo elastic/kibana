@@ -33,8 +33,6 @@ function getPrivateLinkProvider(urls: string[]): string {
 
 import { OutputHealth } from '../edit_output_flyout/output_health';
 
-import { ExperimentalFeaturesService } from '../../../../services';
-
 import { DefaultBadges } from './badges';
 import { IntegrationSyncStatus } from './integration_sync_status';
 
@@ -56,7 +54,7 @@ function getOutputHosts(output: Output): string[] {
   if (isOtlpOutput(output)) {
     return output.otlp_exporter?.endpoint ? [output.otlp_exporter.endpoint] : [];
   }
-  return isBeatsOutput(output) ? output.hosts ?? [] : [];
+  return isBeatsOutput(output) ? (output.hosts ?? []) : [];
 }
 
 function displayOutputType(type: string) {
@@ -84,10 +82,8 @@ export const OutputsTable: React.FunctionComponent<OutputsTableProps> = ({
 }) => {
   const authz = useAuthz();
   const { getHref } = useLink();
-  const { enableSyncIntegrationsOnRemote } = ExperimentalFeaturesService.get();
   const { cloud } = useStartServices();
-  const enableSyncIntegrations =
-    enableSyncIntegrationsOnRemote && licenseService.isEnterprise() && !cloud?.isServerlessEnabled;
+  const enableSyncIntegrations = licenseService.isEnterprise() && !cloud?.isServerlessEnabled;
 
   const columns = useMemo((): Array<EuiBasicTableColumn<Output>> => {
     return [
@@ -121,14 +117,14 @@ export const OutputsTable: React.FunctionComponent<OutputsTableProps> = ({
                         'This output uses {provider} for private network connectivity.',
                       values: {
                         provider: getPrivateLinkProvider(
-                          isBeatsOutput(output) ? output.hosts ?? [] : []
+                          isBeatsOutput(output) ? (output.hosts ?? []) : []
                         ),
                       },
                     }
                   )}
                 >
                   <EuiBadge tabIndex={0}>
-                    {getPrivateLinkProvider(isBeatsOutput(output) ? output.hosts ?? [] : [])}
+                    {getPrivateLinkProvider(isBeatsOutput(output) ? (output.hosts ?? []) : [])}
                   </EuiBadge>
                 </EuiToolTip>
               </EuiFlexItem>

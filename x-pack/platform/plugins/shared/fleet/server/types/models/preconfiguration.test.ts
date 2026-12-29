@@ -131,6 +131,65 @@ describe('Test preconfiguration schema', () => {
       }).not.toThrow();
     });
 
+    describe('kafka output with Kerberos authentication', () => {
+      // `xpack.fleet.outputs` is validated at startup, and the output service only logs the
+      // validation errors of a preconfigured output, so this schema has to reject blank settings
+      const validKerberos = {
+        auth_type: 'keytab',
+        config_path: '/etc/krb5.conf',
+        keytab: '/etc/kafka.keytab',
+        username: 'kafka',
+        realm: 'EXAMPLE.COM',
+      };
+      const kerberosOutput = (kerberos: Record<string, unknown>) => [
+        {
+          id: 'output-1',
+          name: 'my kafka output',
+          type: 'kafka',
+          hosts: ['localhost:9092'],
+          auth_type: 'kerberos',
+          topic: 'topic1',
+          kerberos,
+        },
+      ];
+
+      it('should accept the settings', () => {
+        expect(() =>
+          PreconfiguredOutputsSchema.validate(kerberosOutput(validKerberos))
+        ).not.toThrow();
+      });
+
+      it.each(['username', 'realm', 'config_path'])('should not accept a blank %s', (setting) => {
+        expect(() =>
+          PreconfiguredOutputsSchema.validate(
+            kerberosOutput({ ...validKerberos, [setting]: '   ' })
+          )
+        ).toThrow(new RegExp(`${setting}\\]: must not be blank`));
+      });
+
+      it.each(['', '   '])(
+        'should not accept a blank keytab for the keytab authentication (%j)',
+        (keytab) => {
+          expect(() =>
+            PreconfiguredOutputsSchema.validate(kerberosOutput({ ...validKerberos, keytab }))
+          ).toThrow(/keytab must not be blank/);
+        }
+      );
+
+      // `xpack.fleet.outputs` is validated at startup: an existing password output with an empty
+      // keytab, which that authentication ignores, must keep working
+      it.each(['', '   '])(
+        'should accept a blank keytab for the password authentication (%j)',
+        (keytab) => {
+          expect(() =>
+            PreconfiguredOutputsSchema.validate(
+              kerberosOutput({ ...validKerberos, auth_type: 'password', keytab })
+            )
+          ).not.toThrow();
+        }
+      );
+    });
+
     it('should allow remote elasticsearch type outputs', () => {
       expect(() => {
         PreconfiguredOutputsSchema.validate([

@@ -7,12 +7,14 @@
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type { GeneratedQuery } from '../generator';
-import { executeEsql } from './esql_client';
+import { executeEsql, toEsqlRequestBody } from './esql_client';
 
 const query: GeneratedQuery = {
   esql: 'FROM metrics-* | WHERE @timestamp >= ?_tstart | LIMIT 10000',
   params: [{ _tstart: '2026-10-22T00:00:00.000Z' }, { _tend: '2026-10-22T01:00:00.000Z' }],
 };
+
+const filter = { bool: { filter: [{ term: { 'host.name': 'host-1' } }] } };
 
 const setup = (response: Record<string, unknown>) => {
   const client = elasticsearchServiceMock.createElasticsearchClient();
@@ -34,7 +36,32 @@ describe('executeEsql', () => {
       params: query.params,
       include_execution_metadata: true,
     });
-    expect(body).not.toHaveProperty('drop_null_columns');
+    expect(body).not.toHaveProperty('filter');
+  });
+
+  it('sends the filter in the request body next to the query and its params', async () => {
+    const client = setup({ columns: [], values: [] });
+
+    await executeEsql(client, query, { filter });
+
+    const [body] = client.esql.query.mock.calls[0];
+    expect(body).toEqual({
+      query: query.esql,
+      params: query.params,
+      include_execution_metadata: true,
+      filter,
+    });
+  });
+
+  it('sends the filter together with the abort signal', async () => {
+    const client = setup({ columns: [], values: [] });
+    const { signal } = new AbortController();
+
+    await executeEsql(client, query, { signal, filter });
+
+    const [body, options] = client.esql.query.mock.calls[0];
+    expect(body).toHaveProperty('filter', filter);
+    expect(options).toEqual({ signal });
   });
 
   it('turns rows into objects keyed by column name and reads the metadata', async () => {
@@ -246,5 +273,27 @@ describe('executeEsql', () => {
     client.esql.query.mockRejectedValue(error);
 
     await expect(executeEsql(client, query)).rejects.toBe(error);
+  });
+});
+
+describe('toEsqlRequestBody', () => {
+  it('builds the body without a filter key when no filter is given', () => {
+    const body = toEsqlRequestBody(query);
+
+    expect(body).toEqual({
+      query: query.esql,
+      params: query.params,
+      include_execution_metadata: true,
+    });
+    expect(body).not.toHaveProperty('filter');
+  });
+
+  it('adds the filter to the body when one is given', () => {
+    expect(toEsqlRequestBody(query, filter)).toEqual({
+      query: query.esql,
+      params: query.params,
+      include_execution_metadata: true,
+      filter,
+    });
   });
 });

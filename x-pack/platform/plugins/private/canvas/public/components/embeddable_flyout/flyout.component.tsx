@@ -16,8 +16,6 @@ import { i18n } from '@kbn/i18n';
 import type { FC } from 'react';
 import React, { useCallback, useMemo } from 'react';
 
-import type { MSearchIn, MSearchResult } from '@kbn/content-management-plugin/common';
-import type { ContentClient } from '@kbn/content-management-plugin/public';
 import { getAddFromLibraryType, useAddFromLibraryTypes } from '@kbn/embeddable-plugin/public';
 import type { SavedObjectFinderProps } from '@kbn/saved-objects-finder-plugin/public';
 import { SavedObjectFinder } from '@kbn/saved-objects-finder-plugin/public';
@@ -29,11 +27,7 @@ import { LENS_CONTENT_TYPE } from '@kbn/lens-common/content_management/constants
 import { MAP_SAVED_OBJECT_TYPE } from '@kbn/maps-plugin/public';
 import { VEGA_SAVED_OBJECT_TYPE } from '@kbn/vis-type-vega-plugin/common';
 import { getCanvasNotifyService } from '../../services/canvas_notify_service';
-import {
-  contentManagementService,
-  coreServices,
-  embeddableService,
-} from '../../services/kibana_services';
+import { coreServices, embeddableService } from '../../services/kibana_services';
 
 const strings = {
   getNoItemsText: () =>
@@ -56,19 +50,20 @@ const CANVAS_LIBRARY_TYPES = [
 
 // Searches through the embeddable plugin like Dashboard's flyout, because some library types,
 // such as `vega`, are not Content Management content types.
-const getLibraryClient = (): ContentClient =>
-  ({
-    ...contentManagementService.client,
-    mSearch: async ({ contentTypes, query }: MSearchIn): Promise<MSearchResult> => {
-      const { hits, total } = await embeddableService.getSavedObjects({
-        type: contentTypes.map(({ contentTypeId }) => contentTypeId),
-        search: query.text,
-        limit: query.limit,
-        tags: query.tags,
-      });
-      return { hits, pagination: { total } };
-    },
-  } as ContentClient);
+const findLibraryItems: SavedObjectFinderProps['findItems'] = async ({
+  types,
+  search,
+  limit,
+  tags,
+}) => {
+  const { hits } = await embeddableService.getSavedObjects({
+    type: types,
+    search,
+    limit,
+    tags,
+  });
+  return { hits };
+};
 
 export interface Props {
   onClose: () => void;
@@ -126,8 +121,8 @@ export const AddEmbeddableFlyout: FC<Props> = ({ container, onClose }) => {
           savedObjectMetaData={canvasLibraryTypes}
           showFilter={true}
           noItemsMessage={strings.getNoItemsText()}
+          findItems={findLibraryItems}
           services={{
-            contentClient: getLibraryClient(),
             uiSettings: coreServices.uiSettings,
           }}
         />

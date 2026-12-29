@@ -1,5 +1,5 @@
 {
-  "sha1": "4183d93c4d75cef8efaa1ce99ee3873119a95a21",
+  "sha1": "826b01dfc8c7e8987247d81e46a381d8a88742eb",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -184,6 +184,20 @@
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/action_policies/ui/tests/action_policy_attachment_canvas.spec.ts",
         "line": 253,
         "column": 35
+      }
+    },
+    {
+      "id": "363041db548815d-1c9d598c389e931",
+      "title": "Action policies header - create with agent opens the side chat and sends the initial prompt",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/action_policies/ui/tests/create_action_policy_with_agent.spec.ts",
+        "line": 48,
+        "column": 25
       }
     }
   ]

@@ -37,13 +37,13 @@ export type VisualizationSavedObjectAttributes = {
   typeName?: string;
 };
 
-export interface VisualizationSavedObject {
+export interface VisualizationSavedObject<Attributes = VisualizationSavedObjectAttributes> {
   id: string;
   type: string;
   version?: string;
   updatedAt?: string;
   createdAt?: string;
-  attributes: VisualizationSavedObjectAttributes;
+  attributes: Attributes;
   references: Reference[];
   namespaces?: string[];
   originId?: string;

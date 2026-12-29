@@ -31,21 +31,21 @@ import { useUiSetting, useKibana } from '../../../../common/lib/kibana';
 import {
   mergeLegacyIdentityWhenStoreEntityMissing,
   type IdentityFields,
-} from '../../../../flyout/document_details/shared/utils';
+} from '../../../shared/utils/document_utils';
 import {
   CspInsightLeftPanelSubTab,
   EntityDetailsLeftPanelTab,
   RiskScoreLeftPanelSubTab,
   type EntityDetailsPath,
-} from '../../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+} from '../../../shared/components/left_panel_header';
 import {
   useEntityFromStore,
   type EntityStoreRecord,
-} from '../../../../flyout/entity_details/shared/hooks/use_entity_from_store';
+} from '../../../shared/hooks/use_entity_from_store';
 import {
   buildRiskScoreStateFromEntityRecord,
   getHeaderRiskLevel,
-} from '../../../../flyout/entity_details/shared/entity_store_risk_utils';
+} from '../../../shared/utils/entity_store_risk_utils';
 import { isEntityGroupView } from '../../shared/utils/entity_store_group_utils';
 import { useEntityPanelTabs, TABLE_TAB_ID } from '../../shared/hooks/use_entity_panel_tabs';
 import { EntityPanelHeaderTabs } from '../../shared/components/entity_panel_tabs';
@@ -100,8 +100,7 @@ const FIRST_RECORD_PAGINATION = {
 /**
  * Standalone service details flyout content (for use with the entity flyout API).
  *
- * Runs the same data hooks as the v1 `ServicePanel`, but without the expandable-flyout navigation
- * or preview-mode handling. Detail panels (risk inputs, graph view, resolution) open as separate
+ * Detail panels (risk inputs, graph view, resolution) open as separate
  * system flyouts via `useFlyoutApi`.
  */
 export const Service: FC<ServiceProps> = memo(function Service({
@@ -228,16 +227,16 @@ export const Service: FC<ServiceProps> = memo(function Service({
   useQueryInspector({
     deleteQuery,
     inspect: useEntityStoreInspectForRisk
-      ? entityFromStoreResult?.inspect ?? null
+      ? (entityFromStoreResult?.inspect ?? null)
       : inspectRiskScore,
-    loading: useEntityStoreInspectForRisk ? entityFromStoreResult?.isLoading ?? false : loading,
+    loading: useEntityStoreInspectForRisk ? (entityFromStoreResult?.isLoading ?? false) : loading,
     queryId: SERVICE_PANEL_RISK_SCORE_QUERY_ID,
-    refetch: useEntityStoreInspectForRisk ? entityFromStoreResult?.refetch ?? noop : refetch,
+    refetch: useEntityStoreInspectForRisk ? (entityFromStoreResult?.refetch ?? noop) : refetch,
     setQuery,
   });
 
   const entityFromStore: EntityStoreRecord | undefined = entityStoreV2Enabled
-    ? observedService.entityRecord ?? undefined
+    ? (observedService.entityRecord ?? undefined)
     : undefined;
 
   const riskScoreStateFromStore =
@@ -298,6 +297,7 @@ export const Service: FC<ServiceProps> = memo(function Service({
         engineType: string | undefined;
         entityId: string;
         entityName: string | undefined;
+        mode?: EntityViewMode;
       },
       origin: FlyoutOrigin
     ) =>
@@ -307,6 +307,7 @@ export const Service: FC<ServiceProps> = memo(function Service({
         entityName: params.entityName,
         scopeId,
         origin,
+        mode: params.mode,
       }),
     [openEntityDetailsAsChild, scopeId]
   );
@@ -316,6 +317,7 @@ export const Service: FC<ServiceProps> = memo(function Service({
       engineType: string | undefined;
       entityId: string;
       entityName: string | undefined;
+      mode?: EntityViewMode;
     }) => onShowRelatedEntity(params, FLYOUT_ORIGIN.GRAPH_NODE),
     [onShowRelatedEntity]
   );
@@ -377,6 +379,7 @@ export const Service: FC<ServiceProps> = memo(function Service({
             flyoutType: FLYOUT_TYPE.SERVICE,
             origin: FLYOUT_ORIGIN.VISUALIZATIONS_GRAPH,
             entryPoint,
+            mode,
           });
         case EntityDetailsLeftPanelTab.RESOLUTION_GROUP:
           if (!entityStoreEntityId) return;
@@ -456,7 +459,7 @@ export const Service: FC<ServiceProps> = memo(function Service({
             onAssetCriticalityChange={onAssetCriticalityChanged}
             isPreviewMode={false}
             entityRecord={
-              entityStoreV2Enabled ? observedService.entityRecord ?? undefined : undefined
+              entityStoreV2Enabled ? (observedService.entityRecord ?? undefined) : undefined
             }
             aliasRecords={aliasRecords}
             noEntityInStore={noEntityInStore}

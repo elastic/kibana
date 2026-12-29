@@ -25,7 +25,7 @@ export class RenderingPlugin implements Plugin {
             { unknowns: 'allow' }
           ),
           params: schema.object({
-            id: schema.maybe(schema.string()),
+            id: schema.maybe(schema.boundedString({ maxLength: 256 })),
           }),
         },
       },

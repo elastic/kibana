@@ -1,0 +1,26 @@
+{
+  "prometheus.metadata": {
+    "url_params": {
+      "error_trace": "__flag__",
+      "filter_path": [],
+      "human": "__flag__",
+      "pretty": "__flag__",
+      "metric": "",
+      "limit": "",
+      "limit_per_metric": ""
+    },
+    "methods": [
+      "GET"
+    ],
+    "patterns": [
+      "_prometheus/api/v1/metadata",
+      "_prometheus/{index}/api/v1/metadata"
+    ],
+    "documentation": "https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-prometheus-metadata",
+    "documentation_serverless": "https://www.elastic.co/docs/api/doc/elasticsearch-serverless/operation/operation-prometheus-metadata",
+    "availability": {
+      "stack": true,
+      "serverless": true
+    }
+  }
+}

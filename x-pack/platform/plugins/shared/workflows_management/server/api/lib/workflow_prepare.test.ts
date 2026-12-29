@@ -7,17 +7,25 @@
 
 import { parse, stringify } from 'yaml';
 import type { WorkflowYaml } from '@kbn/workflows';
+import { InvalidYamlSchemaError } from '@kbn/workflows-yaml';
 
 import {
   applyFieldUpdates,
   applyYamlUpdate,
+  assertRunAsModeAvailable,
+  getRunAsModeUnavailableMessage,
   getTriggerTypesFromDefinition,
   keepEnabledUnlessDeclared,
   prepareWorkflowDocumentFromYaml,
   workflowYamlDeclaresTopLevelEnabled,
 } from './workflow_prepare';
-import { getWorkflowZodSchema } from '../../../common/schema';
+import { getStepExposure, getWorkflowZodSchema } from '../../../common/schema';
 import type { WorkflowProperties } from '../../storage/workflow_storage';
+
+jest.mock('../../../common/schema', () => ({
+  ...jest.requireActual('../../../common/schema'),
+  getStepExposure: jest.fn(() => 'open'),
+}));
 
 describe('getTriggerTypesFromDefinition', () => {
   it('returns empty array for null definition', () => {
@@ -73,6 +81,55 @@ describe('workflowYamlDeclaresTopLevelEnabled', () => {
   });
 });
 
+describe('assertRunAsModeAvailable', () => {
+  it.each([
+    ['owner', 'owner'],
+    ['initiator', 'initiator'],
+    ['Owner', 'owner'],
+    ['" initiator "', 'initiator'],
+  ] as const)('throws for run_as: %s', (runAs, mode) => {
+    expect(() => assertRunAsModeAvailable(`name: w\nsettings:\n  run_as: ${runAs}`)).toThrow(
+      new InvalidYamlSchemaError(getRunAsModeUnavailableMessage(mode))
+    );
+  });
+
+  it.each([
+    ['a service account id', 'name: w\nsettings:\n  run_as: kibana/workflows-sa'],
+    ['no settings', 'name: w'],
+    ['a non-string run_as', 'name: w\nsettings:\n  run_as: 3'],
+    ['malformed YAML', '{{{'],
+    ['an empty string', ''],
+  ])('accepts %s', (_, yaml) => {
+    expect(() => assertRunAsModeAvailable(yaml)).not.toThrow();
+  });
+
+  it('runs before an invalid draft is prepared', async () => {
+    await expect(
+      prepareWorkflowDocumentFromYaml({
+        yaml: 'name: w\nsettings:\n  run_as: owner',
+        zodSchema: getWorkflowZodSchema({}),
+        authenticatedUser: 'alice',
+        now: new Date(),
+        spaceId: 'default',
+        isManaged: false,
+        secretsEnabled: false,
+      })
+    ).rejects.toThrow(getRunAsModeUnavailableMessage('owner'));
+  });
+
+  it('is left to the update write, because the read-only save impact check prepares updates too', async () => {
+    await expect(
+      applyYamlUpdate({
+        workflowYaml: 'name: w\nsettings:\n  run_as: initiator',
+        zodSchema: getWorkflowZodSchema({}),
+        triggerDefinitions: [],
+        isManaged: false,
+        secretsEnabled: false,
+      })
+    ).resolves.toBeDefined();
+  });
+});
+
 describe('applyFieldUpdates', () => {
   const baseSource: WorkflowProperties = {
     name: 'Original',
@@ -92,24 +149,32 @@ describe('applyFieldUpdates', () => {
   };
 
   it('returns empty patch when no fields are provided', () => {
-    const { patch, validationErrors } = applyFieldUpdates({}, baseSource);
+    const { patch, validationErrors } = applyFieldUpdates({}, baseSource, {
+      secretsEnabled: false,
+    });
     expect(patch).toEqual({});
     expect(validationErrors).toEqual([]);
   });
 
   it('patches name and synchronizes YAML', () => {
-    const { patch } = applyFieldUpdates({ name: 'New Name' }, baseSource);
+    const { patch } = applyFieldUpdates({ name: 'New Name' }, baseSource, {
+      secretsEnabled: false,
+    });
     expect(patch.name).toBe('New Name');
     expect(patch.yaml).toBeDefined();
   });
 
   it('patches description', () => {
-    const { patch } = applyFieldUpdates({ description: 'New desc' }, baseSource);
+    const { patch } = applyFieldUpdates({ description: 'New desc' }, baseSource, {
+      secretsEnabled: false,
+    });
     expect(patch.description).toBe('New desc');
   });
 
   it('patches tags', () => {
-    const { patch } = applyFieldUpdates({ tags: ['a', 'b'] }, baseSource);
+    const { patch } = applyFieldUpdates({ tags: ['a', 'b'] }, baseSource, {
+      secretsEnabled: false,
+    });
     expect(patch.tags).toEqual(['a', 'b']);
   });
 
@@ -130,7 +195,7 @@ describe('applyFieldUpdates', () => {
         tags: definition.tags,
         yaml: stringify(definition),
       };
-      const { patch } = applyFieldUpdates({ tags }, source);
+      const { patch } = applyFieldUpdates({ tags }, source, { secretsEnabled: false });
       const updated = { ...source, ...patch };
       expect(updated.tags).toEqual(tags);
       expect(parse(updated.yaml).tags).toEqual(tags);
@@ -150,13 +215,14 @@ describe('applyFieldUpdates', () => {
     };
     const { patch } = applyFieldUpdates(
       { tags: [], enabled: false },
-      { ...baseSource, definition, yaml: stringify(definition) }
+      { ...baseSource, definition, yaml: stringify(definition) },
+      { secretsEnabled: false }
     );
     expect(patch.definition).toEqual({ ...definition, tags: [], enabled: false });
   });
 
   it('does not create a definition when updating tags on an invalid workflow', () => {
-    const { patch } = applyFieldUpdates({ tags: [] }, baseSource);
+    const { patch } = applyFieldUpdates({ tags: [] }, baseSource, { secretsEnabled: false });
     expect(patch.tags).toEqual([]);
     expect(patch).not.toHaveProperty('definition');
   });
@@ -166,7 +232,9 @@ describe('applyFieldUpdates', () => {
       ...baseSource,
       definition: { name: 'Original', enabled: true, version: '1' } as WorkflowYaml,
     };
-    const { patch } = applyFieldUpdates({ enabled: false }, sourceWithDef);
+    const { patch } = applyFieldUpdates({ enabled: false }, sourceWithDef, {
+      secretsEnabled: false,
+    });
     expect(patch.enabled).toBe(false);
     expect(patch.definition).toBeDefined();
     expect(patch.definition?.enabled).toBe(false);
@@ -180,7 +248,9 @@ describe('applyFieldUpdates', () => {
       enabled: false,
       definition: { name: 'Original', enabled: false, version: '1' } as WorkflowYaml,
     };
-    const { patch, validationErrors } = applyFieldUpdates({ enabled: true }, sourceWithDefinition);
+    const { patch, validationErrors } = applyFieldUpdates({ enabled: true }, sourceWithDefinition, {
+      secretsEnabled: false,
+    });
     expect(patch.enabled).toBe(true);
     expect(patch.definition).toBeDefined();
     expect(patch.definition?.enabled).toBe(true);
@@ -188,14 +258,16 @@ describe('applyFieldUpdates', () => {
   });
 
   it('does not set definition in patch when definition is null', () => {
-    const { patch } = applyFieldUpdates({ enabled: false }, baseSource); // baseSource has definition: null
+    const { patch } = applyFieldUpdates({ enabled: false }, baseSource, { secretsEnabled: false }); // baseSource has definition: null
     expect(patch.enabled).toBe(false);
     expect(patch.definition).toBeUndefined();
   });
 
   it('surfaces a validation error and does not rewrite YAML when enabling a workflow without a definition', () => {
     const sourceWithoutDef = { ...baseSource, enabled: false, definition: null };
-    const { patch, validationErrors } = applyFieldUpdates({ enabled: true }, sourceWithoutDef);
+    const { patch, validationErrors } = applyFieldUpdates({ enabled: true }, sourceWithoutDef, {
+      secretsEnabled: false,
+    });
     expect(patch.enabled).toBeUndefined();
     expect(patch.yaml).toBeUndefined();
     expect(validationErrors).toEqual([
@@ -205,7 +277,7 @@ describe('applyFieldUpdates', () => {
 
   it('does not update YAML when source has no yaml', () => {
     const sourceNoYaml = { ...baseSource, yaml: '' };
-    const { patch } = applyFieldUpdates({ name: 'New' }, sourceNoYaml);
+    const { patch } = applyFieldUpdates({ name: 'New' }, sourceNoYaml, { secretsEnabled: false });
     expect(patch.name).toBe('New');
     expect(patch.yaml).toBeUndefined();
   });
@@ -221,6 +293,8 @@ describe('applyYamlUpdate', () => {
 
   it('coerces definition to null (not undefined) on the invalid branch so full-replace index does not drop the field', async () => {
     const result = await applyYamlUpdate({
+      isManaged: false,
+      secretsEnabled: false,
       workflowYaml: 'not: valid: yaml:',
       zodSchema: failingSchema,
       triggerDefinitions: [],
@@ -248,6 +322,8 @@ describe('applyYamlUpdate', () => {
     ].join('\n');
 
     const result = await applyYamlUpdate({
+      isManaged: false,
+      secretsEnabled: false,
       workflowYaml: invalidYamlWithName,
       zodSchema,
       triggerDefinitions: [],
@@ -274,6 +350,8 @@ describe('applyYamlUpdate', () => {
     ].join('\n');
 
     const result = await applyYamlUpdate({
+      isManaged: false,
+      secretsEnabled: false,
       workflowYaml: invalidYamlWithTags,
       zodSchema,
       triggerDefinitions: [],
@@ -299,6 +377,8 @@ describe('applyYamlUpdate', () => {
     ].join('\n');
 
     const result = await applyYamlUpdate({
+      isManaged: false,
+      secretsEnabled: false,
       workflowYaml: invalidYamlWithName,
       zodSchema,
       triggerDefinitions: [],
@@ -326,6 +406,8 @@ describe('applyYamlUpdate', () => {
     ].join('\n');
 
     const result = await applyYamlUpdate({
+      isManaged: false,
+      secretsEnabled: false,
       workflowYaml: invalidYamlWithoutName,
       zodSchema,
       triggerDefinitions: [],
@@ -356,6 +438,8 @@ describe('applyYamlUpdate', () => {
     ].join('\n');
 
     await applyYamlUpdate({
+      isManaged: false,
+      secretsEnabled: false,
       workflowYaml: yaml,
       zodSchema,
       triggerDefinitions: [],
@@ -390,7 +474,13 @@ describe('keepEnabledUnlessDeclared', () => {
   const prepare = async (yaml: string, enabled: boolean) =>
     keepEnabledUnlessDeclared(
       yaml,
-      await applyYamlUpdate({ workflowYaml: yaml, zodSchema, triggerDefinitions: [] }),
+      await applyYamlUpdate({
+        isManaged: false,
+        secretsEnabled: false,
+        workflowYaml: yaml,
+        zodSchema,
+        triggerDefinitions: [],
+      }),
       enabled
     );
 
@@ -434,6 +524,8 @@ describe('prepareWorkflowDocumentFromYaml', () => {
     ].join('\n');
 
     const result = await prepareWorkflowDocumentFromYaml({
+      isManaged: false,
+      secretsEnabled: false,
       yaml: invalidYamlWithName,
       zodSchema,
       authenticatedUser: 'user1',
@@ -463,6 +555,8 @@ describe('prepareWorkflowDocumentFromYaml', () => {
     ].join('\n');
 
     const result = await prepareWorkflowDocumentFromYaml({
+      isManaged: false,
+      secretsEnabled: false,
       yaml: invalidYamlWithoutName,
       zodSchema,
       authenticatedUser: 'user1',
@@ -493,6 +587,8 @@ describe('prepareWorkflowDocumentFromYaml', () => {
     ].join('\n');
 
     const result = await prepareWorkflowDocumentFromYaml({
+      isManaged: false,
+      secretsEnabled: false,
       yaml: invalidYamlWithTags,
       zodSchema,
       authenticatedUser: 'user1',
@@ -510,6 +606,8 @@ describe('prepareWorkflowDocumentFromYaml', () => {
     // A scalar root has no `name` key to extract, so without the fallback this would
     // collapse to "Untitled workflow".
     const result = await prepareWorkflowDocumentFromYaml({
+      isManaged: false,
+      secretsEnabled: false,
       yaml: 'not-a-workflow',
       zodSchema,
       authenticatedUser: 'user1',
@@ -526,6 +624,8 @@ describe('prepareWorkflowDocumentFromYaml', () => {
     const zodSchema = getWorkflowZodSchema({});
 
     const result = await prepareWorkflowDocumentFromYaml({
+      isManaged: false,
+      secretsEnabled: false,
       yaml: 'name: From YAML\ndescription: still broken',
       zodSchema,
       authenticatedUser: 'user1',
@@ -541,6 +641,8 @@ describe('prepareWorkflowDocumentFromYaml', () => {
     const zodSchema = getWorkflowZodSchema({});
 
     const result = await prepareWorkflowDocumentFromYaml({
+      isManaged: false,
+      secretsEnabled: false,
       yaml: 'name: New document\nenabled: true',
       zodSchema,
       authenticatedUser: 'user1',
@@ -557,6 +659,8 @@ describe('prepareWorkflowDocumentFromYaml', () => {
     const zodSchema = getWorkflowZodSchema({});
 
     const result = await prepareWorkflowDocumentFromYaml({
+      isManaged: false,
+      secretsEnabled: false,
       yaml: 'name: Existing document\nenabled: true',
       zodSchema,
       authenticatedUser: 'user1',
@@ -588,6 +692,8 @@ describe('prepareWorkflowDocumentFromYaml', () => {
     ].join('\n');
 
     await prepareWorkflowDocumentFromYaml({
+      isManaged: false,
+      secretsEnabled: false,
       yaml,
       zodSchema,
       authenticatedUser: 'user1',
@@ -625,6 +731,8 @@ describe('prepareWorkflowDocumentFromYaml', () => {
     ].join('\n');
 
     await prepareWorkflowDocumentFromYaml({
+      isManaged: false,
+      secretsEnabled: false,
       yaml,
       zodSchema,
       authenticatedUser: 'user1',
@@ -639,5 +747,91 @@ describe('prepareWorkflowDocumentFromYaml', () => {
         labels: expect.objectContaining({ step_names: 'get-case' }),
       })
     );
+  });
+});
+
+describe('managed-only steps on save', () => {
+  const zodSchema = getWorkflowZodSchema({});
+  const now = new Date('2024-01-01T00:00:00.000Z');
+  const yaml = [
+    'name: Uses a managed-only step',
+    'enabled: true',
+    'triggers:',
+    '  - type: manual',
+    'steps:',
+    '  - name: log',
+    '    type: console',
+    '    with:',
+    '      message: hello',
+  ].join('\n');
+
+  beforeEach(() => {
+    jest
+      .mocked(getStepExposure)
+      .mockImplementation((stepType: string) => (stepType === 'console' ? 'managed_only' : 'open'));
+  });
+
+  afterEach(() => {
+    jest.mocked(getStepExposure).mockImplementation(() => 'open');
+  });
+
+  it('stores a workflow that is not managed as invalid and disabled', async () => {
+    const { workflowData } = await prepareWorkflowDocumentFromYaml({
+      yaml,
+      zodSchema,
+      authenticatedUser: 'user1',
+      now,
+      spaceId: 'default',
+      isManaged: false,
+      secretsEnabled: false,
+    });
+
+    expect(workflowData.valid).toBe(false);
+    expect(workflowData.enabled).toBe(false);
+    expect(workflowData.definition).toBeNull();
+  });
+
+  it('stores a managed workflow as valid', async () => {
+    const { workflowData } = await prepareWorkflowDocumentFromYaml({
+      yaml,
+      zodSchema,
+      authenticatedUser: 'user1',
+      now,
+      spaceId: 'default',
+      isManaged: true,
+      secretsEnabled: false,
+    });
+
+    expect(workflowData.valid).toBe(true);
+    expect(workflowData.enabled).toBe(true);
+    expect(workflowData.definition).not.toBeNull();
+  });
+
+  it('turns off a workflow that is not managed when its YAML is updated, and reports why', async () => {
+    const { updatedDataPatch, validationErrors } = await applyYamlUpdate({
+      workflowYaml: yaml,
+      zodSchema,
+      triggerDefinitions: [],
+      isManaged: false,
+      secretsEnabled: false,
+    });
+
+    expect(updatedDataPatch).toMatchObject({ valid: false, enabled: false, definition: null });
+    expect(validationErrors).toEqual([
+      'Step type "console" is an internal step and can\'t be used in custom workflows.',
+    ]);
+  });
+
+  it('keeps a managed workflow valid when its YAML is updated', async () => {
+    const { updatedDataPatch, validationErrors } = await applyYamlUpdate({
+      workflowYaml: yaml,
+      zodSchema,
+      triggerDefinitions: [],
+      isManaged: true,
+      secretsEnabled: false,
+    });
+
+    expect(updatedDataPatch).toMatchObject({ valid: true, enabled: true });
+    expect(validationErrors).toEqual([]);
   });
 });

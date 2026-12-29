@@ -7,9 +7,9 @@
 
 import { SupportedChartType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { AttachmentPanel } from '@kbn/agent-builder-dashboards-common';
-import { VEGA_VIS_TYPE } from '@kbn/agent-builder-visualizations-common';
+import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
+import { parseSpec } from '@kbn/vega-utils';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
-import { parse as parseHjson } from 'hjson';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { PanelResolutionRequestBase } from '../../resolve_panel';
 import { defineRequestPanelKind } from '../panel_kind';
@@ -127,20 +127,27 @@ export const isEsqlLensPanel = ({ type, config }: AttachmentPanel): boolean => {
   return (Array.isArray(layers) ? layers : [config]).some(isEsqlDataSourceCarrier);
 };
 
-/** Parses a Vega panel's HJSON (or JSON) spec string; `undefined` when it does not parse. */
-export const parseVegaSpec = (spec: unknown): unknown => {
-  if (typeof spec !== 'string') {
-    return spec;
-  }
-  try {
-    return parseHjson(spec);
-  } catch {
-    return undefined;
-  }
-};
-
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === 'object' && !Array.isArray(value);
+
+/** Unwraps a native Vega panel spec (`{ format, value }`) to its HJSON string or JSON object. */
+const unwrapVegaSpec = (spec: unknown): unknown =>
+  isRecord(spec) && (spec.format === 'hjson' || spec.format === 'json') ? spec.value : spec;
+
+/** Parses a Vega panel spec into its object form; `undefined` when HJSON does not parse to an object. */
+export const parseVegaSpec = (spec: unknown): unknown => {
+  const value = unwrapVegaSpec(spec);
+  return typeof value === 'string' ? parseSpec({ format: 'hjson', value }) : value;
+};
+
+/** Serializes a Vega panel spec to the text an author edits, keeping HJSON as written. */
+export const getVegaSpecText = (spec: unknown): string | undefined => {
+  const value = unwrapVegaSpec(spec);
+  if (typeof value === 'string') {
+    return value;
+  }
+  return isRecord(value) ? JSON.stringify(value) : undefined;
+};
 
 /** Vega-Lite keys that hold nested views, whose own `data` the Vega author drops. */
 const CHILD_VIEW_KEYS = ['spec', 'layer', 'concat', 'hconcat', 'vconcat'] as const;
@@ -172,7 +179,7 @@ const nestedViewDeclaresData = (view: Record<string, unknown>): boolean =>
  * does not parse is blocked too, since its data sources are unknown.
  */
 export const readsDataVegaEditsCannotKeep = ({ type, config }: AttachmentPanel): boolean => {
-  if (type !== VEGA_VIS_TYPE) {
+  if (type !== VEGA_EMBEDDABLE_TYPE) {
     return false;
   }
   const spec = parseVegaSpec(config?.spec);
@@ -197,7 +204,7 @@ export const lensPanelKind = defineRequestPanelKind({
 
 export const vegaPanelKind = defineRequestPanelKind({
   type: 'vega',
-  embeddableType: VEGA_VIS_TYPE,
+  embeddableType: VEGA_EMBEDDABLE_TYPE,
   label: 'Vega',
   selection: {
     priority: 2,

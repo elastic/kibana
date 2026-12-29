@@ -98,9 +98,8 @@ describe('visualizationAttachmentDataSchema', () => {
     expect(result.success).toBe(true);
   });
 
-  // `esql` is optional on the object so custom content can be static. These two
-  // guard the guarantee that widening it did not weaken the chart renderers.
-  it('rejects a Lens attachment with no esql', () => {
+  // A Lens chart built on a data view, e.g. copied from Discover, has no ES|QL.
+  it('accepts a Lens attachment with no esql', () => {
     const result = visualizationAttachmentDataSchema.safeParse({
       renderer: 'lens',
       query: 'count by host',
@@ -108,17 +107,19 @@ describe('visualizationAttachmentDataSchema', () => {
       chart_type: 'xy',
     });
 
-    expect(result.success).toBe(false);
+    expect(result.success).toBe(true);
   });
 
-  it('rejects a Vega attachment with no esql', () => {
+  it('accepts an embeddable copy of another panel type', () => {
     const result = visualizationAttachmentDataSchema.safeParse({
-      renderer: 'vega',
-      query: 'faceted bars by host',
-      visualization: { spec: '{"$schema":"https://vega.github.io/schema/vega-lite/v6.json"}' },
+      renderer: 'embeddable',
+      query: '',
+      title: 'Flights map',
+      visualization: { type: 'map', config: { layers: [] } },
+      context: { query: { expression: 'host:a', language: 'kql' } },
     });
 
-    expect(result.success).toBe(false);
+    expect(result.success).toBe(true);
   });
 
   describe('custom content', () => {

@@ -12,7 +12,20 @@ import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
 import { brandSpaceId, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 
 import { ServiceAccountCredentialRefusedError } from './credential_refused_error';
-import type { ServiceAccountTokenExchangeTrigger } from './metrics';
+import type {
+  ServiceAccountCredentialRefreshErrorType,
+  ServiceAccountCredentialRefreshResult,
+  ServiceAccountCredentialRefreshTrigger,
+  ServiceAccountMetricsWorkload,
+  ServiceAccountsBackendType,
+  ServiceAccountsMetrics,
+  ServiceAccountTokenExchangeTrigger,
+} from './metrics';
+import {
+  getBindingCheckErrorType,
+  getTokenExchangeErrorType,
+  serviceAccountsMetrics,
+} from './metrics';
 import { ServiceAccountTokenExchangeError } from './token_exchange_error';
 
 /**
@@ -69,7 +82,7 @@ export interface ServiceAccountMintOptions {
 }
 
 /** Why a bound request's credential is replaced. */
-export type ServiceAccountRefreshTrigger = Exclude<ServiceAccountTokenExchangeTrigger, 'initial'>;
+export type ServiceAccountRefreshTrigger = ServiceAccountCredentialRefreshTrigger;
 
 export interface CreateServiceAccountFakeRequestParams {
   /** The ID of the service account the request should be bound to. */
@@ -96,6 +109,11 @@ export interface CreateServiceAccountFakeRequestParams {
    * made for it.
    */
   boundAt?: string;
+  /**
+   * The registered workload type the request runs, for the renewal and exchange metrics only. It
+   * is never sent upstream.
+   */
+  workload?: ServiceAccountMetricsWorkload;
 }
 
 /**
@@ -132,6 +150,24 @@ export const isTerminalMintFailure = (
   return false;
 };
 
+/**
+ * Classifies a renewal's final failure: by the exchange when the exchange threw it, else by the
+ * binding check the interceptor ran.
+ */
+const getRefreshErrorType = (
+  err: unknown,
+  { raisedByInterceptor, terminal }: { raisedByInterceptor: boolean; terminal: boolean }
+): ServiceAccountCredentialRefreshErrorType =>
+  raisedByInterceptor
+    ? getBindingCheckErrorType(err, { terminal })
+    : getTokenExchangeErrorType(err);
+
+/** Which metrics the registry records, so tests can give it their own. */
+type FakeRequestsMetrics = Pick<
+  ServiceAccountsMetrics,
+  'recordCredentialRefresh' | 'recordExchangeAttempts'
+>;
+
 interface ServiceAccountFakeRequestEntry {
   serviceAccountId: string;
   token: string;
@@ -143,9 +179,17 @@ interface ServiceAccountFakeRequestEntry {
   inflight?: Promise<string>;
   retryAt?: number;
   nonRetryableError?: Error;
+  /**
+   * Whether {@link nonRetryableError} is a renewal's refusal, which later callers count as
+   * `latched`, rather than the end of the request's lease.
+   */
+  refused?: boolean;
   maxLifetimeMs: number;
   mintInterceptor?: ServiceAccountMintInterceptor;
   boundAt?: string;
+  workload?: ServiceAccountMetricsWorkload;
+  /** Token exchanges started for the request so far, the initial mint and its retry included. */
+  exchangeAttempts: number;
 }
 
 /**
@@ -179,7 +223,9 @@ export class ServiceAccountFakeRequests {
       serviceAccountId: string,
       options: ServiceAccountMintOptions
     ) => Promise<ServiceAccountMintedToken>,
-    private readonly requestLifetimeMs: number
+    private readonly requestLifetimeMs: number,
+    private readonly backend: ServiceAccountsBackendType,
+    private readonly metrics: FakeRequestsMetrics = serviceAccountsMetrics
   ) {}
 
   async create({
@@ -188,6 +234,7 @@ export class ServiceAccountFakeRequests {
     maxLifetimeMs,
     mintInterceptor,
     boundAt,
+    workload,
   }: CreateServiceAccountFakeRequestParams): Promise<KibanaRequest> {
     if (maxLifetimeMs !== undefined && !(maxLifetimeMs > 0)) {
       throw new Error(
@@ -203,10 +250,16 @@ export class ServiceAccountFakeRequests {
       );
     }
 
+    let exchangeAttempts = 0;
     const { token, expiresAt } = await this.mintWithInterceptor(
       serviceAccountId,
       { boundAt, trigger: 'initial' },
-      mintInterceptor
+      mintInterceptor,
+      {
+        onAttempt: () => {
+          exchangeAttempts++;
+        },
+      }
     );
 
     // The lowercase `authorization` key is load-bearing: the ES client derives a fake request's
@@ -232,6 +285,8 @@ export class ServiceAccountFakeRequests {
       maxLifetimeMs: maxLifetimeMs ?? this.requestLifetimeMs,
       mintInterceptor,
       boundAt,
+      workload,
+      exchangeAttempts,
     });
 
     this.logger.debug(`Created a fake request bound to service account ${serviceAccountId}`);
@@ -291,31 +346,45 @@ export class ServiceAccountFakeRequests {
     if (!entry) {
       throw new Error('The provided request is not bound to a service account.');
     }
+    const record = (
+      result: ServiceAccountCredentialRefreshResult,
+      errorType?: ServiceAccountCredentialRefreshErrorType
+    ) => this.recordRefresh(entry, trigger, result, errorType);
 
     if (entry.nonRetryableError) {
+      // An expired lease is not a renewal's outcome, so a caller that hits it is not counted.
+      if (entry.refused) {
+        record('latched');
+      }
       throw entry.nonRetryableError;
     }
 
     this.ensureWithinLifetime(entry);
 
     if (entry.inflight) {
+      // Counted once, however the renewal it waits on ends. The caller that started it counts that.
+      record('joined');
       return await entry.inflight;
     }
 
     const now = Date.now();
     if (entry.retryAt !== undefined && now < entry.retryAt) {
+      record('backoff');
       throw new Error(
         'A recent attempt to mint a service account token failed; refusing to retry yet.'
       );
     }
 
     if (now - entry.mintedAt < maxAgeMs) {
+      record('reused');
       return entry.token;
     }
 
     // Remembers the exchange's own failure, if any, so the interceptor's failures can be told
     // apart from it below: the two are retried under different rules.
     let exchangeFailure: { error: unknown } | undefined;
+    // A lease that ends while the replacement is minted fails the renewal, but is not its outcome.
+    let leaseExpired = false;
 
     entry.inflight = this.mintWithInterceptor(
       entry.serviceAccountId,
@@ -325,11 +394,21 @@ export class ServiceAccountFakeRequests {
         onExchangeFailure: (error) => {
           exchangeFailure = { error };
         },
+        // A workload that ended while the first try was out needs no new credential.
+        canRetry: () => this.registry.get(request) === entry,
+        onAttempt: () => {
+          entry.exchangeAttempts++;
+        },
       }
     )
       .then(({ token, expiresAt }) => {
         this.ensureStillRegistered(request, entry);
-        this.ensureWithinLifetime(entry);
+        try {
+          this.ensureWithinLifetime(entry);
+        } catch (err) {
+          leaseExpired = true;
+          throw err;
+        }
 
         // Registry-owned fake requests share mutable raw headers, so subsequent scoped clients
         // observe this replacement despite KibanaRequest exposing the headers as readonly.
@@ -341,6 +420,7 @@ export class ServiceAccountFakeRequests {
         this.logger.debug(
           `Replaced the token of a fake request bound to service account ${entry.serviceAccountId}`
         );
+        record('minted');
         return token;
       })
       .catch((err) => {
@@ -354,7 +434,8 @@ export class ServiceAccountFakeRequests {
           entry.mintInterceptor !== undefined &&
           !(exchangeFailure !== undefined && err === exchangeFailure.error);
 
-        if (isTerminalMintFailure(err, { raisedByInterceptor })) {
+        const terminal = isTerminalMintFailure(err, { raisedByInterceptor });
+        if (terminal) {
           entry.nonRetryableError =
             err instanceof Error
               ? err
@@ -364,6 +445,13 @@ export class ServiceAccountFakeRequests {
             err instanceof ServiceAccountTokenExchangeError ? err.retryAfterMs : 0;
           entry.retryAt =
             Date.now() + Math.max(SERVICE_ACCOUNT_MINT_FAILURE_BACKOFF_MS, retryAfterMs);
+        }
+        if (!leaseExpired) {
+          entry.refused = terminal;
+          record(
+            terminal ? 'refused' : 'failed',
+            getRefreshErrorType(err, { raisedByInterceptor, terminal })
+          );
         }
         this.logger.warn(
           `Failed to replace the token of a fake request bound to service account ${
@@ -412,6 +500,7 @@ export class ServiceAccountFakeRequests {
       now - entry.mintedAt <= reuseWindowMs ||
       (entry.expiresAt !== undefined && entry.expiresAt - now >= validForMs)
     ) {
+      this.recordRefresh(entry, 'self_call', 'reused');
       return entry.token;
     }
 
@@ -439,21 +528,39 @@ export class ServiceAccountFakeRequests {
    * Idempotent; returns whether the request was registered.
    */
   release(request: KibanaRequest): boolean {
-    const released = this.registry.delete(request);
-    if (released) {
-      // Same shared raw headers as the refresh path writes to, so every scoped client derived from
-      // this request loses the credential at once.
-      delete (request.headers as Record<string, string>).authorization;
-      this.logger.debug('Released a service account bound fake request');
+    const entry = this.registry.get(request);
+    if (!entry) {
+      return false;
     }
-    return released;
+
+    this.registry.delete(request);
+    // Same shared raw headers as the refresh path writes to, so every scoped client derived from
+    // this request loses the credential at once.
+    delete (request.headers as Record<string, string>).authorization;
+    this.logger.debug('Released a service account bound fake request');
+    // Recorded once the credential is gone, so a failure to record cannot keep it in place.
+    this.metrics.recordExchangeAttempts({
+      backend: this.backend,
+      workload: entry.workload,
+      attempts: entry.exchangeAttempts,
+    });
+    return true;
   }
 
   private async mintWithInterceptor(
     serviceAccountId: string,
     options: ServiceAccountMintOptions,
     mintInterceptor?: ServiceAccountMintInterceptor,
-    { onExchangeFailure }: { onExchangeFailure?: (error: unknown) => void } = {}
+    {
+      onExchangeFailure,
+      canRetry = () => true,
+      onAttempt,
+    }: {
+      onExchangeFailure?: (error: unknown) => void;
+      canRetry?: () => boolean;
+      /** Called as each exchange starts, the immediate retry included. */
+      onAttempt?: () => void;
+    } = {}
   ): Promise<{ token: string; expiresAt?: number }> {
     // The interceptor contract deals in plain tokens, so the expiry of the one it returns is kept
     // aside rather than threaded through it.
@@ -462,6 +569,7 @@ export class ServiceAccountFakeRequests {
       // The lifetime is counted from before the exchange was sent, not from when it answered: the
       // token was issued somewhere in between, and erring early never overstates what is left.
       const requestedAt = Date.now();
+      onAttempt?.();
       try {
         const { token, expiresInMs } = await this.mintToken(serviceAccountId, options);
         minted = { token, expiresAt: toExpiresAt(requestedAt, expiresInMs) };
@@ -472,8 +580,35 @@ export class ServiceAccountFakeRequests {
       }
     };
 
-    const token = await (mintInterceptor ? mintInterceptor(mint) : mint());
+    const attempt = () => (mintInterceptor ? mintInterceptor(mint) : mint());
+    // A connection that Kibana could not open, for example after a blocked event loop, usually
+    // works on a second try. The retry goes through the interceptor again, so a binding that
+    // changed in the meantime is still checked.
+    const token = await attempt().catch((error) => {
+      if (!(error instanceof ServiceAccountTokenExchangeError && error.notSent && canRetry())) {
+        throw error;
+      }
+      this.logger.debug(
+        `Retrying the token exchange for service account ${serviceAccountId} that was not sent`
+      );
+      return attempt();
+    });
     return { token, expiresAt: token === minted?.token ? minted.expiresAt : undefined };
+  }
+
+  private recordRefresh(
+    { workload }: ServiceAccountFakeRequestEntry,
+    trigger: ServiceAccountRefreshTrigger,
+    result: ServiceAccountCredentialRefreshResult,
+    errorType?: ServiceAccountCredentialRefreshErrorType
+  ): void {
+    this.metrics.recordCredentialRefresh({
+      backend: this.backend,
+      workload,
+      trigger,
+      result,
+      errorType,
+    });
   }
 
   private ensureStillRegistered(

@@ -7,12 +7,15 @@
 
 import type { ContainerModuleLoadOptions } from 'inversify';
 import { Logger, OnSetup, PluginSetup } from '@kbn/core-di';
+import { PluginInitializer } from '@kbn/core-di-server';
 import type { NightshiftSourcesServerSetup } from '@kbn/nightshift-sources-plugin/server';
 import { DetectionEngineSystemClient } from '../lib/engine/tokens';
 import { getErrorMessage } from '../lib/errors/get_error_message';
 import { ReconcileStarter } from '../lib/reconcile/reconcile_starter';
 import { ScopedReconcileRunner } from '../lib/reconcile/scoped_reconcile_runner';
 import { SpaceReconcileLock } from '../lib/reconcile/space_reconcile_lock';
+import { MaxRunsPerMinute } from '../lib/rules/tokens';
+import type { NightshiftDetectionConfig } from '../config';
 
 /** Binds what reconciles the resources the strategies need, such as their alerting rules. */
 export function bindReconcile({ bind }: ContainerModuleLoadOptions): void {
@@ -21,6 +24,12 @@ export function bindReconcile({ bind }: ContainerModuleLoadOptions): void {
     .toResolvedValue(
       (esClient, logger) => new SpaceReconcileLock(esClient, logger.get('reconcile-lock')),
       [DetectionEngineSystemClient, Logger]
+    )
+    .inSingletonScope();
+  bind(MaxRunsPerMinute)
+    .toResolvedValue(
+      (config) => config.get<NightshiftDetectionConfig>().rules.maxRunsPerMinute,
+      [PluginInitializer('config')]
     )
     .inSingletonScope();
   bind(ScopedReconcileRunner).toSelf().inSingletonScope();

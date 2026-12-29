@@ -18,7 +18,7 @@ import React, {
   type PropsWithChildren,
 } from 'react';
 import type { RowSelectionState } from '@tanstack/react-table';
-import { useCreateStore, type ActionsFromReducers } from './store';
+import { useCreateStore, type ActionsFromReducers } from '@kbn/shared-ux-utility';
 import {
   type GroupNode,
   type LeafNode,
@@ -69,7 +69,7 @@ function useDataCascadeStore<G extends GroupNode, L extends LeafNode>() {
 
 export function useDataCascadeActions<
   T extends GroupNode = GroupNode,
-  L extends LeafNode = LeafNode
+  L extends LeafNode = LeafNode,
 >() {
   const ctx = useDataCascadeStore<T, L>();
   return ctx.actions;

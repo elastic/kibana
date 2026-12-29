@@ -1,5 +1,24 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 20,
+          "request": {
+            "firstPage": 0,
+            "pageParam": "offset",
+            "sizeParam": "count"
+          },
+          "response": {
+            "itemsPath": "web.results"
+          },
+          "style": "page"
+        },
+        "path": "/v1/web/search",
+        "source": "search"
+      }
+    ],
     "webSearch": [
       {
         "method": "get",
@@ -22,7 +41,7 @@
   },
   "sources": {
     "search": {
-      "fetchedAt": "2026-11-01T17:16:24.915Z",
+      "fetchedAt": "2026-12-14T14:05:37.039Z",
       "format": "brave-markdown",
       "pages": [
         "api-reference/web/search/"

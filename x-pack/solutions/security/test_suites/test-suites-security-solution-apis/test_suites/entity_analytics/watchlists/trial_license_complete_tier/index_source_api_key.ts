@@ -63,14 +63,14 @@ export default ({ getService }: FtrProviderContext) => {
       method === 'put'
         ? supertestWithoutAuth.put(path)
         : method === 'delete'
-        ? supertestWithoutAuth.delete(path)
-        : supertestWithoutAuth.post(path);
+          ? supertestWithoutAuth.delete(path)
+          : supertestWithoutAuth.post(path);
 
     const authedReq = isServerless
       ? req.set(restrictedUserApiKeyHeader)
       : req.auth(kibanaOnlyUser, USER_PASSWORD);
 
-    authedReq
+    void authedReq
       .set('kbn-xsrf', 'true')
       .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
       .set(X_ELASTIC_INTERNAL_ORIGIN_REQUEST, 'kibana');

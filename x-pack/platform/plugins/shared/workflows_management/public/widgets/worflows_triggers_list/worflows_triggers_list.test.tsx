@@ -115,7 +115,7 @@ describe('TriggerIcon', () => {
   it('should render scheduled label and next execution in tooltip when data is available', async () => {
     const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime.bind(jest) });
     const { container } = render(
-      <TriggerIcon triggerType="scheduled" nextExecution="Jan 15, 2025 11:00 AM" />
+      <TriggerIcon triggerType="scheduled" getNextExecution={() => 'Jan 15, 2025 11:00 AM'} />
     );
 
     expect(container.querySelector('.euiToolTipAnchor')).toBeInTheDocument();
@@ -133,7 +133,7 @@ describe('TriggerIcon', () => {
     const { container } = render(
       <TriggerIcon
         triggerType="scheduled"
-        nextExecution="Jan 15, 2025 11:00 AM"
+        getNextExecution={() => 'Jan 15, 2025 11:00 AM'}
         showLabelInTooltip={false}
       />
     );
@@ -144,5 +144,47 @@ describe('TriggerIcon', () => {
 
     expect(await screen.findByText('Next execution: Jan 15, 2025 11:00 AM')).toBeInTheDocument();
     expect(screen.queryByText('Scheduled')).not.toBeInTheDocument();
+  });
+
+  it('should fall back to the label when no next execution is available and the label is hidden', async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime.bind(jest) });
+    const { container } = render(
+      <TriggerIcon
+        triggerType="scheduled"
+        getNextExecution={() => undefined}
+        showLabelInTooltip={false}
+      />
+    );
+
+    await user.hover(container.querySelector('.euiToolTipAnchor')!);
+    jest.runOnlyPendingTimers();
+
+    expect(await screen.findByText('Scheduled')).toBeInTheDocument();
+    expect(screen.queryByText(/Next execution/)).not.toBeInTheDocument();
+  });
+
+  it('should not evaluate the next execution until the tooltip opens, and re-evaluate on every open', async () => {
+    const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime.bind(jest) });
+    const getNextExecution = jest
+      .fn<string | undefined, []>()
+      .mockReturnValueOnce('Jan 15, 2025 11:00 AM')
+      .mockReturnValue('Jan 15, 2025 11:05 AM');
+    const { container } = render(
+      <TriggerIcon triggerType="scheduled" getNextExecution={getNextExecution} />
+    );
+    expect(getNextExecution).not.toHaveBeenCalled();
+
+    const anchor = container.querySelector('.euiToolTipAnchor')!;
+    await user.hover(anchor);
+    jest.runOnlyPendingTimers();
+    expect(await screen.findByText('Next execution: Jan 15, 2025 11:00 AM')).toBeInTheDocument();
+
+    await user.unhover(anchor);
+    jest.runOnlyPendingTimers();
+    expect(screen.queryByText(/Next execution/)).not.toBeInTheDocument();
+
+    await user.hover(anchor);
+    jest.runOnlyPendingTimers();
+    expect(await screen.findByText('Next execution: Jan 15, 2025 11:05 AM')).toBeInTheDocument();
   });
 });

@@ -13,6 +13,7 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 
 import { createSavedObjectClientMock } from '../mocks';
+import { PackagePolicyAgentVersionIncompatibleError } from '../errors';
 
 import type {
   InstallResult,
@@ -223,6 +224,9 @@ jest.mock('./epm/packages/install', () => ({
     const installedPackage = mockInstalledPackages.get(pkgName);
 
     if (installedPackage) {
+      if (installedPackage.install_status === 'install_failed') {
+        return false;
+      }
       if (installedPackage.version === pkgVersion) {
         return { package: installedPackage, installType: 'reinstall' };
       }
@@ -507,6 +511,60 @@ describe('policy preconfiguration', () => {
         }),
         expect.objectContaining({ id: 'test-1' })
       );
+    });
+
+    it('should skip a package policy blocked by its agents versions without failing setup', async () => {
+      const soClient = getPutPreconfiguredPackagesMock();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      jest.mocked(appContextService).getInternalUserSOClientForSpaceId.mockReturnValue(soClient);
+      const logger = loggingSystemMock.create().get();
+      jest.mocked(appContextService).getLogger.mockReturnValue(logger);
+      mockedPackagePolicyService.create.mockRejectedValueOnce(
+        new PackagePolicyAgentVersionIncompatibleError(
+          'blocked by agents',
+          {
+            package_name: 'test_package',
+            package_version: '3.0.0',
+            version_condition: '^9.4.0',
+            blocked_count: 1,
+            observed_versions: ['9.3.0'],
+          },
+          'add'
+        )
+      );
+      const spyBumpRevision = jest.spyOn(agentPolicy.agentPolicyService, 'bumpRevision');
+
+      const { policies, nonFatalErrors } = await ensurePreconfiguredPackagesAndPolicies(
+        soClient,
+        esClient,
+        [
+          {
+            name: 'Test policy',
+            namespace: 'default',
+            id: 'test-id',
+            package_policies: [
+              {
+                id: 'test-1',
+                name: 'Test package',
+                namespace: 'default',
+                package: { name: 'test_package' },
+                policy_ids: ['test-id'],
+                inputs: {},
+              },
+            ],
+          },
+        ] as PreconfiguredAgentPolicy[],
+        [{ name: 'test_package', version: '3.0.0' }],
+        mockDefaultOutput,
+        mockDefaultDownloadService,
+        DEFAULT_SPACE_ID
+      );
+
+      expect(policies.length).toEqual(1);
+      expect(nonFatalErrors.length).toBe(0);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('blocked by agents'));
+      // Nothing was added, so the agent policy is unchanged
+      expect(spyBumpRevision).not.toHaveBeenCalled();
     });
 
     it('should install packages and configure agent policies successfully for deleted managed policies', async () => {
@@ -966,6 +1024,46 @@ describe('policy preconfiguration', () => {
         )
       ).rejects.toThrow(
         '[Test policy] could not be added. [test_package] could not be installed due to error: [Error: REGISTRY ERROR]'
+      );
+    });
+
+    it('should not create a policy for a package kept as install_failed after a failed install', async () => {
+      const soClient = getPutPreconfiguredPackagesMock();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+      jest.mocked(appContextService).getInternalUserSOClientForSpaceId.mockReturnValue(soClient);
+      const policies: PreconfiguredAgentPolicy[] = [
+        {
+          name: 'Test policy',
+          namespace: 'default',
+          id: 'test-id',
+          package_policies: [
+            {
+              package: { name: 'test_package' },
+              name: 'Test package',
+            },
+          ],
+        },
+      ];
+      mockInstalledPackages.set('test_package', {
+        name: 'test_package',
+        version: '3.0.0',
+        title: 'test_package',
+        install_status: 'install_failed',
+      });
+      mockInstallPackageErrors.set('test_package', 'ASSETS MISSING');
+
+      await expect(
+        ensurePreconfiguredPackagesAndPolicies(
+          soClient,
+          esClient,
+          policies,
+          [{ name: 'test_package', version: '3.0.0' }],
+          mockDefaultOutput,
+          mockDefaultDownloadService,
+          DEFAULT_SPACE_ID
+        )
+      ).rejects.toThrow(
+        '[Test policy] could not be added. [test_package] could not be installed due to error: [Error: ASSETS MISSING]'
       );
     });
 

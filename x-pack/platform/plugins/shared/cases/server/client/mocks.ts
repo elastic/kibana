@@ -56,6 +56,7 @@ import {
   createNotificationServiceMock,
   createTemplatesServiceMock,
   createFieldDefinitionsServiceMock,
+  createObservableServiceMock,
 } from '../services/mocks';
 import { ConfigSchema } from '../config';
 import {
@@ -109,6 +110,8 @@ const createCasesSubClientMock = (): CasesSubClientMock => {
     deleteObservable: jest.fn(),
     bulkAddObservables: jest.fn(),
     bulkDeleteObservables: jest.fn(),
+    bulkGetObservables: jest.fn().mockResolvedValue([]),
+    findObservables: jest.fn().mockResolvedValue({ observables: [], total: 0, cursor: null }),
     getApplicableFields: jest.fn(),
   });
 };
@@ -144,6 +147,7 @@ const createAttachmentsSubClientMock = (): AttachmentsSubClientMock => {
     update: jest.fn(),
     updateAndGetCase: jest.fn(),
     getAllDocumentsAttachedToCase: jest.fn(),
+    getAttachedUnifiedOnlyIds: jest.fn(),
   });
 };
 
@@ -280,6 +284,7 @@ export const createCasesClientMockArgs = () => {
       notificationService: createNotificationServiceMock(),
       templatesService: createTemplatesServiceMock(),
       fieldDefinitionsService: createFieldDefinitionsServiceMock(),
+      observableService: createObservableServiceMock(),
     },
     authorization: createAuthorizationMock(),
     logger: loggingSystemMock.createLogger(),

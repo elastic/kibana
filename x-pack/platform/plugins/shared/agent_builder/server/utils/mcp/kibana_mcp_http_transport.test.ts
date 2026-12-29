@@ -9,7 +9,11 @@ import { KibanaMcpHttpTransport } from './kibana_mcp_http_transport';
 import type { KibanaRequest, KibanaResponseFactory, RouteMethod } from '@kbn/core-http-server';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import type { CallToolResult, JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
+import type {
+  CallToolResult,
+  JSONRPCMessage,
+  JSONRPCResponse,
+} from '@modelcontextprotocol/sdk/types.js';
 import { randomUUID } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from '@kbn/zod/v4';
@@ -19,6 +23,7 @@ const mockLogger = mockLoggerFactory.get('mock logger');
 
 interface TestServerConfig {
   sessionIdGenerator: (() => string) | undefined;
+  onResponse?: (message: JSONRPCResponse) => void;
 }
 
 /**
@@ -84,6 +89,7 @@ async function createTestServer(
   const transport = new KibanaMcpHttpTransport({
     sessionIdGenerator: config.sessionIdGenerator,
     logger: mockLogger,
+    onResponse: config.onResponse,
   });
 
   await mcpServer.connect(transport);
@@ -531,6 +537,44 @@ describe('KibanaMcpHttpTransport', () => {
         },
         id: 'tools-1',
       });
+    });
+
+    it('should report the response of a request to onResponse', async () => {
+      const onResponse = jest.fn();
+      const { transport: observedTransport } = await createTestServer({
+        sessionIdGenerator: undefined,
+        onResponse,
+      });
+      const request = createMockKibanaRequest(TEST_MESSAGES.toolsList, {
+        'content-type': 'application/json',
+        accept: 'application/json',
+      });
+
+      const response = await observedTransport.handleRequest(request, responseFactory);
+
+      expect(onResponse).toHaveBeenCalledTimes(1);
+      expect(onResponse).toHaveBeenCalledWith(JSON.parse(response.payload as string));
+      await observedTransport.close();
+    });
+  });
+
+  describe('Response observer failures', () => {
+    it('should still answer the request when onResponse throws', async () => {
+      const { transport: observedTransport } = await createTestServer({
+        sessionIdGenerator: undefined,
+        onResponse: () => {
+          throw new Error('observer failed');
+        },
+      });
+      const request = createMockKibanaRequest(TEST_MESSAGES.toolsList, {
+        'content-type': 'application/json',
+        accept: 'application/json',
+      });
+
+      const response = await observedTransport.handleRequest(request, responseFactory);
+
+      expect(response.status).toBe(200);
+      await observedTransport.close();
     });
   });
 

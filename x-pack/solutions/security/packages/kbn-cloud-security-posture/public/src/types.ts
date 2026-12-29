@@ -14,8 +14,7 @@ import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { IndexPatternFieldEditorStart } from '@kbn/data-view-field-editor-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { HttpSetup, ToastsStart } from '@kbn/core/public';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
-import type { FlyoutPanelProps } from '@kbn/expandable-flyout';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { DiscoverStart } from '@kbn/discover-plugin/public';
 import type { FleetStart } from '@kbn/fleet-plugin/public';
@@ -88,15 +87,15 @@ interface PreviewModeProps {
 interface NonPreviewModeProps {
   isPreviewMode?: false | undefined;
 }
-export type FindingsMisconfigurationPanelExpandableFlyoutPropsNonPreview = FlyoutPanelProps & {
+export interface FindingsMisconfigurationPanelExpandableFlyoutPropsNonPreview {
   id: 'findings-misconfiguration-panel';
   params: BaseMisconfigurationFlyoutProps & NonPreviewModeProps;
-};
+}
 
-export type FindingsMisconfigurationPanelExpandableFlyoutPropsPreview = FlyoutPanelProps & {
+export interface FindingsMisconfigurationPanelExpandableFlyoutPropsPreview {
   id: 'findings-misconfiguration-panel-preview';
   params: BaseMisconfigurationFlyoutProps & PreviewModeProps;
-};
+}
 
 export type FindingsMisconfigurationPanelExpandableFlyoutProps =
   | FindingsMisconfigurationPanelExpandableFlyoutPropsNonPreview
@@ -156,15 +155,15 @@ interface BaseVulnerabilityFlyoutProps {
   eventId?: string;
 }
 
-export type FindingsVulnerabilityPanelExpandableFlyoutPropsNonPreview = FlyoutPanelProps & {
+export interface FindingsVulnerabilityPanelExpandableFlyoutPropsNonPreview {
   id: 'findings-vulnerability-panel';
   params: BaseVulnerabilityFlyoutProps & NonPreviewModeProps;
-};
+}
 
-export type FindingsVulnerabilityPanelExpandableFlyoutPropsPreview = FlyoutPanelProps & {
+export interface FindingsVulnerabilityPanelExpandableFlyoutPropsPreview {
   id: 'findings-vulnerability-panel-preview';
   params: BaseVulnerabilityFlyoutProps & PreviewModeProps;
-};
+}
 
 export type FindingsVulnerabilityPanelExpandableFlyoutProps =
   | FindingsVulnerabilityPanelExpandableFlyoutPropsNonPreview

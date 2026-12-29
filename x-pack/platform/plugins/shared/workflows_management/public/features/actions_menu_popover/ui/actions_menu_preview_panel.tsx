@@ -36,12 +36,13 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { getBaseConnectorType } from '@kbn/workflows-ui';
 import { getActionIconTileVariantStyle } from './action_icon_tile.styles';
+import { ActionsMenuIcon } from './actions_menu_icon';
 import { panelStyles, previewStepRowStyles } from './actions_menu_preview_panel.styles';
 import { ActionsMenuAiIcon } from './ai_icon_tile';
 import { WORKFLOWS_DOCUMENTATION_URL } from '../../../../common';
 import { useKibana } from '../../../hooks/use_kibana';
 import { StepIcon } from '../../../shared/ui/step_icons/step_icon';
-import { useWorkflowJsonSchema } from '../../validate_workflow_yaml/model/use_workflow_json_schema';
+import { useGetWorkflowJsonSchema } from '../../validate_workflow_yaml/model/use_workflow_json_schema';
 import { getIconGlyphColor } from '../lib/get_action_options';
 import { getStepPreviewData } from '../lib/get_step_preview_data';
 import { getFieldsFromZodSchema } from '../lib/get_step_preview_fields';
@@ -175,13 +176,14 @@ export function ActionsMenuPreviewPanel({
 function DefaultPanel() {
   const styles = useMemoCss(panelStyles);
   const { http, notifications } = useKibana().services;
-  const { jsonSchema } = useWorkflowJsonSchema({ loose: false });
+  const getWorkflowJsonSchema = useGetWorkflowJsonSchema({ loose: false });
   const illustrationUrl = http?.basePath.prepend(
     '/plugins/workflowsManagement/assets/illustration_hand_touch.svg'
   );
 
   const handleDownloadSchema = useCallback(() => {
     try {
+      const { jsonSchema } = getWorkflowJsonSchema();
       const blob = new Blob([JSON.stringify(jsonSchema, null, 2)], {
         type: 'application/json',
       });
@@ -200,7 +202,7 @@ function DefaultPanel() {
         }),
       });
     }
-  }, [jsonSchema, notifications]);
+  }, [getWorkflowJsonSchema, notifications]);
 
   return (
     <EuiFlexGroup direction="column" gutterSize="none" css={styles.fill} responsive={false}>
@@ -350,8 +352,8 @@ function SectionPreviewPanel({
     const raw = isActionGroup(section)
       ? section.options
       : isActionConnectorGroup(section)
-      ? section.options
-      : [];
+        ? section.options
+        : [];
     return [...raw].sort((a, b) =>
       a.label.localeCompare(b.label, undefined, { sensitivity: 'base', numeric: true })
     );
@@ -652,7 +654,7 @@ function PreviewStepIcon({
     );
   }
   if (isActionGroup(step) || isActionOption(step)) {
-    return <EuiIcon type={step.iconType} size="m" color={glyphColor} aria-hidden />;
+    return <ActionsMenuIcon type={step.iconType} size="m" color={glyphColor} aria-hidden />;
   }
   return null;
 }

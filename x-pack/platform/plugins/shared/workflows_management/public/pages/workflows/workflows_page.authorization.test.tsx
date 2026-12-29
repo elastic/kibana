@@ -11,9 +11,11 @@ import React from 'react';
 import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
 import { I18nProvider } from '@kbn/i18n-react';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { WorkflowsManagementUiActions } from '@kbn/workflows/common/privileges';
 import { useShowManagedWorkflowsSetting, useWorkflows } from '@kbn/workflows-ui';
 import { WorkflowsPage } from '.';
 import { PLUGIN_ID } from '../../../common';
+import { APP_PATHS } from '../../app_paths';
 import { useWorkflowFiltersOptions } from '../../entities/workflows/model/use_workflow_stats';
 import { TestWrapper } from '../../shared/test_utils/test_wrapper';
 
@@ -104,10 +106,12 @@ function mockCapabilities(
     readWorkflow = true,
     readManagedWorkflow = true,
     manageConnectors = true,
+    manageSecrets = false,
   }: {
     readWorkflow?: boolean;
     readManagedWorkflow?: boolean;
     manageConnectors?: boolean;
+    manageSecrets?: boolean;
   } = {}
 ): void {
   mockNavigateToApp = jest.fn();
@@ -120,6 +124,7 @@ function mockCapabilities(
             readWorkflow,
             readManagedWorkflow,
             updateWorkflow,
+            [WorkflowsManagementUiActions.manageSecrets]: manageSecrets,
           },
           management: {
             insightsAndAlerting: {
@@ -280,6 +285,27 @@ describe('WorkflowsPage authorization', () => {
 
     await openAppMenuOverflow();
     expect(screen.queryByTestId('workflowAddConnectorsLink')).not.toBeInTheDocument();
+  });
+
+  it('opens the secrets page from the overflow menu for a user who can manage secrets', async () => {
+    mockCapabilities(true, true, { manageSecrets: true });
+
+    renderPage();
+
+    await openAppMenuOverflow();
+    fireEvent.click(await screen.findByTestId('workflowsSecretsButton'));
+
+    expect(mockNavigateToApp).toHaveBeenCalledWith(PLUGIN_ID, { path: APP_PATHS.secrets });
+  });
+
+  it('hides the secrets entry from a user who cannot manage secrets', async () => {
+    mockCapabilities(true, true, { manageSecrets: false });
+
+    renderPage();
+
+    await openAppMenuOverflow();
+    expect(await screen.findByTestId('importWorkflowsButton')).toBeInTheDocument();
+    expect(screen.queryByTestId('workflowsSecretsButton')).not.toBeInTheDocument();
   });
 
   it('hides the managed filter when the setting is disabled', () => {

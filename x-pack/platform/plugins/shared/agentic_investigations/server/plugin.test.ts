@@ -52,7 +52,7 @@ const createContext = ({ escalationsEnabled = true }: { escalationsEnabled?: boo
     config: {
       get: () => ({ enabled: true, escalations: { enabled: escalationsEnabled } }),
     },
-  } as unknown as ConstructorParameters<typeof AgenticInvestigationsPlugin>[0]);
+  }) as unknown as ConstructorParameters<typeof AgenticInvestigationsPlugin>[0];
 
 const setupPlugin = ({ escalationsEnabled }: { escalationsEnabled?: boolean } = {}) => {
   const plugin = new AgenticInvestigationsPlugin(createContext({ escalationsEnabled }));
@@ -107,7 +107,6 @@ const startPlugin = (plugin: AgenticInvestigationsPlugin) => {
     coreStart as never,
     {
       agentBuilder,
-      spaces: undefined,
       security: undefined,
     } as never
   );

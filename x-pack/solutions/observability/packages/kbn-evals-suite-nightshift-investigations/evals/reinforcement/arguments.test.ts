@@ -6,7 +6,13 @@
  */
 
 import { parseMermaidDecisionTree } from '@kbn/nightshift-decision-trees';
-import { gradeSubmissions, parseSubmissions, submissionsForTree } from './arguments';
+import {
+  gradeSubmissions,
+  parseSubmissions,
+  reinforcesTree,
+  submissionsForTree,
+  submissionsForTrees,
+} from './arguments';
 import type { SubmitArguments } from './types';
 
 const PRIOR = `flowchart TD
@@ -335,5 +341,243 @@ describe('submissionsForTree', () => {
     });
 
     expect(score).toBe(1);
+  });
+});
+
+describe('submissionsForTrees', () => {
+  const traversing = (treeId: string): SubmitArguments => ({
+    traversals: [{ tree_id: treeId, visited_path: ['S1', 'E1'] }],
+  });
+  const submissions = [traversing('symptom:a'), traversing('symptom:b')];
+
+  it('returns one tree list for a single tree', () => {
+    expect(submissionsForTrees(submissions, ['symptom:a'])).toHaveLength(1);
+  });
+
+  it('keys each tree list by tree id when the round touched several trees', () => {
+    const keyed = submissionsForTrees(submissions, ['symptom:a', 'symptom:b']);
+
+    expect(Object.keys(keyed)).toEqual(['symptom:a', 'symptom:b']);
+  });
+});
+
+describe('grading every submit for a tree', () => {
+  const TREE_ID = 'symptom:eql-slo-burn-rate';
+  const CONFIRMED = '{"status":"confirmed","candidate":"pod deleted"}';
+  const reinforcing: SubmitArguments = {
+    summary: 'Merged the duplicate pod nodes and marked the confirmed path.',
+    symptom_trees: [{ tree_id: TREE_ID, merged_nodes: [{ from: ['E3'], into: 'E2' }] }],
+    traversals: [
+      {
+        tree_id: TREE_ID,
+        visited_path: ['S1', 'E1', 'D1', { id: 'E2', condition: 'yes' }],
+        causal_path: ['D1', { id: 'E2', condition: 'yes' }],
+      },
+    ],
+  };
+  const noChange: SubmitArguments = {
+    summary: 'No tree changes.',
+    symptom_trees: [],
+    traversals: [
+      {
+        tree_id: TREE_ID,
+        visited_path: ['S1', 'E1', 'D1', { id: 'E2', condition: 'yes' }, 'X1'],
+        causal_path: [],
+      },
+    ],
+  };
+
+  it('passes when an earlier accepted submit reinforced the tree and a later one changed nothing', () => {
+    const submissions = [reinforcing, noChange];
+
+    const { score, explanation } = gradeSubmissions({
+      submissions,
+      prior,
+      submitted,
+      response: CONFIRMED,
+      requireMerge: true,
+    });
+
+    expect(explanation).not.toContain('is empty');
+    expect(score).toBe(1);
+    expect(reinforcesTree(submissions, TREE_ID)).toBe(true);
+  });
+
+  it('fails when the stored counts show the run did not reinforce the tree', () => {
+    // The submit carrying the causal path was rejected, so nothing was reinforced.
+    const submissions = [reinforcing, noChange];
+
+    const { score, explanation } = gradeSubmissions({
+      submissions,
+      prior,
+      submitted,
+      response: CONFIRMED,
+      reinforced: false,
+    });
+
+    expect(score).toBe(0);
+    expect(explanation).toContain(`the run did not reinforce ${TREE_ID}`);
+    expect(reinforcesTree(submissions, TREE_ID, false)).toBe(false);
+  });
+
+  it('passes on stored counts that show the tree was reinforced', () => {
+    const { score } = gradeSubmissions({
+      submissions: [reinforcing, noChange],
+      prior,
+      submitted,
+      response: CONFIRMED,
+      reinforced: true,
+    });
+
+    expect(score).toBe(1);
+  });
+
+  it('fails a tree the run never wrote, even when a later empty submit looks consistent', () => {
+    // The tool rejected the only submit that walked the tree; the empty one after it saved nothing.
+    const { score, explanation } = gradeSubmissions({
+      submissions: [noChange, { summary: 'Done.', symptom_trees: [], traversals: [] }],
+      prior,
+      submitted: prior,
+      response: 'No cause was confirmed.',
+      written: false,
+      reinforced: false,
+    });
+
+    expect(score).toBe(0);
+    expect(explanation).toContain(`The run saved nothing to ${TREE_ID}`);
+  });
+
+  it('passes a reinforced tree when a rejected retry after it carried a bad causal path', () => {
+    const badRetry: SubmitArguments = {
+      traversals: [{ tree_id: TREE_ID, visited_path: ['S1', 'E1'], causal_path: ['E1', 'X2'] }],
+    };
+    const submissions = [reinforcing, badRetry, noChange];
+    const grade = (reinforced?: boolean) =>
+      gradeSubmissions({ submissions, prior, submitted, response: CONFIRMED, reinforced });
+
+    expect(grade(true).score).toBe(1);
+    // Without the counts, only the last causal path is trusted.
+    expect(grade(undefined).score).toBe(0);
+  });
+
+  it('passes a reinforced tree when the graded submit is a rejected retry with a bad causal path', () => {
+    // The retry walks a valid path but its causal path is unmarked; a final submit names no traversal.
+    const badRetry: SubmitArguments = {
+      traversals: [
+        {
+          tree_id: TREE_ID,
+          visited_path: ['S1', 'E1', 'D1'],
+          causal_path: ['E1', 'D1'],
+        },
+      ],
+    };
+    const submissions = [
+      reinforcing,
+      badRetry,
+      { summary: 'Done.', symptom_trees: [], traversals: [] },
+    ];
+    const grade = (reinforced?: boolean) =>
+      gradeSubmissions({ submissions, prior, submitted, response: CONFIRMED, reinforced });
+
+    expect(grade(true).score).toBe(1);
+    expect(grade(undefined).explanation).toContain('causal_path edges must carry ✅');
+  });
+
+  it('fails a tree the run reinforced when the response confirms no cause', () => {
+    const { score, explanation } = gradeSubmissions({
+      submissions: [noChange],
+      prior,
+      submitted,
+      response: 'No cause was confirmed.',
+      reinforced: true,
+    });
+
+    expect(score).toBe(0);
+    expect(explanation).toContain(`the run reinforced ${TREE_ID}`);
+  });
+
+  it('fails an earlier causal path that no longer carries ✅ on the submitted tree', () => {
+    const { score, explanation } = gradeSubmissions({
+      submissions: [reinforcing, noChange],
+      prior,
+      submitted: parseMermaidDecisionTree(MERGED.replace('✅ ', ''), TREE_ID),
+      response: CONFIRMED,
+    });
+
+    expect(score).toBe(0);
+    expect(explanation).toContain('causal_path edges must carry ✅');
+  });
+
+  describe('an earlier merge the submitted tree does not reflect', () => {
+    const mergeOnly: SubmitArguments = {
+      symptom_trees: reinforcing.symptom_trees,
+      traversals: [{ tree_id: TREE_ID, visited_path: ['S1', 'E1', 'D1'] }],
+    };
+    const retry: SubmitArguments = { ...noChange, traversals: mergeOnly.traversals };
+    const grade = (requireMerge: boolean) =>
+      gradeSubmissions({
+        submissions: [mergeOnly, retry],
+        prior,
+        submitted: prior,
+        response: 'No cause was confirmed.',
+        requireMerge,
+      });
+
+    it('is not credited when the round requires a merge', () => {
+      const { score, explanation } = grade(true);
+
+      expect(score).toBe(0);
+      expect(explanation).toContain('merged_nodes is empty');
+    });
+
+    it('is not reported when the retry dropped it and no merge is required', () => {
+      // The tool rejected the merge because E3 is still in the tree, and the retry dropped it.
+      const { score, explanation } = grade(false);
+
+      expect(explanation).not.toContain('E3 is still in the submitted tree');
+      expect(score).toBe(1);
+    });
+  });
+
+  it('does not report merges the tool rejected on a new tree once the retry drops them', () => {
+    const { score, explanation } = gradeSubmissions({
+      submissions: [
+        {
+          symptom_trees: [{ tree_id: TREE_ID, merged_nodes: [{ from: ['E3'], into: 'E2' }] }],
+          traversals: [{ tree_id: TREE_ID, visited_path: ['S1', 'E1', 'D1'] }],
+        },
+        { symptom_trees: [], traversals: [{ tree_id: TREE_ID, visited_path: ['S1', 'E1', 'D1'] }] },
+      ],
+      prior: undefined,
+      submitted,
+      response: 'No cause was confirmed.',
+    });
+
+    expect(explanation).not.toContain('no prior tree to merge');
+    expect(score).toBe(1);
+  });
+
+  it('grades the last submit that walked the tree when a later one names no traversal', () => {
+    const { score, explanation } = gradeSubmissions({
+      submissions: [reinforcing, { summary: 'Done.', symptom_trees: [], traversals: [] }],
+      prior,
+      submitted,
+      response: CONFIRMED,
+    });
+
+    expect(explanation).not.toContain('no traversal');
+    expect(score).toBe(1);
+  });
+
+  it('fails an earlier accepted causal path when the response confirms no cause', () => {
+    const { score, explanation } = gradeSubmissions({
+      submissions: [reinforcing, noChange],
+      prior,
+      submitted,
+      response: 'No cause was confirmed.',
+    });
+
+    expect(score).toBe(0);
+    expect(explanation).toContain('does not confirm a cause');
   });
 });

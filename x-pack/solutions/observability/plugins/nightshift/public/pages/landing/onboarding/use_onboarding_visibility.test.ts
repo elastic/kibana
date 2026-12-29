@@ -52,10 +52,33 @@ const setup = ({
 describe('useOnboardingVisibility', () => {
   beforeEach(() => window.localStorage.clear());
 
-  it('onboards a space without automations, even with investigations', () => {
+  it('onboards a space without automations and investigations', () => {
+    const { result } = setup();
+    expect(result.current.showOnboarding).toBe(true);
+    expect(result.current.latestInvestigation).toBeUndefined();
+  });
+
+  it('is done once the space has an investigation, even without automations', () => {
     const { result } = setup({ investigations: [investigation] });
+    expect(result.current.showOnboarding).toBe(false);
+    expect(result.current.latestInvestigation).toBe(investigation);
+  });
+
+  it('keeps an active session open after the trial investigation appears', () => {
+    const { result, rerender } = setup();
+    expect(result.current.showOnboarding).toBe(true);
+
+    mockUseFetchLatestInvestigation.mockReturnValue({
+      latestInvestigation: investigation,
+      isInitialLoading: false,
+      error: null,
+    });
+    rerender();
+
     expect(result.current.showOnboarding).toBe(true);
     expect(result.current.latestInvestigation).toBe(investigation);
+    act(() => result.current.dismiss());
+    expect(result.current.showOnboarding).toBe(false);
   });
 
   it('is done once the space has an automation', () => {
@@ -100,7 +123,7 @@ describe('useOnboardingVisibility', () => {
     expect(result.current.showOnboarding).toBe(false);
   });
 
-  it('waits for the investigation lookup before latching an empty-automation session', () => {
+  it('waits for the investigation lookup before deciding, and skips onboarding if one exists', () => {
     mockUseFetchAutomations.mockReturnValue({
       data: { automations: [] },
       isInitialLoading: false,
@@ -129,8 +152,68 @@ describe('useOnboardingVisibility', () => {
     rerender();
 
     expect(result.current.isLoading).toBe(false);
-    expect(result.current.showOnboarding).toBe(true);
+    expect(result.current.showOnboarding).toBe(false);
     expect(result.current.latestInvestigation).toBe(investigation);
+  });
+
+  it('does not open a session from a cached empty result while it is refetched', () => {
+    mockUseFetchAutomations.mockReturnValue({
+      data: { automations: [] },
+      isInitialLoading: false,
+      isError: false,
+    });
+    mockUseFetchLatestInvestigation.mockReturnValue({
+      latestInvestigation: undefined,
+      isInitialLoading: false,
+      isFetching: true,
+      error: null,
+    });
+    const { result, rerender } = renderHook(() =>
+      useOnboardingVisibility({ isEnabled: true, canUseAutomations: true, forceOnboarding: false })
+    );
+
+    mockUseFetchLatestInvestigation.mockReturnValue({
+      latestInvestigation: investigation,
+      isInitialLoading: false,
+      isFetching: false,
+      error: null,
+    });
+    rerender();
+
+    expect(result.current.showOnboarding).toBe(false);
+  });
+
+  it('ignores cached automations once automations are not usable', () => {
+    expect(
+      setup({ canUseAutomations: false, automations: [{ id: 'a-1' }] }).result.current
+        .showOnboarding
+    ).toBe(true);
+  });
+
+  it('stops polling for the trial investigation when an existing one skips onboarding', () => {
+    setup({ investigations: [investigation] });
+    const [{ refetchInterval }] = mockUseFetchLatestInvestigation.mock.lastCall;
+
+    expect(refetchInterval(investigation)).toBe(false);
+    expect(refetchInterval(undefined)).toBe(5_000);
+  });
+
+  it('keeps polling for the trial investigation in an open session', () => {
+    const { rerender } = setup();
+    mockUseFetchLatestInvestigation.mockReturnValue({
+      latestInvestigation: investigation,
+      isInitialLoading: false,
+      error: null,
+    });
+    rerender();
+    const [{ refetchInterval }] = mockUseFetchLatestInvestigation.mock.lastCall;
+
+    expect(refetchInterval(investigation)).toBe(5_000);
+  });
+
+  it('forces onboarding with an investigation', () => {
+    const { result } = setup({ investigations: [investigation], forceOnboarding: true });
+    expect(result.current.showOnboarding).toBe(true);
   });
 
   it('forces onboarding with an automation', () => {
@@ -138,7 +221,7 @@ describe('useOnboardingVisibility', () => {
     expect(result.current.showOnboarding).toBe(true);
   });
 
-  it('falls back to "has an investigation" without automations', () => {
+  it('only counts investigations without automations', () => {
     expect(setup({ canUseAutomations: false }).result.current.showOnboarding).toBe(true);
     expect(
       setup({ canUseAutomations: false, investigations: [investigation] }).result.current

@@ -18,7 +18,8 @@ project:
   sourceRoot: x-pack/platform/test_plugins/encrypted_saved_objects_api_integration/plugins/api_consumer_plugin
 dependsOn:
   - '@kbn/core'
-  - '@kbn/config-schema'
+  - '@kbn/zod'
+  - '@kbn/zod-helpers'
   - '@kbn/std'
   - '@kbn/encrypted-saved-objects-plugin'
   - '@kbn/spaces-plugin'

@@ -37,10 +37,10 @@ const mockedGetKibanaModuleData = getKibanaModuleData as jest.MockedFunction<
 >;
 
 const createMockConfig = (configFile?: string): FullConfig =>
-  ({ configFile } as unknown as FullConfig);
+  ({ configFile }) as unknown as FullConfig;
 
 const createMockSuite = (tests: TestCase[]): Suite =>
-  ({ allTests: () => tests } as unknown as Suite);
+  ({ allTests: () => tests }) as unknown as Suite;
 
 const createMockTestCase = (overrides: {
   outcome: ReturnType<TestCase['outcome']>;
@@ -72,13 +72,14 @@ const createMockResult = (
     attachments: [],
     error: { message: 'boom', stack: 'stack trace' },
     stdout: [],
-  } as unknown as TestResult);
+  }) as unknown as TestResult;
 
-const createMockFullResult = (): FullResult => ({ status: 'failed', duration: 1000 } as FullResult);
+const createMockFullResult = (): FullResult => ({ status: 'failed', duration: 1000 }) as FullResult;
 
 describe('ScoutFailedTestReporter', () => {
   let reporter: ScoutFailedTestReporter;
   let reportLogEventSpy: jest.SpyInstance;
+  let reportSaveSpy: jest.SpyInstance;
   let trackerSaveSpy: jest.SpyInstance;
   let trackerAddFailureSpy: jest.SpyInstance;
 
@@ -87,7 +88,7 @@ describe('ScoutFailedTestReporter', () => {
     reportLogEventSpy = jest
       .spyOn((reporter as any).report, 'logEvent')
       .mockImplementation(() => {});
-    jest.spyOn((reporter as any).report, 'save').mockImplementation(() => {});
+    reportSaveSpy = jest.spyOn((reporter as any).report, 'save').mockImplementation(() => {});
     jest.spyOn((reporter as any).report, 'conclude').mockImplementation(() => {});
     trackerSaveSpy = jest.spyOn(ScoutFailureTracker.prototype, 'save').mockImplementation(() => {});
     trackerAddFailureSpy = jest.spyOn(ScoutFailureTracker.prototype, 'addFailure');
@@ -128,6 +129,11 @@ describe('ScoutFailedTestReporter', () => {
 
     expect(excludeTestIds.has(flakyId)).toBe(true);
     expect(excludeTestIds.has(hardFailureId)).toBe(false);
+
+    // The report artifact gets the same ids, to mark the flaky test in its summary.
+    expect(reportSaveSpy).toHaveBeenCalledWith(expect.any(String), {
+      flakyTestIds: new Set([flakyId]),
+    });
   });
 
   it('stamps distinct attempt numbers on each attempt of a repeatedly-failing test', () => {

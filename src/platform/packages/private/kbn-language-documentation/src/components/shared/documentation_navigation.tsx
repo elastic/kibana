@@ -6,8 +6,9 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
-import React from 'react';
+import React, { useMemo } from 'react';
 import { css } from '@emotion/react';
+import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import {
   EuiFlexItem,
   EuiFlexGroup,
@@ -19,14 +20,21 @@ import {
   EuiComboBox,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import type { DocumentationGroup } from '../../types';
+import { documentationLinkLabel } from './labels';
+import { getItemScrollTargetKey } from './scroll_target_key';
+
+/** An option whose `value` is the key of the section it scrolls to. */
+export type DocumentationNavigationOption = EuiComboBoxOptionOption<string>;
 
 interface DocumentationNavProps {
   searchText: string;
   setSearchText: (text: string) => void;
-  onNavigationChange: (selectedOptions: Array<{ label: string }>) => void;
-  filteredGroups?: Array<{ label: string }>;
+  onNavigationChange: (selectedOptions: DocumentationNavigationOption[]) => void;
+  filteredGroups: DocumentationGroup[];
   linkToDocumentation?: string;
-  selectedSection?: string;
+  linkToDocumentationLabel?: string;
+  selectedOption?: DocumentationNavigationOption;
 }
 
 function DocumentationNav({
@@ -35,9 +43,27 @@ function DocumentationNav({
   onNavigationChange,
   filteredGroups,
   linkToDocumentation,
-  selectedSection,
+  linkToDocumentationLabel = documentationLinkLabel,
+  selectedOption,
 }: DocumentationNavProps) {
   const { euiTheme } = useEuiTheme();
+
+  // A group without items is listed as an option, so it can still be selected to scroll to it.
+  const options = useMemo<DocumentationNavigationOption[]>(
+    () =>
+      filteredGroups.map(({ label, items }) =>
+        items.length
+          ? {
+              label,
+              options: items.map((item) => {
+                const key = getItemScrollTargetKey(label, item.label);
+                return { label: item.label, key, value: key };
+              }),
+            }
+          : { label, value: label }
+      ),
+    [filteredGroups]
+  );
 
   return (
     <>
@@ -57,9 +83,7 @@ function DocumentationNav({
                     target="_blank"
                     data-test-subj="language-documentation-navigation-link"
                   >
-                    {i18n.translate('languageDocumentation.esqlDocsLinkLabel', {
-                      defaultMessage: 'View full ES|QL documentation',
-                    })}
+                    {linkToDocumentationLabel}
                   </EuiLink>
                 </EuiText>
               )
@@ -73,8 +97,8 @@ function DocumentationNav({
                 defaultMessage: 'Commands and functions',
               })}
               data-test-subj="language-documentation-navigation-dropdown"
-              options={filteredGroups}
-              selectedOptions={selectedSection ? [{ label: selectedSection }] : []}
+              options={options}
+              selectedOptions={selectedOption ? [selectedOption] : []}
               singleSelection={{ asPlainText: true }}
               onChange={onNavigationChange}
               compressed

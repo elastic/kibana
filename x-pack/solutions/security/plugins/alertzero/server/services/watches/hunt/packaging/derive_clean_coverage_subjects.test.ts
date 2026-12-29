@@ -45,7 +45,7 @@ const reportContext: ReportHuntContext = {
   iocs: [
     { type: 'ip', value: '203.0.113.60' },
     { type: 'ip', value: '203.0.113.61' },
-    { type: 'email', value: 'signin-watch@lab-demo.test' },
+    { type: 'email', value: 'signin-watch@lab-demo.elastic.dev' },
   ],
   vendor: 'Amazon',
   bodyText: 'Analysts observed repeated console sign-in failures.',
@@ -106,7 +106,7 @@ describe('deriveCleanCoverageSubjects', () => {
 
   it('follows the quote with the report title, techniques, indicators, and vendor', () => {
     expect(deriveCleanCoverageSubjects(defaultArgs)[0].threatSummary).toContain(
-      'Techniques: T1110.003\nIndicators: ip: 203.0.113.60, ip: 203.0.113.61, email: signin-watch@lab-demo.test\nVendor/product: Amazon'
+      'Techniques: T1110.003\nIndicators: ip: 203.0.113.60, ip: 203.0.113.61, email: signin-watch@lab-demo.elastic.dev\nVendor/product: Amazon'
     );
   });
 
@@ -168,6 +168,28 @@ describe('deriveCleanCoverageSubjects', () => {
         'ES|QL: executed_inconclusive, rows could not be evaluated'
       );
     });
+  });
+
+  it('says in content that the rows matched but were not tied to the report', () => {
+    const [subject] = deriveCleanCoverageSubjects({
+      ...defaultArgs,
+      inputs: {
+        ...inputs,
+        behaviors: (inputs.behaviors ?? []).map((behavior) => ({
+          ...behavior,
+          execution: {
+            executed: true,
+            row_count: 3,
+            hit: false,
+            inconclusive_reason: 'unlinked_to_report',
+          },
+        })),
+      },
+    });
+    expect(subject.content).toContain(
+      'ES|QL: executed_inconclusive, 3 rows matched but not tied to the report'
+    );
+    expect(subject.content).not.toContain('could not be evaluated');
   });
 
   describe('without coordinator inputs', () => {

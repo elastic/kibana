@@ -17,7 +17,12 @@
     ],
     "requiredPlugins": [
       "management",
-      "features"
+      "features",
+      "indexManagement",
+      "share"
+    ],
+    "optionalPlugins": [
+      "cloud"
     ],
     "requiredBundles": [
       "kibanaReact"

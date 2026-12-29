@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { Subject } from 'rxjs';
+import { createRequestAbortedError } from '@kbn/agent-builder-common';
 import { NightshiftModelNotFoundError } from '@kbn/significant-events-schema';
 import {
   EVENT_CHAIN_DEPTH_HEADER,
@@ -17,6 +19,8 @@ import {
   MAX_INFERENCE_DOCUMENT_FIELDS,
   MAX_INFERENCE_FIELD_NAME_LENGTH,
 } from '../../../../lib/significant_events/features';
+import { identifyInferredFeatures } from '../../../../lib/significant_events/features/identify_inferred_features';
+import { SourceWriteConflictError } from '../../../../lib/errors/source_write_conflict_error';
 import { assertSignificantEventsAccess } from '../../../utils/assert_significant_events_access';
 import { internalIdentifyKIFeaturesRoutes } from './identify_route';
 
@@ -24,7 +28,6 @@ jest.mock('../../../utils/assert_significant_events_access', () => ({
   assertSignificantEventsAccess: jest.fn().mockResolvedValue(undefined),
 }));
 
-const mockGetStreamSamplingSource = jest.fn();
 const mockGetStreamTypeFromDefinition = jest.fn();
 const mockIdentifyInferredFeatures = jest.fn();
 const mockIdentifyComputedFeatures = jest.fn();
@@ -34,7 +37,6 @@ const mockResolveNightshiftModelForRequest = jest.fn(
 );
 
 jest.mock('@kbn/streams-schema', () => ({
-  getStreamSamplingSource: (...args: unknown[]) => mockGetStreamSamplingSource(...args),
   getStreamTypeFromDefinition: (...args: unknown[]) => mockGetStreamTypeFromDefinition(...args),
 }));
 
@@ -47,7 +49,7 @@ jest.mock('../../../../lib/significant_events/features', () => ({
   MAX_INFERENCE_DOCUMENT_BYTES: 32 * 1024,
   MAX_INFERENCE_DOCUMENT_FIELDS: 100,
   MAX_INFERENCE_FIELD_NAME_LENGTH: 1024,
-  buildTelemetry: jest.fn(),
+  ...jest.requireActual('../../../../lib/significant_events/features/identify_inferred_features'),
   prepareInferredSampling: jest.fn(),
   identifyInferredFeatures: (...args: unknown[]) => mockIdentifyInferredFeatures(...args),
   identifyComputedFeatures: (...args: unknown[]) => mockIdentifyComputedFeatures(...args),
@@ -100,13 +102,12 @@ const makeMaintenanceService = (state: SignificantEventsMaintenanceState = 'enab
 const makeRequest = () => ({
   spaceId: 'default',
   events: {
-    aborted$: {
-      subscribe: jest.fn(),
-    },
+    aborted$: new Subject<void>(),
   },
 });
 
 const makeRouteLogger = () => ({
+  debug: jest.fn(),
   error: jest.fn(),
   warn: jest.fn(),
 });
@@ -124,7 +125,10 @@ const makeInferredHandlerParams = ({
     description: 'Checkout logs',
     view_name: '$.nightshift.sources.default.logs',
   };
-  const kiClient = {};
+  const kiClient = {
+    getFeatures: jest.fn(),
+    getExcludedFeatures: jest.fn().mockResolvedValue({ hits: [] }),
+  };
   const agentBuilder = { agents: { ensure: jest.fn().mockResolvedValue(undefined) } };
   const server = {
     agentBuilder,
@@ -541,6 +545,72 @@ describe('inferred feature identification route', () => {
     );
   });
 
+  it('reports an Agent Builder abort as a cancellation and rethrows it', async () => {
+    const { handlerParams, request, routeLogger, telemetry, ensureEnabled } =
+      makeInferredHandlerParams();
+    const error = createRequestAbortedError('Converse request was aborted');
+    mockIdentifyInferredFeatures.mockRejectedValueOnce(error);
+
+    await expect(inferredRoute.handler(handlerParams)).rejects.toBe(error);
+
+    expect(routeLogger.debug).toHaveBeenCalledWith(
+      'Inferred feature identification canceled for source [logs.test]'
+    );
+    expect(routeLogger.error).not.toHaveBeenCalled();
+    expect(telemetry.trackFeaturesIdentified).toHaveBeenCalledTimes(1);
+    expect(telemetry.trackFeaturesIdentified).toHaveBeenCalledWith(
+      expect.objectContaining({
+        state: 'canceled',
+        error_code: 'aborted',
+        source_id: 'logs.test',
+        run_id: 'run-1',
+      }),
+      request
+    );
+    expect(ensureEnabled).not.toHaveBeenCalled();
+  });
+
+  it('reports a plain error with the abort message as a failure', async () => {
+    const { handlerParams, request, routeLogger, telemetry } = makeInferredHandlerParams();
+    const error = new Error('Converse request was aborted');
+    mockIdentifyInferredFeatures.mockRejectedValueOnce(error);
+
+    await expect(inferredRoute.handler(handlerParams)).rejects.toBe(error);
+
+    expect(routeLogger.error).toHaveBeenCalledWith(
+      'Inferred feature identification failed for source [logs.test]: Converse request was aborted'
+    );
+    expect(telemetry.trackFeaturesIdentified).toHaveBeenCalledTimes(1);
+    expect(telemetry.trackFeaturesIdentified).toHaveBeenCalledWith(
+      expect.objectContaining({
+        state: 'failure',
+        error_code: 'internal_error',
+        source_id: 'logs.test',
+        run_id: 'run-1',
+      }),
+      request
+    );
+  });
+
+  it('reports cancellation during a feature read', async () => {
+    const { handlerParams, request, kiClient, routeLogger, telemetry } =
+      makeInferredHandlerParams();
+    const error = new Error('feature read interrupted');
+    kiClient.getFeatures.mockImplementationOnce(async () => {
+      request.events.aborted$.next();
+      throw error;
+    });
+    mockIdentifyInferredFeatures.mockImplementationOnce(identifyInferredFeatures);
+
+    await expect(inferredRoute.handler(handlerParams)).rejects.toBe(error);
+    expect(routeLogger.error).not.toHaveBeenCalled();
+    expect(telemetry.trackFeaturesIdentified).toHaveBeenCalledTimes(1);
+    expect(telemetry.trackFeaturesIdentified).toHaveBeenCalledWith(
+      expect.objectContaining({ state: 'canceled', error_code: 'aborted' }),
+      request
+    );
+  });
+
   it('returns identification results when sync workflow bootstrap fails', async () => {
     const ensureEnabled = jest.fn().mockRejectedValue(new Error('workflow unavailable'));
     const { handlerParams, routeLogger, identifyResult } = makeInferredHandlerParams({
@@ -632,6 +702,51 @@ describe('computed feature identification route', () => {
         timeoutMs: 7_000,
         signal: expect.any(AbortSignal),
       })
+    );
+  });
+
+  it('logs a refused source write as a warning and answers 409', async () => {
+    const { handlerParams, routeLogger } = makeComputedHandlerParams();
+    mockIdentifyComputedFeatures.mockRejectedValueOnce(
+      new SourceWriteConflictError('lease_held', 'Source knowledge is being updated')
+    );
+
+    await expect(computedRoute.handler(handlerParams)).rejects.toMatchObject({
+      output: { statusCode: 409 },
+    });
+
+    expect(routeLogger.warn).toHaveBeenCalledWith(
+      'Computed feature identification failed for source [logs.test]: Source knowledge is being updated'
+    );
+    expect(routeLogger.error).not.toHaveBeenCalled();
+  });
+
+  it('answers an empty result and warns when the index behind the source is missing', async () => {
+    const { handlerParams, routeLogger } = makeComputedHandlerParams();
+    const message =
+      'All computed feature generators failed: verification_exception\n\tRoot causes:\n\t\tverification_exception: Unknown index [logs.otel.platform] referenced by view [$.nightshift.sources.default.logs-otel-platform]';
+    mockIdentifyComputedFeatures.mockRejectedValueOnce(new Error(message));
+
+    await expect(computedRoute.handler(handlerParams)).resolves.toEqual({
+      computedFeatures: [],
+      computedFeaturesCount: 0,
+      errors: [],
+    });
+
+    expect(routeLogger.warn).toHaveBeenCalledWith(
+      `Computed feature identification failed for source [logs.test]: ${message}`
+    );
+    expect(routeLogger.error).not.toHaveBeenCalled();
+  });
+
+  it('logs any other computed identification failure as an error and rethrows', async () => {
+    const { handlerParams, routeLogger } = makeComputedHandlerParams();
+    mockIdentifyComputedFeatures.mockRejectedValueOnce(new Error('boom'));
+
+    await expect(computedRoute.handler(handlerParams)).rejects.toThrow('boom');
+
+    expect(routeLogger.error).toHaveBeenCalledWith(
+      'Computed feature identification failed for source [logs.test]: boom'
     );
   });
 });

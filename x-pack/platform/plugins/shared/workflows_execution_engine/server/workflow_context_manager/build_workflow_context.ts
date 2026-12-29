@@ -63,6 +63,8 @@ export function buildInputDefaultRenderContext(
     consts: workflowExecution.workflowDefinition?.consts ?? {},
     event: workflowExecution.context?.event,
     inputs: workflowExecution.context?.inputs as Record<string, unknown> | undefined,
+    // A form run's submitted values. They stay apart from `inputs` because they are untrusted.
+    form: workflowExecution.context?.form as { inputs?: Record<string, unknown> } | undefined,
     output: workflowExecution.context?.output,
     now: new Date(),
     parent:

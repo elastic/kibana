@@ -6,8 +6,7 @@
  */
 
 import type { DetectionStrategy } from '../strategies/detection_strategy';
-
-const MINUTE_MS = 60_000;
+import { MINUTE_MS } from '../../../common/time';
 
 /** Most minutes one run processes per strategy (a longer cadence processes one cadence). */
 export const MAX_MINUTES_PER_RUN = 10;

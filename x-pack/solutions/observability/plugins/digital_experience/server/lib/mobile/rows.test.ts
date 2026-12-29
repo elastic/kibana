@@ -5,50 +5,17 @@
  * 2.0.
  */
 
-import { toEnvironments, toOsNames, toRelease, toReleases } from './rows';
-import type { EnvironmentRow, OsRow, ReleaseRow } from './rows';
+import { toEnvironments, toPlatforms, toRelease } from './rows';
+import type { EnvironmentRow } from './rows';
 
 // A column every row has null for is dropped from the response, so rows can miss any value.
 const environmentRows = (rows: Array<Partial<EnvironmentRow>>) => rows as EnvironmentRow[];
-const releaseRows = (rows: Array<Partial<ReleaseRow>>) => rows as ReleaseRow[];
-const osRows = (rows: Array<Partial<OsRow>>) => rows as OsRow[];
-
-describe('toReleases', () => {
-  it('lists the releases of the rows in their order, with their sessions, for the picker', () => {
-    expect(
-      toReleases(
-        releaseRows([
-          { release: '1.1.0', sessions: 7 },
-          { release: '1.0.0', sessions: 3 },
-          { release: null, sessions: 2 },
-        ])
-      )
-    ).toEqual([
-      { key: '1.1.0', count: 7 },
-      { key: '1.0.0', count: 3 },
-    ]);
-  });
-
-  it('counts 0 sessions for a release whose count is missing', () => {
-    expect(toReleases(releaseRows([{ release: '1.0.0' }]))).toEqual([{ key: '1.0.0', count: 0 }]);
-  });
-
-  it('leaves out a release longer than the KPI route accepts', () => {
-    expect(
-      toReleases(
-        releaseRows([
-          { release: 'x'.repeat(1025), sessions: 9 },
-          { release: '1.0.0', sessions: 1 },
-        ])
-      )
-    ).toEqual([{ key: '1.0.0', count: 1 }]);
-  });
-});
 
 describe('toRelease', () => {
   it('keeps a release up to the length the KPI route accepts', () => {
     expect(toRelease('2.10.0')).toBe('2.10.0');
     expect(toRelease('x'.repeat(1024))).toBe('x'.repeat(1024));
+    expect(toRelease(`${'x'.repeat(1023)}😀`)).toBe(`${'x'.repeat(1023)}😀`);
   });
 
   it('has no release when it is missing, empty or longer than the KPI route accepts', () => {
@@ -59,32 +26,11 @@ describe('toRelease', () => {
   });
 });
 
-describe('toOsNames', () => {
-  it('lists each OS name once, in the order of the rows, with the sessions of all its rows', () => {
-    expect(
-      toOsNames(
-        osRows([
-          { os_name: 'Android', platform: 'android', sessions: 5 },
-          { os_name: 'iOS', platform: 'ios', sessions: 3 },
-          { os_name: 'Android', platform: 'android', sessions: 2 },
-          { os_name: null, platform: 'android', sessions: 4 },
-        ])
-      )
-    ).toEqual([
-      { key: 'Android', count: 7 },
-      { key: 'iOS', count: 3 },
-    ]);
-  });
-
-  it('leaves out an OS name longer than the KPI route accepts', () => {
-    expect(
-      toOsNames(
-        osRows([
-          { os_name: 'x'.repeat(65), sessions: 1 },
-          { os_name: 'x'.repeat(64), sessions: 2 },
-        ])
-      )
-    ).toEqual([{ key: 'x'.repeat(64), count: 2 }]);
+describe('toPlatforms', () => {
+  it('sorts the mobile platforms of a VALUES column once each, a single value included', () => {
+    expect(toPlatforms(['ios', 'android', 'ios', 'web'])).toEqual(['android', 'ios']);
+    expect(toPlatforms('ios')).toEqual(['ios']);
+    expect(toPlatforms(null)).toEqual([]);
   });
 });
 

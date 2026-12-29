@@ -6,7 +6,7 @@
  */
 
 import { randomUUID } from 'crypto';
-import type { ApiClientFixture } from '@kbn/scout-security';
+import type { ApiClientFixture, EsClient } from '@kbn/scout-security';
 import {
   ALERTZERO_ENABLED_SETTING_ID,
   ALERTZERO_INFERENCE_PARENT_FEATURE_ID,
@@ -57,6 +57,52 @@ export const runCleanupSteps = async (
   }
   if (failures.length > 0) {
     throw new Error(`Cleanup failed:\n${failures.join('\n')}`);
+  }
+};
+
+/**
+ * Polls `read` until it returns a value and returns it, or throws with `what` after `timeoutMs`.
+ * `onPoll` runs before each read, and a throw ends the wait, so a caller can fail fast on a state
+ * that will never lead to the value.
+ */
+export const pollFor = async <T>(
+  what: string,
+  read: () => Promise<T | undefined>,
+  {
+    timeoutMs,
+    intervalMs = 2_000,
+    onPoll,
+  }: { timeoutMs: number; intervalMs?: number; onPoll?: () => void | Promise<void> }
+): Promise<T> => {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    await onPoll?.();
+    const value = await read();
+    if (value !== undefined) {
+      return value;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`Timed out after ${timeoutMs}ms waiting for ${what}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, intervalMs));
+  }
+};
+
+/**
+ * Deletes the alerts index and the preview alerts index that a deleted space leaves behind. A
+ * rule preview, like a backtest, writes to the second one.
+ */
+export const deleteSpaceAlertsIndex = async (
+  esClient: EsClient,
+  spaceId: string
+): Promise<void> => {
+  // Resolved by name, because wildcard deletes are refused by default.
+  for (const index of [
+    `.alerts-security.alerts-${spaceId}`,
+    `.preview.alerts-security.alerts-${spaceId}`,
+  ]) {
+    const backing = Object.keys(await esClient.indices.get({ index, ignore_unavailable: true }));
+    if (backing.length > 0) await esClient.indices.delete({ index: backing });
   }
 };
 
@@ -559,10 +605,45 @@ const lastStepExecution = (
 };
 
 /**
+ * Whether search returns an execution's `check_index_scope` record with its output. The workers
+ * and coverage routes read the gate this way (`getStepExecution`), while the execution route
+ * reads it by id, which sees the record before a refresh makes it searchable.
+ */
+const isGateOutputSearchable = async ({
+  apiClient,
+  headers,
+  spaceId,
+  workflowId,
+  executionId,
+}: {
+  apiClient: ApiClientFixture;
+  headers: Record<string, string>;
+  spaceId: string;
+  workflowId: string;
+  executionId: string;
+}): Promise<boolean> => {
+  const response = await apiClient.get(
+    spaceUrl(
+      `api/workflows/workflow/${workflowId}/executions/steps?stepId=check_index_scope&includeOutput=true`,
+      spaceId
+    ),
+    { headers: { ...headers, ...WORKFLOWS_API_HEADERS }, responseType: 'json' }
+  );
+  const results =
+    (response.body as { results?: Array<{ workflowRunId?: string; output?: unknown }> }).results ??
+    [];
+  return results.some(
+    ({ workflowRunId, output }) => workflowRunId === executionId && output != null
+  );
+};
+
+/**
  * Waits for the newest finished execution of the Hunt workflow in a space (the same status set
- * as `getLatestFinishedWorkflowExecution`) and returns its `check_index_scope` step. Enabling
- * the worker starts a sweep at once and a run started while one is in flight is dropped, so this
- * waits instead of posting a run. Returns `undefined` when nothing finishes within the budget.
+ * as `getLatestFinishedWorkflowExecution`) and returns its `check_index_scope` step once search
+ * returns that step's output, as the workers and coverage routes need. Enabling the worker
+ * starts a sweep at once and a run started while one is in flight is dropped, so this waits
+ * instead of posting a run. Returns `undefined` when nothing finishes within the budget, and the
+ * gate as last read when its output is still not searchable at the deadline.
  */
 export const waitForFinishedSweepGate = async ({
   apiClient,
@@ -581,6 +662,7 @@ export const waitForFinishedSweepGate = async ({
 }): Promise<FinishedSweepGate | undefined> => {
   const statuses = FINISHED_EXECUTION_STATUSES.map((status) => `statuses=${status}`).join('&');
   const deadline = Date.now() + budgetMs;
+  let gate: FinishedSweepGate | undefined;
   while (Date.now() < deadline) {
     const list = await apiClient.get(
       spaceUrl(
@@ -598,19 +680,21 @@ export const waitForFinishedSweepGate = async ({
       const steps =
         (execution.body as { stepExecutions?: RawStepExecution[] }).stepExecutions ?? [];
       const step = steps.find(({ stepId }) => stepId === 'check_index_scope');
-      return step
-        ? {
-            executionId,
-            executionStatus: String((execution.body as { status?: string }).status),
-            stepStartedAt: step.startedAt,
-            stepFinishedAt: step.finishedAt,
-            output: step.output,
-            resolveGate: lastStepExecution(steps, 'resolve_index_scope_gate'),
-            selectCandidates: lastStepExecution(steps, 'select_candidate_reports'),
-          }
-        : undefined;
+      if (!step) return undefined;
+      gate = {
+        executionId,
+        executionStatus: String((execution.body as { status?: string }).status),
+        stepStartedAt: step.startedAt,
+        stepFinishedAt: step.finishedAt,
+        output: step.output,
+        resolveGate: lastStepExecution(steps, 'resolve_index_scope_gate'),
+        selectCandidates: lastStepExecution(steps, 'select_candidate_reports'),
+      };
+      if (await isGateOutputSearchable({ apiClient, headers, spaceId, workflowId, executionId })) {
+        return gate;
+      }
     }
     await new Promise((resolve) => setTimeout(resolve, intervalMs));
   }
-  return undefined;
+  return gate;
 };

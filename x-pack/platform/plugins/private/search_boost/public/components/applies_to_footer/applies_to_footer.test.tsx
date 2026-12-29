@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LABELED_PROFILE_NAME } from '../../../common/profiles';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -14,7 +15,7 @@ import type { AppliesToFooterProps } from './applies_to_footer';
 import { AppliesToFooter } from './applies_to_footer';
 
 const indicesProfile: IndicesBoostProfile = {
-  name: 'default_indices',
+  name: LABELED_PROFILE_NAME.defaultIndices,
   is_builtin: true,
   type: 'indices',
   min_boost: 1,
@@ -25,7 +26,7 @@ const indicesProfile: IndicesBoostProfile = {
 };
 
 const dataStreamsProfile: DataStreamsBoostProfile = {
-  name: 'default_data_streams_7d',
+  name: LABELED_PROFILE_NAME.defaultDataStreams7d,
   is_builtin: true,
   type: 'data_streams',
   recent: { min_boost: 1, max_boost: 1, max_age: '1d' },
@@ -35,10 +36,7 @@ const dataStreamsProfile: DataStreamsBoostProfile = {
 
 const defaultProps: AppliesToFooterProps = {
   type: 'indices',
-  matches: [
-    { name: 'products', isHidden: false },
-    { name: 'users', isHidden: false },
-  ],
+  matches: [{ name: 'products' }, { name: 'users' }],
   storageSizeInBytes: 2.1 * 1024 ** 3,
 };
 
@@ -58,10 +56,7 @@ describe('AppliesToFooter', () => {
     render(
       <AppliesToFooter
         {...defaultProps}
-        matches={[
-          ...defaultProps.matches,
-          { name: 'archive', isHidden: false, outrankedByRuleName: 'catalog' },
-        ]}
+        matches={[...defaultProps.matches, { name: 'archive', outrankedByRuleName: 'catalog' }]}
       />
     );
 
@@ -80,6 +75,23 @@ describe('AppliesToFooter', () => {
     expect(await screen.findByTestId('searchBoostMatchesPopoverList')).toHaveTextContent(
       'productsusers'
     );
+  });
+
+  it('shows a spinner in place of the count and size while it checks what this applies to', () => {
+    render(<AppliesToFooter {...defaultProps} status="loading" />);
+
+    expect(
+      screen.getByRole('progressbar', { name: 'Checking what this applies to' })
+    ).toBeVisible();
+    expect(screen.queryByTestId('searchBoostAppliesToCount')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('searchBoostAppliesToSize')).not.toBeInTheDocument();
+  });
+
+  it('shows "—" for the count and size when the check fails', () => {
+    render(<AppliesToFooter {...defaultProps} status="failed" />);
+
+    expect(screen.getByTestId('searchBoostAppliesToCount')).toHaveTextContent('—');
+    expect(screen.getByTestId('searchBoostAppliesToSize')).toHaveTextContent('—');
   });
 
   it('shows the timeline for a data streams profile', () => {

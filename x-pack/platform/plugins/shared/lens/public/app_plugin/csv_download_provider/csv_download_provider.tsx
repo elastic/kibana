@@ -16,7 +16,7 @@ import type { Datatable } from '@kbn/expressions-plugin/common';
 import type { ExportShare, RegisterShareIntegrationArgs } from '@kbn/share-plugin/public/types';
 import type { FormatFactory } from '../../../common/types';
 
-export interface CSVSharingData {
+interface CSVSharingData {
   title: string;
   datatables: Datatable[];
   csvEnabled: boolean;

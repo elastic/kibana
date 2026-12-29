@@ -137,12 +137,24 @@ Below is a document in the expected structure, with descriptions of the fields:
     task: {
       scheduled: "ISO date of when the task for this event was supposed to start",
       schedule_delay: "delay in nanoseconds between when this task was supposed to start and when it actually started",
+      // The event loop is shared, so every task running during a delay records it, not only the
+      // task that caused it. Summing these values across tasks over-counts the blocked time.
+      event_loop: {
+        max_delay: "longest single event loop delay in nanoseconds while this task was running",
+        blocked_duration: "total time in nanoseconds the event loop was blocked by delays longer than 100 ms while this task was running",
+      },
     },
     alerting: {
       instance_id: "alert id, for relevant documents",
       action_group_id: "alert action group, for relevant documents",
       action_subgroup: "alert action subgroup, for relevant documents",
       status: "overall alert status, after rule  execution",
+    },
+    action: {
+      id: "connector id, for actions events",
+      name: "connector name, for actions events",
+      type_id: "connector type id, for actions events",
+      spec_version: "exact major.minor spec version that ran, for actions events of versioned spec-backed connectors; absent for other connectors",
     },
     saved_objects: [
       {

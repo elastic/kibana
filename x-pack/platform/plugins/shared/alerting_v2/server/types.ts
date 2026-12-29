@@ -12,6 +12,10 @@ import type {
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
 
+import type {
+  PluginSetupContract as ActionsPluginSetup,
+  PluginStartContract as ActionsPluginStart,
+} from '@kbn/actions-plugin/server';
 import type { FeaturesPluginStart, FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import type { SpacesPluginSetup, SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { PluginStart as DataPluginStart } from '@kbn/data-plugin/server';
@@ -35,6 +39,7 @@ import type { SpaceId } from '@kbn/core-spaces-common';
 import type { RulesClient, CreateRulesClientOptions } from './lib/rules_client';
 import type { ActionPolicyClient } from './lib/action_policy_client';
 import type { ArtifactTypeDefinition } from './lib/artifact_types';
+import type { BuilderTypeDefinition } from './lib/builder_types';
 import type { AlertEventsClient } from './lib/alert_events_client';
 import type { AlertActionsClient } from './lib/alert_actions_client';
 import type { AlertStatusChangedOptIn } from './lib/alert_status_changed';
@@ -74,6 +79,11 @@ export interface AlertingServerSetup {
    * answers per rule run or alert write through `isEnabled`.
    */
   enableAlertStatusChanged(optIn: AlertStatusChangedOptIn): void;
+  /**
+   * Registers a builder type id. Create and update reject any other
+   * `metadata.builder.type`.
+   */
+  registerBuilderType(definition: BuilderTypeDefinition): void;
 }
 
 export interface AlertingServerStart {
@@ -118,6 +128,7 @@ export interface AlertingServerStart {
 }
 
 export interface AlertingServerSetupDependencies {
+  actions: ActionsPluginSetup;
   taskManager: TaskManagerSetupContract;
   features: FeaturesPluginSetup;
   spaces: SpacesPluginSetup;
@@ -132,6 +143,7 @@ export interface AlertingServerSetupDependencies {
 }
 
 export interface AlertingServerStartDependencies {
+  actions: ActionsPluginStart;
   taskManager: TaskManagerStartContract;
   features: FeaturesPluginStart;
   spaces: SpacesPluginStart;

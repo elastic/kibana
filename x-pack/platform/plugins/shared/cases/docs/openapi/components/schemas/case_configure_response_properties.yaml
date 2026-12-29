@@ -62,6 +62,45 @@ observableTypes:
         type: string
         description: The observable type label.
         example: My observable type
+observableTypeSettings:
+  type: array
+  description: >
+    The auto-extract settings for preset and custom observable types.
+    A type without an entry uses its default settings.
+  items:
+    type: object
+    properties:
+      key:
+        type: string
+        description: The key of a preset or custom observable type.
+        example: employee-id
+      paths:
+        type: array
+        description: >
+          The alert or event fields to auto-extract values from.
+          For a preset type, these entries change or add to the default fields.
+        items:
+          type: object
+          properties:
+            path:
+              type: string
+              description: The alert or event field name.
+              example: user.employee_id
+            enabled:
+              type: boolean
+              description: When `false`, auto-extract skips this field.
+              example: true
+            excludedValues:
+              type: array
+              description: Values to skip. Matching is exact and case-sensitive.
+              items:
+                type: string
+              example:
+                - E000000
+      valuePattern:
+        type: string
+        description: An RE2 regular expression that values must match. Custom types only.
+        example: ^E\d{6}$
 extractObservables:
   type: boolean
   description: >

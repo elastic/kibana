@@ -102,7 +102,10 @@ export class SyntheticsPrivateLocation {
   }
 
   async buildNewPolicy(spaceId: string): Promise<NewPackagePolicy> {
-    const newPolicy = await this.packagePolicyService.buildPackagePolicyFromPackage({ spaceId });
+    const newPolicy = await this.packagePolicyService.buildPackagePolicyFromPackage({
+      spaceId,
+      installMissingPackage: true,
+    });
 
     if (!newPolicy) {
       throw new Error(`Unable to create Synthetics package policy template for private location`);
@@ -259,7 +262,7 @@ export class SyntheticsPrivateLocation {
         const isBrowser = config.type === MonitorTypeEnum.BROWSER;
         // An omitted condition runs the monitor on every agent. Browser monitors
         // only run on elastic-agent-complete, so they must not use that fallback.
-        const eligibleAgentIds = isBrowser ? conditionHosts?.completeAgentIds ?? [] : agentIds;
+        const eligibleAgentIds = isBrowser ? (conditionHosts?.completeAgentIds ?? []) : agentIds;
         const existingAgentId = agentIdFromCondition(existingCondition);
 
         if (existingAgentId && eligibleAgentIds.includes(existingAgentId)) {
@@ -559,15 +562,22 @@ export class SyntheticsPrivateLocation {
     if (!privateConfig) {
       return null;
     }
-    const newPolicyTemplate = await this.buildNewPolicy(spaceId);
-
     const { config, globalParams } = privateConfig;
+    const privateLocation = config.locations.find((loc) => !loc.isServiceManaged);
+    const location = allPrivateLocations.find((loc) => loc.id === privateLocation?.id);
+    if (!location) {
+      return null;
+    }
+
+    const newPolicyTemplate = await this.packagePolicyService.buildPackagePolicyFromPackage({
+      spaceId,
+      installMissingPackage: false,
+    });
+    if (!newPolicyTemplate) {
+      return null;
+    }
+
     try {
-      const { locations } = config;
-
-      const privateLocation = locations.find((loc) => !loc.isServiceManaged);
-
-      const location = allPrivateLocations?.find((loc) => loc.id === privateLocation?.id)!;
       const shardingMode = await getAgentShardingMode(this.server);
       const conditionHosts =
         shardingMode === 'active'

@@ -17,6 +17,12 @@ import type {
   HuntCoordinatorTier2,
 } from '../hunt_coordinator';
 import type { ValidatedBehavior } from '../tier2/types';
+import {
+  MATCH_EXTRACTION_CONFIDENCE,
+  MATCH_EXTRACTION_SEVERITY,
+  MATCH_RUN_SHAPES,
+  MATCH_TECHNIQUE_ID,
+} from './match_run_shapes.fixture';
 
 const window = { from: '2026-08-26T00:00:00.000Z', to: '2026-09-25T00:00:00.000Z' };
 
@@ -26,6 +32,7 @@ const tier1 = (overrides: Partial<HuntForThreatResult> = {}): HuntCoordinatorTie
   has_confirmed_hit: false,
   searched_iocs: 0,
   searched_techniques: 0,
+  searched_ioc_count: overrides.resolved_iocs?.length ?? 0,
   resolved_iocs: [],
   resolved_techniques: [],
   time_range: window,
@@ -94,9 +101,10 @@ const hitTier1 = (overrides: Partial<HuntForThreatResult> = {}): HuntCoordinator
     resolved_iocs: [
       { type: 'ip', value: '192.0.2.30' },
       { type: 'ip', value: '192.0.2.31' },
-      { type: 'email', value: 'dev-user@corp.example' },
+      { type: 'email', value: 'dev-user@corp.example.cloud' },
     ],
     resolved_techniques: ['T1078.004', 'T1562.008'],
+    per_ioc: [{ type: 'ip', value: '192.0.2.30', field: 'source.ip', count: 20 }],
     counts: { total_hits: 121, returned_hits: 25, affected_hosts: 2, affected_users: 1 },
     hits: [
       {
@@ -197,11 +205,11 @@ describe('buildHuntNarrative', () => {
           '- **Window:** 2026-08-26T00:00:00.000Z to 2026-09-25T00:00:00.000Z',
           '- **Indices:** `logs-*` and `-logs-elastic_agent*`',
           "- **Behavior Hunt targets:** `logs-aws.cloudtrail-*` and `logs-endpoint.events.process-*` (from the report's vendor or product, IOC Hunt hits and process telemetry)",
-          '- **Indicators (3):** ip `192.0.2.30` and `192.0.2.31`; email `dev-user@corp.example`',
-          '- **ATT&CK techniques (2):** `T1078.004` and `T1562.008`',
+          '- **Indicators (3):** ip `192.0.2.30` and `192.0.2.31`; email `dev-user@corp.example.cloud`',
+          '- **ATT&CK techniques on the report (2, looked up on alert fields only):** `T1078.004` and `T1562.008`',
         ].join('\n'),
         [
-          '**IOC Hunt: indicator and technique search**',
+          '**IOC Hunt: indicator search**',
           'IOC Hunt matched 121 documents across 3 indices, which confirms the hit.',
           '- `logs-endpoint.events.f56865fe.2026.09.25`: 68',
           '- `.internal.alerts-security.alerts-default-000001`: 33',
@@ -258,6 +266,21 @@ describe('buildHuntNarrative', () => {
     expect(narrative).not.toMatch(TECHNOLOGY_WORD);
   });
 
+  it('names a hit that only the technique lookup produced as alert tags even when indicators were searched', () => {
+    const narrative = buildHuntNarrative(
+      result({
+        tier1: hitTier1({ per_ioc: [] }),
+        tier2: tier2([]),
+        has_confirmed_hit: true,
+      }),
+      ctx
+    );
+
+    expect(narrative).toContain(
+      "IOC Hunt matched alerts tagged with the report's ATT&CK techniques. Behavior Hunt derived no executable behaviors from the report text."
+    );
+  });
+
   it('names a Behavior Hunt only hit when IOC Hunt found nothing', () => {
     const narrative = buildHuntNarrative(
       result({
@@ -269,13 +292,87 @@ describe('buildHuntNarrative', () => {
     );
 
     expect(narrative).toContain(
-      'IOC Hunt found no indicator matches, but Behavior Hunt confirmed 1 behavior derived from the report text.'
+      'IOC Hunt had no indicator to search, but Behavior Hunt confirmed 1 behavior derived from the report text.'
     );
     expect(narrative).toContain(
-      '**IOC Hunt: indicator and technique search**\nIOC Hunt found no documents matching those indicators or techniques in the window.'
+      "**IOC Hunt: technique lookup on alerts**\nIOC Hunt had no indicator to search. It looked up the report's ATT&CK techniques on alert fields, which is not an indicator search."
     );
     expect(narrative).toContain('- **Indicators:** none searchable');
     expect(narrative).not.toMatch(TECHNOLOGY_WORD);
+  });
+
+  it('names a technique-only IOC Hunt hit as alert tags, not indicator matches', () => {
+    const narrative = buildHuntNarrative(
+      result({
+        tier1: tier1({
+          status: 'environment_hits_found',
+          has_confirmed_hit: true,
+          searched_ioc_count: 0,
+          searched_techniques: 1,
+          resolved_techniques: ['T1078.004'],
+          counts: { total_hits: 3, returned_hits: 3, affected_hosts: 0, affected_users: 0 },
+          hits: [
+            {
+              id: 'a1',
+              index: '.internal.alerts-security.alerts-default-000001',
+              matched: { technique_id: 'T1078.004' },
+            },
+          ],
+          per_index: [
+            {
+              index: '.internal.alerts-security.alerts-default-000001',
+              hit_count: 3,
+              required: true,
+            },
+          ],
+        }),
+        tier2: tier2([]),
+        has_confirmed_hit: true,
+      }),
+      ctx
+    );
+
+    expect(narrative).toContain(
+      "IOC Hunt matched alerts tagged with the report's ATT&CK techniques. Behavior Hunt derived no executable behaviors from the report text."
+    );
+    expect(narrative).toContain('**IOC Hunt: technique lookup on alerts**');
+    expect(narrative).not.toContain('**IOC Hunt: indicator search**');
+    expect(narrative).not.toContain("matched the report's indicators");
+  });
+
+  it('does not quote the wire status enum when the hunt did not complete', () => {
+    const narrative = buildHuntNarrative(
+      result({
+        tier1: tier1({
+          resolved_techniques: ['T1078.004'],
+          searched_techniques: 1,
+          searched_ioc_count: 0,
+        }),
+        tier2: tier2(
+          [
+            behavior({
+              execution: { executed: true, row_count: 0, hit: false },
+            }),
+          ],
+          {
+            incomplete: [
+              { reason: 'query_ungrounded', technique_id: 'T1190', detail: 'no literal matched' },
+            ],
+          }
+        ),
+        message:
+          'IOC Hunt: no_environment_hits. Behavior Hunt: behaviors_proposed (1 proposed, 1 coverage gap(s)).',
+        completeness: 'incomplete_retryable',
+        completed_successfully: false,
+      }),
+      ctx
+    );
+
+    expect(narrative).toContain(
+      'Hunt Watch did not complete the hunt for threat report **"CloudTrail retrospective: AdministratorAccess attach"** (`ti-report-aws-iam-historic-01`): IOC Hunt had no indicator to search; Behavior Hunt confirmed 0 of 1 behavior.'
+    );
+    expect(narrative).not.toContain('no_environment_hits');
+    expect(narrative).not.toContain('behaviors_proposed');
   });
 
   it('names adjudicated-out indicators in What was searched when excluded_report_iocs is set', () => {
@@ -489,6 +586,186 @@ describe('buildHuntNarrative', () => {
     expect(narrative).not.toContain('Still to be searched');
   });
 
+  it('keeps a final gap out of the list a retryable run says is transient', () => {
+    const narrative = buildHuntNarrative(
+      result({
+        completeness: 'incomplete_retryable',
+        completed_successfully: false,
+        tier2: tier2([], {
+          incomplete: [
+            { reason: 'query_ungrounded', detail: 'discarded', technique_id: 'T1552.001' },
+            { reason: 'rows_unclassifiable', detail: 'no host column', technique_id: 'T1543.002' },
+          ],
+        }),
+      }),
+      ctx
+    );
+
+    const [transient, final] = narrative.split('**Not retried.**');
+    expect(transient).toContain('did not run for a transient reason');
+    expect(transient).toContain('- query ungrounded: discarded');
+    expect(transient).toContain('**Still to be searched (1):** `T1552.001`.');
+    expect(transient).not.toContain('rows unclassifiable');
+    expect(final).toContain('- rows unclassifiable: no host column');
+    expect(final).not.toContain('query ungrounded');
+  });
+
+  it('lists every gap together on a run that is not retryable', () => {
+    const narrative = buildHuntNarrative(
+      result({
+        completeness: 'incomplete_final',
+        tier2: tier2([], {
+          incomplete: [
+            { reason: 'rows_unclassifiable', detail: 'no host column', technique_id: 'T1543.002' },
+          ],
+        }),
+      }),
+      ctx
+    );
+
+    expect(narrative).toContain('- rows unclassifiable: no host column');
+    expect(narrative).not.toContain('Not retried');
+  });
+
+  describe('a query that matched rows nothing ties to the report', () => {
+    const unlinkedGap = {
+      reason: 'unlinked_to_report' as const,
+      detail: 'The query for T1543.002 matched 2 rows in the hunt window.',
+      technique_id: 'T1543.002',
+    };
+    const unlinkedBehavior = behavior({
+      technique_id: 'T1543.002',
+      technique_name: 'Systemd Service',
+      execution: {
+        executed: true,
+        row_count: 2,
+        hit: false,
+        inconclusive_reason: 'unlinked_to_report',
+      },
+      affected_hosts: undefined,
+      affected_users: undefined,
+    });
+    const unlinkedOnly = (overrides: Partial<HuntCoordinatorCoreResult> = {}) =>
+      result({
+        completeness: 'incomplete_final',
+        completed_successfully: false,
+        tier2: tier2([unlinkedBehavior], { incomplete: [unlinkedGap] }),
+        ...overrides,
+      });
+
+    it('says the hunt found no confirmed hits, and lists the match apart from searches that did not run', () => {
+      const run = unlinkedOnly();
+      const narrative = buildHuntNarrative(run, ctx);
+
+      expect(narrative).toContain('### Hunt Watch found no confirmed hits');
+      expect(narrative).toContain(
+        'Behavior Hunt matched rows for 1 technique that nothing ties to this report. They need review.'
+      );
+      expect(narrative).toContain(
+        '1 executed as ES|QL against the Behavior Hunt targets and 0 matched live activity, not counting 1 that needs review because nothing ties its rows to this report.'
+      );
+      expect(narrative).not.toContain('did not complete');
+      expect(narrative).not.toContain('Coverage: incomplete');
+      expect(narrative).not.toContain('did not run');
+      expect(narrative).not.toContain('unlinked to report:');
+      expect(buildHuntHeadline(run)).toBe(
+        'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt confirmed 0 of 1 behavior; 1 match needs review'
+      );
+    });
+
+    it('leaves a confirmed hit without a coverage warning', () => {
+      const narrative = buildHuntNarrative(
+        unlinkedOnly({ tier1: hitTier1(), has_confirmed_hit: true }),
+        ctx
+      );
+
+      expect(narrative).toContain('### Hunt Watch confirmed a hit');
+      expect(narrative).toContain(
+        'Behavior Hunt derived behaviors from the report text, and what they matched needs review because nothing ties it to this report.'
+      );
+      expect(narrative).not.toContain('none matched live activity');
+      expect(narrative).not.toContain('Coverage: incomplete');
+      expect(narrative).toContain('**Needs review.**');
+    });
+
+    it('says the hunt did not complete when another search did not run, and names the matches beside it', () => {
+      const withAnotherGap = unlinkedOnly({
+        completeness: 'incomplete_retryable',
+        tier2: tier2([unlinkedBehavior], {
+          incomplete: [
+            { reason: 'query_ungrounded', detail: 'discarded', technique_id: 'T1552.001' },
+            unlinkedGap,
+          ],
+        }),
+      });
+      const narrative = buildHuntNarrative(withAnotherGap, ctx);
+
+      expect(narrative).toContain('### Hunt Watch did not complete the hunt');
+      const [coverage, unlinked] = narrative.split('**Needs review.**');
+      expect(coverage).toContain('- query ungrounded: discarded');
+      expect(coverage).not.toContain('Not retried');
+      expect(coverage).not.toContain('T1543.002 matched 2 rows');
+      expect(unlinked).toContain('- The query for T1543.002 matched 2 rows in the hunt window.');
+      expect({
+        headline: buildHuntHeadline(withAnotherGap),
+        summary: narrative.split('\n\n')[1],
+      }).toEqual({
+        headline:
+          'no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt confirmed 0 of 1 behavior; coverage incomplete; 1 match needs review',
+        summary:
+          'Hunt Watch did not complete the hunt for threat report **"CloudTrail retrospective: AdministratorAccess attach"** (`ti-report-aws-iam-historic-01`): IOC Hunt had no indicator to search; Behavior Hunt confirmed 0 of 1 behavior. 1 match needs review.',
+      });
+    });
+
+    it.each(['incomplete_final', 'incomplete_retryable'] as const)(
+      'uses the one wording for matches on an %s run',
+      (completeness) => {
+        const needsReviewBlock = (narrative: string) =>
+          narrative.slice(narrative.indexOf('**Needs review.**')).split('\n\n')[0];
+        const narrative = buildHuntNarrative(unlinkedOnly({ completeness }), ctx);
+
+        expect({
+          block: needsReviewBlock(narrative),
+          claimsOpened: /opened|was flagged/i.test(narrative),
+          readsCleared: /benign|not a hit|not counted as a hit/i.test(narrative),
+        }).toEqual({
+          block:
+            '**Needs review.** These queries ran and matched rows that nothing ties to this report. A review item opens for them if a run that retires the report finds them. They do not bring the report back on their own. A sweep that retries it for another reason looks at them again.\n- The query for T1543.002 matched 2 rows in the hunt window.',
+          claimsOpened: false,
+          readsCleared: false,
+        });
+      }
+    );
+  });
+
+  describe('a run with a match', () => {
+    const matchLine = (narrative: string) =>
+      narrative.split('\n').find((line) => line.startsWith(`- **${MATCH_TECHNIQUE_ID}`));
+
+    it.each(MATCH_RUN_SHAPES.map(({ name, result: run }) => [name, run] as const))(
+      'shows the match as needing review with its rows and no extraction numbers, on %s',
+      (_name, run) => {
+        const narrative = buildHuntNarrative(run, ctx);
+        const line = matchLine(narrative) ?? '';
+
+        expect({
+          line,
+          extraction: [
+            MATCH_EXTRACTION_SEVERITY,
+            `${Math.round(MATCH_EXTRACTION_CONFIDENCE * 100)}%`,
+          ].filter((value) => line.includes(value)),
+          readsCleared: /benign|not a hit|not counted as a hit/i.test(
+            `${buildHuntHeadline(run, ctx)}\n${narrative}`
+          ),
+        }).toEqual({
+          line: '- **T1543.002 Create or Modify System Process: Systemd Service** ("Hunt: Systemd Service (T1543.002)"): needs review. Its query matched at least 100 rows, and nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user where IOC Hunt matched an indicator).',
+          extraction: [],
+          readsCleared: false,
+        });
+      }
+    );
+  });
+
   it('does not call a final gap a question of whether the environment is clean when there is a hit', () => {
     const final = (hasConfirmedHit: boolean) =>
       buildHuntNarrative(
@@ -634,7 +911,7 @@ describe('buildHuntNarrative when no search ran', () => {
   const expectedText = (reason: string, runId = 'run-1') =>
     `### Hunt Watch searched nothing for this report\n${reason} ${NOT_CLEAN}\n\n_Hunt run \`${runId}\`._`;
 
-  const noIocs = 'The report has nothing IOC Hunt could search';
+  const noIocs = 'The report has no indicator IOC Hunt could search';
 
   // The shape the coordinator returns when resolving the scope throws.
   const scopeFailure = (overrides: Partial<HuntCoordinatorCoreResult> = {}) =>
@@ -755,6 +1032,27 @@ describe('buildHuntNarrative when no search ran', () => {
       );
     });
 
+    it('says a technique lookup is not an indicator search when the report carried ATT&CK ids', () => {
+      // Short narrative skips describeTier1, so techniques-only must still name the lookup here.
+      expect(
+        buildHuntNarrative(
+          nothingSearched({
+            tier1: tier1({
+              status: 'no_environment_hits',
+              resolved_techniques: ['T1110.003'],
+              searched_techniques: 1,
+            }),
+            tier2: tier2([]),
+          }),
+          ctx
+        )
+      ).toBe(
+        expectedText(
+          "IOC Hunt had no indicator to search (it looked up the report's ATT&CK techniques on alert fields, which is not an indicator search), and Behavior Hunt found no behavior in the report to search for."
+        )
+      );
+    });
+
     it('never repeats the raw skip detail', () => {
       const narrative = buildHuntNarrative(
         nothingSearched({
@@ -781,6 +1079,27 @@ describe('buildHuntNarrative when no search ran', () => {
       ).toBe(
         expectedText(
           'IOC Hunt had nothing left to search after 3 indicators were excluded as not worth searching, and Behavior Hunt was turned off for this run.'
+        )
+      );
+    });
+
+    it('keeps the technique disclaimer when indicators were also excluded', () => {
+      expect(
+        buildHuntNarrative(
+          nothingSearched({
+            excluded_report_iocs: { count: 2 },
+            tier1: tier1({
+              status: 'no_environment_hits',
+              resolved_techniques: ['T1110.003'],
+              searched_techniques: 1,
+            }),
+            tier2_skipped_reason: 'configured_never',
+          }),
+          ctx
+        )
+      ).toBe(
+        expectedText(
+          "IOC Hunt had nothing left to search after 2 indicators were excluded as not worth searching; it looked up the report's ATT&CK techniques on alert fields, which is not an indicator search, and Behavior Hunt was turned off for this run."
         )
       );
     });
@@ -892,6 +1211,42 @@ describe('buildHuntNarrative when no search ran', () => {
       expect(narrative).not.toContain('searched nothing');
     });
 
+    it('says matched rows were not tied to the report, not that nothing matched', () => {
+      const unlinked = behavior({
+        execution: {
+          executed: true,
+          row_count: 25,
+          hit: false,
+          inconclusive_reason: 'unlinked_to_report',
+          row_limit_reached: true,
+        },
+        affected_hosts: undefined,
+        affected_users: undefined,
+      });
+      const narrative = buildHuntNarrative(
+        result({
+          tier1: tier1({ status: 'no_searchable_terms' }),
+          tier2: tier2([unlinked]),
+        }),
+        ctx
+      );
+      expect(narrative).toContain(
+        'needs review. Its query matched at least 25 rows, and nothing ties them to this report (the query filters on no extracted indicator and no row is on a host or user where IOC Hunt matched an indicator).'
+      );
+      expect(narrative).not.toContain('matched no rows');
+    });
+
+    it('says a hit whose rows reached the query limit matched at least that many', () => {
+      const atLimit = behavior({
+        execution: { executed: true, row_count: 25, hit: true, row_limit_reached: true },
+      });
+      const narrative = buildHuntNarrative(
+        result({ tier1: tier1({ status: 'no_searchable_terms' }), tier2: tier2([atLimit]) }),
+        ctx
+      );
+      expect(narrative).toContain('executed and matched at least 25 rows involving');
+    });
+
     it('when IOC Hunt found no environment hits and there was no model', () => {
       const narrative = buildHuntNarrative(
         result({
@@ -934,9 +1289,25 @@ describe('buildHuntHeadline', () => {
   it('summarizes a clean run with a skipped Behavior Hunt', () => {
     expect(
       buildHuntHeadline(
-        result({ status: 'tier1_only', tier2_skipped_reason: 'no_environment_hits' })
+        result({
+          status: 'tier1_only',
+          tier2_skipped_reason: 'no_environment_hits',
+          tier1: tier1({ resolved_iocs: [{ type: 'ip', value: '192.0.2.30' }] }),
+        })
       )
     ).toBe('no confirmed hits: IOC Hunt found no matches; Behavior Hunt skipped');
+  });
+
+  it('does not call a technique-only lookup a search in the headline', () => {
+    expect(
+      buildHuntHeadline(
+        result({
+          status: 'tier1_only',
+          tier2_skipped_reason: 'no_environment_hits',
+          tier1: tier1({ resolved_techniques: ['T1078.004'], searched_techniques: 1 }),
+        })
+      )
+    ).toBe('no confirmed hits: IOC Hunt had no indicator to search; Behavior Hunt skipped');
   });
 
   it('summarizes IOC Hunt matches without optional-only wording', () => {
@@ -986,5 +1357,34 @@ describe('a blocked result for a data view of only hidden or alerts indices', ()
   it('keeps the generic text otherwise, whatever the result message says', () => {
     expect(buildHuntNarrative(blocked)).toContain('no index in the space');
     expect(buildHuntHeadline(blocked)).toContain('no index in the space');
+  });
+});
+
+describe('short narrative when no query executed', () => {
+  const nothingSearched = result({
+    tier1: tier1({ resolved_techniques: ['T1078.004'] }),
+    incomplete: [{ reason: 'nothing_searched', detail: 'no indicator searched' }],
+  });
+
+  it('uses the short searched-nothing form when nothing_searched and no hit', () => {
+    expect(buildHuntNarrative(nothingSearched)).toContain('Hunt Watch searched nothing');
+  });
+
+  it('does not use the short form when a hit was confirmed', () => {
+    expect(buildHuntNarrative({ ...nothingSearched, has_confirmed_hit: true })).not.toContain(
+      'Hunt Watch searched nothing'
+    );
+  });
+
+  it('does not use the short form for a run with no report id', () => {
+    expect(buildHuntNarrative({ ...nothingSearched, report_id: undefined })).not.toContain(
+      'Hunt Watch searched nothing'
+    );
+  });
+
+  it('uses the short form when the scope could not be resolved', () => {
+    expect(buildHuntNarrative(result(), { scopeResolutionFailed: true })).toContain(
+      'could not work out which indices'
+    );
   });
 });

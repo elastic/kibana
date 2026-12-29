@@ -12,7 +12,7 @@ import type { HttpSetup } from '@kbn/core/public';
 import { createApiLogic } from '../api_logic/create_api_logic';
 
 export type PostDefaultPipelineResponse = IngestPipelineParams;
-export type PostDefaultPipelineArgs = IngestPipelineParams & { http?: HttpSetup };
+export type PostDefaultPipelineArgs = IngestPipelineParams & { http: HttpSetup };
 
 export const updateDefaultPipeline = async (
   args: PostDefaultPipelineArgs
@@ -25,7 +25,7 @@ export const updateDefaultPipeline = async (
     run_ml_inference: args.run_ml_inference,
   };
 
-  await args.http?.put(route, { body: JSON.stringify(pipeline) });
+  await args.http.put(route, { body: JSON.stringify(pipeline) });
   return pipeline;
 };
 

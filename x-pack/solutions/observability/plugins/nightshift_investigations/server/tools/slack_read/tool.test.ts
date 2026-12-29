@@ -48,7 +48,7 @@ const setup = (
         request: {},
         agentConfiguration: { connector_ids: assigned },
         callContext: { toolId: SLACK_READ_TOOL_ID },
-        runContext: { stack: [{ type: 'agent', agentId }] },
+        runContext: { stack: [{ type: 'agent', agentId, conversationId: 'conv-1' }] },
       }
     );
     return results[0];
@@ -79,6 +79,12 @@ describe('platform.nightshift.slack_read', () => {
       expect.objectContaining({
         actionId: 'elastic-apps-slack',
         params: { subAction: 'listChannels', subActionParams: {} },
+        source: expect.objectContaining({
+          source: {
+            toolId: SLACK_READ_TOOL_ID,
+            runContext: { conversationId: 'conv-1' },
+          },
+        }),
       })
     );
   });
@@ -100,6 +106,31 @@ describe('platform.nightshift.slack_read', () => {
         { ts: '1793653152.406569', time: '2026-11-02T20:59:12.406Z', text: 'Hello world' },
         { text: 'no ts' },
       ],
+    });
+  });
+
+  it('returns a not_readable read with the Relay message and the other Slack connectors', async () => {
+    const { run, execute } = setup(['team-slack']);
+    execute.mockResolvedValue({
+      status: 'ok',
+      data: {
+        ok: false,
+        reason: 'not_readable',
+        channel: 'C1',
+        message: 'private channels cannot be read',
+      },
+    });
+
+    const result = await run({ subAction: 'getConversationHistory', params: { channel: 'C1' } });
+
+    expect(result.type).toBe('other');
+    expect(result.data).toEqual({
+      ok: false,
+      reason: 'not_readable',
+      channel: 'C1',
+      message: 'private channels cannot be read',
+      connectorId: 'elastic-apps-slack',
+      otherSlackConnectorIds: ['team-slack'],
     });
   });
 

@@ -29,8 +29,8 @@ jest.mock('@kbn/esql-server-utils', () => ({
 const hostNameColumns = [{ name: 'host.name', type: 'keyword', userDefined: false }];
 
 interface MakeDepsOptions {
-  /** Value of `workflowsManagement.pages.enabled`. */
-  pagesEnabled?: boolean;
+  /** Value of `workflowsManagement.forms.enabled`. */
+  formsEnabled?: boolean;
   /** Connector types the request can see, as `listTypes` returns them. */
   listedConnectorTypes?: Array<Record<string, unknown>>;
   /** Registered step definitions, keyed by step type. */
@@ -45,7 +45,7 @@ const makeDeps = (
     listedConnectorTypes = [],
     stepDefinitions = {},
     workflows = [],
-    pagesEnabled = false,
+    formsEnabled = false,
   }: MakeDepsOptions = {}
 ): {
   deps: WorkflowValidationDeps;
@@ -72,13 +72,14 @@ const makeDeps = (
           elasticsearch: {
             client: { asScoped: jest.fn().mockReturnValue({ asCurrentUser: {} }) },
           },
-        } as any),
+        }) as any,
       licensing: licensingMock.createStart(),
       logger: loggingSystemMock.createLogger(),
       getWorkflowsForOutputs: jest.fn(async (ids: string[]) =>
         workflows.filter(({ id }) => ids.includes(id))
       ),
-      pagesEnabled,
+      formsEnabled,
+      secretsEnabled: false,
     },
     actionsClient,
     actionsClientWithRequest,
@@ -168,6 +169,7 @@ describe('WorkflowValidationService', () => {
       const request = {} as any;
 
       const result = await service.validateWorkflow(':::\nnot yaml', 'default', request, {
+        isManaged: false,
         includeVariableRules: false,
         includeEsqlRules: false,
       });
@@ -195,6 +197,7 @@ describe('WorkflowValidationService', () => {
       ].join('\n');
 
       const result = await service.validateWorkflow(yaml, 'default', request, {
+        isManaged: false,
         includeVariableRules: false,
         includeEsqlRules: false,
       });
@@ -223,6 +226,7 @@ describe('WorkflowValidationService', () => {
       ].join('\n');
 
       const result = await service.validateWorkflow(yaml, 'default', request, {
+        isManaged: false,
         includeVariableRules: true,
         includeEsqlRules: true,
       });
@@ -251,6 +255,7 @@ describe('WorkflowValidationService', () => {
       ].join('\n');
 
       const result = await service.validateWorkflow(yaml, 'default', request, {
+        isManaged: false,
         includeVariableRules: true,
         includeEsqlRules: true,
       });
@@ -301,6 +306,7 @@ describe('WorkflowValidationService', () => {
       const variableDiagnostics = async (reference: string) =>
         (
           await service.validateWorkflow(callerYaml(reference), 'default', {} as any, {
+            isManaged: false,
             includeVariableRules: true,
             includeEsqlRules: false,
           })
@@ -344,6 +350,7 @@ describe('WorkflowValidationService', () => {
       ].join('\n');
 
       const result = await service.validateWorkflow(yaml, 'default', {} as any, {
+        isManaged: false,
         includeVariableRules: true,
         includeEsqlRules: false,
       });
@@ -373,13 +380,13 @@ describe('WorkflowValidationService', () => {
         slackWorkflowYaml('{{ steps.notify.output.known }}'),
         'default',
         request,
-        { includeVariableRules: true, includeEsqlRules: true }
+        { includeVariableRules: true, includeEsqlRules: true, isManaged: false }
       );
       const fromConnectorOnly = await service.validateWorkflow(
         slackWorkflowYaml('{{ steps.notify.output.channel }}'),
         'default',
         request,
-        { includeVariableRules: true, includeEsqlRules: true }
+        { includeVariableRules: true, includeEsqlRules: true, isManaged: false }
       );
 
       expect(resolves.diagnostics.filter(({ source }) => source === 'variable')).toEqual([]);
@@ -399,13 +406,13 @@ describe('WorkflowValidationService', () => {
         slackWorkflowYaml('{{ steps.notify.output.channel }}'),
         'default',
         request,
-        { includeVariableRules: true, includeEsqlRules: true }
+        { includeVariableRules: true, includeEsqlRules: true, isManaged: false }
       );
       const missing = await service.validateWorkflow(
         slackWorkflowYaml('{{ steps.notify.output.missing }}'),
         'default',
         request,
-        { includeVariableRules: true, includeEsqlRules: true }
+        { includeVariableRules: true, includeEsqlRules: true, isManaged: false }
       );
 
       expect(resolves.diagnostics.filter(({ source }) => source === 'variable')).toEqual([]);
@@ -435,10 +442,12 @@ describe('WorkflowValidationService', () => {
       ].join('\n');
 
       const gate = await service.validateWorkflow(yaml, 'default', request, {
+        isManaged: false,
         includeVariableRules: false,
         includeEsqlRules: false,
       });
       const diagnostics = await service.validateWorkflow(yaml, 'default', request, {
+        isManaged: false,
         includeVariableRules: true,
         includeEsqlRules: true,
       });
@@ -468,6 +477,7 @@ describe('WorkflowValidationService', () => {
       ].join('\n');
 
       const result = await service.validateWorkflow(yaml, 'default', request, {
+        isManaged: false,
         includeVariableRules: false,
         includeEsqlRules: false,
       });
@@ -498,6 +508,7 @@ describe('WorkflowValidationService', () => {
       ].join('\n');
 
       const result = await service.validateWorkflow(yaml, 'default', request, {
+        isManaged: false,
         includeVariableRules: false,
         includeEsqlRules: false,
       });
@@ -506,11 +517,11 @@ describe('WorkflowValidationService', () => {
     });
   });
 
-  describe('page trigger feature flag', () => {
-    const pageWorkflowYaml = [
-      'name: page',
+  describe('form trigger feature flag', () => {
+    const formWorkflowYaml = [
+      'name: form',
       'triggers:',
-      '  - type: page',
+      '  - type: form',
       '    title: Report an incident',
       'steps:',
       '  - name: step-one',
@@ -524,13 +535,14 @@ describe('WorkflowValidationService', () => {
       [false, false],
       [true, true],
     ])(
-      'with workflowsManagement.pages.enabled %s, a page trigger is valid: %s',
-      async (pagesEnabled, valid) => {
-        const { deps } = makeDeps([], { pagesEnabled });
+      'with workflowsManagement.forms.enabled %s, a form trigger is valid: %s',
+      async (formsEnabled, valid) => {
+        const { deps } = makeDeps([], { formsEnabled });
         const service = new WorkflowValidationService(deps);
         const request = {} as any;
 
-        const result = await service.validateWorkflow(pageWorkflowYaml, 'default', request, {
+        const result = await service.validateWorkflow(formWorkflowYaml, 'default', request, {
+          isManaged: false,
           includeVariableRules: false,
           includeEsqlRules: false,
         });
@@ -539,8 +551,8 @@ describe('WorkflowValidationService', () => {
         expect(result.valid).toBe(valid);
         expect(
           schema.safeParse({
-            name: 'page',
-            triggers: [{ type: 'page', title: 'Report an incident' }],
+            name: 'form',
+            triggers: [{ type: 'form', title: 'Report an incident' }],
             steps: [{ name: 'step-one', type: 'console', with: { message: 'hello' } }],
           }).success
         ).toBe(valid);
@@ -594,7 +606,7 @@ describe('WorkflowValidationService', () => {
         esqlWorkflowYaml('FROM logs-app | KEEP hostname'),
         'default',
         {} as any,
-        { includeVariableRules: true, includeEsqlRules: true }
+        { includeVariableRules: true, includeEsqlRules: true, isManaged: false }
       );
 
       expect(result.valid).toBe(false);
@@ -617,7 +629,7 @@ describe('WorkflowValidationService', () => {
         esqlWorkflowYaml('FROM logs-app | KEEP host.name'),
         'default',
         {} as any,
-        { includeVariableRules: true, includeEsqlRules: true }
+        { includeVariableRules: true, includeEsqlRules: true, isManaged: false }
       );
 
       expect(result.valid).toBe(true);
@@ -635,7 +647,7 @@ describe('WorkflowValidationService', () => {
         esqlWorkflowYaml('FROM logs-app | CHANGE_POINT host.name'),
         'default',
         {} as any,
-        { includeVariableRules: true, includeEsqlRules: true }
+        { includeVariableRules: true, includeEsqlRules: true, isManaged: false }
       );
 
       expect(result.diagnostics).toContainEqual(
@@ -654,7 +666,7 @@ describe('WorkflowValidationService', () => {
         esqlWorkflowYaml('FROM no-such-index | WHERE'),
         'default',
         {} as any,
-        { includeVariableRules: false, includeEsqlRules: false }
+        { includeVariableRules: false, includeEsqlRules: false, isManaged: false }
       );
 
       expect(result.valid).toBe(true);
@@ -674,6 +686,7 @@ describe('WorkflowValidationService', () => {
       ].join('\n');
 
       await service.validateWorkflow(yaml, 'default', {} as any, {
+        isManaged: false,
         includeVariableRules: true,
         includeEsqlRules: true,
       });
@@ -686,6 +699,7 @@ describe('WorkflowValidationService', () => {
       const queries = Array.from({ length: 50 }, (_, i) => `FROM logs-app | LIMIT ${i + 1}`);
 
       await service.validateWorkflow(esqlSteps(queries), 'default', {} as any, {
+        isManaged: false,
         includeVariableRules: true,
         includeEsqlRules: true,
       });
@@ -696,7 +710,7 @@ describe('WorkflowValidationService', () => {
     it('requests columns again for the next validation', async () => {
       const service = new WorkflowValidationService(makeDeps().deps);
       const yaml = esqlWorkflowYaml('FROM logs-app | LIMIT 1');
-      const options = { includeVariableRules: true, includeEsqlRules: true };
+      const options = { includeVariableRules: true, includeEsqlRules: true, isManaged: false };
 
       await service.validateWorkflow(yaml, 'default', {} as any, options);
       await service.validateWorkflow(yaml, 'default', {} as any, options);
@@ -722,7 +736,7 @@ describe('WorkflowValidationService', () => {
         esqlSteps(indices.map((index) => `FROM ${index} | LIMIT 1`)),
         'default',
         {} as any,
-        { includeVariableRules: true, includeEsqlRules: true }
+        { includeVariableRules: true, includeEsqlRules: true, isManaged: false }
       );
 
       expect(mockGetColumnsFor).toHaveBeenCalledTimes(indices.length);
@@ -738,6 +752,7 @@ describe('WorkflowValidationService', () => {
       );
 
       const result = await service.validateWorkflow(esqlSteps(queries), 'default', {} as any, {
+        isManaged: false,
         includeVariableRules: false,
         includeEsqlRules: true,
       });
@@ -770,6 +785,7 @@ describe('WorkflowValidationService', () => {
       const service = new WorkflowValidationService(makeDeps().deps);
 
       const result = await service.validateWorkflow(esqlSteps(queries), 'default', {} as any, {
+        isManaged: false,
         includeVariableRules: false,
         includeEsqlRules: true,
       });
@@ -782,5 +798,42 @@ describe('WorkflowValidationService', () => {
         } sources were not checked: one validation fetches columns for at most ${MAX_ESQL_COLUMNS_REQUESTS} sources.`
       );
     });
+  });
+
+  describe('settings.run_as mode guard', () => {
+    it.each(['owner', 'initiator'] as const)(
+      'marks settings.run_as: %s invalid with runAsModeUnavailable',
+      async (mode) => {
+        const service = new WorkflowValidationService(makeDeps().deps);
+        const yaml = [
+          "version: '1'",
+          'name: Run as test',
+          'settings:',
+          `  run_as: ${mode}`,
+          'triggers:',
+          '  - type: manual',
+          'steps:',
+          '  - name: hello',
+          '    type: console',
+          '    with:',
+          '      message: hi',
+        ].join('\n');
+
+        const result = await service.validateWorkflow(yaml, 'default', {} as any, {
+          isManaged: false,
+          includeVariableRules: false,
+          includeEsqlRules: false,
+        });
+
+        expect(result.valid).toBe(false);
+        expect(result.diagnostics).toContainEqual(
+          expect.objectContaining({
+            severity: 'error',
+            ruleId: 'runAsModeUnavailable',
+            path: ['settings', 'run_as'],
+          })
+        );
+      }
+    );
   });
 });

@@ -9,7 +9,7 @@ import { MAX_KI_REFERENCES } from '../../common/step_types/ki';
 import { isKiDeleted } from '../ai_indices/ki_revision';
 import { isPersonEdited } from '../ai_indices/ki_write';
 import { citedMemoryIds, kindOf, type DreamedKi } from '../dreaming/dreamed_ki';
-import { TRACE_ROUND_ID_PREFIX } from '../dreaming/ids';
+import { isMemoryKiId, SESSION_MEMORY_ID_PREFIX } from '../dreaming/ids';
 
 /** What maintenance does about the memories an item came from. */
 export type SourceVerdict =
@@ -18,22 +18,23 @@ export type SourceVerdict =
   | { verdict: 'needs_review'; reason: string }
   | { verdict: 'rewrite'; lostIds: string[]; remainingIds: string[] };
 
-const isTraceRound = (memoryId: string): boolean => memoryId.startsWith(TRACE_ROUND_ID_PREFIX);
+const isReadableMemoryId = (memoryId: string): boolean =>
+  isMemoryKiId(memoryId) || memoryId.startsWith(SESSION_MEMORY_ID_PREFIX);
 
-/** The memory KIs an item cites; trace rounds are left out, as they are never deleted. */
-export const citedMemoryKiIds = (ki: DreamedKi): string[] =>
-  citedMemoryIds(ki).filter((memoryId) => !isTraceRound(memoryId));
+/** The memory KIs and session memories an item cites; session turns are left out. */
+export const citedReadableMemoryIds = (ki: DreamedKi): string[] =>
+  citedMemoryIds(ki).filter(isReadableMemoryId);
 
 /**
- * Whether an item lost the memories it came from, and what to do about it. A trace round always
- * counts as present. A memory missing from the AI index aged out, and only a deleted one is lost.
+ * Whether an item lost the memories it came from, and what to do about it. A session turn always
+ * counts as present. A memory maintenance cannot read aged out, and only a deleted one is lost.
  */
 export const sourceVerdictOf = (
   ki: DreamedKi,
   memories: ReadonlyMap<string, DreamedKi>
 ): SourceVerdict => {
   const cited = citedMemoryIds(ki);
-  const memoryIds = cited.filter((memoryId) => !isTraceRound(memoryId));
+  const memoryIds = cited.filter(isReadableMemoryId);
   const lostIds = memoryIds.filter((memoryId) => {
     const memory = memories.get(memoryId);
     return memory !== undefined && isKiDeleted(memory);
@@ -43,7 +44,7 @@ export const sourceVerdictOf = (
   }
   const remainingIds = memoryIds.filter((memoryId) => !lostIds.includes(memoryId));
   const agedOut = remainingIds.filter((memoryId) => !memories.has(memoryId)).length;
-  const citesTraces = cited.length > memoryIds.length;
+  const citesExternal = cited.length > memoryIds.length;
   if (isPersonEdited(ki)) {
     return {
       verdict: 'needs_review',
@@ -56,7 +57,7 @@ export const sourceVerdictOf = (
       reason: `${lostIds.length} of the memories it came from were deleted, and ${agedOut} more aged out, so a rewrite from those left would drop what the aged-out ones stated.`,
     };
   }
-  if (citesTraces && kindOf(ki) !== 'entity') {
+  if (citesExternal && kindOf(ki) !== 'entity') {
     return {
       verdict: 'needs_review',
       reason: `${lostIds.length} of the memories it came from were deleted, and it also came from agent conversations, which maintenance cannot read.`,
@@ -68,7 +69,7 @@ export const sourceVerdictOf = (
       reason: `${lostIds.length} of the memories it came from were deleted, but it cites as many as it can hold, so older ones it no longer cites may remain.`,
     };
   }
-  if (remainingIds.length > 0 || citesTraces) {
+  if (remainingIds.length > 0 || citesExternal) {
     return { verdict: 'rewrite', lostIds, remainingIds };
   }
   return { verdict: 'tombstone', reason: 'Every memory it came from was deleted.' };

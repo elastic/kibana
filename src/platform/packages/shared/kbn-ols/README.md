@@ -67,6 +67,8 @@ operation. ACLs never grant more than the caller's feature privileges allow.
 - lets entries grant `none`, or nothing at all.
 - misses `view`, `edit`, or `delete`, or lets `view` need access other than `view`.
 - defines `manage_access` or `transfer`, which belong to the platform (`isReservedOperation`).
+- keeps its operations in an object with a prototype other than `Object.prototype` or `null`, so that operations
+  could be inherited. Every reader then sees the same operations, whether it lists them or looks one up by name.
 
 ## ACL shapes
 
@@ -246,8 +248,15 @@ the policy.
 principal gets. A caller uses it to skip resolving the principal and checking recovery when the answer can't change.
 An invalid ACL never takes this shortcut, and an operation that the policy doesn't define is never permitted.
 
+`getOperationsAtAccess` lists the operations that an access permits under a policy, and access management at
+`manage`. It answers for any access, also one that the type doesn't let general access or entries take, so a caller
+can find the feature privileges that an access needs without building an ACL. The order of the access values stays
+inside the package.
+
 `toObjectDecision` turns a decision into the outcome of one operation: `allowed`, `forbidden` when the caller can view
-the object, and `not_found` when the caller can't, so that a denial never reveals that the object exists.
+the object, and `not_found` when the caller can't, so that a denial never reveals that the object exists. A service
+that refuses the operation throws an `ObjectAccessError` with the same code, and each storage or HTTP layer turns it
+into its own 404 or 403, as with `AclChangeError`.
 
 ## Changing an ACL
 
@@ -273,6 +282,12 @@ one exists before storing the ACL. The list holds the recipient of every new or 
 transfer, and, when a replacement repairs an invalid ACL, its owner and every entry. Unchanged and lower grants aren't
 listed, so that a deleted or disabled recipient never blocks an unrelated change. A caller who becomes the owner of a
 new or claimed object isn't listed either.
+
+The package doesn't check feature privileges. A caller that checks them returns what it finds with the stored change,
+as an `AclWarning`: an `entry` warning names a grant whose recipient lacks the privileges of its access, and an
+`owner` warning names a new owner who lacks the privileges of the `view` and `edit` operations, which managing access
+and transfers need. Neither blocks the change, because the access applies as soon as the principal gets the
+privileges.
 
 `prepareInitialAcl` builds the ACL of a new object. The caller becomes the owner, general access is the requested
 value or the type's default, and every entry gets the current time as `added_at`. A request without a principal
@@ -302,6 +317,14 @@ edited, or written back in the shapes Kibana writes. It keeps only what grants s
 becomes one entry for each ID, an entry that grants nothing is dropped, and several entries for one principal keep the
 highest grant. A blank ID is skipped, in the owner and in entries, because a request can't contain one, so the access
 it reads can always be written back. The owner is read only when it is a single principal.
+
+## Failing closed
+
+`failClosed` holds the rules for a request that OLS can't enforce in full, for example when no security provider is
+registered or Kibana has no license from Elasticsearch yet. Such a request has no principal and no recovery authority,
+so only general access applies: a restricted object stays hidden, nobody can own a new object, and a request for access
+other than the type's default is refused. Every service that fails closed builds on `failClosed`, so that the rules
+never drift between them.
 
 ## The fixture table
 

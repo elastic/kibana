@@ -40,6 +40,7 @@ export {
   createWorkflowLiquidEngine,
 } from './create_workflow_liquid_engine/create_workflow_liquid_engine';
 export { pickObjectFields } from './pick_object_fields/pick_object_fields';
+export { getPathFromAncestors } from './yaml';
 export {
   pickManagedWorkflowFields,
   toManagedWorkflowTelemetryFields,
@@ -65,6 +66,8 @@ export {
 export {
   DYNAMIC_VALUE_REGEX,
   isDynamicValue,
+  isIssueOnTemplateValue,
+  isTemplateValue,
   LIQUID_TAG_VALUE_REGEX,
   isLiquidTagValue,
   VARIABLE_VALUE_REGEX,

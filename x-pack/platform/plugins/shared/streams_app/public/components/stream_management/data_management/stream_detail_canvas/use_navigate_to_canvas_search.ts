@@ -7,7 +7,7 @@
 
 import { useCallback } from 'react';
 import { useHistory } from 'react-router-dom';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import { CANVAS_URL_STATE_KEY } from '../../../../../common/url_schema';
 import { useTimeRange } from '../../../../hooks/use_time_range';
 import { useUnitId } from '../../../../hooks/use_unit_id';

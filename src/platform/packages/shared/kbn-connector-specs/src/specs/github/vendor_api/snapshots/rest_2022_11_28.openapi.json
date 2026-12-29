@@ -1272,6 +1272,27 @@
             "nullable": true,
             "type": "string"
           },
+          "status": {
+            "nullable": true,
+            "properties": {
+              "category": {
+                "type": "string"
+              },
+              "id": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "category"
+            ],
+            "type": "object"
+          },
           "sub_issues_summary": {
             "$ref": "#/components/schemas/sub-issues-summary"
           },
@@ -3195,14 +3216,28 @@
           "commit_id": {
             "type": "string"
           },
+          "copilot_code_review_severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
           "copilot_code_review_sources": {
             "items": {
               "properties": {
+                "contributor_id": {
+                  "type": "string"
+                },
                 "kind": {
                   "enum": [
                     "SKILL",
                     "MCP",
-                    "CUSTOM_INSTRUCTIONS"
+                    "CUSTOM_INSTRUCTIONS",
+                    "CUSTOM_AGENT"
                   ],
                   "type": "string"
                 },
@@ -3210,6 +3245,18 @@
                   "type": "string"
                 },
                 "path": {
+                  "type": "string"
+                },
+                "plugin_name": {
+                  "type": "string"
+                },
+                "scope": {
+                  "enum": [
+                    "REPOSITORY",
+                    "ORGANIZATION",
+                    "ENTERPRISE",
+                    "PLUGIN"
+                  ],
                   "type": "string"
                 }
               },
@@ -6489,6 +6536,9 @@
                   "parent_issue_id": {
                     "type": "integer"
                   },
+                  "status": {
+                    "type": "string"
+                  },
                   "title": {
                     "oneOf": [
                       {
@@ -6728,6 +6778,9 @@
                       "reopened"
                     ],
                     "nullable": true,
+                    "type": "string"
+                  },
+                  "status": {
                     "type": "string"
                   },
                   "title": {

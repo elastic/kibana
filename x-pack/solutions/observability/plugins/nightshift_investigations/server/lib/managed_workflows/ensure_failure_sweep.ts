@@ -6,11 +6,17 @@
  */
 
 import type { KibanaRequest, Logger } from '@kbn/core/server';
-import { NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID } from '@kbn/workflows/managed';
+import {
+  NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+  NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
 import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/types';
 import type { GetWorkflowsManagement } from '../../routes/types';
 
-/** Best-effort installs and schedules a sweep under the enabling caller's authorized identity. */
+/**
+ * Best-effort installs and schedules the legacy sweep under the caller's identity, for spaces set
+ * up before the bound sweep existed.
+ */
 export const createEnsureFailureSweep =
   ({
     getWorkflowsManagement,
@@ -25,6 +31,13 @@ export const createEnsureFailureSweep =
     try {
       const management = getWorkflowsManagement()?.management;
       if (!management) return;
+      const boundSweep = await management
+        .getClient(request)
+        .getWorkflow(
+          `${NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID}-${spaceId}`,
+          spaceId
+        );
+      if (boundSweep) return;
       const workflowId = `${NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID}-${spaceId}`;
       let workflow = await management.getClient(request).getWorkflow(workflowId, spaceId);
       if (!workflow) {

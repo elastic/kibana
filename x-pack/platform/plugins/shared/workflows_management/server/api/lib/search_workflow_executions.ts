@@ -48,6 +48,7 @@ export const WORKFLOW_EXECUTION_LIST_SOURCE_INCLUDES = [
   'spaceId',
   'stepId',
   'status',
+  'cancellationReason',
   'error',
   'isTestRun',
   'startedAt',
@@ -165,7 +166,9 @@ function transformToWorkflowExecutionListModel(
   includeNamedExecution: boolean
 ): WorkflowExecutionListDto {
   const total =
-    typeof response.hits.total === 'number' ? response.hits.total : response.hits.total?.value ?? 0;
+    typeof response.hits.total === 'number'
+      ? response.hits.total
+      : (response.hits.total?.value ?? 0);
 
   const results = response.hits.hits.reduce<WorkflowExecutionListDto['results']>((acc, hit) => {
     const source = hit._source;
@@ -180,6 +183,7 @@ function transformToWorkflowExecutionListModel(
         managedVersion: source.managedVersion,
         stepId: source.stepId,
         status: source.status,
+        cancellationReason: source.cancellationReason,
         error: source.error || null,
         isTestRun: source.isTestRun ?? false,
         startedAt: source.startedAt,
@@ -204,7 +208,7 @@ function transformToWorkflowExecutionListModel(
     results.length >= size && lastHit?.sort != null ? [...lastHit.sort] : undefined;
 
   const hasNamedExecution = includeNamedExecution
-    ? readHasNamedExecution(response) ?? false
+    ? (readHasNamedExecution(response) ?? false)
     : undefined;
 
   return {

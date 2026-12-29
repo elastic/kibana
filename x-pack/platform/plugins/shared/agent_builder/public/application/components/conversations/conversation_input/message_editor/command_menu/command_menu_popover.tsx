@@ -43,6 +43,11 @@ const hiddenContentStyles = css`
   display: none;
 `;
 
+// Hide the empty panel while open so the menu stays mounted without drawing its border.
+const hiddenPanelStyles = css`
+  visibility: hidden;
+`;
+
 export const CommandMenuPopover: React.FC<CommandMenuPopoverProps> = ({
   commandMatch,
   anchorPosition,
@@ -93,7 +98,11 @@ export const CommandMenuPopover: React.FC<CommandMenuPopoverProps> = ({
         }}
         anchorPosition="upLeft"
         panelPaddingSize="none"
-        panelProps={{ 'aria-label': panelAriaLabel, id: panelId }}
+        panelProps={{
+          'aria-label': panelAriaLabel,
+          id: panelId,
+          css: hasVisibleContent ? undefined : hiddenPanelStyles,
+        }}
         data-test-subj={dataTestSubj}
         ownFocus={false}
         display="block"
@@ -106,6 +115,7 @@ export const CommandMenuPopover: React.FC<CommandMenuPopoverProps> = ({
             <activeCommand.command.menuComponent
               ref={commandMenuRef}
               query={activeCommand.query}
+              isAtStart={activeCommand.isAtStart}
               onSelect={onSelect}
               onReplaceText={onReplaceText}
               onContentChange={onContentChange}

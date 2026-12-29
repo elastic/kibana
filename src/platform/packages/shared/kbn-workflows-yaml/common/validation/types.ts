@@ -146,6 +146,10 @@ interface YamlValidationResultDeprecatedStep extends YamlValidationDiagnosticBas
   owner: 'deprecated-step-validation';
 }
 
+interface YamlValidationResultConnectorCapability extends YamlValidationDiagnosticBase {
+  owner: 'connector-capability-validation';
+}
+
 interface YamlValidationResultStepExposure extends YamlValidationDiagnosticBase {
   owner: 'step-exposure-validation';
 }
@@ -158,12 +162,16 @@ interface YamlValidationResultParallelFanOut extends YamlValidationDiagnosticBas
   owner: 'parallel-fan-out-validation';
 }
 
-interface YamlValidationResultParallelMode extends YamlValidationDiagnosticBase {
-  owner: 'parallel-mode-validation';
+interface YamlValidationResultSchemaRefinement extends YamlValidationDiagnosticBase {
+  owner: 'schema-refinement-validation';
 }
 
 interface YamlValidationResultGraphBuild extends YamlValidationDiagnosticBase {
   owner: 'graph-build-validation';
+}
+
+interface YamlValidationResultAwaitExecutions extends YamlValidationDiagnosticBase {
+  owner: 'await-executions-validation';
 }
 
 export type StepPropertyValidationResult =
@@ -172,6 +180,15 @@ export type StepPropertyValidationResult =
 
 interface YamlValidationResultWorkflowInputsError extends YamlValidationDiagnosticBase {
   owner: 'workflow-inputs-validation';
+}
+
+interface YamlValidationResultSecret extends YamlValidationDiagnosticBase {
+  owner: 'secret-validation';
+}
+
+interface YamlValidationResultSecretValid extends YamlValidationDecorationBase {
+  severity: null;
+  owner: 'secret-validation';
 }
 
 export const CUSTOM_YAML_VALIDATION_MARKER_OWNERS = [
@@ -187,11 +204,14 @@ export const CUSTOM_YAML_VALIDATION_MARKER_OWNERS = [
   'workflow-output-validation',
   'if-condition-validation',
   'deprecated-step-validation',
+  'connector-capability-validation',
   'step-exposure-validation',
   'esql-validation',
   'parallel-fan-out-validation',
-  'parallel-mode-validation',
+  'schema-refinement-validation',
   'graph-build-validation',
+  'await-executions-validation',
+  'secret-validation',
 ] as const;
 
 export const BATCHED_CUSTOM_MARKER_OWNER = 'custom-yaml-validation';
@@ -218,16 +238,20 @@ export type YamlValidationDiagnostic =
   | YamlValidationResultWorkflowOutput
   | YamlValidationResultIfConditionError
   | YamlValidationResultDeprecatedStep
+  | YamlValidationResultConnectorCapability
   | YamlValidationResultStepExposure
   | YamlValidationResultEsql
   | YamlValidationResultParallelFanOut
-  | YamlValidationResultParallelMode
-  | YamlValidationResultGraphBuild;
+  | YamlValidationResultSchemaRefinement
+  | YamlValidationResultGraphBuild
+  | YamlValidationResultAwaitExecutions
+  | YamlValidationResultSecret;
 
 export type YamlValidationDecoration =
   | YamlValidationResultVariableValid
   | YamlValidationResultConnectorIdValid
-  | YamlValidationResultStepPropertyValid;
+  | YamlValidationResultStepPropertyValid
+  | YamlValidationResultSecretValid;
 
 export type YamlValidationResult = YamlValidationDiagnostic | YamlValidationDecoration;
 

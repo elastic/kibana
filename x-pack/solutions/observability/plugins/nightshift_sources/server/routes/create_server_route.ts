@@ -9,12 +9,10 @@ import Boom from '@hapi/boom';
 import type { DefaultRouteHandlerResources } from '@kbn/server-route-repository';
 import { createServerRouteFactory } from '@kbn/server-route-repository';
 import type { CreateServerRouteFactory } from '@kbn/server-route-repository-utils/src/typings';
-import {
-  isNightshiftSpaceGatedEndpoint,
-  isNightshiftSupportedSpace,
-  NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE,
-} from '@kbn/nightshift-shared';
+import { isNightshiftSpaceGatedEndpoint } from '@kbn/nightshift-shared';
 import type { GetSourcesClient } from '../types';
+import { getUnsupportedSpaceMessage } from '../lib/error_messages';
+import { nightshiftSpaceGate } from '../lib/nightshift_space_gate';
 
 export type NightshiftSourcesRouteHandlerResources = {
   getSourcesClient: GetSourcesClient;
@@ -49,8 +47,8 @@ export const createNightshiftSourcesServerRoute: CreateServerRouteFactory<
     ...config,
     // Async, so the refusal below surfaces as a rejected promise like any other route error.
     handler: async (resources) => {
-      if (gated && !isNightshiftSupportedSpace(resources.request.spaceId)) {
-        throw Boom.badRequest(NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE);
+      if (gated && !(await nightshiftSpaceGate.isSupportedSpace(resources.request.spaceId))) {
+        throw Boom.badRequest(getUnsupportedSpaceMessage());
       }
       return handler(resources);
     },

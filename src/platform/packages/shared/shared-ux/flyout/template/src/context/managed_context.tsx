@@ -9,7 +9,7 @@
 
 import React, { createContext, useContext } from 'react';
 import type { ReactNode } from 'react';
-import type { FlyoutTemplateProps } from '../types';
+import type { FlyoutTemplateProps, FlyoutTemplateRef } from '../types';
 
 /**
  * Supplied by an opener that owns the flyout's lifecycle.
@@ -19,8 +19,11 @@ import type { FlyoutTemplateProps } from '../types';
  * bookkeeping matches on cannot be contradicted from inside the subtree.
  */
 export interface FlyoutTemplateManaged {
-  /** Resolved root props; `children` and `onClose` still come from the `FlyoutTemplate` element. */
-  props: Omit<FlyoutTemplateProps, 'children' | 'onClose'>;
+  /**
+   * Resolved root props; `children` and `onClose` still come from the `FlyoutTemplate` element.
+   * `ref` receives the flyout's element, which no element inside the subtree can reach.
+   */
+  props: Omit<FlyoutTemplateProps, 'children' | 'onClose'> & { ref?: FlyoutTemplateRef };
   /** Dismisses the flyout exactly as the close button does. */
   close: () => void;
 }

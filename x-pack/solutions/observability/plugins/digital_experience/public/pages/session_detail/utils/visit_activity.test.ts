@@ -13,8 +13,10 @@ import {
   layoutAxis,
   REPEATED_REQUESTS_MIN,
   buildVisitActivity,
+  findIssueTargets,
   displayUrl,
   formatElapsed,
+  frustrationLabelOf,
   requestFamilyOf,
   type ActivityFilters,
 } from './visit_activity';
@@ -58,6 +60,7 @@ const event = (
   offsetMs,
   page: null,
   detail,
+  clickCount: null,
   stacktrace: null,
   traceId: null,
   spanId: null,
@@ -185,6 +188,37 @@ describe('buildVisitActivity', () => {
     ).toEqual(['/help.js', 'a.help']);
   });
 
+  it('filters frustration by its own kind', () => {
+    const events = [event('click', 100, '#pay'), event('frustration', 200, '#pay')];
+
+    const onlyFrustration = buildVisitActivity(SOFT_VISIT, events, [], {
+      kinds: new Set(['frustration']),
+      search: '',
+    });
+    expect(onlyFrustration.rows.map((row) => row.type === 'event' && row.event.kind)).toEqual([
+      'frustration',
+    ]);
+    const withoutFrustration = buildVisitActivity(SOFT_VISIT, events, [], {
+      kinds: new Set(['click']),
+      search: '',
+    });
+    expect(withoutFrustration.rows).toHaveLength(1);
+  });
+
+  it('finds an error click by the exception it names', () => {
+    const errorClick: SessionTimelineEvent = {
+      ...event('frustration', 200, '#pay'),
+      exception: { type: 'TypeError', message: 'cart is undefined', stacktrace: null },
+    };
+    const events = [event('frustration', 100, '#pay'), errorClick];
+
+    const searched = buildVisitActivity(SOFT_VISIT, events, [], { ...ALL, search: 'Cart is' });
+    expect(searched.rows.map((row) => row.type === 'event' && row.event)).toEqual([errorClick]);
+    expect(
+      buildVisitActivity(SOFT_VISIT, events, [], { ...ALL, search: 'typeerror' }).rows
+    ).toHaveLength(1);
+  });
+
   it('has an empty but drawable axis without rows', () => {
     const activity = buildVisitActivity(SOFT_VISIT, [], [], ALL);
     expect(activity).toEqual({
@@ -243,6 +277,27 @@ describe('buildVisitActivity keys and milestones', () => {
         ['load', 1_800, 1_500],
       ]
     );
+  });
+});
+
+describe('frustrationLabelOf', () => {
+  const frustration = (name: string, clickCount: number | null = null) => ({
+    ...event('frustration', 0, '#pay'),
+    name,
+    clickCount,
+  });
+
+  it.each([
+    ['elastic.frustration.rage_click', 5, 'Rage click (5 clicks)'],
+    ['elastic.frustration.rage_click', 1, 'Rage click (1 click)'],
+    ['elastic.frustration.rage_click', null, 'Rage click'],
+    ['elastic.frustration.rage_click', 0, 'Rage click'],
+    ['elastic.frustration.dead_click', null, 'Dead click'],
+    ['elastic.frustration.dead_click', 3, 'Dead click'],
+    ['elastic.frustration.error_click', null, 'Error click'],
+    ['elastic.frustration.something_new', null, 'Frustration'],
+  ])('labels %s (%s clicks) as "%s"', (name, clickCount, label) => {
+    expect(frustrationLabelOf(frustration(name, clickCount))).toBe(label);
   });
 });
 
@@ -319,5 +374,48 @@ describe('formatElapsed', () => {
     [125_000, '2:05'],
   ])('formats %d ms as %s', (milliseconds, expected) => {
     expect(formatElapsed(milliseconds)).toBe(expected);
+  });
+});
+
+describe('findIssueTargets', () => {
+  const poll = (offsetMs: number, failed = false) =>
+    request('/api/poll', offsetMs, { initiatorType: 'fetch', failed });
+  const requests = [
+    request('/api/a', 100, { initiatorType: 'fetch', failed: true }),
+    request('/app.js', 150),
+    // A run of repeated requests folds into one row, with a failed one in it.
+    ...Array.from({ length: REPEATED_REQUESTS_MIN }, (_, index) =>
+      poll(2_000 + index * 100, index === 1 || index === 3)
+    ),
+    request('/api/b', 5_000, { initiatorType: 'fetch', failed: true }),
+  ];
+  const events = [
+    event('click', 90, 'button.buy'),
+    event('error', 120, 'x is undefined'),
+    event('frustration', 3_000, 'rage'),
+    event('frustration', 6_000, 'dead'),
+  ];
+  const { rows } = buildVisitActivity(SOFT_VISIT, events, requests, ALL);
+
+  it('lists each failed request in time order, and each failed one of a repeated run', () => {
+    const targets = findIssueTargets(rows, 'failed');
+
+    expect(targets).toHaveLength(4);
+    const indexes = targets.map(({ index }) => index);
+    expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
+    expect(targets.map(({ innerIndex }) => innerIndex)).toEqual([undefined, 1, 3, undefined]);
+    expect(targets[1].key).toBe(targets[2].key);
+  });
+
+  it('lists the errors and the frustration signals', () => {
+    expect(findIssueTargets(rows, 'error')).toHaveLength(1);
+    expect(findIssueTargets(rows, 'frustration')).toHaveLength(2);
+  });
+
+  it('lists nothing for a page without the issue', () => {
+    const quiet = buildVisitActivity(SOFT_VISIT, [event('click', 90)], [request('/a.js', 50)], ALL);
+
+    expect(findIssueTargets(quiet.rows, 'failed')).toEqual([]);
+    expect(findIssueTargets(quiet.rows, 'frustration')).toEqual([]);
   });
 });

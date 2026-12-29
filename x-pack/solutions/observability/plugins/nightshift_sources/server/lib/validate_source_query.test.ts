@@ -15,7 +15,7 @@ describe('validateSourceQuery', () => {
     } catch (error) {
       expect(isBoom(error)).toBe(true);
       expect(error.output.statusCode).toBe(400);
-      expect(error.message).toBe('A source query must start with FROM or TS');
+      expect(error.message).toBe('A source query must start with FROM');
       return;
     }
     throw new Error('expected "ROW a = 1" to be rejected');

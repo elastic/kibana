@@ -18,9 +18,20 @@ export const INTEGRATED_ONBOARDING_FEATURE_FLAG = 'elasticsearchHome.integratedO
  */
 export const VECTOR_COUNT_ENABLED = false;
 
+export const HOME_PATHS = {
+  home: '/',
+  sampleApp: '/sample_app',
+  guidedApi: '/guided_api',
+  uploadFile: '/upload_file',
+};
+
 export const DEPLOYMENT_STATS_PATH = '/internal/elasticsearch_home/deployment_stats';
+
 export const STARRED_DASHBOARDS_COUNT_PATH =
   '/internal/elasticsearch_home/starred_dashboards_count';
+
+export const GUIDED_API_INGEST_PATH = '/internal/elasticsearch_home/guided_api/ingest';
+
 export const WORKFLOWS_STATS_PATH = '/api/workflows/stats';
 
 /**

@@ -62,6 +62,12 @@ export const LIST_REQUEST = (type: string): string =>
     values: { type },
   });
 
+export const VALUES_REQUEST = (attribute: string): string =>
+  i18n.translate('xpack.entityInventoryApp.performanceOverlay.valuesRequest', {
+    defaultMessage: 'filter values: {attribute}',
+    values: { attribute },
+  });
+
 export const ROUND_TRIP = (duration: string): string =>
   i18n.translate('xpack.entityInventoryApp.performanceOverlay.roundTrip', {
     defaultMessage: '{duration} round trip',
@@ -286,17 +292,11 @@ export const TABLE_COLUMNS = {
   status: i18n.translate('xpack.entityInventoryApp.performanceOverlay.column.status', {
     defaultMessage: 'Status',
   }),
-  httpStatus: i18n.translate('xpack.entityInventoryApp.performanceOverlay.column.httpStatus', {
-    defaultMessage: 'HTTP status',
-  }),
   column: i18n.translate('xpack.entityInventoryApp.performanceOverlay.column.column', {
     defaultMessage: 'Column',
   }),
   field: i18n.translate('xpack.entityInventoryApp.performanceOverlay.column.field', {
     defaultMessage: 'Field',
-  }),
-  reason: i18n.translate('xpack.entityInventoryApp.performanceOverlay.column.reason', {
-    defaultMessage: 'Reason',
   }),
   expand: i18n.translate('xpack.entityInventoryApp.performanceOverlay.column.expand', {
     defaultMessage: 'Details',
@@ -310,8 +310,8 @@ export const SECTION_TITLES = {
   probes: i18n.translate('xpack.entityInventoryApp.performanceOverlay.section.probes', {
     defaultMessage: 'Probes',
   }),
-  errors: i18n.translate('xpack.entityInventoryApp.performanceOverlay.section.errors', {
-    defaultMessage: 'Errors',
+  alertCounts: i18n.translate('xpack.entityInventoryApp.performanceOverlay.section.alertCounts', {
+    defaultMessage: 'Alert counts',
   }),
 } as const;
 
@@ -335,10 +335,25 @@ export const ROW_STATUS = {
   partial: i18n.translate('xpack.entityInventoryApp.performanceOverlay.rowStatus.partial', {
     defaultMessage: 'Partial',
   }),
+  unusable: i18n.translate('xpack.entityInventoryApp.performanceOverlay.rowStatus.unusable', {
+    defaultMessage: 'Unusable',
+  }),
   failed: i18n.translate('xpack.entityInventoryApp.performanceOverlay.rowStatus.failed', {
     defaultMessage: 'Failed',
   }),
 } as const;
+
+/** An expanded row's error: its kind, the HTTP status when there was one, and the reason. */
+export const ROW_ERROR_TITLE = (kind: string, reason: string, status: number | null): string =>
+  status === null
+    ? i18n.translate('xpack.entityInventoryApp.performanceOverlay.rowError.title', {
+        defaultMessage: '{kind}: {reason}',
+        values: { kind, reason },
+      })
+    : i18n.translate('xpack.entityInventoryApp.performanceOverlay.rowError.titleWithStatus', {
+        defaultMessage: '{kind} (HTTP {status}): {reason}',
+        values: { kind, reason, status },
+      });
 
 /** The plans a probe's outcome allows for its index pattern. */
 export const PROBE_PLANS = {

@@ -37,7 +37,7 @@ import type {
   ObservabilityPublicSetup,
   ObservabilityPublicStart,
 } from '@kbn/observability-plugin/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { Start as InspectorPluginStart } from '@kbn/inspector-plugin/public';
 import type { CasesPublicStart } from '@kbn/cases-plugin/public';
 import type { CloudSetup, CloudStart } from '@kbn/cloud-plugin/public';
@@ -152,9 +152,12 @@ interface SyntheticsClientConfig {
   secretConnections?: { enabled?: boolean };
 }
 
-export class SyntheticsPlugin
-  implements Plugin<ClientSetup, ClientStart, ClientPluginsSetup, ClientPluginsStart>
-{
+export class SyntheticsPlugin implements Plugin<
+  ClientSetup,
+  ClientStart,
+  ClientPluginsSetup,
+  ClientPluginsStart
+> {
   private readonly _packageInfo: Readonly<PackageInfo>;
 
   constructor(private readonly initContext: PluginInitializerContext) {

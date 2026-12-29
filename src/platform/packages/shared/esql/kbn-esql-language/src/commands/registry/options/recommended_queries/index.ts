@@ -349,7 +349,7 @@ export const getRecommendedQueriesSuggestions = async (
  * @returns string | undefined, the categorization field if found, otherwise undefined
  */
 
-export function getCategorizationField(fields: string[]): string | undefined {
+function getCategorizationField(fields: string[]): string | undefined {
   const fieldPriority = ['message', 'error.message', 'event.original'];
   const fieldSet = new Set(fields);
   for (const field of fieldPriority) {

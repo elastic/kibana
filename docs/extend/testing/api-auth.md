@@ -15,7 +15,7 @@ Both return headers you can spread into `apiClient` requests (`apiKeyHeader` or 
 
 | Endpoint                                                                                  | Recommended auth     | Fixture       |
 | ----------------------------------------------------------------------------------------- | -------------------- | ------------- |
-| [Public APIs](https://www.elastic.co/docs/api/doc/kibana) (usually starting with `api/*`) | API key              | `requestAuth` |
+| [Public APIs](https://www.elastic.co/docs/api/kibana) (usually starting with `api/*`) | API key              | `requestAuth` |
 | Internal APIs (usually starting with `internal/*`)                                        | Cookie-based session | `samlAuth`    |
 
 ## Common headers [common-headers]

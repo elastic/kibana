@@ -24,7 +24,8 @@ import type { ErrorLike } from '@kbn/expressions-plugin/common';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { EmbeddableApiContext } from '@kbn/presentation-publishing';
-import { useStateFromPublishingSubject } from '@kbn/presentation-publishing';
+import { apiCanForceRefresh, useStateFromPublishingSubject } from '@kbn/presentation-publishing';
+import { PanelMessage, resolvePanelMessage } from '@kbn/presentation-panel-message';
 import { useErrorTextStyle } from '@kbn/react-hooks';
 import { renderSearchError } from '@kbn/search-errors';
 import { Markdown } from '@kbn/shared-ux-markdown';
@@ -143,6 +144,22 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
     };
   }, [api]);
 
+  const refreshDashboard = useMemo(() => {
+    const parentApi = api?.parentApi;
+    return apiCanForceRefresh(parentApi) ? () => parentApi.forceRefresh() : undefined;
+  }, [api]);
+
+  const panelMessageProps = resolvePanelMessage(error, {
+    editAction:
+      isEditable && label && handleErrorClick
+        ? {
+            label,
+            'aria-label': ariaLabel,
+            onClick: handleErrorClick,
+          }
+        : undefined,
+    refreshDashboard,
+  });
   const searchErrorDisplay = renderSearchError(error);
 
   const actions = searchErrorDisplay?.actions ?? [];
@@ -171,6 +188,8 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
     >
       {isNarrow ? (
         <NarrowError error={error} />
+      ) : panelMessageProps ? (
+        <PanelMessage {...panelMessageProps} />
       ) : (
         <EuiFlexGroup direction="column" gutterSize="l" css={styles.innerWrapperStyles}>
           <EuiFlexItem grow={false}>

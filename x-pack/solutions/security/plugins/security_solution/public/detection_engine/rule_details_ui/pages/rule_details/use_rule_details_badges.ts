@@ -140,6 +140,7 @@ export const useRuleDetailsBadges = ({
           ? i18n.ENABLED_BADGE_ARIA_LABEL(rule?.name ?? '')
           : i18n.DISABLED_BADGE_ARIA_LABEL(rule?.name ?? ''),
         'data-test-subj': 'ruleDetailsEnabledBadge',
+        isLoading: isEnabledChangeLoading,
         items: [
           {
             name: isEnabled ? i18n.DISABLE_RULE : i18n.ENABLE_RULE,
@@ -185,6 +186,7 @@ export const useRuleDetailsBadges = ({
     isEnabled,
     changeEnabled,
     enabledChangeDisabled,
+    isEnabledChangeLoading,
     rule,
     hasMlPermissions,
     hasActionsPrivileges,

@@ -12,7 +12,7 @@ import _ from 'lodash';
 import MarkdownIt from 'markdown-it';
 import moment from 'moment';
 
-import { dispatchRenderComplete } from '@kbn/kibana-utils-plugin/public';
+import { dispatchRenderComplete } from '@kbn/kibana-utils-browser';
 
 import { visTypes as chartTypes } from '../visualizations/vis_types';
 import { NoResults } from '../errors';
@@ -35,6 +35,7 @@ const markdownIt = new MarkdownIt({
   html: false,
   linkify: true,
 });
+markdownIt.linkify.set({ fuzzyLink: true, urlAuth: true });
 
 const convertToTimestamp = (date) => {
   return parseInt(moment(date).format('x'));

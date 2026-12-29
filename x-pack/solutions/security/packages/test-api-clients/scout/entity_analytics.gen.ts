@@ -105,7 +105,6 @@ import type {
   GetAssetCriticalityRecordResponse,
 } from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/get_asset_criticality.gen';
 import type { GetAssetCriticalityStatusResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/asset_criticality/get_asset_criticality_status.gen';
-import type { GetPrivilegedAccessDetectionPackageStatusResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/privileged_access_detection/status.gen';
 import type {
   GetRiskScoreHistoryRequestQueryInput,
   GetRiskScoreHistoryResponse,
@@ -119,7 +118,6 @@ import type {
   GetWatchlistEntitySourceResponse,
 } from '@kbn/security-solution-plugin/common/api/entity_analytics/watchlists/data_source/get.gen';
 import type { InitMonitoringEngineResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/engine/init.gen';
-import type { InstallPrivilegedAccessDetectionPackageResponse } from '@kbn/security-solution-plugin/common/api/entity_analytics/monitoring/privileged_access_detection/install.gen';
 import type {
   InternalUploadAssetCriticalityV2CsvResponse,
   UploadAssetCriticalityRecordsResponse,
@@ -190,11 +188,11 @@ export type ScoutResponseType = NonNullable<ApiClientOptions['responseType']>;
  */
 export type ScoutResponseBody<
   TResponseType extends ScoutResponseType,
-  TJsonBody = ApiClientResponse['body']
+  TJsonBody = ApiClientResponse['body'],
 > = TResponseType extends 'text' ? string : TResponseType extends 'buffer' ? Buffer : TJsonBody;
 
 export interface ScoutApiRequestOptions<
-  TResponseType extends ScoutResponseType = ScoutResponseType
+  TResponseType extends ScoutResponseType = ScoutResponseType,
 > {
   /** Extra headers merged on top of the defaults, e.g. an API key or a SAML cookie for auth */
   headers?: Record<string, string>;
@@ -255,10 +253,7 @@ is added to its existing source labels instead.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, AssignWatchlistEntitiesResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/entities/assign',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/entities/assign', encodePathParams(props.params))}`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, AssignWatchlistEntitiesResponse>>(path, {
       headers: {
@@ -491,10 +486,7 @@ Creates a new privileged user to be monitored by the Privilege Monitoring Engine
   > {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/entity_source',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/entity_source', encodePathParams(props.params))}`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, CreateWatchlistEntitySourceResponse>>(
       path,
@@ -552,10 +544,7 @@ Delete an entity source configuration.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/monitoring/entity_source/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/monitoring/entity_source/{id}', encodePathParams(props.params))}`;
 
     return apiClient.delete<ScoutResponseBody<TResponseType>>(path, {
       headers: {
@@ -605,10 +594,7 @@ Removes a privileged user from monitoring by their document ID.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, DeletePrivMonUserResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/monitoring/users/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/monitoring/users/{id}', encodePathParams(props.params))}`;
 
     return apiClient.delete<ScoutResponseBody<TResponseType, DeletePrivMonUserResponse>>(path, {
       headers: {
@@ -627,10 +613,7 @@ Removes a privileged user from monitoring by their document ID.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/entity_source/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/entity_source/{id}', encodePathParams(props.params))}`;
 
     return apiClient.delete<ScoutResponseBody<TResponseType>>(path, {
       headers: {
@@ -719,10 +702,7 @@ Removes a privileged user from monitoring by their document ID.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, GetAnomalyOverviewResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/internal/entity_analytics/entities/{entity_type}/{entity_id}/anomaly_overview',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/internal/entity_analytics/entities/{entity_type}/{entity_id}/anomaly_overview', encodePathParams(props.params))}`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, GetAnomalyOverviewResponse>>(path, {
       headers: {
@@ -744,10 +724,7 @@ Removes a privileged user from monitoring by their document ID.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, GetAnomalySummaryResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/internal/entity_analytics/entities/{entity_type}/{entity_id}/anomaly_summary',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/internal/entity_analytics/entities/{entity_type}/{entity_id}/anomaly_summary', encodePathParams(props.params))}`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, GetAnomalySummaryResponse>>(path, {
       headers: {
@@ -826,39 +803,9 @@ Get an entity source configuration by ID.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, GetEntitySourceResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/monitoring/entity_source/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/monitoring/entity_source/{id}', encodePathParams(props.params))}`;
 
     return apiClient.get<ScoutResponseBody<TResponseType, GetEntitySourceResponse>>(path, {
-      headers: {
-        'kbn-xsrf': 'true',
-        [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
-        ...options.headers,
-      },
-      body: options.body,
-      responseType: options.responseType ?? 'json',
-    });
-  },
-  /**
-   * Returns the installation and ML module setup status of the privileged access detection package, along with the state of each associated ML job.
-   */
-  async getPrivilegedAccessDetectionPackageStatus<TResponseType extends ScoutResponseType = 'json'>(
-    options: ScoutApiRequestOptions<TResponseType> = {}
-  ): Promise<
-    ApiClientResponse<
-      ScoutResponseBody<TResponseType, GetPrivilegedAccessDetectionPackageStatusResponse>
-    >
-  > {
-    const basePath =
-      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}/api/entity_analytics/privileged_user_monitoring/pad/status`;
-
-    return apiClient.get<
-      ScoutResponseBody<TResponseType, GetPrivilegedAccessDetectionPackageStatusResponse>
-    >(path, {
       headers: {
         'kbn-xsrf': 'true',
         [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
@@ -903,10 +850,7 @@ Get an entity source configuration by ID.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, GetWatchlistResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{id}', encodePathParams(props.params))}`;
 
     return apiClient.get<ScoutResponseBody<TResponseType, GetWatchlistResponse>>(path, {
       headers: {
@@ -927,10 +871,7 @@ Get an entity source configuration by ID.
   > {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/entity_source/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/entity_source/{id}', encodePathParams(props.params))}`;
 
     return apiClient.get<ScoutResponseBody<TResponseType, GetWatchlistEntitySourceResponse>>(path, {
       headers: {
@@ -944,7 +885,7 @@ Get an entity source configuration by ID.
     });
   },
   /**
-   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine.
+   * **Deprecated in 9.4.0.** Initializes the Privilege Monitoring Engine, setting up the required resources and starting the engine. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
    */
   async initMonitoringEngine<TResponseType extends ScoutResponseType = 'json'>(
     options: ScoutApiRequestOptions<TResponseType> = {}
@@ -954,33 +895,6 @@ Get an entity source configuration by ID.
     const path = `${basePath}/api/entity_analytics/monitoring/engine/init`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, InitMonitoringEngineResponse>>(path, {
-      headers: {
-        'kbn-xsrf': 'true',
-        [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
-        [X_ELASTIC_INTERNAL_ORIGIN_REQUEST]: 'kibana',
-        ...options.headers,
-      },
-      body: options.body,
-      responseType: options.responseType ?? 'json',
-    });
-  },
-  /**
-   * Installs the privileged access detection integration package and sets up the associated ML modules required for the Entity Analytics privileged user monitoring experience.
-   */
-  async installPrivilegedAccessDetectionPackage<TResponseType extends ScoutResponseType = 'json'>(
-    options: ScoutApiRequestOptions<TResponseType> = {}
-  ): Promise<
-    ApiClientResponse<
-      ScoutResponseBody<TResponseType, InstallPrivilegedAccessDetectionPackageResponse>
-    >
-  > {
-    const basePath =
-      options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}/api/entity_analytics/privileged_user_monitoring/pad/install`;
-
-    return apiClient.post<
-      ScoutResponseBody<TResponseType, InstallPrivilegedAccessDetectionPackageResponse>
-    >(path, {
       headers: {
         'kbn-xsrf': 'true',
         [ELASTIC_HTTP_VERSION_HEADER]: '2023-10-31',
@@ -1085,10 +999,7 @@ Returns a list of all privileged users currently being monitored. Supports optio
   > {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/entity_source/list',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/entity_source/list', encodePathParams(props.params))}`;
 
     return apiClient.get<ScoutResponseBody<TResponseType, ListWatchlistEntitySourcesResponse>>(
       `${path}?${queryString.stringify(props.query, { arrayFormat: 'none' })}`,
@@ -1281,7 +1192,7 @@ Check if the current user has all required permissions for Privilege Monitoring.
     );
   },
   /**
-   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle.
+   * **Deprecated in 9.4.0.** Schedules the Privilege Monitoring Engine to run as soon as possible, triggering an immediate monitoring cycle. **Retired in 9.7.0:** the engine no longer runs, so this API responds with 410.
    */
   async scheduleMonitoringEngine<TResponseType extends ScoutResponseType = 'json'>(
     options: ScoutApiRequestOptions<TResponseType> = {}
@@ -1340,10 +1251,7 @@ Search Indices for Privileges Monitoring import.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, SyncWatchlistResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/sync',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/sync', encodePathParams(props.params))}`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, SyncWatchlistResponse>>(path, {
       headers: {
@@ -1371,10 +1279,7 @@ remain on the watchlist.
   > {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/entities/unassign',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/entities/unassign', encodePathParams(props.params))}`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, UnassignWatchlistEntitiesResponse>>(
       path,
@@ -1402,10 +1307,7 @@ Update an entity source configuration.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, UpdateEntitySourceResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/monitoring/entity_source/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/monitoring/entity_source/{id}', encodePathParams(props.params))}`;
 
     return apiClient.put<ScoutResponseBody<TResponseType, UpdateEntitySourceResponse>>(path, {
       headers: {
@@ -1430,10 +1332,7 @@ Updates the details of an existing monitored privileged user by their document I
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, UpdatePrivMonUserResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/monitoring/users/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/monitoring/users/{id}', encodePathParams(props.params))}`;
 
     return apiClient.put<ScoutResponseBody<TResponseType, UpdatePrivMonUserResponse>>(path, {
       headers: {
@@ -1447,7 +1346,7 @@ Updates the details of an existing monitored privileged user by their document I
     });
   },
   /**
-   * Updates the name, description, risk modifier, or managed status of an existing entity analytics watchlist.
+   * Updates the name, description, risk modifier, or managed status of an existing entity analytics watchlist. Optionally also sets its rule-based data sources in the same request
    */
   async updateWatchlist<TResponseType extends ScoutResponseType = 'json'>(
     props: UpdateWatchlistProps,
@@ -1455,10 +1354,7 @@ Updates the details of an existing monitored privileged user by their document I
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, UpdateWatchlistResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{id}', encodePathParams(props.params))}`;
 
     return apiClient.put<ScoutResponseBody<TResponseType, UpdateWatchlistResponse>>(path, {
       headers: {
@@ -1471,6 +1367,9 @@ Updates the details of an existing monitored privileged user by their document I
       responseType: options.responseType ?? 'json',
     });
   },
+  /**
+   * Update an index or store entity source. Managed entity sources and entity analytics integration sources are maintained by the system: a request that updates one, or that changes the type of a source to `entity_analytics_integration`, is rejected with a 400 and changes nothing.
+   */
   async updateWatchlistEntitySource<TResponseType extends ScoutResponseType = 'json'>(
     props: UpdateWatchlistEntitySourceProps,
     options: ScoutApiRequestOptions<TResponseType> = {}
@@ -1479,10 +1378,7 @@ Updates the details of an existing monitored privileged user by their document I
   > {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/entity_source/{id}',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/entity_source/{id}', encodePathParams(props.params))}`;
 
     return apiClient.put<ScoutResponseBody<TResponseType, UpdateWatchlistEntitySourceResponse>>(
       path,
@@ -1509,10 +1405,7 @@ Updates the details of an existing monitored privileged user by their document I
   > {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/entity_source/{id}/_update_api_key',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/entity_source/{id}/_update_api_key', encodePathParams(props.params))}`;
 
     return apiClient.post<
       ScoutResponseBody<TResponseType, UpdateWatchlistEntitySourceApiKeyResponse>
@@ -1571,10 +1464,7 @@ Each row will match up to 10,000 entities.
   ): Promise<ApiClientResponse<ScoutResponseBody<TResponseType, UploadWatchlistCsvResponse>>> {
     const basePath =
       options.kibanaSpace && options.kibanaSpace !== 'default' ? `/s/${options.kibanaSpace}` : '';
-    const path = `${basePath}${replaceParams(
-      '/api/entity_analytics/watchlists/{watchlist_id}/csv_upload',
-      encodePathParams(props.params)
-    )}`;
+    const path = `${basePath}${replaceParams('/api/entity_analytics/watchlists/{watchlist_id}/csv_upload', encodePathParams(props.params))}`;
 
     return apiClient.post<ScoutResponseBody<TResponseType, UploadWatchlistCsvResponse>>(path, {
       headers: {

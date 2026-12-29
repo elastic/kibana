@@ -1,0 +1,10 @@
+{
+  "type": "shared-server",
+  "id": "@kbn/nightshift-investigation-evaluators",
+  "owner": [
+    "@elastic/nightshift"
+  ],
+  "group": "observability",
+  "visibility": "private",
+  "description": "Shared judges for online and offline Nightshift investigation evaluations"
+}

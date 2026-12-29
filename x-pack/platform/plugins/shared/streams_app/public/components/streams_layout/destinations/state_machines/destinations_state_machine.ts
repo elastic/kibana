@@ -15,6 +15,7 @@ import {
   enqueueActions,
   fromEventObservable,
   fromPromise,
+  not,
   sendTo,
   setup,
   stateIn,
@@ -31,6 +32,7 @@ import {
   collectUnitComponentIds,
   getSignalTargetsWritePatterns,
   type StreamsUnit,
+  type UnitDestination,
 } from '@kbn/streams-schema';
 import { notifyUnitUpdated } from '../../notify_unit_updated';
 import { createDestinationId } from '../destination_helpers';
@@ -53,7 +55,6 @@ import {
 import { createS3UnitDestination, s3CredentialNames } from '../s3_destination_models';
 import {
   createDestinationApiKeyServices,
-  type DestinationApiKey,
   type DestinationApiKeyGenerationDeps,
   type DestinationApiKeyServices,
 } from '../destination_api_keys';
@@ -69,7 +70,13 @@ import {
   type DestinationDetailActorRef,
 } from './destination_detail_state_machine';
 import { removeComponentFromPipelines } from '../../../../services/unit_connections';
-import type { Unit } from '../../../../services/unit_repository';
+import { pointsAtDestination } from '../../../../services/unit_diagnostics';
+import { withReservedComponents } from '../../../../services/unit_pipeline';
+import {
+  createUnitRepository,
+  getRemoteClusterUncheckedText,
+  type Unit,
+} from '../../../../services/unit_repository';
 import { getFormattedError } from '../../../../util/errors';
 
 export interface DestinationsParentEvent {
@@ -89,11 +96,26 @@ export interface DestinationsTimeDeps {
 export interface DestinationsStateInput {
   unitDefinition: Unit;
   parentRef: AnyActorRef;
+  /** The parent stages a created destination instead of saving it, so a remote one is checked first. */
+  checkRemoteBeforeStaging?: boolean;
+}
+
+/** What the server check of a new remote Elasticsearch destination found. */
+type RemoteDestinationCheck =
+  | { outcome: 'passed' }
+  | { outcome: 'unverified'; warning: string }
+  | { outcome: 'rejected'; message: string };
+
+/** The saved unit plus the new destination, and the destination's key. */
+export interface RemoteDestinationCheckInput {
+  unitDefinition: Unit;
+  secrets: StreamsUnit.Secrets;
+  destinationId: string;
 }
 
 export interface PendingDestination extends DestinationSignalTargets {
   id: string;
-  /** API key write-role globs. */
+  /** Write targets the privilege check runs on. The save mints the key with the same scope. */
   patterns: string[];
 }
 
@@ -101,14 +123,14 @@ export interface PendingDestination extends DestinationSignalTargets {
 export interface DestinationCreationContext {
   formData: DestinationCreationFormData;
   pendingDestination?: PendingDestination;
-  /** Id of the key minted for the pending destination, revoked if the save fails. */
-  pendingApiKeyId?: string;
-  /** Encoded API key sent as a unit secret, never embedded in the unit. */
-  pendingApiKey?: string;
   createdDestination?: DestinationViewModel;
 }
 
 export type ResolvedIndicesStatus = 'loading' | 'ready' | 'unavailable';
+
+export interface LoadResolvedIndicesInput {
+  timeRange: DestinationIndexStatsTimeRange;
+}
 
 export interface ResolvedIndicesError {
   message: string;
@@ -118,10 +140,18 @@ export interface ResolvedIndicesError {
 
 export interface DestinationsStateContext {
   unitDefinition: Unit;
+  persistedUnitDefinition: Unit;
+  /** Ids that were on the Map since the last save or load, kept so a re-create cannot reuse their secrets. */
+  reservedIds: readonly string[];
   creationContext?: DestinationCreationContext;
   selectedDestinationId?: string;
   persistenceError?: string;
   apiKeyError?: string;
+  /** The server refused the remote destination of the create form. */
+  remoteDestinationError?: string;
+  /** The remote cluster did not answer. The next submit adds the destination unless `destination.formChanged` cleared this. */
+  remoteDestinationWarning?: string;
+  checkRemoteBeforeStaging: boolean;
   hasReceivedUnit: boolean;
   parentRef: AnyActorRef;
   resolvedIndicesByDestination: ReadonlyMap<string, ResolvedDestinationIndex[]>;
@@ -134,27 +164,50 @@ export interface DestinationsStateContext {
   timeRange?: DestinationIndexStatsTimeRange;
 }
 
+const getReservedUnitDefinition = ({
+  unitDefinition,
+  persistedUnitDefinition,
+}: Pick<DestinationsStateContext, 'unitDefinition' | 'persistedUnitDefinition'>): Unit =>
+  withReservedComponents(unitDefinition, persistedUnitDefinition);
+
 export type DestinationsStateEvent =
-  | { type: 'unit.loaded'; unitDefinition: Unit }
+  | {
+      type: 'unit.loaded';
+      unitDefinition: Unit;
+      persistedUnitDefinition?: Unit;
+      reservedIds?: readonly string[];
+    }
+  | { type: 'unit.staged' }
   | { type: 'unit.save.started' }
   | { type: 'unit.save.finished' }
-  | { type: 'unit.persisted'; destinationIds: string[]; unitDefinition: Unit }
+  | {
+      type: 'unit.persisted';
+      destinationIds: string[];
+      unitDefinition: Unit;
+      persistedUnitDefinition?: Unit;
+    }
   | {
       type: 'unit.persistenceFailed';
       destinationIds: string[];
       unitDefinition: Unit;
+      persistedUnitDefinition?: Unit;
       message: string;
       intent: 'create' | 'delete';
+      /** The save got no answer from Kibana, so the destination may exist. */
+      outcomeUnknown?: boolean;
     }
   | { type: 'destination.create'; formData: DestinationCreationFormData }
+  | { type: 'destination.formChanged' }
   | { type: 'destination.delete'; destinationId: string }
   | { type: 'destination.deleteMany'; destinationIds: string[] }
   | { type: 'destination.view'; destinationId: string }
   | { type: 'modal.openCreate' }
   | { type: 'modal.closeCreate' }
   | { type: 'flyout.close' }
-  | { type: 'xstate.done.actor.generateApiKey'; output: DestinationApiKey }
-  | { type: 'xstate.error.actor.generateApiKey'; error: unknown }
+  | { type: 'xstate.done.actor.prepareApiKey'; output: void }
+  | { type: 'xstate.error.actor.prepareApiKey'; error: unknown }
+  | { type: 'xstate.done.actor.checkRemoteDestination'; output: RemoteDestinationCheck }
+  | { type: 'xstate.error.actor.checkRemoteDestination'; error: unknown }
   | { type: 'resolvedIndices.reload' }
   | { type: 'xstate.done.actor.loadResolvedIndices'; output: ResolveUnitIndicesResponse }
   | { type: 'xstate.error.actor.loadResolvedIndices'; error: unknown }
@@ -162,12 +215,20 @@ export type DestinationsStateEvent =
   | { type: 'timefilter.changed'; timeRange: DestinationIndexStatsTimeRange }
   | { type: 'destinationDetail.hide'; destinationId: string; viewerId: string };
 
-/** Values for the unit PUT `secrets`. The created node references them by credential name. */
+const allocateDestinationId = (context: DestinationsStateContext, name: string): string =>
+  createDestinationId({
+    name,
+    existingIds: [
+      ...collectUnitComponentIds(getReservedUnitDefinition(context).unit),
+      ...context.reservedIds,
+    ],
+  });
+
+/** Unit PUT `secrets`, by credential name. Local Elasticsearch sends none: the save mints its key. */
 const getCreateSecrets = (
-  creationContext: DestinationCreationContext,
+  { formData }: DestinationCreationContext,
   destinationId: string
 ): StreamsUnit.Secrets | undefined => {
-  const { formData } = creationContext;
   switch (formData.storageKind) {
     case 'external_storage': {
       const names = s3CredentialNames(destinationId);
@@ -182,12 +243,40 @@ const getCreateSecrets = (
           formData.remoteElasticsearch.apiKey.trim(),
       };
     case 'local_elasticsearch':
-      return creationContext.pendingApiKey
-        ? {
-            [localElasticsearchCredentialName(destinationId)]: creationContext.pendingApiKey,
-          }
-        : undefined;
+      return undefined;
   }
+};
+
+const createRemoteDestinationNode = (
+  context: DestinationsStateContext,
+  { destinationName, description, remoteElasticsearch }: DestinationCreationFormData
+): UnitDestination => {
+  const name = destinationName.trim();
+  return createRemoteElasticsearchUnitDestination({
+    id: allocateDestinationId(context, name),
+    name,
+    description,
+    ...remoteElasticsearch,
+  });
+};
+
+// Only the saved unit goes with the new destination, so an unsaved edit elsewhere cannot fail it.
+const getRemoteDestinationCheckInput = (
+  context: DestinationsStateContext
+): RemoteDestinationCheckInput => {
+  const { creationContext, persistedUnitDefinition } = context;
+  if (!creationContext) {
+    throw new Error('Expected a create form');
+  }
+  const node = createRemoteDestinationNode(context, creationContext.formData);
+  return {
+    unitDefinition: withUnitDestinations(persistedUnitDefinition, [
+      ...getUnitDestinations(persistedUnitDefinition),
+      node,
+    ]),
+    secrets: getCreateSecrets(creationContext, node.id) ?? {},
+    destinationId: node.id,
+  };
 };
 
 const removeDestinationsFromContext = (
@@ -218,7 +307,8 @@ export const destinationsStateMachine = setup({
     events: {} as DestinationsStateEvent,
   },
   actors: {
-    generateApiKey: getPlaceholderFor(createGenerateApiKeyActor),
+    prepareApiKey: getPlaceholderFor(createPrepareApiKeyActor),
+    checkRemoteDestination: getPlaceholderFor(createCheckRemoteDestinationActor),
     loadResolvedIndices: getPlaceholderFor(createLoadResolvedIndicesActor),
     watchTimefilter: getPlaceholderFor(createWatchTimefilterActor),
     destinationDetail: destinationDetailStateMachine,
@@ -226,7 +316,6 @@ export const destinationsStateMachine = setup({
   actions: {
     notifyDestinationCreated: getPlaceholderFor(createNotifyDestinationCreatedAction),
     notifyDestinationDeleted: getPlaceholderFor(createNotifyDestinationDeletedAction),
-    revokePendingDestinationApiKey: getPlaceholderFor(createRevokePendingDestinationApiKeyAction),
     notifyResolvedIndicesError: getPlaceholderFor(createNotifyResolvedIndicesErrorAction),
     storeResolvedIndices: assign(({ event }) => {
       if (event.type !== 'xstate.done.actor.loadResolvedIndices') {
@@ -241,10 +330,6 @@ export const destinationsStateMachine = setup({
         ),
         resolvedIndicesError: undefined,
       };
-    }),
-    clearResolvedIndices: assign({
-      resolvedIndicesByDestination: () => new Map(),
-      resolvedIndicesError: undefined,
     }),
     spawnDestinationDetail: assign(({ context, event, spawn }) => {
       if (event.type !== 'destinationDetail.show') {
@@ -368,9 +453,11 @@ export const destinationsStateMachine = setup({
       }
       enqueue.assign({ destinationDetailRefs, destinationDetailViewerIds });
     }),
+    // The previous indices are of another range or unit, so they aren't kept past a failed reload.
     storeResolvedIndicesError: assign(({ event }) =>
       event.type === 'xstate.error.actor.loadResolvedIndices'
         ? {
+            resolvedIndicesByDestination: new Map(),
             resolvedIndicesError: {
               message: getFormattedError(event.error).message,
               forbidden: isHttpFetchError(event.error) && event.error.body?.statusCode === 403,
@@ -387,6 +474,8 @@ export const destinationsStateMachine = setup({
       );
       return {
         unitDefinition: event.unitDefinition,
+        persistedUnitDefinition: event.persistedUnitDefinition ?? event.unitDefinition,
+        reservedIds: (event.type === 'unit.loaded' && event.reservedIds) || [],
         hasReceivedUnit: true,
         persistenceError: undefined,
         selectedDestinationId:
@@ -399,22 +488,49 @@ export const destinationsStateMachine = setup({
       creationContext: undefined,
       persistenceError: undefined,
       apiKeyError: undefined,
+      remoteDestinationError: undefined,
+      remoteDestinationWarning: undefined,
     }),
     storeCreationForm: assign(({ event }) =>
       event.type === 'destination.create'
-        ? { creationContext: { formData: event.formData }, apiKeyError: undefined }
+        ? {
+            creationContext: { formData: event.formData },
+            persistenceError: undefined,
+            apiKeyError: undefined,
+            remoteDestinationError: undefined,
+            remoteDestinationWarning: undefined,
+          }
         : {}
     ),
+    // Only the message stays and the form keeps what the user typed, so the key leaves the context.
+    storeRemoteDestinationCheck: assign(({ event }) => {
+      if (
+        event.type !== 'xstate.done.actor.checkRemoteDestination' &&
+        event.type !== 'xstate.error.actor.checkRemoteDestination'
+      ) {
+        return {};
+      }
+      const output =
+        event.type === 'xstate.done.actor.checkRemoteDestination'
+          ? event.output
+          : getRemoteCheckUnavailable();
+      switch (output.outcome) {
+        case 'rejected':
+          return { creationContext: undefined, remoteDestinationError: output.message };
+        case 'unverified':
+          return { creationContext: undefined, remoteDestinationWarning: output.warning };
+        case 'passed':
+          return {};
+      }
+    }),
+    clearRemoteDestinationWarning: assign({ remoteDestinationWarning: undefined }),
     stageCreatedS3Destination: assign(({ context }) => {
       if (!context.creationContext) {
         return {};
       }
       const { destinationName, description, s3 } = context.creationContext.formData;
       const name = destinationName.trim();
-      const id = createDestinationId({
-        name,
-        existingIds: collectUnitComponentIds(context.unitDefinition.unit),
-      });
+      const id = allocateDestinationId(context, name);
       const node = createS3UnitDestination({
         id,
         name,
@@ -440,19 +556,7 @@ export const destinationsStateMachine = setup({
       if (!context.creationContext) {
         return {};
       }
-      const { destinationName, description, remoteElasticsearch } =
-        context.creationContext.formData;
-      const name = destinationName.trim();
-      const id = createDestinationId({
-        name,
-        existingIds: collectUnitComponentIds(context.unitDefinition.unit),
-      });
-      const node = createRemoteElasticsearchUnitDestination({
-        id,
-        name,
-        description,
-        ...remoteElasticsearch,
-      });
+      const node = createRemoteDestinationNode(context, context.creationContext.formData);
       return {
         creationContext: {
           ...context.creationContext,
@@ -473,10 +577,7 @@ export const destinationsStateMachine = setup({
       const spec = getDestinationCreateSpec(context.creationContext.formData.elasticsearch);
       const pendingDestination: PendingDestination = {
         ...spec,
-        id: createDestinationId({
-          name: context.creationContext.formData.destinationName.trim(),
-          existingIds: collectUnitComponentIds(context.unitDefinition.unit),
-        }),
+        id: allocateDestinationId(context, context.creationContext.formData.destinationName.trim()),
         patterns: getSignalTargetsWritePatterns(spec),
       };
       return {
@@ -485,7 +586,7 @@ export const destinationsStateMachine = setup({
       };
     }),
     stageCreatedDestination: assign(({ context, event }) => {
-      if (event.type !== 'xstate.done.actor.generateApiKey' || !context.creationContext) {
+      if (event.type !== 'xstate.done.actor.prepareApiKey' || !context.creationContext) {
         return {};
       }
       const { destinationName, description, storageKind } = context.creationContext.formData;
@@ -514,19 +615,14 @@ export const destinationsStateMachine = setup({
         unitDestination,
       ]);
       return {
-        creationContext: {
-          ...context.creationContext,
-          pendingApiKeyId: event.output.id,
-          pendingApiKey: event.output.encoded,
-          createdDestination,
-        },
+        creationContext: { ...context.creationContext, createdDestination },
         unitDefinition,
         persistenceError: undefined,
         apiKeyError: undefined,
       };
     }),
     storeApiKeyError: assign(({ event }) =>
-      event.type === 'xstate.error.actor.generateApiKey'
+      event.type === 'xstate.error.actor.prepareApiKey'
         ? { apiKeyError: getFormattedError(event.error).message }
         : {}
     ),
@@ -599,11 +695,10 @@ export const destinationsStateMachine = setup({
       event.type === 'unit.persistenceFailed'
         ? {
             unitDefinition: event.unitDefinition,
+            persistedUnitDefinition: event.persistedUnitDefinition ?? event.unitDefinition,
             persistenceError: event.message,
             creationContext: context.creationContext
               ? {
-                  ...context.creationContext,
-                  pendingApiKey: undefined,
                   formData: {
                     ...context.creationContext.formData,
                     s3: {
@@ -623,11 +718,16 @@ export const destinationsStateMachine = setup({
     ),
     restoreUnitAfterPersistenceFailure: assign(({ event }) =>
       event.type === 'unit.persistenceFailed'
-        ? { unitDefinition: event.unitDefinition, persistenceError: event.message }
+        ? {
+            unitDefinition: event.unitDefinition,
+            persistedUnitDefinition: event.persistedUnitDefinition ?? event.unitDefinition,
+            persistenceError: event.message,
+          }
         : {}
     ),
   },
   guards: {
+    hasTimeRange: ({ context }) => context.timeRange !== undefined,
     hasDestinationDetail: ({ context, event }) =>
       event.type === 'destinationDetail.show' &&
       context.destinationDetailRefs.has(event.destinationId),
@@ -635,7 +735,9 @@ export const destinationsStateMachine = setup({
       event.type === 'destination.create' &&
       canSubmitDestinationForm({
         formData: event.formData,
-        unitDefinition: context.unitDefinition,
+        unitDefinition: getReservedUnitDefinition(context),
+        mapUnitDefinition: context.unitDefinition,
+        reservedIds: context.reservedIds,
       }),
     isCreatedDestination: ({ context, event }) => {
       const createdDestinationId = context.creationContext?.createdDestination?.id;
@@ -652,9 +754,9 @@ export const destinationsStateMachine = setup({
       (event.type === 'unit.loaded' || event.type === 'unit.persisted') &&
       Boolean(
         context.selectedDestinationId &&
-          !getConfiguredDestinations(event.unitDefinition).some(
-            ({ id }) => id === context.selectedDestinationId
-          )
+        !getConfiguredDestinations(event.unitDefinition).some(
+          ({ id }) => id === context.selectedDestinationId
+        )
       ),
     // The first unit load is already being resolved. Every later load also refreshes cluster state.
     hasPreviouslyLoadedUnit: ({ context, event }) =>
@@ -665,6 +767,14 @@ export const destinationsStateMachine = setup({
       event.type === 'destination.create' && event.formData.storageKind === 'remote_elasticsearch',
     isLocalElasticsearch: ({ event }) =>
       event.type === 'destination.create' && event.formData.storageKind === 'local_elasticsearch',
+    checksRemoteBeforeStaging: ({ context }) => context.checkRemoteBeforeStaging,
+    isAcceptedUnverifiedRemote: ({ context, event }) =>
+      event.type === 'destination.create' && context.remoteDestinationWarning !== undefined,
+    remoteDestinationCheckPassed: ({ event }) =>
+      event.type === 'xstate.done.actor.checkRemoteDestination' &&
+      event.output.outcome === 'passed',
+    isSaveOutcomeUnknown: ({ event }) =>
+      event.type === 'unit.persistenceFailed' && event.outcomeUnknown === true,
     isDeletePersistenceFailure: ({ event }) =>
       event.type === 'unit.persistenceFailed' && event.intent === 'delete',
     unitSaveIsIdle: stateIn('#destinationsUnitSaveIdle'),
@@ -674,6 +784,9 @@ export const destinationsStateMachine = setup({
   type: 'parallel',
   context: ({ input }) => ({
     unitDefinition: input.unitDefinition,
+    persistedUnitDefinition: input.unitDefinition,
+    reservedIds: [],
+    checkRemoteBeforeStaging: input.checkRemoteBeforeStaging ?? false,
     hasReceivedUnit: false,
     parentRef: input.parentRef,
     resolvedIndicesByDestination: new Map(),
@@ -682,7 +795,6 @@ export const destinationsStateMachine = setup({
   }),
   invoke: { id: 'watchTimefilter', src: 'watchTimefilter' },
   on: {
-    'timefilter.changed': { actions: 'updateTimeRange' },
     'destinationDetail.hide': { actions: 'hideDestinationDetail' },
     'unit.persistenceFailed': {
       guard: 'isDeletePersistenceFailure',
@@ -720,6 +832,17 @@ export const destinationsStateMachine = setup({
                 actions: ['storeCreationForm', 'stageCreatedS3Destination', 'notifyParentCreate'],
               },
               {
+                target: 'checkingRemoteDestination',
+                guard: and([
+                  'isRemoteElasticsearch',
+                  'canCreateDestination',
+                  'unitSaveIsIdle',
+                  'checksRemoteBeforeStaging',
+                  not('isAcceptedUnverifiedRemote'),
+                ]),
+                actions: 'storeCreationForm',
+              },
+              {
                 target: 'persisting',
                 guard: and(['isRemoteElasticsearch', 'canCreateDestination', 'unitSaveIsIdle']),
                 actions: [
@@ -729,27 +852,25 @@ export const destinationsStateMachine = setup({
                 ],
               },
               {
-                target: 'mintingApiKey',
+                target: 'preparingApiKey',
                 guard: and(['isLocalElasticsearch', 'canCreateDestination', 'unitSaveIsIdle']),
                 actions: ['storeCreationForm', 'assignPendingDestination'],
               },
             ],
+            'destination.formChanged': { actions: 'clearRemoteDestinationWarning' },
             'modal.closeCreate': { target: 'idle', actions: 'clearCreate' },
           },
         },
-        mintingApiKey: {
+        preparingApiKey: {
           invoke: {
-            id: 'generateApiKey',
-            src: 'generateApiKey',
+            id: 'prepareApiKey',
+            src: 'prepareApiKey',
             input: ({ context }) => {
               const pendingDestination = context.creationContext?.pendingDestination;
               if (!pendingDestination) {
                 throw new Error('Expected a pending destination');
               }
-              return {
-                destinationId: pendingDestination.id,
-                patterns: pendingDestination.patterns,
-              };
+              return { patterns: pendingDestination.patterns };
             },
             onDone: {
               target: 'persisting',
@@ -761,18 +882,48 @@ export const destinationsStateMachine = setup({
             },
           },
         },
+        checkingRemoteDestination: {
+          invoke: {
+            id: 'checkRemoteDestination',
+            src: 'checkRemoteDestination',
+            input: ({ context }) => getRemoteDestinationCheckInput(context),
+            onDone: [
+              {
+                guard: 'remoteDestinationCheckPassed',
+                target: 'persisting',
+                actions: ['stageCreatedRemoteElasticsearchDestination', 'notifyParentCreate'],
+              },
+              { target: 'supplyingConfiguration', actions: 'storeRemoteDestinationCheck' },
+            ],
+            onError: {
+              target: 'supplyingConfiguration',
+              actions: 'storeRemoteDestinationCheck',
+            },
+          },
+          on: {
+            'modal.closeCreate': { target: 'idle', actions: 'clearCreate' },
+          },
+        },
         persisting: {
           on: {
+            'unit.staged': { target: 'idle', actions: 'clearCreate' },
             'unit.persisted': {
               guard: 'isCreatedDestination',
               target: 'idle',
               actions: ['notifyDestinationCreated', 'clearCreate'],
             },
-            'unit.persistenceFailed': {
-              guard: 'isCreatedDestination',
-              target: 'failed',
-              actions: ['revokePendingDestinationApiKey', 'storePersistenceError'],
-            },
+            'unit.persistenceFailed': [
+              {
+                guard: and(['isCreatedDestination', 'isSaveOutcomeUnknown']),
+                target: 'failed',
+                actions: 'storePersistenceError',
+              },
+              {
+                guard: 'isCreatedDestination',
+                target: 'supplyingConfiguration',
+                actions: 'storePersistenceError',
+              },
+            ],
           },
         },
         failed: {
@@ -800,22 +951,59 @@ export const destinationsStateMachine = setup({
     },
     // This region handles every unit event, which overrides any root handler for them,
     // so syncing the unit and the delete toast have to happen here.
+    // Indices are the ones written to in the page time range, so each range change, refresh or
+    // unit change reloads them. Every reload keeps the previous indices until the new ones arrive,
+    // so their views keep their place; the views mark what depends on the range as loading.
     resolvedIndices: {
       initial: 'loading',
       on: {
         'resolvedIndices.reload': { target: '.loading' },
+        'timefilter.changed': {
+          target: '.loading',
+          actions: ['resetDestinationDetails', 'updateTimeRange'],
+        },
         'unit.persisted': {
           target: '.loading',
           actions: ['syncLoadedUnit', 'notifyDestinationDeleted'],
         },
         'unit.loaded': [
-          { guard: 'hasPreviouslyLoadedUnit', target: '.loading', actions: 'syncLoadedUnit' },
+          {
+            guard: 'hasPreviouslyLoadedUnit',
+            target: '.loading',
+            actions: 'syncLoadedUnit',
+          },
           { actions: 'syncLoadedUnit' },
         ],
       },
       states: {
         loading: {
-          entry: ['resetDestinationDetails', 'clearResolvedIndices'],
+          entry: 'resetDestinationDetails',
+          initial: 'awaitingTimeRange',
+          states: {
+            awaitingTimeRange: {
+              always: { guard: 'hasTimeRange', target: 'fetching' },
+            },
+            fetching: {
+              invoke: {
+                id: 'loadResolvedIndices',
+                src: 'loadResolvedIndices',
+                input: ({ context }): LoadResolvedIndicesInput => {
+                  if (!context.timeRange) {
+                    throw new Error('Expected a time range');
+                  }
+                  return { timeRange: context.timeRange };
+                },
+                onDone: {
+                  target: '#destinationsResolvedIndicesReady',
+                  actions: 'storeResolvedIndices',
+                },
+                onError: {
+                  target: '#destinationsResolvedIndicesUnavailable',
+                  actions: ['storeResolvedIndicesError', 'notifyResolvedIndicesError'],
+                },
+              },
+            },
+          },
           on: {
             'destinationDetail.show': [
               {
@@ -831,20 +1019,9 @@ export const destinationsStateMachine = setup({
               },
             ],
           },
-          invoke: {
-            id: 'loadResolvedIndices',
-            src: 'loadResolvedIndices',
-            onDone: {
-              target: 'ready',
-              actions: 'storeResolvedIndices',
-            },
-            onError: {
-              target: 'unavailable',
-              actions: ['storeResolvedIndicesError', 'notifyResolvedIndicesError'],
-            },
-          },
         },
         ready: {
+          id: 'destinationsResolvedIndicesReady',
           entry: 'updateDestinationDetails',
           on: {
             'destinationDetail.show': [
@@ -863,9 +1040,9 @@ export const destinationsStateMachine = setup({
           },
         },
         unavailable: {
+          id: 'destinationsResolvedIndicesUnavailable',
           entry: 'updateDestinationDetails',
           on: {
-            'resolvedIndices.reload': { target: 'loading' },
             'destinationDetail.show': [
               {
                 guard: 'hasDestinationDetail',
@@ -960,69 +1137,95 @@ function createNotifyDestinationDeletedAction({ toasts }: { toasts: Toasts }) {
   };
 }
 
-const revokeDestinationApiKey = async ({
-  services,
-  toasts,
-  destinationId,
-  apiKeyId,
-}: {
-  services: DestinationApiKeyServices;
-  toasts: Toasts;
-  destinationId: string;
-  apiKeyId: string;
-}): Promise<void> => {
-  try {
-    await services.delete(destinationId, apiKeyId);
-  } catch {
-    toasts.addWarning({
-      title: i18n.translate('xpack.streams.destinations.unusedApiKeyRevokeFailedTitle', {
-        defaultMessage: 'Could not revoke the unused API key',
-      }),
-      text: i18n.translate('xpack.streams.destinations.unusedApiKeyRevokeFailedText', {
-        defaultMessage:
-          'The API key created for {destinationId} is still active. Invalidate it from Stack Management > API keys.',
-        values: { destinationId },
-      }),
-    });
-  }
-};
-
-function createGenerateApiKeyActor({ services }: { services: DestinationApiKeyServices }) {
+function createPrepareApiKeyActor({ services }: { services: DestinationApiKeyServices }) {
   return fromPromise(
-    async ({
-      input: { destinationId, patterns },
-    }: {
-      input: { destinationId: string; patterns: string[] };
-    }): Promise<DestinationApiKey> => services.generate(destinationId, patterns)
+    async ({ input: { patterns } }: { input: { patterns: string[] } }): Promise<void> =>
+      services.checkPrivileges(patterns)
   );
 }
 
-function createRevokePendingDestinationApiKeyAction({
-  services,
-  toasts,
-}: {
-  services: DestinationApiKeyServices;
-  toasts: Toasts;
-}) {
-  return ({ context }: { context: DestinationsStateContext }) => {
-    const destinationId = context.creationContext?.pendingDestination?.id;
-    const apiKeyId = context.creationContext?.pendingApiKeyId;
-    if (destinationId && apiKeyId) {
-      void revokeDestinationApiKey({ services, toasts, destinationId, apiKeyId });
+const REMOTE_DESTINATION_CHECK_PASSED: RemoteDestinationCheck = { outcome: 'passed' };
+
+const getRemoteCheckUnavailable = (): RemoteDestinationCheck => ({
+  outcome: 'unverified',
+  warning: i18n.translate('xpack.streams.destinations.remoteCheckUnavailableText', {
+    defaultMessage: 'Kibana could not run the check.',
+  }),
+});
+
+const isClientError = (error: unknown): boolean => {
+  if (!isHttpFetchError(error)) {
+    return false;
+  }
+  const statusCode = error.response?.status ?? error.body?.statusCode;
+  return typeof statusCode === 'number' && statusCode >= 400 && statusCode < 500;
+};
+
+/**
+ * Runs the checks of a Save on the saved unit plus a new remote destination. A 4xx answer or an
+ * error at the destination rejects it. An unanswered probe or a check that can't run only warns.
+ */
+function createCheckRemoteDestinationActor({
+  streamsRepositoryClient,
+  unitId,
+}: DestinationApiKeyGenerationDeps) {
+  const { validate } = createUnitRepository({ streamsRepositoryClient, unitId });
+  return fromPromise(
+    async ({
+      input: { unitDefinition, secrets, destinationId },
+      signal,
+    }: {
+      input: RemoteDestinationCheckInput;
+      signal: AbortSignal;
+    }): Promise<RemoteDestinationCheck> => {
+      let response: StreamsUnit.ValidateResponse;
+      try {
+        response = await validate(unitDefinition, secrets, signal);
+      } catch (error) {
+        return isClientError(error)
+          ? { outcome: 'rejected', message: getFormattedError(error).message }
+          : getRemoteCheckUnavailable();
+      }
+      const index = getUnitDestinations(unitDefinition).findIndex(({ id }) => id === destinationId);
+      const errors = response.diagnostics.filter(
+        (diagnostic) => diagnostic.severity === 'error' && pointsAtDestination(diagnostic, index)
+      );
+      if (errors.length > 0) {
+        return { outcome: 'rejected', message: errors.map(({ message }) => message).join(' ') };
+      }
+      const unverified = response.remote_destinations_unverified?.find(
+        ({ destination_id: id }) => id === destinationId
+      );
+      return unverified
+        ? { outcome: 'unverified', warning: getRemoteClusterUncheckedText(unverified) }
+        : REMOTE_DESTINATION_CHECK_PASSED;
     }
-  };
+  );
 }
 
 function createLoadResolvedIndicesActor({
   streamsRepositoryClient,
   unitId,
 }: DestinationApiKeyGenerationDeps) {
-  return fromPromise(async ({ signal }): Promise<ResolveUnitIndicesResponse> => {
-    return streamsRepositoryClient.fetch('GET /internal/streams/unit/{id}/_resolve_indices', {
-      params: { path: { id: unitId } },
+  return fromPromise(
+    async ({
+      input: { timeRange },
       signal,
-    });
-  });
+    }: {
+      input: LoadResolvedIndicesInput;
+      signal: AbortSignal;
+    }): Promise<ResolveUnitIndicesResponse> =>
+      streamsRepositoryClient.fetch('GET /internal/streams/unit/{id}/_resolve_indices', {
+        params: {
+          path: { id: unitId },
+          query: {
+            start: new Date(timeRange.start).toISOString(),
+            end: new Date(timeRange.end).toISOString(),
+          },
+        },
+        signal,
+      })
+  );
 }
 
 function createWatchTimefilterActor({ timeState, timeState$ }: DestinationsTimeDeps) {
@@ -1065,7 +1268,8 @@ export const createDestinationsMachineImplementations = ({
   const services = createDestinationApiKeyServices(apiKeyGenerationDeps);
   return {
     actors: {
-      generateApiKey: createGenerateApiKeyActor({ services }),
+      prepareApiKey: createPrepareApiKeyActor({ services }),
+      checkRemoteDestination: createCheckRemoteDestinationActor(apiKeyGenerationDeps),
       loadResolvedIndices: createLoadResolvedIndicesActor(apiKeyGenerationDeps),
       watchTimefilter: createWatchTimefilterActor({ timeState, timeState$ }),
       destinationDetail: destinationDetailStateMachine.provide(
@@ -1076,10 +1280,6 @@ export const createDestinationsMachineImplementations = ({
       notifyDestinationCreated: createNotifyDestinationCreatedAction({ toasts }),
       notifyDestinationDeleted: createNotifyDestinationDeletedAction({ toasts }),
       notifyResolvedIndicesError: createNotifyResolvedIndicesErrorAction({ toasts }),
-      revokePendingDestinationApiKey: createRevokePendingDestinationApiKeyAction({
-        services,
-        toasts,
-      }),
     },
   };
 };

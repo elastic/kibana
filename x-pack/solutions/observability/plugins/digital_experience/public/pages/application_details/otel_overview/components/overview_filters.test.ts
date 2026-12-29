@@ -6,11 +6,23 @@
  */
 
 import type { FilterValue } from '../../../../../common/filter_values';
-import type { OverviewFilterOptions } from '../../../../../common/overview_filters';
-import { countSelectedValues, limitFilters, visibleFilters } from './overview_filters';
+import {
+  OVERVIEW_FILTER_NAMES,
+  type OverviewFilterOptions,
+  type OverviewFilters,
+} from '../../../../../common/overview_filters';
+import { countSelectedValues, limitFilters } from '../../../../components/facet_controls';
+import { groupFilterPillsOf } from '../../../../components/filter_pills';
+import { visibleFilters } from './overview_filters';
+
+const groupFilterPills = (filters: OverviewFilters, isSplit = false) =>
+  groupFilterPillsOf(OVERVIEW_FILTER_NAMES, filters, isSplit);
 
 const include = (...values: string[]): FilterValue[] =>
   values.map((value) => ({ value, exclude: false }));
+
+const exclude = (...values: string[]): FilterValue[] =>
+  values.map((value) => ({ value, exclude: true }));
 
 const NAMES = ['browser', 'os', 'appVersion', 'country', 'pageUrl'] as const;
 
@@ -68,13 +80,22 @@ describe('visibleFilters', () => {
     ) as unknown as OverviewFilterOptions;
 
   it('shows every pinned filter until the first Overview has loaded', () => {
-    expect(visibleFilters(undefined, {})).toEqual([...NAMES]);
+    expect(visibleFilters(undefined, {})).toEqual([
+      'browser',
+      'country',
+      'device',
+      'appVersion',
+      'os',
+    ]);
   });
 
-  it('shows the pinned filters with values, and leaves device to the flyout', () => {
+  it('shows device when available and leaves exact pages in the flyout', () => {
     expect(
-      visibleFilters(options({ browser: ['Chrome'], os: ['macOS'], device: ['iPhone'] }), {})
-    ).toEqual(['browser', 'os']);
+      visibleFilters(
+        options({ browser: ['Chrome'], os: ['macOS'], device: ['iPhone'], pageUrl: ['/'] }),
+        {}
+      )
+    ).toEqual(['browser', 'device', 'os']);
   });
 
   it('shows a pinned filter with a selection although it has no values', () => {
@@ -91,5 +112,45 @@ describe('countSelectedValues', () => {
       countSelectedValues({ browser: include('Chrome', 'Firefox'), device: include('iPhone') })
     ).toBe(3);
     expect(countSelectedValues({})).toBe(0);
+  });
+});
+
+describe('groupFilterPills', () => {
+  it('gives a filter one pill for all its values', () => {
+    expect(groupFilterPills({ browser: include('Chrome', 'Edge', 'Safari') })).toEqual([
+      { name: 'browser', exclude: false, values: ['Chrome', 'Edge', 'Safari'] },
+    ]);
+  });
+
+  it('keeps the included and the excluded values of a filter on pills of their own', () => {
+    expect(
+      groupFilterPills({ browser: [...exclude('Safari'), ...include('Chrome', 'Edge')] })
+    ).toEqual([
+      { name: 'browser', exclude: false, values: ['Chrome', 'Edge'] },
+      { name: 'browser', exclude: true, values: ['Safari'] },
+    ]);
+  });
+
+  it('follows the order of the filters, and skips those with no value', () => {
+    expect(
+      groupFilterPills({ pageUrl: include('/cart'), os: exclude('Linux'), browser: [] })
+    ).toEqual([
+      { name: 'os', exclude: true, values: ['Linux'] },
+      { name: 'pageUrl', exclude: false, values: ['/cart'] },
+    ]);
+  });
+
+  it('gives none while no filter has a value', () => {
+    expect(groupFilterPills({})).toEqual([]);
+  });
+
+  it('gives each value a pill of its own when split', () => {
+    expect(
+      groupFilterPills({ browser: [...include('Chrome', 'Edge'), ...exclude('Safari')] }, true)
+    ).toEqual([
+      { name: 'browser', exclude: false, values: ['Chrome'] },
+      { name: 'browser', exclude: false, values: ['Edge'] },
+      { name: 'browser', exclude: true, values: ['Safari'] },
+    ]);
   });
 });

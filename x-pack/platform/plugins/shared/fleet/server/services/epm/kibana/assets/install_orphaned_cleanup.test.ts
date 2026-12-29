@@ -14,7 +14,6 @@ jest.mock('timers/promises', () => ({ setTimeout: jest.fn() }));
 jest.mock('../../..', () => ({
   appContextService: {
     getExperimentalFeatures: jest.fn().mockReturnValue({
-      enableAgentStatusAlerting: true,
       enableSloTemplates: false,
     }),
     getSavedObjects: jest.fn(),
@@ -91,7 +90,7 @@ const makeInstalledPkg = (
       installed_kibana: refs,
       additional_spaces_installed_kibana: {},
     } as unknown as Installation,
-  } as SavedObject<Installation>);
+  }) as SavedObject<Installation>;
 
 const makeFindResult = (
   objects: Array<{ id: string; type: string; originId?: string; managed?: boolean }>,

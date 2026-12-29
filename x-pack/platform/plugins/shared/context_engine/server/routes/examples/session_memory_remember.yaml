@@ -10,17 +10,19 @@ requestBody:
             ai_index_ids:
               - ops-memory
             content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.
+            occurred_at: "2026-11-16T09:58:00.000Z"
             attributes:
               incident: INC-4211
         reviseRequestExample:
           summary: "Revise an existing session memory"
-          description: "Example request that replaces an existing session memory by passing its `id`"
+          description: "Example request that replaces an existing session memory by passing its `id`. Pass `occurred_at` again to set the date, or omit it to keep the date of the memory it revises"
           value:
             id: 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
             session_id: 8f3c2a1e
             ai_index_ids:
               - ops-memory
             content: checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy; mitigated by raising max_connections to 200.
+            occurred_at: "2026-11-16T09:58:00.000Z"
             attributes:
               incident: INC-4211
 responses:
@@ -83,11 +85,35 @@ responses:
               statusCode: 404
               error: Not Found
               message: "AI index 'ops-memory' not found"
+          memoryNotFoundExample:
+            summary: "Session memory not found"
+            description: "`id` does not match an active memory of the target user in this space"
+            value:
+              statusCode: 404
+              error: Not Found
+              message: "Session memory '7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10' not found"
+  429:
+    headers:
+      Retry-After:
+        description: Minimum number of seconds to wait before retrying the request.
+        schema:
+          type: integer
+          example: 1
+    content:
+      application/json:
+        examples:
+          tooManyWritesExample:
+            summary: "Too many background writes"
+            description: "This Kibana instance is at its in-flight background write limit"
+            value:
+              statusCode: 429
+              error: Too Many Requests
+              message: Too many session memory writes are already in progress. Retry shortly.
 x-codeSamples:
   - lang: curl
     source: |
       curl \
-        -X POST "https://${KIBANA_URL}/api/context_engine/memory/_remember" \
+        -X POST "${KIBANA_URL}/api/context_engine/memory/_remember" \
         -H "Authorization: ApiKey ${API_KEY}" \
         -H "Content-Type: application/json" \
         -H "kbn-xsrf: true" \
@@ -95,7 +121,8 @@ x-codeSamples:
           "session_id": "8f3c2a1e",
           "ai_index_ids": ["ops-memory"],
           "content": "checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.",
-          "attributes": { "incident": "INC-4211" }
+          "attributes": { "incident": "INC-4211" },
+          "occurred_at": "2026-11-16T09:58:00.000Z"
         }'
   - lang: Console
     source: |
@@ -104,5 +131,6 @@ x-codeSamples:
         "session_id": "8f3c2a1e",
         "ai_index_ids": ["ops-memory"],
         "content": "checkout-service latency alert fired. Root cause is a connection pool limit after the 3.2 deploy.",
-        "attributes": { "incident": "INC-4211" }
+        "attributes": { "incident": "INC-4211" },
+        "occurred_at": "2026-11-16T09:58:00.000Z"
       }

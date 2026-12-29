@@ -16,14 +16,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { CONTEXT_ENGINE_APP_ID } from '../../../../common/features';
 import { AI_INDEX_CREATED_LOCATION_STATE } from '../../ai_index_created_location_state';
-import { useMemoryEnabled } from '../../hooks/use_memory_enabled';
+import {
+  readSetupWizardStoredValue,
+  writeSetupWizardStoredValue,
+} from '../../utils/setup_wizard_storage';
 import { CreateAiIndexModal } from './create_ai_index_modal';
-
-jest.mock('../../hooks/use_memory_enabled', () => ({
-  useMemoryEnabled: jest.fn(),
-}));
-
-const mockUseMemoryEnabled = jest.mocked(useMemoryEnabled);
 
 const renderWithProviders = (core: CoreStart, onClose: () => void = jest.fn()) => {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -53,10 +50,6 @@ const typeId = (id: string) => {
 const VALID_ID = 'support-ticket-triage';
 
 describe('CreateAiIndexModal', () => {
-  beforeEach(() => {
-    mockUseMemoryEnabled.mockReturnValue(false);
-  });
-
   afterEach(() => {
     jest.clearAllMocks();
   });
@@ -81,6 +74,16 @@ describe('CreateAiIndexModal', () => {
       )
     ).toBeInTheDocument();
     expect(screen.getByTestId('contextCreateAiIndexModalConfirmButton')).toBeDisabled();
+  });
+
+  it('stops the OS or browser from capitalizing or correcting the name', () => {
+    renderWithProviders(coreMock.createStart());
+
+    const input = screen.getByTestId('contextAiIndexNameInput');
+
+    expect(input).toHaveAttribute('autocapitalize', 'none');
+    expect(input).toHaveAttribute('autocorrect', 'off');
+    expect(input).toHaveAttribute('spellcheck', 'false');
   });
 
   it('shows an error and stays disabled when the name is too long', () => {
@@ -136,8 +139,9 @@ describe('CreateAiIndexModal', () => {
     });
   });
 
-  it('continues to the dreaming setup after creating an AI index while memory is on', async () => {
-    mockUseMemoryEnabled.mockReturnValue(true);
+  it('forgets the setup wizard state of an older AI index with the same id', async () => {
+    const storageKey = { basePath: '', aiIndexId: VALID_ID };
+    writeSetupWizardStoredValue(storageKey, 'closed');
     const services = coreMock.createStart();
     services.http.post.mockResolvedValue({});
 
@@ -145,11 +149,8 @@ describe('CreateAiIndexModal', () => {
     typeId(VALID_ID);
     fireEvent.click(screen.getByTestId('contextCreateAiIndexModalConfirmButton'));
 
-    await waitFor(() => {
-      expect(services.application.navigateToApp).toHaveBeenCalledWith(CONTEXT_ENGINE_APP_ID, {
-        path: '/ai_index/support-ticket-triage/dreaming_template',
-      });
-    });
+    await waitFor(() => expect(services.application.navigateToApp).toHaveBeenCalled());
+    expect(readSetupWizardStoredValue(storageKey)).toBeUndefined();
   });
 
   it('does not navigate when the create request fails', async () => {

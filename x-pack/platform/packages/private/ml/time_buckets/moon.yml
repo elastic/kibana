@@ -20,6 +20,8 @@ dependsOn:
   - '@kbn/datemath'
   - '@kbn/data-plugin'
   - '@kbn/core-ui-settings-browser'
+  - '@kbn/field-formats-plugin'
+  - '@kbn/ml-parse-interval'
 tags:
   - shared-common
   - package
@@ -31,5 +33,7 @@ fileGroups:
   src:
     - '**/*.ts'
     - '**/*.tsx'
+    - calc_auto_interval.js
+    - time_buckets.js
     - '!target/**/*'
 tasks: {}

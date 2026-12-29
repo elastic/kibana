@@ -154,9 +154,11 @@ export async function validateEsqlQuery(
   }
 
   const diagnostics = [
-    ...result.errors.map((error) => toEsqlQueryDiagnostic(error, esql, maskedRanges, 'error')),
+    ...result.errors.map((error) =>
+      toEsqlQueryDiagnostic(error, maskedQuery, maskedRanges, 'error')
+    ),
     ...result.warnings.map((warning) =>
-      toEsqlQueryDiagnostic(warning, esql, maskedRanges, 'warning')
+      toEsqlQueryDiagnostic(warning, maskedQuery, maskedRanges, 'warning')
     ),
   ]
     .filter((diagnostic): diagnostic is EsqlQueryDiagnostic => diagnostic !== null)
@@ -181,7 +183,7 @@ async function validateGrammarWithPlaceholders(
   }
 
   const diagnostics = result.errors
-    .map((error) => toEsqlQueryDiagnostic(error, esql, masked, 'error'))
+    .map((error) => toEsqlQueryDiagnostic(error, query, masked, 'error'))
     .filter((diagnostic): diagnostic is EsqlQueryDiagnostic => diagnostic !== null)
     .filter((diagnostic) => !isCausedByPlaceholder(diagnostic, structural, query));
   return { kind: 'grammar-only', diagnostics };
@@ -205,11 +207,11 @@ function isCausedByPlaceholder(
 
 function toEsqlQueryDiagnostic(
   diagnostic: EsqlValidationDiagnostic,
-  esql: string,
+  parsedQuery: string,
   maskedRanges: ReadonlyArray<LiquidMaskedRange>,
   fallbackSeverity: 'error' | 'warning'
 ): EsqlQueryDiagnostic | null {
-  const innerRange = extractInnerRange(diagnostic, esql);
+  const innerRange = extractInnerRange(diagnostic, parsedQuery);
   if (!innerRange || innerRange.start < 0 || innerRange.end < innerRange.start) {
     return null;
   }
@@ -254,20 +256,18 @@ function isEditorError(diagnostic: EsqlValidationDiagnostic): diagnostic is Edit
 
 function extractInnerRange(
   diagnostic: EsqlValidationDiagnostic,
-  esql: string
+  parsedQuery: string
 ): { start: number; end: number } | null {
   if (isEsqlMessage(diagnostic)) {
     return { start: diagnostic.location.min, end: diagnostic.location.max + 1 };
   }
   if (isEditorError(diagnostic)) {
-    const { message } = diagnostic;
     const start = editorErrorToOffset(
-      esql,
+      parsedQuery,
       diagnostic.startLineNumber,
-      diagnostic.startColumn,
-      message
+      diagnostic.startColumn
     );
-    const end = editorErrorToOffset(esql, diagnostic.endLineNumber, diagnostic.endColumn, message);
+    const end = editorErrorToOffset(parsedQuery, diagnostic.endLineNumber, diagnostic.endColumn);
     if (start === null || end === null) {
       return null;
     }
@@ -277,25 +277,13 @@ function extractInnerRange(
 }
 
 /**
- * The ES|QL grammar reports syntax errors from two ANTLR listeners that place
- * columns differently. The lexer (`token recognition error at: …`) uses the
- * column within the line. The parser (`mismatched input …`, `extraneous
- * input …`, …) uses the offending token's offset from the start of the query,
- * plus one, whatever the line.
+ * Both the lexer (`token recognition error …`) and the parser (`mismatched
+ * input …`, …) report a line and a column within that line, since
+ * `@elastic/esql-parser` 4.45.0. Resolve them against the text that was
+ * parsed: masking turns newlines inside a Liquid span into spaces, so the
+ * original text has different line breaks.
  */
-function isLexerError(message: string): boolean {
-  return message.includes('token recognition error');
-}
-
-function editorErrorToOffset(
-  text: string,
-  line: number,
-  column: number,
-  message: string
-): number | null {
-  if (!isLexerError(message)) {
-    return column >= 1 ? Math.min(column - 1, text.length) : null;
-  }
+function editorErrorToOffset(text: string, line: number, column: number): number | null {
   return lineColToOffset(text, line, column);
 }
 

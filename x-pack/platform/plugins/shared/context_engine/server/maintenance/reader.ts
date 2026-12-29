@@ -21,14 +21,21 @@ import {
 import type { AiIndexDest } from '../../common/http_api/ai_indices';
 import { buildAiIndexSpaceFilter } from '../../common/space_filter';
 import { MAINTENANCE_CHANGED_PAGE_SIZE } from '../../common/step_types/gather_maintenance';
+import { kiLifecyclePipeline } from '../ai_indices/ki_lifecycle';
+import { relationshipEndsFilter } from '../ai_indices/ki_relationships';
 import { baseContent } from '../dreaming/access_patterns';
 import { kindOf, type DreamedKi } from '../dreaming/dreamed_ki';
+import { SESSION_MEMORY_ID_PREFIX } from '../dreaming/ids';
+import { isTombstone, toSessionMemory } from '../session_memory/service';
+import type { SessionMemoryService, StoredSessionMemory } from '../session_memory/types';
+import { SESSION_MEMORY_TYPE, toMemory } from '../step_types/read_session_memories';
 
 const TERMS_CHUNK_SIZE = 1000;
+const FORGOTTEN_READ_SIZE = 1000;
 const MSEARCH_CHUNK_SIZE = 50;
 const NEIGHBOR_OVERFETCH = 3;
 const MAX_NEIGHBOR_QUERY_LENGTH = 2000;
-const MAX_CITING = 2000;
+const MAX_MATCHING = 2000;
 
 const LATEST = {
   name: 'latest',
@@ -70,31 +77,71 @@ export interface ChangedPage {
   resume?: ChangeCursor;
 }
 
+export interface ForgottenPage {
+  /** The memory ids of the session memories of the AI index forgotten after the cursor. */
+  memoryIds: string[];
+  /** The cursor just past each of `memoryIds`, in the same order. */
+  cursors: ChangeCursor[];
+  /** Where the next run continues, when this page was full. */
+  resume?: ChangeCursor;
+}
+
 /** What memory maintenance reads from an AI index. */
 export interface MaintenanceReader {
   changedSince: (since: string, afterId: string | undefined) => Promise<ChangedPage>;
   /** The newest revision of each KI, deleted or not, visible in any space. */
   latestByIds: (ids: readonly string[]) => Promise<Map<string, DreamedKi>>;
-  /** The newest revision of each fact and entity, or relationship, citing one of the URIs. */
-  citing: (uris: readonly string[], kind: 'items' | 'relationships') => Promise<DreamedKi[]>;
+  /** The newest revision of each fact and entity citing one of the URIs. */
+  citing: (uris: readonly string[]) => Promise<DreamedKi[]>;
+  /** The newest revision of each relationship that goes from or to one of the KIs. */
+  linking: (kiIds: readonly string[]) => Promise<DreamedKi[]>;
   /** The newest revision of up to `size` facts and entities with an id greater than `afterId`. */
   sweep: (afterId: string | undefined, size: number) => Promise<DreamedKi[]>;
   /** The newest revisions of the items most similar to each, by id; may include deleted ones. */
   similar: (items: readonly DreamedKi[], size: number) => Promise<Map<string, DreamedKi[]>>;
+  /** The session memories of the AI index forgotten after the cursor, oldest first. */
+  forgottenSessionMemories: (since: string, afterId: string | undefined) => Promise<ForgottenPage>;
+  /** Each session memory the AI index can read, or a deleted one where it was forgotten. */
+  sessionMemories: (memoryIds: readonly string[]) => Promise<Map<string, DreamedKi>>;
+  /** How many facts and entities are live in this space. */
+  countLiveItems: () => Promise<number>;
 }
 
 const neighborText = ({ title, content }: DreamedKi): string =>
   [title, baseContent(content)].filter(Boolean).join('\n').slice(0, MAX_NEIGHBOR_QUERY_LENGTH);
 
+const sessionMemoryKiOf = (
+  revision: StoredSessionMemory,
+  aiIndexId: string,
+  spaceId: string
+): DreamedKi | undefined => {
+  if (isTombstone(revision)) {
+    return {
+      id: `${SESSION_MEMORY_ID_PREFIX}${revision.id}`,
+      type: SESSION_MEMORY_TYPE,
+      title: '',
+      updated_at: revision.deleted_at,
+      governance: { lifecycle: { status: 'deleted' } },
+    };
+  }
+  return revision.ai_index_id.includes(aiIndexId)
+    ? toMemory(toSessionMemory(revision), spaceId)
+    : undefined;
+};
+
 export const createMaintenanceReader = ({
   esClient,
   dest,
   spaceId,
+  aiIndexId,
+  sessionMemoryService,
   abortSignal,
 }: {
   esClient: ElasticsearchClient;
   dest: AiIndexDest;
   spaceId: string;
+  aiIndexId: string;
+  sessionMemoryService: SessionMemoryService;
   abortSignal?: AbortSignal;
 }): MaintenanceReader => {
   const spaceFilter = buildAiIndexSpaceFilter(spaceId);
@@ -157,6 +204,24 @@ export const createMaintenanceReader = ({
       }
     }
     return found;
+  };
+
+  const latestMatching = async (
+    values: readonly string[],
+    filterOf: (part: string[]) => QueryDslQueryContainer[]
+  ): Promise<DreamedKi[]> => {
+    const found = new Map<string, DreamedKi>();
+    for (const part of chunk([...new Set(values)], TERMS_CHUNK_SIZE)) {
+      const hits = await search({
+        size: MAX_MATCHING,
+        collapse: { field: 'id', inner_hits: LATEST },
+        query: { bool: { filter: [...filterOf(part), spaceFilter] } },
+      });
+      for (const ki of latestOf(hits)) {
+        found.set(ki.id, ki);
+      }
+    }
+    return [...found.values()];
   };
 
   return {
@@ -224,28 +289,14 @@ export const createMaintenanceReader = ({
 
     latestByIds,
 
-    citing: async (uris, kind) => {
-      const found = new Map<string, DreamedKi>();
-      for (const part of chunk([...new Set(uris)], TERMS_CHUNK_SIZE)) {
-        const hits = await search({
-          size: MAX_CITING,
-          collapse: { field: 'id', inner_hits: LATEST },
-          query: {
-            bool: {
-              filter: [
-                kind === 'items' ? itemTypes : { term: { type: RELATIONSHIP_KI_TYPE } },
-                { terms: { 'references.uri': part } },
-                spaceFilter,
-              ],
-            },
-          },
-        });
-        for (const ki of latestOf(hits)) {
-          found.set(ki.id, ki);
-        }
-      }
-      return [...found.values()];
-    },
+    citing: (uris) =>
+      latestMatching(uris, (part) => [itemTypes, { terms: { 'references.uri': part } }]),
+
+    linking: (kiIds) =>
+      latestMatching(kiIds, (part) => [
+        { term: { type: RELATIONSHIP_KI_TYPE } },
+        relationshipEndsFilter(part),
+      ]),
 
     sweep: async (afterId, size) =>
       latestOf(
@@ -293,6 +344,57 @@ export const createMaintenanceReader = ({
           matches.flatMap((match) => newest.get(match.id) ?? []),
         ])
       );
+    },
+
+    forgottenSessionMemories: async (since, afterId) => {
+      const { forgotten, next } = await sessionMemoryService.readForgotten({
+        space: spaceId,
+        aiIndexId,
+        since,
+        ...(afterId && { after: afterId }),
+        size: FORGOTTEN_READ_SIZE,
+      });
+      return {
+        memoryIds: forgotten.map(({ id }) => `${SESSION_MEMORY_ID_PREFIX}${id}`),
+        cursors: forgotten.map(({ id, forgottenAt }) => ({ from: forgottenAt, afterId: id })),
+        ...(next && { resume: { from: next.forgottenAt, afterId: next.id } }),
+      };
+    },
+
+    sessionMemories: async (memoryIds) => {
+      const ids = [...new Set(memoryIds)].flatMap((memoryId) =>
+        memoryId.startsWith(SESSION_MEMORY_ID_PREFIX)
+          ? [memoryId.slice(SESSION_MEMORY_ID_PREFIX.length)]
+          : []
+      );
+      const found = new Map<string, DreamedKi>();
+      for (const part of chunk(ids, TERMS_CHUNK_SIZE)) {
+        const latest = await sessionMemoryService.readLatest({ space: spaceId, ids: part });
+        for (const revision of latest.values()) {
+          const ki = sessionMemoryKiOf(revision, aiIndexId, spaceId);
+          if (ki) {
+            found.set(ki.id, ki);
+          }
+        }
+      }
+      return found;
+    },
+
+    countLiveItems: async () => {
+      const { values } = await esClient.esql.query(
+        {
+          query: [
+            `FROM ${dest.value} METADATA _id`,
+            `WHERE STARTS_WITH(type, "${FACT_TYPE_PREFIX}") OR STARTS_WITH(type, "${ENTITY_TYPE_PREFIX}")`,
+            ...kiLifecyclePipeline(dest.type),
+            'STATS items = COUNT(*)',
+          ].join('\n| '),
+          filter: spaceFilter,
+        },
+        { signal: abortSignal }
+      );
+      const [[items] = []] = values;
+      return typeof items === 'number' ? items : 0;
     },
   };
 };

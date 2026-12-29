@@ -11,6 +11,7 @@ import { useHistory } from 'react-router-dom';
 import { LICENCE_FOR_OUTPUT_PER_INTEGRATION } from '../../../../../../../../../common/constants';
 import type {
   AgentPolicy,
+  CloudProvider,
   NewPackagePolicy,
   PackagePolicyConfigRecord,
 } from '../../../../../../../../../common/types';
@@ -20,10 +21,16 @@ import {
   inferVarGroupSelections,
   sanitizeVarGroupSelections,
 } from '../../../../../../../../../common/services';
-import { useGetOutputs, useLicense } from '../../../../../../hooks';
+import {
+  useDisabledIdentityFederationProviders,
+  useGetOutputs,
+  useLicense,
+} from '../../../../../../hooks';
 
 import {
   computeDefaultVarGroupSelections,
+  getHiddenVarGroupOptionsForDisabledProviders,
+  mergeHiddenVarGroupOptions,
   type VarGroupSelection,
 } from '../../../services/var_group_helpers';
 import {
@@ -299,4 +306,59 @@ export function useVarGroupSelections({
   ]);
 
   return { selections, handleSelectionChange };
+}
+
+/** The var-group state the define step renders; its owner (create or edit page) holds the hook. */
+export interface PackagePolicyVarGroupsState {
+  selections: VarGroupSelection;
+  handleSelectionChange: (groupName: string, optionName: string) => void;
+  effectiveHideInVarGroupOptions: Record<string, string[]> | undefined;
+  disabledIdentityFederationProviders: readonly CloudProvider[];
+}
+
+export function usePackagePolicyVarGroups({
+  varGroups,
+  packagePolicy,
+  hideInVarGroupOptions,
+  ...options
+}: Omit<
+  UseVarGroupSelectionsParams,
+  'savedSelections' | 'streamVars' | 'varsForInference'
+>): PackagePolicyVarGroupsState {
+  const savedSelections = packagePolicy?.var_group_selections;
+  const disabledIdentityFederationProviders = useDisabledIdentityFederationProviders();
+  const effectiveHideInVarGroupOptions = useMemo(
+    () =>
+      mergeHiddenVarGroupOptions(
+        hideInVarGroupOptions,
+        getHiddenVarGroupOptionsForDisabledProviders(
+          varGroups,
+          disabledIdentityFederationProviders,
+          savedSelections
+        )
+      ),
+    [hideInVarGroupOptions, varGroups, disabledIdentityFederationProviders, savedSelections]
+  );
+  const selection = useVarGroupSelections({
+    ...options,
+    varGroups,
+    packagePolicy,
+    savedSelections,
+    hideInVarGroupOptions: effectiveHideInVarGroupOptions,
+  });
+  const { selections, handleSelectionChange } = selection;
+  return useMemo(
+    () => ({
+      selections,
+      handleSelectionChange,
+      effectiveHideInVarGroupOptions,
+      disabledIdentityFederationProviders,
+    }),
+    [
+      selections,
+      handleSelectionChange,
+      effectiveHideInVarGroupOptions,
+      disabledIdentityFederationProviders,
+    ]
+  );
 }

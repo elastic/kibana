@@ -83,6 +83,29 @@ describe('InvestigationCard', () => {
       expect(screen.getByText(/Updated/)).toHaveTextContent('Updated 2 hours ago');
       expect(screen.queryByText('2 days ago')).not.toBeInTheDocument();
     });
+
+    it('marks the age with a dot when the host says the viewer has not seen the result', () => {
+      const { rerender } = renderCard({
+        investigation: investigation(aged),
+        timestamp: 'updated',
+        isNew: true,
+      });
+
+      const marker = screen.getByTestId('investigationCardNew');
+      expect(marker).toHaveTextContent('Updated 2 hours ago');
+      expect(marker).not.toHaveTextContent('(new)');
+      expect(screen.getByText('New result')).toBeInTheDocument();
+
+      rerender(
+        <EuiProvider>
+          <I18nProvider>
+            <InvestigationCard investigation={investigation(aged)} timestamp="updated" />
+          </I18nProvider>
+        </EuiProvider>
+      );
+      expect(screen.queryByTestId('investigationCardNew')).not.toBeInTheDocument();
+      expect(screen.queryByText('New result')).not.toBeInTheDocument();
+    });
   });
 
   it('shows the title, summary, and impacted entities, but not subjects or proposals', () => {
@@ -125,12 +148,12 @@ describe('InvestigationCard', () => {
 
   it.each([
     [
-      'the first subject',
+      "the first alert's rule name",
       investigation({ title: 'New conversation', title_pending: true }),
       'Latency rule',
     ],
     [
-      "a Slack thread's question rather than its channel",
+      "a generic title rather than a Slack thread's question",
       investigation({
         title: 'New conversation',
         title_pending: true,
@@ -144,7 +167,39 @@ describe('InvestigationCard', () => {
           },
         ],
       }),
-      'why is checkout slow?',
+      'New investigation',
+    ],
+    [
+      "a generic title rather than an alert's summary or ID without a rule name",
+      investigation({
+        title: 'New conversation',
+        title_pending: true,
+        subjects: [
+          {
+            type: 'alert',
+            id: 'alert-1',
+            summary: 'p99 latency above 2s on checkout for 5 minutes',
+            created_at: '2026-07-28T14:00:00.000Z',
+          },
+        ],
+      }),
+      'New investigation',
+    ],
+    [
+      "a generic title rather than a manual start's question",
+      investigation({
+        title: 'New conversation',
+        title_pending: true,
+        subjects: [
+          {
+            type: 'manual',
+            id: 'manual',
+            summary: 'why is checkout slow?',
+            created_at: '2026-07-28T14:00:00.000Z',
+          },
+        ],
+      }),
+      'New investigation',
     ],
     [
       'a generic title without a subject',
@@ -169,11 +224,34 @@ describe('InvestigationCard', () => {
     expect(onClick).toHaveBeenCalledWith(item);
   });
 
+  it('announces a new result in the card button name, which replaces its content for screen readers', () => {
+    const item = investigation({ title: 'Checkout latency' });
+    const { rerender } = renderCard({ investigation: item, onClick: jest.fn(), isNew: true });
+
+    expect(screen.getByTestId('investigationCardButton')).toHaveAttribute(
+      'aria-label',
+      'Checkout latency, new result'
+    );
+
+    rerender(
+      <EuiProvider>
+        <I18nProvider>
+          <InvestigationCard investigation={item} onClick={jest.fn()} />
+        </I18nProvider>
+      </EuiProvider>
+    );
+    expect(screen.getByTestId('investigationCardButton')).toHaveAttribute(
+      'aria-label',
+      'Checkout latency'
+    );
+  });
+
   it('keeps trailing actions outside the card button so they do not open the card', () => {
     const onClick = jest.fn();
     renderCard({
       investigation: investigation(),
       onClick,
+      'data-ebt-action': 'viewCard',
       actions: (
         <button type="button" data-test-subj="cardAction">
           Action
@@ -183,6 +261,8 @@ describe('InvestigationCard', () => {
 
     const cardButton = screen.getByTestId('investigationCardButton');
     expect(cardButton).not.toContainElement(screen.getByTestId('cardAction'));
+    expect(cardButton).toHaveAttribute('data-ebt-action', 'viewCard');
+    expect(screen.getByTestId('cardAction').closest('[data-ebt-action]')).toBeNull();
 
     fireEvent.click(screen.getByTestId('cardAction'));
 

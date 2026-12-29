@@ -22,12 +22,26 @@ describe('resolveVisIcon', () => {
     expect(resolveVisIcon(iconId)).toBe(expected);
   });
 
-  it.each(['asterisk', 'bell', 'empty', 'globe', 'info', 'pin', 'sortUp', 'warning'])(
-    'resolves the identifier "%s" to the EUI icon of the same name',
-    (iconId) => {
-      expect(resolveVisIcon(iconId)).toBe(iconId);
-    }
-  );
+  it.each([
+    'article',
+    'asterisk',
+    'bell',
+    'branch',
+    'calendar',
+    'documents',
+    'empty',
+    'globe',
+    'info',
+    'money',
+    'payment',
+    'pin',
+    'productAgent',
+    'server',
+    'sortUp',
+    'warning',
+  ])('resolves the identifier "%s" to the EUI icon of the same name', (iconId) => {
+    expect(resolveVisIcon(iconId)).toBe(iconId);
+  });
 
   it('resolves Kibana-owned identifiers to their icon components', () => {
     expect(resolveVisIcon('circle')).toBe(IconCircle);

@@ -56,6 +56,7 @@ import { SourceFilterPopover } from './components/source_filter_popover';
 import { RunByFilterPopover } from './components/run_by_filter_popover';
 import { TableToolbar } from '../components/table_toolbar';
 import { usePersistedPageSize, PAGE_SIZE_OPTIONS } from '../common/use_persisted_page_size';
+import { canRunStoredQueries } from '../common/permissions';
 import { useHistoryUrlParams } from './use_history_url_params';
 import type { SortDirection } from './use_history_url_params';
 
@@ -443,7 +444,7 @@ const UnifiedHistoryTableComponent = () => {
 
   const renderTimestampColumn = useCallback(
     (_: unknown, row: UnifiedHistoryRow) => (
-      <>{formatDate(isScheduledRow(row) ? row.plannedTime ?? row.timestamp : row.timestamp)}</>
+      <>{formatDate(isScheduledRow(row) ? (row.plannedTime ?? row.timestamp) : row.timestamp)}</>
     ),
     []
   );
@@ -530,12 +531,15 @@ const UnifiedHistoryTableComponent = () => {
       if (row.packId) {
         return (
           existingPackIds.includes(row.packId) &&
-          !!permissions.runSavedQueries &&
+          canRunStoredQueries(permissions) &&
           !!permissions.readPacks
         );
       }
 
-      return !!(permissions.runSavedQueries || permissions.writeLiveQueries);
+      return (
+        canRunStoredQueries(permissions) &&
+        !!(permissions.writeLiveQueries || permissions.readSavedQueries)
+      );
     },
     [permissions, existingPackIds]
   );

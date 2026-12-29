@@ -27,6 +27,7 @@ export interface BulkCreateMcpToolsParams {
   namespace?: string;
   skipExisting?: boolean;
   tags?: string[];
+  includeMetadata?: boolean;
 }
 
 /**
@@ -45,6 +46,7 @@ export async function bulkCreateMcpTools({
   namespace,
   skipExisting,
   tags = [],
+  includeMetadata,
 }: BulkCreateMcpToolsParams): Promise<BulkCreateMcpToolsResponse> {
   // Validate namespace if provided (must be valid tool ID segment)
   if (namespace) {
@@ -88,6 +90,7 @@ export async function bulkCreateMcpTools({
         configuration: {
           connector_id: connectorId,
           tool_name: mcpToolName,
+          ...(includeMetadata ? { include_metadata: true } : {}),
         },
       });
 

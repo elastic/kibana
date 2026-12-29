@@ -23,18 +23,14 @@ import type {
   SettingsProps,
   SeriesIdentifier,
   TooltipValue,
-  PointerValue,
-  HeatmapCellDatum,
 } from '@elastic/charts';
 import { Chart, Heatmap, ScaleType, Settings, TooltipType, Tooltip } from '@elastic/charts';
 import type { CustomPaletteState } from '@kbn/charts-plugin/public';
 import { search } from '@kbn/data-plugin/public';
 import { LegendToggle, EmptyPlaceholder, useActiveCursor } from '@kbn/charts-plugin/public';
-import { ChartTooltipFooterMessage } from '@kbn/visualizations-components';
 import {
   getAccessorByDimension,
   getFormatByAccessor,
-  getFilterDrilldownWarningMessage,
   getOverridesFor,
   DEFAULT_LEGEND_SIZE,
   LegendSizeToPixels,
@@ -49,6 +45,7 @@ import type { CoreSetup } from '@kbn/core/public';
 import type { HeatmapRenderProps, FilterEvent, BrushEvent } from '../../common';
 import {
   applyPaletteParams,
+  fillMissingHeatmapYBuckets,
   findMinMaxByColumnId,
   getFormattedTable,
   getSortPredicate,
@@ -315,14 +312,6 @@ export function getDateFormatPattern(
   return uiSettings.get('dateFormat');
 }
 
-const isHeatmapCellDatum = (datum: unknown): datum is HeatmapCellDatum =>
-  typeof datum === 'object' && datum !== null && 'originalIndex' in datum;
-
-// A y-axis label tooltip is one row whose datum is the category, not a cell.
-const isHeatmapYAxisLabelTooltip = (
-  items: Array<TooltipValue<HeatmapChartDatum, SeriesIdentifier>>
-): boolean => items.length === 1 && !isHeatmapCellDatum(items[0]?.datum);
-
 export const HeatmapComponent: FC<HeatmapRenderProps> = memo(
   ({
     data: table,
@@ -472,6 +461,15 @@ export const HeatmapComponent: FC<HeatmapRenderProps> = memo(
       }
     }
 
+    // DSL histograms already include or drop empty rows via the agg toggle. Only ES|QL
+    // numeric buckets need the client to insert the missing steps.
+    if (isEsqlMode) {
+      const yInterval = yAxisColumn
+        ? datatableUtilities.getNumberHistogramInterval(yAxisColumn)
+        : undefined;
+      chartData = fillMissingHeatmapYBuckets(chartData, yAccessor, valueAccessor, yInterval);
+    }
+
     chartData = sortRowsByRangeLowerBound(chartData, xAxisColumn, args.gridConfig.xSortPredicate);
     chartData = sortRowsByRangeLowerBound(chartData, yAxisColumn, args.gridConfig.ySortPredicate);
 
@@ -525,30 +523,6 @@ export const HeatmapComponent: FC<HeatmapRenderProps> = memo(
     ]);
 
     const hasTooltipActions = interactive && !isEsqlMode;
-
-    // Compute warning message for ES|QL computed columns that cannot be filtered.
-    const warningMessage = useMemo(
-      () => (isEsqlMode ? getFilterDrilldownWarningMessage([xAxisColumn, yAxisColumn]) : undefined),
-      [isEsqlMode, xAxisColumn, yAxisColumn]
-    );
-
-    const TooltipFooter = useMemo<
-      | React.ComponentType<{
-          items: Array<TooltipValue<HeatmapChartDatum, SeriesIdentifier>>;
-          header: PointerValue<HeatmapChartDatum> | null;
-        }>
-      | 'default'
-    >(() => {
-      if (!warningMessage) return 'default';
-      return ({ items }) => {
-        // @elastic/charts still mounts the footer wrapper when this returns null.
-        // The wrapper goes away once charts skips footers for disableActions tooltips.
-        if (isHeatmapYAxisLabelTooltip(items)) {
-          return null;
-        }
-        return <ChartTooltipFooterMessage message={warningMessage} />;
-      };
-    }, [warningMessage]);
 
     const onElementClick = useCallback(
       (e: HeatmapElementEvent[]) => {
@@ -802,7 +776,7 @@ export const HeatmapComponent: FC<HeatmapRenderProps> = memo(
     const themeOverrides: PartialTheme = {
       legend: {
         labelOptions: {
-          maxLines: args.legend.shouldTruncate ? args.legend?.maxLines ?? 1 : 0,
+          maxLines: args.legend.shouldTruncate ? (args.legend?.maxLines ?? 1) : 0,
         },
       },
       heatmap: {
@@ -977,7 +951,6 @@ export const HeatmapComponent: FC<HeatmapRenderProps> = memo(
                   : undefined
               }
               type={args.showTooltip ? TooltipType.Follow : TooltipType.None}
-              footer={TooltipFooter}
             />
             <Settings
               onRenderChange={onRenderChange}
@@ -1036,7 +1009,9 @@ export const HeatmapComponent: FC<HeatmapRenderProps> = memo(
               xAxisLabelName={xAxisColumn?.name || ''}
               yAxisLabelName={yAxisColumn?.name || ''}
               xAxisTitle={args.gridConfig.isXAxisTitleVisible ? xAxisTitle : undefined}
-              yAxisTitle={args.gridConfig.isYAxisTitleVisible ? yAxisTitle : undefined}
+              yAxisTitle={
+                yAxisColumn && args.gridConfig.isYAxisTitleVisible ? yAxisTitle : undefined
+              }
               xAxisLabelFormatter={(v) =>
                 `${
                   xAccessor && formattedTable.formattedColumns[xAccessor]
@@ -1050,7 +1025,7 @@ export const HeatmapComponent: FC<HeatmapRenderProps> = memo(
                       `${
                         yAccessor && formattedTable.formattedColumns[yAccessor]
                           ? v
-                          : yValuesFormatter.convertToText(v) ?? ''
+                          : (yValuesFormatter.convertToText(v) ?? '')
                       }`
                   : undefined
               }

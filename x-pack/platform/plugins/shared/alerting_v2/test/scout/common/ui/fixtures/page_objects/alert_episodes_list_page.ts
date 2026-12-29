@@ -40,8 +40,18 @@ export class AlertEpisodesListPage {
   /** Rule summary flyout opened from a row's rule name. */
   public readonly ruleSummaryFlyout: Locator;
   public readonly ruleSummaryFlyoutCloseButton: Locator;
+  /** Alert details flyout opened from a Universal alert row. */
+  public readonly episodeDetailsFlyout: Locator;
+  public readonly showFullRunbookLink: Locator;
+  /** Full runbook flyout, stacked on top of the alert details in their history group. */
+  public readonly fullRunbookFlyout: Locator;
+  public readonly fullRunbookFlyoutBackButton: Locator;
+  public readonly fullRunbookFlyoutCloseButton: Locator;
 
-  constructor(private readonly page: ScoutPage, private readonly mountConfig: AlertingMountConfig) {
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly mountConfig: AlertingMountConfig
+  ) {
     this.pageContainer = this.page.testSubj.locator('alertingV2AlertsListPage');
     this.tableToolbar = this.page.testSubj.locator('unifiedDataTableToolbar');
     this.itemCount = this.page.testSubj.locator('alertEpisodesItemCount');
@@ -60,10 +70,27 @@ export class AlertEpisodesListPage {
     );
     this.ruleSummaryFlyout = this.page.testSubj.locator('ruleSummaryFlyout');
     this.ruleSummaryFlyoutCloseButton = this.ruleSummaryFlyout.getByTestId('euiFlyoutCloseButton');
+    this.episodeDetailsFlyout = this.page.testSubj.locator('alertingV2EpisodeFlyout');
+    this.showFullRunbookLink = this.episodeDetailsFlyout.getByTestId(
+      'alertingV2EpisodeRunbookShowFullGuide'
+    );
+    this.fullRunbookFlyout = this.page.testSubj.locator('alertingV2EpisodeRunbookFlyout');
+    this.fullRunbookFlyoutBackButton =
+      this.fullRunbookFlyout.getByTestId('euiFlyoutMenuBackButton');
+    this.fullRunbookFlyoutCloseButton = this.fullRunbookFlyout.getByTestId('euiFlyoutCloseButton');
   }
 
   ruleNameLink(ruleName: string): Locator {
     return this.page.testSubj.locator('episodeRuleCellNameLink').filter({ hasText: ruleName });
+  }
+
+  /** Opens the alert details flyout from the row of the given rule's alert. */
+  async openEpisodeDetails(ruleName: string): Promise<void> {
+    await this.page
+      .getByRole('row')
+      .filter({ has: this.ruleNameLink(ruleName) })
+      .getByTestId('docTableExpandToggleColumn')
+      .click();
   }
 
   async goto() {

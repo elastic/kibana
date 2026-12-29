@@ -38,16 +38,17 @@ export class FlowControlMonacoStepHandler extends BaseMonacoConnectorHandler {
         ? [
             '- `message` _(optional)_ — Message displayed to the user when waiting for input',
             '- `schema` _(optional)_ — JSON Schema describing the expected input payload',
+            '- `ui` _(optional)_ — Layout hints for the form drawn from `schema` (field order, widgets, placeholders, help text, submit text)',
             '- `channels` _(optional)_ — External notification channels (`slack`, `slack_api`, `email`, `slack2`, `teams`, `servicenow`, `http`)',
           ]
         : connectorType === 'waitForApproval'
-        ? [
-            '- `message` _(optional)_ — Message displayed to approvers',
-            '- `approveLabel` _(optional)_ — Label for the approve action (default: Approve)',
-            '- `rejectLabel` _(optional)_ — Label for the reject action (default: Decline)',
-            '- `channels` _(optional)_ — External notification channels (`slack`, `slack_api`, `email`, `slack2`, `teams`, `servicenow`, `http`)',
-          ]
-        : ['- `duration` _(required)_ — Duration to wait, e.g. `"5s"`, `"1m"`, `"2h"`'];
+          ? [
+              '- `message` _(optional)_ — Message displayed to approvers',
+              '- `approveLabel` _(optional)_ — Label for the approve action (default: Approve)',
+              '- `rejectLabel` _(optional)_ — Label for the reject action (default: Decline)',
+              '- `channels` _(optional)_ — External notification channels (`slack`, `slack_api`, `email`, `slack2`, `teams`, `servicenow`, `http`)',
+            ]
+          : ['- `duration` _(required)_ — Duration to wait, e.g. `"5s"`, `"1m"`, `"2h"`'];
 
     const content = this.prependStabilityBadgeToContent(getBuiltInStepStability(connectorType), [
       `**Step**: \`${connectorType}\``,

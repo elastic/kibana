@@ -34,7 +34,7 @@ export const PUBLIC_API_VERSION = '2023-10-31';
 
 /**
  * Step ids from the managed Worker yaml
- * (`kbn-workflows/managed/definitions/alertzero/hunt/hunt_continuous_threat_hunt.yaml`) that the
+ * (`kbn-workflows/managed/definitions/alertzero/continuous_threat_hunt/hunt_continuous_threat_hunt.yaml`) that the
  * client and evaluators address directly. A rename here must be mirrored below or installed
  * workflow checks fail loudly instead of surfacing as opaque poll timeouts downstream.
  */
@@ -97,6 +97,12 @@ export const TI_REPORT_CANARY_ID = 'ti-report-hunt-eval-canary-01';
 export const TI_REPORT_MISSING_ID = 'ti-report-hunt-eval-missing-01';
 /** Suite-authored report carrying more IOCs than one hunt accepts; induces `retired_incomplete`. */
 export const TI_REPORT_IOC_DUMP_ID = 'ti-report-hunt-eval-ioc-dump-01';
+/**
+ * Suite-authored report with ATT&CK techniques and no searchable indicators. Tier 1 looks the
+ * techniques up on alert fields (`no_environment_hits`) without counting that as an IOC search;
+ * bland prose leaves Tier 2 with nothing to execute (`nothing_searched`, `incomplete_final`).
+ */
+export const TI_REPORT_TECHNIQUES_ONLY_ID = 'ti-report-hunt-eval-techniques-only-01';
 
 /**
  * `MAX_HUNT_REPORT_IOCS` in `alertzero/server/services/watches/hunt/common/load_report_context.ts`.
@@ -136,18 +142,18 @@ export const GENERATED_AWS_IAM_REPORT_IDS: readonly string[] = AWS_IAM_REPORT_SL
 
 /** Report ids the dataset rows bind to. */
 export const HUNT_REPORT_IDS = {
-  /** Golden `hit`: behavior-only, smoke-proven end to end (Tier 1 clean, Tier 2 AssumeRole hit). */
-  hit: buildHistoricReportId('aws-iam-behavior-only', 2),
+  /** Golden `needsReview`: behavior-only, IOC Hunt is clean and the Tier 2 rows are tied to nothing. */
+  needsReview: buildHistoricReportId('aws-iam-behavior-only', 2),
   /**
    * Golden `actioned`: the assume-role report whose Investigation mints the pending
    * suspend-process Proposal on WIN-ANALYST01's aws.exe (pid 4288). The approval spec binds to
-   * this id, not `hit`: the behavior-only report's only Proposal is the recommendation-only
-   * `no_action`, which would settle both approve and dismiss through `no_action` and never
-   * exercise the boundary the spec exists for.
+   * this id, not `needsReview`, whose only Proposal has no action to exercise the boundary.
    */
   actioned: buildHistoricReportId('aws-iam-assume-role', 1),
   /** Golden `clean`: password-spray advisory disjoint from seeded telemetry. */
   clean: buildHistoricReportId('aws-iam-clean', 1),
+  /** Golden `linkedMatch`: the base aws-iam report, whose live IOCs tie the Tier 2 match to the report. */
+  linkedMatch: buildHistoricReportId('aws-iam', 2),
   /** Hard clean repeat: a second clean report on a different id. */
   cleanRepeat: buildHistoricReportId('aws-iam-clean', 2),
   /** Hard `difficult hit`: IOC-only narrative with no technique ids for Tier 2. */
@@ -178,6 +184,11 @@ export const HUNT_REPORT_IDS = {
   lockedInvestigation: `${buildHistoricReportId('aws-iam-clean', 1)}-locked`,
   /** Canary: suite-authored prose-only report with no IOCs or technique ids. */
   canary: TI_REPORT_CANARY_ID,
+  /**
+   * Hard techniques-only: suite-authored report with ATT&CK ids and no searchable indicators.
+   * Pins wire `no_environment_hits` plus `nothing_searched` / `incomplete_final`.
+   */
+  techniquesOnly: TI_REPORT_TECHNIQUES_ONLY_ID,
 } as const;
 
 /** Default-space reports copied into non-default eval spaces, keyed by target space. */

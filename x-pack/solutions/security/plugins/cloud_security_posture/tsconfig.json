@@ -54,7 +54,6 @@
     "@kbn/cell-actions",
     "@kbn/unified-field-list",
     "@kbn/unified-doc-viewer",
-    "@kbn/kibana-utils-plugin",
     "@kbn/ui-actions-plugin",
     "@kbn/core-http-server-mocks",
     "@kbn/data-view-field-editor-plugin",
@@ -82,7 +81,8 @@
     "@kbn/es-errors",
     "@kbn/app-header",
     "@kbn/app-menu",
-    "@kbn/security-solution-features"
+    "@kbn/security-solution-features",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": ["target/**/*"]
 }

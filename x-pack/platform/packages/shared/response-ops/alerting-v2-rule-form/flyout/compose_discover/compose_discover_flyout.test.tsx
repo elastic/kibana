@@ -22,8 +22,10 @@ import { lensPluginMock } from '@kbn/lens-plugin/public/mocks';
 import { uiActionsPluginMock } from '@kbn/ui-actions-plugin/public/mocks';
 import type { RuleFormServices } from '../../form/contexts/rule_form_context';
 import type { FormValues, RuleQuery, RuleRecovery } from '../../form/types';
+import { parseReasonTemplate } from '../../form/fields/parse_reason_template';
 import { createTestQueryClient } from '../../test_utils';
 import { ComposeDiscoverFlyout } from './compose_discover_flyout';
+import { RuleBuilderRegistry, type RuleBuilderDefinition } from './rule_builder';
 import type { ComposeDiscoverFlyoutProps } from './compose_discover_flyout';
 import type { ComposeDiscoverForm } from './compose_discover_form';
 import type { QueryTab } from './types';
@@ -121,6 +123,11 @@ jest.mock('./compose_discover_form', () => {
     );
   };
 
+  const MockBuilderStateProbe = () => {
+    const { state } = useBuilderState<unknown>();
+    return <div data-test-subj="mockBuilderState">{JSON.stringify(state) ?? 'undefined'}</div>;
+  };
+
   const MockInitBuilderButton = () => {
     const { state, setState, initStateOnMount } = useBuilderState<
       Record<string, unknown> | undefined
@@ -156,6 +163,7 @@ jest.mock('./compose_discover_form', () => {
       readCommittedQuery = () => getValues('query');
       readRecovery = () => getValues('recovery');
       readRoutingTags = () => getValues('metadata.routingTags');
+      readReason = () => getValues('reason');
       readTimeField = () => getValues('timeField');
       return (
         <div data-test-subj="composeDiscoverFormMock">
@@ -170,6 +178,7 @@ jest.mock('./compose_discover_form', () => {
           </button>
           <MockMakeBuilderDirtyButton />
           <MockInitBuilderButton />
+          <MockBuilderStateProbe />
           <button
             data-test-subj="mockSetFormTimeField"
             onClick={() => setValue('timeField', 'event.ingested', { shouldDirty: true })}
@@ -218,6 +227,7 @@ let yamlRuleFormProps:
 let readCommittedQuery: (() => RuleQuery) | undefined;
 let readRecovery: (() => FormValues['recovery']) | undefined;
 let readRoutingTags: (() => FormValues['metadata']['routingTags']) | undefined;
+let readReason: (() => FormValues['reason']) | undefined;
 let readTimeField: (() => FormValues['timeField']) | undefined;
 
 jest.mock('./query_sandbox_flyout', () => ({
@@ -354,6 +364,7 @@ const defaultProps: ComposeDiscoverFlyoutProps = {
   onHistoryBack: jest.fn(),
   services: createMockServices(),
   onCreateRule: jest.fn(),
+  ruleBuilderRegistry: new RuleBuilderRegistry(),
 };
 
 const renderFlyout = (overrides: Partial<ComposeDiscoverFlyoutProps> = {}) =>
@@ -425,6 +436,7 @@ describe('ComposeDiscoverFlyout', () => {
     readCommittedQuery = undefined;
     readRecovery = undefined;
     readRoutingTags = undefined;
+    readReason = undefined;
     readTimeField = undefined;
     mockParseYamlToFormValues = (yaml) => ({
       values: yaml ? defaultYamlFormValues : null,
@@ -675,14 +687,14 @@ describe('ComposeDiscoverFlyout', () => {
     it('passes isEditing=false in create mode', () => {
       renderFlyout({ mode: 'create' });
       expect(mockComposeDiscoverForm).toHaveBeenCalledWith(
-        expect.objectContaining({ isEditing: false })
+        expect.objectContaining({ isEditing: false, preserveInitialGrouping: false })
       );
     });
 
     it('passes isEditing=true in edit mode', () => {
       renderFlyout({ mode: 'edit' });
       expect(mockComposeDiscoverForm).toHaveBeenCalledWith(
-        expect.objectContaining({ isEditing: true })
+        expect.objectContaining({ isEditing: true, preserveInitialGrouping: true })
       );
     });
 
@@ -691,6 +703,26 @@ describe('ComposeDiscoverFlyout', () => {
       expect(mockComposeDiscoverForm).toHaveBeenCalledWith(
         expect.objectContaining({ isEditing: false })
       );
+    });
+
+    it('keeps the reason of the cloned rule', () => {
+      renderFlyout({
+        mode: 'clone',
+        rule: {
+          id: 'rule-1',
+          kind: 'alert',
+          enabled: true,
+          metadata: { name: 'Source rule' },
+          time_field: '@timestamp',
+          schedule: { every: '5m', lookback: '1m' },
+          query: { base: 'FROM logs-*', breach: { segment: 'WHERE count > 100' } },
+          recovery: { strategy: 'no_breach' },
+          no_data: { strategy: 'ignore' },
+          reason: { template: 'CPU {{ data.cpu }}' },
+        } as any,
+      });
+
+      expect(readReason?.()).toEqual({ template: 'CPU {{ data.cpu }}' });
     });
 
     it('treats the cloned query as committed', () => {
@@ -1327,6 +1359,74 @@ describe('ComposeDiscoverFlyout', () => {
       expect(committed?.breach.segment).toBe('');
     });
 
+    const registerCustomBuilder = (overrides: Partial<RuleBuilderDefinition> = {}) => {
+      const ruleBuilderRegistry = new RuleBuilderRegistry();
+      ruleBuilderRegistry.register({
+        type: 'custom-builder',
+        stepTitle: 'Custom',
+        createDefaultState: () => ({ marker: 'custom-default' }),
+        renderStep: () => null,
+        renderRecoveryStep: () => null,
+        parseState: () => null,
+        ...overrides,
+      });
+      return ruleBuilderRegistry;
+    };
+
+    it('does not seed a builder without seedFromQuery, even for a query threshold would accept', () => {
+      renderFlyout({
+        ruleBuilderRegistry: registerCustomBuilder(),
+        builderType: 'custom-builder',
+        initialQuery: 'FROM logs-*',
+      });
+
+      const committed = readCommittedQuery?.();
+      expect(committed?.base).toBe('');
+      expect(committed?.breach.segment).toBe('');
+      expect(screen.getByTestId('mockBuilderState')).toHaveTextContent(
+        '{"marker":"custom-default"}'
+      );
+    });
+
+    it('seeds a builder from the Discover query through seedFromQuery', () => {
+      renderFlyout({
+        ruleBuilderRegistry: registerCustomBuilder({
+          seedFromQuery: (query) => ({ seededFrom: query }),
+        }),
+        builderType: 'custom-builder',
+        initialQuery: 'FROM logs-* | WHERE status >= 500',
+      });
+
+      expect(screen.getByTestId('mockBuilderState')).toHaveTextContent(
+        '{"seededFrom":"FROM logs-* | WHERE status >= 500"}'
+      );
+      expect(readCommittedQuery?.()?.base).toContain('FROM logs-*');
+    });
+
+    it('keeps falsy state returned by seedFromQuery', () => {
+      renderFlyout({
+        ruleBuilderRegistry: registerCustomBuilder({ seedFromQuery: () => 0 }),
+        builderType: 'custom-builder',
+        initialQuery: 'FROM logs-*',
+      });
+
+      expect(screen.getByTestId('mockBuilderState')).toHaveTextContent(/^0$/);
+    });
+
+    it('ignores the Discover query when seedFromQuery returns null', () => {
+      renderFlyout({
+        ruleBuilderRegistry: registerCustomBuilder({ seedFromQuery: () => null }),
+        builderType: 'custom-builder',
+        initialQuery: 'FROM logs-* | WHERE status >= 500',
+      });
+
+      const committed = readCommittedQuery?.();
+      expect(committed?.base).toBe('');
+      expect(screen.getByTestId('mockBuilderState')).toHaveTextContent(
+        '{"marker":"custom-default"}'
+      );
+    });
+
     it('still seeds the form query for ES|QL mode (no builderType) with any valid query', () => {
       renderFlyout({
         initialQuery: 'FROM logs-* | WHERE status >= 500',
@@ -1407,6 +1507,114 @@ describe('ComposeDiscoverFlyout', () => {
       await waitFor(() => {
         expect(onCreateRule).toHaveBeenCalledTimes(1);
       });
+    });
+
+    describe('reason template', () => {
+      const getParseError = (template: string): string => {
+        const parsed = parseReasonTemplate(template);
+        if (parsed.valid) {
+          throw new Error('Expected the template not to parse');
+        }
+        return parsed.message;
+      };
+
+      const saveYamlWithReason = async (template: string, onCreateRule = jest.fn()) => {
+        mockParseYamlToFormValues = () => ({
+          values: { ...validSplitYamlValues, reason: { template } },
+          error: null,
+        });
+        renderFlyout({ onCreateRule, initialQuery: 'FROM logs-* | WHERE count > 100' });
+        clickEditMode('yaml');
+
+        await act(async () => {
+          fireEvent.click(screen.getByTestId('composeDiscoverYamlSubmit'));
+        });
+        return onCreateRule;
+      };
+
+      it('saves a reason template that parses', async () => {
+        const onCreateRule = await saveYamlWithReason('CPU on {{ data.host.name }}');
+
+        await waitFor(() => {
+          expect(onCreateRule).toHaveBeenCalledTimes(1);
+        });
+        expect(screen.queryByTestId('ruleV2FlyoutYamlReasonError')).not.toBeInTheDocument();
+      });
+
+      it.each([
+        ['an unclosed expression', 'CPU on {{ data.host'],
+        ['an unknown filter', '{{ data.cpu | upcasee }}'],
+      ])('does not save %s and shows what the parser reports', async (_name, template) => {
+        const onCreateRule = await saveYamlWithReason(template);
+
+        expect(onCreateRule).not.toHaveBeenCalled();
+        expect(screen.getByTestId('ruleV2FlyoutYamlReasonError')).toHaveTextContent(
+          getParseError(template)
+        );
+      });
+
+      it('clears the error when the YAML changes', async () => {
+        await saveYamlWithReason('CPU on {{ data.host');
+        expect(screen.getByTestId('ruleV2FlyoutYamlReasonError')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByTestId('mockMakeYamlDirty'));
+
+        expect(screen.queryByTestId('ruleV2FlyoutYamlReasonError')).not.toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('prefilled ES|QL creation', () => {
+    const initialRule = {
+      kind: 'alert',
+      metadata: {
+        name: 'High latency',
+        description: 'Latency by service',
+        tags: ['performance'],
+        routing_tags: ['on-call'],
+      },
+      reason: { template: 'High latency' },
+      time_field: '@timestamp',
+      schedule: { every: '5m', lookback: '15m' },
+      query: {
+        base: 'FROM logs-* | STATS latency = MAX(duration) BY service',
+        breach: { segment: 'WHERE latency > 500' },
+      },
+      recovery: { strategy: 'condition', segment: 'WHERE latency <= 400' },
+      grouping: { fields: ['service'] },
+      no_data: { strategy: 'keep_last' },
+    } satisfies ComposeDiscoverFlyoutProps['initialRule'];
+
+    it('seeds the sandbox with the split query and custom recovery', () => {
+      renderFlyout({ initialRule });
+      expect(getLatestFormProps().preserveInitialGrouping).toBe(true);
+      expect(getLatestFormProps().state.queryCommitted).toBe(true);
+      openSandbox();
+      expect(sandboxFlyoutProps?.query).toEqual(initialRule.query);
+      expect(readRecovery?.()).toMatchObject(initialRule.recovery);
+    });
+
+    it.each([false, true])('submits the prefilled rule (edited: %s)', async (editName) => {
+      const onCreateRule = jest.fn();
+      renderFlyout({ initialRule, onCreateRule });
+      if (editName) {
+        fireEvent.click(screen.getByTestId('mockMakeDirty'));
+      }
+      await clickComposeDiscoverNext();
+      await clickComposeDiscoverNext();
+      await clickComposeDiscoverNext();
+      await act(async () => {
+        fireEvent.click(screen.getByTestId('composeDiscoverSubmit'));
+      });
+      expect(onCreateRule).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ...initialRule,
+          metadata: {
+            ...initialRule.metadata,
+            name: editName ? 'changed' : initialRule.metadata.name,
+          },
+        })
+      );
     });
   });
 
@@ -2426,6 +2634,60 @@ describe('ComposeDiscoverFlyout', () => {
       expect(readRecovery?.()).toEqual({ strategy: 'no_breach' });
     });
 
+    const registerBuilder = (overrides: Partial<RuleBuilderDefinition>) => {
+      const ruleBuilderRegistry = new RuleBuilderRegistry();
+      ruleBuilderRegistry.register({
+        type: 'custom-builder',
+        stepTitle: 'Custom',
+        createDefaultState: () => ({}),
+        renderStep: () => null,
+        renderRecoveryStep: () => null,
+        parseState: () => null,
+        ...overrides,
+      });
+      return ruleBuilderRegistry;
+    };
+
+    it('applies the state a builder returns from clearRecovery', () => {
+      renderFlyout({
+        mode: 'create',
+        ruleBuilderRegistry: registerBuilder({
+          clearRecovery: (state) => ({ clearedFrom: state }),
+        }),
+        builderType: 'custom-builder',
+        initialBuilderState: { recovery: 'mine' },
+      });
+
+      act(() => {
+        getLatestFormProps().onRecoveryTypeChange('manual');
+      });
+
+      expect(screen.getByTestId('mockBuilderState')).toHaveTextContent(
+        '{"clearedFrom":{"recovery":"mine"}}'
+      );
+    });
+
+    it.each([
+      ['an array', [{ fn: 'count' }], '[{"fn":"count"}]'],
+      ['an object holding its own recovery', { recovery: 'mine' }, '{"recovery":"mine"}'],
+    ])(
+      'leaves %s untouched when the builder does not implement clearRecovery',
+      (_, initialBuilderState, serialized) => {
+        renderFlyout({
+          mode: 'create',
+          ruleBuilderRegistry: registerBuilder({}),
+          builderType: 'custom-builder',
+          initialBuilderState,
+        });
+
+        act(() => {
+          getLatestFormProps().onRecoveryTypeChange('manual');
+        });
+
+        expect(screen.getByTestId('mockBuilderState')).toHaveTextContent(serialized);
+      }
+    );
+
     it('sets the recovery strategy to condition when Custom is selected, and keeps the recovery tab visible', async () => {
       renderFlyout({ mode: 'edit', rule: ruleWithRecovery as any });
 
@@ -2465,6 +2727,19 @@ describe('ComposeDiscoverFlyout', () => {
       });
 
       expect(readRoutingTags?.()).toBeUndefined();
+    });
+
+    it('clears the reason when kind changes to signal, so it is never sent for signal rules', () => {
+      const rule = { ...ruleWithRecovery, reason: { template: 'CPU {{ data.cpu }}' } };
+      renderFlyout({ mode: 'edit', rule: rule as any });
+
+      expect(readReason?.()).toEqual({ template: 'CPU {{ data.cpu }}' });
+
+      act(() => {
+        getLatestFormProps().onKindChange('signal');
+      });
+
+      expect(readReason?.()).toBeUndefined();
     });
 
     it('resets recovery to no_breach when kind changes back to alert', () => {

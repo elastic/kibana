@@ -10,6 +10,7 @@ import type {
   ConversationAccessControlEntryInput,
   ConversationEvent,
   Conversation,
+  ConversationGetOptions,
   ConversationListOptions,
   ConversationSearchOptions,
   ConversationWithPermissions,
@@ -64,7 +65,10 @@ export interface ConversationPublicClient {
   /**
    * Retrieve a single conversation by its ID, including all rounds.
    */
-  get(conversationId: string): Promise<ConversationWithPermissions>;
+  get(
+    conversationId: string,
+    options?: ConversationGetOptions
+  ): Promise<ConversationWithPermissions>;
   /**
    * Retrieve several conversations by ID in one request, without their rounds.
    */

@@ -23,16 +23,18 @@ const REPORT_TO_PARAMETERS = /;\s*report-to(?:=([^;]*))?(?=;|\s*$)/g;
 const TOKEN_START = /^[A-Za-z*]/;
 
 /**
- * Whether a member already reports somewhere. A repeated parameter takes its last value, so only the
- * last `report-to` counts, and only when its value is a token. Otherwise the member still needs ours,
- * which is appended last and so takes effect.
+ * Returns the endpoint a member already reports to, or `undefined` when it has none. A repeated
+ * parameter takes its last value, so only the last `report-to` counts, and only when its value is a
+ * token. Otherwise the member still needs ours, which is appended last and so takes effect.
  */
-const hasOwnReportTo = (topLevel: string): boolean => {
-  const last = [...topLevel.matchAll(REPORT_TO_PARAMETERS)].at(-1);
-  return last !== undefined && TOKEN_START.test(last[1] ?? '');
+export const getOwnReportTo = (topLevel: string): string | undefined => {
+  const value = [...topLevel.matchAll(REPORT_TO_PARAMETERS)].at(-1)?.[1]?.trimEnd() ?? '';
+  return TOKEN_START.test(value) ? value : undefined;
 };
 
-interface PolicyMember {
+const hasOwnReportTo = (topLevel: string): boolean => getOwnReportTo(topLevel) !== undefined;
+
+export interface PolicyMember {
   /** The member as written. */
   readonly text: string;
   /**
@@ -48,7 +50,7 @@ interface PolicyMember {
  * inside inner lists and quoted strings. Returns `undefined` when the policy is not a dictionary
  * that can be split unambiguously.
  */
-const splitMembers = (policy: string): PolicyMember[] | undefined => {
+export const splitMembers = (policy: string): PolicyMember[] | undefined => {
   const members: PolicyMember[] = [];
   let depth = 0;
   let inString = false;

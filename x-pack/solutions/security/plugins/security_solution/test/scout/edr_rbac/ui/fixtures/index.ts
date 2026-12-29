@@ -35,5 +35,6 @@ export const spaceTest = baseSpaceTest.extend<EdrRbacTestFixtures>({
 export {
   ENDPOINT_MANAGEMENT_AREAS,
   ENDPOINT_MANAGEMENT_LINK_IDS,
+  getEndpointManagementAreas,
 } from './endpoint_management_areas';
 export { getSingleAreaRole, getBasePrivilegeOnlyRole, getSpaceScopedEndpointRole } from './roles';

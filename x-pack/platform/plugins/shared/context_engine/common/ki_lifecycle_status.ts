@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import type { KiDocument, KiJsonValue } from './http_api/knowledge_indicators';
+import type { KiJsonValue } from '@kbn/context-engine-common';
+import type { KiDocument } from './http_api/knowledge_indicators';
 import { KI_LIFECYCLE_STATUSES, type KiLifecycleStatus } from './step_types/ki';
 
 export const KI_STATUSES = [...KI_LIFECYCLE_STATUSES, 'expired'] as const;
@@ -45,3 +46,24 @@ export const readKiDocumentLifecycleStatus = (
   document: KiDocument
 ): KiLifecycleStatus | undefined =>
   toOptionalKiLifecycleStatus(document.governance?.lifecycle?.status);
+
+export const isKiExpired = (expiresAt?: string): boolean => {
+  const expiresAtMs = Date.parse(expiresAt ?? '');
+  if (Number.isNaN(expiresAtMs)) {
+    return false;
+  }
+  return expiresAtMs <= Date.now();
+};
+
+export const resolveKiStatus = (
+  lifecycleStatus?: KiLifecycleStatus,
+  expiresAt?: string
+): KiStatus => {
+  if (lifecycleStatus === 'deleted' || lifecycleStatus === 'verification_failed') {
+    return lifecycleStatus;
+  }
+  if (isKiExpired(expiresAt)) {
+    return 'expired';
+  }
+  return 'active';
+};

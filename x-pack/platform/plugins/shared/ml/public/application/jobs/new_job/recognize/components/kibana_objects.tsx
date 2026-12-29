@@ -28,19 +28,24 @@ export interface KibanaObjectItemProps {
   isSaving: boolean;
 }
 
+/**
+ * Returns the display label for each saved object type a module can create.
+ */
+export const getKibanaObjectLabels = (): Record<string, string> => ({
+  dashboard: i18n.translate('xpack.ml.newJob.recognize.dashboardsLabel', {
+    defaultMessage: 'Dashboards',
+  }),
+  search: i18n.translate('xpack.ml.newJob.recognize.searchesLabel', {
+    defaultMessage: 'Searches',
+  }),
+  visualization: i18n.translate('xpack.ml.newJob.recognize.visualizationsLabel', {
+    defaultMessage: 'Visualizations',
+  }),
+});
+
 export const KibanaObjectList: FC<KibanaObjectItemProps> = memo(
   ({ objectType, kibanaObjects, isSaving }) => {
-    const kibanaObjectLabels: Record<string, string> = {
-      dashboard: i18n.translate('xpack.ml.newJob.recognize.dashboardsLabel', {
-        defaultMessage: 'Dashboards',
-      }),
-      search: i18n.translate('xpack.ml.newJob.recognize.searchesLabel', {
-        defaultMessage: 'Searches',
-      }),
-      visualization: i18n.translate('xpack.ml.newJob.recognize.visualizationsLabel', {
-        defaultMessage: 'Visualizations',
-      }),
-    };
+    const kibanaObjectLabels = getKibanaObjectLabels();
 
     if (kibanaObjects === undefined) {
       return null;

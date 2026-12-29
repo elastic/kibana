@@ -10,8 +10,8 @@ import { i18n } from '@kbn/i18n';
 import { useEuiTheme } from '@elastic/eui';
 import { RandomSamplingIcon } from '@kbn/random-sampling';
 import type { DatasourceLayerPanelProps, FormBasedPrivateState } from '@kbn/lens-common';
+import { getSamplingValue } from '@kbn/lens-common';
 import { ChangeIndexPattern } from '../../shared_components/dataview_picker/dataview_picker';
-import { getSamplingValue } from './utils';
 import { getIgnoreGlobalFilterIcon } from '../../shared_components/ignore_global_filter';
 
 export interface FormBasedLayerPanelProps extends DatasourceLayerPanelProps<FormBasedPrivateState> {

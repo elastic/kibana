@@ -101,7 +101,7 @@ export function initializeESQLControlManager(
   const isEsqlQueryControl = !isStaticControl;
 
   const availableOptions$ = new BehaviorSubject<string[]>(
-    isStaticControl ? initialState.available_options ?? [] : []
+    isStaticControl ? (initialState.available_options ?? []) : []
   );
   const selectedOptions$ = new BehaviorSubject<string[]>(initialState.selected_options);
   const hasSelections$ = new BehaviorSubject<boolean>(false); // hardcoded to false to prevent clear action from appearing.
@@ -164,7 +164,7 @@ export function initializeESQLControlManager(
     ? undefined
     : fetch$({ uuid, parentApi })
         .pipe(
-          filter(({ esqlVariables, timeRange }) => {
+          filter(({ esqlVariables, timeRange, isReload }) => {
             if (hasStartEndParams(esqlQuery$.getValue()) && !timeRange) {
               return false;
             }
@@ -182,6 +182,7 @@ export function initializeESQLControlManager(
 
             const shouldFetch =
               !hasInitialFetch ||
+              isReload ||
               timeRangeChanged ||
               haveVariablesValuesChanged(
                 externalVariables,
@@ -197,7 +198,7 @@ export function initializeESQLControlManager(
 
             return shouldFetch;
           }),
-          switchMap(({ timeRange, esqlVariables }) => {
+          switchMap(({ timeRange, esqlVariables, searchSessionId, projectRouting }) => {
             fetchAbortController.abort();
             fetchAbortController = new AbortController();
             const { signal } = fetchAbortController;
@@ -210,6 +211,8 @@ export function initializeESQLControlManager(
                 search: dataService.search,
                 signal,
                 timeRange,
+                sessionId: searchSessionId,
+                projectRouting,
                 esqlVariables: variablesInParent,
                 timezone: getControlsTimezone(),
               })
@@ -306,7 +309,7 @@ export function initializeESQLControlManager(
     });
 
   const query$ = new BehaviorSubject<AggregateQuery>({
-    esql: isEsqlQueryControl ? initialState.esql_query ?? '' : '',
+    esql: isEsqlQueryControl ? (initialState.esql_query ?? '') : '',
   });
   const publishQuerySubscription = esqlQuery$.subscribe((esql) => {
     query$.next({ esql });

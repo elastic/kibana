@@ -115,17 +115,19 @@ export const EditCustomContentFlyout = ({
   // A blank draft is not a query. A new panel has neither, so both sections start open.
   const hasQuery = draftQueries.some(({ text }) => text.trim().length > 0);
   const hasTemplate = draftTemplate.trim().length > 0;
+  const templateToSave = hasTemplate ? draftTemplate : undefined;
+  const savedTemplate = template?.trim() ? template : undefined;
 
   const handleGenerateWithChat = useCallback(() => {
     getTelemetry().trackGenerateWithChatClicked({
       triggerSource: 'flyout',
-      hasExistingTemplate: Boolean(draftTemplate),
+      hasExistingTemplate: hasTemplate,
     });
-    onGenerateWithChat?.(draftTemplate, queriesToSave);
-  }, [onGenerateWithChat, draftTemplate, queriesToSave]);
+    onGenerateWithChat?.(templateToSave ?? '', queriesToSave);
+  }, [onGenerateWithChat, hasTemplate, templateToSave, queriesToSave]);
 
   const hasChanges =
-    draftTemplate !== (template ?? '') ||
+    templateToSave !== savedTemplate ||
     queriesToSave.length !== esqlQueries.length ||
     queriesToSave.some((text, index) => text !== esqlQueries[index]);
 
@@ -142,12 +144,13 @@ export const EditCustomContentFlyout = ({
   const handleSave = useCallback(() => {
     getTelemetry().trackPanelSaved({
       isNewPanel: isNewPanel ?? false,
-      hasTemplate: Boolean(draftTemplate),
+      hasTemplate,
       hasEsqlQuery: queriesToSave.length > 0,
-      templateSizeBytes: draftTemplate.length,
+      esqlQueryCount: queriesToSave.length,
+      templateSizeBytes: templateToSave?.length ?? 0,
     });
-    onSave(queriesToSave, draftTemplate || undefined);
-  }, [queriesToSave, draftTemplate, isNewPanel, onSave]);
+    onSave(queriesToSave, templateToSave);
+  }, [queriesToSave, hasTemplate, templateToSave, isNewPanel, onSave]);
 
   const [editorHeight, setEditorHeight] = useState(EDITOR_DEFAULT_HEIGHT);
   const [maxEditorHeight, setMaxEditorHeight] = useState<number | undefined>(undefined);
@@ -279,7 +282,7 @@ export const EditCustomContentFlyout = ({
                   isDisabled={emptyQueryPosition !== undefined}
                   onClick={handleGenerateWithChat}
                 >
-                  {draftTemplate
+                  {hasTemplate
                     ? i18n.translate('xpack.customContent.editFlyout.refineWithChatButton', {
                         defaultMessage: 'Refine with chat',
                       })
@@ -392,7 +395,7 @@ export const EditCustomContentFlyout = ({
                   <EuiButton
                     color="text"
                     isLoading={isRenderLoading}
-                    disabled={!draftTemplate.trim() || emptyQueryPosition !== undefined}
+                    disabled={!hasTemplate || emptyQueryPosition !== undefined}
                     onClick={handleRender}
                     data-test-subj="customContentRunPreviewButton"
                   >

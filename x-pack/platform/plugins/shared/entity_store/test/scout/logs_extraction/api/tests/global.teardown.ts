@@ -6,11 +6,15 @@
  */
 
 import { globalTeardownHook } from '@kbn/scout';
+import { FF_DUAL_PROCESS_ENABLED } from '../../../../../common';
 import { uninstallEntityStoreSuiteWithKbnClient } from '../../../common/fixtures/helpers';
 
 globalTeardownHook(
   'Uninstall Entity Store for logs extraction API suite',
-  async ({ esClient, kbnClient }) => {
+  async ({ apiServices, esClient, kbnClient }) => {
     await uninstallEntityStoreSuiteWithKbnClient({ esClient, kbnClient });
+    await apiServices.core.settings({
+      'feature_flags.overrides': { [FF_DUAL_PROCESS_ENABLED]: null },
+    });
   }
 );

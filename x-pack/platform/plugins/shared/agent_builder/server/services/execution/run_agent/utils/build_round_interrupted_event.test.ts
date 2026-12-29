@@ -23,7 +23,7 @@ import type {
 } from '@kbn/agent-builder-server/attachments';
 import { createEmptyConversation, createRound } from '../../../../test_utils/conversations';
 import { createRootStateChunkEvent } from '../../../../test_utils/graph_stream';
-import { RunAttachmentEvents } from '../run_attachment_events';
+import { RunNoticeEvents } from '../run_notice_events';
 import { RunTracker } from '../run_tracker';
 import {
   buildRoundInterruptedEvent,
@@ -36,7 +36,7 @@ const getTypeDefinition = (type: string) =>
     id: type,
     validate: (input: unknown) => ({ valid: true, data: input }),
     isReadonly: false,
-  } as unknown as AttachmentTypeDefinition);
+  }) as unknown as AttachmentTypeDefinition;
 
 jest.mock('../../../../tracing', () => ({
   getCurrentTraceId: () => 'trace-1',
@@ -49,10 +49,10 @@ describe('buildRoundInterruptedEvent', () => {
     ({
       getAll: jest.fn(() => [{ id: 'a1' }]),
       drainChanges: jest.fn(() => []),
-    } as unknown as AttachmentStateManager);
+    }) as unknown as AttachmentStateManager;
 
   const runEventsOver = (attachmentStateManager: AttachmentStateManager) =>
-    new RunAttachmentEvents({
+    new RunNoticeEvents({
       attachmentStateManager,
       roundId: 'r1',
       triggerEventId: 'r1::user_message',
@@ -93,7 +93,7 @@ describe('buildRoundInterruptedEvent', () => {
     modelProvider,
     mainConnectorId: 'connector-1',
     attachmentStateManager,
-    runAttachmentEvents: runEventsOver(attachmentStateManager),
+    runNoticeEvents: runEventsOver(attachmentStateManager),
   });
 
   const base = (overrides: Partial<BuildRoundInterruptedEventParams> = {}) =>
@@ -112,7 +112,7 @@ describe('buildRoundInterruptedEvent', () => {
       attachments: [{ id: 'a1' }],
     });
     expect(event.data).not.toHaveProperty('resumed');
-    expect(event.data).not.toHaveProperty('attachment_events');
+    expect(event.data).not.toHaveProperty('notice_events');
   });
 
   it('persists a seeded pre-execution workflow step when the graph fails before streaming', () => {
@@ -139,7 +139,7 @@ describe('buildRoundInterruptedEvent', () => {
       processedInput: { message: 'hi' },
     });
     expect(event.data.input).toEqual({ message: 'hi' });
-    expect(event.data.attachment_events).toEqual([
+    expect(event.data.notice_events).toEqual([
       expect.objectContaining({ data: expect.objectContaining({ tool_call_id: 'call-1' }) }),
     ]);
   });

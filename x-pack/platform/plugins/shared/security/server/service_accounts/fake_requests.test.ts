@@ -6,6 +6,7 @@
  */
 
 import Boom from '@hapi/boom';
+import type { Meter } from '@opentelemetry/api';
 
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { Logger } from '@kbn/logging';
@@ -19,6 +20,7 @@ import {
   SERVICE_ACCOUNT_TOKEN_SELF_CALL_REUSE_SHARE,
   ServiceAccountFakeRequests,
 } from './fake_requests';
+import { markBindingFailure, ServiceAccountsMetrics } from './metrics';
 import { ServiceAccountTokenExchangeError } from './token_exchange_error';
 
 // Arbitrary freshness window for exercising `ensureFreshToken`; the production value is the
@@ -26,11 +28,34 @@ import { ServiceAccountTokenExchangeError } from './token_exchange_error';
 const MAX_AGE_MS = 30_000;
 const REQUEST_LIFETIME_MS = 10 * 60 * 1000;
 
+const REFRESH_COUNT = 'kibana.security.service_accounts.credential_refresh.count';
+const EXCHANGE_ATTEMPTS = 'kibana.security.service_accounts.execution.exchange_attempts';
+
+/** A meter whose instruments record into jest mocks, keyed by instrument name. */
+const createMeter = () => {
+  const instruments = new Map<string, { add: jest.Mock; record: jest.Mock }>();
+  const create = (name: string) => {
+    const instrument = { add: jest.fn(), record: jest.fn() };
+    instruments.set(name, instrument);
+    return instrument;
+  };
+  const meter = { createCounter: create, createHistogram: create } as unknown as Meter;
+  const calls = (name: string) => {
+    const instrument = instruments.get(name);
+    if (!instrument) {
+      throw new Error(`No instrument named [${name}] was created`);
+    }
+    return [...instrument.add.mock.calls, ...instrument.record.mock.calls];
+  };
+  return { meter, calls };
+};
+
 describe('ServiceAccountFakeRequests', () => {
   let logger: Logger;
   let mintToken: jest.Mock<Promise<string>, [string, ServiceAccountMintOptions]>;
   // What the backend reports as the lifetime of every token `mintToken` returns.
   let tokenExpiresInMs: number | undefined;
+  let meter: ReturnType<typeof createMeter>;
   let fakeRequests: ServiceAccountFakeRequests;
 
   const createRegistry = (requestLifetimeMs: number) =>
@@ -40,7 +65,9 @@ describe('ServiceAccountFakeRequests', () => {
         token: await mintToken(serviceAccountId, options),
         expiresInMs: tokenExpiresInMs,
       }),
-      requestLifetimeMs
+      requestLifetimeMs,
+      'stack',
+      new ServiceAccountsMetrics(meter.meter)
     );
 
   beforeEach(() => {
@@ -51,6 +78,7 @@ describe('ServiceAccountFakeRequests', () => {
     let counter = 0;
     mintToken = jest.fn().mockImplementation(async () => `essu_token_${++counter}`);
     tokenExpiresInMs = undefined;
+    meter = createMeter();
     fakeRequests = createRegistry(REQUEST_LIFETIME_MS);
   });
 
@@ -398,9 +426,12 @@ describe('ServiceAccountFakeRequests', () => {
     });
 
     it.each([
-      new ServiceAccountTokenExchangeError(new Error('revoked'), { retryable: false }),
-      new Error('unclassified failure'),
-    ])('retains terminal failure and never returns a cached token: %s', async (error) => {
+      [
+        'token exchange failure',
+        new ServiceAccountTokenExchangeError(new Error('revoked'), { retryable: false }),
+      ],
+      ['unclassified failure', new Error('unclassified failure')],
+    ])('retains terminal failure and never returns a cached token: %s', async (_name, error) => {
       const request = await fakeRequests.create({ serviceAccountId: 'sa-id' });
       mintToken.mockRejectedValueOnce(error);
       await expect(fakeRequests.ensureFreshToken(request, 0, 'reauthenticate')).rejects.toBe(error);
@@ -572,6 +603,124 @@ describe('ServiceAccountFakeRequests', () => {
         fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
       ).rejects.toBe(error);
       expect(mintToken).toHaveBeenCalledTimes(2);
+    });
+
+    describe('an exchange that was not sent', () => {
+      const notSentError = () =>
+        new ServiceAccountTokenExchangeError(new Error('connect timeout'), {
+          retryable: true,
+          notSent: true,
+        });
+
+      it('is tried once more, through the interceptor again', async () => {
+        const mintInterceptor = jest.fn(async (mint: () => Promise<string>) => await mint());
+        mintToken.mockRejectedValueOnce(notSentError());
+
+        const request = await fakeRequests.create({ serviceAccountId: 'sa-id', mintInterceptor });
+
+        expect(mintInterceptor).toHaveBeenCalledTimes(2);
+        expect(mintToken).toHaveBeenCalledTimes(2);
+        expect(request.headers.authorization).toBe('Bearer essu_token_1');
+      });
+
+      it('is not tried again when the interceptor refuses the retry', async () => {
+        let calls = 0;
+        const mintInterceptor = jest.fn(async (mint: () => Promise<string>) => {
+          if (++calls > 1) {
+            throw Boom.forbidden('the workload was bound to a different service account');
+          }
+          return await mint();
+        });
+        mintToken.mockRejectedValueOnce(notSentError());
+
+        await expect(
+          fakeRequests.create({ serviceAccountId: 'sa-id', mintInterceptor })
+        ).rejects.toThrow('the workload was bound to a different service account');
+        expect(mintToken).toHaveBeenCalledTimes(1);
+      });
+
+      it('starts the backoff on a refresh whose retry fails again', async () => {
+        const mintInterceptor = jest.fn(async (mint: () => Promise<string>) => await mint());
+        const request = await fakeRequests.create({ serviceAccountId: 'sa-id', mintInterceptor });
+        mintToken.mockClear();
+        mintToken.mockRejectedValueOnce(notSentError()).mockRejectedValueOnce(notSentError());
+
+        jest.advanceTimersByTime(MAX_AGE_MS);
+        await expect(
+          fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+        ).rejects.toMatchObject({ notSent: true });
+        expect(mintToken).toHaveBeenCalledTimes(2);
+
+        await expect(
+          fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+        ).rejects.toThrow('refusing to retry yet');
+        expect(mintToken).toHaveBeenCalledTimes(2);
+        expect(request.headers.authorization).toBe('Bearer essu_token_1');
+      });
+
+      it('latches as terminal on a refresh whose retry the interceptor refuses', async () => {
+        let refuse = false;
+        const mintInterceptor = jest.fn(async (mint: () => Promise<string>) => {
+          if (refuse) {
+            throw Boom.forbidden('the workload was bound to a different service account');
+          }
+          return await mint();
+        });
+        const request = await fakeRequests.create({ serviceAccountId: 'sa-id', mintInterceptor });
+        mintToken.mockClear();
+        mintToken.mockImplementationOnce(async () => {
+          refuse = true;
+          throw notSentError();
+        });
+
+        jest.advanceTimersByTime(MAX_AGE_MS);
+        await expect(
+          fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+        ).rejects.toThrow('the workload was bound to a different service account');
+        expect(mintToken).toHaveBeenCalledTimes(1);
+
+        refuse = false;
+        jest.advanceTimersByTime(SERVICE_ACCOUNT_MINT_FAILURE_BACKOFF_MS);
+        await expect(
+          fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+        ).rejects.toThrow('the workload was bound to a different service account');
+        expect(mintInterceptor).toHaveBeenCalledTimes(3);
+        expect(mintToken).toHaveBeenCalledTimes(1);
+      });
+
+      it('is not tried again for a request released while the first try was out', async () => {
+        const mintInterceptor = jest.fn(async (mint: () => Promise<string>) => await mint());
+        const request = await fakeRequests.create({ serviceAccountId: 'sa-id', mintInterceptor });
+        mintInterceptor.mockClear();
+        mintToken.mockClear();
+        let rejectMint!: (error: Error) => void;
+        mintToken.mockImplementationOnce(
+          () => new Promise<string>((_resolve, reject) => (rejectMint = reject))
+        );
+
+        jest.advanceTimersByTime(MAX_AGE_MS);
+        const refresh = fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate');
+        fakeRequests.release(request);
+        rejectMint(notSentError());
+
+        await expect(refresh).rejects.toMatchObject({ notSent: true });
+        expect(mintInterceptor).toHaveBeenCalledTimes(1);
+        expect(mintToken).toHaveBeenCalledTimes(1);
+      });
+
+      it('is the only exchange failure tried again right away', async () => {
+        const mintInterceptor = jest.fn(async (mint: () => Promise<string>) => await mint());
+        const error = new ServiceAccountTokenExchangeError(new Error('socket closed'), {
+          retryable: true,
+        });
+        mintToken.mockRejectedValueOnce(error);
+
+        await expect(
+          fakeRequests.create({ serviceAccountId: 'sa-id', mintInterceptor })
+        ).rejects.toBe(error);
+        expect(mintInterceptor).toHaveBeenCalledTimes(1);
+        expect(mintToken).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('deduplicates concurrent refreshes into a single interceptor invocation', async () => {
@@ -1101,6 +1250,431 @@ describe('ServiceAccountFakeRequests', () => {
       expect(logger.warn).not.toHaveBeenCalled();
     });
   });
+
+  describe('metrics', () => {
+    const WORKLOAD = { pluginId: 'alerting', workloadType: 'rule' };
+    const WORKLOAD_ATTRIBUTES = {
+      'kibana.plugin.id': 'alerting',
+      'kibana.service_account.workload.type': 'rule',
+    };
+    const TOKEN_LIFETIME_MS = 5 * 60 * 1000;
+
+    /** Every renewal outcome recorded so far, as `[trigger, result, error type]`. */
+    const refreshes = () =>
+      meter.calls(REFRESH_COUNT).map(([value, attributes]) => {
+        expect(value).toBe(1);
+        expect(attributes).toMatchObject({
+          'kibana.service_account.backend': 'stack',
+          ...WORKLOAD_ATTRIBUTES,
+        });
+        return [
+          attributes['kibana.service_account.credential_refresh.trigger'],
+          attributes['kibana.service_account.credential_refresh.result'],
+          attributes['error.type'],
+        ];
+      });
+    const exchangeAttempts = () => meter.calls(EXCHANGE_ATTEMPTS);
+    // Lets the binding check finish and the held exchange start.
+    const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+    const notSentError = () =>
+      new ServiceAccountTokenExchangeError(new Error('connect timeout'), {
+        retryable: true,
+        notSent: true,
+      });
+
+    /**
+     * Stands in for a workload's binding check: lets the initial mint through, and runs `check`
+     * before every later one, the retry of the initial mint included.
+     */
+    const bindingCheck = (check: () => Promise<void> = async () => undefined) => {
+      let initial = true;
+      return jest.fn(async (mint: () => Promise<string>) => {
+        if (initial) {
+          initial = false;
+          return await mint();
+        }
+        await check();
+        return await mint();
+      });
+    };
+
+    /** Makes the next mint wait until the returned function is called. */
+    const holdNextMint = () => {
+      const pending: { settle: (outcome: { token: string } | { error: Error }) => void } = {
+        settle: () => {
+          throw new Error('The mint has not started');
+        },
+      };
+      mintToken.mockImplementationOnce(
+        () =>
+          new Promise<string>((resolve, reject) => {
+            pending.settle = (outcome) =>
+              'token' in outcome ? resolve(outcome.token) : reject(outcome.error);
+          })
+      );
+      return pending;
+    };
+
+    const createStale = async (
+      mintInterceptor: ReturnType<typeof bindingCheck> = bindingCheck()
+    ) => {
+      const request = await fakeRequests.create({
+        serviceAccountId: 'sa-id',
+        maxLifetimeMs: Number.POSITIVE_INFINITY,
+        mintInterceptor,
+        workload: WORKLOAD,
+      });
+      mintToken.mockClear();
+      jest.advanceTimersByTime(MAX_AGE_MS);
+      return request;
+    };
+
+    it('counts a binding read that fails for now once, and a call during the backoff', async () => {
+      const request = await createStale(
+        bindingCheck(async () => {
+          throw Boom.serverUnavailable('saved objects unavailable');
+        })
+      );
+
+      await expect(
+        fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+      ).rejects.toMatchObject({ output: { statusCode: 503 } });
+      await expect(
+        fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+      ).rejects.toThrow('refusing to retry yet');
+
+      expect(refreshes()).toEqual([
+        ['reauthenticate', 'failed', 'binding_unavailable'],
+        ['reauthenticate', 'backoff', undefined],
+      ]);
+      expect(mintToken).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a rate limit', Boom.tooManyRequests('slow down')],
+      ['a plain read error', new Error('socket hang up')],
+    ])('counts %s of the binding as unavailable', async (_name, error) => {
+      const request = await createStale(
+        bindingCheck(async () => {
+          throw error;
+        })
+      );
+
+      await expect(
+        fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+      ).rejects.toBe(error);
+
+      expect(refreshes()).toEqual([['reauthenticate', 'failed', 'binding_unavailable']]);
+    });
+
+    it('counts a renewal whose unsent exchange worked on the retry as one mint', async () => {
+      const request = await createStale();
+      mintToken.mockRejectedValueOnce(notSentError());
+
+      await expect(
+        fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+      ).resolves.toBe('essu_token_2');
+      fakeRequests.release(request);
+
+      expect(refreshes()).toEqual([['reauthenticate', 'minted', undefined]]);
+      expect(mintToken).toHaveBeenCalledTimes(2);
+      // The initial mint, the exchange that was not sent, and its retry.
+      expect(exchangeAttempts()).toEqual([
+        [3, { 'kibana.service_account.backend': 'stack', ...WORKLOAD_ATTRIBUTES }],
+      ]);
+    });
+
+    it('classifies a renewal by the binding check that failed its retry', async () => {
+      let checks = 0;
+      const request = await createStale(
+        bindingCheck(async () => {
+          if (++checks > 1) {
+            throw Boom.serverUnavailable('saved objects unavailable');
+          }
+        })
+      );
+      mintToken.mockRejectedValueOnce(notSentError());
+
+      await expect(
+        fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+      ).rejects.toMatchObject({ output: { statusCode: 503 } });
+
+      expect(refreshes()).toEqual([['reauthenticate', 'failed', 'binding_unavailable']]);
+      expect(mintToken).toHaveBeenCalledTimes(1);
+    });
+
+    it('classifies a renewal whose exchange was not sent twice by the exchange', async () => {
+      const request = await createStale();
+      mintToken.mockRejectedValueOnce(notSentError()).mockRejectedValueOnce(notSentError());
+
+      await expect(
+        fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+      ).rejects.toMatchObject({ notSent: true });
+
+      expect(refreshes()).toEqual([['reauthenticate', 'failed', 'exchange_unavailable']]);
+      expect(mintToken).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      [
+        'binding_not_found',
+        () => markBindingFailure(Boom.notFound('no binding'), 'binding_not_found'),
+      ],
+      ['account_mismatch', () => markBindingFailure(Boom.forbidden('rebound'), 'account_mismatch')],
+      [
+        'binding_integrity',
+        () => markBindingFailure(Boom.forbidden('tampered'), 'binding_integrity'),
+      ],
+      ['_OTHER', () => Boom.forbidden('a refusal that names no reason')],
+    ])('counts a binding check that refuses as refused, with %s', async (errorType, refusal) => {
+      const request = await createStale(
+        bindingCheck(async () => {
+          throw refusal();
+        })
+      );
+
+      await expect(
+        fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+      ).rejects.toBeDefined();
+
+      expect(refreshes()).toEqual([['reauthenticate', 'refused', errorType]]);
+      expect(mintToken).not.toHaveBeenCalled();
+    });
+
+    it('counts a malformed exchange answer as refused and rejected', async () => {
+      const request = await createStale();
+      mintToken.mockRejectedValueOnce(
+        new ServiceAccountTokenExchangeError(new Error('malformed'), { retryable: false })
+      );
+
+      await expect(
+        fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'self_call')
+      ).rejects.toBeDefined();
+
+      expect(refreshes()).toEqual([['self_call', 'refused', 'exchange_rejected']]);
+    });
+
+    it.each([
+      ['reauthenticate', 'self_call'],
+      ['self_call', 'reauthenticate'],
+    ] as const)(
+      'counts the result once under the %s caller that started it, and %s as joined',
+      async (initiator, joiner) => {
+        tokenExpiresInMs = TOKEN_LIFETIME_MS;
+        const request = await createStale();
+        jest.advanceTimersByTime(TOKEN_LIFETIME_MS);
+        const mint = holdNextMint();
+
+        const call = (trigger: typeof initiator) =>
+          trigger === 'self_call'
+            ? fakeRequests.refreshTokenBeforeUse(request, 60_000)
+            : fakeRequests.ensureFreshToken(request, MAX_AGE_MS, trigger);
+        const first = call(initiator);
+        await flush();
+        const second = call(joiner);
+        mint.settle({ token: 'essu_token_shared' });
+
+        await expect(first).resolves.toBe('essu_token_shared');
+        await expect(second).resolves.toBe('essu_token_shared');
+        expect(refreshes()).toEqual([
+          [joiner, 'joined', undefined],
+          [initiator, 'minted', undefined],
+        ]);
+        expect(mintToken).toHaveBeenCalledTimes(1);
+      }
+    );
+
+    it('counts a shared failure once, for the caller that started it', async () => {
+      const request = await createStale();
+      const mint = holdNextMint();
+
+      const first = fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate');
+      const second = fakeRequests.refreshTokenBeforeUse(request, 60_000);
+      await flush();
+      mint.settle({
+        error: new ServiceAccountTokenExchangeError(new Error('unavailable'), {
+          retryable: true,
+          statusCode: 503,
+        }),
+      });
+
+      await expect(first).rejects.toMatchObject({ statusCode: 503 });
+      await expect(second).rejects.toMatchObject({ statusCode: 503 });
+      expect(refreshes()).toEqual([
+        ['self_call', 'joined', undefined],
+        ['reauthenticate', 'failed', 'exchange_unavailable'],
+      ]);
+    });
+
+    it('counts a refusal once, then the calls that hit it, and a self call that reuses the token', async () => {
+      tokenExpiresInMs = TOKEN_LIFETIME_MS;
+      const request = await createStale(
+        bindingCheck(async () => {
+          throw markBindingFailure(Boom.notFound('no binding'), 'binding_not_found');
+        })
+      );
+
+      await expect(
+        fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+      ).rejects.toMatchObject({ output: { statusCode: 404 } });
+      await expect(
+        fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+      ).rejects.toMatchObject({ output: { statusCode: 404 } });
+      // The token still covers the call, so it is reused without looking at the refusal.
+      await expect(fakeRequests.refreshTokenBeforeUse(request, 60_000)).resolves.toBe(
+        'essu_token_1'
+      );
+
+      expect(refreshes()).toEqual([
+        ['reauthenticate', 'refused', 'binding_not_found'],
+        ['reauthenticate', 'latched', undefined],
+        ['self_call', 'reused', undefined],
+      ]);
+    });
+
+    it('counts a token reused within the retry window', async () => {
+      const request = await fakeRequests.create({ serviceAccountId: 'sa-id', workload: WORKLOAD });
+
+      await fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate');
+
+      expect(refreshes()).toEqual([['reauthenticate', 'reused', undefined]]);
+      expect(mintToken).toHaveBeenCalledTimes(1);
+    });
+
+    it('counts a self call that mints once, not again for the renewal it delegates to', async () => {
+      const request = await createStale();
+
+      await expect(fakeRequests.refreshTokenBeforeUse(request, 60_000)).resolves.toBe(
+        'essu_token_2'
+      );
+
+      expect(refreshes()).toEqual([['self_call', 'minted', undefined]]);
+    });
+
+    it('counts no renewal for the initial mint, even when it is retried', async () => {
+      mintToken.mockRejectedValueOnce(notSentError());
+
+      await fakeRequests.create({ serviceAccountId: 'sa-id', workload: WORKLOAD });
+
+      expect(meter.calls(REFRESH_COUNT)).toEqual([]);
+    });
+
+    it('counts nothing for a failed first mint, which leaves no request to release', async () => {
+      const mintInterceptor = bindingCheck(async () => {
+        throw markBindingFailure(Boom.forbidden('rebound'), 'account_mismatch');
+      });
+      mintToken.mockRejectedValueOnce(notSentError());
+
+      await expect(
+        fakeRequests.create({
+          serviceAccountId: 'sa-id',
+          maxLifetimeMs: Number.POSITIVE_INFINITY,
+          mintInterceptor,
+          workload: WORKLOAD,
+        })
+      ).rejects.toMatchObject({ output: { statusCode: 403 } });
+
+      expect(meter.calls(REFRESH_COUNT)).toEqual([]);
+      expect(exchangeAttempts()).toEqual([]);
+    });
+
+    it('counts nothing for an unrelated request or an expired lease', async () => {
+      await expect(
+        fakeRequests.ensureFreshToken(
+          httpServerMock.createFakeKibanaRequest({}),
+          MAX_AGE_MS,
+          'reauthenticate'
+        )
+      ).rejects.toThrow('not bound to a service account');
+      const request = await fakeRequests.create({ serviceAccountId: 'sa-id', workload: WORKLOAD });
+      jest.advanceTimersByTime(REQUEST_LIFETIME_MS);
+
+      await expect(
+        fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+      ).rejects.toThrow('lease');
+      await expect(
+        fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+      ).rejects.toThrow('lease');
+
+      expect(meter.calls(REFRESH_COUNT)).toEqual([]);
+    });
+
+    it('counts nothing for a lease that ends while the replacement is minted', async () => {
+      const request = await fakeRequests.create({
+        serviceAccountId: 'sa-id',
+        maxLifetimeMs: MAX_AGE_MS * 2,
+        workload: WORKLOAD,
+      });
+      jest.advanceTimersByTime(MAX_AGE_MS);
+      const mint = holdNextMint();
+
+      const refresh = fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate');
+      jest.advanceTimersByTime(MAX_AGE_MS);
+      mint.settle({ token: 'essu_token_late' });
+
+      await expect(refresh).rejects.toThrow('lease');
+      await expect(
+        fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+      ).rejects.toThrow('lease');
+      expect(meter.calls(REFRESH_COUNT)).toEqual([]);
+    });
+
+    it('records the attempts of a request once, on its first release, and no late outcome', async () => {
+      const request = await createStale();
+      const mint = holdNextMint();
+
+      const refresh = fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate');
+      await flush();
+      expect(fakeRequests.release(request)).toBe(true);
+      mint.settle({ token: 'essu_token_late' });
+      await expect(refresh).rejects.toThrow('released');
+      expect(fakeRequests.release(request)).toBe(false);
+
+      expect(meter.calls(REFRESH_COUNT)).toEqual([]);
+      expect(exchangeAttempts()).toEqual([
+        [2, { 'kibana.service_account.backend': 'stack', ...WORKLOAD_ATTRIBUTES }],
+      ]);
+    });
+
+    it('adds no attempt for a failed binding check, a backoff, a refusal or a latched error', async () => {
+      let refuse = false;
+      const request = await createStale(
+        bindingCheck(async () => {
+          if (refuse) {
+            throw markBindingFailure(Boom.notFound('no binding'), 'binding_not_found');
+          }
+          throw Boom.serverUnavailable('saved objects unavailable');
+        })
+      );
+
+      await expect(
+        fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+      ).rejects.toBeDefined();
+      await expect(
+        fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+      ).rejects.toThrow('refusing to retry yet');
+      refuse = true;
+      jest.advanceTimersByTime(SERVICE_ACCOUNT_MINT_FAILURE_BACKOFF_MS);
+      await expect(
+        fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+      ).rejects.toBeDefined();
+      await expect(
+        fakeRequests.ensureFreshToken(request, MAX_AGE_MS, 'reauthenticate')
+      ).rejects.toBeDefined();
+      fakeRequests.release(request);
+
+      expect(exchangeAttempts()).toEqual([[1, expect.any(Object)]]);
+    });
+
+    it('records a request created for no workload without workload attributes', async () => {
+      const request = await fakeRequests.create({ serviceAccountId: 'sa-id' });
+
+      fakeRequests.release(request);
+
+      expect(exchangeAttempts()).toEqual([[1, { 'kibana.service_account.backend': 'stack' }]]);
+    });
+  });
 });
 
 describe('isTerminalMintFailure', () => {
@@ -1110,7 +1684,7 @@ describe('isTerminalMintFailure', () => {
     ['a rate limit', Boom.tooManyRequests('slow down'), false],
     ['a server error', Boom.serverUnavailable('store unavailable'), false],
     ['an unexpected exception', new Error('boom'), false],
-  ])('treats %s raised by the interceptor as terminal: %s', (_name, error, terminal) => {
+  ])('classifies %s raised by the interceptor', (_name, error, terminal) => {
     expect(isTerminalMintFailure(error, { raisedByInterceptor: true })).toBe(terminal);
   });
 

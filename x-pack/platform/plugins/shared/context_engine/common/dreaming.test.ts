@@ -9,9 +9,10 @@ import {
   CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
   CONTEXT_ENGINE_FEEDBACK_ANALYSIS_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
-  CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW_ID,
+  CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import {
+  conflictSettingsOf,
   dreamingBuildsAnything,
   dreamingTypesOf,
   isDreamedKiType,
@@ -32,13 +33,70 @@ describe('maintenanceConfigOf', () => {
       schedule: { interval: '24h' },
       neighbors: 5,
       sweep_size: 200,
+      max_stale_removals_percent: 50,
+      max_model_removals_percent: 30,
     });
   });
 
   it('keeps what is set', () => {
-    expect(maintenanceConfigOf({ enabled: true, mode: 'apply', neighbors: 3 })).toEqual(
-      expect.objectContaining({ enabled: true, mode: 'apply', neighbors: 3 })
+    expect(
+      maintenanceConfigOf({
+        enabled: true,
+        mode: 'apply',
+        neighbors: 3,
+        conflict_resolution: 'review_all',
+      })
+    ).toEqual(
+      expect.objectContaining({
+        enabled: true,
+        mode: 'apply',
+        neighbors: 3,
+        conflict_resolution: 'review_all',
+      })
     );
+  });
+});
+
+describe('conflictSettingsOf', () => {
+  it('defaults to auto and expands each slider preset monotonically', () => {
+    expect(conflictSettingsOf()).toEqual({
+      conflict_policy: 'both',
+      min_confidence: 'low',
+      on_tie: 'auto',
+    });
+    expect(conflictSettingsOf('review_all')).toEqual({
+      conflict_policy: 'none',
+      min_confidence: 'high',
+      on_tie: 'needs_review',
+    });
+    expect(conflictSettingsOf('conservative')).toEqual({
+      conflict_policy: 'changed_only',
+      min_confidence: 'high',
+      on_tie: 'needs_review',
+    });
+    expect(conflictSettingsOf('balanced')).toEqual({
+      conflict_policy: 'both',
+      min_confidence: 'high',
+      on_tie: 'needs_review',
+    });
+  });
+
+  it('lets a run override the saved preset, or single dimensions of it', () => {
+    expect(conflictSettingsOf('conservative', { on_tie: 'auto' })).toEqual({
+      conflict_policy: 'changed_only',
+      min_confidence: 'high',
+      on_tie: 'auto',
+    });
+    expect(
+      conflictSettingsOf('conservative', {
+        conflict_resolution: 'balanced',
+        min_confidence: 'medium',
+      })
+    ).toEqual({
+      conflict_policy: 'both',
+      min_confidence: 'medium',
+      on_tie: 'needs_review',
+    });
   });
 });
 
@@ -110,7 +168,9 @@ describe('isDreamingAutomation', () => {
 
   it('matches the workflows dreaming attaches to an AI index', () => {
     expect(isDreamingAutomation(workflow(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID))).toBe(true);
-    expect(isDreamingAutomation(workflow(CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW_ID))).toBe(true);
+    expect(isDreamingAutomation(workflow(CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID))).toBe(
+      true
+    );
     expect(isDreamingAutomation(workflow(CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID))).toBe(true);
   });
 
@@ -168,5 +228,43 @@ describe('validateDreamingTypes', () => {
         entities: { nodes: [{ type: 'customer', attributes: ['tier', 'tier'] }] },
       })
     ).toBe("Entity type 'customer' lists attribute 'tier' twice.");
+  });
+
+  it('accepts relationship ends that name entity types, or leave them open', () => {
+    expect(
+      validateDreamingTypes({
+        entities: { nodes: [customer, city] },
+        relationships: [
+          { type: 'lives_in', from: ['customer'], to: ['city'] },
+          { type: 'visited', to: ['city'] },
+          { type: 'knows' },
+        ],
+      })
+    ).toBeUndefined();
+  });
+
+  it.each([
+    [
+      'an end that is not an entity type',
+      { type: 'lives_in', from: ['customer'], to: ['country'] },
+      "Relationship type 'lives_in' links to 'country', which is not an entity type.",
+    ],
+    [
+      'an end with no entity types',
+      { type: 'lives_in', from: [] },
+      "Relationship type 'lives_in' lists no entity types to link from.",
+    ],
+    [
+      'an entity type listed twice on an end',
+      { type: 'lives_in', to: ['city', 'city'] },
+      "Relationship type 'lives_in' lists 'city' twice to link to.",
+    ],
+  ])('rejects %s', (_, relationship, reason) => {
+    expect(
+      validateDreamingTypes({
+        entities: { nodes: [customer, city] },
+        relationships: [relationship],
+      })
+    ).toBe(reason);
   });
 });

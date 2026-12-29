@@ -114,7 +114,7 @@ const templateOriginSchema: RootSchema<TemplateOriginFields> = {
     type: 'keyword',
     _meta: {
       description:
-        'How the workflow was created from the template: install (setup form), import (template file upload), or remix (Remix with AI)',
+        'How the workflow was created from the template: catalog (installed from a catalog template), import (installed from a template file), or remix (Remix with AI)',
       optional: true,
     },
   },
@@ -293,6 +293,15 @@ const workflowUpdatedSchema: RootSchema<ReportWorkflowUpdatedActionParams> = {
     _meta: {
       description:
         'List of field names that were updated (e.g., yaml, name, description, tags). Note: enabled changes are reported in a separate event.',
+      optional: true,
+    },
+  },
+  triggerTypes: {
+    type: 'array',
+    items: { type: 'keyword', _meta: { description: 'Trigger type', optional: false } },
+    _meta: {
+      description:
+        'Trigger types in the saved workflow (e.g., ["manual", "form"]). Only present when the update carries the workflow definition.',
       optional: true,
     },
   },

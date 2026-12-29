@@ -7,6 +7,7 @@
 
 import type { monaco } from '@kbn/monaco';
 import { LoopStepTypes } from '@kbn/workflows';
+import { getFromStepsSuggestions } from './await_executions/get_from_steps_suggestions';
 import { getConnectorIdSuggestions } from './connector_id/get_connector_id_suggestions';
 import { getConnectorTypeSuggestions } from './connector_type/get_connector_type_suggestions';
 import { getEsqlQuerySuggestions } from './esql_query/get_esql_query_suggestions';
@@ -23,6 +24,7 @@ import { getTimezoneSuggestions } from './timezone/get_timezone_suggestions';
 import { getTriggerConditionKqlSuggestions } from './trigger_condition/get_trigger_condition_kql_suggestions';
 import { getTriggerTypeSuggestions } from './trigger_type/get_trigger_type_suggestions';
 import { getVariableSuggestions } from './variable/get_variable_suggestions';
+import { getStepMockOutputSuggestions } from './workflow/get_step_mock_output_suggestions';
 import { getWorkflowInputsSuggestions } from './workflow/get_workflow_inputs_suggestions';
 import { getWorkflowOutputsSuggestions } from './workflow/get_workflow_outputs_suggestions';
 import { getWorkflowSuggestions } from './workflow/get_workflow_suggestions';
@@ -211,9 +213,19 @@ export async function getSuggestions(
     }
   }
 
+  const fromStepsSuggestions = getFromStepsSuggestions(autocompleteContext);
+  if (fromStepsSuggestions !== null) {
+    return fromStepsSuggestions;
+  }
+
   const workflowOutputSuggestions = await getWorkflowOutputsSuggestions(autocompleteContext);
   if (workflowOutputSuggestions.length > 0) {
     return workflowOutputSuggestions;
+  }
+
+  const mockOutputSuggestions = getStepMockOutputSuggestions(autocompleteContext);
+  if (mockOutputSuggestions.length > 0) {
+    return mockOutputSuggestions;
   }
 
   // JSON Schema autocompletion for inputs.properties

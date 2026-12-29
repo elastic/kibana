@@ -13,13 +13,22 @@ describe('findCasesContainingAllDocuments', () => {
     const buildCasesClient = (
       overrides: {
         documents?: Array<{ id: string }>;
+        timelineIds?: string[];
       } = {}
-    ) =>
-      ({
+    ) => {
+      const timelineIds = new Set(overrides.timelineIds ?? []);
+      return {
         attachments: {
           getAllDocumentsAttachedToCase: jest.fn().mockResolvedValue(overrides.documents ?? []),
+          getAttachedUnifiedOnlyIds: jest
+            .fn()
+            .mockImplementation(
+              async ({ attachmentIds }: { attachmentIds: string[] }) =>
+                new Set(attachmentIds.filter((id) => timelineIds.has(id)))
+            ),
         },
-      } as unknown as CasesClient);
+      } as unknown as CasesClient;
+    };
 
     it('returns null when required alert not found', async () => {
       const casesClient = buildCasesClient();
@@ -88,6 +97,39 @@ describe('findCasesContainingAllDocuments', () => {
 
       const result = await processCase(casesClient, 'case-id', new Set([entityId]));
       expect(result).toBe('case-id');
+    });
+
+    it('does not look up timelines when every id is already found', async () => {
+      const casesClient = buildCasesClient({ documents: [{ id: 'alert-id' }] });
+
+      await processCase(casesClient, 'case-id', new Set(['alert-id']));
+      expect(casesClient.attachments.getAttachedUnifiedOnlyIds).not.toHaveBeenCalled();
+    });
+
+    it('looks up only the missing ids as timelines', async () => {
+      const casesClient = buildCasesClient({
+        documents: [{ id: 'alert-id' }],
+        timelineIds: ['timeline-id'],
+      });
+
+      const result = await processCase(
+        casesClient,
+        'case-id',
+        new Set(['alert-id', 'timeline-id'])
+      );
+      expect(result).toBe('case-id');
+      expect(casesClient.attachments.getAttachedUnifiedOnlyIds).toHaveBeenCalledWith({
+        caseId: 'case-id',
+        type: 'security.timeline',
+        attachmentIds: ['timeline-id'],
+      });
+    });
+
+    it('returns null when the timeline is not attached to the case', async () => {
+      const casesClient = buildCasesClient({ timelineIds: ['other-timeline-id'] });
+
+      const result = await processCase(casesClient, 'case-id', new Set(['timeline-id']));
+      expect(result).toBeNull();
     });
   });
 });

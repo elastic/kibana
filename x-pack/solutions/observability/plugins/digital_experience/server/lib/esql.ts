@@ -25,15 +25,18 @@ const isUnknownIndexError = (error: unknown): boolean => {
 
 /**
  * The rows of an ES|QL query, traced as `operationName`; none when its indices don't exist.
- * A wildcard that matches nothing already answers with no rows; a concrete index name that doesn't
- * exist fails with "Unknown index" instead, which counts as no rows too.
+ * A wildcard that matches nothing has no columns, so a query that reads its fields fails with
+ * "Unknown column" unless it nullifies unmapped fields; a concrete index name that doesn't exist
+ * fails with "Unknown index" instead, which counts as no rows.
  * A failed shard fails the query, as partial counts would pass for complete ones.
  */
 export const runEsql = async <TRow extends object>(
   esClient: TracedElasticsearchClient,
   operationName: string,
   query: ComposerQuery,
-  filter: estypes.QueryDslQueryContainer
+  filter: estypes.QueryDslQueryContainer,
+  /** The time zone of the query's date buckets; UTC unless set. */
+  timeZone?: string
 ): Promise<TRow[]> => {
   const { query: esqlQuery, params } = query.toRequest();
   try {
@@ -43,6 +46,7 @@ export const runEsql = async <TRow extends object>(
         query: esqlQuery,
         params: params as estypes.EsqlQueryRequest['params'],
         filter,
+        ...(timeZone ? { time_zone: timeZone } : {}),
         allow_partial_results: false,
       },
       { transform: 'plain' }

@@ -58,7 +58,7 @@ export const RulePicker = ({
 }) => {
   const { euiTheme } = useEuiTheme();
   const { data: catalog = [], isError } = useRuleCatalog();
-  const { ruleNames, ruleTags } = trigger;
+  const { ruleNamePattern, ruleNames, ruleTags } = trigger;
   const [view, setView] = useState<PickerView>('rules');
   const [query, setQuery] = useState('');
   const [tagFilter, setTagFilter] = useState('');
@@ -169,11 +169,11 @@ export const RulePicker = ({
     view === 'tags'
       ? tagCounts.filter(({ tag }) => matches(tag)).map(({ tag, count }) => tagOption(tag, count))
       : view === 'selected'
-      ? buildSelectedOptions()
-      : catalog
-          .filter((rule) => !tagFilter || rule.tags.includes(tagFilter))
-          .filter((rule) => matches(rule.name, ...rule.tags))
-          .map(({ name, tags: ruleTagsOfRule }) => ruleOption(name, ruleTagsOfRule));
+        ? buildSelectedOptions()
+        : catalog
+            .filter((rule) => !tagFilter || rule.tags.includes(tagFilter))
+            .filter((rule) => matches(rule.name, ...rule.tags))
+            .map(({ name, tags: ruleTagsOfRule }) => ruleOption(name, ruleTagsOfRule));
 
   const shownRuleNames =
     view === 'rules'
@@ -189,7 +189,8 @@ export const RulePicker = ({
   const fitsLimit = ruleNames.length + newShownRuleNames.length <= MAX_RULE_NAMES;
   const showShownBulkAction =
     view === 'rules' && Boolean(q) && shownRuleNames.length > 0 && (allShownSelected || fitsLimit);
-  const hasSelection = selectedCount > 0;
+  const hasSelection =
+    Boolean(ruleNamePattern.trim()) || ruleNames.length > 0 || ruleTags.length > 0;
   const showFooter = hasSelection || showTagBulkAction || showShownBulkAction;
 
   const toggleShown = () =>
@@ -206,6 +207,7 @@ export const RulePicker = ({
   };
 
   const summary = [
+    ruleNamePattern.trim(),
     rulePickerLabels.ruleCount(selectedCount),
     ruleTags.length > 0 ? rulePickerLabels.tagCount(ruleTags.length) : null,
   ]
@@ -216,21 +218,21 @@ export const RulePicker = ({
     view === 'tags'
       ? rulePickerLabels.searchTags(tagCounts.length)
       : view === 'selected'
-      ? rulePickerLabels.searchSelected
-      : rulePickerLabels.searchRules(totalRules);
+        ? rulePickerLabels.searchSelected
+        : rulePickerLabels.searchRules(totalRules);
 
   const emptyMessage =
     isError && view !== 'selected'
       ? rulePickerLabels.loadError
       : view === 'selected' && !q
-      ? rulePickerLabels.nothingSelected
-      : view === 'rules' && tagFilter && !q
-      ? rulePickerLabels.noRulesWithTag(tagFilter)
-      : rulePickerLabels.noMatch(
-          view === 'tags' ? 'tags' : 'rules',
-          trimmedQuery,
-          view === 'rules' ? tagFilter : ''
-        );
+        ? rulePickerLabels.nothingSelected
+        : view === 'rules' && tagFilter && !q
+          ? rulePickerLabels.noRulesWithTag(tagFilter)
+          : rulePickerLabels.noMatch(
+              view === 'tags' ? 'tags' : 'rules',
+              trimmedQuery,
+              view === 'rules' ? tagFilter : ''
+            );
 
   const tabs: Array<{ id: PickerView; label: string; count?: number }> = [
     { id: 'rules', label: rulePickerLabels.rulesTab, count: isError ? undefined : totalRules },

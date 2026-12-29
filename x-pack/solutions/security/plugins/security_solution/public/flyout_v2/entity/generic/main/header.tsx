@@ -16,7 +16,7 @@ import type { EntityType } from '../../../../../common/entity_analytics/types';
 import { ExpandableBadgeGroup } from './components/expandable_badge_group';
 import { EntityIconByType } from '../../../../entity_analytics/components/entity_store/helpers';
 import { PreferenceFormattedDate } from '../../../../common/components/formatted_date';
-import { FlyoutHeader } from '../../../../flyout/shared/components/flyout_header';
+import { FlyoutHeader } from '../../../shared/components/flyout_header';
 import { FlyoutTitle } from '../../../shared/components/flyout_title';
 
 const initialBadgeLimit = 3;

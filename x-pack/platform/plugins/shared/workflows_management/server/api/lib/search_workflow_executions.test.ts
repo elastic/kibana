@@ -152,6 +152,33 @@ describe('searchWorkflowExecutions', () => {
 
       expect(result.results[0]).not.toHaveProperty('version');
     });
+
+    it('should include cancellationReason in list results', async () => {
+      mockWorkflowDataClient.search.mockResolvedValue({
+        hits: {
+          total: { value: 1 },
+          hits: [
+            {
+              _id: 'exec-1',
+              _source: {
+                spaceId: 'default',
+                status: 'cancelled',
+                cancellationReason: 'Queue full',
+                workflowId: 'workflow-1',
+              },
+            },
+          ],
+        },
+      } as any);
+
+      const result = await searchWorkflowExecutions({
+        workflowExecutionsDataClient: mockWorkflowDataClient,
+        logger: mockLogger,
+        query: { term: { workflowId: 'workflow-1' } },
+      });
+
+      expect(result.results[0].cancellationReason).toBe('Queue full');
+    });
   });
 
   describe('search options', () => {

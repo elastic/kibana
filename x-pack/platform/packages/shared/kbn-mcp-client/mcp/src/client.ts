@@ -11,6 +11,7 @@ import {
   StreamableHTTPClientTransport,
   StreamableHTTPError,
 } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { ServerCapabilities } from '@modelcontextprotocol/sdk/types.js';
 import type { Logger } from '@kbn/core/server';
 import type {
@@ -25,6 +26,7 @@ import type {
 import { isEmbeddedResourcePart, isResourceLinkPart, isTextPart } from './types';
 import { ZodJsonSchemaValidator } from './json_schema_validator';
 import { McpNotConnectedError } from './mcp_not_connected_error';
+import { withoutRejectedOutputSchemasTransport } from './without_rejected_output_schemas';
 
 /**
  * Produces a human-readable error message from a connection error,
@@ -49,7 +51,7 @@ function formatConnectionErrorMessage(error: unknown): string {
  */
 export class McpClient {
   private readonly client: Client;
-  private readonly transport: StreamableHTTPClientTransport;
+  private readonly transport: Transport;
 
   private connected: boolean = false;
 
@@ -68,21 +70,29 @@ export class McpClient {
       maxReconnectionDelay = 10000,
     }: McpClientOptions = {}
   ) {
-    this.transport = new StreamableHTTPClientTransport(new URL(clientDetails.url), {
-      requestInit: {
-        headers,
-      },
-      ...(customFetch ? { fetch: customFetch } : {}),
-      reconnectionOptions: {
-        maxRetries,
-        reconnectionDelayGrowFactor,
-        initialReconnectionDelay,
-        maxReconnectionDelay,
-      },
-    });
-
     this.name = clientDetails.name;
     this.version = clientDetails.version;
+
+    this.transport = withoutRejectedOutputSchemasTransport(
+      new StreamableHTTPClientTransport(new URL(clientDetails.url), {
+        requestInit: {
+          headers,
+        },
+        ...(customFetch ? { fetch: customFetch } : {}),
+        reconnectionOptions: {
+          maxRetries,
+          reconnectionDelayGrowFactor,
+          initialReconnectionDelay,
+          maxReconnectionDelay,
+        },
+      }),
+      (toolName) =>
+        this.logger.debug(
+          `MCP server ${this.name}, ${this.version} lists tool ${String(
+            toolName
+          )} with an outputSchema the MCP SDK rejects; listing it without one`
+        )
+    );
 
     this.client = new Client(
       {
@@ -221,6 +231,7 @@ export class McpClient {
     const response = await this.client.callTool({
       name: params.name,
       arguments: params.arguments,
+      ...(params._meta ? { _meta: params._meta } : {}),
     });
 
     const content = (Array.isArray(response.content) ? response.content : []) as Array<

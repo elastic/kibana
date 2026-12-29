@@ -15,7 +15,7 @@ import { EuiFlexItem, EuiInlineEditText, EuiInlineEditTitle } from '@elastic/eui
 import { i18n } from '@kbn/i18n';
 import type { Connector } from '@kbn/search-connectors';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../utils/use_kibana';
 import { ConnectorNameAndDescriptionLogic } from './connector_name_and_description_logic';
 
 interface ConnectorFieldProps {
@@ -27,7 +27,7 @@ interface ConnectorFieldProps {
 export const ConnectorField: React.FC<ConnectorFieldProps> = ({ connector, field, isTitle }) => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const [value, setValue] = useState<string | null>(connector[field]);
   const [resolverObject, setResolverObject] = useState({
     rej: () => {},
@@ -81,13 +81,14 @@ export const ConnectorField: React.FC<ConnectorFieldProps> = ({ connector, field
         inputAriaLabel={i18n.translate(
           `xpack.contentConnectors.connectors.nameAndDescription.${field}.ariaLabel`,
           {
-            defaultMessage: `Edit connector ${field}`,
+            defaultMessage: `Edit content crawler ${field}`,
           }
         )}
         placeholder={i18n.translate(
           `xpack.contentConnectors.connectors.nameAndDescription.${field}.placeholder`,
           {
-            defaultMessage: field === 'name' ? 'Add a name to your connector' : 'Add a description',
+            defaultMessage:
+              field === 'name' ? 'Add a name to your content crawler' : 'Add a description',
           }
         )}
         value={value || ''}
@@ -102,7 +103,7 @@ export const ConnectorField: React.FC<ConnectorFieldProps> = ({ connector, field
               ? {
                   error: [
                     i18n.translate('xpack.contentConnectors.nameAndDescription.name.error.empty', {
-                      defaultMessage: 'Connector name cannot be empty',
+                      defaultMessage: 'Content crawler name cannot be empty',
                     }),
                   ],
                 }

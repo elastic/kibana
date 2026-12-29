@@ -25,18 +25,25 @@ export {
 export const workflowsExecutionEngineMock = {
   createSetup: jest.fn().mockReturnValue({} as jest.Mocked<WorkflowsExecutionEnginePluginSetup>),
   createStart: jest.fn().mockReturnValue({
+    getTriggerQuotaUsage: jest.fn().mockResolvedValue({}),
     serviceAccountBindings: {
       isEnabled: jest.fn().mockReturnValue(false),
       bindWorkload: jest.fn(),
       unbindWorkload: jest.fn(),
       getWorkloadBinding: jest.fn(),
+      getWorkloadServiceAccountSummary: jest.fn(),
     },
     __internalStorage: {
       workflowExecutionsDataClient: createMockWorkflowDataClient(),
       stepExecutionsDataClient: createMockStepDataClient(),
+      executionsIoDataClient: {
+        getByIds: jest.fn().mockResolvedValue({ items: [], missing: [] }),
+        bulkCreate: jest.fn().mockResolvedValue({ items: [], errors: false }),
+      },
     },
     workflowEventLoggerService: createMockWorkflowEventLoggerService(),
     executeWorkflow: jest.fn(),
+    executeWorkflowAsServiceAccount: jest.fn(),
     executeWorkflowStep: jest.fn(),
     cancelWorkflowExecution: jest.fn(),
     cancelAllActiveWorkflowExecutions: jest.fn().mockResolvedValue(undefined),

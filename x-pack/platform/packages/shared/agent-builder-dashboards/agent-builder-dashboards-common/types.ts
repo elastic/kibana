@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Attachment, AttachmentInput } from '@kbn/agent-builder-common/attachments';
+import type { Attachment } from '@kbn/agent-builder-common/attachments';
 import type { DASHBOARD_ATTACHMENT_TYPE } from './constants';
 import type {
   DashboardAttachmentData,
@@ -16,6 +16,7 @@ import {
   dashboardAttachmentDataSchema,
   panelGridSchema,
   sectionGridSchema,
+  optionsSchema,
   timeRangeSchema,
   isSection,
 } from './dashboard_schema_types';
@@ -28,6 +29,7 @@ export {
   dashboardAttachmentDataSchema,
   panelGridSchema,
   sectionGridSchema,
+  optionsSchema,
   timeRangeSchema,
   isSection,
 };
@@ -37,15 +39,6 @@ export {
 // ============================================================================
 
 export type DashboardAttachment = Attachment<
-  typeof DASHBOARD_ATTACHMENT_TYPE,
-  DashboardAttachmentData
->;
-
-/**
- * Represents a pending dashboard attachment input.
- * Used when creating attachments before they're persisted to a conversation.
- */
-export type PendingDashboardAttachment = AttachmentInput<
   typeof DASHBOARD_ATTACHMENT_TYPE,
   DashboardAttachmentData
 >;

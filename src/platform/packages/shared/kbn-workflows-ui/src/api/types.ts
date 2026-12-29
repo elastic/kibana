@@ -48,6 +48,11 @@ export interface MgetWorkflowsParams {
   source?: string[];
 }
 
+export interface GetTriggerQuotaUsageParams {
+  ids: string[];
+  signal?: AbortSignal;
+}
+
 export interface CheckWorkflowIdConflictsParams {
   workflows: BulkCreateWorkflowsParams['workflows'];
 }
@@ -87,6 +92,10 @@ export interface TestWorkflowParams {
   workflowId?: string;
   workflowYaml?: string;
   inputs: Record<string, unknown>;
+  debug?: {
+    enabled: boolean;
+    breakpoints?: string[];
+  };
 }
 
 export interface SearchExecutionsParams {

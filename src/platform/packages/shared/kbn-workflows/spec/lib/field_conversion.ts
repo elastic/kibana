@@ -10,6 +10,7 @@
 import type { JSONSchema7, JSONSchema7Definition } from 'json-schema';
 import type { Document } from 'yaml';
 import { parseDocument } from 'yaml';
+import { hasConditionalRules } from './conditional_inputs';
 import {
   builtinWorkflowInputDefinitions,
   KIBANA_WORKFLOW_INPUT_DEFINITION_REF_PREFIX,
@@ -126,6 +127,11 @@ export function normalizeFieldsToJsonSchema(
 ): JsonModelSchemaType | undefined {
   if (!fields) {
     return undefined;
+  }
+
+  // A schema whose fields all come from `if`/`then`/`else` branches has no root `properties`.
+  if (hasConditionalRules(fields)) {
+    return fields as JsonModelSchemaType;
   }
 
   // Check typeof first to avoid 'in' operator error on primitives (e.g., when YAML is partially parsed)
@@ -271,8 +277,29 @@ function applyDefaultToObjectProperty(
   ) {
     return applyDefaultFromSchema(prop, currentValue, inputsSchema, renderInputValue);
   }
+  if (Array.isArray(currentValue)) {
+    return applyDefaultsToItems(prop, currentValue, inputsSchema, renderInputValue);
+  }
 
   return renderValue(currentValue, renderInputValue, 'provided');
+}
+
+// The object items of a provided array get the defaults of the `items` schema.
+function applyDefaultsToItems(
+  schema: JSONSchema7,
+  value: unknown[],
+  inputsSchema?: ReturnType<typeof normalizeFieldsToJsonSchema>,
+  renderInputValue?: RenderInputValue
+): unknown {
+  const { items } = schema;
+  if (!isSchemaObject(items) || Array.isArray(items)) {
+    return renderValue(value, renderInputValue, 'provided');
+  }
+  return value.map((item) =>
+    typeof item === 'object' && item !== null && !Array.isArray(item)
+      ? applyDefaultFromSchema(items, item, inputsSchema, renderInputValue)
+      : renderValue(item, renderInputValue, 'provided')
+  );
 }
 
 /**
@@ -287,8 +314,14 @@ function applyDefaultsToObjectProperties(
   inputsSchema?: ReturnType<typeof normalizeFieldsToJsonSchema>,
   renderInputValue?: RenderInputValue
 ): Record<string, unknown> {
-  const result: Record<string, unknown> = { ...value };
-  for (const [key, propSchema] of Object.entries(schema.properties || {})) {
+  const declared = schema.properties || {};
+  const result: Record<string, unknown> = Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      Object.hasOwn(declared, key) ? item : renderValue(item, renderInputValue, 'provided'),
+    ])
+  );
+  for (const [key, propSchema] of Object.entries(declared)) {
     const prop = propSchema as JSONSchema7;
     const currentValue = result[key];
     const defaultValue = applyDefaultToObjectProperty(
@@ -396,7 +429,11 @@ export function resolveRef(
     return (builtin ?? null) as JSONSchema7 | null;
   }
 
-  const path = ref.slice(2).split('/'); // Remove '#/' and split
+  // JSON Pointer (RFC 6901): `~1` is `/` and `~0` is `~` in a segment.
+  const path = ref
+    .slice(2)
+    .split('/')
+    .map((segment) => segment.replace(/~1/g, '/').replace(/~0/g, '~'));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let current: any = inputsSchema;
 
@@ -451,6 +488,9 @@ function applyDefaultFromSchema(
         renderInputValue
       );
     }
+    if (Array.isArray(value)) {
+      return applyDefaultsToItems(schema, value, inputsSchema, renderInputValue);
+    }
     return renderValue(value, renderInputValue, 'provided');
   }
 
@@ -483,7 +523,7 @@ const hasPropertyDefault = (
     return false;
   }
   const resolvedSchema = propertySchema.$ref
-    ? resolveRef(propertySchema.$ref, rootSchema) ?? propertySchema
+    ? (resolveRef(propertySchema.$ref, rootSchema) ?? propertySchema)
     : propertySchema;
   return resolvedSchema.default !== undefined;
 };
@@ -559,4 +599,31 @@ export function applyInputDefaults(
   }
 
   return result;
+}
+
+/**
+ * The values that pick the `if`/`then`/`else` branches: `applyInputDefaults` without the `[]` it
+ * fills for an omitted optional array, so that `[]` does not pick a branch, as in the forms.
+ */
+export function applyBranchInputDefaults(
+  inputs: Record<string, unknown> | undefined,
+  inputsSchema: ReturnType<typeof normalizeFieldsToJsonSchema>,
+  renderInputValue?: RenderInputValue
+): Record<string, unknown> | undefined {
+  const values = applyInputDefaults(inputs, inputsSchema, renderInputValue);
+  const fields = (inputsSchema?.properties ?? {}) as Record<string, JSONSchema7Definition>;
+  const required = new Set(inputsSchema?.required ?? []);
+  return (
+    values &&
+    Object.fromEntries(
+      Object.entries(values).filter(
+        ([name, value]) =>
+          inputs?.[name] !== undefined ||
+          required.has(name) ||
+          (isSchemaObject(fields[name]) && fields[name].default !== undefined) ||
+          (inputsSchema !== undefined && hasPropertyDefault(fields[name], inputsSchema)) ||
+          !(Array.isArray(value) && value.length === 0)
+      )
+    )
+  );
 }

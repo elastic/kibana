@@ -6,6 +6,8 @@
  */
 
 import type { AttachmentPanel } from '@kbn/agent-builder-dashboards-common';
+import { isAddedDataQuery } from '@kbn/custom-content-common';
+import { omitPanelSettings } from '../panel_settings';
 import type { PanelContent } from '../resolve_panel';
 import {
   buildConfigPanelContent,
@@ -75,6 +77,12 @@ const toCreationResolutionRequest = (
     if (dataQueries && removeAllQueries) {
       return { error: removeAllExcludesDataQueriesError(id) };
     }
+    const removal = dataQueries?.findIndex((dataQuery) => dataQuery.remove);
+    if (removal !== undefined && removal !== -1) {
+      return {
+        error: `Data query ${removal + 1} of the new panel "${id}" removes a query, but a new panel has none to remove.`,
+      };
+    }
     const empty = dataQueries?.findIndex(
       (dataQuery) => !dataQuery.description?.trim() && !dataQuery.esql?.trim()
     );
@@ -97,12 +105,18 @@ const toCreationResolutionRequest = (
   return { request: { type, nlQuery: query, index, esql, chartType } };
 };
 
-/** Builds the resolution request for request content that edits a panel of the same kind (see `getPanelEditError`). */
+/**
+ * Builds the resolution request for request content that edits a panel of the same kind (see
+ * `getPanelEditError`). The resolver gets the panel without its settings, which applying the edit
+ * carries over.
+ */
 const toEditResolutionRequest = (
   content: PanelRequestContent,
   existingPanel: AttachmentPanel
 ): ResolutionRequestResult => {
-  const base = { existingPanel };
+  const base = {
+    existingPanel: { ...existingPanel, config: omitPanelSettings(existingPanel.config) },
+  };
 
   if (content.type === 'custom_content') {
     const { type, query, dataQueries, removeAllQueries } = content;
@@ -116,7 +130,9 @@ const toEditResolutionRequest = (
     }
     const existingCount = getStoredQueries(existingPanel).length;
     const changesWhatIsShown = dataQueries?.some(
-      (dataQuery, position) => Boolean(dataQuery.description?.trim()) || position >= existingCount
+      (dataQuery, position) =>
+        Boolean(dataQuery.description?.trim()) ||
+        isAddedDataQuery(dataQuery, position, existingCount)
     );
     if (query === undefined && changesWhatIsShown) {
       return {

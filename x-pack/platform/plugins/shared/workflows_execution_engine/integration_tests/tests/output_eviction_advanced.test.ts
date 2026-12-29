@@ -7,46 +7,45 @@
 
 import { ByteSizeValue } from '@kbn/config-schema';
 import { ExecutionStatus } from '@kbn/workflows';
+import { executionIoId } from '@kbn/workflows/server';
 import { FakeConnectors } from '../mocks/actions_plugin_mock';
 import { WorkflowRunFixture } from '../workflow_run_fixture';
 
+const callsReadingOutput = (spy: jest.SpyInstance, stepExecutionId: string | undefined) => {
+  if (!stepExecutionId) {
+    return [];
+  }
+  const outputId = executionIoId('output', stepExecutionId);
+  return spy.mock.calls.filter((call) => Array.isArray(call[0]) && call[0].includes(outputId));
+};
+
 /**
- * Advanced integration tests for the output eviction feature.
+ * Advanced integration tests for output retention.
  *
- * These tests cover three untested interactions:
+ * The cache budget is 1 byte, so an output is not kept in the LRU. Resume is the
+ * boundary that drops it: `load()` omits outputs, and the next read fetches the
+ * ones that node names.
  *
- * 1. on-failure:continue + eviction — verify that failed steps (null output, no recorded size)
- *    never corrupt evictedOutputIdsAndBytes, and that a downstream step can complete despite
- *    eviction being active. On a pause/resume cycle, rehydration targets only the large completed
- *    predecessor, not the failed step.
- *
- * 2. if/then/else + eviction + resume — before the if-condition evaluates, ensureContextReady()
- *    must rehydrate the evicted predecessor. On resume, final_step rehydrates only the taken-branch
- *    steps; the never-executed else branch is correctly absent from the eviction state.
- *
- * 3. on-failure:retry + eviction boundary — failed retry attempts must never appear in
- *    evictedOutputIdsAndBytes. The eviction threshold boundary (step_small below threshold vs
- *    step_large above) is validated: only step_large is a rehydration candidate on resume.
- *
- * Note: eviction via the deferred flush cycle only produces observable rehydration when
- * at least two flush cycles separate a step's completion from the next step that references it.
- * The scenarios below use pause/resume (a guaranteed eviction boundary) to produce rehydration.
+ * 1. on-failure:continue — a failed step stores null. After resume the consumer
+ *    still completes, and the completed predecessor is fetched.
+ * 2. if/then/else — `prepareContext` loads the taken branch. The else branch
+ *    never ran, so it has no execution to fetch.
+ * 3. on-failure:retry — the first attempt succeeds, so there is no failed
+ *    attempt. After resume the consumer fetches the outputs it names.
  */
 
 // ---------------------------------------------------------------------------
-// Suite 1: on-failure:continue + eviction — failed step must not corrupt eviction state
+// Suite 1: on-failure:continue + resume — failed null output must not break consumers
 // ---------------------------------------------------------------------------
-describe('output eviction: on-failure:continue does not corrupt eviction state', () => {
+describe('output eviction: on-failure:continue does not break resume rehydration', () => {
   let fixture: WorkflowRunFixture;
 
   // Workflow:
-  //   step_large (20KB, IS evicted after flush) → step_fail (constantlyFailing, continue:true) →
+  //   step_large (20KB) → step_fail (constantlyFailing, continue:true) →
   //   pause (wait: 20m) → step_consumer (references both step_large and step_fail outputs)
   //
-  // Eviction threshold: 10KB.
-  // - step_large (20KB): recordOutputSize called → IS eviction candidate
-  // - step_fail: throws, output=null, recordOutputSize NOT called → NOT eviction candidate
-  // - After resume: step_consumer must rehydrate step_large (evicted) but NOT step_fail
+  // The 1-byte cache does not keep step_large. step_fail stores null.
+  // After resume, step_consumer fetches step_large.
   const yaml = `
 name: continue-eviction-interaction
 enabled: false
@@ -82,6 +81,7 @@ steps:
     beforeAll(async () => {
       fixture = new WorkflowRunFixture();
       (fixture.configMock as Record<string, unknown>).eviction = {
+        maxCacheSize: new ByteSizeValue(1),
         minPayloadSize: new ByteSizeValue(10 * 1024),
       };
       await fixture.runWorkflow({ workflowYaml: yaml });
@@ -102,7 +102,7 @@ steps:
       expect(steps.find((s) => s.stepId === 'pause')?.status).toBe(ExecutionStatus.WAITING);
     });
 
-    it('step_fail output in ES is null (failed steps never have output, are not eviction candidates)', () => {
+    it('step_fail output in ES is null', () => {
       const stepFail = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).find(
         (s) => s.stepId === 'step_fail'
       );
@@ -115,7 +115,7 @@ steps:
     let getByIdsSpy: jest.SpyInstance;
 
     beforeAll(async () => {
-      getByIdsSpy = jest.spyOn(fixture.stepExecutionRepositoryMock, 'getStepExecutionsByIds');
+      getByIdsSpy = jest.spyOn(fixture.executionsIoClient, 'getByIds');
       await fixture.resumeWorkflowAtScheduledTime();
     });
 
@@ -136,23 +136,18 @@ steps:
       expect(stepConsumer?.output as string).toContain('20000');
     });
 
-    it('step_large was rehydrated (it is referenced in step_consumer template and was evicted on load)', () => {
+    it('step_large was rehydrated (named by step_consumer; load() omitted outputs)', () => {
       const stepLargeExec = Array.from(
         fixture.stepExecutionRepositoryMock.stepExecutions.values()
       ).find((s) => s.stepId === 'step_large');
 
-      const rehydrationCalls = getByIdsSpy.mock.calls.filter(
-        (call) => Array.isArray(call[1]) && call[1].includes('output')
-      );
+      const rehydrationCalls = callsReadingOutput(getByIdsSpy, stepLargeExec?.id);
       expect(rehydrationCalls.length).toBeGreaterThan(0);
-      const rehydratedIds = rehydrationCalls.flatMap((call) => call[0] as string[]);
-      expect(rehydratedIds).toContain(stepLargeExec?.id);
     });
 
-    it('step_fail output remains null after rehydration (failed steps produce no output — rehydration is a no-op for them)', () => {
-      // load() marks ALL non-data.set steps as "evicted" (including failed ones) for memory
-      // efficiency. rehydrateOutputs() will fetch step_fail from ES and get null output back.
-      // This is correct: null output is the faithful representation of a failed step's state.
+    it('step_fail output remains null after resume', () => {
+      // Resume fetches step_fail because the consumer names it, and Elasticsearch
+      // still has null. Null is the failed step's output.
       const stepFailExec = Array.from(
         fixture.stepExecutionRepositoryMock.stepExecutions.values()
       ).find((s) => s.stepId === 'step_fail');
@@ -179,9 +174,9 @@ describe('output eviction: if/then/else branch + eviction + resume', () => {
   //   → pause (wait: 20m) → final_step (references setup_step AND then_step outputs)
   //
   // On resume:
-  //   - load() marks all non-data.set steps as evicted
-  //   - ensureContextReady() for final_step must rehydrate setup_step and then_step
-  //   - else_step never executed → not in eviction state → no crash
+  //   - load() omits outputs; prepareContext for final_step fetches setup_step
+  //     and then_step through readBatch
+  //   - else_step never ran → no step execution to fetch → no crash
   const yaml = `
 name: if-branch-eviction-resume
 enabled: false
@@ -225,6 +220,7 @@ steps:
     beforeAll(async () => {
       fixture = new WorkflowRunFixture();
       (fixture.configMock as Record<string, unknown>).eviction = {
+        maxCacheSize: new ByteSizeValue(1),
         minPayloadSize: new ByteSizeValue(10 * 1024),
       };
       await fixture.runWorkflow({ workflowYaml: yaml });
@@ -248,9 +244,11 @@ steps:
 
   describe('phase 2: resume — targeted rehydration for final_step', () => {
     let getByIdsSpy: jest.SpyInstance;
+    let ioGetByIdsSpy: jest.SpyInstance;
 
     beforeAll(async () => {
       getByIdsSpy = jest.spyOn(fixture.stepExecutionRepositoryMock, 'getStepExecutionsByIds');
+      ioGetByIdsSpy = jest.spyOn(fixture.executionsIoClient, 'getByIds');
       await fixture.resumeWorkflowAtScheduledTime();
     });
 
@@ -269,11 +267,12 @@ steps:
       expect(finalStep?.status).toBe(ExecutionStatus.COMPLETED);
     });
 
-    it('resume load() fetched steps with output excluded (memory optimization)', () => {
-      // The first call to getStepExecutionsByIds is from load(), which uses sourceExcludes: ['output']
+    it('resume load() fetched steps with output excluded', () => {
+      // load() keeps inputs so a running foreach still has its items. Outputs
+      // are fetched from the executions IO stream when a later step reads them.
       const loadCall = getByIdsSpy.mock.calls[0];
       expect(loadCall[1]).toBeUndefined(); // sourceIncludes: undefined
-      expect(loadCall[2]).toEqual(['output']); // sourceExcludes: ['output']
+      expect(loadCall[2]).toEqual(['output']);
     });
 
     it('setup_step and then_step were rehydrated for final_step', () => {
@@ -281,29 +280,15 @@ steps:
       const setupStepExec = steps.find((s) => s.stepId === 'setup_step');
       const thenStepExec = steps.find((s) => s.stepId === 'then_step');
 
-      const rehydrationCalls = getByIdsSpy.mock.calls.filter(
-        (call) => Array.isArray(call[1]) && call[1].includes('output')
-      );
-      expect(rehydrationCalls.length).toBeGreaterThan(0);
-
-      const rehydratedIds = rehydrationCalls.flatMap((call) => call[0] as string[]);
-      expect(rehydratedIds).toContain(setupStepExec?.id);
-      expect(rehydratedIds).toContain(thenStepExec?.id);
+      expect(callsReadingOutput(ioGetByIdsSpy, setupStepExec?.id).length).toBeGreaterThan(0);
+      expect(callsReadingOutput(ioGetByIdsSpy, thenStepExec?.id).length).toBeGreaterThan(0);
     });
 
-    it('else_step execution ID does not appear in any rehydration call (it was never created)', () => {
-      // else_step was never executed → no execution record exists → cannot be in rehydration list
+    it('else_step was never executed, so it has no output to rehydrate', () => {
       const elseStepExec = Array.from(
         fixture.stepExecutionRepositoryMock.stepExecutions.values()
       ).find((s) => s.stepId === 'else_step');
       expect(elseStepExec).toBeUndefined();
-
-      // No rehydration call can reference a non-existent step — engine should not crash
-      const rehydrationCalls = getByIdsSpy.mock.calls.filter(
-        (call) => Array.isArray(call[1]) && call[1].includes('output')
-      );
-      // Verify the workflow completed without referencing the non-existent else_step
-      expect(rehydrationCalls.length).toBeGreaterThan(0);
     });
 
     it('final_step output proves setup_step payload was successfully rehydrated (non-zero size)', () => {
@@ -323,17 +308,18 @@ describe('output eviction: on-failure:retry + eviction boundary + targeted rehyd
   let fixture: WorkflowRunFixture;
 
   // Workflow:
-  //   step_large (20KB, IS evicted) → step_small (slack1, ~50 bytes, NOT evicted) →
+  //   step_large (20KB) → step_small (console token) →
   //   step_retry_target (slack1, retries 2x with 1s delay, template references step_large only) →
-  //   pause (wait: 20m) → step_consumer (references step_large and step_retry_target outputs)
+  //   pause (wait: 20m) → step_consumer (references step_large and step_small outputs)
   //
-  // The retry always succeeds on attempt 1 (slack1 = success connector), so retries won't fire.
-  // The pause is what creates the eviction boundary.
+  // The 1-byte cache keeps neither producer. The retry always succeeds on attempt 1
+  // (slack1 = success connector), so retries won't fire. Pause + resume drops live
+  // outputs (load omits them); the consumer fetches what it names from ES.
   //
   // Key invariants tested:
-  //   - step_small (below 10KB threshold) is never rehydrated
-  //   - step_large is rehydrated on resume
-  //   - no failed step executions appear in rehydration calls
+  //   - consumer renders both large and small values after resume
+  //   - both named producers are fetched (neither fits the cache)
+  //   - the retry target succeeds on the first attempt, so there is no failed attempt
   const yaml = `
 name: retry-eviction-boundary-resume
 enabled: false
@@ -347,10 +333,9 @@ steps:
       sizeBytes: 20000
 
   - name: step_small
-    type: slack
-    connector-id: ${FakeConnectors.slack1.name}
+    type: console
     with:
-      message: 'small step output, below eviction threshold'
+      message: 'small-unique-token'
 
   - name: step_retry_target
     type: slack
@@ -377,6 +362,7 @@ steps:
     beforeAll(async () => {
       fixture = new WorkflowRunFixture();
       (fixture.configMock as Record<string, unknown>).eviction = {
+        maxCacheSize: new ByteSizeValue(1),
         minPayloadSize: new ByteSizeValue(10 * 1024),
       };
       await fixture.runWorkflow({ workflowYaml: yaml });
@@ -406,7 +392,7 @@ steps:
     let getByIdsSpy: jest.SpyInstance;
 
     beforeAll(async () => {
-      getByIdsSpy = jest.spyOn(fixture.stepExecutionRepositoryMock, 'getStepExecutionsByIds');
+      getByIdsSpy = jest.spyOn(fixture.executionsIoClient, 'getByIds');
       await fixture.resumeWorkflowAtScheduledTime();
     });
 
@@ -418,44 +404,24 @@ steps:
       expect(exec?.error).toBeUndefined();
     });
 
-    it('step_consumer completed using rehydrated step_large output (non-zero size)', () => {
+    it('step_consumer renders both the large and small rehydrated outputs', () => {
       const stepConsumer = Array.from(
         fixture.stepExecutionRepositoryMock.stepExecutions.values()
       ).find((s) => s.stepId === 'step_consumer');
       expect(stepConsumer?.status).toBe(ExecutionStatus.COMPLETED);
+      const rendered = String(stepConsumer?.output);
       // 20000 chars in payload → size filter returns 20000
-      expect(stepConsumer?.output as string).toContain('20000');
+      expect(rendered).toContain('20000');
+      expect(rendered).toContain('small-unique-token');
     });
 
-    it('step_large was rehydrated (above threshold, referenced in template)', () => {
-      const stepLargeExec = Array.from(
-        fixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).find((s) => s.stepId === 'step_large');
+    it('fetches both named producers because neither fits the 1-byte cache', () => {
+      const steps = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values());
+      const stepLargeExec = steps.find((s) => s.stepId === 'step_large');
+      const stepSmallExec = steps.find((s) => s.stepId === 'step_small');
 
-      const rehydrationCalls = getByIdsSpy.mock.calls.filter(
-        (call) => Array.isArray(call[1]) && call[1].includes('output')
-      );
-      expect(rehydrationCalls.length).toBeGreaterThan(0);
-      const rehydratedIds = rehydrationCalls.flatMap((call) => call[0] as string[]);
-      expect(rehydratedIds).toContain(stepLargeExec?.id);
-    });
-
-    it('step_small output is intact after rehydration (load() marks all non-data.set steps as evicted; threshold only gates live-execution eviction)', () => {
-      // The eviction threshold (10KB) prevents step_small from being evicted during live execution.
-      // However, load() on resume marks ALL non-data.set steps as "evicted with 0 bytes" for
-      // memory efficiency — regardless of their original size. rehydrateOutputs() then fetches
-      // step_small from ES and restores its output. This is expected: the threshold only applies
-      // to the deferred eviction during execution, not to the resume load path.
-      const stepSmallExec = Array.from(
-        fixture.stepExecutionRepositoryMock.stepExecutions.values()
-      ).find((s) => s.stepId === 'step_small');
-      // step_small output is present in ES (was never stripped by live-execution eviction)
-      expect(stepSmallExec?.output).toBeDefined();
-      // The workflow completed correctly despite step_small being rehydrated from ES
-      const exec = fixture.workflowExecutionRepositoryMock.workflowExecutions.get(
-        'fake_workflow_execution_id'
-      );
-      expect(exec?.status).toBe(ExecutionStatus.COMPLETED);
+      expect(callsReadingOutput(getByIdsSpy, stepLargeExec?.id).length).toBeGreaterThan(0);
+      expect(callsReadingOutput(getByIdsSpy, stepSmallExec?.id).length).toBeGreaterThan(0);
     });
   });
 });

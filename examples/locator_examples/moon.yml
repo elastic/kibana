@@ -20,8 +20,8 @@ dependsOn:
   - '@kbn/core'
   - '@kbn/share-plugin'
   - '@kbn/utility-types'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/shared-ux-router'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod

@@ -15,7 +15,7 @@ import type {
 import { isSection } from '@kbn/agent-builder-dashboards-common';
 import { CUSTOM_CONTENT_EMBEDDABLE_TYPE } from '@kbn/custom-content-common';
 import { LENS_EMBEDDABLE_TYPE } from '@kbn/lens-common';
-import { VEGA_VIS_TYPE } from '@kbn/agent-builder-visualizations-common';
+import { VEGA_EMBEDDABLE_TYPE } from '@kbn/vega-constants';
 import { MARKDOWN_EMBEDDABLE_TYPE } from '@kbn/dashboard-markdown-schemas';
 import type { PanelResolutionRequest, ResolvePanelContent, UpsertPanelContent } from '../panels';
 import { upsertPanelContentSchema } from '../panels';
@@ -66,7 +66,7 @@ const createMockLogger = (): Logger =>
     error: jest.fn(),
     info: jest.fn(),
     warn: jest.fn(),
-  } as unknown as Logger);
+  }) as unknown as Logger;
 
 const createDeferred = <T>() => {
   let resolve: (value: T) => void = () => {};
@@ -255,6 +255,110 @@ describe('executeDashboardUpsert', () => {
     expect(result.dashboardData.description).toBe('');
   });
 
+  describe('dashboard settings', () => {
+    const dashboardWithSettings: DashboardAttachmentData = {
+      title: 'Title',
+      panels: [],
+      options: { use_margins: false, sync_cursor: false },
+      esql_approximation: true,
+    };
+
+    it('merges options over the existing options', async () => {
+      const result = await executeDashboardUpsert({
+        dashboardData: dashboardWithSettings,
+        upsert: { options: { hide_panel_borders: true, sync_cursor: true } },
+        logger,
+      });
+
+      expect(result.failures).toEqual([]);
+      expect(result.dashboardData.options).toEqual({
+        use_margins: false,
+        sync_cursor: true,
+        hide_panel_borders: true,
+      });
+    });
+
+    it('sets options on a dashboard without options', async () => {
+      const result = await executeDashboardUpsert({
+        dashboardData: { title: 'Title', panels: [] },
+        upsert: { options: { hide_panel_titles: true } },
+        logger,
+      });
+
+      expect(result.failures).toEqual([]);
+      expect(result.dashboardData.options).toEqual({ hide_panel_titles: true });
+    });
+
+    it('leaves a dashboard without options unchanged when the call sets no option', async () => {
+      const dashboardData: DashboardAttachmentData = { title: 'Title', panels: [] };
+
+      const result = await executeDashboardUpsert({
+        dashboardData,
+        upsert: { options: {} },
+        logger,
+      });
+
+      expect(result.dashboardData).toEqual(dashboardData);
+    });
+
+    it.each([true, false])('sets esql_approximation to %s', async (esqlApproximation) => {
+      const result = await executeDashboardUpsert({
+        dashboardData: { ...dashboardWithSettings, esql_approximation: !esqlApproximation },
+        upsert: { esql_approximation: esqlApproximation },
+        logger,
+      });
+
+      expect(result.failures).toEqual([]);
+      expect(result.dashboardData.esql_approximation).toBe(esqlApproximation);
+    });
+
+    it('keeps the settings a call leaves out', async () => {
+      const result = await executeDashboardUpsert({
+        dashboardData: dashboardWithSettings,
+        upsert: { title: 'Renamed' },
+        logger,
+      });
+
+      expect(result.dashboardData).toEqual({ ...dashboardWithSettings, title: 'Renamed' });
+    });
+
+    it.each([
+      [
+        'turns tooltip sync off with cursor sync',
+        { sync_cursor: true, sync_tooltips: true },
+        { sync_cursor: false },
+        { sync_cursor: false, sync_tooltips: false },
+      ],
+      [
+        'keeps tooltip sync off while cursor sync stays off',
+        { sync_cursor: false },
+        { sync_tooltips: true },
+        { sync_cursor: false, sync_tooltips: false },
+      ],
+      [
+        'turns off tooltip sync stored without cursor sync on any options change',
+        { sync_cursor: false, sync_tooltips: true },
+        { hide_panel_titles: true },
+        { sync_cursor: false, sync_tooltips: false, hide_panel_titles: true },
+      ],
+      [
+        'turns tooltip sync on while cursor sync is on by default',
+        {},
+        { sync_tooltips: true },
+        { sync_tooltips: true },
+      ],
+    ])('%s', async (_, storedOptions, requestedOptions, expectedOptions) => {
+      const result = await executeDashboardUpsert({
+        dashboardData: { title: 'Title', panels: [], options: storedOptions },
+        upsert: { options: requestedOptions },
+        logger,
+      });
+
+      expect(result.failures).toEqual([]);
+      expect(result.dashboardData.options).toEqual(expectedOptions);
+    });
+  });
+
   it('starts from an empty dashboard when no dashboard data is given', async () => {
     const result = await executeDashboardUpsert({
       upsert: {
@@ -437,6 +541,113 @@ describe('executeDashboardUpsert', () => {
     expect(findPanel(result.dashboardData, 'notes')).toBeDefined();
   });
 
+  describe('panel settings', () => {
+    const drilldowns = [{ type: 'url_drilldown', label: 'Open host', url: 'https://example.com' }];
+    const panelSettings = {
+      drilldowns,
+      hide_title: true,
+      hide_border: true,
+      time_range: { from: 'now-7d', to: 'now' },
+    };
+
+    it('keeps them out of the resolver input when editing a Lens panel', async () => {
+      const existing = createPanel('requests', LENS_EMBEDDABLE_TYPE, {
+        ...ESQL_METRIC_CONFIG,
+        ...panelSettings,
+      });
+      const resolvePanelContent = createResolverMock(createResolvePanelContent());
+
+      const result = await executeDashboardUpsert({
+        dashboardData: { title: 'Test', panels: [existing] },
+        upsert: { panels: [{ id: 'requests', content: metricRequest('change the title') }] },
+        logger,
+        resolvePanelContent,
+      });
+
+      expect(resolvePanelContent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          existingPanel: expect.objectContaining({ config: ESQL_METRIC_CONFIG }),
+        })
+      );
+      expect(result.failures).toEqual([]);
+      expect(findPanel(result.dashboardData, 'requests')?.config).toEqual({
+        type: 'metric',
+        ...panelSettings,
+      });
+    });
+
+    it('sets them from the panel item without editing the content', async () => {
+      const existing = createPanel('notes', 'markdown', { content: 'Notes', title: 'Notes' });
+
+      const result = await executeDashboardUpsert({
+        dashboardData: { title: 'Test', panels: [existing] },
+        upsert: { panels: [{ id: 'notes', hide_title: true, hide_border: true }] },
+        logger,
+      });
+
+      expect(result.failures).toEqual([]);
+      expect(findPanel(result.dashboardData, 'notes')?.config).toEqual({
+        content: 'Notes',
+        title: 'Notes',
+        hide_title: true,
+        hide_border: true,
+      });
+    });
+
+    it('sets them on a new panel', async () => {
+      const result = await executeDashboardUpsert({
+        dashboardData: { title: 'Test', panels: [] },
+        upsert: { panels: [{ id: 'notes', content: markdownContent('Notes'), hide_title: true }] },
+        logger,
+      });
+
+      expect(result.failures).toEqual([]);
+      expect(findPanel(result.dashboardData, 'notes')?.config).toEqual(
+        expect.objectContaining({ content: 'Notes', hide_title: true })
+      );
+    });
+
+    it('keeps the ones an edit leaves out, then applies the edited config and the panel item', async () => {
+      const existing = createPanel('swimlane', 'ml_anomaly_swimlane', {
+        job_ids: ['job-1'],
+        swimlane_type: 'overall',
+        ...panelSettings,
+      });
+
+      const result = await executeDashboardUpsert({
+        dashboardData: { title: 'Test', panels: [existing] },
+        upsert: {
+          panels: [
+            {
+              id: 'swimlane',
+              content: {
+                type: 'ml_anomaly_swimlane',
+                config: {
+                  job_ids: ['job-2'],
+                  swimlane_type: 'overall',
+                  hide_title: false,
+                  hide_border: false,
+                },
+              },
+              hide_title: true,
+              time_range: null,
+            },
+          ],
+        },
+        logger,
+      });
+
+      expect(result.failures).toEqual([]);
+      expect(findPanel(result.dashboardData, 'swimlane')?.config).toEqual({
+        job_ids: ['job-2'],
+        swimlane_type: 'overall',
+        drilldowns,
+        hide_title: true,
+        hide_border: false,
+      });
+    });
+  });
+
   it('places new panels below existing panels, which keep their place, until the layout step', async () => {
     const result = await executeDashboardUpsert({
       dashboardData: { title: 'Test', panels: [createLensPanel('existing', 0)] },
@@ -457,7 +668,7 @@ describe('executeDashboardUpsert', () => {
   });
 
   describe('rejected changes', () => {
-    const vegaPanel = createPanel('vega-1', VEGA_VIS_TYPE, { spec: '{}' });
+    const vegaPanel = createPanel('vega-1', VEGA_EMBEDDABLE_TYPE, { spec: '{}' });
 
     it.each<{
       name: string;
@@ -637,7 +848,7 @@ describe('executeDashboardUpsert', () => {
       {
         name: 'a request edit of a Vega panel that reads Query DSL',
         panels: [
-          createPanel('vega-dsl', VEGA_VIS_TYPE, {
+          createPanel('vega-dsl', VEGA_EMBEDDABLE_TYPE, {
             spec: `{
               // Kibana stores Vega specs as HJSON
               data: {
@@ -787,6 +998,26 @@ describe('executeDashboardUpsert', () => {
         kind: 'panel',
         identifier: 'kpi',
         error: 'Data query 2 of the new panel "kpi" needs a `description` or an `esql` query.',
+      },
+      {
+        name: 'a new custom_content panel that removes a query',
+        panels: [],
+        upsert: {
+          panels: [
+            {
+              id: 'kpi',
+              content: {
+                type: 'custom_content',
+                query: 'totals',
+                dataQueries: [{ description: 'totals' }, { remove: true }],
+              },
+            },
+          ],
+        },
+        kind: 'panel',
+        identifier: 'kpi',
+        error:
+          'Data query 2 of the new panel "kpi" removes a query, but a new panel has none to remove.',
       },
       {
         name: 'a custom_content edit that removes every query and sends data queries',
@@ -1830,8 +2061,8 @@ describe('executeDashboardUpsert', () => {
               type === 'custom_content'
                 ? CUSTOM_CONTENT_EMBEDDABLE_TYPE
                 : type === 'vega'
-                ? VEGA_VIS_TYPE
-                : LENS_EMBEDDABLE_TYPE,
+                  ? VEGA_EMBEDDABLE_TYPE
+                  : LENS_EMBEDDABLE_TYPE,
             config: { updated: true },
           })
         );
@@ -1844,7 +2075,7 @@ describe('executeDashboardUpsert', () => {
         return { result, resolvePanelContent };
       };
 
-      const vegaPanel = createPanel('vega-1', VEGA_VIS_TYPE, { spec: '{}' });
+      const vegaPanel = createPanel('vega-1', VEGA_EMBEDDABLE_TYPE, { spec: '{}' });
 
       it('edits a Vega panel with type "vega"', async () => {
         const { result, resolvePanelContent } = await editWith(vegaPanel, {
@@ -1859,7 +2090,7 @@ describe('executeDashboardUpsert', () => {
       });
 
       it('edits a vega panel that reads ES|QL', async () => {
-        const esqlVegaPanel = createPanel('vega-esql', VEGA_VIS_TYPE, {
+        const esqlVegaPanel = createPanel('vega-esql', VEGA_EMBEDDABLE_TYPE, {
           spec: JSON.stringify({
             data: { url: { '%type%': 'esql', query: 'FROM logs | STATS c = COUNT(*)' } },
             mark: 'bar',
@@ -2198,6 +2429,63 @@ describe('executeDashboardUpsert', () => {
       ]);
     });
 
+    describe('the time range a panel is resolved with', () => {
+      const addPanel = {
+        panels: [
+          {
+            id: 'kpi',
+            content: {
+              type: 'custom_content' as const,
+              query: 'Show error rate KPI',
+              dataQueries: [{ esql: 'FROM logs-* | STATS error_rate = AVG(error)' }],
+            },
+          },
+        ],
+      };
+      const resolveWith = async (
+        dashboardTimeRange: { from: string; to: string } | undefined,
+        callTimeRange: { from: string; to: string } | undefined
+      ) => {
+        const resolvePanelContent = createResolverMock(async () =>
+          createResolvedPanelContent({
+            type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
+            config: { template: '<div>KPI</div>' },
+          })
+        );
+        await executeDashboardUpsert({
+          dashboardData: {
+            title: 'Test',
+            panels: [],
+            ...(dashboardTimeRange ? { time_range: dashboardTimeRange } : {}),
+          },
+          upsert: { ...addPanel, ...(callTimeRange ? { time_range: callTimeRange } : {}) },
+          logger,
+          resolvePanelContent,
+        });
+        return resolvePanelContent.mock.calls[0][0];
+      };
+
+      it('is the one the call sets, over the one the dashboard had', async () => {
+        const request = await resolveWith(
+          { from: 'now-15m', to: 'now' },
+          { from: '2024-03-10T11:00:00.000Z', to: '2024-03-10T12:00:00.000Z' }
+        );
+
+        expect(request.timeRange).toEqual({
+          from: '2024-03-10T11:00:00.000Z',
+          to: '2024-03-10T12:00:00.000Z',
+        });
+      });
+
+      it("is the dashboard's when the call sets none, and absent when neither has one", async () => {
+        expect((await resolveWith({ from: 'now-15m', to: 'now' }, undefined)).timeRange).toEqual({
+          from: 'now-15m',
+          to: 'now',
+        });
+        expect((await resolveWith(undefined, undefined)).timeRange).toBeUndefined();
+      });
+    });
+
     it('accepts removeAllQueries on a new custom_content panel', async () => {
       const resolvePanelContent = createResolverMock(async () =>
         createResolvedPanelContent({
@@ -2389,6 +2677,50 @@ describe('executeDashboardUpsert', () => {
       expect(result.failures).toEqual([]);
     });
 
+    it('hands a removal past the current queries to the resolver instead of asking for a query', async () => {
+      const existingPanel: AttachmentPanel = {
+        id: 'cc-1',
+        type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
+        config: {
+          esql_query: [
+            'FROM logs | STATS count = COUNT(*)',
+            'FROM logs | STATS c = COUNT(*) BY host',
+          ],
+          template: '<div>Old</div>',
+        },
+        grid: { x: 0, y: 0, w: 24, h: 6 },
+      };
+      const resolvePanelContent = createResolverMock(async () =>
+        createResolvedPanelContent({
+          type: CUSTOM_CONTENT_EMBEDDABLE_TYPE,
+          config: { template: '<div>New</div>' },
+        })
+      );
+
+      const result = await executeDashboardUpsert({
+        dashboardData: { title: 'Test', panels: [existingPanel] },
+        upsert: {
+          panels: [
+            {
+              id: 'cc-1',
+              content: { type: 'custom_content', dataQueries: [{}, {}, { remove: true }] },
+            },
+          ],
+        },
+        logger,
+        resolvePanelContent,
+      });
+
+      expect(resolvePanelContent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'custom_content',
+          dataQueries: [{}, {}, { remove: true }],
+          existingPanel,
+        })
+      );
+      expect(result.failures).toEqual([]);
+    });
+
     it('accepts a custom_content edit that only removes every query', async () => {
       const existingPanel: AttachmentPanel = {
         id: 'cc-1',
@@ -2573,6 +2905,21 @@ describe('executeDashboardUpsert', () => {
   });
 
   describe('schema', () => {
+    it.each([
+      ['date math', { from: 'now-7d', to: 'now' }],
+      ['ISO dates', { from: '2024-05-20T00:00:00.000Z', to: '2024-05-24T23:59:59.999Z' }],
+    ])('accepts a time range in %s', (_label, timeRange) => {
+      expect(upsertDashboardSchema.safeParse({ time_range: timeRange }).success).toBe(true);
+    });
+
+    it.each([
+      ['words that are not date math', { from: 'last 7 days', to: 'now' }],
+      ['an unknown unit', { from: 'now-7x', to: 'now' }],
+      ['a start after the end', { from: 'now', to: 'now-7d' }],
+    ])('rejects a time range with %s, so panels are never built over it', (_label, timeRange) => {
+      expect(upsertDashboardSchema.safeParse({ time_range: timeRange }).success).toBe(false);
+    });
+
     it('accepts a markdown config-source panel with content and optional settings', () => {
       const result = upsertDashboardSchema.safeParse({
         panels: [
@@ -2603,6 +2950,14 @@ describe('executeDashboardUpsert', () => {
       });
 
       expect(result.success).toBe(false);
+    });
+
+    it('keeps an unknown options key for the validator', () => {
+      const result = upsertDashboardSchema.parse({
+        options: { hide_borders: true, hide_panel_titles: true },
+      });
+
+      expect(result.options).toEqual({ hide_borders: true, hide_panel_titles: true });
     });
   });
 });

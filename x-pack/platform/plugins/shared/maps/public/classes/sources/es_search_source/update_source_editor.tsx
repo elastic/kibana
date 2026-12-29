@@ -30,10 +30,11 @@ import type { IESSource } from '../es_source';
 import type { OnSourceChangeArgs } from '../source';
 import type { IField } from '../../fields/field';
 import { ScalingForm } from './util/scaling_form';
+import type { ESSearchSourceDescriptor } from '../../../../common/descriptor_types';
 
 interface Props {
   indexPatternId: string;
-  onChange(...args: OnSourceChangeArgs[]): void;
+  onChange(...args: OnSourceChangeArgs<ESSearchSourceDescriptor>[]): void;
   tooltipFields: ESDocField[];
   sortField: string;
   sortOrder: SortDirection;
@@ -116,15 +117,15 @@ export class UpdateSourceEditor extends Component<Props, State> {
     });
   }
   _onTooltipPropertiesChange = (propertyNames: string[]) => {
-    this.props.onChange({ propName: 'tooltipProperties', value: propertyNames });
+    this.props.onChange({ propName: 'tooltip_properties', value: propertyNames });
   };
 
   _onSortFieldChange = (sortField?: string) => {
-    this.props.onChange({ propName: 'sortField', value: sortField });
+    this.props.onChange({ propName: 'sort_field', value: sortField });
   };
 
   _onSortOrderChange = (e: ChangeEvent<HTMLSelectElement>) => {
-    this.props.onChange({ propName: 'sortOrder', value: e.target.value });
+    this.props.onChange({ propName: 'sort_order', value: e.target.value });
   };
 
   _renderTooltipsPanel() {

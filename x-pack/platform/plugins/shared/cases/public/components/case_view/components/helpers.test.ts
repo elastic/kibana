@@ -19,7 +19,11 @@ import {
 import { FILE_ATTACHMENT_TYPE } from '../../../../common/constants';
 import type { AttachmentUIV2 } from '../../../../common/ui/types';
 import { getManualAlertIds } from '../../../../common/utils/attachments/manual_alert_ids';
-import { filterCaseAttachmentsBySearchTerm, getAttachmentItemCount } from './helpers';
+import {
+  countAttachmentsByType,
+  filterCaseAttachmentsBySearchTerm,
+  getAttachmentItemCount,
+} from './helpers';
 
 const comment = {
   ...alertComment,
@@ -126,6 +130,56 @@ describe('Case view helpers', () => {
           metadata: { title: 'Lens', soType: 'lens' },
         } as unknown as AttachmentUIV2)
       ).toBe(1);
+    });
+  });
+
+  describe('countAttachmentsByType', () => {
+    const timelineComment = (id: string, attachmentId: string) =>
+      ({
+        ...unifiedAlertComment,
+        id,
+        type: SECURITY_TIMELINE_ATTACHMENT_TYPE,
+        attachmentId,
+        metadata: { title: attachmentId },
+      }) as unknown as AttachmentUIV2;
+
+    it('counts the same timeline attached twice once', () => {
+      const counts = countAttachmentsByType(
+        [
+          timelineComment('c-1', 'timeline-1'),
+          timelineComment('c-2', 'timeline-1'),
+          timelineComment('c-3', 'timeline-2'),
+        ],
+        basicCase.owner
+      );
+
+      expect(counts.get(SECURITY_TIMELINE_ATTACHMENT_TYPE)).toBe(2);
+    });
+
+    it('counts every alert id across attachments', () => {
+      const counts = countAttachmentsByType(
+        [
+          unifiedAlertComment as unknown as AttachmentUIV2,
+          { ...unifiedAlertComment, attachmentId: ['ua-1', 'ua-2'] } as unknown as AttachmentUIV2,
+        ],
+        basicCase.owner
+      );
+
+      expect(counts.get(SECURITY_ALERT_ATTACHMENT_TYPE)).toBe(3);
+    });
+
+    it('does not count a timeline attachment without an attachmentId', () => {
+      const { attachmentId: _attachmentId, ...timelineWithoutId } = timelineComment(
+        'c-1',
+        'timeline-1'
+      ) as unknown as Record<string, unknown>;
+
+      const counts = countAttachmentsByType(
+        [timelineWithoutId as unknown as AttachmentUIV2, timelineComment('c-2', 'timeline-2')],
+        basicCase.owner
+      );
+
+      expect(counts.get(SECURITY_TIMELINE_ATTACHMENT_TYPE)).toBe(1);
     });
   });
 
@@ -382,7 +436,7 @@ describe('Case view helpers', () => {
           updatedAt: null,
           updatedBy: null,
           version: 'WzQ3LDFc',
-        } as unknown as AttachmentUIV2);
+        }) as unknown as AttachmentUIV2;
 
       it('filters dashboard attachments whose title matches case-insensitively', () => {
         const caseData = {
@@ -457,7 +511,7 @@ describe('Case view helpers', () => {
         updatedAt: null,
         updatedBy: null,
         version: 'WzQ3LDFc',
-      } as unknown as AttachmentUIV2);
+      }) as unknown as AttachmentUIV2;
 
     it('filters timeline attachments whose cached title matches case-insensitively', () => {
       const timelineComment = buildTimelineComment();
@@ -535,7 +589,7 @@ describe('Case view helpers', () => {
           updatedAt: null,
           updatedBy: null,
           version: 'WzQ3LDFc',
-        } as unknown as AttachmentUIV2);
+        }) as unknown as AttachmentUIV2;
 
       it('matches on entityName', () => {
         const caseData = { ...basicCase, comments: [buildEntityAttachment()] };

@@ -364,6 +364,20 @@ describe('RelayClient', () => {
     });
   });
 
+  it('cancelInstall posts the claim id to the cancel endpoint', async () => {
+    requestMock.mockResolvedValue({ status: 200, data: { status: 'cancelled' } } as never);
+
+    await createClient().cancelInstall('claim-1');
+
+    expect(requestMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://relay.test/v1/slack/install/cancel',
+        method: 'post',
+        data: { claim_id: 'claim-1' },
+      })
+    );
+  });
+
   it('unbind posts the tenant key to the uninstall endpoint', async () => {
     requestMock.mockResolvedValue({ status: 200, data: {} } as never);
 
@@ -396,6 +410,35 @@ describe('RelayClient', () => {
         expect.objectContaining({
           url: 'https://relay.test/v1/slack/tenants/team%2FA/channels?status=available',
           method: 'get',
+        })
+      );
+    });
+
+    it('requests autojoin and keeps can_autojoin and requires_join only when true', async () => {
+      requestMock.mockResolvedValue({
+        status: 200,
+        data: {
+          channels: [
+            { scope_id: 'C1', display_name: 'a', requires_join: true },
+            { scope_id: 'C2', display_name: 'b', requires_join: false },
+          ],
+          can_autojoin: true,
+        },
+      } as never);
+
+      await expect(
+        createClient().listAvailableChannels('team-A', { autojoin: true })
+      ).resolves.toEqual({
+        channels: [
+          { scope_id: 'C1', display_name: 'a', requires_join: true },
+          { scope_id: 'C2', display_name: 'b' },
+        ],
+        truncated: false,
+        can_autojoin: true,
+      });
+      expect(requestMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'https://relay.test/v1/slack/tenants/team-A/channels?status=available&autojoin=true',
         })
       );
     });
@@ -606,6 +649,18 @@ describe('RelayClient', () => {
       );
     });
 
+    it.each([
+      [undefined, {}],
+      [{ autojoin: false }, {}],
+      [{ autojoin: true }, { autojoin: true }],
+    ])('sends the body for options %p', async (options, body) => {
+      requestMock.mockResolvedValue({ status: 200, data: { status: 'bound' } } as never);
+
+      await createClient().bind('team-A', 'C123', options);
+
+      expect(requestMock).toHaveBeenCalledWith(expect.objectContaining({ data: body }));
+    });
+
     it('encodes special characters in tenantKey and channelId', async () => {
       requestMock.mockResolvedValue({ status: 200, data: { status: 'bound' } } as never);
 
@@ -614,6 +669,63 @@ describe('RelayClient', () => {
       expect(requestMock).toHaveBeenCalledWith(
         expect.objectContaining({
           url: 'https://relay.test/v1/slack/tenants/team%2FA/bindings/C%201/bind',
+        })
+      );
+    });
+  });
+
+  describe('isChannelBound', () => {
+    const channelUrl = 'https://relay.test/v1/slack/tenants/team-A/bindings/C123';
+
+    it('GETs the per-channel binding endpoint and returns true', async () => {
+      requestMock.mockResolvedValue({
+        status: 200,
+        data: { scope_type: 'SUB', scope_id: 'C123' },
+      } as never);
+
+      await expect(createClient().isChannelBound('team-A', 'C123')).resolves.toBe(true);
+
+      expect(requestMock).toHaveBeenCalledWith(
+        expect.objectContaining({ url: channelUrl, method: 'get' })
+      );
+    });
+
+    it('returns false on a 404 with the not_bound reason', async () => {
+      requestMock.mockResolvedValue({
+        status: 404,
+        data: { message: "This channel isn't connected.", reason: 'not_bound' },
+      } as never);
+
+      await expect(createClient().isChannelBound('team-A', 'C123')).resolves.toBe(false);
+    });
+
+    it('throws on a 404 without the not_bound reason', async () => {
+      requestMock.mockResolvedValue({ status: 404, data: 'Not Found' } as never);
+
+      await expect(createClient().isChannelBound('team-A', 'C123')).rejects.toMatchObject({
+        statusCode: 404,
+      });
+    });
+
+    it('throws on a 403', async () => {
+      requestMock.mockResolvedValue({
+        status: 403,
+        data: { message: 'not connected', reason: 'not_connected' },
+      } as never);
+
+      await expect(createClient().isChannelBound('team-A', 'C123')).rejects.toMatchObject({
+        statusCode: 403,
+      });
+    });
+
+    it('encodes special characters in tenantKey and channelId', async () => {
+      requestMock.mockResolvedValue({ status: 200, data: {} } as never);
+
+      await createClient().isChannelBound('team/A', 'C 1');
+
+      expect(requestMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'https://relay.test/v1/slack/tenants/team%2FA/bindings/C%201',
         })
       );
     });
@@ -631,6 +743,58 @@ describe('RelayClient', () => {
           method: 'delete',
         })
       );
+    });
+  });
+
+  describe('withRunContext', () => {
+    const readBody = { channel: { id: 'C123', name: 'alerts' }, messages: [], truncated: false };
+
+    const messagesUrl = 'https://relay.test/v1/slack/tenants/team-A/channels/C123/messages';
+
+    it('sends the conversation id on every request, sends the execution id on reads and posts, and leaves the parent client unscoped', async () => {
+      requestMock
+        .mockResolvedValueOnce({ status: 200, data: readBody } as never)
+        .mockResolvedValueOnce({
+          status: 202,
+          data: { ref: '1700000000.000100', channel: 'C123' },
+        } as never)
+        .mockResolvedValueOnce({ status: 200, data: readBody } as never);
+      const client = createClient();
+      const scoped = client.withRunContext({
+        conversationId: 'conv-1',
+        executionId: 'exec-1',
+      });
+
+      await scoped.readMessages({ tenantKey: 'team-A', channelId: 'C123', limit: 10 });
+      await scoped.trigger({ tenantKey: 'team-A', channel: 'C123', message: 'hello' });
+      await client.readMessages({ tenantKey: 'team-A', channelId: 'C123' });
+
+      const [[read], [post], [unscoped]] = requestMock.mock.calls;
+      expect(read.url).toBe(`${messagesUrl}?execution_id=exec-1&limit=10`);
+      expect(read.headers).toEqual({
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer essu_kibana-token',
+        'x-elastic-conversation-id': 'conv-1',
+      });
+      expect(post.headers).toHaveProperty('x-elastic-conversation-id', 'conv-1');
+      expect(post.data).toEqual({
+        tenant_key: 'team-A',
+        channel: 'C123',
+        message: 'hello',
+        execution_id: 'exec-1',
+      });
+      expect(unscoped.url).toBe(messagesUrl);
+      expect(unscoped.headers).not.toHaveProperty('x-elastic-conversation-id');
+    });
+
+    it('reads without an execution id when the run has none', async () => {
+      requestMock.mockResolvedValueOnce({ status: 200, data: readBody } as never);
+
+      await createClient()
+        .withRunContext({ conversationId: 'conv-1' })
+        .readMessages({ tenantKey: 'team-A', channelId: 'C123' });
+
+      expect(requestMock.mock.calls[0][0].url).toBe(messagesUrl);
     });
   });
 

@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { getUniqueName, processImageFile, rejectIfTooManyImages } from './upload_image';
+import {
+  getUniqueName,
+  processImageFile,
+  rejectIfTooManyImages,
+  rejectInvalidImage,
+} from './upload_image';
 import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
 import {
   AttachmentType,
@@ -16,8 +21,6 @@ import {
 (global as unknown as { createImageBitmap: jest.Mock }).createImageBitmap = jest
   .fn()
   .mockResolvedValue({ close: jest.fn() });
-const mockCreateImageBitmap = (global as unknown as { createImageBitmap: jest.Mock })
-  .createImageBitmap;
 
 describe('getUniqueName', () => {
   it('returns the original name when no collision', () => {
@@ -45,6 +48,7 @@ describe('rejectIfTooManyImages', () => {
     const reportEvent = jest.fn();
 
     const rejected = rejectIfTooManyImages({
+      file: new File([new Uint8Array(100)], 'a.png', { type: 'image/png' }),
       currentImageCount: MAX_IMAGES_PER_ROUND - 1,
       addErrorToast,
       reportEvent,
@@ -55,11 +59,12 @@ describe('rejectIfTooManyImages', () => {
     expect(reportEvent).not.toHaveBeenCalled();
   });
 
-  it('blocks the image and reports telemetry once the limit is reached', () => {
+  it('blocks the image and reports it once the limit is reached', () => {
     const addErrorToast = jest.fn();
     const reportEvent = jest.fn();
 
     const rejected = rejectIfTooManyImages({
+      file: new File([new Uint8Array(100)], 'a.png', { type: 'image/png' }),
       currentImageCount: MAX_IMAGES_PER_ROUND,
       addErrorToast,
       reportEvent,
@@ -67,8 +72,10 @@ describe('rejectIfTooManyImages', () => {
 
     expect(rejected).toBe(true);
     expect(addErrorToast).toHaveBeenCalledTimes(1);
-    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
+    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.FileRejected, {
       reason: 'too_many',
+      mime_type: 'image/png',
+      file_size: 100,
     });
   });
 });
@@ -86,6 +93,55 @@ const makeFilesClient = (overrides?: Record<string, unknown>) => ({
 
 const makeAddErrorToast = () => jest.fn();
 const makeReportEvent = () => jest.fn();
+
+describe('rejectInvalidImage', () => {
+  it('allows a PNG or JPEG under the size limit', () => {
+    const addErrorToast = jest.fn();
+    const reportEvent = jest.fn();
+
+    expect(
+      rejectInvalidImage({ file: makeFile('a.png', 'image/png', 100), addErrorToast, reportEvent })
+    ).toBe(false);
+    expect(
+      rejectInvalidImage({ file: makeFile('a.jpg', 'image/jpeg', 100), addErrorToast, reportEvent })
+    ).toBe(false);
+    expect(addErrorToast).not.toHaveBeenCalled();
+  });
+
+  it.each(['image/gif', 'image/webp', 'image/heic'])('refuses %s with a toast', (type) => {
+    const addErrorToast = jest.fn();
+    const reportEvent = jest.fn();
+
+    expect(
+      rejectInvalidImage({ file: makeFile('anim', type, 100), addErrorToast, reportEvent })
+    ).toBe(true);
+    expect(addErrorToast).toHaveBeenCalledTimes(1);
+    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.FileRejected, {
+      reason: 'invalid_type',
+      mime_type: type,
+      file_size: 100,
+    });
+  });
+
+  it('refuses an image over the size limit with a toast', () => {
+    const addErrorToast = jest.fn();
+    const reportEvent = jest.fn();
+
+    expect(
+      rejectInvalidImage({
+        file: makeFile('big.png', 'image/png', MAX_IMAGE_BYTES + 1),
+        addErrorToast,
+        reportEvent,
+      })
+    ).toBe(true);
+    expect(addErrorToast).toHaveBeenCalledTimes(1);
+    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.FileRejected, {
+      reason: 'too_large',
+      mime_type: 'image/png',
+      file_size: MAX_IMAGE_BYTES + 1,
+    });
+  });
+});
 
 describe('processImageFile', () => {
   afterEach(() => {
@@ -121,11 +177,81 @@ describe('processImageFile', () => {
       },
     ]);
     expect(addErrorToast).not.toHaveBeenCalled();
-    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadSucceeded, {
+    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.FileUploadFinished, {
+      outcome: 'success',
       mime_type: 'image/png',
       file_size: 100,
     });
     expect(result).toBe(true);
+  });
+
+  describe('preloading the image before it is added', () => {
+    const RealImage = global.Image;
+    let decode: jest.Mock;
+
+    beforeEach(() => {
+      decode = jest.fn();
+      class FakeImage {
+        src = '';
+        decode = decode;
+      }
+      global.Image = FakeImage as unknown as typeof Image;
+    });
+
+    afterEach(() => {
+      global.Image = RealImage;
+    });
+
+    const run = (upsertAttachments: jest.Mock, abortSignal?: AbortSignal) =>
+      processImageFile({
+        file: makeFile('shot.png', 'image/png', 100),
+        name: 'shot.png',
+        filesClient: makeFilesClient() as never,
+        upsertAttachments,
+        addErrorToast: makeAddErrorToast(),
+        reportEvent: makeReportEvent(),
+        abortSignal,
+        getImageUrl: () => '/api/files/shot/blob',
+      });
+
+    it('adds the attachment only after the image has loaded', async () => {
+      let finishDecode: () => void = () => {};
+      decode.mockReturnValue(new Promise<void>((resolve) => (finishDecode = resolve)));
+      const upsertAttachments = jest.fn();
+
+      const done = run(upsertAttachments);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(decode).toHaveBeenCalledTimes(1);
+      expect(upsertAttachments).not.toHaveBeenCalled();
+
+      finishDecode();
+
+      await expect(done).resolves.toBe(true);
+      expect(upsertAttachments).toHaveBeenCalledTimes(1);
+    });
+
+    it('adds the attachment anyway when the image fails to load', async () => {
+      decode.mockRejectedValue(new Error('broken'));
+      const upsertAttachments = jest.fn();
+
+      await expect(run(upsertAttachments)).resolves.toBe(true);
+
+      expect(upsertAttachments).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not add the attachment when the upload is cancelled while the image loads', async () => {
+      const controller = new AbortController();
+      decode.mockImplementation(() => {
+        controller.abort();
+        return Promise.resolve();
+      });
+      const upsertAttachments = jest.fn();
+
+      await expect(run(upsertAttachments, controller.signal)).resolves.toBe(true);
+
+      expect(upsertAttachments).not.toHaveBeenCalled();
+    });
   });
 
   it('shows an error toast and returns false when the file does not actually decode as an image', async () => {
@@ -149,66 +275,47 @@ describe('processImageFile', () => {
     expect(filesClient.create).not.toHaveBeenCalled();
     expect(upsertAttachments).not.toHaveBeenCalled();
     expect(addErrorToast).toHaveBeenCalledTimes(1);
-    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
-      reason: 'invalid_type',
+    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.FileUploadFinished, {
+      outcome: 'failed',
+      reason: 'invalid_content',
       mime_type: 'image/jpeg',
+      file_size: 100,
     });
     expect(result).toBe(false);
   });
 
-  it('shows an error toast and skips upload for unsupported mime type', async () => {
-    const filesClient = makeFilesClient();
-    const upsertAttachments = jest.fn();
+  it('reports a cancelled upload and does not toast when the image is removed while it is checked', async () => {
+    const controller = new AbortController();
+    (global as unknown as { createImageBitmap: jest.Mock }).createImageBitmap.mockImplementation(
+      () => {
+        controller.abort();
+        return Promise.reject(new Error('aborted'));
+      }
+    );
     const addErrorToast = makeAddErrorToast();
     const reportEvent = makeReportEvent();
 
     const result = await processImageFile({
-      file: makeFile('image.gif', 'image/gif', 100),
-      name: 'image.gif',
-      filesClient: filesClient as never,
-      upsertAttachments,
+      file: makeFile('shot.png', 'image/png', 100),
+      name: 'shot.png',
+      filesClient: makeFilesClient() as never,
+      upsertAttachments: jest.fn(),
       addErrorToast,
       reportEvent,
+      abortSignal: controller.signal,
     });
 
-    expect(filesClient.create).not.toHaveBeenCalled();
-    expect(upsertAttachments).not.toHaveBeenCalled();
-    expect(addErrorToast).toHaveBeenCalledTimes(1);
-    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
-      reason: 'invalid_type',
-      mime_type: 'image/gif',
-    });
-    expect(result).toBe(false);
+    expect(addErrorToast).not.toHaveBeenCalled();
+    expect(reportEvent.mock.calls).toEqual([
+      [
+        AGENT_BUILDER_EVENT_TYPES.FileUploadFinished,
+        { outcome: 'cancelled', mime_type: 'image/png', file_size: 100 },
+      ],
+    ]);
+    expect(result).toBe(true);
   });
 
-  it('shows an error toast and skips upload when file is too large', async () => {
-    const filesClient = makeFilesClient();
-    const upsertAttachments = jest.fn();
-    const addErrorToast = makeAddErrorToast();
-    const reportEvent = makeReportEvent();
-
-    const result = await processImageFile({
-      file: makeFile('big.png', 'image/png', MAX_IMAGE_BYTES + 1),
-      name: 'big.png',
-      filesClient: filesClient as never,
-      upsertAttachments,
-      addErrorToast,
-      reportEvent,
-    });
-
-    expect(filesClient.create).not.toHaveBeenCalled();
-    expect(upsertAttachments).not.toHaveBeenCalled();
-    expect(addErrorToast).toHaveBeenCalledTimes(1);
-    expect(reportEvent).toHaveBeenCalledWith(AGENT_BUILDER_EVENT_TYPES.ImageUploadRejected, {
-      reason: 'too_large',
-      mime_type: 'image/png',
-      file_size: MAX_IMAGE_BYTES + 1,
-    });
-    expect(result).toBe(false);
-    expect(mockCreateImageBitmap).not.toHaveBeenCalled();
-  });
-
-  it('skips upsertAttachments and does not toast when aborted', async () => {
+  it('skips upsertAttachments, does not toast and reports a cancelled upload when aborted', async () => {
     const controller = new AbortController();
     controller.abort();
 
@@ -235,7 +342,12 @@ describe('processImageFile', () => {
 
     expect(upsertAttachments).not.toHaveBeenCalled();
     expect(addErrorToast).not.toHaveBeenCalled();
-    expect(reportEvent).not.toHaveBeenCalled();
+    expect(reportEvent.mock.calls).toEqual([
+      [
+        AGENT_BUILDER_EVENT_TYPES.FileUploadFinished,
+        { outcome: 'cancelled', mime_type: 'image/png', file_size: 100 },
+      ],
+    ]);
     expect(result).toBe(true);
   });
 
@@ -259,7 +371,12 @@ describe('processImageFile', () => {
 
     expect(upsertAttachments).not.toHaveBeenCalled();
     expect(addErrorToast).toHaveBeenCalledTimes(1);
-    expect(reportEvent).not.toHaveBeenCalled();
+    expect(reportEvent.mock.calls).toEqual([
+      [
+        AGENT_BUILDER_EVENT_TYPES.FileUploadFinished,
+        { outcome: 'failed', reason: 'upload_error', mime_type: 'image/png', file_size: 100 },
+      ],
+    ]);
     expect(result).toBe(false);
   });
 });

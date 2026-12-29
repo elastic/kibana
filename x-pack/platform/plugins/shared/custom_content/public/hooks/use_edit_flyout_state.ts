@@ -9,7 +9,6 @@ import { useReducer, useCallback, useRef, useEffect } from 'react';
 import type { EuiThemeColorModeStandard, EuiThemeComputed } from '@elastic/eui';
 import type { AggregateQuery, Filter, Query, TimeRange, ProjectRouting } from '@kbn/es-query';
 import type { ESQLControlVariable } from '@kbn/esql-types';
-import { getEsQueryConfig } from '@kbn/data-plugin/public';
 import {
   getLinkBasePath,
   fetchEsqlData,
@@ -98,7 +97,7 @@ export const useEditFlyoutState = ({
     };
   }, []);
 
-  const { agentBuilder, core, search } = getServices();
+  const { agentBuilder, core, search, nowProvider } = getServices();
   const isAiAvailable = Boolean(agentBuilder);
 
   const setDraftTemplate = useCallback((v: string) => {
@@ -142,7 +141,7 @@ export const useEditFlyoutState = ({
           query,
           filters,
           esqlVariables,
-          esQueryConfig: getEsQueryConfig(core.uiSettings),
+          now: nowProvider.get(),
         });
         if (!controller.signal.aborted) {
           dispatch({ type: 'PATCH_QUERY', id, patch: { esqlData: result } });
@@ -173,8 +172,8 @@ export const useEditFlyoutState = ({
       filters,
       esqlVariables,
       core.http,
-      core.uiSettings,
       search,
+      nowProvider,
     ]
   );
 
@@ -206,7 +205,7 @@ export const useEditFlyoutState = ({
             query,
             filters,
             esqlVariables,
-            esQueryConfig: getEsQueryConfig(core.uiSettings),
+            now: nowProvider.get(),
           }
         );
         if (controller.signal.aborted) return;
@@ -241,8 +240,8 @@ export const useEditFlyoutState = ({
     filters,
     esqlVariables,
     core.http,
-    core.uiSettings,
     search,
+    nowProvider,
     colorMode,
     euiTheme,
     onRunPreview,

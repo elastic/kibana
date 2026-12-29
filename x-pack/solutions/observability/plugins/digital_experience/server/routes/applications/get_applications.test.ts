@@ -7,7 +7,7 @@
 
 import { errors as esErrors } from '@elastic/elasticsearch';
 import { forbidden } from '@hapi/boom';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type {
   ApplicationSummary,
   MobileApplicationSummary,
@@ -34,6 +34,7 @@ const app = (
   environments: [],
   pageLoads: { count: pageLoads },
   sessions: null,
+  experience: null,
   webVitals: {
     lcp: { p75Ms: null, sampleCount: 0, ratings: null },
     inp: { p75Ms: null, sampleCount: 0, ratings: null },
@@ -276,6 +277,8 @@ describe('getApplications', () => {
       sessions: { count: sessions },
       users: { count: 1 },
       crashFreeSessions: { value: null, previous: null, delta: null },
+      experienceScore: { value: null, previous: null, delta: null },
+      experienceCounts: { good: 0, tolerating: 0, frustrated: 0 },
       errorRate: null,
       lastSeen: null,
     });

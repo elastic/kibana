@@ -6,6 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
+import type { Type } from '@kbn/config-schema';
 import type { IRouter } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { WorkflowsManagementApiActions } from '@kbn/workflows';
@@ -24,10 +25,14 @@ import { MAX_WORKFLOW_ENTITY_ID_LENGTH } from '../utils/route_constants';
 import { executionIdParamSchema } from '../utils/schemas';
 import { createWorkflowManagementAuditLogMock } from '../utils/workflow_audit_logging.mock';
 
+type QuerySchema = Type<{ collapse?: string }>;
+
 describe('Execution Routes', () => {
-  let routeHandlers: Record<string, { handler: (...args: any[]) => Promise<any> }>;
+  let routeHandlers: Record<
+    string,
+    { handler: (...args: any[]) => Promise<any>; querySchema?: QuerySchema }
+  >;
   let mockApi: Record<string, jest.Mock>;
-  let mockSpaces: { getSpaceId: jest.Mock };
   let mockRouter: IRouter;
   let mockLogger: ReturnType<typeof loggingSystemMock.createLogger>;
   let mockBulkGetProfiles: jest.Mock;
@@ -76,6 +81,8 @@ describe('Execution Routes', () => {
     customError: jest.fn((params?: any) => ({ type: 'customError', ...params })),
     forbidden: jest.fn((params?: any) => ({ type: 'forbidden', ...params })),
     conflict: jest.fn((params?: any) => ({ type: 'conflict', ...params })),
+    redirected: jest.fn((params?: any) => ({ type: 'redirected', ...params })),
+    renderAnonymousCoreApp: jest.fn((params?: any) => ({ type: 'anonymousCoreApp', ...params })),
   };
   const defaultAuthzResult = {
     [WorkflowsManagementApiActions.readExecution]: true,
@@ -96,7 +103,6 @@ describe('Execution Routes', () => {
     routeHandlers = {};
     mockLogger = loggingSystemMock.createLogger();
     mockBulkGetProfiles = jest.fn().mockResolvedValue([]);
-    mockSpaces = { getSpaceId: jest.fn().mockReturnValue('default') };
     mockApi = {
       getWorkflow: jest.fn(),
       runWorkflowWithAlertPreprocessing: jest.fn(),
@@ -115,7 +121,8 @@ describe('Execution Routes', () => {
       resumeWorkflowExecutionExternally: jest.fn(),
       resumeWorkflowExecutionExternallyViaGet: jest.fn(),
       resumeWorkflowExecutionExternallyWithInput: jest.fn(),
-      getExternalResumeFormPage: jest.fn(),
+      getExternalResumeFormDefinition: jest.fn(),
+      submitExternalResumeForm: jest.fn(),
       getChildWorkflowExecutions: jest.fn(),
     };
     mockApi.getWorkflowExecution.mockResolvedValue({ id: 'ex-1', managed: false });
@@ -123,18 +130,39 @@ describe('Execution Routes', () => {
     const createVersionedRoute = (method: string, path: string) => ({
       addVersion: jest
         .fn()
-        .mockImplementation((_config: unknown, handler: (...args: any[]) => Promise<any>) => {
-          routeHandlers[`${method}:${path}`] = {
-            handler: async (context, request, response) => {
-              request.authzResult ??= defaultAuthzResult;
-              return handler(context, request, response);
-            },
-          };
-          return { addVersion: jest.fn() };
-        }),
+        .mockImplementation(
+          (
+            { validate }: { validate?: { request?: { query?: QuerySchema } } },
+            handler: (...args: any[]) => Promise<any>
+          ) => {
+            routeHandlers[`${method}:${path}`] = {
+              querySchema: validate?.request?.query,
+              handler: async (context, request, response) => {
+                request.authzResult ??= defaultAuthzResult;
+                request.spaceId ??= 'default';
+                return handler(context, request, response);
+              },
+            };
+            return { addVersion: jest.fn() };
+          }
+        ),
     });
 
+    // An unversioned route or an http resource: the handler gets the request as it is.
+    const registerRoute =
+      (method: string) => (config: { path: string }, routeHandler: (...args: any[]) => any) => {
+        routeHandlers[`${method}:${config.path}`] = {
+          querySchema: undefined,
+          handler: async (context, request, response) => {
+            request.spaceId ??= 'default';
+            return routeHandler(context, request, response);
+          },
+        };
+      };
+
     const router = {
+      get: jest.fn().mockImplementation(registerRoute('GET')),
+      post: jest.fn().mockImplementation(registerRoute('POST')),
       versioned: {
         get: jest
           .fn()
@@ -162,6 +190,7 @@ describe('Execution Routes', () => {
 
     registerExecutionRoutes({
       router,
+      httpResources: { register: jest.fn().mockImplementation(registerRoute('RESOURCE')) },
       api: mockApi as any,
       workflowsService: {
         getCoreStart: jest
@@ -169,13 +198,20 @@ describe('Execution Routes', () => {
           .mockResolvedValue({ userProfile: { bulkGet: mockBulkGetProfiles } }),
       },
       logger: mockLogger,
-      spaces: mockSpaces as any,
       audit: createWorkflowManagementAuditLogMock(),
       config: { hitlExternalResume: { enabled: true } } as WorkflowsManagementConfig,
     } as unknown as RouteDependencies);
   });
 
   const handler = (method: string, path: string) => routeHandlers[`${method}:${path}`]?.handler;
+
+  it.each([
+    '/api/workflows/workflow/executions',
+    '/api/workflows/workflow/{workflowId}/executions',
+  ])('rejects workflowId as a collapse field on GET %s', (path) => {
+    const { querySchema } = routeHandlers[`GET:${path}`];
+    expect(() => querySchema?.validate({ collapse: 'workflowId' })).toThrow();
+  });
 
   describe('POST /api/workflows/workflow/{id}/run (run_workflow)', () => {
     const path = '/api/workflows/workflow/{id}/run';
@@ -509,6 +545,14 @@ describe('Execution Routes', () => {
 
   describe('GET /api/workflows/workflow/{workflowId}/executions (get_workflow_executions)', () => {
     const path = '/api/workflows/workflow/{workflowId}/executions';
+
+    it('accepts an empty first-page cursor for collapsed executions', () => {
+      const { querySchema } = routeHandlers[`GET:${path}`];
+      expect(querySchema?.validate({ collapse: 'status', searchAfter: '[]' })).toMatchObject({
+        collapse: 'status',
+        searchAfter: '[]',
+      });
+    });
 
     it('should register the route handler', () => {
       expect(handler('GET', path)).toBeDefined();
@@ -1191,7 +1235,6 @@ describe('Execution Routes', () => {
         router: mockRouter,
         api: mockApi as any,
         logger: loggingSystemMock.createLogger(),
-        spaces: mockSpaces as any,
         audit: createWorkflowManagementAuditLogMock(),
         config: { hitlExternalResume: { enabled: false } } as WorkflowsManagementConfig,
       } as unknown as RouteDependencies);
@@ -1282,33 +1325,197 @@ describe('Execution Routes', () => {
       expect(handler('GET', path)).toBeDefined();
     });
 
-    it('should return the HTML form page', async () => {
-      mockApi.getExternalResumeFormPage.mockResolvedValue('<html>form</html>');
+    it('redirects an old form link to the page app form', async () => {
       const h = handler('GET', path)!;
       const request = {
         params: { executionId: 'ex-1', stepId: 'step-exec-1' },
         query: { token: 'resume-token' },
-        basePath: '/kbn',
+        basePath: '/kbn/s/marketing',
       };
 
       const result = await h(mockContext, request as any, mockResponse as any);
 
-      expect(mockApi.getExternalResumeFormPage).toHaveBeenCalledWith({
+      expect(mockApi.getExternalResumeFormDefinition).not.toHaveBeenCalled();
+      expect(result).toEqual({
+        type: 'redirected',
+        headers: {
+          location: '/kbn/s/marketing/forms/resume/ex-1/step-exec-1?token=resume-token',
+          'cache-control': 'no-store',
+          'referrer-policy': 'no-referrer',
+        },
+      });
+    });
+
+    it('answers an empty token with the invalid link page, not a redirect', async () => {
+      const h = handler('GET', path)!;
+      const request = {
+        params: { executionId: 'ex-1', stepId: 'step-exec-1' },
+        query: { token: '' },
+        basePath: '',
+      };
+
+      const result = await h(mockContext, request as any, mockResponse as any);
+
+      expect(mockResponse.redirected).not.toHaveBeenCalled();
+      expect(result).toMatchObject({
+        status: 401,
+        options: {
+          bypassErrorFormat: true,
+          headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+        },
+      });
+      expect(result.body).toContain('This workflow response link is no longer valid');
+    });
+
+    it('keeps its published token contract: an empty token is valid input', () => {
+      const querySchema = routeHandlers[`GET:${path}`]?.querySchema;
+      expect(() => querySchema?.validate({ token: '' })).not.toThrow();
+      expect(() => querySchema?.validate({ token: 'x'.repeat(129) })).toThrow();
+    });
+  });
+
+  describe('external resume form app', () => {
+    const appPath = '/forms/resume/{executionId}/{stepId}';
+    const apiPath = '/internal/workflows/resume/{executionId}/{stepId}';
+    const formRequest = {
+      params: { executionId: 'ex-1', stepId: 'step-exec-1' },
+      query: { token: 'resume-token' },
+    };
+    const definition = { title: 'Submit your response', description: 'Please respond' };
+
+    it('serves the app shell, without a cache, once the token matches', async () => {
+      mockApi.getExternalResumeFormDefinition.mockResolvedValue(definition);
+
+      const result = await handler('RESOURCE', appPath)!(
+        mockContext,
+        { ...formRequest } as any,
+        mockResponse as any
+      );
+
+      expect(mockApi.getExternalResumeFormDefinition).toHaveBeenCalledWith({
         token: 'resume-token',
         executionId: 'ex-1',
         stepId: 'step-exec-1',
         spaceId: 'default',
-        basePath: '/kbn',
       });
+      expect(result).toEqual({
+        type: 'anonymousCoreApp',
+        headers: { 'cache-control': 'no-store' },
+      });
+    });
+
+    it('serves the error page, never the app, for a wrong or used link', async () => {
+      mockApi.getExternalResumeFormDefinition.mockRejectedValue(
+        new ExternalResumeError('Invalid resume token', 401)
+      );
+
+      const result = await handler('RESOURCE', appPath)!(
+        mockContext,
+        { ...formRequest } as any,
+        mockResponse as any
+      );
+
+      expect(mockResponse.renderAnonymousCoreApp).not.toHaveBeenCalled();
+      // Not a 401: Kibana answers a 401 on this URL with a login redirect.
       expect(result).toMatchObject({
-        type: 'ok',
-        headers: {
-          'content-type': 'text/html; charset=utf-8',
-          'cache-control': 'no-store',
-          'referrer-policy': 'no-referrer',
+        status: 404,
+        options: {
+          headers: expect.objectContaining({
+            'cache-control': 'no-store',
+            'referrer-policy': 'no-referrer',
+          }),
         },
-        body: '<html>form</html>',
       });
+    });
+
+    it('returns the form definition as JSON without a cache', async () => {
+      mockApi.getExternalResumeFormDefinition.mockResolvedValue(definition);
+
+      const result = await handler('GET', apiPath)!(
+        mockContext,
+        { ...formRequest } as any,
+        mockResponse as any
+      );
+
+      expect(result).toEqual({
+        type: 'ok',
+        body: definition,
+        headers: { 'cache-control': 'no-store' },
+      });
+    });
+
+    it('hides the reason of an unexposed error behind the invalid link message', async () => {
+      mockApi.getExternalResumeFormDefinition.mockRejectedValue(
+        new ExternalResumeError('Link expired or already used', 401)
+      );
+
+      const result = await handler('GET', apiPath)!(
+        mockContext,
+        { ...formRequest } as any,
+        mockResponse as any
+      );
+
+      expect(result).toMatchObject({ type: 'customError', statusCode: 404 });
+      expect(JSON.stringify(result)).not.toContain('expired');
+    });
+
+    it('returns the field issues of an invalid submit as a 400', async () => {
+      const issues = [{ path: ['severity'], message: 'This field is required' }];
+      mockApi.submitExternalResumeForm.mockResolvedValue({ status: 'invalid', issues });
+
+      const result = await handler('POST', apiPath)!(
+        mockContext,
+        { ...formRequest, body: {} } as any,
+        mockResponse as any
+      );
+
+      expect(result).toMatchObject({
+        type: 'badRequest',
+        body: { attributes: { issues } },
+        headers: { 'cache-control': 'no-store' },
+      });
+    });
+
+    it('confirms a submit without the execution id', async () => {
+      mockApi.submitExternalResumeForm.mockResolvedValue({
+        status: 'submitted',
+        resumed: { resumedBy: 'external_resume:step-exec-1' },
+      });
+      const request = { ...formRequest, body: { severity: 'high' } };
+
+      const result = await handler('POST', apiPath)!(
+        mockContext,
+        request as any,
+        mockResponse as any
+      );
+
+      expect(mockApi.submitExternalResumeForm).toHaveBeenCalledWith({
+        token: 'resume-token',
+        executionId: 'ex-1',
+        stepId: 'step-exec-1',
+        spaceId: 'default',
+        values: { severity: 'high' },
+        request,
+      });
+      expect(result).toEqual({
+        type: 'ok',
+        body: { submitted: true },
+        headers: { 'cache-control': 'no-store' },
+      });
+    });
+
+    it('answers a link that another response already used like a wrong token', async () => {
+      mockApi.submitExternalResumeForm.mockRejectedValue(
+        new ExternalResumeError('This workflow response link is no longer valid', 409)
+      );
+
+      const result = await handler('POST', apiPath)!(
+        mockContext,
+        { ...formRequest, body: {} } as any,
+        mockResponse as any
+      );
+
+      expect(result).toMatchObject({ type: 'customError', statusCode: 404 });
     });
   });
 

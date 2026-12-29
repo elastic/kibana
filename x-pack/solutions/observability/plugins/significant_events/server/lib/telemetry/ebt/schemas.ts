@@ -317,6 +317,14 @@ const knowledgeIndicatorFeaturesIdentifiedSchema: RootSchema<KnowledgeIndicatorF
           'The state of the features identification task (success, failure, or canceled)',
       },
     },
+    error_code: {
+      type: 'keyword',
+      _meta: {
+        description:
+          'Why the iteration did not succeed; set only when state is failure or canceled: agent_did_not_finalize (the agent ended without a successful finalize_features call), invalid_finalize_output (the finalize_features call carried no features array), connector_error (the model connector or its provider returned an HTTP error, such as an auth failure or a rate limit), aborted (the request was cancelled), or internal_error',
+        optional: true,
+      },
+    },
     filters_capped: {
       type: 'boolean',
       _meta: {
@@ -662,7 +670,10 @@ const discoveryCompletedSchema: RootSchema<DiscoveryCompletedProps> = {
   held_back_count: optionalCount('Detections the classifier held back'),
   needs_agent_count: optionalCount('Detections the classifier routed to the agent'),
   written_rule_count: optionalCount(
-    'Distinct rules the agent reported done in this run, including those whose detections it wrote no event for'
+    'Distinct batch rules selected for processed-marker stamping: derived from events written by this run plus validated agent-reported rules'
+  ),
+  unknown_reported_rule_count: optionalCount(
+    'Reported rule uuids that were not in the discovery batch and were excluded from stamping'
   ),
   classifier_failed: {
     type: 'boolean',
@@ -846,6 +857,37 @@ const agentToolEventWriteSchema: RootSchema<AgentToolEventWriteProps> = {
     _meta: {
       description:
         'Distinct workflow_execution_id values of the stored detections behind the signals; joins discovery to the detection runs it consumed. Absent when no signal names a stored detection',
+      optional: true,
+    },
+  },
+  onset_at: {
+    type: 'date',
+    _meta: {
+      description:
+        'Estimated start of the problem: the earliest change point among the detections behind the event, at the resolution of the scan bucket. Present only on the write that creates an event, and only when one of those detections carries a change point',
+      optional: true,
+    },
+  },
+  onset_source: {
+    type: 'keyword',
+    _meta: {
+      description: 'Where onset_at came from: change_point. Present with onset_at',
+      optional: true,
+    },
+  },
+  onset_change_point_type: {
+    type: 'keyword',
+    _meta: {
+      description:
+        'Type of the change point onset_at was read from (step_change, spike, dip, trend_change, distribution_change). A sudden increase (step_change, spike) is a direct reading of when the matches rose; the other types locate the start of the problem less reliably. Present with onset_at',
+      optional: true,
+    },
+  },
+  detected_at: {
+    type: 'date',
+    _meta: {
+      description:
+        'When the earliest detection that carries a change point was written, among the detections behind the event. Splits onset-to-event into onset-to-detection and detection-to-event. Present with onset_at',
       optional: true,
     },
   },
