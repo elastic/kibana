@@ -818,7 +818,7 @@ describe('Actions Plugin', () => {
         _primary_term: 1,
         _source: {
           type: 'manifest',
-          raw:  manifestRaw
+          raw: manifestRaw,
         },
       };
 
