@@ -11,12 +11,12 @@ applies_to:
 
 The CrowdSec Security Engine connector blocks IP addresses and ranges for a limited time in a CrowdSec Security Engine that you host yourself. It also checks whether an address is blocked or allowlisted, searches alerts, and lifts blocks. It uses the [Local API](https://docs.crowdsec.net/docs/next/local_api/intro/) of the Security Engine.
 
-You can use this connector in **Agent Builder** and **Workflows**. The actions marked _(Not exposed to agents)_ change what CrowdSec blocks, so they aren't available to agents.
+You can use this connector in **Agent Builder** and **Workflows**. Agents can use the actions that read data. The actions marked _(Not exposed to agents)_ change what CrowdSec blocks.
 
 To bring CrowdSec alerts into {{es}}, use the [CrowdSec integration](https://www.elastic.co/docs/reference/integrations/crowdsec).
 
 ::::{warning}
-A block applies to every bouncer connected to the Security Engine, and blocking the wrong address can cut off legitimate users or services. CrowdSec doesn't check its allowlists when a block comes from this connector. Run `checkAllowlist` before `blockIp`, as in the [workflow example](#crowdsec-security-engine-workflow-example).
+A [bouncer](https://docs.crowdsec.net/u/bouncers/intro/) is the component that stops the traffic for a block. A block applies to every bouncer connected to the Security Engine, and blocking the wrong address can cut off legitimate users or services. CrowdSec doesn't check its allowlists when a block comes from this connector. Run `checkAllowlist` before `blockIp`, as in the [workflow example](#crowdsec-security-engine-workflow-example).
 ::::
 
 ## Prerequisites [crowdsec-security-engine-prerequisites]
@@ -26,9 +26,9 @@ Before you create a connector:
 * On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
 * On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
 * The Security Engine must run CrowdSec 1.8.2 or later.
-* {{kib}} must be able to reach the Local API over the network, at an `https` address. By default, the Local API listens over HTTP on `127.0.0.1` only. To change this, refer to [Get API credentials](#crowdsec-security-engine-api-credentials).
+* {{kib}} must be able to reach the Local API over the network, at an `https` address. By default, the Local API listens over HTTP on `127.0.0.1` only. To change this, refer to [Set up the Local API and a machine account](#crowdsec-security-engine-api-credentials).
 * At least one [bouncer](https://docs.crowdsec.net/u/bouncers/intro/) must be connected to the Security Engine. CrowdSec records the blocks, and the bouncers stop the traffic.
-* The clocks of {{kib}} and of the CrowdSec server must be synchronized. The connector sends the start time of each block, so a block can end too early if the {{kib}} clock is late.
+* The clocks of {{kib}} and of the CrowdSec server must be synchronized. The connector sends the start time of each block. If the {{kib}} clock is late, a block can end too early.
 
 Each connector works with one Security Engine. To cover several, create one connector for each.
 
@@ -40,9 +40,9 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 The connector signs in with a CrowdSec machine account, which has a machine ID and a password. A bouncer API key doesn't work.
 
-CrowdSec has no roles for machine accounts. Any validated account can read and send alerts, and add or remove blocks. Create an account for this connector only, so that you can delete it without affecting anything else.
+CrowdSec has no roles for machine accounts. Any validated account can read and send alerts, and add or remove blocks. Create an account for this connector only. You can then delete it without affecting anything else.
 
-### Get API credentials [crowdsec-security-engine-api-credentials]
+### Set up the Local API and a machine account [crowdsec-security-engine-api-credentials]
 
 Do these steps on the CrowdSec server. If you don't manage it, ask its administrator for the address, the machine ID, the password, and the certificate authority (CA) certificate.
 
@@ -64,7 +64,7 @@ Do these steps on the CrowdSec server. If you don't manage it, ask its administr
 CrowdSec Security Engine connectors have the following configuration properties:
 
 CrowdSec Local API URL
-:   The `https` address of the Local API, for example `https://crowdsec.example.com:8080`. Leave out the path, because the connector adds it.
+:   The `https` address of the Local API, for example `https://crowdsec.example.com:8080`. Leave out the path, because the connector replaces any path with its own. If you use a reverse proxy, serve the Local API at the root of the host name.
 
 Machine ID
 :   The ID of the machine account.
@@ -80,6 +80,8 @@ Verification mode
 
 ### Connector networking configuration [crowdsec-security-engine-connector-networking-configuration]
 
+Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings.
+
 {applies_to}`serverless: preview` The Local API must be reachable from the internet.
 
 {applies_to}`stack: preview 9.7` If you use the [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings) setting, add the host of the Local API to it.
@@ -90,7 +92,7 @@ You can test connectors when you create or edit the connector in {{kib}}. The te
 
 ## Connector actions [crowdsec-security-engine-connector-actions]
 
-The connector has the following actions. You can run them as workflow steps or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
+The connector has the following actions. You can run `blockIp` and `unblockIp` as workflow steps or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API, but agents can't use them.
 
 ::::{note}
 The _(Not exposed to agents)_ limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including `blockIp` and `unblockIp`. A workflow can also run them, including a workflow that an agent starts.
@@ -200,13 +202,15 @@ For an address, use `{{ }}`. If the template finds nothing, the text is empty an
 ## Usage notes [crowdsec-security-engine-usage-notes]
 
 * **Repeated blocks.** A second block of the same address is added next to the first one, and the longest one wins. After an error or a timeout, run `getIpBlockStatus` before you block the address again.
-* **Lifted blocks.** `removedCount` is the proof that `unblockIp` lifted something. When it's `0`, a wider range can still cover the address, and `getIpBlockStatus` shows it. The alert of a list can still show in `getIpBlockStatus` after `unblockIp`, because it stays as long as any address of the list is active.
+* **Lifted blocks.** `removedCount` is the number of decisions that `unblockIp` ended. When it's `0`, a wider range can still cover the address, and `getIpBlockStatus` shows it. The alert of a list can still show in `getIpBlockStatus` after `unblockIp`, because it stays as long as any address of the list is active.
 * **Addresses from a list.** If you lift the block of an address that comes from the community blocklist or a subscribed list, the next update of the list might block it again. To keep an address from being blocked, add it to an [allowlist](https://docs.crowdsec.net/docs/next/local_api/centralized_allowlists/) in CrowdSec.
 * **IPv4 addresses.** Enter an IPv4 address or range in its IPv4 form, such as `192.0.2.10` or `198.51.100.0/24`, and not as `::ffff:192.0.2.10` or `::ffff:198.51.100.0/120`. Otherwise, the block might not stop IPv4 traffic, and CrowdSec reads such a range as a single address.
 * **Sharing with CrowdSec.** CrowdSec records the blocks of this connector as manual decisions, which it doesn't share by default. If your Security Engine is enrolled in the CrowdSec Console and shares manual decisions, CrowdSec also receives these blocks.
-* **Restart of CrowdSec.** {{kib}} signs in once and uses the same token for up to 55 minutes. By default, a restart of CrowdSec cancels the token, so the first action after it fails with a 401 error and the next one signs in again. In a workflow, add `on-failure` with a `retry` to the first step that uses the connector.
+* **Restart of CrowdSec.** {{kib}} reuses its sign-in token for up to 55 minutes. By default, a restart of CrowdSec cancels the token. The first action after the restart then fails with a 401 error, and the next one signs in again. To get through a restart in a workflow, add `on-failure` with a `retry` to the first step that uses the connector.
 * **Deleted accounts.** After you delete the machine account, a token that {{kib}} already has stays valid until it expires, at most one hour after the sign-in.
-* **Large responses.** Alerts with many events can exceed the default limit of 1 MB for the response of a connector. Lower `limit`, or raise the limit of the workflow step with `max-step-size`, for example `10mb`.
+* **Large responses.** Alerts with many events can make a response exceed 1 MB, and {{kib}} refuses larger responses by default. In a workflow, raise the limit of the step with `max-step-size`, for example `10mb`. For `searchAlerts`, you can also lower `limit`.
+
+  {applies_to}`stack: preview 9.7` To raise the limit for every connector, set [`xpack.actions.maxResponseContentLength`](/reference/configuration-reference/alerting-settings.md#action-settings).
 
 ## Troubleshooting [crowdsec-security-engine-troubleshooting]
 
