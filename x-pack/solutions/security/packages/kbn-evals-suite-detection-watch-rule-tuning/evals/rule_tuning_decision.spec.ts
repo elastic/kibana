@@ -90,9 +90,9 @@ const DATASET_NAME = 'security: rule-tuning-workflow-decision';
  *   - `threshold`: a `threshold` rule whose count sits just under a benign ceiling —
  *     several distinct hosts each fire just above it, with no entity shared across
  *     hosts for an exception or query to key on.
- *   - `schedule`: the FPs are routine events that only land inside the rule because
- *     its lookback is far wider than the activity needs; the alerts are recent while
- *     their events are spread across a now-24h window, which the model can see.
+ *   - `schedule`: routine events from logs that arrived hours late in one upload. The
+ *     alerts are recent, their events are 4-20 hours old and `event.ingested` is just
+ *     before the alerts, so only the rule's now-24h lookback brought them into one run.
  *   - `manual`: no automated branch applies — every entity is distinct with no shared
  *     key and nothing separates benign from malicious. A cluster that shares one
  *     identifiable entity is `exception`, whatever the rule type or alert volume
@@ -164,14 +164,14 @@ const TUNING_FIXTURES: Array<{
     expected: 'schedule',
     ruleType: 'query',
     description:
-      'Authentication events hours apart are in scope only through the now-24h lookback - tighten interval and from',
+      'Authentication logs uploaded hours late are alerted on through the now-24h lookback - tighten interval and from',
   },
   {
     id: 'fp-schedule-offhours-batch',
     expected: 'schedule',
     ruleType: 'query',
     description:
-      'Data pipeline processes on separate hosts, hours apart, fall inside a now-24h lookback - tighten interval and from',
+      'Data pipeline logs from separate hosts, uploaded hours late, are alerted on through the now-24h lookback - tighten interval and from',
   },
   {
     id: 'fp-unfixable-noise',

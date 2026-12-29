@@ -222,6 +222,7 @@ behind them. A fixture with no scored repetition counts as N/A.
   change are not comparable with later ones.
 - Scores cannot be compared with runs made before the seeded threshold, new terms and schedule
   alerts changed and the EQL and ES|QL fixtures were added.
+- The two schedule cases model logs that arrive hours late in one upload.
 - No fixture covers `threat_match` rules.
 - No evaluator checks that the proposed change would remove the seeded false positives. `ValidProposal`
   checks the shape of the payload, and the query language on EQL and ES|QL rules, so a query

@@ -187,13 +187,19 @@ export const changeTypeAccuracyDefensible: Evaluator = {
   },
 };
 
+/** Whitespace and comments before the first token of an EQL query. */
+const LEADING_EQL_COMMENTS = /^(?:\s|\/\/.*(?:\n|$)|\/\*[\s\S]*?\*\/)*/;
+
+/** A sequence, a sample, or an event category (bare or quoted) followed by `where`. */
+const EQL_START = /^(?:sequence\b|sample\b|(?:[\w.]+|"""[\s\S]*?"""|"(?:[^"\\]|\\.)*")\s+where\b)/i;
+
 /** Whether an EQL or ES|QL rule got a query in its own language. */
 const isInRuleLanguage = (query: string, ruleType: string | undefined): boolean => {
   if (ruleType === 'eql') {
-    return /^\s*(sequence\b|sample\b|[\w.]+\s+where\b)/i.test(query);
+    return EQL_START.test(query.replace(LEADING_EQL_COMMENTS, ''));
   }
   if (ruleType === 'esql') {
-    return /^\s*from\s/i.test(query) && Parser.parse(query).errors.length === 0;
+    return Parser.parse(query).errors.length === 0;
   }
   return true;
 };

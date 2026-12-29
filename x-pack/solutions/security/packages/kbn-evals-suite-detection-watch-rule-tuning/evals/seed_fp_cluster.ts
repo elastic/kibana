@@ -340,9 +340,9 @@ const ENTITY_PROFILES: Record<
     { host: 'relay-23', user: 'svc_logstash', ip: '10.80.5.23', process: 'logstash' },
     { host: 'relay-23', user: 'svc_logstash', ip: '10.80.5.23', process: 'logstash' },
   ],
-  // Schedule-labeled fixtures: the FPs are real-but-stale events a shorter
-  // lookback would never see, spread across entities (an exception cannot cover
-  // them and the query itself is fine — only the sweep window is wrong).
+  // Schedule-labeled fixtures: routine events from hosts whose logs arrived hours after they
+  // happened, all in one upload. Only the now-24h lookback reaches back to them. They are spread
+  // across entities, so an exception cannot cover them, and the query itself is fine.
   'fp-schedule-stale-logins': [
     { host: 'web-11', user: 'svc_batch', ip: '10.81.0.1', process: 'cron' },
     { host: 'api-12', user: 'svc_report', ip: '10.81.1.2', process: 'at' },
@@ -460,13 +460,21 @@ const typeSpecificCreateFields = (ruleType: string): Record<string, unknown> => 
   }
 };
 
+const isScheduleFixture = (fixtureId: string): boolean => fixtureId.startsWith('fp-schedule-');
+
 /** Alert fields the diagnosis can read only when the rule asks for them. */
-const investigationFields = (ruleType: string) => {
+const investigationFields = (fixtureId: string, ruleType: string) => {
   const extra: Record<string, string[]> = {
     threshold: ['kibana.alert.threshold_result.count', 'kibana.alert.threshold_result.from'],
     new_terms: ['kibana.alert.new_terms'],
   };
-  return { field_names: ['kibana.alert.original_time', ...(extra[ruleType] ?? [])] };
+  return {
+    field_names: [
+      'kibana.alert.original_time',
+      ...(extra[ruleType] ?? []),
+      ...(isScheduleFixture(fixtureId) ? ['event.ingested'] : []),
+    ],
+  };
 };
 
 /**
@@ -617,6 +625,9 @@ const alertReason = (doc: Record<string, unknown>, name: string, severity: strin
 /** How long after its newest event a rule that runs on time writes an alert. */
 const ALERT_DELAY_MS = 90 * 1000;
 
+/** How long before its alerts were written a schedule fixture's late upload was ingested. */
+const UPLOAD_AGE_MS = 60 * 1000;
+
 const eventAgeMs = (fixtureId: string, i: number): number =>
   hoursAgo(fixtureId, i) * 60 * 60 * 1000 || ALERT_DELAY_MS;
 
@@ -651,6 +662,9 @@ const eventAlerts = (
     for (const [path, values] of Object.entries(EVIDENCE_FIELDS[fixtureId] ?? {})) {
       setPath(doc, path, values[values.length === 1 ? 0 : i]);
     }
+    if (isScheduleFixture(fixtureId)) {
+      setPath(doc, 'event.ingested', new Date(at.getTime() - UPLOAD_AGE_MS).toISOString());
+    }
     if (ruleType === 'eql' || ruleType === 'esql') {
       setPath(doc, 'event.category', ['process']);
     } else if (ruleType === 'new_terms') {
@@ -681,9 +695,9 @@ const fixtureAlerts = (
 };
 
 /**
- * Schedule fixtures need a window wide enough that their spread-out alert timestamps all land
- * inside it: the over-wide lookback must be visible to the model as the rule's defect. Every
- * other fixture gets the now-10m window its burst-shaped cluster implies.
+ * A now-24h window lets one run alert on events uploaded hours after they happened; a lookback
+ * close to the interval would skip them. Every other fixture gets the now-10m window its
+ * burst-shaped cluster implies.
  */
 const ruleWindow = (fixtureId: string) => ({
   interval: '5m',
@@ -781,7 +795,7 @@ export const seededEvidence = (fixtureId: string, ruleType: string) => {
       ...ruleScoring(fixtureId),
       ...ruleWindow(fixtureId),
       ...typeSpecificCreateFields(ruleType),
-      investigation_fields: investigationFields(ruleType),
+      investigation_fields: investigationFields(fixtureId, ruleType),
     },
     alerts: fixtureAlerts(fixtureId, ruleType, 'seeded rule', at).map((alert) => ({
       ...alert,
@@ -940,7 +954,7 @@ export const seedRuleAndFpAlerts = async (
         description: `kbn-evals rule-tuning seeded rule ${opaqueToken}`,
         tags: ['eval-rule-tuning'],
         ...typeSpecificCreateFields(fixture.ruleType),
-        investigation_fields: investigationFields(fixture.ruleType),
+        investigation_fields: investigationFields(fixture.id, fixture.ruleType),
       }),
     }
   );
