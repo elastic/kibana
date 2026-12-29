@@ -66,11 +66,11 @@ export class DiscoveryHandoverCalls {
   /**
    * After a reconciliation in the space; does nothing unless it completed with no failed operation,
    * no strategy error and no rule skipped for the space's budget, so every knowledge indicator has
-   * its rule before Discovery's go. With the engine `healthy` there it purges Discovery, otherwise, or when
-   * the space isn't retired yet, it retires it: a retire that threw on `_enable`, or a space set up
-   * before the deployment turned Discovery off, is handed over this way. A space is never retired
-   * and purged by the same reconciliation, so Discovery's rules stay disabled, and a revert
-   * possible, until at least the next one. Retire and purge do nothing in a space past them.
+   * its rule before Discovery's go. With the engine `healthy` there it purges Discovery, otherwise,
+   * or when the space isn't retired yet, it retires it: a retire that threw on `_enable`, or a space
+   * set up before the deployment turned Discovery off, is handed over this way. One reconciliation
+   * never both retires and purges a space. A purge deletes Discovery's rules and workflows and
+   * can't be undone. Retire and purge do nothing in a space past them.
    *
    * @param accountRequest A request authenticated as the space's detection service account, which
    *   deletes Discovery's rules.
