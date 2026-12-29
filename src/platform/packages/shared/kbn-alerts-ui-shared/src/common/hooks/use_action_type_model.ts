@@ -96,8 +96,14 @@ export function useActionTypeModel({
   // renders, preventing infinite re-render loops in React Query (which re-runs select when its
   // function reference changes).
   const specBasedModel = useMemo(
-    () => (data ? transformSpecToActionTypeModel(data, docLinks, uiSettings) : null),
-    [data, docLinks, uiSettings]
+    () =>
+      data
+        ? transformSpecToActionTypeModel(data, docLinks, uiSettings, {
+            basePath: http.basePath,
+            actionTypeRegistry,
+          })
+        : null,
+    [data, docLinks, uiSettings, http.basePath, actionTypeRegistry]
   );
 
   return {

@@ -53,6 +53,7 @@ dependsOn:
   - '@kbn/licensing-types'
   - '@kbn/test-jest-helpers'
   - '@kbn/kibana-utils-browser'
+  - '@kbn/core-http-common'
 tags:
   - shared-browser
   - package

@@ -1,0 +1,50 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import React, { useState } from 'react';
+import { EuiIcon } from '@elastic/eui';
+import type { EuiIconProps, IconType } from '@elastic/eui';
+import type { ConnectorTypeIconServices } from '../utils/resolve_connector_type_icon';
+import {
+  DEFAULT_CONNECTOR_TYPE_ICON,
+  resolveConnectorTypeIcon,
+} from '../utils/resolve_connector_type_icon';
+
+export interface ConnectorTypeIconProps extends Omit<EuiIconProps, 'type' | 'onError'> {
+  actionTypeId: string;
+  iconUrl?: string;
+  services: ConnectorTypeIconServices;
+}
+
+const ConnectorTypeIconWithFallback = ({
+  actionTypeId,
+  iconUrl,
+  services,
+  ...iconProps
+}: ConnectorTypeIconProps): React.JSX.Element => {
+  const [failedIcons, setFailedIcons] = useState<ReadonlySet<IconType>>(() => new Set());
+  const icon = resolveConnectorTypeIcon({ ...services, actionTypeId, iconUrl, failedIcons });
+
+  return (
+    <EuiIcon
+      {...iconProps}
+      key={typeof icon === 'string' ? icon : undefined}
+      type={icon ?? DEFAULT_CONNECTOR_TYPE_ICON}
+      onError={icon ? () => setFailedIcons((failed) => new Set([...failed, icon])) : undefined}
+    />
+  );
+};
+
+/** Renders the connector icon and lets the surrounding Suspense boundary handle lazy icons. */
+export const ConnectorTypeIcon = (props: ConnectorTypeIconProps): React.JSX.Element => (
+  <ConnectorTypeIconWithFallback
+    key={JSON.stringify([props.actionTypeId, props.iconUrl])}
+    {...props}
+  />
+);
