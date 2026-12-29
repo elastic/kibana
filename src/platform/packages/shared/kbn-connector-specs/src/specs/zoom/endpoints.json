@@ -1,0 +1,24 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [
+    { "id": "api", "url": "https://api.zoom.us/v2", "purpose": "api" },
+    { "id": "authorize", "url": "https://zoom.us/oauth/authorize", "purpose": "authorize" },
+    { "id": "token", "url": "https://zoom.us/oauth/token", "purpose": "token" }
+  ],
+  "runtime": [
+    {
+      "id": "download",
+      "purpose": "download",
+      "pattern": "*.zoom.us",
+      "reason": "downloadRecordingFile fetches the download_url of a recording file, on zoom.us or a subdomain."
+    }
+  ],
+  "source": {
+    "url": "https://developers.zoom.us/api/zoap/meetings/methods",
+    "extractor": "openapi-servers",
+    "accepted": {
+      "extra": ["zoom.us"],
+      "reason": "The OAuth authorize and token endpoints are on zoom.us; the OpenAPI document lists only the API host."
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "servers": [
+    {
+      "id": "graph",
+      "url": "https://graph.microsoft.com",
+      "purpose": "api"
+    }
+  ],
+  "source": {
+    "url": "https://raw.githubusercontent.com/microsoftgraph/msgraph-metadata/master/openapi/v1.0/openapi.yaml",
+    "extractor": "openapi-servers"
+  }
+}

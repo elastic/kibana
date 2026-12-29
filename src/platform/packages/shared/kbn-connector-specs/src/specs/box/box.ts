@@ -19,6 +19,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { UISchemas, type ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import { withMcpClient, callToolContent, callToolJson } from '../../lib/mcp';
 import type {
   AiExtractFreeformInput,
@@ -60,7 +62,8 @@ import {
   WhoAmIInputSchema,
 } from './types';
 
-const BOX_MCP_SERVER_URL = 'https://mcp.box.com';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const BOX_MCP_SERVER_URL = serverUrl(ENDPOINTS, 'mcp');
 
 export const Box: ConnectorSpec = {
   metadata: {
@@ -80,8 +83,8 @@ export const Box: ConnectorSpec = {
       {
         type: 'oauth_authorization_code',
         defaults: {
-          authorizationUrl: 'https://account.box.com/api/oauth2/authorize',
-          tokenUrl: 'https://api.box.com/oauth2/token',
+          authorizationUrl: serverUrl(ENDPOINTS, 'authorize'),
+          tokenUrl: serverUrl(ENDPOINTS, 'token'),
           scope: 'root_readwrite ai.readwrite docgen.readwrite',
         },
         overrides: {
@@ -102,7 +105,7 @@ export const Box: ConnectorSpec = {
         .describe('Box MCP Server URL')
         .meta({
           widget: 'text',
-          placeholder: 'https://mcp.box.com',
+          placeholder: BOX_MCP_SERVER_URL,
           hidden: true,
           label: i18n.translate('connectorSpecs.box.config.serverUrl.label', {
             defaultMessage: 'MCP Server URL',

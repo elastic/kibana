@@ -59,6 +59,30 @@ describe('ZendeskConnector', () => {
     });
   });
 
+  describe('subdomain', () => {
+    const hostileSubdomains = ['evil.example#', 'evil.example/', 'a.b', 'a b', '-a', 'a-', 'a@b'];
+
+    it.each(hostileSubdomains)('rejects %j when the connector is saved', (subdomain) => {
+      expect(ZendeskConnector.schema?.safeParse({ subdomain }).success).toBe(false);
+    });
+
+    it.each(['your-company', 'Acme1', ' acme '])('accepts %j', (subdomain) => {
+      expect(ZendeskConnector.schema?.safeParse({ subdomain }).success).toBe(true);
+    });
+
+    it.each(hostileSubdomains)(
+      'never sends a request to the host built from %j',
+      async (subdomain) => {
+        const ctx = { ...mockContext, config: { subdomain } } as unknown as ActionContext;
+
+        await expect(
+          ZendeskConnector.actions.search.handler(ctx, { query: 'status:open' })
+        ).rejects.toThrow('is not valid for {subdomain}');
+        expect(mockClient.get).not.toHaveBeenCalled();
+      }
+    );
+  });
+
   describe('search action', () => {
     it('should call Zendesk search API', async () => {
       const mockResponse = { data: { results: [], count: 0 } };

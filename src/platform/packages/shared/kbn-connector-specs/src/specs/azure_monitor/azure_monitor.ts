@@ -27,6 +27,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import { getLogAnalyticsAccessToken } from './azure_ad_token';
 import {
   ListAlertsInputSchema,
@@ -67,8 +69,9 @@ import type {
   SetScheduledQueryRuleEnabledInput,
 } from './types';
 
-const ARM_BASE = 'https://management.azure.com';
-const LOG_ANALYTICS_QUERY_BASE = 'https://api.loganalytics.azure.com/v1';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const ARM_BASE = serverUrl(ENDPOINTS, 'arm');
+const LOG_ANALYTICS_QUERY_BASE = serverUrl(ENDPOINTS, 'logAnalytics');
 
 const ALERTS_API_VERSION = '2019-03-01';
 const METRICS_API_VERSION = '2023-10-01';

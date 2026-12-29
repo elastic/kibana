@@ -1,0 +1,15 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "include": ["google_oauth", "google_apis"],
+  "servers": [{ "id": "docs", "url": "https://docs.googleapis.com/v1", "purpose": "api" }],
+  "source": {
+    "url": "https://docs.googleapis.com/$discovery/rest?version=v1",
+    "extractor": "google-discovery-root",
+    "accepted": {
+      "extra": [
+        "www.googleapis.com"
+      ],
+      "reason": "The connector also calls the Drive API, which is served from www.googleapis.com and has its own discovery document; the Docs one lists only docs.googleapis.com."
+    }
+  }
+}

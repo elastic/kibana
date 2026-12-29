@@ -7,26 +7,36 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
 export const TREND_VISION_ONE_CONNECTOR_TYPE_ID = '.trend_vision_one';
 export const VENDOR = 'TrendAI Vision One';
 
+const ENDPOINTS = defineEndpoints(endpointsJson);
+
 /** United States, the first region of the product's API reference. */
-export const DEFAULT_API_URL = 'https://api.xdr.trendmicro.com';
+export const DEFAULT_API_URL = serverUrl(ENDPOINTS, 'us');
+
+/** The documented regions, by the id of their server in endpoints.json. */
+const REGION_NAMES: ReadonlyArray<readonly [string, string]> = [
+  ['us', 'United States'],
+  ['de', 'Germany'],
+  ['sg', 'Singapore'],
+  ['jp', 'Japan'],
+  ['au', 'Australia'],
+  ['in', 'India'],
+  ['ae', 'United Arab Emirates'],
+  ['uk', 'United Kingdom'],
+  ['ca', 'Canada'],
+  ['za', 'South Africa'],
+  ['id', 'Indonesia'],
+];
 
 /** The documented regional API hosts, as listed in the product's API reference. */
-export const REGION_HOSTS: Readonly<Record<string, string>> = {
-  'United States': 'api.xdr.trendmicro.com',
-  Germany: 'api.eu.xdr.trendmicro.com',
-  Singapore: 'api.sg.xdr.trendmicro.com',
-  Japan: 'api.xdr.trendmicro.co.jp',
-  Australia: 'api.au.xdr.trendmicro.com',
-  India: 'api.in.xdr.trendmicro.com',
-  'United Arab Emirates': 'api.mea.xdr.trendmicro.com',
-  'United Kingdom': 'api.uk.xdr.trendmicro.com',
-  Canada: 'api.ca.xdr.trendmicro.com',
-  'South Africa': 'api.za.xdr.trendmicro.com',
-  Indonesia: 'api.id.xdr.trendmicro.com',
-};
+export const REGION_HOSTS: Readonly<Record<string, string>> = Object.fromEntries(
+  REGION_NAMES.map(([serverId, region]) => [region, new URL(serverUrl(ENDPOINTS, serverId)).host])
+);
 
 /** The top-level fields of an Observed Attack Techniques detection (vendor spec, GET /v3.0/oat/detections). */
 export const OAT_FIELDS = [

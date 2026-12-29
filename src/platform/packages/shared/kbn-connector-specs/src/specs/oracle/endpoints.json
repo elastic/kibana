@@ -1,0 +1,14 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [],
+  "fromConfig": [
+    {
+      "field": "host",
+      "in": "config",
+      "kind": "host",
+      "portField": "port",
+      "schemes": ["oracle"],
+      "purpose": "api"
+    }
+  ]
+}

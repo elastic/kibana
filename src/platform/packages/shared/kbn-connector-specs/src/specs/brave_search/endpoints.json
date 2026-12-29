@@ -1,0 +1,7 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "source": { "url": "https://api-dashboard.search.brave.com/openapi.json", "extractor": "openapi-servers" },
+  "servers": [
+    { "id": "api", "url": "https://api.search.brave.com/res/v1/web/search", "purpose": "api" }
+  ]
+}

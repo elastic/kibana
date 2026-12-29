@@ -22,6 +22,8 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosError } from 'axios';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import type {
   AddPullRequestCommentInput,
   ApprovePullRequestInput,
@@ -75,9 +77,10 @@ import {
   UpdatePullRequestInputSchema,
 } from './types';
 
-const BITBUCKET_API_BASE_URL = 'https://api.bitbucket.org/2.0';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const BITBUCKET_API_BASE_URL = serverUrl(ENDPOINTS, 'api');
 const BITBUCKET_API_BASE_URL_ORIGIN = new URL(BITBUCKET_API_BASE_URL).origin;
-const BITBUCKET_WEB_BASE_URL = 'https://bitbucket.org';
+const BITBUCKET_WEB_BASE_URL = serverUrl(ENDPOINTS, 'web');
 
 const getWorkspace = (ctx: ActionContext): string => {
   const workspace = (ctx.config?.workspace as string | undefined)?.trim();

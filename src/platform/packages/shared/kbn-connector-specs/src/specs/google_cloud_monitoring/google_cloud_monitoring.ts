@@ -27,6 +27,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import {
   ListAlertPoliciesInputSchema,
   GetAlertPolicyInputSchema,
@@ -56,7 +58,8 @@ import type {
   ListServiceLevelObjectivesInput,
 } from './types';
 
-const MONITORING_API_BASE = 'https://monitoring.googleapis.com/v3';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const MONITORING_API_BASE = serverUrl(ENDPOINTS, 'api');
 
 // Matches a full "projects/{p}/{collection}/{id}" name, mirroring the character-set
 // restriction already enforced by the Zod input schemas — including the negative

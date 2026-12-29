@@ -7,6 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { defineEndpoints, resolveServerUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
 export const MICROSOFT_ENTRA_ID_CONNECTOR_TYPE_ID = '.microsoft_entra_id';
 
 /** Values of the cloud setting. */
@@ -14,13 +17,10 @@ export const CLOUD_VALUES = ['global', 'usGovL4', 'usGovL5', 'china'] as const;
 export type Cloud = (typeof CLOUD_VALUES)[number];
 export const DEFAULT_CLOUD: Cloud = 'global';
 
-/** The Microsoft Graph host of each cloud. */
-export const GRAPH_HOSTS: Record<Cloud, string> = {
-  global: 'https://graph.microsoft.com',
-  usGovL4: 'https://graph.microsoft.us',
-  usGovL5: 'https://dod-graph.microsoft.us',
-  china: 'https://microsoftgraph.chinacloudapi.cn',
-};
+const ENDPOINTS = defineEndpoints(endpointsJson);
+
+/** The Microsoft Graph host of a cloud, from `endpoints.json`. */
+export const getGraphHost = (cloud: Cloud): string => resolveServerUrl(ENDPOINTS, { cloud });
 
 export const GRAPH_DEFAULT_SCOPE = 'https://graph.microsoft.com/.default';
 export const TOKEN_URL_PLACEHOLDER =

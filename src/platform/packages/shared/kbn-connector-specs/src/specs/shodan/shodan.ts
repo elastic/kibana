@@ -22,6 +22,11 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { i18n } from '@kbn/i18n';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const SHODAN_URL = serverUrl(ENDPOINTS, 'api');
 
 export const ShodanConnector: ConnectorSpec = {
   metadata: {
@@ -57,7 +62,7 @@ export const ShodanConnector: ConnectorSpec = {
       handler: async (ctx, input) => {
         const typedInput = input as { query: string; page?: number };
         const apiKey = ctx.secrets?.authType === 'api_key_header' ? ctx.secrets['X-Api-Key'] : '';
-        const response = await ctx.client.get('https://api.shodan.io/shodan/host/search', {
+        const response = await ctx.client.get(`${SHODAN_URL}/shodan/host/search`, {
           params: {
             query: typedInput.query,
             page: typedInput.page || 1,
@@ -85,12 +90,9 @@ export const ShodanConnector: ConnectorSpec = {
       handler: async (ctx, input) => {
         const typedInput = input as { ip: string };
         const apiKey = ctx.secrets?.authType === 'api_key_header' ? ctx.secrets['X-Api-Key'] : '';
-        const response = await ctx.client.get(
-          `https://api.shodan.io/shodan/host/${typedInput.ip}`,
-          {
-            params: { key: apiKey },
-          }
-        );
+        const response = await ctx.client.get(`${SHODAN_URL}/shodan/host/${typedInput.ip}`, {
+          params: { key: apiKey },
+        });
         return {
           ip: response.data.ip_str,
           ports: response.data.ports,
@@ -125,7 +127,7 @@ export const ShodanConnector: ConnectorSpec = {
       handler: async (ctx, input) => {
         const typedInput = input as { query: string; facets?: string };
         const apiKey = ctx.secrets?.authType === 'api_key_header' ? ctx.secrets['X-Api-Key'] : '';
-        const response = await ctx.client.get('https://api.shodan.io/shodan/host/count', {
+        const response = await ctx.client.get(`${SHODAN_URL}/shodan/host/count`, {
           params: {
             query: typedInput.query,
             ...(typedInput.facets && { facets: typedInput.facets }),
@@ -147,7 +149,7 @@ export const ShodanConnector: ConnectorSpec = {
       input: lazySchema(() => z.object({})),
       handler: async (ctx) => {
         const apiKey = ctx.secrets?.authType === 'api_key_header' ? ctx.secrets['X-Api-Key'] : '';
-        const response = await ctx.client.get('https://api.shodan.io/shodan/services', {
+        const response = await ctx.client.get(`${SHODAN_URL}/shodan/services`, {
           params: { key: apiKey },
         });
         return {
@@ -160,7 +162,7 @@ export const ShodanConnector: ConnectorSpec = {
   test: {
     handler: async (ctx) => {
       const apiKey = ctx.secrets?.authType === 'api_key_header' ? ctx.secrets['X-Api-Key'] : '';
-      await ctx.client.get('https://api.shodan.io/shodan/host/8.8.8.8', {
+      await ctx.client.get(`${SHODAN_URL}/shodan/host/8.8.8.8`, {
         params: { key: apiKey },
       });
       return {};

@@ -1,0 +1,5 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [{ "id": "api", "url": "https://cloud.tenable.com", "purpose": "api" }],
+  "source": { "url": "https://developer.tenable.com/openapi/vulnerability-management.json", "extractor": "openapi-servers" }
+}

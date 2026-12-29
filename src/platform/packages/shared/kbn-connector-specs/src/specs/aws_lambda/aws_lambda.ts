@@ -23,6 +23,12 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
+// An AWS region such as us-east-1 or us-gov-west-1; the same pattern endpoints.json requires.
+const REGION_PATTERN = /^[a-z]{2,5}(-[a-z]+)+-\d{1,2}$/;
 
 // AWS Lambda API limits: function name/ARN (incl. qualifier) 170, qualifier 128.
 // A function name, a partial or full ARN, optionally with a version or alias, as AWS spells it.
@@ -55,14 +61,14 @@ async function callLambdaApi(
   extraHeaders?: Record<string, string>
 ): Promise<LambdaApiResponse> {
   const { region } = ctx.config as { region: string };
-  const host = `lambda.${region}.amazonaws.com`;
+  const baseUrl = serverUrl(ENDPOINTS, 'api', { region });
 
   const sortedParams = Object.keys(queryParams).sort();
   const queryString = sortedParams
     .map((key) => `${encodeURIComponent(key)}=${encodeURIComponent(queryParams[key])}`)
     .join('&');
 
-  const url = `https://${host}${path}${queryString ? `?${queryString}` : ''}`;
+  const url = `${baseUrl}${path}${queryString ? `?${queryString}` : ''}`;
 
   const headers: Record<string, string> = {};
   if (extraHeaders) {
@@ -136,6 +142,8 @@ export const AwsLambdaConnector: ConnectorSpec = {
       region: z
         .string()
         .min(1)
+        .max(30)
+        .regex(REGION_PATTERN, 'Must be an AWS region such as us-east-1')
         .describe(
           i18n.translate('connectorSpecs.awsLambda.config.region', {
             defaultMessage: 'AWS Region (e.g., us-east-1, eu-west-1)',

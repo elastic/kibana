@@ -1,0 +1,37 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "include": [
+    "microsoft_login",
+    "microsoft_graph",
+    "microsoft_sovereign"
+  ],
+  "servers": [],
+  "combinations": {
+    "field": "cloud",
+    "label": "Cloud environment",
+    "default": "commercial",
+    "options": {
+      "commercial": {
+        "servers": [
+          "graph",
+          "token"
+        ],
+        "values": {}
+      },
+      "gcchigh": {
+        "servers": [
+          "graphUs",
+          "tokenUs"
+        ],
+        "values": {}
+      },
+      "dod": {
+        "servers": [
+          "graphDod",
+          "tokenUs"
+        ],
+        "values": {}
+      }
+    }
+  }
+}

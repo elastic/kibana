@@ -18,6 +18,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { UISchemas, type ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import { withMcpClient, callToolContent, callToolJson } from '../../lib/mcp';
 import type { CallToolInput, CrawlInput, ExtractInput, MapInput, SearchInput } from './types';
 import {
@@ -29,7 +31,8 @@ import {
   CallToolInputSchema,
 } from './types';
 
-const TAVILY_MCP_SERVER_URL = 'https://mcp.tavily.com/mcp/';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const TAVILY_MCP_SERVER_URL = serverUrl(ENDPOINTS, 'mcp');
 
 export const TavilyConnector: ConnectorSpec = {
   metadata: {

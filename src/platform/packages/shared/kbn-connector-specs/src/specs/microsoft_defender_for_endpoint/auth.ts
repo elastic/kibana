@@ -13,6 +13,7 @@ import type { ConnectorSpec } from '../../connector_spec';
 import { UISchemas } from '../../connector_spec_ui';
 import {
   COMMERCIAL_SCOPE,
+  DEFAULT_API_URL,
   DEFAULT_CLOUD,
   API_URL_QUERY_MESSAGE,
   INSECURE_API_URL_MESSAGE,
@@ -132,7 +133,7 @@ export const MdeConfigSchema = lazySchema(() =>
           }
         ),
       }),
-    apiUrl: UISchemas.url('https://api.security.microsoft.com/api')
+    apiUrl: UISchemas.url(DEFAULT_API_URL)
       .max(2048)
       .refine(isSecureUrl, INSECURE_API_URL_MESSAGE)
       .refine(isBaseApiUrl, API_URL_QUERY_MESSAGE)

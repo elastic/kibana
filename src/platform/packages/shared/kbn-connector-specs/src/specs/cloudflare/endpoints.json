@@ -1,0 +1,7 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "source": { "url": "https://raw.githubusercontent.com/cloudflare/api-schemas/main/openapi.json", "extractor": "openapi-servers" },
+  "servers": [
+    { "id": "api", "url": "https://api.cloudflare.com/client/v4", "purpose": "api" }
+  ]
+}

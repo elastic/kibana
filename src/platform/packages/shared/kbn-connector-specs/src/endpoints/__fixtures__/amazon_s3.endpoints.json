@@ -1,0 +1,15 @@
+{
+  "variables": {
+    "region": { "label": "AWS Region", "match": "^[a-z]{2}(-gov|-iso[a-z]?)?-[a-z]+-\\d$" },
+    "bucket": { "from": "input", "labels": "many", "match": "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$" }
+  },
+  "servers": [
+    { "id": "service", "url": "https://s3.{region}.amazonaws.com", "purpose": "api" },
+    {
+      "id": "bucket",
+      "url": "https://{bucket}.s3.{region}.amazonaws.com",
+      "purpose": "api",
+      "vendorServed": true
+    }
+  ]
+}

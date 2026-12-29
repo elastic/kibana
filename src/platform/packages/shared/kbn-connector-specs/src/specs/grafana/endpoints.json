@@ -1,0 +1,7 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [],
+  "fromConfig": [
+    { "field": "baseUrl", "in": "config", "kind": "url", "purpose": "api" }
+  ]
+}

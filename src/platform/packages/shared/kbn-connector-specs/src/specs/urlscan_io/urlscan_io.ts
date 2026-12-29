@@ -9,6 +9,8 @@
 
 import { i18n } from '@kbn/i18n';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import type {
   GetDomInput,
   GetResultInput,
@@ -35,7 +37,8 @@ import {
   SearchScansInputSchema,
 } from './types';
 
-const BASE_URL = 'https://urlscan.io';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const BASE_URL = serverUrl(ENDPOINTS, 'api');
 const API = `${BASE_URL}/api/v1`;
 
 /** Default and bounds for the scanUrlAndWait poll loop, in milliseconds. */

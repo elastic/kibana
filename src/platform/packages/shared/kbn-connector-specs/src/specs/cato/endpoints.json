@@ -1,0 +1,7 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [
+    { "id": "api", "url": "https://api.catonetworks.com/api/v1/graphql2", "purpose": "graphql" }
+  ],
+  "fromConfig": [{ "field": "apiUrl", "in": "config", "kind": "url", "purpose": "graphql" }]
+}

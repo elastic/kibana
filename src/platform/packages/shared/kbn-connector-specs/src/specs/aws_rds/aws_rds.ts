@@ -38,6 +38,10 @@ import {
   type QueryInput,
   QueryInputSchema,
 } from './types';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
 
 // AWS allows ARNs up to 2048 characters; RDS-managed secret ARNs already exceed 100.
 const MAX_ARN_LENGTH = 2048;
@@ -436,7 +440,7 @@ const executeStatement = async (
   let data: ExecuteStatementResponse;
   try {
     ({ data } = await ctx.client.post<ExecuteStatementResponse>(
-      `https://rds-data.${region}.amazonaws.com/Execute`,
+      serverUrl(ENDPOINTS, 'api', { region }),
       body,
       { headers: { 'Content-Type': 'application/json' } }
     ));

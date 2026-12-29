@@ -26,9 +26,12 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import { getGcpIdToken, parseServiceAccountKey } from '../../auth_types/gcp_jwt_helpers';
 
-const CLOUD_RUN_API_BASE = 'https://run.googleapis.com/v2';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const CLOUD_RUN_API_BASE = serverUrl(ENDPOINTS, 'run');
 // Cloud Functions (2nd gen) / Cloud Run service names are at most 63 characters.
 const FUNCTION_NAME_MAX_LENGTH = 63;
 const PAGE_TOKEN_MAX_LENGTH = 2048;

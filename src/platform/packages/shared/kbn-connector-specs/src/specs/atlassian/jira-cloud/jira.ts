@@ -53,6 +53,10 @@ import {
 } from './types';
 import { toAdf } from './adf';
 import type { ActionContext, ConnectorSpec } from '../../../..';
+import { defineEndpoints, hostAffixes, serverUrl } from '../../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
 
 const buildBaseUrl = (ctx: ActionContext): string => {
   if (ctx.secrets?.authType === 'oauth_authorization_code') {
@@ -62,13 +66,13 @@ const buildBaseUrl = (ctx: ActionContext): string => {
         'Jira Cloud ID is required in connector configuration when using OAuth authentication.'
       );
     }
-    return `https://api.atlassian.com/ex/jira/${cloudId}`;
+    return serverUrl(ENDPOINTS, 'gateway', { cloudId });
   }
   const subdomain = String(ctx.config?.subdomain ?? '').trim();
   if (subdomain === '') {
     throw new Error('Jira Cloud subdomain is required');
   }
-  return `https://${subdomain}.atlassian.net`;
+  return serverUrl(ENDPOINTS, 'site', { subdomain });
 };
 
 const issueTypeField = (issueType: string) =>
@@ -97,8 +101,8 @@ export const JiraConnector: ConnectorSpec = {
           },
         },
         defaults: {
-          authorizationUrl: 'https://auth.atlassian.com/authorize',
-          tokenUrl: 'https://auth.atlassian.com/oauth/token',
+          authorizationUrl: serverUrl(ENDPOINTS, 'authorize'),
+          tokenUrl: serverUrl(ENDPOINTS, 'token'),
           scope: 'read:jira-work read:jira-user write:jira-work offline_access',
         },
       },
@@ -139,6 +143,7 @@ export const JiraConnector: ConnectorSpec = {
             defaultMessage: 'Subdomain',
           }),
           placeholder: 'your-domain',
+          ...hostAffixes(ENDPOINTS, 'site', 'subdomain'),
           helpText: i18n.translate('connectorSpecs.jira.config.subdomain.helpText', {
             defaultMessage:
               'The subdomain for your Jira Cloud site (e.g. your-domain for https://your-domain.atlassian.net)',

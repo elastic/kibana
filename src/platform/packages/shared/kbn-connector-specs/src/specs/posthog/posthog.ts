@@ -12,6 +12,8 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosError } from 'axios';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import { UISchemas } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import {
   PostHogListIssuesInputSchema,
   PostHogGetIssueInputSchema,
@@ -38,6 +40,8 @@ import type {
   PostHogListSessionRecordingsInput,
   PostHogCreateExternalReferenceInput,
 } from './types';
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
 
 const buildProjectUrl = (ctx: ActionContext, path: string): string => {
   const host = ((ctx.config?.instanceHost as string | undefined) ?? '').trim().replace(/\/+$/, '');
@@ -97,7 +101,7 @@ export const PostHog: ConnectorSpec = {
 
   schema: lazySchema(() =>
     z.object({
-      instanceHost: UISchemas.url('https://us.posthog.com')
+      instanceHost: UISchemas.url(serverUrl(ENDPOINTS, 'us'))
         .describe('PostHog instance URL')
         .meta({
           label: i18n.translate('connectorSpecs.posthog.config.instanceHost.label', {
@@ -105,7 +109,8 @@ export const PostHog: ConnectorSpec = {
           }),
           helpText: i18n.translate('connectorSpecs.posthog.config.instanceHost.helpText', {
             defaultMessage:
-              'Your PostHog instance URL: https://us.posthog.com (US Cloud, default), https://eu.posthog.com (EU Cloud), or your self-managed instance URL.',
+              'Your PostHog instance URL: {usCloud} (US Cloud, default), {euCloud} (EU Cloud), or your self-managed instance URL.',
+            values: { usCloud: serverUrl(ENDPOINTS, 'us'), euCloud: serverUrl(ENDPOINTS, 'eu') },
           }),
         }),
       projectId: z

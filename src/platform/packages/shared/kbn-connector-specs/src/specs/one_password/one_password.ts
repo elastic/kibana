@@ -9,8 +9,11 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 
-const BASE_URL = 'https://api.1password.com/v1beta1';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const BASE_URL = serverUrl(ENDPOINTS, 'api');
 // https://www.1password.dev/users-api/list-users: "up to 1000"
 const MAX_PAGE_SIZE = 1000;
 

@@ -1,0 +1,1 @@
+{ "swagger": "2.0", "schemes": ["https"], "host": "management.azure.com", "paths": {} }

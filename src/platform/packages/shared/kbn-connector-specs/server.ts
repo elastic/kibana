@@ -34,3 +34,6 @@ export const authTypeSpecs = {
 export { clientTypes } from './src/lib/clients';
 export { getGcpIdToken, parseServiceAccountKey } from './src/auth_types/gcp_jwt_helpers';
 export { callToolJson } from './src/lib/mcp/call_tool_helpers';
+export { endpointsFileSchema, type EndpointsFile } from './src/endpoints/endpoints_file';
+export { addOption, optionHosts, planOption } from './src/endpoints/resolve_endpoints';
+export type { OptionPlan } from './src/endpoints/resolve_endpoints';

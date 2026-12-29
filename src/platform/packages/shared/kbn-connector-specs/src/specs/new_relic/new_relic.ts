@@ -12,6 +12,14 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosError } from 'axios';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import {
+  combinationDefault,
+  combinationOptionKeys,
+  defineEndpoints,
+  resolveServerUrl,
+  sandboxFromEndpoints,
+} from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+import {
   NewRelicAcknowledgeIssueInputSchema,
   NewRelicUnacknowledgeIssueInputSchema,
   NewRelicResolveIssueInputSchema,
@@ -45,11 +53,8 @@ import type {
   NewRelicCreateNrqlConditionInput,
 } from './types';
 
-const REGION_ENDPOINTS: Record<string, string> = {
-  us: 'https://api.newrelic.com/graphql',
-  eu: 'https://api.eu.newrelic.com/graphql',
-  jp: 'https://api.jp.newrelic.com/graphql',
-};
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const REGIONS = combinationOptionKeys(ENDPOINTS);
 
 interface GraphQlError {
   message: string;
@@ -62,8 +67,10 @@ interface GraphQlResponse<T> {
 }
 
 const buildEndpoint = (ctx: ActionContext): string => {
-  const region = ((ctx.config?.region as string | undefined) ?? 'us').toLowerCase();
-  return REGION_ENDPOINTS[region] ?? REGION_ENDPOINTS.us;
+  const region = (
+    (ctx.config?.region as string | undefined) ?? combinationDefault(ENDPOINTS)
+  ).toLowerCase();
+  return resolveServerUrl(ENDPOINTS, { region: REGIONS.includes(region) ? region : undefined });
 };
 
 const getAccountId = (ctx: ActionContext): number => {
@@ -184,9 +191,7 @@ export const NewRelic: ConnectorSpec = {
     ],
   },
 
-  sandbox: {
-    hosts: ['api.newrelic.com', 'api.eu.newrelic.com', 'api.jp.newrelic.com'],
-  },
+  sandbox: sandboxFromEndpoints(ENDPOINTS),
 
   schema: lazySchema(() =>
     z.object({
@@ -208,8 +213,8 @@ export const NewRelic: ConnectorSpec = {
           }),
         }),
       region: z
-        .enum(['us', 'eu', 'jp'])
-        .default('us')
+        .enum(REGIONS)
+        .default(combinationDefault(ENDPOINTS))
         .describe('New Relic data center region for this account.')
         .meta({
           widget: 'select',

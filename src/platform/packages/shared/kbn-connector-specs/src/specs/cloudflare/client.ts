@@ -8,9 +8,13 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
 
 /** Cloudflare has one global API host for every customer (REST and GraphQL). */
-export const API_BASE = 'https://api.cloudflare.com/client/v4';
+export const API_BASE = serverUrl(ENDPOINTS, 'api');
 
 /** Phase of the zone entry point ruleset that holds the WAF custom rules. */
 export const CUSTOM_RULES_PHASE = 'http_request_firewall_custom';

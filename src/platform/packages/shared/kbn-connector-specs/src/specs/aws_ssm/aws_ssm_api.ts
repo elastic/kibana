@@ -11,6 +11,10 @@ import type { AxiosError } from 'axios';
 import { isAxiosError } from 'axios';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
 
 const SSM_TARGET_PREFIX = 'AmazonSSM';
 
@@ -94,7 +98,7 @@ export const callSsmApi = async ({
   const target = `${SSM_TARGET_PREFIX}.${operation}`;
   try {
     const { data } = await ctx.client.post<unknown>(
-      `https://ssm.${region}.amazonaws.com/`,
+      serverUrl(ENDPOINTS, 'api', { region }),
       JSON.stringify(body),
       {
         headers: {

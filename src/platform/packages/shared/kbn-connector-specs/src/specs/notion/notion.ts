@@ -10,6 +10,11 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
 import type * as Notion from './types';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const NOTION_API = serverUrl(ENDPOINTS, 'api');
 
 const ID_MAX_LENGTH = 200;
 const QUERY_MAX_LENGTH = 2000;
@@ -40,8 +45,8 @@ export const NotionConnector: ConnectorSpec = {
           },
         },
         defaults: {
-          authorizationUrl: 'https://api.notion.com/v1/oauth/authorize',
-          tokenUrl: 'https://api.notion.com/v1/oauth/token',
+          authorizationUrl: `${NOTION_API}/oauth/authorize`,
+          tokenUrl: `${NOTION_API}/oauth/token`,
         },
       },
       { type: 'bearer', isLegacy: true, defaults: {} },
@@ -90,7 +95,7 @@ export const NotionConnector: ConnectorSpec = {
         })
       ),
       handler: async (ctx, input: Notion.SearchByTitleInput) => {
-        const response = await ctx.client.post('https://api.notion.com/v1/search', {
+        const response = await ctx.client.post(`${NOTION_API}/search`, {
           query: input.query,
           filter: {
             value: input.queryObjectType,
@@ -121,10 +126,7 @@ export const NotionConnector: ConnectorSpec = {
         })
       ),
       handler: async (ctx, input: Notion.GetPageInput) => {
-        const response = await ctx.client.get(
-          `https://api.notion.com/v1/pages/${input.pageId}`,
-          {}
-        );
+        const response = await ctx.client.get(`${NOTION_API}/pages/${input.pageId}`, {});
         return response.data;
       },
     },
@@ -147,7 +149,7 @@ export const NotionConnector: ConnectorSpec = {
       ),
       handler: async (ctx, input: Notion.GetDataSourceInput) => {
         const response = await ctx.client.get(
-          `https://api.notion.com/v1/data_sources/${input.dataSourceId}`,
+          `${NOTION_API}/data_sources/${input.dataSourceId}`,
           {}
         );
         return response.data;
@@ -211,7 +213,7 @@ export const NotionConnector: ConnectorSpec = {
         }
 
         const response = await ctx.client.post(
-          `https://api.notion.com/v1/data_sources/${input.dataSourceId}/query`,
+          `${NOTION_API}/data_sources/${input.dataSourceId}/query`,
           requestData
         );
         return response.data;
@@ -249,7 +251,7 @@ export const NotionConnector: ConnectorSpec = {
     // if listing all users feels a bit too much
     handler: async (ctx) => {
       ctx.log.debug('Notion test handler');
-      await ctx.client.get('https://api.notion.com/v1/users');
+      await ctx.client.get(`${NOTION_API}/users`);
       return {};
     },
     enabled: true,

@@ -1,0 +1,9 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [
+    { "id": "api", "url": "https://gitlab.com/api/v4", "purpose": "api" },
+    { "id": "authorize", "url": "https://gitlab.com/oauth/authorize", "purpose": "authorize" },
+    { "id": "token", "url": "https://gitlab.com/oauth/token", "purpose": "token" }
+  ],
+  "fromConfig": [{ "field": "apiUrl", "in": "config", "kind": "url", "purpose": "api" }]
+}

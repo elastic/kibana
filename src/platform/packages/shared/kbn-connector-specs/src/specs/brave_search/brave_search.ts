@@ -19,6 +19,11 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { i18n } from '@kbn/i18n';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const BRAVE_SEARCH_URL = serverUrl(ENDPOINTS, 'api');
 
 const DEFAULT_COUNT = 10;
 const DEFAULT_OFFSET = 0;
@@ -105,7 +110,7 @@ export const BraveSearchConnector: ConnectorSpec = {
           offset: typedInput.offset || DEFAULT_OFFSET,
         };
 
-        const response = await ctx.client.get('https://api.search.brave.com/res/v1/web/search', {
+        const response = await ctx.client.get(BRAVE_SEARCH_URL, {
           params,
           headers: {
             Accept: 'application/json',
@@ -124,7 +129,7 @@ export const BraveSearchConnector: ConnectorSpec = {
 
   test: {
     handler: async (ctx) => {
-      await ctx.client.get('https://api.search.brave.com/res/v1/web/search', {
+      await ctx.client.get(BRAVE_SEARCH_URL, {
         params: {
           q: 'test',
           count: 1,

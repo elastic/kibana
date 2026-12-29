@@ -1,0 +1,58 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "variables": {
+    "pod": {},
+    "domain": {},
+    "host": {
+      "patterns": [
+        "*.qualys.com",
+        "*.qualys.eu",
+        "*.qualys.us",
+        "*.qualys.it",
+        "*.qualys.in",
+        "*.qualys.ca",
+        "*.qualys.ae",
+        "*.qualys.co.uk",
+        "*.qualys.com.au",
+        "*.qualysksa.com"
+      ]
+    }
+  },
+  "servers": [
+    { "id": "primary", "url": "https://qualysapi.{domain}", "purpose": "api" },
+    { "id": "shared", "url": "https://qualysapi.{pod}.apps.{domain}", "purpose": "api" },
+    { "id": "gov", "url": "https://qualysapi.gov1.qualys.us", "purpose": "api" },
+    { "id": "private", "url": "https://{host}", "purpose": "api" }
+  ],
+  "combinations": {
+    "field": "region",
+    "label": "Qualys platform",
+    "default": "US1",
+    "options": {
+      "US1": { "servers": ["primary"], "values": { "domain": "qualys.com" } },
+      "US2": { "servers": ["shared"], "values": { "pod": "qg2", "domain": "qualys.com" } },
+      "US3": { "servers": ["shared"], "values": { "pod": "qg3", "domain": "qualys.com" } },
+      "US4": { "servers": ["shared"], "values": { "pod": "qg4", "domain": "qualys.com" } },
+      "GOV1": { "servers": ["gov"], "values": {} },
+      "EU1": { "servers": ["primary"], "values": { "domain": "qualys.eu" } },
+      "EU2": { "servers": ["shared"], "values": { "pod": "qg2", "domain": "qualys.eu" } },
+      "EU3": { "servers": ["shared"], "values": { "pod": "qg3", "domain": "qualys.it" } },
+      "IN1": { "servers": ["shared"], "values": { "pod": "qg1", "domain": "qualys.in" } },
+      "CA1": { "servers": ["shared"], "values": { "pod": "qg1", "domain": "qualys.ca" } },
+      "AE1": { "servers": ["shared"], "values": { "pod": "qg1", "domain": "qualys.ae" } },
+      "UK1": { "servers": ["shared"], "values": { "pod": "qg1", "domain": "qualys.co.uk" } },
+      "AU1": { "servers": ["shared"], "values": { "pod": "qg1", "domain": "qualys.com.au" } },
+      "KSA1": { "servers": ["shared"], "values": { "pod": "qg1", "domain": "qualysksa.com" } }
+    },
+    "custom": {
+      "option": "CUSTOM",
+      "label": "Private platform",
+      "field": "customPlatformUrl",
+      "variable": "host"
+    }
+  },
+  "source": {
+    "url": "https://www.qualys.com/platform-identification/",
+    "extractor": "qualys-html"
+  }
+}

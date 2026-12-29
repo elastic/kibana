@@ -55,6 +55,32 @@ describe('AwsLambdaConnector', () => {
     });
   });
 
+  describe('region', () => {
+    const regionSchema = () => AwsLambdaConnector.schema?.shape.region;
+
+    it.each(['us-east-1', 'eu-west-2', 'us-gov-west-1'])('accepts %s', (region) => {
+      expect(regionSchema()?.safeParse(region).success).toBe(true);
+    });
+
+    it.each(['evil.example#', 'us-east-1.evil.example', 'us-east-1/../x', 'US-EAST-1', ''])(
+      'rejects %j in the config',
+      (region) => {
+        expect(regionSchema()?.safeParse(region).success).toBe(false);
+      }
+    );
+
+    it('refuses to build a request URL from a region that would move the host', async () => {
+      const context = {
+        ...mockContext,
+        config: { region: 'evil.example#' },
+      } as unknown as ActionContext;
+      await expect(AwsLambdaConnector.actions.listFunctions.handler(context, {})).rejects.toThrow(
+        /not valid for \{region\}/
+      );
+      expect(mockClient.get).not.toHaveBeenCalled();
+    });
+  });
+
   describe('invoke action', () => {
     it('should invoke a function synchronously and return the response', async () => {
       mockClient.post.mockResolvedValue({

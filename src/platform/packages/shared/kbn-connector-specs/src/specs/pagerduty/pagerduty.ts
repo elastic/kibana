@@ -18,6 +18,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { UISchemas, type ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import { pagerdutySkillFile } from './skills/pagerduty_skill';
 import { withMcpClient, callToolContent, callToolJson } from '../../lib/mcp';
 import type {
@@ -76,8 +78,9 @@ import {
   ManageStatusPagesInputSchema,
 } from './types';
 
-const PAGERDUTY_MCP_SERVER_URL = 'https://mcp.pagerduty.com/mcp';
-const PAGERDUTY_REST_API_BASE_URL = 'https://api.pagerduty.com';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const PAGERDUTY_MCP_SERVER_URL = serverUrl(ENDPOINTS, 'mcp');
+const PAGERDUTY_REST_API_BASE_URL = serverUrl(ENDPOINTS, 'api');
 
 /** Headers required by the PagerDuty v2 REST API for all requests. */
 const PD_ACCEPT_HEADER = 'application/vnd.pagerduty+json;version=2';
@@ -125,7 +128,7 @@ export const PagerdutyConnector: ConnectorSpec = {
         .describe('PagerDuty MCP Server URL')
         .meta({
           widget: 'text',
-          placeholder: 'https://mcp.pagerduty.com/mcp',
+          placeholder: PAGERDUTY_MCP_SERVER_URL,
           hidden: true,
           label: i18n.translate('connectorSpecs.pagerduty.config.serverUrl.label', {
             defaultMessage: 'MCP Server URL',

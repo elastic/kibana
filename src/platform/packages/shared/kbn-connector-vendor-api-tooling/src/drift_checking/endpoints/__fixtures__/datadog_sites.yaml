@@ -1,0 +1,17 @@
+openapi: 3.0.0
+servers:
+  - url: https://{subdomain}.{site}
+    variables:
+      site:
+        default: datadoghq.com
+        enum:
+          - datadoghq.com
+          - us3.datadoghq.com
+          - datadoghq.eu
+          - us3.datadoghq.com
+      subdomain:
+        default: api
+  - url: "{protocol}://{name}"
+    variables:
+      name:
+        default: api.datadoghq.com

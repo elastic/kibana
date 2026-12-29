@@ -1,0 +1,31 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "variables": {
+    "region": {
+      "label": "AWS Region",
+      "match": "^[a-z]{2,5}(-[a-z]+)+-\\d{1,2}$"
+    },
+    "bucket": {
+      "from": "input",
+      "labels": "many",
+      "match": "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+    }
+  },
+  "servers": [
+    {
+      "id": "service",
+      "url": "https://s3.{region}.amazonaws.com",
+      "purpose": "api"
+    },
+    {
+      "id": "bucket",
+      "url": "https://{bucket}.s3.{region}.amazonaws.com",
+      "purpose": "api",
+      "vendorServed": true
+    }
+  ],
+  "source": {
+    "url": "https://raw.githubusercontent.com/boto/botocore/develop/botocore/data/endpoints.json",
+    "extractor": "aws-regions"
+  }
+}

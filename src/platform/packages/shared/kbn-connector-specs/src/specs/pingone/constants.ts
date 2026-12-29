@@ -7,13 +7,26 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import {
+  combinationDefault,
+  combinationOptionKeys,
+  defineEndpoints,
+  resolveServerUrl,
+} from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
 export const PINGONE_CONNECTOR_TYPE_ID = '.pingone';
 export const VENDOR = 'PingOne';
 
 /** PingOne regions: the top-level domain of the API and auth hosts (api.pingone.<code>). */
-export const REGIONS = ['com', 'ca', 'eu', 'com.au', 'sg', 'asia'] as const;
-export type Region = (typeof REGIONS)[number];
-export const DEFAULT_REGION: Region = 'com';
+export const ENDPOINTS = defineEndpoints(endpointsJson);
+export const REGIONS = combinationOptionKeys(ENDPOINTS);
+export const DEFAULT_REGION = combinationDefault(ENDPOINTS);
+
+/** The host of the PingOne auth service of every region: where a token URL must point. */
+export const AUTH_HOSTS: readonly string[] = REGIONS.map(
+  (region) => new URL(resolveServerUrl(ENDPOINTS, { region }, 'auth')).host
+);
 
 export const API_PREFIX = '/v1';
 

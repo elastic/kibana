@@ -50,6 +50,13 @@ describe('AmazonS3', () => {
     jest.clearAllMocks();
   });
 
+  it.each(['evil.example#', 'us-east-1.evil.example', 'US-EAST-1'])(
+    'rejects the region %j in the config',
+    (region) => {
+      expect(AmazonS3.schema.shape.region.safeParse(region).success).toBe(false);
+    }
+  );
+
   it('should list buckets', async () => {
     mockListAmazonS3Buckets.mockResolvedValue({
       buckets: [

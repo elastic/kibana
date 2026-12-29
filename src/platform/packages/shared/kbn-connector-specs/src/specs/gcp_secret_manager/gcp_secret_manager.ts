@@ -10,6 +10,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import type {
   AccessSecretVersionInput,
   AccessSecretVersionResponse,
@@ -43,7 +45,8 @@ import {
   UpdateSecretInputSchema,
 } from './types';
 
-const SECRET_MANAGER_API = 'https://secretmanager.googleapis.com/v1';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const SECRET_MANAGER_API = serverUrl(ENDPOINTS, 'api');
 
 /**
  * Build a secret's resource path from individually encoded segments. The slashes between

@@ -25,6 +25,8 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosError, AxiosRequestConfig } from 'axios';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import {
   ActOnAlertInputSchema,
   ActOnAlertsBulkInputSchema,
@@ -64,7 +66,8 @@ import {
 // Constants
 // ---------------------------------------------------------------------------
 
-const GLOBAL_API_URL = 'https://api.central.sophos.com';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const GLOBAL_API_URL = serverUrl(ENDPOINTS, 'global');
 const REGIONAL_URL_RE = /^https:\/\/api(-[a-z0-9]+)?\.central\.sophos\.com$/;
 
 // ---------------------------------------------------------------------------
@@ -324,7 +327,7 @@ export const SophosCentral: ConnectorSpec = {
       {
         type: 'oauth_client_credentials',
         defaults: {
-          tokenUrl: 'https://id.sophos.com/api/v2/oauth2/token',
+          tokenUrl: serverUrl(ENDPOINTS, 'token'),
           scope: 'token',
           tokenType: 'Bearer',
         },

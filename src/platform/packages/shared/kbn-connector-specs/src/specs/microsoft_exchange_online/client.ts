@@ -9,8 +9,11 @@
 
 import { isAxiosError } from 'axios';
 import type { ActionContext } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 
-export const GRAPH_BASE = 'https://graph.microsoft.com/v1.0';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+export const GRAPH_BASE = `${serverUrl(ENDPOINTS, 'graph')}/v1.0`;
 
 /**
  * Path segment for a user. Graph reads a leading '$' as a system segment, even when it is

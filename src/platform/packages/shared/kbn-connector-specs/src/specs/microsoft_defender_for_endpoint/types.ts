@@ -54,7 +54,7 @@ export const MachineIdOrNameSchema = lazySchema(() =>
       'Must be a device ID or a computer name (letters, digits, ".", "_", "-").'
     )
     .describe(
-      'Device ID (40 hex characters) or computer DNS name, e.g. "1e5bc9d7e413ddd7902c2932e418702b84d0cc07" or "mymachine1.contoso.com".'
+      'Device ID (40 hex characters) or computer DNS name, e.g. "1e5bc9d7e413ddd7902c2932e418702b84d0cc07" or "mymachine1.example.com".'
     )
 );
 
@@ -251,7 +251,7 @@ export const GetAgentListInputSchema = lazySchema(() =>
       )
         .optional()
         .describe(
-          `Devices whose computer DNS name starts with this host name (OData startswith on computerDnsName), or with any of a list of up to ${MAX_HOSTNAME_VALUES}, e.g. "desktop-01" matches "desktop-01.contoso.com".`
+          `Devices whose computer DNS name starts with this host name (OData startswith on computerDnsName), or with any of a list of up to ${MAX_HOSTNAME_VALUES}, e.g. "desktop-01" matches "desktop-01.example.com".`
         ),
       ipAddress: oneOrMany(IpAddressSchema)
         .optional()

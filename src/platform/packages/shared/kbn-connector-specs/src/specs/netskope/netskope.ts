@@ -19,13 +19,19 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, hostInPatterns } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import { apiUrl } from './client';
 import { scimActions } from './scim_actions';
-import { NETSKOPE_CONNECTOR_TYPE_ID, TENANT_DOMAIN, TOKEN_HEADER, VENDOR } from './constants';
+import { NETSKOPE_CONNECTOR_TYPE_ID, TOKEN_HEADER, VENDOR } from './constants';
 import { eventActions } from './event_actions';
 import { urlListActions } from './url_list_actions';
 
-const TENANT_URL_EXAMPLE = 'https://yourtenant.goskope.com';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+
+/** Netskope tenants are served from subdomains of this domain, for example yourtenant.goskope.com. */
+const TENANT_DOMAIN = (ENDPOINTS.variables?.host?.patterns?.[0] ?? '').replace(/^\*\./, '');
+const TENANT_URL_EXAMPLE = `https://yourtenant.${TENANT_DOMAIN}`;
 
 /** Accepts only https://<tenant>.goskope.com, with no path, query, fragment or user info. */
 const tenantUrlSchema = () =>
@@ -38,7 +44,7 @@ const tenantUrlSchema = () =>
       const url = new URL(value);
       const valid =
         url.protocol === 'https:' &&
-        url.hostname.endsWith(`.${TENANT_DOMAIN}`) &&
+        hostInPatterns(ENDPOINTS, url.hostname) &&
         (url.pathname === '/' || url.pathname === '') &&
         !value.includes('?') &&
         !value.includes('#') &&

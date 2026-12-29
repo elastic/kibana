@@ -263,9 +263,10 @@ export const Okta: ConnectorSpec = {
 
   schema: lazySchema(() =>
     z.object({
-      orgUrl: UISchemas.url('https://your-okta-domain.okta.com')
+      orgUrl: UISchemas.url()
         .describe('Okta organization URL')
         .meta({
+          placeholder: 'https://your-okta-domain.okta.com',
           label: i18n.translate('connectorSpecs.okta.config.orgUrl.label', {
             defaultMessage: 'Org URL',
           }),

@@ -1,0 +1,112 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "source": { "url": "https://raw.githubusercontent.com/DataDog/documentation/master/hugo/data/api/v1/full_spec.yaml", "extractor": "datadog-sites" },
+  "servers": [
+    {
+      "id": "us1",
+      "url": "https://api.datadoghq.com",
+      "purpose": "api"
+    },
+    {
+      "id": "us3",
+      "url": "https://api.us3.datadoghq.com",
+      "purpose": "api"
+    },
+    {
+      "id": "us5",
+      "url": "https://api.us5.datadoghq.com",
+      "purpose": "api"
+    },
+    {
+      "id": "eu1",
+      "url": "https://api.datadoghq.eu",
+      "purpose": "api"
+    },
+    {
+      "id": "ap1",
+      "url": "https://api.ap1.datadoghq.com",
+      "purpose": "api"
+    },
+    {
+      "id": "ap2",
+      "url": "https://api.ap2.datadoghq.com",
+      "purpose": "api"
+    },
+    {
+      "id": "uk1",
+      "url": "https://api.uk1.datadoghq.com",
+      "purpose": "api"
+    },
+    {
+      "id": "gov",
+      "url": "https://api.ddog-gov.com",
+      "purpose": "api"
+    },
+    {
+      "id": "gov2",
+      "url": "https://api.us2.ddog-gov.com",
+      "purpose": "api"
+    }
+  ],
+  "combinations": {
+    "field": "site",
+    "label": "Datadog site",
+    "default": "datadoghq.com",
+    "options": {
+      "datadoghq.com": {
+        "servers": [
+          "us1"
+        ],
+        "values": {}
+      },
+      "us3.datadoghq.com": {
+        "servers": [
+          "us3"
+        ],
+        "values": {}
+      },
+      "us5.datadoghq.com": {
+        "servers": [
+          "us5"
+        ],
+        "values": {}
+      },
+      "datadoghq.eu": {
+        "servers": [
+          "eu1"
+        ],
+        "values": {}
+      },
+      "ap1.datadoghq.com": {
+        "servers": [
+          "ap1"
+        ],
+        "values": {}
+      },
+      "ap2.datadoghq.com": {
+        "servers": [
+          "ap2"
+        ],
+        "values": {}
+      },
+      "uk1.datadoghq.com": {
+        "servers": [
+          "uk1"
+        ],
+        "values": {}
+      },
+      "ddog-gov.com": {
+        "servers": [
+          "gov"
+        ],
+        "values": {}
+      },
+      "us2.ddog-gov.com": {
+        "servers": [
+          "gov2"
+        ],
+        "values": {}
+      }
+    }
+  }
+}

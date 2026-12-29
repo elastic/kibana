@@ -1,0 +1,15 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [
+    { "id": "global", "url": "https://api.central.sophos.com", "purpose": "api" },
+    { "id": "token", "url": "https://id.sophos.com/api/v2/oauth2/token", "purpose": "token" }
+  ],
+  "runtime": [
+    {
+      "id": "dataRegion",
+      "purpose": "api",
+      "pattern": "*.central.sophos.com",
+      "reason": "The whoami response names the API host of the tenant's data region (api-<region>.central.sophos.com)."
+    }
+  ]
+}

@@ -23,8 +23,11 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 
-const VIRUSTOTAL_API_BASE_URL = 'https://www.virustotal.com/api/v3';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const VIRUSTOTAL_API_BASE_URL = serverUrl(ENDPOINTS, 'api');
 const VIRUSTOTAL_RESOURCE_TYPES = ['analysis', 'url', 'domain', 'ip', 'file'] as const;
 const VIRUSTOTAL_DOMAIN_REGEX = z.regexes.domain;
 const VIRUSTOTAL_DOMAIN_SCHEMA = lazySchema(() => z.string().regex(VIRUSTOTAL_DOMAIN_REGEX));

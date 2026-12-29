@@ -15,6 +15,8 @@ import {
   getResponseContentLengthBytes,
 } from '../../connector_utils';
 import { calculateAWSA4Signature, sha256Hash } from '../../auth_types/aws_crypto_helpers';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import type {
   AmazonS3BucketObjectListing,
   AmazonS3Bucket,
@@ -22,6 +24,8 @@ import type {
   AmazonS3ObjectMetadata,
   AmazonS3Object,
 } from './amazon_s3_types';
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
 
 function createQueryString(params: Record<string, string | undefined>): string {
   const queryParams: Record<string, string> = {};
@@ -152,7 +156,7 @@ function getAwsS3EndpointForBucketObject(
 ): string {
   // Ensure each segment of the key is encoded, but slashes are preserved
   const encodedObjectKey = urlEncodeS3ObjectKey(objectKey);
-  return `https://${bucketName}.s3.${region}.amazonaws.com/${encodedObjectKey}`;
+  return `${serverUrl(ENDPOINTS, 'bucket', { bucket: bucketName, region })}/${encodedObjectKey}`;
 }
 
 export async function listAmazonS3Buckets(
@@ -163,7 +167,7 @@ export async function listAmazonS3Buckets(
   continuationToken?: string
 ): Promise<AmazonS3BucketsListing> {
   const region = (ctx.config as { region: string }).region;
-  const awsS3Host = `s3.${region}.amazonaws.com`;
+  const serviceUrl = serverUrl(ENDPOINTS, 'service', { region });
 
   const queryString = createQueryString({
     'bucket-region': bucketsRegion,
@@ -172,7 +176,7 @@ export async function listAmazonS3Buckets(
     prefix,
   });
 
-  const url = `https://${awsS3Host}/${queryString ? `?${queryString}` : ''}`;
+  const url = `${serviceUrl}/${queryString ? `?${queryString}` : ''}`;
 
   try {
     const rawResponse = await ctx.client.get(url);
@@ -210,7 +214,7 @@ export async function listAmazonS3BucketObjects(
   continuationToken?: string
 ): Promise<AmazonS3BucketObjectListing> {
   const region = bucketRegion || (ctx.config as { region: string }).region;
-  const awsS3Host = `${bucketName}.s3.${region}.amazonaws.com`;
+  const bucketUrl = serverUrl(ENDPOINTS, 'bucket', { bucket: bucketName, region });
 
   const queryString = createQueryString({
     'list-type': '2',
@@ -219,7 +223,7 @@ export async function listAmazonS3BucketObjects(
     prefix,
   });
 
-  const url = `https://${awsS3Host}/${queryString ? `?${queryString}` : ''}`;
+  const url = `${bucketUrl}/${queryString ? `?${queryString}` : ''}`;
 
   try {
     const rawResponse = await ctx.client.get(url);
@@ -287,7 +291,7 @@ export async function generateAmazonS3BucketObjectPresignedUrl(
   bucketRegion?: string
 ): Promise<string> {
   const region = bucketRegion || (ctx.config as { region: string }).region;
-  const awsS3Host = `${bucketName}.s3.${region}.amazonaws.com`;
+  const bucketUrl = serverUrl(ENDPOINTS, 'bucket', { bucket: bucketName, region });
 
   const amzDateTime = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
   const amzDateOnly = amzDateTime.substring(0, 8);
@@ -300,7 +304,7 @@ export async function generateAmazonS3BucketObjectPresignedUrl(
 
   // our headers we need to set
   const headersList: Record<string, string> = {
-    host: awsS3Host,
+    host: new URL(bucketUrl).host,
   };
   const canonicalHeaders = Object.keys(headersList)
     .sort()
@@ -340,7 +344,7 @@ export async function generateAmazonS3BucketObjectPresignedUrl(
   );
   queryStringValues['X-Amz-Signature'] = signature;
 
-  return `https://${awsS3Host}${canonicalUri}?${createQueryString(queryStringValues)}`;
+  return `${bucketUrl}${canonicalUri}?${createQueryString(queryStringValues)}`;
 }
 
 export async function downloadAmazonS3BucketObject(

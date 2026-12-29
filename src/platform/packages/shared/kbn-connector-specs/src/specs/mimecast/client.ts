@@ -10,7 +10,6 @@
 import type { AxiosRequestConfig } from 'axios';
 import type { ActionContext } from '../../connector_spec';
 import { isRecord } from '../../lib/is_record';
-import type { Region } from './constants';
 import { DEFAULT_REGION, regionOrigin } from './constants';
 
 type JsonObject = Record<string, unknown>;
@@ -30,7 +29,7 @@ const toVendorError = (entry: JsonObject | undefined): VendorError | undefined =
 
 /** The API origin of the configured region. */
 export const apiOrigin = (ctx: ActionContext): string =>
-  regionOrigin((ctx.config?.region as Region | undefined) ?? DEFAULT_REGION);
+  regionOrigin((ctx.config?.region as string | undefined) ?? DEFAULT_REGION);
 
 /** A text answer (getThreatFeed reads text) that holds a JSON object, else undefined. */
 const parseJsonObject = (text: string): unknown => {

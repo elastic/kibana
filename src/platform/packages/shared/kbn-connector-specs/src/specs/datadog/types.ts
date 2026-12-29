@@ -21,33 +21,6 @@ const MAX_ID_LENGTH = 128;
 const MAX_SCOPE_LENGTH = 500;
 const MAX_MONITOR_NAME_LENGTH = 500;
 
-export const DATADOG_SITES = [
-  'datadoghq.com',
-  'us3.datadoghq.com',
-  'us5.datadoghq.com',
-  'datadoghq.eu',
-  'ap1.datadoghq.com',
-  'ap2.datadoghq.com',
-  'uk1.datadoghq.com',
-  'ddog-gov.com',
-  'us2.ddog-gov.com',
-] as const;
-
-export type DatadogSite = (typeof DATADOG_SITES)[number];
-
-/** Maps Datadog site parameter to the regional API base URL. */
-export const DATADOG_SITE_API_URLS: Record<DatadogSite, string> = {
-  'datadoghq.com': 'https://api.datadoghq.com',
-  'us3.datadoghq.com': 'https://api.us3.datadoghq.com',
-  'us5.datadoghq.com': 'https://api.us5.datadoghq.com',
-  'datadoghq.eu': 'https://api.datadoghq.eu',
-  'ap1.datadoghq.com': 'https://api.ap1.datadoghq.com',
-  'ap2.datadoghq.com': 'https://api.ap2.datadoghq.com',
-  'uk1.datadoghq.com': 'https://api.uk1.datadoghq.com',
-  'ddog-gov.com': 'https://api.ddog-gov.com',
-  'us2.ddog-gov.com': 'https://api.us2.ddog-gov.com',
-};
-
 /** An ISO 8601 timestamp, which Datadog's downtime schedule declares as `format: date-time`. */
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/;
 

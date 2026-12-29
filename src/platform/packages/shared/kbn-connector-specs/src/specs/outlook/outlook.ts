@@ -10,6 +10,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import {
   SearchMessagesInputSchema,
   ListMessagesInputSchema,
@@ -29,7 +31,8 @@ import type {
   ListFoldersInput,
 } from './types';
 
-const GRAPH_BASE = 'https://graph.microsoft.com/v1.0';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const GRAPH_BASE = `${serverUrl(ENDPOINTS, 'graph')}/v1.0`;
 
 const GraphCollectionOutputSchema = lazySchema(() =>
   z.object({

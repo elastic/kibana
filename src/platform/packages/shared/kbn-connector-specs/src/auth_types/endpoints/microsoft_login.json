@@ -1,0 +1,15 @@
+{
+  "variables": { "tenantId": { "label": "Tenant ID" } },
+  "servers": [
+    {
+      "id": "token",
+      "url": "https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/token",
+      "purpose": "token"
+    },
+    {
+      "id": "authorize",
+      "url": "https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/authorize",
+      "purpose": "authorize"
+    }
+  ]
+}

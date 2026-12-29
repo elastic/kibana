@@ -20,9 +20,14 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
+import {
+  combinationDefault,
+  combinationOptionKeys,
+  describeOptions,
+} from '../../endpoints/resolve_endpoints';
 import { caseActions } from './case_actions';
-import { getJson } from './client';
-import { ABNORMAL_SECURITY_CONNECTOR_TYPE_ID, DEFAULT_REGION, REGIONS, VENDOR } from './constants';
+import { ENDPOINTS, getJson } from './client';
+import { ABNORMAL_SECURITY_CONNECTOR_TYPE_ID, VENDOR } from './constants';
 import { reportActions } from './report_actions';
 import { threatActions } from './threat_actions';
 
@@ -72,8 +77,8 @@ export const AbnormalSecurity: ConnectorSpec = {
   schema: lazySchema(() =>
     z.object({
       region: z
-        .enum(REGIONS)
-        .default(DEFAULT_REGION)
+        .enum(combinationOptionKeys(ENDPOINTS))
+        .default(combinationDefault(ENDPOINTS))
         .describe('Abnormal region of the tenant')
         .meta({
           widget: 'select',
@@ -81,8 +86,8 @@ export const AbnormalSecurity: ConnectorSpec = {
             defaultMessage: 'Region',
           }),
           helpText: i18n.translate('connectorSpecs.abnormalSecurity.config.region.helpText', {
-            defaultMessage:
-              'The Abnormal region of your tenant: us (default, api.abnormalplatform.com) or eu (eu.rest.abnormalsecurity.com).',
+            defaultMessage: 'The Abnormal region of your tenant (default us). API hosts: {hosts}.',
+            values: { hosts: describeOptions(ENDPOINTS) },
           }),
         }),
     })
@@ -120,7 +125,7 @@ export const AbnormalSecurity: ConnectorSpec = {
         throw new Error(`Unexpected ${VENDOR} response: no threats list`);
       }
       return {
-        message: `Connected to ${VENDOR} (region ${String(ctx.config?.region ?? DEFAULT_REGION)}): ${
+        message: `Connected to ${VENDOR} (region ${String(ctx.config?.region ?? combinationDefault(ENDPOINTS))}): ${
           threats.length
         } threat IDs read`,
       };

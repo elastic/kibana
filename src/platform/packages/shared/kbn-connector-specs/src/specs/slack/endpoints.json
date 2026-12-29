@@ -1,0 +1,20 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [
+    { "id": "api", "url": "https://slack.com/api", "purpose": "api" },
+    { "id": "authorize", "url": "https://slack.com/oauth/v2/authorize", "purpose": "authorize" },
+    { "id": "token", "url": "https://slack.com/api/oauth.v2.access", "purpose": "token" }
+  ],
+  "runtime": [
+    {
+      "id": "upload",
+      "purpose": "api",
+      "pattern": "*.slack.com",
+      "reason": "uploadFile posts the file to the upload_url that files.getUploadURLExternal returns."
+    }
+  ],
+  "source": {
+    "url": "https://raw.githubusercontent.com/slackapi/slack-api-specs/master/web-api/slack_web_openapi_v2.json",
+    "extractor": "swagger2-host"
+  }
+}

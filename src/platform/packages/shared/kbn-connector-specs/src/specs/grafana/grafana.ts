@@ -102,7 +102,7 @@ export const Grafana: ConnectorSpec = {
 
   schema: lazySchema(() =>
     z.object({
-      baseUrl: UISchemas.url('https://your-stack.grafana.net')
+      baseUrl: UISchemas.url('https://grafana.example.com')
         .describe('Grafana instance URL')
         .meta({
           label: i18n.translate('connectorSpecs.grafana.config.baseUrl.label', {

@@ -7,26 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-/** API host of each Falcon cloud. `custom` uses the connector's API URL setting instead. */
-export const FALCON_CLOUD_HOSTS = {
-  'us-1': 'api.crowdstrike.com',
-  'us-2': 'api.us-2.crowdstrike.com',
-  'us-3': 'api.us-3.crowdstrike.com',
-  'eu-1': 'api.eu-1.crowdstrike.com',
-  'us-gov-1': 'api.laggar.gcw.crowdstrike.com',
-  'us-gov-2': 'api.us-gov-2.crowdstrike.mil',
-} as const;
-
-export const FALCON_CLOUDS = [
-  'us-1',
-  'us-2',
-  'us-3',
-  'eu-1',
-  'us-gov-1',
-  'us-gov-2',
-  'custom',
-] as const satisfies ReadonlyArray<keyof typeof FALCON_CLOUD_HOSTS | 'custom'>;
-
 /** Every request has a 60-second timeout; RTR requests use their own timeout plus this margin. */
 export const REQUEST_TIMEOUT_MS = 60_000;
 export const RTR_TIMEOUT_MARGIN_MS = 30_000;

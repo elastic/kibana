@@ -9,13 +9,16 @@
 
 import { isAxiosError } from 'axios';
 import type { ActionContext, ActionDefinition, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import { RootlySendAlertEventInputSchema, type RootlySendAlertEventInput } from './types';
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
 
 // Rootly's Kibana alert source. It deduplicates by `dedup_key`, closes the alert on
 // `event: "resolve"`, and pages through the source's alert routes, which the REST API's
 // `POST /v1/alerts` does not.
-export const ROOTLY_KIBANA_ALERT_SOURCE_URL =
-  'https://webhooks.rootly.com/webhooks/incoming/kibana_webhooks';
+export const ROOTLY_KIBANA_ALERT_SOURCE_URL = serverUrl(ENDPOINTS, 'webhooks');
 
 // The alert source secret is stored as an `api_key_header` credential on the `Authorization`
 // header. API key connectors use `bearer`.

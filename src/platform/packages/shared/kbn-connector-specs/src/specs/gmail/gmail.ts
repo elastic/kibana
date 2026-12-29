@@ -9,6 +9,8 @@
 
 import { i18n } from '@kbn/i18n';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import { buildRawMessage, extractAddrSpec, findHeader } from './mime';
 import {
   DEFAULT_MAX_RESULTS,
@@ -34,13 +36,17 @@ import {
   type SendMessageInput,
 } from './types';
 
-const GMAIL_API_BASE = 'https://gmail.googleapis.com/gmail/v1/users/me';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const GMAIL_API_BASE = serverUrl(ENDPOINTS, 'api');
 const MAX_PAGE_SIZE = 100;
 const UNREAD_LABEL_ID = 'UNREAD';
 
+// The full-access scope is a URL named after the Gmail web host, not a host the connector calls.
+const GMAIL_FULL_ACCESS_SCOPE = 'https://mail.google.com/';
+
 // Scopes that authorize any of the Gmail write operations this connector exposes.
 const GMAIL_WRITE_SCOPES = [
-  'https://mail.google.com/',
+  GMAIL_FULL_ACCESS_SCOPE,
   'https://www.googleapis.com/auth/gmail.modify',
   'https://www.googleapis.com/auth/gmail.compose',
   'https://www.googleapis.com/auth/gmail.send',
@@ -222,8 +228,8 @@ export const GmailConnector: ConnectorSpec = {
           },
         },
         defaults: {
-          authorizationUrl: 'https://accounts.google.com/o/oauth2/v2/auth',
-          tokenUrl: 'https://oauth2.googleapis.com/token',
+          authorizationUrl: serverUrl(ENDPOINTS, 'authorize'),
+          tokenUrl: serverUrl(ENDPOINTS, 'token'),
           // gmail.modify covers reads, label changes, trash/untrash, and send.
           // Note: existing connectors authorized with gmail.readonly must be
           // re-authorized — Google does not re-prompt when the default scope changes.

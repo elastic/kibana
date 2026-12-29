@@ -7,6 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import {
+  combinationDefault,
+  combinationOptionKeys,
+  defineEndpoints,
+  resolveServerUrl,
+} from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
 export const MIMECAST_CONNECTOR_TYPE_ID = '.mimecast';
 
 /**
@@ -14,19 +22,22 @@ export const MIMECAST_CONNECTOR_TYPE_ID = '.mimecast';
  * (https://developer.services.mimecast.com/api-overview): the global host, served by the nearest
  * instance, and the UK, US and DE instances that keep traffic in that region.
  */
-export const REGIONS = ['global', 'uk', 'us', 'de'] as const;
-export type Region = (typeof REGIONS)[number];
-export const DEFAULT_REGION: Region = 'global';
+export const ENDPOINTS = defineEndpoints(endpointsJson);
+export const REGIONS: [string, ...string[]] = combinationOptionKeys(ENDPOINTS);
+export const DEFAULT_REGION = combinationDefault(ENDPOINTS);
 
 /** The API origin of a region, for example https://uk-api.services.mimecast.com. */
-export const regionOrigin = (region: Region): string =>
-  `https://${region === 'global' ? '' : `${region}-`}api.services.mimecast.com`;
+export const regionOrigin = (region: string): string => resolveServerUrl(ENDPOINTS, { region });
 
 /** The OAuth token URL of each region: the token endpoint of the same gateway. */
-export const TOKEN_URLS: readonly string[] = REGIONS.map(
-  (region) => `${regionOrigin(region)}/oauth/token`
+export const TOKEN_URLS: readonly string[] = REGIONS.map((region) =>
+  resolveServerUrl(
+    ENDPOINTS,
+    { region },
+    region === DEFAULT_REGION ? 'globalToken' : 'regionalToken'
+  )
 );
-export const DEFAULT_TOKEN_URL = `${regionOrigin(DEFAULT_REGION)}/oauth/token`;
+export const DEFAULT_TOKEN_URL = resolveServerUrl(ENDPOINTS, {}, 'globalToken');
 
 /**
  * Connector-side page size cap of the token-paged Gateway lists (find-held-messages,

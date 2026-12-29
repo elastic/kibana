@@ -13,9 +13,6 @@ export const VENDOR = 'Netskope';
 /** The REST API v2 token header; the api_key_header auth type stores the secret under this name. */
 export const TOKEN_HEADER = 'Netskope-Api-Token';
 
-/** Netskope tenants are served from subdomains of this domain, for example yourtenant.goskope.com. */
-export const TENANT_DOMAIN = 'goskope.com';
-
 /** Latest Unix time (seconds) accepted for a time range: 2100-01-01T00:00:00Z. */
 export const EPOCH_MAX = 4_102_444_800;
 

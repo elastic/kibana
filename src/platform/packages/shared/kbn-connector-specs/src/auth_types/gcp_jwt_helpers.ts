@@ -9,8 +9,9 @@
 
 import type { AxiosInstance } from 'axios';
 import type { AuthTypeTokenRequests } from '../connector_spec';
+import { sharedServerUrl } from '../endpoints/shared_sets';
 
-export const GCP_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+export const GCP_TOKEN_URL = sharedServerUrl('google_oauth', 'token');
 const JWT_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 const TOKEN_LIFETIME_SECONDS = 3600;
 

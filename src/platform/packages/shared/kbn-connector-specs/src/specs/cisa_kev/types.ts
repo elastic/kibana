@@ -8,9 +8,11 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 
-export const FEED_URL =
-  'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+export const FEED_URL = serverUrl(ENDPOINTS, 'feed');
 
 // The feed is one JSON file of about 1.9 MB that grows with the catalog, above the default
 // 1 MB Actions response limit. Every action reads this one file, so it gets its own cap.

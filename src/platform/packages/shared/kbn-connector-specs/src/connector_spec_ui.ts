@@ -39,6 +39,10 @@ export interface BaseMetadata {
   label?: string;
   placeholder?: string;
   helpText?: string;
+  /** Fixed text shown before a text input, such as `https://`. */
+  prepend?: string;
+  /** Fixed text shown after a text input, such as `.zendesk.com`. */
+  append?: string;
   disabled?: boolean;
   sensitive?: boolean;
   order?: number;

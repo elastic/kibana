@@ -1,0 +1,152 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "source": {
+    "url": "https://learn.microsoft.com/en-us/defender-endpoint/api/exposed-apis-list",
+    "extractor": "microsoft-defender-html",
+    "accepted": {
+      "extra": [
+        "login.microsoftonline.com",
+        "login.microsoftonline.us",
+        "api-gcc.securitycenter.microsoft.us",
+        "api-gov.securitycenter.microsoft.us"
+      ],
+      "reason": "The page lists only the commercial API hosts; the login hosts and the US Government API hosts are documented on other Microsoft pages."
+    }
+  },
+  "variables": {
+    "apiHost": {},
+    "loginHost": {},
+    "tenantId": {
+      "label": "Directory (tenant) ID"
+    }
+  },
+  "servers": [
+    {
+      "id": "api",
+      "url": "https://{apiHost}/api",
+      "purpose": "api"
+    },
+    {
+      "id": "token",
+      "url": "https://{loginHost}/{tenantId}/oauth2/v2.0/token",
+      "purpose": "token"
+    }
+  ],
+  "combinations": {
+    "field": "cloud",
+    "label": "Defender cloud",
+    "default": "commercial",
+    "options": {
+      "commercial": {
+        "servers": [
+          "api",
+          "token"
+        ],
+        "values": {
+          "apiHost": "api.security.microsoft.com",
+          "loginHost": "login.microsoftonline.com"
+        }
+      },
+      "commercial-us": {
+        "servers": [
+          "api",
+          "token"
+        ],
+        "values": {
+          "apiHost": "us.api.security.microsoft.com",
+          "loginHost": "login.microsoftonline.com"
+        }
+      },
+      "commercial-eu": {
+        "servers": [
+          "api",
+          "token"
+        ],
+        "values": {
+          "apiHost": "eu.api.security.microsoft.com",
+          "loginHost": "login.microsoftonline.com"
+        }
+      },
+      "commercial-uk": {
+        "servers": [
+          "api",
+          "token"
+        ],
+        "values": {
+          "apiHost": "uk.api.security.microsoft.com",
+          "loginHost": "login.microsoftonline.com"
+        }
+      },
+      "commercial-au": {
+        "servers": [
+          "api",
+          "token"
+        ],
+        "values": {
+          "apiHost": "au.api.security.microsoft.com",
+          "loginHost": "login.microsoftonline.com"
+        }
+      },
+      "commercial-swa": {
+        "servers": [
+          "api",
+          "token"
+        ],
+        "values": {
+          "apiHost": "swa.api.security.microsoft.com",
+          "loginHost": "login.microsoftonline.com"
+        }
+      },
+      "commercial-ina": {
+        "servers": [
+          "api",
+          "token"
+        ],
+        "values": {
+          "apiHost": "ina.api.security.microsoft.com",
+          "loginHost": "login.microsoftonline.com"
+        }
+      },
+      "commercial-aea": {
+        "servers": [
+          "api",
+          "token"
+        ],
+        "values": {
+          "apiHost": "aea.api.security.microsoft.com",
+          "loginHost": "login.microsoftonline.com"
+        }
+      },
+      "gcc": {
+        "servers": [
+          "api",
+          "token"
+        ],
+        "values": {
+          "apiHost": "api-gcc.securitycenter.microsoft.us",
+          "loginHost": "login.microsoftonline.com"
+        }
+      },
+      "gcc-high": {
+        "servers": [
+          "api",
+          "token"
+        ],
+        "values": {
+          "apiHost": "api-gov.securitycenter.microsoft.us",
+          "loginHost": "login.microsoftonline.us"
+        }
+      },
+      "dod": {
+        "servers": [
+          "api",
+          "token"
+        ],
+        "values": {
+          "apiHost": "api-gov.securitycenter.microsoft.us",
+          "loginHost": "login.microsoftonline.us"
+        }
+      }
+    }
+  }
+}

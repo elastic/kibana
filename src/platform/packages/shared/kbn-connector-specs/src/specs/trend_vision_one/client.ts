@@ -196,7 +196,7 @@ const locationSegments = (value: string): string[] | null => {
     return null;
   }
   try {
-    return new URL(value, 'https://placeholder.invalid').pathname.split('/').filter(Boolean);
+    return new URL(value, DEFAULT_API_URL).pathname.split('/').filter(Boolean);
   } catch {
     return null;
   }

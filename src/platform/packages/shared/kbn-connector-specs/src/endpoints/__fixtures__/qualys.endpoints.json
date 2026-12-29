@@ -1,0 +1,47 @@
+{
+  "variables": {
+    "pod": {},
+    "domain": {},
+    "host": {
+      "patterns": [
+        "*.qualys.com",
+        "*.qualys.eu",
+        "*.qualys.us",
+        "*.qualys.it",
+        "*.qualys.in",
+        "*.qualys.ca",
+        "*.qualys.ae",
+        "*.qualys.co.uk",
+        "*.qualys.com.au",
+        "*.qualysksa.com"
+      ]
+    }
+  },
+  "servers": [
+    { "id": "primary", "url": "https://qualysapi.{domain}", "purpose": "api" },
+    { "id": "shared", "url": "https://qualysapi.{pod}.apps.{domain}", "purpose": "api" },
+    { "id": "gov", "url": "https://qualysapi.gov1.qualys.us", "purpose": "api" },
+    { "id": "private", "url": "https://{host}", "purpose": "api" }
+  ],
+  "combinations": {
+    "field": "region",
+    "label": "Qualys platform",
+    "default": "US1",
+    "options": {
+      "US1": { "servers": ["primary"], "values": { "domain": "qualys.com" } },
+      "US2": { "servers": ["shared"], "values": { "pod": "qg2", "domain": "qualys.com" } },
+      "EU1": { "servers": ["primary"], "values": { "domain": "qualys.eu" } },
+      "EU2": { "servers": ["shared"], "values": { "pod": "qg2", "domain": "qualys.eu" } },
+      "UK1": { "servers": ["shared"], "values": { "pod": "qg1", "domain": "qualys.co.uk" } },
+      "KSA1": { "servers": ["shared"], "values": { "pod": "qg1", "domain": "qualysksa.com" } },
+      "GOV1": { "servers": ["gov"], "values": {} }
+    },
+    "custom": {
+      "option": "CUSTOM",
+      "label": "Private platform",
+      "field": "customPlatformUrl",
+      "variable": "host"
+    }
+  },
+  "source": { "url": "https://www.qualys.com/platform-identification/", "extractor": "qualys-html" }
+}

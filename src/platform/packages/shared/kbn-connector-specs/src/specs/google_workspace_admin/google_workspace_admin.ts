@@ -19,6 +19,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import {
   arrayField,
   compactParams,
@@ -65,9 +67,9 @@ const OAUTH_SCOPES = [
 
 // access_type=offline and prompt=consent make Google return a refresh token, so the connector
 // keeps working after the one-hour access token expires.
-const AUTHORIZATION_URL =
-  'https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&prompt=consent';
-const TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const AUTHORIZATION_URL = `${serverUrl(ENDPOINTS, 'authorize')}?access_type=offline&prompt=consent`;
+const TOKEN_URL = serverUrl(ENDPOINTS, 'token');
 
 /** my_customer, the account of the authorized administrator, when no customer ID is given. */
 const customerOrDefault = (value: string | undefined) => nonBlank(value) ?? 'my_customer';

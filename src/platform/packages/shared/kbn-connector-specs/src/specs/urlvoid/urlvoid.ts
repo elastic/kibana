@@ -23,8 +23,11 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { i18n } from '@kbn/i18n';
 
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 
-const APIVOID_URL = 'https://api.apivoid.com/v2';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const APIVOID_URL = serverUrl(ENDPOINTS, 'api');
 
 // DNS limits fully qualified domain names to 253 characters.
 const DOMAIN_MAX_LENGTH = 253;

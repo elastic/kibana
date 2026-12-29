@@ -11,7 +11,12 @@ import { isAxiosError } from 'axios';
 import type { AxiosRequestConfig } from 'axios';
 import type { ActionContext } from '../../connector_spec';
 import {
-  FALCON_CLOUD_HOSTS,
+  combinationDefault,
+  combinationOptionKeys,
+  defineEndpoints,
+  resolveServerUrl,
+} from '../../endpoints/resolve_endpoints';
+import {
   MAX_ATTEMPTS,
   MAX_URL_BYTES,
   MAX_RETRY_WAIT_MS,
@@ -19,6 +24,21 @@ import {
   RETRY_JITTER_MAX_MS,
   SERVER_ERROR_STATUSES,
 } from './constants';
+import endpointsJson from './endpoints.json';
+
+export const ENDPOINTS = defineEndpoints(endpointsJson);
+
+/** The `region` option of a tenant on a Falcon cloud with a URL of its own. */
+export const CUSTOM_CLOUD = 'custom';
+
+/** Falcon cloud options, with the custom cloud last. */
+export const FALCON_CLOUDS: [string, ...string[]] = [
+  ...combinationOptionKeys(ENDPOINTS),
+  CUSTOM_CLOUD,
+];
+
+/** Token URL of the default Falcon cloud. */
+export const DEFAULT_TOKEN_URL = `${resolveServerUrl(ENDPOINTS, {})}/oauth2/token`;
 
 /** Falcon's response envelope: `{ meta, resources, errors: [{ code, message }] }`. */
 export interface FalconBody {
@@ -89,9 +109,12 @@ export const isAllowedFalconUrl = (value: string, path: RegExp): boolean => {
 
 /** Base URL of the configured Falcon cloud, checked against the OAuth token URL's host. */
 export const getBaseUrl = (ctx: ActionContext): string => {
-  const { region = 'us-1', apiUrl } = (ctx.config ?? {}) as { region?: string; apiUrl?: string };
+  const { region = combinationDefault(ENDPOINTS), apiUrl } = (ctx.config ?? {}) as {
+    region?: string;
+    apiUrl?: string;
+  };
   let origin: string;
-  if (region === 'custom') {
+  if (region === CUSTOM_CLOUD) {
     if (!apiUrl) {
       throw new Error(
         'The Falcon cloud is set to Custom, but no API URL is configured. Enter the API URL in the connector settings.'
@@ -99,11 +122,10 @@ export const getBaseUrl = (ctx: ActionContext): string => {
     }
     origin = new URL(apiUrl).origin;
   } else {
-    const host = FALCON_CLOUD_HOSTS[region as keyof typeof FALCON_CLOUD_HOSTS];
-    if (!host) {
+    if (!combinationOptionKeys(ENDPOINTS).includes(region)) {
       throw new Error(`Unknown Falcon cloud "${region}".`);
     }
-    origin = `https://${host}`;
+    origin = resolveServerUrl(ENDPOINTS, { region });
   }
   const tokenUrl = ctx.secrets?.tokenUrl;
   if (typeof tokenUrl === 'string' && URL.canParse(tokenUrl)) {

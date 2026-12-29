@@ -21,10 +21,12 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
+import { describeOptions } from '../../endpoints/resolve_endpoints';
 import { mimecastRequest } from './client';
 import {
   DEFAULT_REGION,
   DEFAULT_TOKEN_URL,
+  ENDPOINTS,
   MIMECAST_CONNECTOR_TYPE_ID,
   REGIONS,
   TOKEN_URLS,
@@ -80,7 +82,8 @@ export const Mimecast: ConnectorSpec = {
               placeholder: DEFAULT_TOKEN_URL,
               helpText: i18n.translate('connectorSpecs.mimecast.auth.tokenUrl.helpText', {
                 defaultMessage:
-                  'Token endpoint of the gateway of the selected region: https://api.services.mimecast.com/oauth/token (global, default), or the same path on uk-api, us-api or de-api.services.mimecast.com.',
+                  'Token endpoint of the gateway of the selected region (global is the default): {tokenUrls}.',
+                values: { tokenUrls: TOKEN_URLS.join(', ') },
               }),
             },
             scope: { hidden: true },
@@ -114,7 +117,8 @@ export const Mimecast: ConnectorSpec = {
           }),
           helpText: i18n.translate('connectorSpecs.mimecast.config.region.helpText', {
             defaultMessage:
-              'The Mimecast API 2.0 gateway: global (api.services.mimecast.com, default, served by the nearest instance), or uk, us or de to keep API traffic in that instance (uk-api, us-api or de-api.services.mimecast.com). Use the token URL of the same gateway.',
+              'The Mimecast API 2.0 gateway: global (default, served by the nearest instance), or uk, us or de to keep API traffic in that instance. Use the token URL of the same gateway. Gateways: {hosts}.',
+            values: { hosts: describeOptions(ENDPOINTS) },
           }),
         }),
     })

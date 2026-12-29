@@ -1,0 +1,15 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "variables": {
+    "subdomain": { "label": "Subdomain" }
+  },
+  "servers": [
+    { "id": "api", "url": "https://{subdomain}.onelogin.com", "purpose": "api" },
+    {
+      "id": "token",
+      "url": "https://{subdomain}.onelogin.com/auth/oauth2/v2/token",
+      "purpose": "token",
+      "authTypes": ["oauth_client_credentials"]
+    }
+  ]
+}

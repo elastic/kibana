@@ -39,6 +39,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import type {
   AnyRecord,
   ZoomListMeetingsInput,
@@ -74,7 +76,10 @@ import {
   pickUserProfile,
 } from './types';
 
-const ZOOM_API_BASE = 'https://api.zoom.us/v2';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const ZOOM_API_BASE = serverUrl(ENDPOINTS, 'api');
+// Recording downloads may come from zoom.us or its subdomains (the `download` runtime host).
+const ZOOM_DOWNLOAD_DOMAIN = new URL(serverUrl(ENDPOINTS, 'authorize')).hostname;
 
 /**
  * Zoom UUIDs that begin with `/` or contain `//` must be double-encoded
@@ -112,8 +117,8 @@ export const Zoom: ConnectorSpec = {
           },
         },
         defaults: {
-          authorizationUrl: 'https://zoom.us/oauth/authorize',
-          tokenUrl: 'https://zoom.us/oauth/token',
+          authorizationUrl: serverUrl(ENDPOINTS, 'authorize'),
+          tokenUrl: serverUrl(ENDPOINTS, 'token'),
           scope:
             'user:read:user meeting:read:meeting meeting:read:list_meetings meeting:read:past_meeting meeting:read:list_past_participants meeting:read:list_registrants cloud_recording:read:list_recording_files cloud_recording:read:list_user_recordings',
         },
@@ -364,7 +369,10 @@ export const Zoom: ConnectorSpec = {
           ZoomDownloadRecordingFileInputSchema.parse(input);
         const { protocol, hostname } = new URL(typedInput.downloadUrl);
         // ctx.client sends the Zoom bearer token, so it may only go to Zoom's own hosts.
-        if (protocol !== 'https:' || (hostname !== 'zoom.us' && !hostname.endsWith('.zoom.us'))) {
+        if (
+          protocol !== 'https:' ||
+          (hostname !== ZOOM_DOWNLOAD_DOMAIN && !hostname.endsWith(`.${ZOOM_DOWNLOAD_DOMAIN}`))
+        ) {
           throw new Error(
             `downloadRecordingFile only downloads from https://zoom.us, not ${protocol}//${hostname}. Use the download_url returned by getMeetingRecordings or listUserRecordings.`
           );

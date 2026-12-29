@@ -7,10 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
 export const TENABLE_VM_CONNECTOR_TYPE_ID = '.tenable_vm';
 
 /** Tenable documents one API host for Tenable Vulnerability Management. */
-export const TENABLE_API_URL = 'https://cloud.tenable.com';
+export const TENABLE_API_URL = serverUrl(defineEndpoints(endpointsJson), 'api');
 
 export const VENDOR = 'Tenable Vulnerability Management';
 

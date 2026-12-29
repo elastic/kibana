@@ -10,9 +10,11 @@
 import { isAxiosError } from 'axios';
 import type { Method } from 'axios';
 import type { ActionContext } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 
 /** Admin SDK host. Every Directory API and Reports API route sits below it. */
-export const API_URL = 'https://admin.googleapis.com';
+export const API_URL = serverUrl(defineEndpoints(endpointsJson), 'admin');
 export const DIRECTORY_PATH = '/admin/directory/v1';
 export const REPORTS_PATH = '/admin/reports/v1';
 

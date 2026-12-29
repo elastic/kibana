@@ -22,8 +22,11 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { i18n } from '@kbn/i18n';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 
-const GREYNOISE_URL = 'https://api.greynoise.io';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const GREYNOISE_URL = serverUrl(ENDPOINTS, 'api');
 
 const IpInputSchema = lazySchema(() =>
   z.object({

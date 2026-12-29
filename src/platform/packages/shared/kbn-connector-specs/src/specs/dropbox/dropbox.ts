@@ -19,6 +19,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { UISchemas, type ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import { withMcpClient, callToolContent, callToolJson } from '../../lib/mcp';
 import type {
   CallToolInput,
@@ -41,7 +43,8 @@ import {
   WhoAmIInputSchema,
 } from './types';
 
-const DROPBOX_MCP_SERVER_URL = 'https://mcp.dropbox.com/mcp';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const DROPBOX_MCP_SERVER_URL = serverUrl(ENDPOINTS, 'mcp');
 
 export const Dropbox: ConnectorSpec = {
   metadata: {
@@ -60,8 +63,8 @@ export const Dropbox: ConnectorSpec = {
       {
         type: 'oauth_authorization_code',
         defaults: {
-          authorizationUrl: 'https://www.dropbox.com/oauth2/authorize',
-          tokenUrl: 'https://api.dropboxapi.com/oauth2/token',
+          authorizationUrl: serverUrl(ENDPOINTS, 'authorize'),
+          tokenUrl: serverUrl(ENDPOINTS, 'token'),
           scope:
             'account_info.read files.metadata.read files.content.read sharing.read sharing.write',
         },

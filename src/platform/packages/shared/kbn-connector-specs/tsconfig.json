@@ -13,6 +13,8 @@
   "include": [
     "**/*.ts",
     "**/*.tsx",
+    "src/specs/**/endpoints.json",
+    "src/auth_types/endpoints/*.json",
   ],
   "exclude": [
     "target/**/*"

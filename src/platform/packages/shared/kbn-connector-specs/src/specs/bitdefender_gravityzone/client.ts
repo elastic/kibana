@@ -16,10 +16,17 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 
 // ---------------------------------------------------------------------------
 // Config helper
 // ---------------------------------------------------------------------------
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
+
+/** The default GravityZone API URL, used when the connector config has none. */
+export const DEFAULT_ACCESS_URL = serverUrl(ENDPOINTS, 'default');
 
 interface BitdefenderConfig {
   accessUrl?: string;
@@ -28,7 +35,7 @@ interface BitdefenderConfig {
 /** Returns the base API URL with no trailing slash. */
 export const getAccessUrl = (ctx: ActionContext): string => {
   const cfg = ctx.config as BitdefenderConfig | undefined;
-  return (cfg?.accessUrl ?? 'https://cloudap.gravityzone.bitdefender.com/api').replace(/\/+$/, '');
+  return (cfg?.accessUrl ?? DEFAULT_ACCESS_URL).replace(/\/+$/, '');
 };
 
 // ---------------------------------------------------------------------------

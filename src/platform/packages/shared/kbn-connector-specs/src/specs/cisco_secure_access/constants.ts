@@ -10,22 +10,6 @@
 export const CISCO_SECURE_ACCESS_CONNECTOR_TYPE_ID = '.cisco_secure_access';
 export const VENDOR = 'Cisco Secure Access';
 
-/** Secure Access API regions; each has its own API host, which also serves the token endpoint. */
-export const REGIONS = ['global', 'australia'] as const;
-export type Region = (typeof REGIONS)[number];
-export const DEFAULT_REGION: Region = 'global';
-
-export const API_HOSTS: Readonly<Record<Region, string>> = {
-  global: 'api.sse.cisco.com',
-  australia: 'api.au.sse.cisco.com',
-};
-
-export const TOKEN_PATH = '/auth/v2/token';
-export const TOKEN_URLS: readonly string[] = REGIONS.map(
-  (region) => `https://${API_HOSTS[region]}${TOKEN_PATH}`
-);
-export const DEFAULT_TOKEN_URL = `https://${API_HOSTS[DEFAULT_REGION]}${TOKEN_PATH}`;
-
 export const DESTINATION_LISTS_PATH = '/policies/v2/destinationlists';
 
 /**

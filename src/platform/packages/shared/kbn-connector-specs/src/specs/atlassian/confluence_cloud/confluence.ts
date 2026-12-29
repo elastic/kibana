@@ -10,6 +10,10 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../../..';
+import { defineEndpoints, hostAffixes, serverUrl } from '../../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
 import {
   ListPagesInputSchema,
   GetPageInputSchema,
@@ -42,7 +46,7 @@ const buildBaseUrl = (ctx: ActionContext): string => {
   if (!BARE_SUBDOMAIN_REGEX.test(sub)) {
     throw new Error('Confluence Cloud subdomain may only contain letters, numbers, and hyphens');
   }
-  return `https://${sub}${ATLASSIAN_NET_SUFFIX}`;
+  return serverUrl(ENDPOINTS, 'site', { subdomain: sub });
 };
 
 const CONFLUENCE_V2_PREFIX = '/wiki/api/v2';
@@ -110,6 +114,7 @@ export const ConfluenceCloudConnector: ConnectorSpec = {
             defaultMessage: 'Subdomain',
           }),
           placeholder: 'your-domain',
+          ...hostAffixes(ENDPOINTS, 'site', 'subdomain'),
           helpText: i18n.translate('connectorSpecs.confluence.config.subdomain.helpText', {
             defaultMessage:
               'The subdomain for your Confluence Cloud site (for example, your-domain for https://your-domain.atlassian.net)',

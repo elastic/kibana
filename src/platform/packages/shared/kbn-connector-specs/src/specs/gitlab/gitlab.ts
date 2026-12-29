@@ -21,6 +21,8 @@ import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { UISchemas } from '../../connector_spec_ui';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import {
   GetCurrentUserInputSchema,
   SearchProjectsInputSchema,
@@ -99,7 +101,8 @@ import type {
   ListDeploymentsInput,
 } from './types';
 
-const GITLAB_COM_API = 'https://gitlab.com/api/v4';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const GITLAB_COM_API = serverUrl(ENDPOINTS, 'api');
 
 /** URL-encode a project ID or namespace/path for use in a URL path segment. */
 const encodeProject = (projectId: string): string => encodeURIComponent(projectId);
@@ -133,8 +136,8 @@ export const Gitlab: ConnectorSpec = {
         type: 'oauth_authorization_code',
         isRecommended: true,
         defaults: {
-          authorizationUrl: 'https://gitlab.com/oauth/authorize',
-          tokenUrl: 'https://gitlab.com/oauth/token',
+          authorizationUrl: serverUrl(ENDPOINTS, 'authorize'),
+          tokenUrl: serverUrl(ENDPOINTS, 'token'),
           scope: 'api',
         },
         overrides: {

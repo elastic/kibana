@@ -1,0 +1,22 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "include": ["google_oauth"],
+  "servers": [
+    { "id": "storage", "url": "https://storage.googleapis.com/storage/v1", "purpose": "api" },
+    {
+      "id": "resourceManager",
+      "url": "https://cloudresourcemanager.googleapis.com/v1",
+      "purpose": "api"
+    }
+  ],
+  "source": {
+    "url": "https://storage.googleapis.com/$discovery/rest?version=v1",
+    "extractor": "google-discovery-root",
+    "accepted": {
+      "extra": [
+        "cloudresourcemanager.googleapis.com"
+      ],
+      "reason": "Cloud Resource Manager is a second API the connector calls (to list projects); it has its own discovery document and the Cloud Storage one does not list it."
+    }
+  }
+}

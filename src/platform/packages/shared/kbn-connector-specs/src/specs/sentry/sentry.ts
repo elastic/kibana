@@ -12,6 +12,8 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosError } from 'axios';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import { UISchemas } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import {
   SentryListIssuesInputSchema,
   SentryGetIssueInputSchema,
@@ -45,7 +47,8 @@ import {
   type SentryUpdateAlertInput,
 } from './types';
 
-const SENTRY_DEFAULT_BASE_URL = 'https://sentry.io/api/0';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const SENTRY_DEFAULT_BASE_URL = serverUrl(ENDPOINTS, 'saas');
 
 const buildBaseUrl = (ctx: ActionContext): string => {
   const configured = (ctx.config?.baseUrl as string | undefined)?.trim();
@@ -226,7 +229,7 @@ export const Sentry: ConnectorSpec = {
               'The slug of your Sentry organization, found in the URL: sentry.io/organizations/your-slug/',
           }),
         }),
-      baseUrl: UISchemas.url('https://sentry.io/api/0')
+      baseUrl: UISchemas.url(SENTRY_DEFAULT_BASE_URL)
         .optional()
         .describe('Sentry API base URL')
         .meta({

@@ -1,0 +1,12 @@
+{
+  "openapi": "3.0.3",
+  "servers": [
+    { "url": "https://api.abnormalplatform.com/v1", "description": "US" },
+    { "url": "https://eu.rest.abnormalsecurity.com/v1", "description": "EU" },
+    {
+      "url": "https://{host}/v1",
+      "description": "Other",
+      "variables": { "host": { "default": "api.abnormalplatform.com" } }
+    }
+  ]
+}

@@ -9,6 +9,8 @@
 
 import { i18n } from '@kbn/i18n';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import type {
   GetCveHistoryInput,
   GetCveInput,
@@ -22,7 +24,8 @@ import {
   SearchProductsInputSchema,
 } from './types';
 
-const NVD_API = 'https://services.nvd.nist.gov/rest/json';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const NVD_API = serverUrl(ENDPOINTS, 'api');
 const CVES_URL = `${NVD_API}/cves/2.0`;
 const CVE_HISTORY_URL = `${NVD_API}/cvehistory/2.0`;
 const CPES_URL = `${NVD_API}/cpes/2.0`;

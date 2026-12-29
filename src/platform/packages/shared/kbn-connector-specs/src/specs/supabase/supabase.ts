@@ -20,6 +20,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { UISchemas, type ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import { withMcpClient, callToolContent, callToolJson } from '../../lib/mcp';
 import { supabaseEvents } from './events';
 import type {
@@ -53,7 +55,8 @@ import {
 // Read-only by default: the server then runs execute_sql in a read-only
 // transaction. Kibana's MCP client cannot show the server's confirmation
 // prompt before destructive SQL, so writes are opt-in.
-const SUPABASE_MCP_SERVER_URL = 'https://mcp.supabase.com/mcp?read_only=true';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const SUPABASE_MCP_SERVER_URL = `${serverUrl(ENDPOINTS, 'mcp')}?read_only=true`;
 
 export const Supabase: ConnectorSpec = {
   metadata: {
@@ -309,7 +312,7 @@ export const Supabase: ConnectorSpec = {
     '',
     '### Finding the project',
     '- Every project-level action takes `projectId`, the 20-letter project ref.',
-    '- Call `listProjects` to find it from a project name; the ref is the `ref` field (`id` holds the same value). It is also the subdomain of the project URL (`https://<ref>.supabase.co`).',
+    '- Call `listProjects` to find it from a project name; the ref is the `ref` field (`id` holds the same value). It is also the subdomain of the project URL (`<ref>.supabase.co`).',
     '- Call `getProject` to check `status`. A project whose status is `INACTIVE` is paused, and database and log actions fail until it is restored in the Supabase dashboard.',
     '',
     '### Answering questions about data',

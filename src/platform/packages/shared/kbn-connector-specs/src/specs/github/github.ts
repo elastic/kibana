@@ -18,6 +18,12 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { UISchemas, type ConnectorSpec } from '../../connector_spec';
+import {
+  defineEndpoints,
+  sandboxFromEndpoints,
+  serverUrl,
+} from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import { withMcpClient, callToolContent, callToolJson } from '../../lib/mcp';
 import { githubEvents } from './events';
 import { githubSkillFile } from './skills/github_skill';
@@ -91,8 +97,9 @@ import {
   UpdatePullRequestInputSchema,
 } from './types';
 
-const GITHUB_MCP_SERVER_URL = 'https://api.githubcopilot.com/mcp/';
-const GITHUB_API_BASE = 'https://api.github.com';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const GITHUB_MCP_SERVER_URL = serverUrl(ENDPOINTS, 'mcp');
+const GITHUB_API_BASE = serverUrl(ENDPOINTS, 'api');
 const GITHUB_API_VERSION_HEADER = { 'X-GitHub-Api-Version': '2022-11-28' } as const;
 
 export const GithubConnector: ConnectorSpec = {
@@ -114,8 +121,8 @@ export const GithubConnector: ConnectorSpec = {
         type: 'oauth_authorization_code',
         supportsSandbox: true,
         defaults: {
-          authorizationUrl: 'https://github.com/login/oauth/authorize',
-          tokenUrl: 'https://github.com/login/oauth/access_token',
+          authorizationUrl: serverUrl(ENDPOINTS, 'authorize'),
+          tokenUrl: serverUrl(ENDPOINTS, 'token'),
           scope: 'repo',
         },
         overrides: {
@@ -165,11 +172,8 @@ export const GithubConnector: ConnectorSpec = {
     fields: ['serverUrl'],
   },
 
-  sandbox: {
-    // github.com serves git over HTTPS, so `git clone` in the sandbox can authenticate with the token.
-    hosts: ['api.github.com', 'api.githubcopilot.com', 'github.com'],
-    hostsFromConfig: ['serverUrl'],
-  },
+  // github.com serves git over HTTPS, so `git clone` in the sandbox can authenticate with the token.
+  sandbox: sandboxFromEndpoints(ENDPOINTS),
 
   events: githubEvents,
 

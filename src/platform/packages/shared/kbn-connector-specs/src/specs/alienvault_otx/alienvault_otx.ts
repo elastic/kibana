@@ -22,11 +22,14 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import { i18n } from '@kbn/i18n';
 import type { ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 
 // OTX documents no indicator length limit; URL indicators returned by getPulse can exceed 2048 characters.
 const MAX_INDICATOR_LENGTH = 8192;
 
-const OTX_API = 'https://otx.alienvault.com/api/v1';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const OTX_API = serverUrl(ENDPOINTS, 'api');
 
 // The sections OTX serves for each indicator type.
 const INDICATOR_SECTIONS = {

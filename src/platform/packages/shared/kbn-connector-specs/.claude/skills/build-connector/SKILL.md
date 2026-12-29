@@ -75,7 +75,7 @@ operations the planned actions call with `node scripts/connector_vendor_api --in
 spec" in `create-connector/reference/custom-connector-setup.md`): methods, parameter locations, array
 encoding, bounds and scopes come from it. Then research the vendor's real API docs for what the spec
 doesn't settle — specifically update semantics (partial vs. full-replace), per-action auth scopes, and
-regional/self-hosted domain variants. See "Research the Vendor API Before Writing Any Code" in the same
+regional/self-hosted domain variants (they go in the connector's `endpoints.json`). See "Research the Vendor API Before Writing Any Code" in the same
 file. Bugs that trace back to skipping this (wrong
 auth scope, 400s on partial updates, 404s on regional domains) are far cheaper to avoid up front than to
 find during Task 7's live chat test or after the PR is open.
@@ -99,6 +99,7 @@ Args: $ARGUMENTS actions: <action names, each with its vendor operation> events:
 
 This runs in a forked context and will generate:
 - A connector specification with actions, types, and icon (in `src/platform/packages/shared/kbn-connector-specs/src/specs/`)
+- The connector's `endpoints.json`, with every host it talks to and, when the vendor publishes where its API is served, the `source` the weekly drift check uses (see `create-connector/reference/endpoints-json.md`)
 - Documentation for the connector (in `docs/reference/connectors-kibana/`)
 
 When complete, mark task 1 as `completed`.
@@ -109,7 +110,7 @@ When complete, mark task 1 as `completed`.
 
 Mark task 2 as `in_progress`.
 
-Review the files generated in Task 1 using the **review-connector** skill. Apply its checklist to the connector spec and docs.
+Review the files generated in Task 1 using the **review-connector** skill. Apply its checklist to the connector spec, its `endpoints.json` and docs.
 
 List all issues found. If no issues are found, note that the code looks good.
 

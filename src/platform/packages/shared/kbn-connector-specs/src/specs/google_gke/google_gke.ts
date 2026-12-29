@@ -27,6 +27,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 import { parseServiceAccountKey } from '../../auth_types/gcp_jwt_helpers';
 import type {
   CancelOperationInput,
@@ -77,7 +79,8 @@ import {
   UpdateClusterInputSchema,
 } from './types';
 
-const GKE_API = 'https://container.googleapis.com/v1';
+const ENDPOINTS = defineEndpoints(endpointsJson);
+const GKE_API = serverUrl(ENDPOINTS, 'api');
 const ALL_LOCATIONS = '-';
 
 // =============================================================================

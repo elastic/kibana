@@ -1,0 +1,8 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "source": { "url": "https://iam.googleapis.com/$discovery/rest?version=v1", "extractor": "google-discovery-root", "accepted": { "extra": ["cloudresourcemanager.googleapis.com"], "reason": "The connector also calls Cloud Resource Manager, which is a separate Google API with its own discovery document." } },
+  "servers": [
+    { "id": "iam", "url": "https://iam.googleapis.com/v1", "purpose": "api" },
+    { "id": "resourceManager", "url": "https://cloudresourcemanager.googleapis.com", "purpose": "api" }
+  ]
+}

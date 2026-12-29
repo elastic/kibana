@@ -1,0 +1,8 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "variables": {
+    "host": { "patterns": ["*.goskope.com"] }
+  },
+  "servers": [{ "id": "tenant", "url": "https://{host}", "purpose": "api" }],
+  "fromConfig": [{ "field": "tenantUrl", "in": "config", "kind": "url", "purpose": "api" }]
+}

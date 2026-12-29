@@ -1,0 +1,13 @@
+{
+  "servers": [
+    {
+      "id": "apis",
+      "url": "https://www.googleapis.com",
+      "purpose": "api"
+    }
+  ],
+  "source": {
+    "url": "https://www.googleapis.com/discovery/v1/apis/drive/v3/rest",
+    "extractor": "google-discovery-root"
+  }
+}

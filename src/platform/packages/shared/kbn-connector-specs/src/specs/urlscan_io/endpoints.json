@@ -1,0 +1,5 @@
+{
+  "$schema": "../../endpoints/endpoints.schema.json",
+  "servers": [{ "id": "api", "url": "https://urlscan.io", "purpose": "api" }],
+  "source": { "url": "https://docs.urlscan.io/_bundle/apis/urlscan-openapi.json?download", "extractor": "openapi-servers" }
+}

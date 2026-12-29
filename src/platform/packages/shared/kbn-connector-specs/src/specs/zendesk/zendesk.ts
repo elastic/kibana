@@ -10,6 +10,8 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { defineEndpoints, hostAffixes, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
 
 // Ticket IDs are int64 in the Zendesk OpenAPI spec (components.parameters.TicketId).
 const MAX_TICKET_ID_LENGTH = 19;
@@ -18,8 +20,15 @@ const MAX_INCLUDE_LENGTH = 200;
 // Search, tickets and comments all return "a maximum of 100" records per page.
 const MAX_PER_PAGE = 100;
 
+const ENDPOINTS = defineEndpoints(endpointsJson);
+
+// One DNS label: letters, digits and hyphens, no leading or trailing hyphen.
+const SUBDOMAIN_PATTERN = /^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
+
 const buildBaseUrl = (ctx: ActionContext): string =>
-  `https://${String((ctx.config?.subdomain as string) ?? '').trim()}.zendesk.com/api/v2`;
+  serverUrl(ENDPOINTS, 'api', {
+    subdomain: String((ctx.config?.subdomain as string) ?? '').trim(),
+  });
 
 export const ZendeskConnector: ConnectorSpec = {
   metadata: {
@@ -97,7 +106,14 @@ export const ZendeskConnector: ConnectorSpec = {
     z.object({
       subdomain: z
         .string()
+        .trim()
         .min(1)
+        .regex(
+          SUBDOMAIN_PATTERN,
+          i18n.translate('connectorSpecs.zendesk.config.subdomain.invalid', {
+            defaultMessage: 'Use only letters, digits and hyphens, for example your-company.',
+          })
+        )
         .describe('Your Zendesk subdomain')
         .meta({
           widget: 'text',
@@ -105,6 +121,7 @@ export const ZendeskConnector: ConnectorSpec = {
             defaultMessage: 'Subdomain',
           }),
           placeholder: 'your-company',
+          ...hostAffixes(ENDPOINTS, 'api', 'subdomain'),
           helpText: i18n.translate('connectorSpecs.zendesk.config.subdomain.helpText', {
             defaultMessage:
               'The subdomain for your Zendesk account (e.g. your-company for https://your-company.zendesk.com)',

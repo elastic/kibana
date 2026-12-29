@@ -20,21 +20,39 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
+import {
+  combinationDefault,
+  combinationOptionKeys,
+  describeOptions,
+  serverUrl,
+} from '../../endpoints/resolve_endpoints';
 import { categoryActions } from './category_actions';
 import { apiUrl } from './client';
-import {
-  CLOUD_IDS,
-  CLOUDS,
-  DEFAULT_CLOUD,
-  TOKEN_PATH,
-  ZSCALER_AUDIENCE,
-  ZSCALER_CONNECTOR_TYPE_ID,
-} from './constants';
+import { ENDPOINTS, TOKEN_PATH, ZSCALER_AUDIENCE, ZSCALER_CONNECTOR_TYPE_ID } from './constants';
 import { listActions } from './list_actions';
 import { lookupActions } from './lookup_actions';
 
-const TOKEN_URL_EXAMPLE = 'https://your-vanity-domain.zslogin.net/oauth2/v1/token';
-const VANITY_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const CLOUD_IDS = combinationOptionKeys(ENDPOINTS);
+const DEFAULT_CLOUD = combinationDefault(ENDPOINTS);
+// The audience is a token-purpose host too, but it is not a login host.
+const LOGIN_SERVERS = ENDPOINTS.servers.filter(
+  ({ purpose, id }) => purpose === 'token' && id !== 'audience'
+);
+const TOKEN_URL_EXAMPLE = `${serverUrl(ENDPOINTS, 'login', {
+  vanity: 'your-vanity-domain',
+})}${TOKEN_PATH}`;
+
+/** Whether the host is `<vanity domain>` on the login domain of one of the Zscaler clouds. */
+const isLoginHost = (host: string): boolean => {
+  const [label] = host.split('.');
+  return LOGIN_SERVERS.some(({ id }) => {
+    try {
+      return new URL(serverUrl(ENDPOINTS, id, { vanity: label })).host === host;
+    } catch {
+      return false;
+    }
+  });
+};
 
 /** Accepts only https://<vanity domain>.zslogin.net/oauth2/v1/token (Beta: zsloginbeta.net). */
 const tokenUrlSchema = lazySchema(() =>
@@ -45,11 +63,9 @@ const tokenUrlSchema = lazySchema(() =>
       // A value that is not a URL already failed z.url(); refinements still run, so do not throw on it.
       if (!URL.canParse(value)) return;
       const url = new URL(value);
-      const [label, ...domain] = url.host.split('.');
       const valid =
         url.protocol === 'https:' &&
-        VANITY_LABEL.test(label) &&
-        Object.values(CLOUDS).some(({ loginDomain }) => domain.join('.') === loginDomain) &&
+        isLoginHost(url.host) &&
         url.pathname === TOKEN_PATH &&
         !value.includes('?') &&
         !value.includes('#') &&
@@ -94,7 +110,8 @@ export const Zscaler: ConnectorSpec = {
               placeholder: TOKEN_URL_EXAMPLE,
               helpText: i18n.translate('connectorSpecs.zscaler.auth.tokenUrl.helpText', {
                 defaultMessage:
-                  'Token endpoint of your Zscaler Authentication Service: https://your-vanity-domain.zslogin.net/oauth2/v1/token, with the vanity domain of your login URL. Use zsloginbeta.net for the Beta cloud.',
+                  'Token endpoint of your Zscaler Authentication Service: {example}, with the vanity domain of your login URL. The Beta cloud uses its own login domain.',
+                values: { example: TOKEN_URL_EXAMPLE },
               }),
             },
             clientId: {
@@ -129,7 +146,8 @@ export const Zscaler: ConnectorSpec = {
           }),
           helpText: i18n.translate('connectorSpecs.zscaler.config.region.helpText', {
             defaultMessage:
-              'production (default) uses the API host api.zsapi.net, beta uses api.beta.zsapi.net. Use a token URL on the login domain of the same cloud.',
+              'production (default) or beta selects the OneAPI host: {hosts}. Use a token URL on the login domain of the same cloud.',
+            values: { hosts: describeOptions(ENDPOINTS) },
           }),
         }),
     })

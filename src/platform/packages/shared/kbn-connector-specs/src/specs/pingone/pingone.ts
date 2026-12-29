@@ -21,16 +21,24 @@
 import { i18n } from '@kbn/i18n';
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
+import { describeOptions, resolveServerUrl } from '../../endpoints/resolve_endpoints';
 import { auditActions } from './audit_actions';
 import { embedded, environmentPath, apiUrl } from './client';
-import { DEFAULT_REGION, PINGONE_CONNECTOR_TYPE_ID, REGIONS, VENDOR } from './constants';
+import {
+  AUTH_HOSTS,
+  DEFAULT_REGION,
+  ENDPOINTS,
+  PINGONE_CONNECTOR_TYPE_ID,
+  REGIONS,
+  VENDOR,
+} from './constants';
 import { credentialActions } from './credential_actions';
 import { groupActions } from './group_actions';
 import { mfaActions } from './mfa_actions';
 import { sessionActions } from './session_actions';
 import { userActions } from './user_actions';
 
-const TOKEN_URL_EXAMPLE = 'https://auth.pingone.com/your-environment-id/as/token';
+const TOKEN_URL_EXAMPLE = `${resolveServerUrl(ENDPOINTS, {}, 'auth')}/your-environment-id/as/token`;
 
 /** Accepts only https://auth.pingone.<region>/<environment ID>/as/token. */
 const tokenUrlSchema = lazySchema(() =>
@@ -44,7 +52,7 @@ const tokenUrlSchema = lazySchema(() =>
       const [, environmentId, as, token, ...rest] = url.pathname.split('/');
       const valid =
         url.protocol === 'https:' &&
-        REGIONS.some((region) => url.host === `auth.pingone.${region}`) &&
+        AUTH_HOSTS.includes(url.host) &&
         z.uuid().safeParse(environmentId).success &&
         as === 'as' &&
         token === 'token' &&
@@ -93,7 +101,8 @@ export const PingOne: ConnectorSpec = {
               placeholder: TOKEN_URL_EXAMPLE,
               helpText: i18n.translate('connectorSpecs.pingone.auth.tokenUrl.helpText', {
                 defaultMessage:
-                  'Token endpoint of the environment where the worker application lives: https://auth.pingone.com/your-environment-id/as/token. Use the auth host of your region (auth.pingone.com, .ca, .eu, .com.au, .sg or .asia).',
+                  'Token endpoint of the environment where the worker application lives: {example}. Use the auth host of your region: {hosts}.',
+                values: { example: TOKEN_URL_EXAMPLE, hosts: AUTH_HOSTS.join(', ') },
               }),
             },
             clientId: {
@@ -127,7 +136,8 @@ export const PingOne: ConnectorSpec = {
           }),
           helpText: i18n.translate('connectorSpecs.pingone.config.region.helpText', {
             defaultMessage:
-              'The PingOne region of your environment: com (North America, default), ca (Canada), eu (European Union), com.au (Australia), sg (Singapore) or asia (Asia-Pacific). It selects the API host of that region, for example api.pingone.com.',
+              'The PingOne region of your environment: com (North America, default), ca (Canada), eu (European Union), com.au (Australia), sg (Singapore) or asia (Asia-Pacific). It selects the API host of that region: {hosts}.',
+            values: { hosts: describeOptions(ENDPOINTS) },
           }),
         }),
       environmentId: z

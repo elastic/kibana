@@ -22,7 +22,12 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../connector_spec';
 import { assetActions } from './asset_actions';
 import { child, qualysXml, rootOf, toArray } from './client';
-import { DEFAULT_PLATFORM, PLATFORM_IDS, QUALYS_HOST_PATTERN } from './constants';
+import {
+  DEFAULT_PLATFORM,
+  PLATFORM_HOSTS_TEXT,
+  PLATFORM_IDS,
+  QUALYS_HOST_PATTERN,
+} from './platforms';
 import { reportActions } from './report_actions';
 import { scanActions } from './scan_actions';
 import { ticketActions } from './ticket_actions';
@@ -89,10 +94,10 @@ export const Qualys: ConnectorSpec = {
           label: i18n.translate('connectorSpecs.qualys.config.region.label', {
             defaultMessage: 'Qualys platform',
           }),
-          helpText: i18n.translate('connectorSpecs.qualys.config.region.helpText', {
+          helpText: `${i18n.translate('connectorSpecs.qualys.config.region.helpText', {
             defaultMessage:
-              'The platform your account is on; see the Qualys platform identification page. US1 qualysapi.qualys.com, US2 qualysapi.qg2.apps.qualys.com, US3 qualysapi.qg3.apps.qualys.com, US4 qualysapi.qg4.apps.qualys.com, GOV1 qualysapi.gov1.qualys.us, EU1 qualysapi.qualys.eu, EU2 qualysapi.qg2.apps.qualys.eu, EU3 qualysapi.qg3.apps.qualys.it, IN1 qualysapi.qg1.apps.qualys.in, CA1 qualysapi.qg1.apps.qualys.ca, AE1 qualysapi.qg1.apps.qualys.ae, UK1 qualysapi.qg1.apps.qualys.co.uk, AU1 qualysapi.qg1.apps.qualys.com.au, KSA1 qualysapi.qg1.apps.qualysksa.com. Choose CUSTOM for a private platform.',
-          }),
+              'The platform your account is on; see the Qualys platform identification page. Choose CUSTOM for a private platform. API hosts:',
+          })} ${PLATFORM_HOSTS_TEXT}`,
         }),
       customPlatformUrl: z
         .url({ protocol: /^https$/, hostname: QUALYS_HOST_PATTERN })

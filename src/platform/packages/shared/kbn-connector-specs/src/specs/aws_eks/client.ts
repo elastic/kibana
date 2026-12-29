@@ -8,6 +8,10 @@
  */
 
 import type { ActionContext } from '../../connector_spec';
+import { defineEndpoints, serverUrl } from '../../endpoints/resolve_endpoints';
+import endpointsJson from './endpoints.json';
+
+const ENDPOINTS = defineEndpoints(endpointsJson);
 
 /** Resolves the Region for a call: the per-call override, else the connector default. */
 export const resolveRegion = (ctx: ActionContext, requested?: string): string => {
@@ -20,7 +24,7 @@ export const resolveRegion = (ctx: ActionContext, requested?: string): string =>
   return region;
 };
 
-export const eksBase = (region: string): string => `https://eks.${region}.amazonaws.com`;
+export const eksBase = (region: string): string => serverUrl(ENDPOINTS, 'api', { region });
 
 export const clusterPath = (region: string, clusterName: string): string =>
   `${eksBase(region)}/clusters/${encodeURIComponent(clusterName)}`;
