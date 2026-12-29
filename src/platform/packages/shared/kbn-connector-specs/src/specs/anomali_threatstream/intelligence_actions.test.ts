@@ -223,6 +223,18 @@ describe('importObservables', () => {
       })
     ).toBeDefined();
   });
+
+  it.each(['\n', '\r', '\r\n'])('refuses a line break (%j) inside a value', (lineBreak) => {
+    const value = `198.51.100.7${lineBreak}evil.example.com`;
+    const importOf = (observable: string) => ({
+      observables: [{ value: observable, type: 'ip', itype: 'mal_ip' }],
+      threatType: 'malware',
+    });
+    expect(inputError('importObservables', importOf(value))).toBe(
+      'An observable value cannot contain line breaks.'
+    );
+    expect(inputError('importObservables', importOf(`198.51.100.7${lineBreak}`))).toBeUndefined();
+  });
 });
 
 describe('getImportSession', () => {

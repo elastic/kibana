@@ -10,7 +10,7 @@
 /**
  * Anomali ThreatStream connector.
  *
- * Searches and scores threat intelligence, imports and updates observables, manages
+ * Checks indicator reputation, searches, imports and updates observables, manages
  * investigations and their linked entities, and detonates files and URLs in the ThreatStream
  * sandbox, on ThreatStream cloud (US or EU) or an on-premises appliance. Auth: the account
  * username and API key, sent as `Authorization: apikey <username>:<apiKey>`. Every action sends

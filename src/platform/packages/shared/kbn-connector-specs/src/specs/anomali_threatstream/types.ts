@@ -282,7 +282,14 @@ export const ImportObservablesInputSchema = lazySchema(() =>
         .array(
           z
             .object({
-              value: z.string().trim().min(1).max(2000).describe('Observable value.'),
+              // With approval the values are sent one per line, so a line break would add observables.
+              value: z
+                .string()
+                .trim()
+                .min(1)
+                .max(2000)
+                .regex(/^[^\r\n]*$/, 'An observable value cannot contain line breaks.')
+                .describe('Observable value, without line breaks.'),
               type: z.enum(IMPORT_OBSERVABLE_TYPES).describe('Observable type.'),
               itype: z
                 .string()
