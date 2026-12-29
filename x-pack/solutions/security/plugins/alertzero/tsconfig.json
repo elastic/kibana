@@ -91,6 +91,7 @@
     "@kbn/discover-plugin",
     "@kbn/workflows-execution-engine",
     "@kbn/user-profile-components",
-    "@kbn/kibana-utils-browser"
+    "@kbn/kibana-utils-browser",
+    "@kbn/inference-langchain"
   ]
 }
