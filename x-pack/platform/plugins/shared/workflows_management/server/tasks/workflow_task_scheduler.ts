@@ -25,10 +25,26 @@ const NOT_FOUND_STATUS = 404;
 
 const getScheduledWorkflowTaskId = (workflowId: string) => `workflow:${workflowId}:scheduled`;
 
+const isVersionConflictError = (error: unknown): boolean =>
+  (error instanceof Error && SavedObjectsErrorHelpers.isConflictError(error)) ||
+  (typeof error === 'object' &&
+    error !== null &&
+    'statusCode' in error &&
+    (error as { statusCode?: number }).statusCode === VERSION_CONFLICT_STATUS);
+
 export interface WorkflowTaskSchedulerParams {
   workflowId: string;
   spaceId: string;
   schedule: { interval: string };
+}
+
+export interface ScheduleWorkflowTaskOptions {
+  /**
+   * Re-checks whether this save is still the latest persisted workflow definition.
+   * Evaluated after reading any existing task (before removing it) and again after scheduling,
+   * so a superseded save never removes a newer save's task or leaves an orphaned task behind.
+   */
+  isStillCurrent?: () => Promise<boolean>;
 }
 
 export class WorkflowTaskScheduler {
@@ -44,7 +60,8 @@ export class WorkflowTaskScheduler {
   async scheduleWorkflowTasks(
     workflow: EsWorkflow,
     spaceId: string,
-    request: KibanaRequest
+    request: KibanaRequest,
+    options?: ScheduleWorkflowTaskOptions
   ): Promise<string[]> {
     const scheduledTriggers = getScheduledTriggers(workflow.definition?.triggers ?? []);
     const scheduledTaskIds: string[] = [];
@@ -57,7 +74,8 @@ export class WorkflowTaskScheduler {
           spaceId,
           trigger,
           request,
-          definitionHash
+          definitionHash,
+          options
         );
         scheduledTaskIds.push(taskId);
         this.logger.debug(
@@ -88,10 +106,12 @@ export class WorkflowTaskScheduler {
     spaceId: string,
     trigger: WorkflowTrigger,
     request: KibanaRequest,
-    definitionHash: string
+    definitionHash: string,
+    options?: ScheduleWorkflowTaskOptions
   ): Promise<string> {
     const taskId = `workflow:${workflowId}:${trigger.type}`;
-    const schedule = await this.convertScheduleOrRemoveTask(trigger, taskId);
+    const isStillCurrent = options?.isStillCurrent;
+    const schedule = await this.convertScheduleOrRemoveTask(trigger, taskId, isStillCurrent);
 
     // Log RRule-specific scheduling details
     if ('rrule' in schedule && schedule.rrule) {
@@ -105,9 +125,30 @@ export class WorkflowTaskScheduler {
 
     const existingTask = await this.getTaskIfExists(taskId);
 
+    // Confirm this save is still the latest *after* reading `existingTask`: any newer save writes
+    // the workflow document before touching Task Manager, so if we are still current now,
+    // `existingTask` cannot belong to a newer save.
+    if (isStillCurrent && !(await isStillCurrent())) {
+      this.logger.debug(
+        `Skipping schedule update for workflow ${workflowId}: superseded by a newer save`
+      );
+      return taskId;
+    }
+
     // Removed before anything else can fail on this save's schedule: the next run is calculated
     // below, and a schedule that cannot be calculated must not leave the earlier task behind.
-    await this.taskManager.removeIfExists(taskId);
+    // Only remove when a task existed at read time, bound to its version so a concurrent newer
+    // save's task is never deleted.
+    if (existingTask) {
+      try {
+        await this.removeTaskIfExists(taskId, existingTask.version);
+      } catch (err) {
+        if (isVersionConflictError(err)) {
+          throw new ConcurrentScheduleUpdateError(workflowId);
+        }
+        throw err;
+      }
+    }
 
     const taskInstance = {
       id: taskId,
@@ -145,16 +186,13 @@ export class WorkflowTaskScheduler {
         : {}),
     };
 
+    let scheduledTask;
     try {
       // Use Task Manager's first-class API key support by passing the request.
       // Task Manager will automatically create and manage the API key for user context.
-      const scheduledTask = await this.taskManager.schedule(taskInstance, { request });
-      return scheduledTask.id;
+      scheduledTask = await this.taskManager.schedule(taskInstance, { request });
     } catch (err) {
-      if (
-        SavedObjectsErrorHelpers.isConflictError(err) ||
-        (err as { statusCode?: number }).statusCode === VERSION_CONFLICT_STATUS
-      ) {
+      if (isVersionConflictError(err)) {
         // A concurrent save created the task first. It can stay when it is bound to the same
         // definition. A task bound to another one would be skipped by every run until the next
         // save, so the caller decides whether this save is still the latest and replaces it.
@@ -169,18 +207,66 @@ export class WorkflowTaskScheduler {
       }
       throw err;
     }
+
+    // If a newer save (for example, disabling or deleting the workflow) committed while we were
+    // scheduling, remove the task we just created using its exact version so we never touch a
+    // newer save's task.
+    if (isStillCurrent && !(await isStillCurrent())) {
+      await this.removeOwnSupersededTask(taskId, scheduledTask.version);
+    }
+
+    return scheduledTask.id;
   }
 
   /**
    * Converts the schedule of a trigger. A schedule that cannot be converted cannot run, so the task
    * of an earlier save is removed before the error is reported, instead of staying behind.
    */
-  private async convertScheduleOrRemoveTask(trigger: WorkflowTrigger, taskId: string) {
+  private async convertScheduleOrRemoveTask(
+    trigger: WorkflowTrigger,
+    taskId: string,
+    isStillCurrent?: () => Promise<boolean>
+  ) {
     try {
       return convertWorkflowScheduleToTaskSchedule(trigger);
     } catch (error) {
-      await this.taskManager.removeIfExists(taskId);
+      if (!isStillCurrent) {
+        await this.taskManager.removeIfExists(taskId);
+      } else {
+        const existingTask = await this.getTaskIfExists(taskId);
+        if (existingTask && (await isStillCurrent())) {
+          try {
+            await this.removeTaskIfExists(taskId, existingTask.version);
+          } catch (removeErr) {
+            if (!isVersionConflictError(removeErr)) {
+              throw removeErr;
+            }
+          }
+        }
+      }
       throw error;
+    }
+  }
+
+  private async removeTaskIfExists(taskId: string, version?: string): Promise<void> {
+    if (version !== undefined) {
+      await this.taskManager.removeIfExists(taskId, { version });
+    } else {
+      await this.taskManager.removeIfExists(taskId);
+    }
+  }
+
+  private async removeOwnSupersededTask(taskId: string, version?: string): Promise<void> {
+    if (version === undefined) {
+      return;
+    }
+    try {
+      await this.taskManager.removeIfExists(taskId, { version });
+    } catch (err) {
+      if (isVersionConflictError(err)) {
+        return;
+      }
+      throw err;
     }
   }
 
@@ -197,13 +283,42 @@ export class WorkflowTaskScheduler {
   }
 
   /** Unschedules the scheduled workflow task by deterministic task id. */
-  async unscheduleWorkflowTasks(workflowId: string): Promise<void> {
+  async unscheduleWorkflowTasks(
+    workflowId: string,
+    options?: ScheduleWorkflowTaskOptions
+  ): Promise<void> {
     const taskId = getScheduledWorkflowTaskId(workflowId);
+    const isStillCurrent = options?.isStillCurrent;
 
     try {
-      await this.taskManager.removeIfExists(taskId);
+      if (!isStillCurrent) {
+        await this.taskManager.removeIfExists(taskId);
+        return;
+      }
+
+      const existingTask = await this.getTaskIfExists(taskId);
+      if (!existingTask) {
+        return;
+      }
+      if (!(await isStillCurrent())) {
+        this.logger.debug(
+          `Skipping unschedule for workflow ${workflowId}: superseded by a newer save`
+        );
+        return;
+      }
+
+      try {
+        await this.removeTaskIfExists(taskId, existingTask.version);
+      } catch (err) {
+        if (isVersionConflictError(err)) {
+          throw new ConcurrentScheduleUpdateError(workflowId);
+        }
+        throw err;
+      }
     } catch (error) {
-      this.logger.error(`Failed to unschedule tasks for workflow ${workflowId}: ${error}`);
+      if (!(error instanceof ConcurrentScheduleUpdateError)) {
+        this.logger.error(`Failed to unschedule tasks for workflow ${workflowId}: ${error}`);
+      }
       throw error;
     }
   }
@@ -245,8 +360,9 @@ export class WorkflowTaskScheduler {
   async updateWorkflowTasks(
     workflow: EsWorkflow,
     spaceId: string,
-    request: KibanaRequest
+    request: KibanaRequest,
+    options?: ScheduleWorkflowTaskOptions
   ): Promise<void> {
-    await this.scheduleWorkflowTasks(workflow, spaceId, request);
+    await this.scheduleWorkflowTasks(workflow, spaceId, request, options);
   }
 }

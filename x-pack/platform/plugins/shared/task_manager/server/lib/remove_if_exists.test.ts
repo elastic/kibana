@@ -42,4 +42,15 @@ describe('removeIfExists', () => {
 
     expect(ts.remove).toHaveBeenCalledWith(id);
   });
+
+  test('forwards options.version to taskStore.remove and propagates version conflicts', async () => {
+    const ts = taskStoreMock.create({});
+    const id = uuidv4();
+    const conflict = SavedObjectsErrorHelpers.createConflictError('task', id);
+    ts.remove.mockRejectedValueOnce(conflict);
+
+    await expect(removeIfExists(ts, id, { version: 'v1' })).rejects.toBe(conflict);
+
+    expect(ts.remove).toHaveBeenCalledWith(id, { version: 'v1' });
+  });
 });

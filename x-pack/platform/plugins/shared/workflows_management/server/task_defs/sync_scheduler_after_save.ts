@@ -43,18 +43,41 @@ export const syncSchedulerAfterSave = async (params: {
     return;
   }
 
+  const isStillCurrent = async (): Promise<boolean> => {
+    const latest = await getWorkflow(workflowId, spaceId);
+    return latest?.yaml === savedYaml;
+  };
+
+  const unscheduleIfCurrent = async (logMessage: string): Promise<void> => {
+    try {
+      await taskScheduler.unscheduleWorkflowTasks(workflowId, { isStillCurrent });
+    } catch (error) {
+      if (!(error instanceof ConcurrentScheduleUpdateError)) {
+        throw error;
+      }
+      if (!(await isStillCurrent())) {
+        logger.debug(
+          `syncSchedulerAfterSave: workflow ${workflowId} was saved again, skipping sync`
+        );
+        return;
+      }
+      await taskScheduler.unscheduleWorkflowTasks(workflowId, { isStillCurrent });
+    }
+    logger.debug(logMessage);
+  };
+
   const schedulable = workflow.definition && workflow.valid && workflow.enabled;
   if (!schedulable) {
-    await taskScheduler.unscheduleWorkflowTasks(workflowId);
-    logger.debug(
+    await unscheduleIfCurrent(
       `Removed all scheduled tasks for workflow ${workflowId} (workflow disabled or invalid)`
     );
     return;
   }
 
   if (!hasScheduledTriggers(workflow.definition?.triggers ?? [])) {
-    await taskScheduler.unscheduleWorkflowTasks(workflowId);
-    logger.debug(`Removed scheduled tasks for workflow ${workflowId} (no scheduled triggers)`);
+    await unscheduleIfCurrent(
+      `Removed scheduled tasks for workflow ${workflowId} (no scheduled triggers)`
+    );
     return;
   }
 
@@ -69,19 +92,19 @@ export const syncSchedulerAfterSave = async (params: {
   }
 
   try {
-    await taskScheduler.updateWorkflowTasks(workflow, spaceId, request);
+    await taskScheduler.updateWorkflowTasks(workflow, spaceId, request, { isStillCurrent });
   } catch (error) {
     if (!(error instanceof ConcurrentScheduleUpdateError)) {
       throw error;
     }
-    // Another save created the task for its own yaml. If this save is still the latest, its task
+    // Another save modified or created the task first. If this save is still the latest, its task
     // has to replace that one. Otherwise the newer save owns the schedule.
     const latest = await getWorkflow(workflowId, spaceId);
     if (latest?.yaml !== savedYaml) {
       logger.debug(`syncSchedulerAfterSave: workflow ${workflowId} was saved again, skipping sync`);
       return;
     }
-    await taskScheduler.updateWorkflowTasks(latest, spaceId, request);
+    await taskScheduler.updateWorkflowTasks(latest, spaceId, request, { isStillCurrent });
   }
   logger.debug(`Updated scheduled tasks for workflow ${workflowId}`);
 };
