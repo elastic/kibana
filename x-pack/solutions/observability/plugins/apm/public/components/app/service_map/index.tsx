@@ -182,12 +182,14 @@ export function ServiceMap({
     nodes: nodesForGraph,
     edges: edgesForGraph,
     countLine: groupingCountLine,
+    groupBy,
     openGroup,
     closeGroup,
   } = useServiceMapGroups({
     nodes: nodesWithBadges,
     edges: data.edges,
     serviceGrouping: data.serviceGrouping,
+    status,
   });
 
   if (!license) {
@@ -309,6 +311,7 @@ export function ServiceMap({
               isFullscreen={isFullscreen}
               onToggleFullscreen={onToggleFullscreen}
               groupingCountLine={isLoading ? undefined : groupingCountLine}
+              groupBy={groupBy}
               onOpenGroup={openGroup}
               onCloseGroup={closeGroup}
             />

@@ -50,6 +50,18 @@ export class ServiceMapPage {
   public readonly serviceMapViewFullMapButton: Locator;
   public readonly dashboardEmbeddablePanel: Locator;
   public readonly maximizedDashboardPanel: Locator;
+  /** The Grouping control in the options panel, on a grouped map. */
+  public readonly groupBySelect: Locator;
+  /** The visible label of the Grouping control. */
+  public readonly groupByLabel: Locator;
+  /** The list of Grouping options, while it is open. */
+  public readonly groupByList: Locator;
+  /** The Grouping option that has the focus, while the list is open. */
+  private readonly focusedGroupByOption: Locator;
+  /** Closed service groups drawn on the map. */
+  public readonly serviceGroupNodes: Locator;
+  /** Services drawn on the map. */
+  public readonly serviceNodes: Locator;
 
   private readonly serviceMapEditorServiceNameComboBoxLoading: Locator;
   private readonly serviceMapEditorEnvironmentComboBoxLoading: Locator;
@@ -98,18 +110,37 @@ export class ServiceMapPage {
     this.serviceMapViewFullMapButton = page.testSubj.locator('serviceMapViewFullMapButton');
     this.dashboardEmbeddablePanel = page.testSubj.locator('embeddablePanel');
     this.maximizedDashboardPanel = page.locator('.dshLayout-isMaximizedPanel');
+    this.groupBySelect = page.testSubj.locator('serviceMapGroupBySelect');
+    this.groupByLabel = page.locator('[data-test-subj="serviceMapGroupByRow"] label');
+    this.groupByList = page
+      .getByRole('listbox')
+      .filter({ has: page.testSubj.locator('serviceMapGroupByOption-automatic') });
+    this.focusedGroupByOption = this.groupByList.locator(
+      '[data-test-subj^="serviceMapGroupByOption-"]:focus'
+    );
+    // `serviceMapNode-serviceGroup-<id>`, which leaves out `serviceMapNode-serviceGroupBox-<id>`.
+    this.serviceGroupNodes = this.serviceMapGraph.locator(
+      '[data-test-subj^="serviceMapNode-serviceGroup-"]'
+    );
+    this.serviceNodes = this.serviceMapGraph.locator('[data-test-subj^="serviceMapNode-service-"]');
   }
 
-  async gotoWithDateSelected(start: string, end: string, options?: { kuery?: string }) {
+  async gotoWithDateSelected(
+    start: string,
+    end: string,
+    options?: { kuery?: string; environment?: string; space?: string }
+  ) {
     const params = new URLSearchParams({
       rangeFrom: start,
       rangeTo: end,
-      environment: PRODUCTION_ENVIRONMENT,
+      environment: options?.environment ?? PRODUCTION_ENVIRONMENT,
     });
     if (options?.kuery) {
       params.set('kuery', options.kuery);
     }
-    await this.page.goto(`${this.kbnUrl.app('apm')}/service-map?${params.toString()}`);
+    await this.page.goto(
+      `${this.kbnUrl.app('apm', { space: options?.space })}/service-map?${params.toString()}`
+    );
     return await waitForApmAppMenuReady(this.page);
   }
 
@@ -175,6 +206,54 @@ export class ServiceMapPage {
   async openFindInPageWithKeyboardShortcut() {
     await this.focusBodyForMapShortcuts();
     await this.page.keyboard.press('Control+KeyK');
+  }
+
+  /** A Grouping option, by its value: `automatic`, `none` or a strategy such as `service.namespace`. */
+  getGroupByOption(value: string) {
+    return this.groupByList.getByTestId(`serviceMapGroupByOption-${value}`);
+  }
+
+  /** A closed service group, by its id, such as `service.namespace:shop`. */
+  getServiceGroupNode(groupId: string) {
+    return this.serviceMapGraph.getByTestId(`serviceMapNode-serviceGroup-${groupId}`);
+  }
+
+  /** Opens the Grouping list with the mouse, and waits for the focus to move into it. */
+  async openGroupByList() {
+    await this.groupBySelect.click();
+    await this.focusedGroupByOption.waitFor({ state: 'visible' });
+  }
+
+  async closeGroupByList() {
+    await this.page.keyboard.press('Escape');
+    await this.groupByList.waitFor({ state: 'hidden' });
+  }
+
+  /** Picks a Grouping option with the keyboard only: Enter, arrow keys to the option, Enter. */
+  async pickGroupByWithKeyboard(value: string) {
+    await this.groupBySelect.focus();
+    await this.page.keyboard.press('Enter');
+    // The list opens with the focus on the option selected.
+    await this.focusedGroupByOption.waitFor({ state: 'visible' });
+
+    const optionTestSubjects = await this.groupByList
+      .getByRole('option')
+      .evaluateAll((options) => options.map((option) => option.getAttribute('data-test-subj')));
+    const from = optionTestSubjects.indexOf(
+      await this.focusedGroupByOption.getAttribute('data-test-subj')
+    );
+    const to = optionTestSubjects.indexOf(`serviceMapGroupByOption-${value}`);
+    if (from === -1 || to === -1) {
+      throw new Error(`No Grouping option ${value} in ${optionTestSubjects.join(', ')}`);
+    }
+    for (let step = 0; step < Math.abs(to - from); step++) {
+      await this.page.keyboard.press(to > from ? 'ArrowDown' : 'ArrowUp');
+    }
+
+    const option = this.getGroupByOption(value);
+    await option.and(this.focusedGroupByOption).waitFor({ state: 'visible' });
+    await this.page.keyboard.press('Enter');
+    await this.groupByList.waitFor({ state: 'hidden' });
   }
 
   async clickZoom(direction: 'in' | 'out') {

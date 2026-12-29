@@ -9,7 +9,7 @@
 
 import type { RJSFSchema } from '@rjsf/utils';
 import type { FormInputs, FormUi } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
-import { toFormSchema, toFormUiSchema, toSentenceCase } from './form_schema';
+import { toActiveInputs, toFormSchema, toFormUiSchema, toSentenceCase } from './form_schema';
 import {
   CheckboxesWidget,
   DateTimeWidget,
@@ -251,5 +251,22 @@ describe('toFormSchema refs that fan out', () => {
     } as unknown as FormInputs);
 
     expect(schema.properties?.root).toMatchObject({ type: 'object' });
+  });
+});
+
+describe('toFormSchema with a branch that extends a referenced object', () => {
+  it('keeps the fields of the definition', () => {
+    const refInputs = {
+      definitions: {
+        Contact: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+      },
+      properties: { kind: { type: 'string' }, contact: { $ref: '#/definitions/Contact' } },
+      if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+      then: { properties: { contact: { properties: { email: { type: 'string' } } } } },
+    } as unknown as FormInputs;
+    const contact = toFormSchema(toActiveInputs(refInputs, { kind: 'bug' }))?.properties
+      ?.contact as RJSFSchema;
+    expect(Object.keys(contact.properties ?? {})).toEqual(['name', 'email']);
+    expect(contact.required).toEqual(['name']);
   });
 });
