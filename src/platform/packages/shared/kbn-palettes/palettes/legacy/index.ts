@@ -8,12 +8,14 @@
  */
 
 import { KbnPalettes } from '../../classes/palettes';
-import { elasticLineOptimizedPalette } from '../categorical/elastic_line_optimized';
+import { elasticLinesPalette } from '../categorical/elastic_lines';
 
 import {
   kibana7Palette,
   kibana4Palette,
   elasticClassicPalette,
+  elastic10Palette,
+  elasticLineOptimizedLegacyPalette,
   getNeutralPalette,
   kibana7BehindText,
 } from './categorical';
@@ -31,7 +33,9 @@ import {
 const darkLegacyKbnPalettes = new KbnPalettes(
   [
     kibana7Palette,
-    elasticLineOptimizedPalette,
+    elastic10Palette,
+    elasticLinesPalette,
+    elasticLineOptimizedLegacyPalette,
     kibana4Palette,
     kibana7BehindText,
     getNeutralPalette(true),
@@ -51,7 +55,9 @@ const darkLegacyKbnPalettes = new KbnPalettes(
 const lightLegacyKbnPalettes = new KbnPalettes(
   [
     kibana7Palette,
-    elasticLineOptimizedPalette,
+    elastic10Palette,
+    elasticLinesPalette,
+    elasticLineOptimizedLegacyPalette,
     kibana4Palette,
     kibana7BehindText,
     getNeutralPalette(true),
