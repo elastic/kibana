@@ -8,26 +8,15 @@
  */
 
 import { URL } from 'url';
-import {
-  AclChangeError,
-  evaluateAcl,
-  prepareAclChange,
-  toObjectDecision,
-  type AccessPolicy,
-  type AclObjectDecision,
-  type GeneralAccess,
-  type Principal,
-} from '@kbn/ols';
+import type { AccessPolicy, GeneralAccess, Principal } from '@kbn/ols';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import type { ISavedObjectsRepository } from '@kbn/core-saved-objects-api-server';
 import { createFailClosedOlsExtension } from '@kbn/core-saved-objects-api-server-internal/src/lib/fail_closed_ols_extension';
 import {
-  MAIN_SAVED_OBJECT_INDEX,
-  SavedObjectsErrorHelpers,
-  getOlsObjectKey,
-  type ISavedObjectsOlsExtension,
-  type ISavedObjectTypeRegistry,
-} from '@kbn/core-saved-objects-server';
+  createOlsTestExtension,
+  type OlsTestExtensionParams,
+} from '@kbn/core-saved-objects-api-server-mocks';
+import { MAIN_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import type { Root } from '@kbn/core-root-server-internal';
 import {
   createRootWithCorePlugins,
@@ -51,79 +40,9 @@ const POLICY: AccessPolicy = {
 };
 
 /** The caller that the test OLS extension decides for. */
-interface TestCaller {
-  /** The caller's principal. Without one, only general access applies. */
-  principal?: Principal;
-  /** Whether the caller has recovery authority. */
-  recovery?: boolean;
-}
+type TestCaller = Pick<OlsTestExtensionParams, 'principal' | 'recovery'>;
 
 const asUser = (id: string): Principal => ({ type: 'user', id });
-
-/**
- * An OLS extension that decides with the rules of `@kbn/ols` for one caller, whom the test sets.
- * Unlike Core's fail-closed extension, it authorizes access changes. It records a change in
- * `changeEvents` when the repository calls `commitAudit`.
- */
-const createTestOlsExtension = (
-  typeRegistry: ISavedObjectTypeRegistry,
-  { principal, recovery }: TestCaller,
-  changeEvents: string[]
-): ISavedObjectsOlsExtension => {
-  const failClosedExtension = createFailClosedOlsExtension(typeRegistry);
-  return {
-    ...failClosedExtension,
-
-    async authorizeObjects({ operation, objects }) {
-      const decisions = new Map<string, AclObjectDecision>();
-      for (const { type, id, acl } of objects) {
-        const policy = typeRegistry.getAccessPolicy(type);
-        if (policy) {
-          const decision = evaluateAcl({ policy, acl, principal, recovery });
-          decisions.set(getOlsObjectKey(type, id), toObjectDecision(decision, operation));
-        }
-      }
-      return decisions;
-    },
-
-    async authorizeAclChange({ type, id, current, change }) {
-      const policy = typeRegistry.getAccessPolicy(type);
-      if (!policy) {
-        throw SavedObjectsErrorHelpers.createBadRequestError(`No access policy for ${type}`);
-      }
-      try {
-        const { next } = prepareAclChange({
-          policy,
-          current,
-          decision: evaluateAcl({ policy, acl: current, principal, recovery }),
-          principal,
-          change,
-          enabled: true,
-          now: new Date().toISOString(),
-        });
-        return {
-          next,
-          warnings: [],
-          commitAudit: () => void changeEvents.push(`${change.kind}:${id}:${principal?.id}`),
-        };
-      } catch (error) {
-        if (!(error instanceof AclChangeError)) {
-          throw error;
-        }
-        switch (error.code) {
-          case 'not_found':
-            throw SavedObjectsErrorHelpers.createGenericNotFoundError(type, id);
-          case 'forbidden':
-            throw SavedObjectsErrorHelpers.decorateForbiddenError(error);
-          case 'conflict':
-            throw SavedObjectsErrorHelpers.decorateConflictError(error);
-          default:
-            throw SavedObjectsErrorHelpers.createBadRequestError(error.message);
-        }
-      }
-    },
-  };
-};
 
 /** The Elasticsearch write methods that the repository sends its final write with. */
 type WriteMethod = 'index' | 'create' | 'delete' | 'bulk';
@@ -173,11 +92,12 @@ describe('races in Saved Objects writes with object-level security', () => {
     repositoryWithoutOls = start.savedObjects.createInternalRepository();
     createRepositoryAs = (caller) =>
       start.savedObjects.createInternalRepository([], {
-        olsExtension: createTestOlsExtension(
-          start.savedObjects.getTypeRegistry(),
-          caller,
-          changeEvents
-        ),
+        olsExtension: createOlsTestExtension({
+          typeRegistry: start.savedObjects.getTypeRegistry(),
+          ...caller,
+          onCommitAudit: ({ change, id, principal }) =>
+            void changeEvents.push(`${change.kind}:${id}:${principal?.id}`),
+        }),
       });
   });
 
