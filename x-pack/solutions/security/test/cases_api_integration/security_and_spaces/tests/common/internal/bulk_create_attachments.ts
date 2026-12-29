@@ -803,6 +803,7 @@ export default ({ getService }: FtrProviderContext): void => {
         afterEach(async () => {
           await deleteAllAlerts(supertest, log, es);
           await deleteAllRules(supertest, log);
+          await deleteAllRules(supertest, log, 'space1');
           await esArchiver.unload(
             'x-pack/solutions/security/test/fixtures/es_archives/auditbeat/hosts'
           );
@@ -876,7 +877,8 @@ export default ({ getService }: FtrProviderContext): void => {
             auth: caseAuth,
           });
 
-          const signals = await createSecuritySolutionAlerts(supertest, log);
+          const alertSpace = caseAuth?.space ?? undefined;
+          const signals = await createSecuritySolutionAlerts(supertest, log, 1, alertSpace);
 
           const alerts: Array<{ id: string; index: string }> = [];
           const indices: string[] = [];
@@ -901,13 +903,14 @@ export default ({ getService }: FtrProviderContext): void => {
             expectedHttpCode: attachmentExpectedHttpCode,
           });
 
-          const updatedAlerts = await getSecuritySolutionAlerts(supertest, ids);
+          const updatedAlerts = await getSecuritySolutionAlerts(supertest, ids, alertSpace);
 
           updatedAlerts.hits.hits.forEach((alert) => {
             expect(alert._source?.[ALERT_WORKFLOW_STATUS]).eql(expectedAlertStatus);
           });
         };
 
+        // The alert belongs to space1 and space2, so the cases that attach it live in space1.
         const bulkCreateAlertsAndVerifyCaseIdsInAlertSchema = async (totalCases: number) => {
           const cases = await Promise.all(
             [...Array(totalCases).keys()].map((index) =>
@@ -1041,7 +1044,7 @@ export default ({ getService }: FtrProviderContext): void => {
             { user: superUser, space: 'space1' }
           );
 
-          const signals = await createSecuritySolutionAlerts(supertest, log);
+          const signals = await createSecuritySolutionAlerts(supertest, log, 1, 'space1');
           const alert = signals.hits.hits[0];
 
           await bulkCreateAttachmentsAndRefreshIndex({
@@ -1063,7 +1066,7 @@ export default ({ getService }: FtrProviderContext): void => {
             { user: superUser, space: 'space1' }
           );
 
-          const signals = await createSecuritySolutionAlerts(supertest, log);
+          const signals = await createSecuritySolutionAlerts(supertest, log, 1, 'space1');
           const alert = signals.hits.hits[0];
 
           await bulkCreateAttachmentsAndRefreshIndex({
@@ -1085,7 +1088,7 @@ export default ({ getService }: FtrProviderContext): void => {
             { user: superUser, space: 'space1' }
           );
 
-          const signals = await createSecuritySolutionAlerts(supertest, log);
+          const signals = await createSecuritySolutionAlerts(supertest, log, 1, 'space1');
           const alert = signals.hits.hits[0];
 
           await bulkCreateAttachmentsAndRefreshIndex({
@@ -1112,17 +1115,23 @@ export default ({ getService }: FtrProviderContext): void => {
         const bulkCreateAlertsAndVerifyCaseIdsInAlertSchema = async (totalCases: number) => {
           const cases = await Promise.all(
             [...Array(totalCases).keys()].map((index) =>
-              createCase(supertest, {
-                ...postCaseReq,
-                owner: 'observabilityFixture',
-                settings: { syncAlerts: false },
-              })
+              createCase(
+                supertestWithoutAuth,
+                {
+                  ...postCaseReq,
+                  owner: 'observabilityFixture',
+                  settings: { syncAlerts: false },
+                },
+                200,
+                superUserSpace1Auth
+              )
             )
           );
 
           for (const theCase of cases) {
             await bulkCreateAttachments({
-              supertest,
+              supertest: supertestWithoutAuth,
+              auth: superUserSpace1Auth,
               caseId: theCase.id,
               params: [
                 {
@@ -1166,7 +1175,8 @@ export default ({ getService }: FtrProviderContext): void => {
           const postedCase = cases[0];
 
           await bulkCreateAttachments({
-            supertest,
+            supertest: supertestWithoutAuth,
+            auth: superUserSpace1Auth,
             caseId: postedCase.id,
             params: [
               {
@@ -1195,13 +1205,19 @@ export default ({ getService }: FtrProviderContext): void => {
         it('should not add more than 10 cases to an alert', async () => {
           await bulkCreateAlertsAndVerifyCaseIdsInAlertSchema(10);
 
-          const postedCase = await createCase(supertest, {
-            ...postCaseReq,
-            settings: { syncAlerts: false },
-          });
+          const postedCase = await createCase(
+            supertestWithoutAuth,
+            {
+              ...postCaseReq,
+              settings: { syncAlerts: false },
+            },
+            200,
+            superUserSpace1Auth
+          );
 
           await bulkCreateAttachments({
-            supertest,
+            supertest: supertestWithoutAuth,
+            auth: superUserSpace1Auth,
             caseId: postedCase.id,
             params: [
               {
