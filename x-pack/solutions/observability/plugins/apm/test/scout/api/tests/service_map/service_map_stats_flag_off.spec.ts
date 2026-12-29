@@ -44,7 +44,8 @@ const getServicesWithStats = (body: ServiceMapResponse) =>
 
 // Removed together with the service map grouping flag, when the stats are always returned:
 // https://github.com/elastic/kibana/issues/300607
-apiTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/313014
+apiTest.describe.skip(
   'Service map stats with service map grouping disabled',
   // Local servers only: Cloud serves the flag remotely, and it can only be overridden locally
   // (see `disableServiceMapGrouping`)

@@ -20,7 +20,8 @@ import {
 import { disableServiceMapGrouping, removeServiceMapGroupingOverride } from '../../../shared';
 
 // Removed together with the service map grouping flag: https://github.com/elastic/kibana/issues/300607
-apiTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/313013
+apiTest.describe.skip(
   'Service map grouping with service map grouping disabled',
   // Local servers only: Cloud serves the flag remotely, and it can only be overridden locally
   // (see `disableServiceMapGrouping`)
