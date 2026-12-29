@@ -35,6 +35,17 @@ requestBody:
             name: Example journey
             inline_script: "step('Go to https://google.com.co', () => page.goto('https://www.google.com'))"
             locations: [united_kingdom]
+        postSyntheticMonitorsRequestExample5:
+          summary: HTTP monitor with a cron schedule
+          description: Create an HTTP monitor that runs at 09:30 Kolkata time, Monday to Friday, from a private location.
+          value:
+            type: http
+            name: Weekday morning check
+            url: https://example.com
+            schedule:
+              cron: '30 9 * * 1-5'
+              timezone: Asia/Kolkata
+            private_locations: [my_private_location]
 responses:
   200:
     description: >

@@ -68,6 +68,31 @@ export const initializeManagedWorkflows = async ({
     );
   }
 
+  // The Worker calls every hunt child by id, so a child that is missing, disabled, invalid or off
+  // the current definition holds reconciliation back. A read that throws (Workflows unavailable,
+  // or a transient failure) proves nothing, so it does not: `ready()` is a no-op without Workflows.
+  if (canReconcile) {
+    try {
+      const reports = await Promise.all(
+        ALERTZERO_HUNT_CHILD_WORKFLOW_IDS.map((id) =>
+          client.getWorkflowStatus(id, { spaceId: GLOBAL_WORKFLOW_SPACE_ID })
+        )
+      );
+      for (const { definitionId, status } of reports) {
+        if (status !== 'intact') {
+          canReconcile = false;
+          logger.error(`Managed AlertZero hunt workflow "${definitionId}" is ${status}`);
+        }
+      }
+    } catch (error) {
+      logger.warn(
+        `Could not check the managed AlertZero hunt workflows, continuing: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
+  }
+
   if (canReconcile) {
     try {
       await client.ready();
