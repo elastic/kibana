@@ -22,7 +22,7 @@ export const CUSTOM_TRIGGER_INLINE_CLASS = 'custom-trigger-inline';
 export const triggerTypeToCssClass = (triggerType: string): string =>
   triggerType.replace(/\./g, '-');
 
-/** Respects `workflowsManagement.pages.enabled`, so a disabled `page` trigger gets no badge. */
+/** Respects `workflowsManagement.forms.enabled`, so a disabled `form` trigger gets no badge. */
 const isBuiltInTrigger = (triggerType: string): boolean =>
   getBuiltInTriggerDefinitions(triggerSchemas.getTriggerSchemaOptions()).some(
     ({ id }) => id === triggerType

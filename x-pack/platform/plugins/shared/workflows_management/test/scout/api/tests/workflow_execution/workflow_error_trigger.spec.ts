@@ -11,6 +11,7 @@ import { isTerminalStatus } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows/types/latest';
 import type { WorkflowsApiService } from '../../../common/apis/workflows';
 import { waitForConditionOrThrow } from '../../../common/utils/wait_for_condition';
+import { waitForQuotaWindow } from '../../../common/utils/wait_for_quota_window';
 import { spaceTest } from '../../fixtures';
 
 const FAILING_WORKFLOW_YAML = `
@@ -236,6 +237,45 @@ spaceTest.describe(
         expect(handlerExecution?.status).toBe(ExecutionStatus.COMPLETED);
       }
     );
+
+    spaceTest('a full event quota still admits failures outside its condition', async () => {
+      const handlerTimeoutMs = 30_000;
+      spaceTest.setTimeout(4 * handlerTimeoutMs);
+      await waitForQuotaWindow();
+      const handler = await workflowsApi.create(`
+name: Conditional failure handler
+enabled: true
+triggers:
+  - type: workflows.failed
+    quota:
+      max: 1
+      window: 1d
+      condition: 'event.workflow.name: Scout*'
+steps:
+  - name: log_event
+    type: console
+    with:
+      message: "Handled {{ event.workflow.name }}"
+`);
+      for (const [source, status] of [
+        [failingWorkflowId, ExecutionStatus.COMPLETED],
+        [failingWorkflowId, ExecutionStatus.SKIPPED],
+        [failingOtherWorkflowId, ExecutionStatus.COMPLETED],
+      ] as const) {
+        const { workflowExecutionId } = await workflowsApi.run(source, {});
+        const [handlerId] = await waitForConditionOrThrow({
+          action: () => getHandlerExecutionsFor(workflowsApi, handler.id, workflowExecutionId),
+          condition: (ids) => ids.length === 1,
+          interval: 1000,
+          timeout: handlerTimeoutMs,
+          errorMessage: () => `Expected a handler execution for ${workflowExecutionId}`,
+        });
+        expect((await waitForExecution(workflowsApi, handlerId))?.status).toBe(status);
+      }
+      expect((await workflowsApi.rawGetQuotas([handler.id])).data[handler.id]).toMatchObject([
+        { key: 'workflows.failed', used: 1 },
+      ]);
+    });
 
     spaceTest('filter by workflow name: handler runs when name matches condition', async () => {
       const { workflowExecutionId: failedExecutionId } = await workflowsApi.run(

@@ -58,6 +58,8 @@ describe('mobileCrashGroupSummaryQuery', () => {
     expect(query).toContain('first_time = MIN(crash_time), last_time = MAX(crash_time)');
     // Every crash's time, so a range counts only the crashes in it
     expect(query).toContain('times = VALUES(crash_time)');
+    // The screens the crashes happened on, as sent, so they match the screens the sessions hold
+    expect(query).toContain('screen_names = VALUES(`attributes.app.screen.name`)');
     // Application text stays in the raw logs, under their own access
     expect(query).not.toContain('message =');
     expect(query).not.toContain('top_frame =');

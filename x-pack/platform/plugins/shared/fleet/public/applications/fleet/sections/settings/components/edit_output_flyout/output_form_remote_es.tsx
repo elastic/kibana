@@ -25,8 +25,6 @@ import { snakeCase } from 'lodash';
 
 import { MultiRowInput } from '../multi_row_input';
 
-import { ExperimentalFeaturesService } from '../../../../services';
-
 import { licenseService, useStartServices } from '../../../../hooks';
 
 import type { OutputFormInputsType } from './use_output_form';
@@ -53,7 +51,6 @@ export const OutputFormRemoteEsSection: React.FunctionComponent<Props> = (props)
     kibanaAPIKey: false,
     sslKey: false,
   });
-  const { enableSSLSecrets } = ExperimentalFeaturesService.get();
   const enableSyncIntegrations = licenseService.isEnterprise();
 
   const [isRemoteClusterInstructionsOpen, setIsRemoteClusterInstructionsOpen] =
@@ -73,12 +70,10 @@ export const OutputFormRemoteEsSection: React.FunctionComponent<Props> = (props)
         isServiceTokenSecret = true;
       }
       let isSslKeySecretInput = false;
-      if (enableSSLSecrets) {
-        if (inputs.sslKeyInput.value && !inputs.sslKeySecretInput.value) {
-          inputs.sslKeySecretInput.setValue(inputs.sslKeyInput.value);
-          inputs.sslKeyInput.clear();
-          isSslKeySecretInput = true;
-        }
+      if (inputs.sslKeyInput.value && !inputs.sslKeySecretInput.value) {
+        inputs.sslKeySecretInput.setValue(inputs.sslKeyInput.value);
+        inputs.sslKeyInput.clear();
+        isSslKeySecretInput = true;
       }
       setIsConvertedToSecret({
         ...isConvertedToSecret,
@@ -96,17 +91,16 @@ export const OutputFormRemoteEsSection: React.FunctionComponent<Props> = (props)
     isConvertedToSecret,
     inputs.sslKeyInput,
     inputs.sslKeySecretInput,
-    enableSSLSecrets,
   ]);
 
   const onToggleSecretAndClearValue = (secretEnabled: boolean) => {
     if (secretEnabled) {
       inputs.serviceTokenInput.clear();
       inputs.kibanaAPIKeyInput.clear();
-      if (enableSSLSecrets) inputs.sslKeyInput.clear();
+      inputs.sslKeyInput.clear();
     } else {
       inputs.serviceTokenSecretInput.setValue('');
-      if (enableSSLSecrets) inputs.sslKeyInput.setValue('');
+      inputs.sslKeySecretInput.setValue('');
     }
     setIsConvertedToSecret({
       ...isConvertedToSecret,
@@ -205,7 +199,7 @@ export const OutputFormRemoteEsSection: React.FunctionComponent<Props> = (props)
       <SSLFormSection
         type={inputs.typeInput.value as FormType}
         inputs={inputs}
-        useSecretsStorage={enableSSLSecrets && useSecretsStorage}
+        useSecretsStorage={useSecretsStorage}
         isConvertedToSecret={isConvertedToSecret.sslKey}
         onToggleSecretAndClearValue={onToggleSecretAndClearValue}
       />

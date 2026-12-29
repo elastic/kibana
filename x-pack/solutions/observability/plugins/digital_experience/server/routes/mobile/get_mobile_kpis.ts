@@ -10,6 +10,12 @@ import { toAppStart, type StartType } from '../../../common/mobile/app_starts';
 import { crashFreeShareOf, crashRateOf } from '../../../common/mobile/crash_rate';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import type { MobilePanelFilters } from '../../../common/mobile/filters';
+import {
+  experienceCountsOf,
+  experienceScore,
+  NO_EXPERIENCE_COUNTS,
+  type ExperienceCounts,
+} from '../../../common/experience_score';
 import { toComparedValue } from '../../../common/compared_value';
 import type { KpiRow } from '../../../common/mobile/kpis';
 import type { ComparedAppStart, MobileKpisResponse } from '../../../common/types/mobile';
@@ -21,6 +27,7 @@ import {
   mobileSessionSummaries,
   mobileSummariesScopeQuery,
   previousPeriodInSummaries,
+  canScoreMobileRange,
   type MobileSummaryIndices,
 } from '../../lib/mobile/summary_queries';
 import { toEnvironments, toPlatforms } from '../../lib/mobile/rows';
@@ -34,8 +41,10 @@ export interface GetMobileKpisParams {
   start: number;
   end: number;
   environment?: string;
-  /** `SummariesReach.from` of the mobile summaries; null without them. */
+  /** Where the mobile summaries hold every session from for a comparison; null without one. */
   summariesFrom: number | null;
+  /** Where they start for a score (`MobileSummariesCoverage.scoredFrom`); null gives none. */
+  scoredFrom: number | null;
 }
 
 /** A KPI of the row; `null` without data, when the row or its column is missing. */
@@ -57,6 +66,13 @@ const rowCrashFreeSessionsOf = (row: KpiRow | undefined): number | null =>
   crashFreeShareOf(
     kpiOf(row, RESULT_COLUMNS.sessions) ?? 0,
     kpiOf(row, RESULT_COLUMNS.crashedSessions) ?? 0
+  );
+
+const rowExperienceCountsOf = (row: KpiRow | undefined): ExperienceCounts =>
+  experienceCountsOf(
+    kpiOf(row, RESULT_COLUMNS.sessions) ?? 0,
+    kpiOf(row, RESULT_COLUMNS.frustratedSessions) ?? 0,
+    kpiOf(row, RESULT_COLUMNS.toleratingSessions) ?? 0
   );
 
 const rowCrashFreeUsersOf = (row: KpiRow | undefined): number | null =>
@@ -87,6 +103,7 @@ export const getMobileKpis = async ({
   end,
   environment,
   summariesFrom,
+  scoredFrom,
 }: GetMobileKpisParams): Promise<Omit<MobileKpisResponse, 'isPartial'>> => {
   const previous = previousPeriodInSummaries(start, end, summariesFrom);
   const { serviceName } = filters;
@@ -122,6 +139,10 @@ export const getMobileKpis = async ({
     ),
   ]);
 
+  // Unscored, the counts are of the sessions summarized so far: none, as the score shows none.
+  const experienceCounts = canScoreMobileRange(start, scoredFrom)
+    ? rowExperienceCountsOf(current)
+    : NO_EXPERIENCE_COUNTS;
   return {
     hasData: (kpiOf(current, RESULT_COLUMNS.sessions) ?? 0) > 0,
     sessions: toComparedValue(
@@ -138,6 +159,11 @@ export const getMobileKpis = async ({
       rowCrashFreeSessionsOf(before)
     ),
     crashFreeUsers: toComparedValue(rowCrashFreeUsersOf(current), rowCrashFreeUsersOf(before)),
+    experienceScore: toComparedValue(
+      experienceScore(experienceCounts),
+      experienceScore(rowExperienceCountsOf(before))
+    ),
+    experienceCounts,
     errorRate: toComparedValue(errorRateOf(current), errorRateOf(before)),
     failedHttpRequests: toComparedValue(
       kpiOf(current, RESULT_COLUMNS.failedHttpRequests),

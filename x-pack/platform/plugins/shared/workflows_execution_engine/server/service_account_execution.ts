@@ -8,8 +8,18 @@
 import Boom from '@hapi/boom';
 import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import type { TaskInstance } from '@kbn/task-manager-plugin/server';
-import { visitNestedSteps, WorkflowExecuteStepInputSchema } from '@kbn/workflows';
-import type { EsWorkflowExecution, WorkflowExecutionEngineModel } from '@kbn/workflows';
+import {
+  asServiceAccountIdentity,
+  getRunAsServiceAccountId,
+  visitNestedSteps,
+  WorkflowExecuteStepInputSchema,
+} from '@kbn/workflows';
+import type {
+  EsWorkflowExecution,
+  WorkflowExecutionEngineModel,
+  WorkflowServiceAccountIdentity,
+} from '@kbn/workflows';
+import { assertRunAsSupported, getUnsupportedRunAsError } from './lib/unsupported_run_as_mode';
 
 export const WORKFLOW_SERVICE_ACCOUNT_TYPE = 'workflow';
 type IdentityExecution = Pick<
@@ -36,10 +46,19 @@ const inheritedIdentitySchema = WorkflowExecuteStepInputSchema.pick({
   'run-as-mode': true,
 });
 
-export const getExecutionServiceAccountId = (execution: BindingExecution): string | undefined =>
-  execution.effectiveIdentity?.inheritedFrom
-    ? execution.effectiveIdentity.id
-    : execution.workflowDefinition?.settings?.run_as;
+export const getExecutionServiceAccountId = (execution: BindingExecution): string | undefined => {
+  const { workflowDefinition, effectiveIdentity } = execution;
+  if (getUnsupportedRunAsError(workflowDefinition?.settings, effectiveIdentity)) return;
+  const identity = asServiceAccountIdentity(effectiveIdentity);
+  return identity?.inheritedFrom
+    ? identity.id
+    : getRunAsServiceAccountId(workflowDefinition?.settings);
+};
+
+const getInheritedWorkloadId = (
+  execution: Partial<Pick<EsWorkflowExecution, 'effectiveIdentity'>>
+): string | undefined =>
+  asServiceAccountIdentity(execution.effectiveIdentity)?.inheritedFrom?.workloadId;
 
 /** Resolves managed-child delegation from a live parent request and its saved identity choice. */
 export const resolveInheritedWorkflowIdentity = (
@@ -53,8 +72,9 @@ export const resolveInheritedWorkflowIdentity = (
     parentStepName?: string;
     spaceId?: string;
   }
-): EsWorkflowExecution['effectiveIdentity'] => {
+): WorkflowServiceAccountIdentity | undefined => {
   if (!context.inheritParentIdentity) return undefined;
+  assertRunAsSupported(workflow.definition?.settings);
   const parent = executionContexts.get(request)?.execution;
   const accountId = parent && getExecutionServiceAccountId(parent);
   if (!parent?.id || !accountId)
@@ -114,14 +134,14 @@ export const resolveInheritedWorkflowIdentity = (
   if (workflow.managed !== true) {
     throw Boom.forbidden('Only managed child workflows can inherit a parent service account.');
   }
-  if (mode === 'inherit' && workflow.definition?.settings?.run_as) {
+  if (mode === 'inherit' && getRunAsServiceAccountId(workflow.definition?.settings)) {
     throw Boom.badRequest('Use run-as-mode: override to replace the child service account.');
   }
   return {
     type: 'service_account',
     id: accountId,
     inheritedFrom: {
-      workloadId: parent.effectiveIdentity?.inheritedFrom?.workloadId ?? parent.workflowId,
+      workloadId: getInheritedWorkloadId(parent) ?? parent.workflowId,
     },
   };
 };
@@ -129,7 +149,7 @@ export const resolveInheritedWorkflowIdentity = (
 /** Rejects changed delegation before persistence; credential acquisition checks again at run/resume. */
 export const ensureInheritedBindingCurrent = async (
   core: CoreStart,
-  identity: NonNullable<EsWorkflowExecution['effectiveIdentity']>,
+  identity: WorkflowServiceAccountIdentity,
   spaceId: string
 ): Promise<void> => {
   if (!identity.inheritedFrom) return;
@@ -178,7 +198,7 @@ const toTaskRunAs = (
   serviceAccountId: string
 ): WorkflowTaskRunAs & { expectedServiceAccountId: string } => ({
   workloadType: WORKFLOW_SERVICE_ACCOUNT_TYPE,
-  workloadId: execution.effectiveIdentity?.inheritedFrom?.workloadId ?? execution.workflowId,
+  workloadId: getInheritedWorkloadId(execution) ?? execution.workflowId,
   spaceId: execution.spaceId,
   expectedServiceAccountId: serviceAccountId,
 });
@@ -261,6 +281,7 @@ export const withWorkflowExecutionIdentity = async <T>(
   request: KibanaRequest,
   execute: (request: KibanaRequest) => Promise<T>
 ): Promise<T> => {
+  assertRunAsSupported(execution.workflowDefinition?.settings, execution.effectiveIdentity);
   const originalRequest = getWorkflowCaller(request);
   const serviceAccountId = getExecutionServiceAccountId(execution);
   if (!serviceAccountId) {

@@ -19,6 +19,12 @@ import {
 } from './ai_route_utils';
 import { routeSecurity } from './route_security';
 
+/**
+ * Errors that a different source command fixes: a time-series aggregation such as `RATE` needs
+ * `TS`, and a function a time-series pipeline does not support needs `FROM`.
+ */
+const SOURCE_COMMAND_ERROR = /\bTS\b|time[_ -]?series|\bPROMQL\b/i;
+
 const buildSuggestFixContext = (queryString: string, errorMessage: string): string =>
   [
     'The user is in the ES|QL editor and their query has an error.',
@@ -89,6 +95,12 @@ export const registerSuggestFixRoute = (
           execute: 'none',
           includeDatasets: true,
           includeViews: true,
+          // The fix keeps the failing query's sources, unless they cannot be resolved, and its
+          // source command, unless the error is about it.
+          currentQuery: queryString,
+          sourceResolution: 'cascade',
+          allowSourceCommandChange: SOURCE_COMMAND_ERROR.test(errorMessage),
+          sourceSwitching: false,
         });
 
         return response.ok({

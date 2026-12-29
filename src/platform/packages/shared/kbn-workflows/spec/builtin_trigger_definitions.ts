@@ -11,8 +11,8 @@ import type { z } from '@kbn/zod/v4';
 import type { TriggerSchemaOptions } from './schema/triggers';
 import {
   AlertRuleTriggerSchema,
+  FormTriggerSchema,
   ManualTriggerSchema,
-  PageTriggerSchema,
   ScheduledTriggerSchema,
 } from './schema/triggers';
 
@@ -115,20 +115,20 @@ steps:
   },
 ];
 
-const pageTriggerDefinition: BaseTriggerDefinition = {
-  id: 'page',
-  label: 'Page',
+const formTriggerDefinition: BaseTriggerDefinition = {
+  id: 'form',
+  label: 'Form',
   description: 'Run a workflow from a hosted form built from the trigger inputs',
-  schema: PageTriggerSchema,
+  schema: FormTriggerSchema,
   documentation: {
     details:
       'Declare the form fields under the trigger using JSON Schema ' +
       '(`inputs.properties` + `inputs.required`). Reference the submitted values in steps with ' +
-      '`{{ page.inputs.<name> }}`, not `{{ inputs.<name> }}`. A workflow can have at most one ' +
-      'page trigger. The page URL and access level are managed outside the workflow definition.',
+      '`{{ form.inputs.<name> }}`, not `{{ inputs.<name> }}`. A workflow can have at most one ' +
+      'form trigger. The form URL and access level are managed outside the workflow definition.',
     examples: [
       `triggers:
-  - type: page
+  - type: form
     title: Report an incident
     inputs:
       properties:
@@ -141,20 +141,20 @@ steps:
   - name: log_report
     type: console
     with:
-      message: "Incident: {{ page.inputs.summary }}"`,
+      message: "Incident: {{ form.inputs.summary }}"`,
     ],
   },
 };
 
 /** Built-in trigger types that a workflow author can use, with the same options as `getTriggerSchema`. */
 export const getBuiltInTriggerDefinitions = ({
-  includePageTrigger = false,
+  includeFormTrigger = false,
 }: TriggerSchemaOptions = {}): BaseTriggerDefinition[] =>
-  includePageTrigger ? [...baseTriggerDefinitions, pageTriggerDefinition] : baseTriggerDefinitions;
+  includeFormTrigger ? [...baseTriggerDefinitions, formTriggerDefinition] : baseTriggerDefinitions;
 
-/** Includes the page trigger, so labels and docs resolve for workflows saved with pages enabled. */
+/** Includes the form trigger, so labels and docs resolve for workflows saved with forms enabled. */
 const builtInTriggerDefinitionsMap = new Map(
-  getBuiltInTriggerDefinitions({ includePageTrigger: true }).map((t) => [t.id, t])
+  getBuiltInTriggerDefinitions({ includeFormTrigger: true }).map((t) => [t.id, t])
 );
 
 export function getBuiltInTriggerDefinition(id: string): BaseTriggerDefinition | undefined {

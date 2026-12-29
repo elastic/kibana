@@ -11,7 +11,7 @@ import {
   ATTACK_DISCOVERY_API_ACTION_UPDATE_ATTACK_DISCOVERY_SCHEDULE,
 } from '@kbn/security-solution-features/actions';
 import { ALERTS_API_READ } from '@kbn/security-solution-features/constants';
-import { WorkflowsManagementApiActions } from '@kbn/workflows';
+import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { CreateAttackDiscoveryScheduleRequestBody } from '@kbn/discoveries-schemas';
 import {
@@ -50,8 +50,7 @@ export const registerCreateScheduleRoute = (
             ATTACK_DISCOVERY_API_ACTION_ALL,
             ATTACK_DISCOVERY_API_ACTION_UPDATE_ATTACK_DISCOVERY_SCHEDULE,
             ALERTS_API_READ,
-            WorkflowsManagementApiActions.read,
-            WorkflowsManagementApiActions.execute,
+            ...WorkflowsManagementOperationPrivileges.execute,
           ],
         },
       },

@@ -76,7 +76,7 @@ describe('createLayerDescriptor', () => {
             ...getDefaultStaticProperties(),
             fill_color: {
               options: {
-                color: '#93F0D9',
+                color: '#A6EDEA',
               },
               type: 'STATIC',
             },
@@ -231,7 +231,7 @@ describe('createLayerDescriptor', () => {
             ...getDefaultStaticProperties(),
             line_color: {
               options: {
-                color: '#93F0D9',
+                color: '#A6EDEA',
               },
               type: 'STATIC',
             },
@@ -307,7 +307,7 @@ describe('createLayerDescriptor', () => {
             ...getDefaultStaticProperties(),
             fill_color: {
               options: {
-                color: '#93F0D9',
+                color: '#A6EDEA',
               },
               type: 'STATIC',
             },
@@ -456,7 +456,7 @@ describe('createLayerDescriptor', () => {
             ...getDefaultStaticProperties(),
             line_color: {
               options: {
-                color: '#93F0D9',
+                color: '#A6EDEA',
               },
               type: 'STATIC',
             },
@@ -534,7 +534,7 @@ describe('createLayerDescriptor', () => {
             ...getDefaultStaticProperties(),
             fill_color: {
               options: {
-                color: '#93F0D9',
+                color: '#A6EDEA',
               },
               type: 'STATIC',
             },
@@ -683,7 +683,7 @@ describe('createLayerDescriptor', () => {
             ...getDefaultStaticProperties(),
             line_color: {
               options: {
-                color: '#93F0D9',
+                color: '#A6EDEA',
               },
               type: 'STATIC',
             },

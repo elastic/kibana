@@ -6,7 +6,7 @@
  */
 
 import type { ActionOptionData, ActionsMenuInsertionContext } from '../types';
-import { isActionGroup } from '../types';
+import { isActionConnectorGroup, isActionGroup } from '../types';
 
 const TRIGGERS_GROUP_ID = 'triggers';
 const FLOW_CONTROL_GROUP_ID = 'flowControl';
@@ -63,4 +63,24 @@ export const filterOptionsForInsertionContext = (
     return withoutTriggers.filter((o) => o.id !== FLOW_CONTROL_GROUP_ID);
   }
   return withoutTriggers;
+};
+
+/**
+ * The tree the search runs over. Search only matches the children of each top-level entry, so a
+ * leaf trigger listed at the root of the browse list (Manual, Scheduled, Alert) would never match.
+ * In `trigger` mode the leaves are grouped under the Triggers entry, and trigger groups such as
+ * Cases stay top-level, as the browse list shows them. Other modes search the list they browse.
+ */
+export const getSearchTreeForInsertionContext = (
+  options: ActionOptionData[],
+  context: ActionsMenuInsertionContext | undefined
+): ActionOptionData[] => {
+  if (context?.mode !== 'trigger') return filterOptionsForInsertionContext(options, context);
+  const triggers = options.find((o) => o.id === TRIGGERS_GROUP_ID);
+  if (!triggers || !isActionGroup(triggers)) return [];
+  const isGroup = (option: ActionOptionData) =>
+    isActionGroup(option) || isActionConnectorGroup(option);
+  const leaves = triggers.options.filter((option) => !isGroup(option));
+  const groups = triggers.options.filter(isGroup);
+  return leaves.length > 0 ? [{ ...triggers, options: leaves }, ...groups] : groups;
 };

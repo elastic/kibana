@@ -72,6 +72,7 @@ const withCore = makeDecorator({
         },
       },
       uiSettings: { get: () => [] },
+      settings: { globalClient: { isDeclared: () => false } },
       usageCollection: {
         reportUiCounter: () => {},
       },

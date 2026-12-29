@@ -36,7 +36,7 @@ All of them are exported by `@kbn/esql-language`.
 
 ### Validation
 
-`validateQuery` degrades gracefully. It skips the semantic checks that need a callback you did not pass: without `getSources` the indices are not validated, and without the field callbacks the fields are not.
+`validateQuery` degrades gracefully. It skips the semantic checks that need a callback you did not pass: without `getSources` the indices are not validated, and without the field callbacks the fields are not. When you also pass `getSourcesByName`, validation calls it with the source names of the query instead of calling `getSources`, so checking a query does not need the list of every source.
 
 ```ts
 import { validateQuery } from '@kbn/esql-language';
