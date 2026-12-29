@@ -9,11 +9,13 @@ import React, { Suspense, useEffect } from 'react';
 import {
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIcon,
   EuiLoadingSpinner,
   EuiSpacer,
   EuiTab,
   EuiTabs,
   EuiTitle,
+  EuiToolTip,
 } from '@elastic/eui';
 import { Router, Route, Routes } from '@kbn/shared-ux-router';
 import type { AppMountParameters, ChromeBreadcrumb } from '@kbn/core/public';
@@ -65,6 +67,24 @@ const EvaluatorsPage = React.lazy(async () => {
   return { default: mod.EvaluatorsPage };
 });
 
+const LeaderboardPage = React.lazy(async () => {
+  const mod = await import('./pages/leaderboard');
+  return { default: mod.LeaderboardPage };
+});
+
+const leaderboardTabLabel = i18n.translate('xpack.evals.navigation.leaderboard', {
+  defaultMessage: 'Leaderboard',
+});
+
+const leaderboardBetaLabel = i18n.translate('xpack.evals.navigation.leaderboardBeta', {
+  defaultMessage: 'Beta',
+});
+
+const leaderboardBetaTooltip = i18n.translate('xpack.evals.navigation.leaderboardBetaTooltip', {
+  defaultMessage:
+    'The leaderboard is experimental. How models are ranked may change, so check surprising results against the underlying runs.',
+});
+
 const experimentsTabLabel = i18n.translate('xpack.evals.navigation.experiments', {
   defaultMessage: 'Experiments',
 });
@@ -93,6 +113,7 @@ const ROOT_PATH = '/' as const;
 const COMPARE_PATH = '/compare' as const;
 const RUNS_PATH = '/runs' as const;
 const DATASETS_PATH = '/datasets' as const;
+const LEADERBOARD_PATH = '/leaderboard' as const;
 const EVALUATORS_PATH = '/evaluators' as const;
 const TRACING_PATH = '/tracing' as const;
 const REMOTES_PATH = '/remotes' as const;
@@ -187,6 +208,10 @@ const getBreadcrumbs = ({
     return [{ text: evaluatorsTabLabel }];
   }
 
+  if (pathname === LEADERBOARD_PATH) {
+    return [{ text: leaderboardTabLabel }];
+  }
+
   if (pathname === REMOTES_PATH) {
     return [{ text: remotesTabLabel }];
   }
@@ -223,7 +248,9 @@ const EvalsNavigation: React.FC = () => {
   const isEvaluatorsSelected = pathname.startsWith(EVALUATORS_PATH);
   const isRemotesSelected = pathname.startsWith(REMOTES_PATH);
   const isOnlineSelected = pathname.startsWith(ONLINE_PATH);
+  const isLeaderboardSelected = pathname.startsWith(LEADERBOARD_PATH);
   const isExperimentsSelected =
+    !isLeaderboardSelected &&
     !isTracingSelected &&
     !isDatasetsSelected &&
     !isEvaluatorsSelected &&
@@ -253,6 +280,28 @@ const EvalsNavigation: React.FC = () => {
             {onlineTabLabel}
           </EuiTab>
         ) : null}
+        <EuiToolTip title={leaderboardBetaLabel} content={leaderboardBetaTooltip} position="bottom">
+          <EuiTab
+            isSelected={isLeaderboardSelected}
+            onClick={() => history.push(LEADERBOARD_PATH)}
+            data-test-subj="evalsLeaderboardTab"
+          >
+            <EuiFlexGroup
+              component="span"
+              gutterSize="xs"
+              alignItems="center"
+              responsive={false}
+              wrap={false}
+            >
+              <EuiFlexItem component="span" grow={false}>
+                {leaderboardTabLabel}
+              </EuiFlexItem>
+              <EuiFlexItem component="span" grow={false}>
+                <EuiIcon type="flask" size="s" aria-hidden={true} />
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiTab>
+        </EuiToolTip>
       </EuiTabs>
     </div>
   );
@@ -295,6 +344,7 @@ export const EvalsApp: React.FC<{
               <Route exact path={ROOT_PATH} component={ExperimentsListPage} />
               <Route exact path={COMPARE_PATH} component={CompareExperimentsPage} />
               <Route exact path={RUNS_PATH} component={RunOverviewPage} />
+              <Route exact path={LEADERBOARD_PATH} component={LeaderboardPage} />
               <Route exact path={DATASETS_PATH} component={DatasetsListPage} />
               <Route exact path={EVALUATORS_PATH} component={EvaluatorsPage} />
               <Route path="/datasets/:datasetId" component={DatasetDetailPage} />
