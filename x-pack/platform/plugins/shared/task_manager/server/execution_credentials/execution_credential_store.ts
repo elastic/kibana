@@ -180,6 +180,12 @@ const toFakeRequestSource = (
   };
 };
 
+// Kept separate from `apiKeyStrategy.getApiKeyIdsForInvalidation`: tasks overload
+// `userScope.apiKeyId` for ES and UIAM-only credentials, whereas `execution-credential`
+// stores unencrypted `esKeyId` and `uiamKeyId` independently. Reading them directly preserves
+// ES key revocation on undecryptable credentials (where `secrets.es.encoded` is unavailable),
+// avoids emitting an ES target for UIAM-only credentials after a strategy rollback, and logs
+// an explicit error when a UIAM secret cannot be decrypted.
 const getInvalidationTargets = (
   id: string,
   attributes: ExecutionCredentialAttributes,
@@ -281,6 +287,12 @@ export class ExecutionCredentialStore {
     }
   }
 
+  // Both internal clients use `getUnsafeInternalClient` (mirroring `TaskStore`): these are
+  // hidden internal Saved Object types accessed outside incoming user requests (e.g.
+  // `removeIfExists`, `withRequest`, rollback), and unlike `createInternalRepository` this
+  // client runs `SavedObjectsEncryptionExtension` so writes encrypt `secrets` and `uiamApiKey`.
+  // Each client only adds the single hidden type it manages; decrypted reads go through
+  // `esoClient.getDecryptedAsInternalUser`.
   private get credentialSoClient(): SavedObjectsClientContract {
     if (!this._credentialSoClient) {
       this._credentialSoClient = this.opts.savedObjectsService.getUnsafeInternalClient({
