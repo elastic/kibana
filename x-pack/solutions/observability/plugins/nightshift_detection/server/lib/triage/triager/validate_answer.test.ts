@@ -17,7 +17,8 @@ const context = (overrides: Partial<ValidationContext> = {}): ValidationContext 
   earlierCaseIds: new Set(['case-1']),
   candidateEventIds: new Set(['event-1']),
   scopedRefs: new Set([OWN_REF]),
-  batchRefs: new Set([OWN_REF, LOGS_REF]),
+  batchRefs: new Set([LOGS_REF]),
+  evidenceIds: new Set(),
   renames: new Map(),
   ...overrides,
 });
@@ -68,19 +69,19 @@ describe('validateAnswer', () => {
     expect(result.corrections).toEqual([expect.stringContaining('dropped ref E2-pattern#1')]);
   });
 
-  it('lets any case cite unambiguous evidence and logs refs from the batch', () => {
+  it('lets any case cite log refs from the batch', () => {
     const answer = triagerAnswer({ severity_row_refs: ['logs-ffffff#1', 'E1-example#1'] });
     const result = validateAnswer({
       answer,
       context: context({
-        batchRefs: new Set(['logs-ffffff#1', 'E1-example#1']),
+        batchRefs: new Set(['logs-ffffff#1']),
         scopedRefs: new Set(),
       }),
     });
 
     expect(result).toMatchObject({
       valid: true,
-      answer: { severity_row_refs: ['logs-ffffff#1', 'E1-example#1'] },
+      answer: { severity_row_refs: ['logs-ffffff#1'] },
     });
   });
 
@@ -103,11 +104,76 @@ describe('validateAnswer', () => {
       verdicts: [{ evidence_id: 'E1', verdict: 'refutes', note: 'n', row_refs: ['E9-pattern#1'] }],
     });
 
-    expect(validateAnswer({ answer, context: context() })).toMatchObject({
+    expect(
+      validateAnswer({ answer, context: context({ evidenceIds: new Set(['E1']) }) })
+    ).toMatchObject({
       valid: false,
       corrections: [expect.stringContaining('dropped ref E9-pattern#1')],
     });
   });
+
+  it.each([{ evidenceIds: [] }, { evidenceIds: ['E2'] }, { evidenceIds: ['E1', 'E1'] }])(
+    'rejects incomplete or invalid verdict IDs $evidenceIds',
+    ({ evidenceIds }) => {
+      const verdicts = evidenceIds.map((evidence_id) => ({
+        evidence_id,
+        verdict: 'confirms' as const,
+        note: 'observed failure',
+      }));
+
+      expect(
+        validateAnswer({
+          answer: triagerAnswer({ verdicts }),
+          context: context({ evidenceIds: new Set(['E1']) }),
+        })
+      ).toMatchObject({ valid: false });
+    }
+  );
+
+  it.each(['high', 'critical'] as const)('downgrades unsupported %s severity', (severity) => {
+    const result = validateAnswer({
+      answer: triagerAnswer({
+        severity,
+        severity_row_refs: ['E9-pattern#1'],
+        assessment_note: `Rated ${severity}.`,
+      }),
+      context: context(),
+    });
+
+    expect(result).toMatchObject({
+      valid: true,
+      answer: {
+        severity: 'medium',
+        severity_reason: expect.stringContaining('No valid severity citation'),
+      },
+      corrections: expect.arrayContaining([expect.stringContaining(`lowered from ${severity}`)]),
+    });
+    if (result.valid) expect(result.answer).not.toHaveProperty('assessment_note');
+  });
+
+  it.each(['E1-pattern#2', 'E3-pattern#2'])(
+    'rejects a verdict citing another evidence item through %s',
+    (ref) => {
+      const result = validateAnswer({
+        answer: triagerAnswer({
+          verdicts: [
+            { evidence_id: 'E1', verdict: 'refutes', note: 'no failure', row_refs: [ref] },
+            { evidence_id: 'E3', verdict: 'inconclusive', note: 'not measured' },
+          ],
+        }),
+        context: context({
+          evidenceIds: new Set(['E1', 'E3']),
+          scopedRefs: new Set(['E3-pattern#2']),
+          renames: new Map([['E1-pattern#2', 'E3-pattern#2']]),
+        }),
+      });
+
+      expect(result).toMatchObject({
+        valid: false,
+        reason: 'the refutes verdict on E1 has no valid row left',
+      });
+    }
+  );
 
   it('keeps a verdict whose valid rows remain', () => {
     const answer = triagerAnswer({
@@ -116,7 +182,9 @@ describe('validateAnswer', () => {
       ],
     });
 
-    expect(validateAnswer({ answer, context: context() })).toMatchObject({
+    expect(
+      validateAnswer({ answer, context: context({ evidenceIds: new Set(['E1']) }) })
+    ).toMatchObject({
       valid: true,
       answer: { verdicts: [{ row_refs: [OWN_REF] }] },
     });

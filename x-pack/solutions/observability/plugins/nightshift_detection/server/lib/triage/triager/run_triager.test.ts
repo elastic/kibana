@@ -82,6 +82,7 @@ const setup = ({
       budget,
       breaker,
       activity,
+      logger: { error: jest.fn() },
       now: () => now,
     },
   };
@@ -215,6 +216,20 @@ describe('runTriager', () => {
     expect(run).toHaveBeenCalledTimes(CIRCUIT_FAILURE_THRESHOLD);
   });
 
+  it('logs a failed run and keeps the diagnostic out of fallback activity', async () => {
+    const { deps, activity } = setup({
+      outputs: [{ status: 'error', message: 'internal diagnostic' }],
+    });
+
+    const results = await runTriager(params([[a]]), deps);
+
+    expect(deps.logger.error).toHaveBeenCalledWith(expect.stringContaining('internal diagnostic'));
+    expect(results[0].reason).toBe('agent_error');
+    const fallback = activity.recorded.find(({ action }) => action === 'template_fallback');
+    expect(fallback?.message).toContain('Check the Kibana server log.');
+    expect(fallback?.message).not.toContain('internal diagnostic');
+  });
+
   it('gives agent_error when the agent cannot be installed', async () => {
     const { deps, ensureAgent, run, activity } = setup();
     ensureAgent.mockRejectedValue(new Error('no agent'));
@@ -334,7 +349,7 @@ describe('runTriager', () => {
       ['a', undefined, undefined],
       ['b', undefined, undefined],
       ['c', undefined, 'a'],
-      ['d', undefined, 'b'],
+      ['d', 'invalid_answer', undefined],
     ]);
     expect(results[1].answer?.verdicts[0].verdict).toBe('refutes');
     expect(activity.recorded.filter(({ step }) => step === 'cap')).toEqual([]);
@@ -381,21 +396,22 @@ describe('runTriager', () => {
     expect(budget.callsMade).toBe(1);
   });
 
-  it('drops evidence names with multiple foreign origins while keeping unambiguous ones', async () => {
+  it('drops foreign evidence refs and retains shared logs refs', async () => {
     const c = triageCandidate('c', { at: 3 });
     const ambiguous = 'E1-pattern#1';
     const unique = 'E2-pattern#2';
+    const logsRef = 'logs-ffffff#1';
     const { deps } = setup({
       outputs: [
         completed(
           [
             answerFor('a'),
             answerFor('b'),
-            answerFor('c', { severity_row_refs: [ambiguous, unique] }),
+            answerFor('c', { severity_row_refs: [ambiguous, unique, logsRef] }),
           ],
           {
             toolSteps: [
-              { toolId: 't', caseId: 'a', refs: [ambiguous, unique] },
+              { toolId: 't', caseId: 'a', refs: [ambiguous, unique, logsRef] },
               { toolId: 't', caseId: 'b', refs: [ambiguous] },
             ],
           }
@@ -405,7 +421,7 @@ describe('runTriager', () => {
 
     const results = await runTriager(params([[a, b, c]]), deps);
 
-    expect(results[2].answer?.severity_row_refs).toEqual([unique]);
+    expect(results[2].answer?.severity_row_refs).toEqual([logsRef]);
   });
 
   it('templates a later batch with budget when the deadline passes between batches', async () => {
@@ -441,18 +457,60 @@ describe('runTriager', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it('rejects a refutation supported only by another case’s local evidence', async () => {
+    const { deps } = setup({
+      outputs: [
+        completed(
+          [
+            answerFor('a'),
+            answerFor('b', {
+              verdicts: [
+                {
+                  evidence_id: 'E1',
+                  verdict: 'refutes',
+                  note: 'no failure',
+                  row_refs: ['E1-pattern#1'],
+                },
+              ],
+            }),
+          ],
+          { toolSteps: [{ toolId: 't', caseId: 'a', refs: ['E1-pattern#1'] }] }
+        ),
+      ],
+    });
+    const base = params([[a, b]]);
+    const cases = new Map(base.cases);
+    cases.set('b', triageCase(b, { evidence: [{ id: 'E1' }] }));
+
+    const results = await runTriager({ ...base, cases }, deps);
+
+    expect(results[1].reason).toBe('invalid_answer');
+  });
+
   it.each([
     { ownRefs: [], expectedRef: 'E3-pattern#2' },
     { ownRefs: ['E1-pattern#2'], expectedRef: 'E1-pattern#2' },
   ])('resolves a repeated evidence citation to $expectedRef', async ({ ownRefs, expectedRef }) => {
     const { deps } = setup({
       outputs: [
-        completed([answerFor('a'), answerFor('b', { severity_row_refs: ['E1-pattern#2'] })], {
-          toolSteps: [
-            { toolId: 't', caseId: 'a', refs: ['E1-pattern#2'] },
-            { toolId: 't', caseId: 'b', refs: ownRefs },
+        completed(
+          [
+            answerFor('a'),
+            answerFor('b', {
+              severity_row_refs: ['E1-pattern#2'],
+              verdicts: [
+                { evidence_id: 'E1', verdict: 'confirms', note: 'signal' },
+                { evidence_id: 'E3', verdict: 'confirms', note: 'same evidence' },
+              ],
+            }),
           ],
-        }),
+          {
+            toolSteps: [
+              { toolId: 't', caseId: 'a', refs: ['E1-pattern#2'] },
+              { toolId: 't', caseId: 'b', refs: ownRefs },
+            ],
+          }
+        ),
       ],
     });
     const base = params([[a, b]]);
@@ -485,6 +543,7 @@ describe('runTriager', () => {
             answerFor('a'),
             answerFor('b', {
               verdicts: [
+                { evidence_id: 'E1', verdict: 'confirms', note: 'signal' },
                 { evidence_id: 'E3', verdict: 'refutes', note: 'note', row_refs: ['E3-pattern#2'] },
               ],
               severity_row_refs: ['E1-pattern#2'],
@@ -510,7 +569,9 @@ describe('runTriager', () => {
 
     const [, result] = await runTriager({ ...base, cases }, deps);
 
-    expect(result.answer?.verdicts[0].row_refs).toEqual(['E3-pattern#2']);
+    expect(result.answer?.verdicts.find(({ evidence_id: id }) => id === 'E3')?.row_refs).toEqual([
+      'E3-pattern#2',
+    ]);
     expect(result.answer?.severity_row_refs).toEqual(['E1-pattern#2']);
   });
 

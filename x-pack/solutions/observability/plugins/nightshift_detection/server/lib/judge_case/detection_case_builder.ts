@@ -66,11 +66,6 @@ export interface DetectionCaseData {
   case: JudgeCase & { topology?: CaseTopology };
 }
 
-/**
- * What a batch run's case attachment holds: up to `TRIAGER_BATCH_MAX` cases, oldest signal first.
- * Evidence ids repeat from case to case, so everything that reads a case addresses it by
- * `detection_id`, and a `detection_id` appears once.
- */
 export interface SignalEvidenceRef {
   caseId: string;
   strategy: string;
@@ -80,6 +75,11 @@ export interface SignalEvidenceRef {
   bucketStart: number;
 }
 
+/**
+ * What a batch run's case attachment holds: up to `TRIAGER_BATCH_MAX` cases, oldest signal first.
+ * Evidence ids repeat from case to case, so everything that reads a case addresses it by
+ * `detection_id`, and a `detection_id` appears once.
+ */
 export interface DetectionBatchData {
   cases: DetectionCaseData[];
   /** Inputs for rechecking plans against the current space on attachment read. */

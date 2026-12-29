@@ -18,7 +18,12 @@ import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { NightshiftSpaceGate as NightshiftSpaceGateContract } from '@kbn/nightshift-shared';
 import { EngineHttpError } from '../../lib/errors/engine_http_error';
-import { getDetectionUnavailableMessage } from '../../lib/error_messages';
+import {
+  getDetectionUnavailableMessage,
+  getWrongTriagerTypeMessage,
+  getUntrustedTriagerProfileMessage,
+  getTriagerBindingAccessMessage,
+} from '../../lib/error_messages';
 import { NightshiftSpaceGate } from '../../lib/spaces/nightshift_space_gate';
 import { installDetectionTriagerAgent } from './install_detection_triager_agent';
 import {
@@ -78,7 +83,7 @@ export class DetectionTriagerAgentInstaller {
     }, VISIBILITY_RETRY_OPTIONS);
 
     if (agent.type !== NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID) {
-      throw new EngineHttpError('The detection triager profile has the wrong agent type.', 409);
+      throw new EngineHttpError(getWrongTriagerTypeMessage(), 409);
     }
     if (!agent.service_account_id) {
       const trusted =
@@ -87,20 +92,14 @@ export class DetectionTriagerAgentInstaller {
         agent.access_control?.access_mode === AgentAccessControlMode.Shared &&
         agent.access_control.entries.length === 0;
       if (!trusted) {
-        throw new EngineHttpError(
-          'Cannot bind an untrusted detection triager profile. Save any edits, delete the profile in Agent Builder, and rerun setup to reinstall it.',
-          409
-        );
+        throw new EngineHttpError(getUntrustedTriagerProfileMessage(), 409);
       }
     }
     try {
       await registry.setServiceAccount(NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID, serviceAccountId);
     } catch (error) {
       if (isAgentNotFoundError(error) || isForbiddenError(error)) {
-        throw new EngineHttpError(
-          'Ask an Agent Builder administrator with manage_security and write access to the detection triager profile to rerun setup.',
-          403
-        );
+        throw new EngineHttpError(getTriagerBindingAccessMessage(), 403);
       }
       throw error;
     }

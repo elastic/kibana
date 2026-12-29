@@ -22,6 +22,7 @@ import type { TriagerReplayResponse } from '../../../common/triager_replay';
 import { TRIAGER_REPLAY_PATH } from '../../../common/triager_replay';
 import { NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID } from '../../../common/constants';
 import type { NightshiftDetectionConfig } from '../../config';
+import { getErrorMessage } from '../../lib/errors/get_error_message';
 import { AccountScope } from '../../lib/engine/account_scope';
 import type { SignalEvidenceRef } from '../../lib/judge_case/detection_case_builder';
 import { replayCases } from '../../lib/judge_case/replay_cases';
@@ -189,7 +190,7 @@ export class TriagerReplayRoute extends BaseEngineRoute {
                     }
                   } catch (error) {
                     this.logger.error(
-                      `Could not prepare the detection triager: ${error instanceof Error ? error.message : String(error)}`
+                      `Could not prepare the detection triager: ${getErrorMessage(error)}`
                     );
                     throw error;
                   }
@@ -219,6 +220,7 @@ export class TriagerReplayRoute extends BaseEngineRoute {
                     }
                   },
                 },
+                logger: this.logger,
                 now: Date.now,
               }
             );

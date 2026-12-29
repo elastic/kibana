@@ -21,6 +21,10 @@ import { triagerAnswer } from '../../test_utils/triager_fixtures';
 import type { EngineRouteContext } from '../engine_route_context';
 import { TriagerReplayRoute } from './triager_replay_route';
 
+const replayAnswer = triagerAnswer({
+  verdicts: [{ evidence_id: 'E1', verdict: 'inconclusive', note: 'No rows were available.' }],
+});
+
 const SPACE = 'replay-evals';
 const ACCOUNT_ID = 'kibana/nightshift_detection';
 const bucketStart = Date.parse('2026-11-13T10:00:00.000Z');
@@ -129,7 +133,7 @@ describe('TriagerReplayRoute', () => {
               structured_output: {
                 answers: [
                   {
-                    ...triagerAnswer(),
+                    ...replayAnswer,
                     detection_id: signal.group_hash,
                   },
                 ],
@@ -194,7 +198,7 @@ describe('TriagerReplayRoute', () => {
         results: [
           expect.objectContaining({
             caseId: signal.group_hash,
-            answer: triagerAnswer(),
+            answer: replayAnswer,
           }),
         ],
         activity: [

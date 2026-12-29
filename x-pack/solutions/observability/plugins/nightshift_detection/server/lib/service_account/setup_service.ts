@@ -30,6 +30,7 @@ import {
   getSetupInProgressMessage,
   getSetupRequiresManageSecurityMessage,
   getSpaceNotFoundMessage,
+  getTriagerBindingFailedMessage,
 } from '../error_messages';
 import { WorkflowInstaller } from '../workflows/workflow_installer';
 import { DetectionAccountService } from './detection_account';
@@ -168,9 +169,7 @@ export class DetectionSetupService {
         spaceId,
         serviceAccountId,
         triagerBindingWarning:
-          error instanceof EngineHttpError
-            ? error.message
-            : 'Could not bind the detection triager. Check the Kibana server log and rerun setup.',
+          error instanceof EngineHttpError ? error.message : getTriagerBindingFailedMessage(),
       };
     }
   }

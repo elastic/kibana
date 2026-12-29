@@ -234,3 +234,26 @@ export const getDetectionNotMappedMessage = ({
     defaultMessage: 'Detection [{detectionId}] gives no signal to triage: {reason}.',
     values: { detectionId, reason },
   });
+
+export const getWrongTriagerTypeMessage = () =>
+  i18n.translate('xpack.nightshiftDetection.triagerWrongAgentType', {
+    defaultMessage: 'The detection triager profile has the wrong agent type.',
+  });
+
+export const getUntrustedTriagerProfileMessage = () =>
+  i18n.translate('xpack.nightshiftDetection.triagerUntrustedProfile', {
+    defaultMessage:
+      'Cannot bind an untrusted detection triager profile. Save any edits, delete the profile in Agent Builder, and rerun setup to reinstall it.',
+  });
+
+export const getTriagerBindingAccessMessage = () =>
+  i18n.translate('xpack.nightshiftDetection.triagerBindingAccess', {
+    defaultMessage:
+      'Ask an Agent Builder administrator with manage_security and write access to the detection triager profile to rerun setup.',
+  });
+
+export const getTriagerBindingFailedMessage = () =>
+  i18n.translate('xpack.nightshiftDetection.triagerBindingFailed', {
+    defaultMessage:
+      'Could not bind the detection triager. Check the Kibana server log and rerun setup.',
+  });

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { getErrorMessage } from '../../errors/get_error_message';
 import { DETECTION_GROUNDING_FAILURE } from '../../error_messages';
 import type { FallbackReason, TriagerResult } from '../../../../common/detection_triage';
 import { isLogsRef } from '../../../../common/detection_triager_answer';
@@ -35,6 +36,7 @@ export interface RunTriagerDeps {
   budget: TriagerBudget;
   breaker: CircuitBreaker;
   activity: { record(entry: ActivityRecord, context: TriagerActivityContext): void };
+  logger: { error(message: string): void };
   now: () => number;
 }
 
@@ -81,7 +83,7 @@ const runSafely = async (run: () => Promise<AgentRunOutput>): Promise<AgentRunOu
   try {
     return await run();
   } catch (error) {
-    return { status: 'error', message: error instanceof Error ? error.message : String(error) };
+    return { status: 'error', message: getErrorMessage(error) };
   }
 };
 
@@ -109,7 +111,7 @@ const getAnswerById = (answers: unknown): Map<string, unknown> => {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Case-local names are only usable across cases when they identify a single origin. */
+/** Shares log refs across the batch and resolves case-local refs through explicit evidence aliases. */
 const getCitations = (
   { judgeCase, candidate }: TriageCase,
   toolSteps: readonly ToolStepSummary[],
@@ -123,11 +125,7 @@ const getCitations = (
       origins.set(ref, seen);
     }
   }
-  const batchRefs = new Set(
-    [...origins].flatMap(([ref, sources]) =>
-      isLogsRef(ref) || (sources.size === 1 && !sources.has(undefined)) ? [ref] : []
-    )
-  );
+  const batchRefs = new Set([...origins.keys()].filter(isLogsRef));
   const own = (step: ToolStepSummary) =>
     step.caseId === candidate.caseId || (step.caseId === undefined && batchSize === 1);
   const scopedRefs = new Set(toolSteps.filter(own).flatMap(({ refs }) => refs));
@@ -146,7 +144,7 @@ const getCitations = (
         scopedRefs.add(renamed);
         // A ref this case's own calls returned is never rewritten, and the first item that
         // repeats an original's ref keeps it.
-        if (ownRefs.has(ref) || renames.has(ref) || !batchRefs.has(ref)) {
+        if (ownRefs.has(ref) || renames.has(ref) || origins.get(ref)?.size !== 1) {
           continue;
         }
         renames.set(ref, renamed);
@@ -171,7 +169,7 @@ export const runTriager = async (
   { spaceId, batches, templated, cases, deadline, timeoutPolicy }: RunTriagerParams,
   deps: RunTriagerDeps
 ): Promise<TriagerResult[]> => {
-  const { judge, budget, breaker, activity, now } = deps;
+  const { judge, budget, breaker, activity, logger, now } = deps;
   const settings = deps.settings.get(spaceId);
   const ordered = [...batches.flat(), ...templated];
   const missing = ordered.find(({ caseId }) => !cases.has(caseId));
@@ -319,8 +317,13 @@ export const runTriager = async (
             `${DETECTION_GROUNDING_FAILURE} Check the Kibana server log.`
           )
         );
+      } else if (output.status === 'error') {
+        logger.error(`Detection triager failed in space [${spaceId}]: ${output.message}`);
+        batch.forEach(({ caseId }) =>
+          useTemplate(caseId, 'agent_error', 'Check the Kibana server log.')
+        );
       } else {
-        templateAll(batch, output.status === 'timeout' ? 'timeout' : 'agent_error');
+        templateAll(batch, 'timeout');
       }
       continue;
     }
@@ -346,6 +349,7 @@ export const runTriager = async (
           caseId: candidate.caseId,
           earlierCaseIds: new Set(earlier),
           candidateEventIds,
+          evidenceIds: new Set(triageCase.judgeCase.evidence.map(({ id }) => id)),
           ...getCitations(triageCase, output.toolSteps, batch.length),
         },
       });
@@ -360,6 +364,22 @@ export const runTriager = async (
           candidate.caseId,
           'invalid_answer',
           `it joins ${target}, which got the template`
+        );
+        return;
+      }
+      if (
+        target !== undefined &&
+        earlier.includes(target) &&
+        state.results
+          .get(target)
+          ?.answer?.verdicts.some(
+            ({ evidence_id: id, verdict }) => id === 'E1' && verdict === 'refutes'
+          )
+      ) {
+        useTemplate(
+          candidate.caseId,
+          'invalid_answer',
+          `it joins ${target}, which refuted its signal`
         );
         return;
       }

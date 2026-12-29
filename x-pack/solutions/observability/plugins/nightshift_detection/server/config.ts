@@ -8,12 +8,10 @@
 import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
 import type { PluginConfigDescriptor } from '@kbn/core-plugins-server';
-import { TRIAGER_MODES } from '../common/detection_triage';
+import { TRIAGER_MODES, type TriagerMode } from '../common/detection_triage';
 
-const triagerMode = schema.oneOf([
-  schema.literal(TRIAGER_MODES[0]),
-  schema.literal(TRIAGER_MODES[1]),
-]);
+const triagerModeSchema = (options?: { defaultValue: TriagerMode }) =>
+  schema.oneOf([schema.literal(TRIAGER_MODES[0]), schema.literal(TRIAGER_MODES[1])], options);
 
 export const configSchema = schema.object({
   // Core skips loading the plugin entirely when this is false, so nothing below runs on a
@@ -30,10 +28,8 @@ export const configSchema = schema.object({
   }),
   triager: schema.object({
     // `template` writes every title and summary without a model, for deployments with none.
-    mode: schema.oneOf([schema.literal('judge'), schema.literal('template')], {
-      defaultValue: 'judge',
-    }),
-    spaceModes: schema.recordOf(schema.spaceId(), triagerMode, {
+    mode: triagerModeSchema({ defaultValue: 'judge' }),
+    spaceModes: schema.recordOf(schema.spaceId(), triagerModeSchema(), {
       defaultValue: {},
       maxSize: 10_000,
     }),

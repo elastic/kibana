@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { triagerAnswerSchema } from '../../../../common/detection_triager_answer';
+import { isLogsRef, triagerAnswerSchema } from '../../../../common/detection_triager_answer';
 import type { TriagerAnswer } from '../../../../common/detection_triager_answer';
 
 /** What an answer is checked against, for one case of a batch. */
@@ -15,9 +15,10 @@ export interface ValidationContext {
   earlierCaseIds: ReadonlySet<string>;
   /** The case's candidate events, which it may also join. */
   candidateEventIds: ReadonlySet<string>;
+  evidenceIds: ReadonlySet<string>;
   /** Refs returned for this case and aliases for repeated evidence. */
   scopedRefs: ReadonlySet<string>;
-  /** Unambiguous refs returned anywhere in the batch. */
+  /** Log refs returned anywhere in the batch. */
   batchRefs: ReadonlySet<string>;
   /**
    * A ref as the answer cites it in an original case's naming, to the same ref in this case's
@@ -70,12 +71,20 @@ export const validateAnswer = ({
   }
 
   const corrections: string[] = [];
-  const keepRefs = (refs: readonly string[] | undefined, where: string): string[] | undefined => {
+  const keepRefs = (
+    refs: readonly string[] | undefined,
+    where: string,
+    evidenceId?: string
+  ): string[] | undefined => {
     if (refs === undefined) {
       return undefined;
     }
     return refs.flatMap((ref) => {
       const cited = context.renames.get(ref) ?? ref;
+      if (evidenceId !== undefined && !isLogsRef(cited) && !cited.startsWith(`${evidenceId}-`)) {
+        corrections.push(`${where}: dropped ref ${ref}, it belongs to another evidence item`);
+        return [];
+      }
       if (isCitable(cited, context)) {
         if (cited !== ref) {
           corrections.push(`${where}: renamed ref ${ref} to ${cited}`);
@@ -87,9 +96,21 @@ export const validateAnswer = ({
     });
   };
 
+  const remainingEvidence = new Set(context.evidenceIds);
   const verdicts = [];
   for (const verdict of parsed.data.verdicts) {
-    const rowRefs = keepRefs(verdict.row_refs, `verdict ${verdict.evidence_id}`);
+    if (!remainingEvidence.delete(verdict.evidence_id)) {
+      return {
+        valid: false,
+        reason: `unexpected or repeated verdict for ${verdict.evidence_id}`,
+        corrections,
+      };
+    }
+    const rowRefs = keepRefs(
+      verdict.row_refs,
+      `verdict ${verdict.evidence_id}`,
+      verdict.evidence_id
+    );
     if (verdict.verdict === 'refutes' && (rowRefs?.length ?? 0) === 0) {
       return {
         valid: false,
@@ -99,11 +120,27 @@ export const validateAnswer = ({
     }
     verdicts.push({ ...verdict, row_refs: rowRefs });
   }
+  if (remainingEvidence.size > 0) {
+    return {
+      valid: false,
+      reason: `missing verdicts for ${[...remainingEvidence].join(', ')}`,
+      corrections,
+    };
+  }
   const severityRowRefs = keepRefs(parsed.data.severity_row_refs, 'severity');
+  const corrected = { ...parsed.data, verdicts, severity_row_refs: severityRowRefs };
+  const { severity } = corrected;
+  if ((severity === 'critical' || severity === 'high') && !severityRowRefs?.length) {
+    const reason = `No valid severity citation supports ${severity}.`;
+    corrections.push(`severity: lowered from ${severity} to medium. ${reason}`);
+    corrected.severity = 'medium';
+    corrected.severity_reason = reason;
+    delete corrected.assessment_note;
+  }
 
   return {
     valid: true,
-    answer: { ...parsed.data, verdicts, severity_row_refs: severityRowRefs },
+    answer: corrected,
     corrections,
   };
 };
