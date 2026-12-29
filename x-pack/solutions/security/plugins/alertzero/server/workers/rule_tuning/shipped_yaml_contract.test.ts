@@ -37,7 +37,9 @@ describe('shipped Rule Tuning Worker YAML and the reportWorkerOutcome schema', (
       const liquid = createWorkflowLiquidEngine();
       const writeError = (status: number) =>
         liquid.parseAndRenderSync(failureTemplate, {
-          steps: { create_exception: { error: { message: `Failed to create item: HTTP ${status}` } } },
+          steps: {
+            create_exception: { error: { message: `Failed to create item: HTTP ${status}` } },
+          },
         });
       const report = (proposal: {
         status: string;
