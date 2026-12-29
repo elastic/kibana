@@ -1,0 +1,525 @@
+{
+  "components": {
+    "parameters": {
+      "Query": {
+        "in": "query",
+        "name": "q",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "TrackQuery": {
+        "in": "query",
+        "name": "trackquery",
+        "schema": {
+          "default": false,
+          "type": "boolean"
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "RateLimited": {}
+    },
+    "schemas": {
+      "CtiscanDocument": {
+        "additionalProperties": true,
+        "properties": {
+          "@category": {
+            "enum": [
+              "ctiscan",
+              "ctiurl"
+            ],
+            "type": "string"
+          },
+          "@timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "app": {
+            "additionalProperties": true,
+            "properties": {
+              "data": {
+                "additionalProperties": true,
+                "properties": {
+                  "length": {
+                    "type": "integer"
+                  },
+                  "md5": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "device": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "protocol": {
+                "type": "string"
+              },
+              "tls": {
+                "enum": [
+                  "true",
+                  "false"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "cert": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "compat": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "component": {
+            "additionalProperties": true,
+            "properties": {
+              "cpe": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "product": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "vendor": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "version": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "dns": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "favicon": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "html": {
+            "additionalProperties": true,
+            "properties": {
+              "title": {
+                "properties": {
+                  "raw": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "http": {
+            "additionalProperties": true,
+            "properties": {
+              "code": {
+                "type": "integer"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "ip": {
+            "additionalProperties": true,
+            "properties": {
+              "asn": {
+                "type": "string"
+              },
+              "country": {
+                "type": "string"
+              },
+              "dest": {
+                "type": "string"
+              },
+              "netname": {
+                "type": "string"
+              },
+              "organization": {
+                "type": "string"
+              },
+              "subnet": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "scanner": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "seen_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "services": {
+            "additionalProperties": true,
+            "properties": {
+              "port": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "source": {
+            "type": "string"
+          },
+          "tag": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tcp": {
+            "additionalProperties": true,
+            "properties": {
+              "dest": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "trackquery": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DatascanDocument": {
+        "additionalProperties": true,
+        "properties": {
+          "@category": {
+            "enum": [
+              "datascan",
+              "vulnscan",
+              "riskscan"
+            ],
+            "type": "string"
+          },
+          "@timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "app": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "asn": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "cpe": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "cpecount": {
+            "type": "integer"
+          },
+          "cve": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "cvecount": {
+            "type": "integer"
+          },
+          "data": {
+            "type": "string"
+          },
+          "device": {
+            "additionalProperties": true,
+            "properties": {
+              "class": {
+                "type": "string"
+              },
+              "product": {
+                "type": "string"
+              },
+              "productvendor": {
+                "type": "string"
+              },
+              "productversion": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "domain": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hostname": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "ipv6": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer"
+          },
+          "product": {
+            "type": "string"
+          },
+          "productvendor": {
+            "type": "string"
+          },
+          "productversion": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "seen_date": {
+            "format": "date",
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "subnet": {
+            "type": "string"
+          },
+          "tag": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tls": {
+            "enum": [
+              "true",
+              "false"
+            ],
+            "type": "string"
+          },
+          "trackquery": {
+            "type": "string"
+          },
+          "transport": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "error": {
+            "type": "integer"
+          },
+          "myip": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "took": {},
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      },
+      "SearchResponse": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "error": {
+            "type": "integer"
+          },
+          "max_page": {
+            "type": "integer"
+          },
+          "myip": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "page_size": {
+            "type": "integer"
+          },
+          "results": {
+            "items": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CtiscanDocument"
+                },
+                {
+                  "$ref": "#/components/schemas/DatascanDocument"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "status": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "took": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "error",
+          "results"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "ONYPHE API - Search, Export, Discovery and ASD Pivot Query"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/search/": {
+      "get": {
+        "operationId": "search",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Query"
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "size",
+            "schema": {
+              "default": 100,
+              "maximum": 10000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/TrackQuery"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://www.onyphe.io/api/v2"
+    }
+  ]
+}
