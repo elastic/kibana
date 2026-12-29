@@ -17,8 +17,8 @@ import { i18n } from '@kbn/i18n';
 
 import { CONNECTORS_ACCESS_CONTROL_INDEX_PREFIX } from '@kbn/search-connectors';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { css } from '@emotion/react';
+import { useKibanaContextForPlugin } from '../../utils/use_kibana';
 import { IndexNameLogic } from './index_name_logic';
 import { IndexViewLogic } from './index_view_logic';
 
@@ -31,7 +31,7 @@ import { useAppContext } from '../../app_context';
 export const SearchIndexIndexMappings: React.FC = () => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { indexName } = useValues(IndexNameLogic);
   const { hasDocumentLevelSecurityFeature, isHiddenIndex } = useValues(IndexViewLogic({ http }));
   const { indexMappingComponent } = useAppContext();

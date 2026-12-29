@@ -97,23 +97,31 @@ const numbersInLine = (body: string): number[] =>
     [...line.matchAll(/#(\d+)/g)].map(([, number]) => Number(number))
   );
 
+/** Where the line of the owners ends, in a text that has one. */
+const endOfSummaryLine = (text: string): number | undefined => {
+  let start = 0;
+  for (const paragraph of text.split('\n\n')) {
+    if (isSummaryLine(paragraph)) {
+      return start + paragraph.length;
+    }
+    start += paragraph.length + 2;
+  }
+};
+
 /**
  * The body with its "Previously tracked in" line listing `numbers`: where the line already is,
- * else at the end of its summary, joining the line of its owners when it has one, else at the end
- * of its text (a body without sections).
+ * else joining the line of its owners when it has one, else at the end of its summary, else at
+ * the end of its text (a body without sections).
  */
 const withPreviouslyTrackedLine = (body: string, numbers: readonly number[]): string => {
   const [text, metadata] = splitBody(body);
   const existing = [...text.matchAll(PREVIOUSLY_TRACKED_LINE)][0];
   const rest = text.replace(PREVIOUSLY_TRACKED_LINE, '');
+  const afterOwners = endOfSummaryLine(rest);
   const afterSummary = rest.indexOf(`\n\n${BY_BRANCH}`);
-  const at = existing?.index ?? (afterSummary !== -1 ? afterSummary : rest.length);
+  const at = existing?.index ?? afterOwners ?? (afterSummary !== -1 ? afterSummary : rest.length);
   const before = rest.slice(0, at);
-  const separator =
-    existing?.[1] ??
-    (afterSummary !== -1 && isSummaryLine(before.slice(before.lastIndexOf('\n\n') + 2))
-      ? SUMMARY_LINE_SEPARATOR
-      : '\n\n');
+  const separator = existing?.[1] ?? (afterOwners !== undefined ? SUMMARY_LINE_SEPARATOR : '\n\n');
   return `${before}${separator}${previouslyTrackedIn(numbers)}${rest.slice(at)}${metadata}`;
 };
 

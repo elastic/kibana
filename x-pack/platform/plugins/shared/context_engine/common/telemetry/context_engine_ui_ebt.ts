@@ -148,6 +148,7 @@ const ebtAction = {
     TAB_DOCUMENT: 'tab_document',
     DELETE: 'delete',
     RESTORE: 'restore',
+    OPEN_CONNECTION: 'open_connection',
   },
   editKi: {
     EDIT: 'edit',

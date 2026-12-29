@@ -13,7 +13,6 @@
     "server": true,
     "requiredPlugins": [
       "charts",
-      "contentManagement",
       "data",
       "dataViews",
       "discoverShared",
@@ -29,8 +28,7 @@
       "dataViewFieldEditor",
       "dataViewEditor",
       "unifiedDocViewer",
-      "unifiedSearch",
-      "contentManagement"
+      "unifiedSearch"
     ],
     "optionalPlugins": [
       "agentBuilder",

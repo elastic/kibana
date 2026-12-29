@@ -13,10 +13,15 @@ import {
   createSLO,
   createSLOWithTimeslicesBudgetingMethod,
 } from '../fixtures/slo';
-import { KQLCustomTransformGenerator } from './kql_custom';
+import { generateKQLCustomTransform } from './kql_custom';
 
 const SPACE_ID = 'custom-space';
-const generator = new KQLCustomTransformGenerator(SPACE_ID, dataViewsService, false);
+const ctx = {
+  spaceId: SPACE_ID,
+  dataViewsService,
+  isServerless: false,
+  isCpsAvailable: false,
+};
 
 describe('KQL Custom Transform Generator', () => {
   describe('validation', () => {
@@ -24,25 +29,25 @@ describe('KQL Custom Transform Generator', () => {
       const anSLO = createSLO({
         indicator: createKQLCustomIndicator({ good: '{ kql.query: invalid' }),
       });
-      await expect(generator.getTransformParams(anSLO)).rejects.toThrow(/Invalid KQL/);
+      await expect(generateKQLCustomTransform(anSLO, ctx)).rejects.toThrow(/Invalid KQL/);
     });
     it('throws when the KQL denominator is invalid', async () => {
       const anSLO = createSLO({
         indicator: createKQLCustomIndicator({ total: '{ kql.query: invalid' }),
       });
-      await expect(generator.getTransformParams(anSLO)).rejects.toThrow(/Invalid KQL/);
+      await expect(generateKQLCustomTransform(anSLO, ctx)).rejects.toThrow(/Invalid KQL/);
     });
     it('throws when the KQL query_filter is invalid', async () => {
       const anSLO = createSLO({
         indicator: createKQLCustomIndicator({ filter: '{ kql.query: invalid' }),
       });
-      await expect(generator.getTransformParams(anSLO)).rejects.toThrow(/Invalid KQL/);
+      await expect(generateKQLCustomTransform(anSLO, ctx)).rejects.toThrow(/Invalid KQL/);
     });
   });
 
   it('returns the expected transform params with every specified indicator params', async () => {
     const anSLO = createSLO({ id: 'irrelevant', indicator: createKQLCustomIndicator() });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateKQLCustomTransform(anSLO, ctx);
 
     expect(transform).toMatchSnapshot();
   });
@@ -52,7 +57,7 @@ describe('KQL Custom Transform Generator', () => {
       id: 'irrelevant',
       indicator: createKQLCustomIndicator(),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateKQLCustomTransform(anSLO, ctx);
 
     expect(transform).toMatchSnapshot();
   });
@@ -67,7 +72,7 @@ describe('KQL Custom Transform Generator', () => {
         timesliceWindow: twoMinute(),
       },
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateKQLCustomTransform(anSLO, ctx);
 
     expect(transform).toMatchSnapshot();
   });
@@ -76,7 +81,7 @@ describe('KQL Custom Transform Generator', () => {
     const anSLO = createSLO({
       indicator: createKQLCustomIndicator({ filter: 'labels.groupId: group-4' }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateKQLCustomTransform(anSLO, ctx);
 
     expect(transform.source.query).toMatchSnapshot();
   });
@@ -85,7 +90,7 @@ describe('KQL Custom Transform Generator', () => {
     const anSLO = createSLO({
       indicator: createKQLCustomIndicator({ index: 'my-own-index*' }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateKQLCustomTransform(anSLO, ctx);
 
     expect(transform.source.index).toBe('my-own-index*');
   });
@@ -96,7 +101,7 @@ describe('KQL Custom Transform Generator', () => {
         timestampField: 'my-date-field',
       }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateKQLCustomTransform(anSLO, ctx);
 
     expect(transform.sync?.time?.field).toBe('my-date-field');
     // @ts-ignore
@@ -109,7 +114,7 @@ describe('KQL Custom Transform Generator', () => {
         good: 'latency < 400 and (http.status_code: 2xx or http.status_code: 3xx or http.status_code: 4xx)',
       }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateKQLCustomTransform(anSLO, ctx);
 
     expect(transform.pivot!.aggregations!['slo.numerator']).toMatchSnapshot();
   });
@@ -120,7 +125,7 @@ describe('KQL Custom Transform Generator', () => {
         total: 'http.status_code: *',
       }),
     });
-    const transform = await generator.getTransformParams(anSLO);
+    const transform = await generateKQLCustomTransform(anSLO, ctx);
 
     expect(transform.pivot!.aggregations!['slo.denominator']).toMatchSnapshot();
   });
@@ -136,7 +141,7 @@ describe('KQL Custom Transform Generator', () => {
       },
     });
 
-    const transform = await generator.getTransformParams(slo);
+    const transform = await generateKQLCustomTransform(slo, ctx);
 
     // @ts-ignore
     const rangeFilter = transform.source.query.bool.filter.find((f) => 'range' in f);
@@ -151,7 +156,12 @@ describe('KQL Custom Transform Generator', () => {
   });
 
   describe('project_routing', () => {
-    const cpsGenerator = new KQLCustomTransformGenerator(SPACE_ID, dataViewsService, true, true);
+    const cpsCtx = {
+      spaceId: SPACE_ID,
+      dataViewsService,
+      isServerless: true,
+      isCpsAvailable: true,
+    };
 
     const sloWithSettings = (settings: {
       projectRoutings?: string | null;
@@ -170,30 +180,33 @@ describe('KQL Custom Transform Generator', () => {
     };
 
     it('uses origin routing for legacy preventCrossProjectSearch true', async () => {
-      const transform = await cpsGenerator.getTransformParams(
-        sloWithSettings({ preventCrossProjectSearch: true })
+      const transform = await generateKQLCustomTransform(
+        sloWithSettings({ preventCrossProjectSearch: true }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe(LOCAL_PROJECT_ROUTING);
     });
 
     it('uses all-projects routing when both routing fields are unset', async () => {
-      const transform = await cpsGenerator.getTransformParams(sloWithSettings({}));
+      const transform = await generateKQLCustomTransform(sloWithSettings({}), cpsCtx);
       expect(transform.source.project_routing).toBe(ALL_PROJECT_ROUTING);
     });
 
     it('uses all-projects routing when preventCrossProjectSearch is false', async () => {
-      const transform = await cpsGenerator.getTransformParams(
-        sloWithSettings({ preventCrossProjectSearch: false })
+      const transform = await generateKQLCustomTransform(
+        sloWithSettings({ preventCrossProjectSearch: false }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe(ALL_PROJECT_ROUTING);
     });
 
     it('lets stored projectRoutings win', async () => {
-      const transform = await cpsGenerator.getTransformParams(
+      const transform = await generateKQLCustomTransform(
         sloWithSettings({
           projectRoutings: '_id:p1 AND _id:p2',
           preventCrossProjectSearch: true,
-        })
+        }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe('_id:p1 AND _id:p2');
     });

@@ -5,19 +5,10 @@
  * 2.0.
  */
 
-import type { estypes } from '@elastic/elasticsearch';
 import { i18n } from '@kbn/i18n';
 import type { HttpStart } from '@kbn/core-http-browser';
 import { calculateBounds } from '@kbn/data-plugin/common';
-import type {
-  AggregateQuery,
-  EsQueryConfig,
-  Filter,
-  Query,
-  TimeRange,
-  ProjectRouting,
-} from '@kbn/es-query';
-import { buildEsQuery } from '@kbn/es-query';
+import type { AggregateQuery, Filter, Query, TimeRange, ProjectRouting } from '@kbn/es-query';
 import type { ESQLSearchResponse } from '@kbn/es-types';
 import type { ISearchMethods } from '@kbn/search-types';
 import { getESQLTimeField } from '@kbn/esql-utils';
@@ -31,7 +22,6 @@ export interface FetchEsqlOptions {
   projectRouting?: ProjectRouting;
   query?: Query | AggregateQuery;
   filters?: Filter[];
-  esQueryConfig?: EsQueryConfig;
   esqlVariables?: ESQLControlVariable[];
   /** Records the request so the panel's Inspect action can show it. */
   requestAdapter?: RequestAdapter;
@@ -67,6 +57,15 @@ const toAbsoluteTimeRange = (
     : undefined;
 };
 
+// Without the field caps there is no time field, and the range only fills `?_tstart` and `?_tend`.
+const getTimeField = async (query: string, http: HttpStart): Promise<string | undefined> => {
+  try {
+    return (await getESQLTimeField({ query, http })) ?? undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 export async function fetchEsqlData(
   search: Pick<ISearchMethods, 'esql'>,
   http: HttpStart,
@@ -80,7 +79,6 @@ export async function fetchEsqlData(
     projectRouting,
     query,
     filters,
-    esQueryConfig,
     esqlVariables,
     requestAdapter,
     keepRequests,
@@ -94,48 +92,21 @@ export async function fetchEsqlData(
   // A superseded fetch is dropped by the newer fetch's reset, so it never leaves a stale entry.
   if (!keepRequests) requestAdapter?.reset();
 
-  let timeRangeFilter: estypes.QueryDslQueryContainer | undefined;
-  if (absoluteTimeRange) {
-    let timeField: string | undefined;
-    try {
-      timeField = (await getESQLTimeField({ query: esqlQuery, http })) ?? undefined;
-    } catch {
-      // field caps unavailable — render without time filter
-    }
-    if (timeField) {
-      timeRangeFilter = {
-        range: {
-          [timeField]: {
-            gte: absoluteTimeRange.from,
-            lt: absoluteTimeRange.to,
-            format: 'strict_date_optional_time',
-          },
-        },
-      };
-    }
-  }
-
-  const esBoolQuery = buildEsQuery(undefined, query ?? [], filters ?? [], esQueryConfig);
-
-  const allFilters = timeRangeFilter
-    ? [...esBoolQuery.bool.filter, timeRangeFilter]
-    : esBoolQuery.bool.filter;
-
-  const hasConstraints =
-    allFilters.length > 0 ||
-    esBoolQuery.bool.must_not.length > 0 ||
-    esBoolQuery.bool.should.length > 0 ||
-    esBoolQuery.bool.must.length > 0;
-
-  const filter = hasConstraints ? { bool: { ...esBoolQuery.bool, filter: allFilters } } : undefined;
-
+  const timeField = absoluteTimeRange && (await getTimeField(esqlQuery, http));
   const { rawResponse } = await search.esql(
     {
       query: esqlQuery,
-      ...(filter ? { filter } : {}),
       ...(isApproximate !== undefined ? { approximation: isApproximate } : {}),
       ...(projectRouting !== undefined ? { projectRouting } : {}),
-      kibanaQueryContext: { timeRange: absoluteTimeRange, esqlVariables },
+      // The search applies the filters and the KQL query as DSL, ES|QL pills at the end of the query,
+      // and the time range to the query's time field, as it does for Discover and Lens.
+      kibanaQueryContext: {
+        timeRange: absoluteTimeRange,
+        timeField,
+        kibanaFilters: filters,
+        kqlQuery: query,
+        esqlVariables,
+      },
     },
     {
       abortSignal: signal,

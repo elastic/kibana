@@ -11,7 +11,7 @@ import { useActions, useValues } from 'kea';
 
 import { Routes, Route } from '@kbn/shared-ux-router';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../utils/use_kibana';
 import { CONNECTOR_DETAIL_PATH, CONNECTOR_DETAIL_TAB_PATH } from '../routes';
 
 import { IndexNameLogic } from '../search_index/index_name_logic';
@@ -24,7 +24,7 @@ import { ConnectorViewLogic } from './connector_view_logic';
 export const ConnectorDetailRouter: React.FC = () => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   useEffect(() => {
     const unmountName = IndexNameLogic.mount();
     const unmountView = ConnectorViewLogic({ http }).mount();

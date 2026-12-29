@@ -21,6 +21,7 @@ import {
   ensureNightshiftServiceAccountRoles,
   NIGHTSHIFT_ENABLED_FLAG,
   NIGHTSHIFT_FEATURE_ID,
+  NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG,
 } from '@kbn/nightshift-shared';
 import type { StrategiesResponse } from '../../../../common/strategies';
 import type {
@@ -155,6 +156,15 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 export const setNightshiftEnabled = (apiServices: ApiServicesFixture, enabled: boolean | null) =>
   apiServices.core.settings({ 'feature_flags.overrides': { [NIGHTSHIFT_ENABLED_FLAG]: enabled } });
+
+/** Lets the engine's writes run outside the default space. Overrides work locally only, not on Cloud. */
+export const setNightshiftMultiSpaceEnabled = (
+  apiServices: ApiServicesFixture,
+  enabled: boolean | null
+) =>
+  apiServices.core.settings({
+    'feature_flags.overrides': { [NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG]: enabled },
+  });
 
 /**
  * Requests as the deployment's admin, who holds the `manage_security` that creating an account and

@@ -130,6 +130,12 @@ describe('AttachmentHeader', () => {
     expect(container.querySelector('.euiSplitPanel__inner')).not.toBeInTheDocument();
   });
 
+  it('still renders the title when header-only without actions or a close handler', () => {
+    renderHeader({ actionButtons: [], isHeaderOnly: true });
+
+    expect(screen.getByText('My attachment')).toBeInTheDocument();
+  });
+
   it('shows the previewing badge without actions or a close handler', () => {
     renderHeader({ actionButtons: [], previewBadgeState: 'previewing' });
 

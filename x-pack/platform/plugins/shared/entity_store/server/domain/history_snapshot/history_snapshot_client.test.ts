@@ -20,7 +20,10 @@ import {
   toReindexResult,
 } from '../../infra/elasticsearch';
 import { deleteExpiredHistorySnapshots } from './expire_history_snapshots';
-import { DEFAULT_HISTORY_SNAPSHOT_RETENTION_DAYS } from '../saved_objects';
+import {
+  DEFAULT_HISTORY_SNAPSHOT_RETENTION_DAYS,
+  MAX_ERROR_MESSAGE_LENGTH,
+} from '../saved_objects';
 import { resolveLatestEntitiesIndexName } from '../asset_manager/resolve_entity_store_indices';
 
 jest.mock('../../infra/elasticsearch');
@@ -444,6 +447,21 @@ describe('HistorySnapshotClient', () => {
       expect(mockGlobalStateClient.update).toHaveBeenCalledWith({
         historySnapshot: expect.objectContaining({
           lastError: { message: 'reindex failed', timestamp: expect.any(String) },
+        }),
+      });
+    });
+
+    it('cuts a long error message to the limit before saving it', async () => {
+      mockPollTaskUntil.mockRejectedValueOnce(new Error('x'.repeat(3000)));
+
+      await client.runHistorySnapshot();
+
+      expect(mockGlobalStateClient.update).toHaveBeenCalledWith({
+        historySnapshot: expect.objectContaining({
+          lastError: {
+            message: 'x'.repeat(MAX_ERROR_MESSAGE_LENGTH),
+            timestamp: expect.any(String),
+          },
         }),
       });
     });

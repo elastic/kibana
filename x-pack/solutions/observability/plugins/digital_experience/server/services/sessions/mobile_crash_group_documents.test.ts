@@ -28,6 +28,7 @@ const ROW = {
   environment: 'production',
   ios_reports: 2,
   javascript_crashes: 0,
+  screen_names: ['Feed', 'Checkout', 'Feed', ''],
 };
 
 const SESSION_ROW = {
@@ -60,8 +61,15 @@ describe('toMobileCrashGroupDocuments', () => {
         app: { installation_id: 'install-1' },
         environment: 'production',
         platform: 'ios',
+        screen_names: ['Checkout', 'Feed'],
       },
     ]);
+  });
+
+  it('keeps no screens for a group whose crashes carry none', () => {
+    const [document] = toMobileCrashGroupDocuments([{ ...ROW, screen_names: null }], []);
+
+    expect(document.screen_names).toEqual([]);
   });
 
   it('flags a group with a JavaScript crash, and reads an unknown kind as a crash', () => {

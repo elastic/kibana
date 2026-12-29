@@ -8,7 +8,6 @@
 import { getSLOStatsOverviewParamsSchema } from '@kbn/slo-schema';
 import { GetSLOStatsOverview } from '../services/get_slo_stats_overview';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const getSLOStatsOverview = createSloServerRoute({
   endpoint: 'GET /internal/observability/slos/overview',
@@ -19,15 +18,18 @@ export const getSLOStatsOverview = createSloServerRoute({
     },
   },
   params: getSLOStatsOverviewParamsSchema,
-  handler: async ({ request, logger, params, plugins, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
-    const { scopedClusterClient, spaceId, settingsRepository, rulesClient, racClient } =
+  handler: async ({ request, logger, params, getScopedClients }) => {
+    const { scopedClusterClient, spaceId, settingsRepository, getRulesClient, getRacClient } =
       await getScopedClients({
         request,
         logger,
       });
 
-    const settings = await settingsRepository.get();
+    const [settings, rulesClient, racClient] = await Promise.all([
+      settingsRepository.get(),
+      getRulesClient(),
+      getRacClient(),
+    ]);
 
     const slosOverview = new GetSLOStatsOverview(
       scopedClusterClient,
