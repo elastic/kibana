@@ -33,7 +33,8 @@ const getSendMessagePayload = ({
 
 export const sendMessageViaWebhook = async (
   ctx: ActionContext,
-  input: SlackSendMessageInput
+  input: SlackSendMessageInput,
+  maxRetries: number = SLACK_MAX_RETRIES
 ): Promise<{ ok: true }> => {
   if (input.channel) {
     throw new Error(
@@ -50,7 +51,7 @@ export const sendMessageViaWebhook = async (
   const response = await slackRequestWithRateLimitRetry<string>({
     ctx,
     action: 'sendMessage',
-    maxRetries: SLACK_MAX_RETRIES,
+    maxRetries,
     request: () =>
       ctx.client.post<string>(webhookUrl, getSendMessagePayload(input), {
         headers: { 'Content-Type': 'application/json; charset=utf-8' },
