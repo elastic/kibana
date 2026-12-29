@@ -146,6 +146,27 @@ The direct step reports cache writes, so its `reported_cost_usd` matches this ta
 
 The agent mode used about 15 to 25% more input than in the baseline earlier the same day, with no change to its path. Compare agent runs only with each other on the same day.
 
+## Frontier models: 2026-12-29
+
+Both modes on the three models of `alertzero_frontier`, in fallback order. The judge was Claude Opus 5.5, with 3 repetitions, on a local stateful stack. Agent mode ran at `e18904228fff`, the last commit with the agent step, with that commit's eval code. Direct mode ran at this PR's code.
+
+Quality is weighted by dataset size over golden, hard cases and hunt gaps (39 gaps). Cost is per draft over the same datasets. The agent costs come from the step's `reported_cost_usd`, which misses the title call and cache writes, so they are about 12% low.
+
+| Model | Mode | Drafts with a rule | Executable | MITRE | Gap Addressed | Calls | Cost | No data: no draft, calls, cost |
+|---|---|---|---|---|---|---|---|---|
+| GPT-6 Sol | agent | 35/39 | 0.87 | 0.75 | 0.88 | 13.1 | $0.185 | 1.00, 7.0, $0.114 |
+| GPT-6 Sol | direct | 39/39 | 1.00 | 0.78 | 0.95 | 4.0 | $0.039 | 1.00, 1.0, $0.004 |
+| GPT-5.6 Sol | agent | 39/39 | 0.92 | 0.76 | 0.92 | 13.0 | $0.485 | 1.00, 7.0, $0.297 |
+| GPT-5.6 Sol | direct | 39/39 | 0.95 | 0.80 | 0.97 | 4.0 | $0.112 | 1.00, 1.0, $0.009 |
+| Claude Opus 5 | agent | 39/39 | 0.97 | 0.51 | 0.87 | 12.3 | $0.924 | 1.00, 6.0, $0.482 |
+| Claude Opus 5 | direct | 39/39 | 0.95 | 0.59 | 0.95 | 4.1 | $0.406 | 1.00, 1.0, $0.024 |
+
+The canary tripped 3/3 for every model and mode. Opus 5 caches none of its input in direct mode, which is why it saves the least.
+
+The first direct runs found one regression: Opus 5 ended with NO_DATA on at most 1 of 9 no data gaps (No Draft 0.00 to 0.11, about $0.83 per gap) and drafted a rule on most of the others. For the Okta, GitHub and Office 365 gaps it picked the seeded `logs-aws.cloudtrail-default` and wrote an AWS stand-in rule. The Hunt hint said to pick another index when Hunt's data sources don't hold the events, and Opus followed it. The agent never passed that sentence to the tool, so it refused. The hint now allows another index only for the same system's activity. The ES|QL node also picks the index itself and ends the draft with NO_DATA when the pick, or the generated query's `FROM`, matches no index, so a refusal costs one call.
+
+Every `preview_creation` backtest fails in this suite with "Service account inheritance requires a parent executing as a service account", because the suite runs the workflow as a user, not a service account. No score reads the backtest, so the results hold, but the suite does not cover that step.
+
 ## Open questions before Pilot
 
 - **Counterfactual** — what's the approval rate for manually-created rules? Sets the bar for whether 70% is good or just acceptable.
