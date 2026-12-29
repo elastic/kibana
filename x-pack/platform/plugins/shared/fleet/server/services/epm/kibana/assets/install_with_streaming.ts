@@ -24,12 +24,12 @@ import { indexPatternTypes } from '../index_pattern/install';
 
 import type { ArchiveAsset } from './install';
 import {
-  KibanaSavedObjectTypeMapping,
   createSavedObjectKibanaAsset,
   installManagedIndexPattern,
   isKibanaAssetType,
   toAssetReference,
 } from './install';
+import { KibanaSavedObjectTypeMapping } from './saved_object_type_mapping';
 import { getSpaceAwareSaveobjectsClients } from './saved_objects';
 
 interface InstallKibanaAssetsWithStreamingArgs {
@@ -79,20 +79,6 @@ export async function installKibanaAssetsWithStreaming({
     const assetType = getPathParts(path).type as KibanaAssetType;
     const soType = KibanaSavedObjectTypeMapping[assetType];
     if (savedObject.type !== soType) {
-      return;
-    }
-
-    if (
-      soType === KibanaSavedObjectType.alertingRuleTemplate &&
-      !appContextService.getExperimentalFeatures().enableAgentStatusAlerting
-    ) {
-      return;
-    }
-
-    if (
-      soType === KibanaSavedObjectType.sloTemplate &&
-      !appContextService.getExperimentalFeatures().enableSloTemplates
-    ) {
       return;
     }
 

@@ -16,11 +16,13 @@ import { PROCESSING_NODE_HEIGHT, PROCESSING_NODE_WIDTH } from '../canvas_constan
 import { ConnectionHandle } from './connection_handle';
 import { getNodeCardStyles } from './node_card_styles';
 import { NodeIconBox } from './node_icon_box';
+import { useIsUnsaved } from '../canvas_unsaved_marks';
 import { ProcessingNodeStats } from './processing_node_stats';
 
 /** Compact pill for processing applied between a source, a route and a destination. */
-export function ProcessingNode({ data, selected, dragging }: NodeProps<ProcessingNodeType>) {
+export function ProcessingNode({ id, data, selected, dragging }: NodeProps<ProcessingNodeType>) {
   const { euiTheme } = useEuiTheme();
+  const unsaved = useIsUnsaved(id, 'node');
   const countLabel = i18n.translate('xpack.streams.canvas.processingNode.processorCount', {
     defaultMessage: '{count, plural, one {# processor} other {# processors}}',
     values: { count: data.processorCount },
@@ -36,12 +38,18 @@ export function ProcessingNode({ data, selected, dragging }: NodeProps<Processin
       <EuiPanel
         className="nokey"
         hasShadow={false}
-        hasBorder
+        hasBorder={!unsaved}
         paddingSize="s"
         title={data.title}
         data-test-subj="streamsCanvasProcessingNode"
+        data-unsaved={unsaved || undefined}
         css={[
-          getNodeCardStyles(euiTheme, { width: PROCESSING_NODE_WIDTH, selected, dragging }),
+          getNodeCardStyles(euiTheme, {
+            width: PROCESSING_NODE_WIDTH,
+            selected,
+            dragging,
+            unsaved,
+          }),
           css`
             min-height: ${PROCESSING_NODE_HEIGHT}px;
             display: grid;

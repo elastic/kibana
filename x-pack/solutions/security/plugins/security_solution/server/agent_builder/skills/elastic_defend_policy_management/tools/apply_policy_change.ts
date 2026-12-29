@@ -22,7 +22,7 @@ import { PolicyWriteRejectedError } from '../../../../endpoint/services/policy_m
 import {
   renderApplyPolicyChangeConfirmation,
   selectApplyPreviewFacts,
-} from './apply_policy_change_confirmation';
+} from '../../../../endpoint/services/policy_management/presentation/apply_policy_change_confirmation';
 import {
   APPLY_POLICY_CHANGE_MAX_RESULT_TOKENS,
   presentApplyPolicyChangeResult,

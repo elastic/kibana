@@ -111,11 +111,7 @@ export const RulesTable = ({
       )}
       {/* Content List caps the column at its icons' width, which cuts the header above one icon. */}
       <Column.Actions maxWidth={undefined}>
-        <Action
-          {...EDIT_ACTION_PROPS}
-          available={isCustomRule}
-          data-test-subj="searchBoostEditRule"
-        />
+        <Action {...EDIT_ACTION_PROPS} data-test-subj="searchBoostEditRule" />
         <Action
           {...DUPLICATE_ACTION_PROPS}
           available={isCustomRule}

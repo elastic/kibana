@@ -16,7 +16,7 @@ export function formatServiceGroupName(group: ServiceMapGroup): string {
     case 'savedGroup':
       return group.name;
     case 'attribute':
-      return group.value;
+      return group.attribute === 'namePrefix' ? `${group.value}*` : group.value;
     case 'calls':
       return group.busiestService;
     case 'shared':

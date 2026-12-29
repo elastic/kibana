@@ -12,8 +12,6 @@ import {
   DEFAULT_AI_INDEX_QUERY_LIMIT,
   DEFAULT_FEEDBACK_ANALYSIS_INTERVAL,
   DEFAULT_FEEDBACK_ANALYSIS_SIGNAL_TIME_RANGE_FROM,
-  DEFAULT_KI_GROUP_PREVIEW_SIZE,
-  DEFAULT_KI_GROUPS,
   DEFAULT_KI_PAGE_SIZE,
   MAX_AI_INDEX_AUTOMATION_LENGTH,
   MAX_AI_INDEX_AUTOMATIONS,
@@ -35,10 +33,7 @@ import {
   MAX_FEEDBACK_ANALYSIS_INTERVAL_LENGTH,
   MAX_FEEDBACK_ANALYSIS_SIGNAL_FILTER_LENGTH,
   MAX_FEEDBACK_ANALYSIS_TIME_RANGE_FROM_LENGTH,
-  MAX_INDEX_NAME_BYTES,
   MAX_KI_EXCLUDE_TYPES,
-  MAX_KI_GROUP_PREVIEW_SIZE,
-  MAX_KI_GROUPS,
   MAX_KI_PAGE_SIZE,
   MAX_KI_SEARCH_QUERY_LENGTH,
   MAX_KI_TYPE_COUNTS,
@@ -134,7 +129,8 @@ export const feedbackAnalysisSchema = schema.object(
     enabled: schema.boolean({
       meta: {
         description:
-          'Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running.',
+          'Desired state of the recurring analysis. The scheduler stays authoritative for whether it is actually running. While Run automations is off for the AI Index, this is still the intended state and a write keeps the workflow disabled until Run automations is turned back on. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.',
+        deprecated: true,
       },
     }),
     agent_id: schema.maybe(
@@ -151,7 +147,8 @@ export const feedbackAnalysisSchema = schema.object(
           maxLength: MAX_FEEDBACK_ANALYSIS_INTERVAL_LENGTH,
           validate: validateFeedbackAnalysisInterval,
           meta: {
-            description: `How often to analyze, for example \`1h\` or \`24h\`. At least ${MIN_FEEDBACK_ANALYSIS_INTERVAL_MINUTES} minutes.`,
+            description: `How often to analyze, for example \`1h\` or \`24h\`. At least ${MIN_FEEDBACK_ANALYSIS_INTERVAL_MINUTES} minutes. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.`,
+            deprecated: true,
           },
         }),
       },
@@ -391,19 +388,6 @@ const kiExcludeTypesQuerySchema = (description: string) =>
     { meta: { description } }
   );
 
-const kiGroupTypesQuerySchema = schema.oneOf(
-  [
-    kiTypeQuerySchema('A Knowledge Indicator type.'),
-    schema.arrayOf(kiTypeQuerySchema('A Knowledge Indicator type.'), { maxSize: MAX_KI_GROUPS }),
-  ],
-  {
-    meta: {
-      description:
-        'When set, exactly these types are the groups (types without a match are left out) and `max_groups` is ignored. `total_other` counts all other KIs.',
-    },
-  }
-);
-
 const kiListSortQuerySchema = schema.oneOf(
   KI_LIST_SORTS.map((value) => schema.literal(value)) as [Type<KiListSort>],
   {
@@ -435,6 +419,14 @@ export const listKisQuerySchema = schema.object({
     kiExcludeTypesQuerySchema(
       'When set, leave out KIs of these types. KIs without a type are kept. `total` follows this filter, `summary` does not.'
     )
+  ),
+  untyped: schema.maybe(
+    schema.boolean({
+      meta: {
+        description:
+          'When true, return only KIs without a type that `type` can filter by: no type, or one longer than the type filter limit. These are the KIs `_type_counts` counts as `untyped`.',
+      },
+    })
   ),
   status: schema.maybe(kiListStatusesQuerySchema),
   sort: kiListSortQuerySchema,
@@ -469,6 +461,8 @@ export const listKiTypeCountsQuerySchema = schema.object({
       }
     )
   ),
+  status: schema.maybe(kiListStatusesQuerySchema),
+  query: kiSearchQuerySchema,
 });
 
 export const listKiTypeCountsResponseSchema = () =>
@@ -484,54 +478,22 @@ export const listKiTypeCountsResponseSchema = () =>
         description: `Whether more distinct types exist than the ${MAX_KI_TYPE_COUNTS} returned.`,
       },
     }),
-  });
-
-export const listKiGroupsQuerySchema = schema.object({
-  max_groups: schema.number({
-    min: 1,
-    max: MAX_KI_GROUPS,
-    defaultValue: DEFAULT_KI_GROUPS,
-    validate: validateInteger,
-    meta: { description: 'The most type groups to return, biggest first.' },
-  }),
-  types: schema.maybe(kiGroupTypesQuerySchema),
-  exclude_types: schema.maybe(
-    kiExcludeTypesQuerySchema(
-      'When set, KIs of these types are left out before grouping: `total`, the groups and `total_other` cover only the other KIs. KIs without a type are kept.'
-    )
-  ),
-  preview_size: schema.number({
-    min: 1,
-    max: MAX_KI_GROUP_PREVIEW_SIZE,
-    defaultValue: DEFAULT_KI_GROUP_PREVIEW_SIZE,
-    validate: validateInteger,
-    meta: { description: 'The number of KIs returned in each group.' },
-  }),
-  status: schema.maybe(kiListStatusesQuerySchema),
-  sort: kiListSortQuerySchema,
-  query: kiSearchQuerySchema,
-});
-
-export const getKiQuerySchema = schema.object({
-  index: schema.string({
-    minLength: 1,
-    maxLength: MAX_INDEX_NAME_BYTES,
-    meta: { description: 'The Elasticsearch index that stores the Knowledge Indicator.' },
-  }),
-  lifecycle_status: schema.maybe(kiLifecycleStatusesQuerySchema),
-});
-
-export const updateKiQuerySchema = schema.object({
-  index: schema.maybe(
-    schema.string({
-      minLength: 1,
-      maxLength: MAX_INDEX_NAME_BYTES,
+    total: schema.number({
       meta: {
         description:
-          'The backing Elasticsearch index for this Knowledge Indicator. Only needed when the AI index destination matches more than one physical index; omit it otherwise.',
+          'Every matching Knowledge Indicator, with or without a type, including types past the limit.',
       },
-    })
-  ),
+    }),
+    untyped: schema.number({
+      meta: {
+        description:
+          'Matching Knowledge Indicators without a type that the list `type` filter takes: no type, or one longer than the limit. List them with `untyped=true`.',
+      },
+    }),
+  });
+
+export const getKiQuerySchema = schema.object({
+  lifecycle_status: schema.maybe(kiLifecycleStatusesQuerySchema),
 });
 
 export const updateKiBodySchema = schema.object({
@@ -565,7 +527,9 @@ export const queryAiIndicesBodySchema = schema.object({
           Object.keys(params).length > MAX_AI_INDEX_QUERY_PARAMS
             ? `must not have more than ${MAX_AI_INDEX_QUERY_PARAMS} entries`
             : undefined,
-        meta: { description: 'Values for `?name` placeholders in the query.' },
+        meta: {
+          description: `Values for \`?name\` placeholders in the query. At most ${MAX_AI_INDEX_QUERY_PARAMS} entries, with keys of up to ${MAX_AI_INDEX_QUERY_PARAM_KEY_LENGTH} characters and string values of up to ${MAX_AI_INDEX_QUERY_PARAM_VALUE_LENGTH} characters.`,
+        },
       }
     )
   ),
@@ -631,7 +595,11 @@ const feedbackAnalysisResponseSchema = () =>
   schema.object(
     {
       enabled: schema.boolean({
-        meta: { description: 'Whether the recurring feedback analysis is desired to run.' },
+        meta: {
+          description:
+            'Whether the recurring feedback analysis is desired to run. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.',
+          deprecated: true,
+        },
       }),
       agent_id: schema.maybe(
         schema.string({ meta: { description: 'Agent Builder agent ID that runs the analysis.' } })
@@ -640,7 +608,11 @@ const feedbackAnalysisResponseSchema = () =>
         schema.object(
           {
             interval: schema.string({
-              meta: { description: 'How often to analyze, for example `1h`.' },
+              meta: {
+                description:
+                  'How often to analyze, for example `1h`. Deprecated: there is no public replacement yet. The field keeps working, and the Context settings in Kibana manage this through an internal API.',
+                deprecated: true,
+              },
             }),
           },
           { meta: { description: 'When the analysis runs.' } }

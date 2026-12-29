@@ -22,11 +22,16 @@ import {
 } from '@elastic/eui';
 import React, { useMemo, useCallback, useState, useEffect } from 'react';
 import type { CoreStart } from '@kbn/core/public';
-import type { ESQLSourceResult, EsqlView } from '@kbn/esql-types';
+import type { ESQLSourceResult, EsqlView, IndicesAutocompleteResult } from '@kbn/esql-types';
 import { ESQL_VIEWS_CAPABILITIES, ESQL_VIEWS_FEATURE_ID } from '@kbn/esql-types';
 import type { ILicense } from '@kbn/licensing-types';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import { getDatasets, getESQLSources, getTimeseriesIndices, getViews } from '@kbn/esql-utils';
+import {
+  getDatasets,
+  getESQLSources,
+  getTimeseriesIndices as fetchTimeseriesIndices,
+  getViews,
+} from '@kbn/esql-utils';
 import { BrowserPopoverWrapper } from '../browser_popover_wrapper';
 import { getSourceTypeKey, getSourceTypeLabel } from './utils';
 import { DATA_SOURCE_BROWSER_I18N_KEYS } from './i18n';
@@ -49,11 +54,10 @@ interface DataSourceBrowserKibanaServices {
 interface DataSourceBrowserProps {
   isOpen: boolean;
   isTimeseries: boolean;
-  /**
-   * Sources passed from autocomplete to render immediately without fetching.
-   * If empty/undefined, the browser will fetch sources using Kibana services.
-   */
-  preloadedSources?: ESQLSourceResult[];
+  /** Fetches the sources. Defaults to a request made by the browser. */
+  getSources?: () => Promise<ESQLSourceResult[]>;
+  /** Fetches the time series indices. Defaults to a request made by the browser. */
+  getTimeseriesIndices?: () => Promise<IndicesAutocompleteResult>;
   selectedSources?: string[];
   onClose: () => void;
   onCloseComplete?: () => void;
@@ -68,7 +72,8 @@ interface DataSourceBrowserProps {
 export const DataSourceBrowser: React.FC<DataSourceBrowserProps> = ({
   isOpen,
   isTimeseries,
-  preloadedSources,
+  getSources,
+  getTimeseriesIndices,
   selectedSources = [],
   onClose,
   onCloseComplete,
@@ -82,13 +87,15 @@ export const DataSourceBrowser: React.FC<DataSourceBrowserProps> = ({
   const enrichSources = kibana.services?.esql?.enrichSources;
   const enrichViews = kibana.services?.esql?.enrichViews;
 
-  const getTimeseriesIndicesCallback = useCallback(async () => {
-    return await getTimeseriesIndices(http);
-  }, [http]);
+  const getTimeseriesIndicesCallback = useCallback(
+    async () => getTimeseriesIndices?.() ?? fetchTimeseriesIndices(http),
+    [getTimeseriesIndices, http]
+  );
 
-  const getSourcesCallback = useCallback(async () => {
-    return await getESQLSources({ http, application }, getLicense, enrichSources);
-  }, [application, enrichSources, getLicense, http]);
+  const getSourcesCallback = useCallback(
+    async () => getSources?.() ?? getESQLSources({ http, application }, getLicense, enrichSources),
+    [application, enrichSources, getLicense, getSources, http]
+  );
 
   const getDatasetsCallback = useCallback(() => getDatasets(http), [http]);
 
@@ -113,7 +120,6 @@ export const DataSourceBrowser: React.FC<DataSourceBrowserProps> = ({
 
   const { allSources, isLoading } = useAllSources({
     isOpen,
-    preloadedSources,
     getSources: getSourcesCallback,
     getTimeseriesIndices: getTimeseriesIndicesCallback,
     getDatasets: getDatasetsCallback,

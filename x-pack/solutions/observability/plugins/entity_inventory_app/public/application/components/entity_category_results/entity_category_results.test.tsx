@@ -10,13 +10,18 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { createMemoryHistory } from 'history';
+import type { Toast } from '@kbn/core/public';
+import { coreMock } from '@kbn/core/public/mocks';
 import type { EntityInventoryApiClient } from '../../../inventory_api/client';
 import { createFixtureEntityInventoryApiClient } from '../../../__fixtures__/inventory_client';
 import {
   HOST_TYPE_FIXTURE,
   K8S_DEPLOYMENT_TYPE_FIXTURE,
 } from '../../../__fixtures__/inventory_data';
-import type { FixtureScenario } from '../../../__fixtures__/inventory_scenarios';
+import type {
+  AlertCountsScenario,
+  FixtureScenario,
+} from '../../../__fixtures__/inventory_scenarios';
 import {
   buildScenarioListResponse,
   createScenarioEntityInventoryApiClient,
@@ -36,6 +41,7 @@ import {
   getTypeNotAvailableTitle,
 } from '../entity_states/translations';
 import { getUnsupportedMetricText } from '../entity_section/translations';
+import { MISSING_ALERTS_TOAST_TITLE } from '../../translations';
 
 // EuiDataGrid's render cost is largely fixed and can exceed the default 5s budget under parallel CI load.
 jest.setTimeout(30_000);
@@ -66,18 +72,15 @@ const NewRangeButton = () => {
 
 const renderResults = (
   inventoryApi: EntityInventoryApiClient,
-  entityTypeIdPrefix: string | null = 'host'
+  entityTypeIdPrefix: string | null = 'host',
+  services = createAppServicesMock({ inventoryApi })
 ) => {
   const history = createMemoryHistory();
   const results = (prefix: string | null) => (
     <I18nProvider>
       <EuiProvider>
         <EntityTablePreferencesProvider>
-          <MockEntityInventoryProvider
-            entityCategory="hosts"
-            services={createAppServicesMock({ inventoryApi })}
-            history={history}
-          >
+          <MockEntityInventoryProvider entityCategory="hosts" services={services} history={history}>
             <EntityTypesProvider>
               <NewRangeButton />
               <EntityCategoryResults entityTypeIdPrefix={prefix ?? undefined} />
@@ -209,6 +212,100 @@ describe('EntityCategoryResults', () => {
       expect(mockTruncationCalloutRender).toHaveBeenCalledTimes(calloutRendersWithOneTruncatedType);
       expect(screen.getAllByTestId('entityInventoryTruncationCallout')).toHaveLength(1);
     });
+  });
+
+  describe('missing alert counts', () => {
+    // The fixture client reads the alert counts scenario at each request, so a test can change it.
+    const renderAlertCounts = (initialScenario: AlertCountsScenario) => {
+      const scenario = { alertCounts: initialScenario };
+      const inventoryApi: EntityInventoryApiClient = {
+        ...createFixtureEntityInventoryApiClient(),
+        getEntities: (type, request, options) =>
+          createScenarioEntityInventoryApiClient({ alertCounts: scenario.alertCounts }).getEntities(
+            type,
+            request,
+            options
+          ),
+      };
+      const getEntities = jest.spyOn(inventoryApi, 'getEntities');
+      const { notifications } = coreMock.createStart();
+      const { toasts } = notifications;
+      toasts.addWarning.mockImplementation(() => ({ id: 'missing-alerts' }) as Toast);
+      const rendered = renderResults(
+        inventoryApi,
+        null,
+        createAppServicesMock({ inventoryApi, notifications })
+      );
+      return { ...rendered, scenario, toasts, getEntities };
+    };
+
+    const waitForTables = async (count: number) =>
+      waitFor(() => {
+        expect(screen.getAllByTestId('entityInventoryTable')).toHaveLength(count);
+        expect(screen.queryByTestId('entityInventoryTableReloading')).not.toBeInTheDocument();
+      });
+
+    it('shows one toast for the page when several sections miss alert counts', async () => {
+      const { toasts } = renderAlertCounts('v2Failed');
+
+      await waitForTables(2);
+
+      expect(toasts.addWarning).toHaveBeenCalledTimes(1);
+      expect(toasts.addWarning).toHaveBeenCalledWith(
+        expect.objectContaining({ title: MISSING_ALERTS_TOAST_TITLE })
+      );
+    });
+
+    it('does not show the toast again when a new range misses the same counts', async () => {
+      const { toasts, getEntities } = renderAlertCounts('v2Failed');
+      await waitForTables(2);
+
+      fireEvent.click(screen.getByText(NEW_RANGE_LABEL));
+      await waitFor(() => expect(getEntities).toHaveBeenCalledTimes(4));
+      await waitForTables(2);
+
+      expect(toasts.addWarning).toHaveBeenCalledTimes(1);
+      expect(toasts.remove).not.toHaveBeenCalled();
+    });
+
+    it('removes the toast when a new range has all the counts', async () => {
+      const { toasts, scenario } = renderAlertCounts('v2Failed');
+      await waitForTables(2);
+      scenario.alertCounts = 'bothSystems';
+
+      fireEvent.click(screen.getByText(NEW_RANGE_LABEL));
+
+      await waitFor(() => expect(toasts.remove).toHaveBeenCalledTimes(1));
+      expect(toasts.addWarning).toHaveBeenCalledTimes(1);
+    });
+
+    it('removes the toast when the page goes away', async () => {
+      const { toasts, unmount } = renderAlertCounts('v2Failed');
+      await waitForTables(2);
+
+      unmount();
+
+      expect(toasts.remove).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows the toast when the classic counts failed', async () => {
+      const { toasts } = renderAlertCounts('classicFailed');
+
+      await waitForTables(2);
+
+      expect(toasts.addWarning).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['classicOnly', 'bothSystems'] as const)(
+      'shows no toast when the alert counts are %s',
+      async (alertCounts) => {
+        const { toasts } = renderAlertCounts(alertCounts);
+
+        await waitForTables(2);
+
+        expect(toasts.addWarning).not.toHaveBeenCalled();
+      }
+    );
   });
 
   describe('list warnings', () => {

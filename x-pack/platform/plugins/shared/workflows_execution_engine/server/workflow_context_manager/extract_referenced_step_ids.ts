@@ -113,6 +113,11 @@ export interface ParentReference {
 /** Fields of `execution.effectiveIdentity`. */
 export interface EffectiveIdentityReference {
   type: boolean;
+  mode: boolean;
+  username: boolean;
+  realm: boolean;
+  profileUid: boolean;
+  activationId: boolean;
   id: boolean;
   inheritedFrom: { workloadId: boolean };
 }
@@ -170,7 +175,7 @@ export interface ContextReferences {
   event: boolean;
   kibanaUrl: boolean;
   now: boolean;
-  page: { inputs: boolean };
+  form: { inputs: boolean };
   error: ErrorReference;
   workflow: WorkflowReference;
   parent: ParentReference;
@@ -204,6 +209,15 @@ const EXECUTION_FIELDS = [
   'url',
   'executedBy',
   'triggeredBy',
+] as const;
+const IDENTITY_FIELDS = [
+  'type',
+  'mode',
+  'username',
+  'realm',
+  'profileUid',
+  'activationId',
+  'id',
 ] as const;
 const USAGE_FIELDS = ['inputTokens', 'outputTokens', 'cachedTokens', 'totalTokens'] as const;
 const HITL_FIELDS = [
@@ -245,10 +259,15 @@ const blankParent = (): ParentReference => ({
   depth: false,
 });
 
-const blankIdentity = (): EffectiveIdentityReference => ({
-  type: false,
-  id: false,
-  inheritedFrom: { workloadId: false },
+const identityReference = (referenced: boolean): EffectiveIdentityReference => ({
+  type: referenced,
+  mode: referenced,
+  username: referenced,
+  realm: referenced,
+  profileUid: referenced,
+  activationId: referenced,
+  id: referenced,
+  inheritedFrom: { workloadId: referenced },
 });
 
 const blankUsage = (): UsageReference => ({
@@ -265,7 +284,7 @@ const blankExecution = (): ExecutionReference => ({
   url: false,
   executedBy: false,
   triggeredBy: false,
-  effectiveIdentity: blankIdentity(),
+  effectiveIdentity: identityReference(false),
   usage: blankUsage(),
 });
 
@@ -296,17 +315,13 @@ const UNKNOWN_REFERENCES: ContextReferences = {
   event: true,
   kibanaUrl: true,
   now: true,
-  page: { inputs: true },
+  form: { inputs: true },
   error: filled<ErrorReference>(ERROR_FIELDS),
   workflow: filled<WorkflowReference>(WORKFLOW_FIELDS),
   parent: filled<ParentReference>(PARENT_FIELDS),
   execution: {
     ...filled<Pick<ExecutionReference, (typeof EXECUTION_FIELDS)[number]>>(EXECUTION_FIELDS),
-    effectiveIdentity: {
-      type: true,
-      id: true,
-      inheritedFrom: { workloadId: true },
-    },
+    effectiveIdentity: identityReference(true),
     usage: filled<UsageReference>(USAGE_FIELDS),
   },
   context: { hitl: filled<HitlReference>(HITL_FIELDS) },
@@ -319,7 +334,7 @@ interface ScanState {
   foreach: ForeachReference;
   while: WhileReference;
   booleans: Record<BooleanRoot, boolean>;
-  pageInputs: boolean;
+  formInputs: boolean;
   error: ErrorReference;
   workflow: WorkflowReference;
   parent: ParentReference;
@@ -343,7 +358,7 @@ const blankScan = (): ScanState => ({
     kibanaUrl: false,
     now: false,
   },
-  pageInputs: false,
+  formInputs: false,
   error: blankError(),
   workflow: blankWorkflow(),
   parent: blankParent(),
@@ -521,18 +536,9 @@ function markIdentity(
   nested: string | undefined
 ): void {
   const identity = state.execution.effectiveIdentity;
-  if (field === undefined) {
-    identity.type = true;
-    identity.id = true;
-    identity.inheritedFrom.workloadId = true;
-    return;
-  }
-  if (field === 'type' || field === 'id') {
-    identity[field] = true;
-    return;
-  }
-  if (field === 'inheritedFrom' && (nested === undefined || nested === 'workloadId')) {
-    identity.inheritedFrom.workloadId = true;
+  markFields(identity, field, IDENTITY_FIELDS);
+  if (field === undefined || field === 'inheritedFrom') {
+    markFields(identity.inheritedFrom, nested, ['workloadId']);
   }
 }
 
@@ -565,8 +571,8 @@ function recordPath(state: ScanState, variable: string): void {
     state.booleans[root] = true;
     return;
   }
-  if (root === 'page') {
-    state.pageInputs = true;
+  if (root === 'form') {
+    state.formInputs = true;
     return;
   }
   if (root === 'error') {
@@ -606,7 +612,7 @@ function toContextReferences(state: ScanState): ContextReferences {
     event: state.booleans.event,
     kibanaUrl: state.booleans.kibanaUrl,
     now: state.booleans.now,
-    page: { inputs: state.pageInputs },
+    form: { inputs: state.formInputs },
     error: state.error,
     workflow: state.workflow,
     parent: state.parent,

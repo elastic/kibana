@@ -458,6 +458,7 @@ export { LENS_DATASOURCE_ID } from './embeddable/types';
 export type { LensDatasourceId } from './embeddable/types';
 export { LENS_EMBEDDABLE_TYPE } from './embeddable/constants';
 export { AUTO_TARGET_NUMBER_OF_BUCKETS, DEFAULT_STATIC_VALUE } from './esql/constants';
+export { usesImplicitTimeFilter } from './esql/uses_implicit_time_filter';
 export {
   buildTrendlineBucketExpression,
   appendTimeBucketToEsqlQuery,

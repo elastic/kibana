@@ -12,6 +12,7 @@ import { expect } from '@kbn/scout/api';
 import { apiTest, ESE_API_PATH, COMMON_HEADERS, verifyErrorResponse } from '../../fixtures';
 
 const ROLLUP_ARCHIVE = 'x-pack/platform/test/fixtures/es_archives/hybrid/rollup';
+const ROLLUP_INDEX = 'rollup_logstash';
 
 apiTest.describe('ese search - rollup (stateful only)', { tag: [...tags.stateful.classic] }, () => {
   let cookieHeader: Record<string, string>;
@@ -19,6 +20,10 @@ apiTest.describe('ese search - rollup (stateful only)', { tag: [...tags.stateful
   apiTest.beforeAll(async ({ samlAuth, esArchiver }) => {
     ({ cookieHeader } = await samlAuth.asInteractiveUser('admin'));
     await esArchiver.loadIfNeeded(ROLLUP_ARCHIVE);
+  });
+
+  apiTest.afterAll(async ({ esClient }) => {
+    await esClient.indices.delete({ index: ROLLUP_INDEX, ignore_unavailable: true });
   });
 
   apiTest('should return 400 if rollup search is called without index', async ({ apiClient }) => {
@@ -66,7 +71,7 @@ apiTest.describe('ese search - rollup (stateful only)', { tag: [...tags.stateful
       body: {
         indexType: 'rollup',
         params: {
-          index: 'rollup_logstash',
+          index: ROLLUP_INDEX,
           size: 0,
           body: { query: { match_all: {} } },
         },

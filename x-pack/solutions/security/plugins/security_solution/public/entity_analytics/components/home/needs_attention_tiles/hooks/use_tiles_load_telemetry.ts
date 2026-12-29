@@ -16,6 +16,9 @@ import { useKibana } from '../../../../../common/lib/kibana';
 const PERFORMANCE_METRIC_EVENT_TYPE = 'performance_metric';
 export const TILES_LOADED_EVENT_NAME = 'entity_analytics_tiles_loaded';
 
+/** The page that loaded the tiles. The Overview skips the sparklines, so its times are not comparable with the home page's. */
+export type TilesLoadPage = 'all_entities' | 'overview';
+
 /** What a tile has left to load. The delta follows the count, and the sparkline the delta. */
 export interface TileLoadState {
   isCountPending: boolean;
@@ -44,18 +47,22 @@ const elapsedSince = (start: number) => Math.round(performance.now() - start);
  * Reports one `performance_metric` event per page load, and again for each new range or filter
  * (`runKey`), once every tile's count, delta and sparkline has settled: how long the page took,
  * how long the counts took, and how many counts timed out or failed, with each tile's times in
- * `meta`. Successes are reported too: they are the baseline a slow space stands out against.
+ * `meta`, with the page and whether it loaded sparklines. Successes are reported too: they are the baseline a slow space stands out against.
  * No entity ids, names or counts are sent.
  */
 export const useTilesLoadTelemetry = ({
   skip,
   runKey,
+  page,
+  withTrends,
   timeRange,
   hasEntityFilters,
   tiles,
 }: {
   skip: boolean;
   runKey: string;
+  page: TilesLoadPage;
+  withTrends: boolean;
   timeRange: string;
   hasEntityFilters: boolean;
   tiles: Record<string, TileLoadState>;
@@ -99,7 +106,13 @@ export const useTilesLoadTelemetry = ({
       value2: states.filter((state) => state.isTimedOut).length,
       key3: 'count_errors',
       value3: states.filter((state) => state.hasError && !state.isTimedOut).length,
-      meta: { time_range: timeRange, has_entity_filters: hasEntityFilters, tiles: current.tiles },
+      meta: {
+        page,
+        with_trends: withTrends,
+        time_range: timeRange,
+        has_entity_filters: hasEntityFilters,
+        tiles: current.tiles,
+      },
     });
   });
 };

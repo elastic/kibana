@@ -7,10 +7,9 @@
 
 import { useContentListItems, useContentListPhase } from '@kbn/content-list-provider';
 
-export type AiIndexListMode = 'loading' | 'error' | 'empty' | 'onboarding' | 'browse';
+export type AiIndexListMode = 'loading' | 'error' | 'empty' | 'browse';
 
 export const useAiIndexListMode = (
-  hasCustomAiIndices: boolean,
   isLoading: boolean
 ): { mode: AiIndexListMode; error?: Error } => {
   const phase = useContentListPhase();
@@ -25,5 +24,5 @@ export const useAiIndexListMode = (
   if (phase === 'empty') {
     return { mode: 'empty' };
   }
-  return { mode: hasCustomAiIndices ? 'browse' : 'onboarding' };
+  return { mode: 'browse' };
 };

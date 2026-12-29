@@ -7,6 +7,10 @@
 
 import { PAGE_PATH_CASES } from './page_path_cases';
 import {
+  decodeSessionIds,
+  encodeSessionIds,
+  SESSIONS_LIST_MAX_SESSION_IDS,
+  SESSIONS_MAX_ID_LENGTH,
   sameSessionsRetention,
   sessionsRetentionDays,
   sessionsSummariesEarliest,
@@ -183,5 +187,25 @@ describe('sessionsSummariesEarliest', () => {
     expect(sessionsSummariesEarliest({ enabled: true, periodDays: 21 }, MARGIN, NOW)).toBe(
       Date.UTC(2026, 10, 9)
     );
+  });
+});
+
+describe('session ids', () => {
+  it('reads back the ids it writes', () => {
+    expect(decodeSessionIds(encodeSessionIds(['a', 'b-2']) ?? '')).toEqual(['a', 'b-2']);
+  });
+
+  it.each([
+    ['no id', []],
+    ['an empty id', ['a', '']],
+    ['an id with a comma', ['a,b']],
+    ['an id that is too long', ['x'.repeat(SESSIONS_MAX_ID_LENGTH + 1)]],
+    ['too many ids', Array.from({ length: SESSIONS_LIST_MAX_SESSION_IDS + 1 }, (_, i) => `s${i}`)],
+  ])('writes nothing for %s', (_, ids) => {
+    expect(encodeSessionIds(ids)).toBeUndefined();
+  });
+
+  it.each(['', 'a,,b', ','])('reads %p as no ids', (value) => {
+    expect(decodeSessionIds(value)).toBeUndefined();
   });
 });

@@ -41,7 +41,7 @@ import type {
   AlertInstanceContext,
   AlertInstanceState,
   RuleTypeParams,
-  IntervalSchedule,
+  RuleSchedule,
   RuleTaskState,
   SanitizedRule,
   RuleTypeState,
@@ -68,13 +68,16 @@ import type { RulesSettingsService } from '../rules_settings';
 import type { MaintenanceWindowsService } from './maintenance_windows';
 import type { RawRuleSnoozedInstance } from '../saved_objects/schemas/raw_rule';
 
-export interface RuleTaskRunResult {
+export type RuleTaskRunResult = {
   state: RuleTaskState;
-  schedule: IntervalSchedule | undefined;
   taskRunError?: DecoratedError;
   shouldDeleteTask?: boolean;
   shouldDisableTask?: boolean;
-}
+} & (
+  | { schedule: RuleSchedule | undefined; runAt?: never }
+  // A one-off retry that keeps the task's schedule
+  | { runAt: Date; schedule?: never }
+);
 
 export const getDeleteRuleTaskRunResult = (): RuleTaskRunResult => ({
   state: {},

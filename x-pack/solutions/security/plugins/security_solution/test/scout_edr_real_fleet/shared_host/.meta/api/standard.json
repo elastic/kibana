@@ -1,5 +1,5 @@
 {
-  "sha1": "03be640d6adb5f36752992fc58ba67325c9ad89a",
+  "sha1": "e861a72c8d9660c518000924baa8cdbc32a6139a",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,8 +14,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/api/tests/artifact_policy_revision.spec.ts",
-        "line": 106,
-        "column": 25
+        "line": 81,
+        "column": 45
       }
     },
     {

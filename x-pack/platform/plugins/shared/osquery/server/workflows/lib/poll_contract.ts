@@ -54,6 +54,13 @@ export const deriveStepStatus = (
 };
 
 /**
+ * Status of a query whose counted rows could not all be read. A `success` would claim a complete
+ * result, so it becomes `partial`; every other status already says the result is not complete.
+ */
+export const statusForIncompleteRows = (status: StepStatus): StepStatus =>
+  status === 'success' ? 'partial' : status;
+
+/**
  * Pack status from its queries' statuses: every query `success` is `success`; every query
  * `timed_out` is `timed_out`; no query `success` or `partial` is `failed`; anything else is
  * `partial`. A `partial` query counts as some success. Callers never pass an empty list (a pack

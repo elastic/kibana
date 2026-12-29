@@ -6,7 +6,6 @@
  */
 
 import type { AxiosAuthStrategy } from './types';
-import { BasicLoginHeaderTokenStrategy } from './basic_login_header_token_strategy';
 import { EarsStrategy } from './ears_strategy';
 import { OAuthAuthCodeStrategy } from './oauth_auth_code_strategy';
 import { OAuthClientCredentialsStrategy } from './oauth_client_credentials_strategy';
@@ -22,8 +21,6 @@ export const getAxiosAuthStrategy = (authTypeId: string): AxiosAuthStrategy => {
   switch (authTypeId) {
     case 'oauth_password':
       return new OAuthPasswordStrategy();
-    case 'basic_login_header_token':
-      return new BasicLoginHeaderTokenStrategy();
     case 'ears':
       return new EarsStrategy();
     case 'oauth_authorization_code':

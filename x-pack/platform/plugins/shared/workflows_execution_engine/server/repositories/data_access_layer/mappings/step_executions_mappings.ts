@@ -32,7 +32,7 @@ export const WORKFLOWS_STEP_EXECUTIONS_INDEX_MAPPINGS = {
     //
     // The audit is written synchronously when a responder submits a
     // response, before the engine resumes the step, so every channel
-    // (Kibana Inbox UI, Slack, Agent Builder, raw API/MCP) lands the same
+    // (Kibana UI, Slack, Agent Builder, raw API/MCP) lands the same
     // audit row and the "responded but not yet resumed" state is
     // observable from the step doc alone.
     //

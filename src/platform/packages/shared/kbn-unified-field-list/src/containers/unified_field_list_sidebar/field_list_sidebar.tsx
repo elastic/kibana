@@ -361,7 +361,7 @@ export const UnifiedFieldListSidebarComponent: React.FC<UnifiedFieldListSidebarP
         <UnifiedFieldListItem
           additionalFilters={additionalFilters}
           alwaysShowActionButton={alwaysShowActionButton}
-          dataView={dataView!}
+          dataView={dataView}
           field={field}
           groupIndex={groupIndex}
           highlight={fieldSearchHighlight}
@@ -437,7 +437,7 @@ export const UnifiedFieldListSidebarComponent: React.FC<UnifiedFieldListSidebarP
     Boolean(onRemoveFieldsFromWorkspace) &&
     selectedFieldsState.selectedFields.some((field) => field.name !== '_source');
 
-  if (!dataView) {
+  if (!dataView && searchMode !== 'text-based') {
     return null;
   }
 

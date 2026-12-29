@@ -92,7 +92,7 @@ describe('highImpactNote', () => {
 
     expect(highImpactNote(suite, report)).toBe(
       'Adding the `impact:high` label because, in the past 7 days, a test failed 21% of builds ' +
-        '(19 / 89) on `9.5` in `kibana-fips` (threshold: 20%).'
+        '(19 / 89) on `9.5` with FIPS (threshold: 20%).'
     );
   });
 

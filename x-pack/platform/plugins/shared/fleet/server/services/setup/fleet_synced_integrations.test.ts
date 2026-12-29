@@ -14,7 +14,7 @@ import {
 
 jest.mock('../app_context', () => ({
   appContextService: {
-    getExperimentalFeatures: jest.fn().mockReturnValue({ enableSyncIntegrationsOnRemote: true }),
+    getExperimentalFeatures: jest.fn().mockReturnValue({}),
     getLogger: jest.fn().mockReturnValue({
       error: jest.fn(),
       debug: jest.fn(),

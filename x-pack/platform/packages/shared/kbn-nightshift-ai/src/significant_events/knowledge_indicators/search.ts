@@ -235,7 +235,6 @@ async function fetchQueryIndicators(
   sourceIds: string[],
   options: {
     searchText: string | undefined;
-    queryTypes: SearchKnowledgeIndicatorsInput['query_types'];
     queryIds: string[] | undefined;
     ruleIds: string[] | undefined;
     ruleBacked: boolean | undefined;
@@ -244,7 +243,6 @@ async function fetchQueryIndicators(
     sourceIds: string[],
     options: {
       searchText?: string;
-      queryTypes?: SearchKnowledgeIndicatorsInput['query_types'];
       queryIds?: string[];
       ruleIds?: string[];
       ruleBacked?: boolean;
@@ -300,7 +298,6 @@ function filterIndicators(
     }
 
     return (
-      (!params.query_types?.length || params.query_types.includes(indicator.query.type)) &&
       (!params.query_ids?.length || params.query_ids.includes(indicator.query.id)) &&
       (!params.rule_ids?.length || params.rule_ids.includes(indicator.rule.id)) &&
       (params.rule_backed === undefined || params.rule_backed === indicator.rule.backed)
@@ -348,7 +345,6 @@ export async function searchKnowledgeIndicators({
     sourceIds: string[],
     options: {
       searchText?: string;
-      queryTypes?: SearchKnowledgeIndicatorsInput['query_types'];
       queryIds?: string[];
       ruleIds?: string[];
       ruleBacked?: boolean;
@@ -400,7 +396,6 @@ export async function searchKnowledgeIndicators({
         sourceIds,
         {
           searchText: normalized.searchText,
-          queryTypes: params.query_types,
           queryIds: params.query_ids,
           ruleIds: params.rule_ids,
           ruleBacked: params.rule_backed,

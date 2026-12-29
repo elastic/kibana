@@ -9,12 +9,9 @@ import { firstValueFrom } from 'rxjs';
 import type { FeatureFlagsStart, KibanaRequest } from '@kbn/core/server';
 import type { ToolAvailabilityConfig, ToolAvailabilityResult } from '@kbn/agent-builder-server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
-import {
-  isNightshiftSupportedSpace,
-  NIGHTSHIFT_API_PRIVILEGES,
-  NIGHTSHIFT_ENABLED_FLAG,
-} from '@kbn/nightshift-shared';
+import { NIGHTSHIFT_API_PRIVILEGES, NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
 import { getUnsupportedSpaceMessage } from '../../routes/error_messages';
+import { nightshiftSpaceGate } from '../../lib/assert_nightshift_space';
 
 const unavailable = (reason: string): ToolAvailabilityResult => ({ status: 'unavailable', reason });
 
@@ -37,7 +34,7 @@ export const checkSandboxAccess = async ({
   featureFlags?: FeatureFlagsStart;
   security?: SecurityPluginStart;
 }): Promise<ToolAvailabilityResult> => {
-  if (!isNightshiftSupportedSpace(spaceId)) {
+  if (!(await nightshiftSpaceGate.isSupportedSpace(spaceId))) {
     return unavailable(getUnsupportedSpaceMessage());
   }
   if (

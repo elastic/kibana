@@ -38,7 +38,7 @@ export class InterceptsServerPlugin implements Plugin<
     this.logger = initContext.logger.get();
     this.config = initContext.config.get<ServerConfigSchema>();
 
-    if (this.config.enabled && initContext.node.roles.ui) {
+    if (this.config.enabled) {
       this.interceptsOrchestrator = new InterceptsTriggerOrchestrator();
     }
   }

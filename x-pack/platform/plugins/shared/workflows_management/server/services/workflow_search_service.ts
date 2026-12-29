@@ -24,6 +24,7 @@ import { CREATOR_SUB_AGGS, labelCreatorBuckets } from './workflow_creator_labels
 import type { WorkflowLookupItem } from '../../common/lib/workflow_dependents/types';
 import { isIndexNotFoundError } from '../api/lib/es_error_helpers';
 import { paginateWithSearchAfter } from '../api/lib/paginate_with_search_after';
+import { isCallableFromUnmanaged } from '../api/lib/workflow_dependents_impact';
 import { transformStorageDocumentToWorkflowDto } from '../api/lib/workflow_dto_transform';
 import {
   buildConditionalTermsFilters,
@@ -32,6 +33,9 @@ import {
 import type { GetWorkflowAggsOptions, GetWorkflowsParams } from '../api/workflows_management_api';
 import type { WorkflowProperties } from '../storage/workflow_storage';
 import { workflowIndexName } from '../storage/workflow_storage';
+
+const DEFAULT_AGG_SIZE = 100;
+const TAGS_AGG_SIZE = 1000;
 
 const ES_SORT_FIELDS: Record<WorkflowSortField, string> = {
   name: 'name.keyword',
@@ -109,6 +113,7 @@ export class WorkflowSearchService {
       'created_at',
       'updated_at',
       'workflowUid',
+      'run_as_owner',
     ];
 
     const pitResponse = await esClient.openPointInTime({
@@ -213,7 +218,7 @@ export class WorkflowSearchService {
             esClient.search<WorkflowProperties>({
               pit: { id: pitId, keep_alive: keepAlive },
               size: pageSize,
-              _source: ['name', 'enabled', 'definition', 'managed'],
+              _source: ['name', 'enabled', 'definition', 'managed', 'originManagedWorkflowId'],
               query,
               // A caller on an unavailable shard would be missed, and the change reported safe.
               allow_partial_search_results: false,
@@ -233,6 +238,7 @@ export class WorkflowSearchService {
               enabled: source.enabled,
               definition: source.definition,
               managed: source.managed === true,
+              callableFromUnmanaged: isCallableFromUnmanaged(source),
             });
           }
         }
@@ -418,7 +424,7 @@ export class WorkflowSearchService {
       aggs[field] = {
         terms: {
           field: field === 'name' ? 'name.keyword' : field,
-          size: 100,
+          size: field === 'tags' ? TAGS_AGG_SIZE : DEFAULT_AGG_SIZE,
         },
         ...(field === CREATED_BY_FIELD ? { aggs: CREATOR_SUB_AGGS } : {}),
       };
