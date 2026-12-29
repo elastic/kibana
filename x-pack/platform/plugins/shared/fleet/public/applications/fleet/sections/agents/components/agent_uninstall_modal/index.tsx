@@ -7,7 +7,6 @@
 
 import React, { useState } from 'react';
 import {
-  EuiCallOut,
   EuiConfirmModal,
   EuiFieldNumber,
   EuiFormRow,
@@ -16,6 +15,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 
 import {
   isUninstallDelayValid,
@@ -175,10 +175,8 @@ export const AgentUninstallModal: React.FunctionComponent<AgentUninstallModalPro
         />
       </EuiFormRow>
       <EuiSpacer size="m" />
-      <EuiCallOut
+      <KbnWarningCallout
         size="s"
-        color="warning"
-        iconType="warning"
         data-test-subj="agentUninstallModalWarning"
         title={i18n.translate('xpack.fleet.uninstallAgents.warningTitle', {
           defaultMessage: "After the grace period ends, you can't cancel or undo the uninstall.",

@@ -25,7 +25,9 @@ import {
 } from '../../../common/services';
 
 import type { Agent } from '../../types';
+
 import type { GetAgentsOptions } from '.';
+
 import { getAgentById, getAgentsById, getAgentsByKuery, openPointInTime } from './crud';
 import { createAgentAction, createErrorActionResults } from './actions';
 import { throwIfAgentlessAgentPolicy } from './hosted_agent';
