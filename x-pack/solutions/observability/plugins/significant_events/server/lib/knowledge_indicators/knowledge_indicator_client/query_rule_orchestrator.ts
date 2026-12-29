@@ -6,14 +6,17 @@
  */
 
 import pLimit from 'p-limit';
+import { Parser } from '@elastic/esql';
 import type { Logger } from '@kbn/core/server';
 import type { QueryLink, StreamQuery } from '@kbn/significant-events-schema';
-import { deriveQueryType, hasSameEsql } from '@kbn/streams-schema';
-import { isExpirable, isExpired, QUERY_TYPE_STATS } from '@kbn/significant-events-schema';
+import { hasSameEsql, isFilterOnlyQuery } from '@kbn/streams-schema';
+import { isExpirable, isExpired } from '@kbn/significant-events-schema';
 import { computeRuleId } from '../helpers/compute_rule_id';
 import {
   InstallQueriesError,
+  RULE_INSTALL_CONCURRENCY,
   installQueries,
+  toRuleDefinition,
   uninstallQueries,
   uninstallRuleIds,
 } from './rule_orchestration';
@@ -25,17 +28,9 @@ import type { IndicatorWriter } from './indicator_writer';
 import type { IndicatorReader } from './indicator_reader';
 import { canQueryBeRuleBacked } from '../../significant_events/alerting/significant_events_alerting_context';
 
-/**
- * Outcome of a promotion request. The two skip counts carry different user
- * remedies, so they stay separate: a STATS KI cannot be promoted at all yet,
- * while an ineligible MATCH becomes promotable once its query is rewritten as
- * filter-only.
- */
 export interface PromoteQueriesResult {
   promoted: number;
-  /** STATS KIs, unbacked until rule-on-rule provisioning (#265778). */
-  skipped_stats: number;
-  /** MATCH KIs that are not filter-only, so no count series can be compiled. */
+  /** Queries that are not filter-only, so no count series can be compiled. */
   skipped_ineligible: number;
 }
 
@@ -43,7 +38,6 @@ const PROMOTE_SOURCE_CONCURRENCY = 3;
 
 const EMPTY_PROMOTE_RESULT: PromoteQueriesResult = {
   promoted: 0,
-  skipped_stats: 0,
   skipped_ineligible: 0,
 };
 
@@ -76,6 +70,8 @@ const formatRuleFailureDetails = ({
     conflictIds
   )}. Failed IDs: ${JSON.stringify(failedIds)}. Error: ${cause.message}`;
 
+const parses = (esql: string): boolean => Parser.parse(esql).errors.length === 0;
+
 export class QueryRuleOrchestrator {
   constructor(
     private readonly rulesManagementClient: IRulesManagementClient,
@@ -83,7 +79,19 @@ export class QueryRuleOrchestrator {
     private readonly isSignificantEventsEnabled: boolean,
     private readonly writer: IndicatorWriter,
     private readonly reader: IndicatorReader,
-    private readonly space: string
+    private readonly space: string,
+    /**
+     * False when Discovery is off (`xpack.significantEvents.discovery.enabled: false`): the
+     * detection engine builds its own rules from the query links, so a link marked `rule_backed`
+     * only means the query is watched. Rules that already exist are still removed with their query.
+     */
+    private readonly isRuleCreationEnabled: boolean = true,
+    /**
+     * False once Discovery is retired in this space and the detection engine watches it, so the KI
+     * sync doesn't bring Discovery's rules back, and while the space is paused, since the pause owns
+     * its rules. Temporary, like the handover.
+     */
+    private readonly isDiscoveryActive: () => Promise<boolean> = async () => true
   ) {}
 
   async syncQueries(
@@ -111,44 +119,40 @@ export class QueryRuleOrchestrator {
 
     for (const query of queries) {
       const current = currentByQueryId.get(query.id);
-      const queryType = deriveQueryType(query.esql.query);
-      const typedQuery = { ...query, type: queryType };
       const ruleId = computeRuleId(this.space, sourceId, query.id, query.esql.query);
-      const ruleBacked = canQueryBeRuleBacked({ type: queryType, esql: query.esql });
+      const ruleBacked = canQueryBeRuleBacked(query.esql.query);
       if (!current) {
         const link: QueryLink = {
           source_id: sourceId,
           rule_backed: ruleBacked,
           rule_id: ruleId,
-          query: typedQuery,
+          query,
         };
         if (ruleBacked) toCreate.push(link);
-        allNext.push({ query: typedQuery, rule_backed: ruleBacked, rule_id: ruleId });
+        allNext.push({ query, rule_backed: ruleBacked, rule_id: ruleId });
       } else if (!current.rule_backed) {
         // Preserve intentionally unbacked queries; promotion is explicit via promoteQueries.
         allNext.push({
-          query: typedQuery,
+          query,
           rule_backed: false,
           rule_id: current.rule_id,
         });
       } else if (!ruleBacked) {
-        // Was rule-backed but is no longer installable (STATS, or MATCH that is
-        // not filter-only). Keep the KI stored; uninstall the rule.
         demotedIneligible.push(current);
-        allNext.push({ query: typedQuery, rule_backed: false, rule_id: current.rule_id });
+        allNext.push({ query, rule_backed: false, rule_id: current.rule_id });
       } else if (!hasSameEsql(current.query.esql.query, query.esql.query)) {
         const link: QueryLink = {
           source_id: sourceId,
           rule_backed: true,
           rule_id: ruleId,
-          query: typedQuery,
+          query,
         };
         toCreate.push(link); // breaking change → recreate
-        allNext.push({ query: typedQuery, rule_backed: true, rule_id: ruleId });
+        allNext.push({ query, rule_backed: true, rule_id: ruleId });
       } else {
-        const link: QueryLink = { ...current, query: typedQuery };
+        const link: QueryLink = { ...current, query };
         toUpdate.push(link);
-        allNext.push({ query: typedQuery, rule_backed: true, rule_id: current.rule_id });
+        allNext.push({ query, rule_backed: true, rule_id: current.rule_id });
       }
     }
 
@@ -162,11 +166,15 @@ export class QueryRuleOrchestrator {
     let createdIds: string[] = [];
     let conflictIds: string[] = [];
     try {
-      ({ createdIds, conflictIds } = await installQueries(
-        this.rulesManagementClient,
-        toCreate,
-        toUpdate
-      ));
+      if (await this.createsRules()) {
+        ({ createdIds, conflictIds } = await installQueries(
+          this.rulesManagementClient,
+          toCreate,
+          toUpdate
+        ));
+      } else if (this.isRuleCreationEnabled && toUpdate.length > 0) {
+        await this.updateExistingRules(toUpdate);
+      }
     } catch (installError) {
       const failure = getInstallFailureDetails(installError);
       this.logger.error(
@@ -298,6 +306,11 @@ export class QueryRuleOrchestrator {
   }
 
   async setSourceRulesEnabled(sourceId: string, enabled: boolean): Promise<void> {
+    // Once Discovery is retired in the space its rules stay off: enabling a source, or the KI
+    // sync aligning rules with an enabled source, must not undo the retire.
+    if (enabled && !(await this.isDiscoveryStillActive())) {
+      return;
+    }
     const ids = await this.rulesManagementClient.findOwnedRuleIds(sourceId);
     await this.rulesManagementClient.setRulesEnabled(ids, enabled);
   }
@@ -346,17 +359,14 @@ export class QueryRuleOrchestrator {
     const eligible: QueryLink[] = [];
     const skipped: QueryLink[] = [];
     for (const link of candidates) {
-      const target = canQueryBeRuleBacked({ type: link.query.type, esql: link.query.esql })
-        ? eligible
-        : skipped;
+      const target = canQueryBeRuleBacked(link.query.esql.query) ? eligible : skipped;
       target.push(link);
     }
 
-    const skippedStats = skipped.filter((link) => link.query.type === QUERY_TYPE_STATS).length;
-    const skippedIneligible = skipped.length - skippedStats;
-    if (skipped.length > 0) {
+    const skippedIneligible = skipped.length;
+    if (skippedIneligible > 0) {
       this.logger.info(
-        `Skipping ${skipped.length} ineligible queries from promotion for source "${sourceId}" (${skippedStats} STATS, ${skippedIneligible} MATCH that is not filter-only).`
+        `Skipping ${skippedIneligible} queries that are not filter-only from promotion for source "${sourceId}".`
       );
     }
 
@@ -367,17 +377,19 @@ export class QueryRuleOrchestrator {
     }));
 
     if (toPromote.length === 0) {
-      return { promoted: 0, skipped_stats: skippedStats, skipped_ineligible: skippedIneligible };
+      return { promoted: 0, skipped_ineligible: skippedIneligible };
     }
 
     let createdIds: string[] = [];
     let conflictIds: string[] = [];
     try {
-      ({ createdIds, conflictIds } = await installQueries(
-        this.rulesManagementClient,
-        toPromote,
-        []
-      ));
+      if (await this.createsRules()) {
+        ({ createdIds, conflictIds } = await installQueries(
+          this.rulesManagementClient,
+          toPromote,
+          []
+        ));
+      }
     } catch (installError) {
       const failure = getInstallFailureDetails(installError);
       this.logger.error(
@@ -438,7 +450,6 @@ export class QueryRuleOrchestrator {
 
     return {
       promoted: toPromote.length,
-      skipped_stats: skippedStats,
       skipped_ineligible: skippedIneligible,
     };
   }
@@ -503,7 +514,6 @@ export class QueryRuleOrchestrator {
     return results.reduce<PromoteQueriesResult>(
       (totals, result) => ({
         promoted: totals.promoted + result.promoted,
-        skipped_stats: totals.skipped_stats + result.skipped_stats,
         skipped_ineligible: totals.skipped_ineligible + result.skipped_ineligible,
       }),
       { ...EMPTY_PROMOTE_RESULT }
@@ -562,9 +572,24 @@ export class QueryRuleOrchestrator {
       this.rulesManagementClient.findOwnedRuleIds(sourceId),
     ]);
 
+    const unparseableIds = links
+      .filter((link) => !parses(link.query.esql.query))
+      .map((link) => link.query.id);
+    if (unparseableIds.length > 0) {
+      this.logger.warn(
+        `Source "${sourceId}" has queries the ES|QL parser rejects, left untouched: ${JSON.stringify(
+          unparseableIds
+        )}`
+      );
+    }
+
     const liveSlugs = new Set(hits.map((f) => f.id));
     const candidateIds = links
       .filter((link) => {
+        const esql = link.query.esql.query;
+        // Rule-backed and durable ones go too. Unparseable ones stay: the bundled parser can lag
+        // behind the Elasticsearch grammar.
+        if (parses(esql) && !isFilterOnlyQuery(esql)) return true;
         if (!isExpirable(link)) return false;
         if (isExpired(link.expires_at)) return true;
         return link.query.features?.some(({ id }) => !liveSlugs.has(id));
@@ -583,16 +608,91 @@ export class QueryRuleOrchestrator {
       orphanRulesDeleted = orphans.length;
     }
 
-    // Catches out-of-band rule deletions the orphan sweep above missed (absent from ownedRuleIds).
-    const staleQueryIds = backedLinks
-      .filter((link) => !ownedRuleIdSet.has(link.rule_id) && !candidateIdSet.has(link.query.id))
-      .map((link) => link.query.id);
+    // A watched query can lose its rule out of band, or have none because rule creation was off
+    // when it was written. The rule id comes from the query, so the rule is created again rather
+    // than the query dropped. Not while rule creation is off, nor once Discovery is retired here.
+    const missingRuleLinks = backedLinks.filter(
+      (link) => !ownedRuleIdSet.has(link.rule_id) && !candidateIdSet.has(link.query.id)
+    );
+    if (missingRuleLinks.length > 0 && (await this.createsRules())) {
+      await this.recreateMissingRules(sourceId, missingRuleLinks);
+    }
 
-    const { deleted } = await this.deleteQueries(sourceId, [...candidateIds, ...staleQueryIds], {
+    const { deleted } = await this.deleteQueries(sourceId, candidateIds, {
       currentLinks: links,
     });
 
     return { tombstoned: deleted, orphanRulesDeleted };
+  }
+
+  /**
+   * Whether rules are created for watched queries in this space: not while rule creation is off,
+   * nor once Discovery is retired here, so a retire or purge isn't undone by the next KI sync or
+   * KI generation. An unreadable handover state counts as retired.
+   */
+  private async createsRules(): Promise<boolean> {
+    return this.isRuleCreationEnabled && (await this.isDiscoveryStillActive());
+  }
+
+  /** Whether Discovery may create rules in this space now. An unreadable state counts as no. */
+  private async isDiscoveryStillActive(): Promise<boolean> {
+    try {
+      return await this.isDiscoveryActive();
+    } catch (error) {
+      this.logger.warn(
+        `Treating Discovery as retired in space "${this.space}": could not read its handover state: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return false;
+    }
+  }
+
+  /**
+   * Keeps the rules that exist in line with their queries while the space allows no new rule
+   * (paused, or Discovery retired). Uses the update that creates nothing, so a rule deleted in the
+   * meantime, by a purge for instance, stays deleted. Fails only once every update has settled,
+   * so none still runs after the source write lease is released.
+   */
+  private async updateExistingRules(links: QueryLink[]): Promise<void> {
+    const limiter = pLimit(RULE_INSTALL_CONCURRENCY);
+    const results = await Promise.allSettled(
+      links.map((link) =>
+        limiter(() =>
+          this.rulesManagementClient.updateExistingRule(link.rule_id, toRuleDefinition(link))
+        )
+      )
+    );
+    const failures = links.flatMap((link, index) => {
+      const result = results[index];
+      return result?.status === 'rejected' ? [{ id: link.rule_id, reason: result.reason }] : [];
+    });
+    const [firstFailure] = failures;
+    if (firstFailure) {
+      const { reason } = firstFailure;
+      throw new InstallQueriesError(
+        reason instanceof Error ? reason : new Error(String(reason)),
+        [],
+        [],
+        failures.map(({ id }) => id)
+      );
+    }
+  }
+
+  private async recreateMissingRules(sourceId: string, links: QueryLink[]): Promise<void> {
+    try {
+      const { createdIds } = await installQueries(this.rulesManagementClient, links, []);
+      this.logger.info(
+        `Recreated ${createdIds.length} of ${links.length} missing rule(s) for watched queries of source "${sourceId}"`
+      );
+    } catch (error) {
+      // The next sync tries again; the queries stay watched meanwhile.
+      this.logger.warn(
+        `Failed to recreate missing rules for watched queries of source "${sourceId}": ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
   }
 
   async demoteQueries(sourceId: string, queryIds: string[]): Promise<{ demoted: number }> {

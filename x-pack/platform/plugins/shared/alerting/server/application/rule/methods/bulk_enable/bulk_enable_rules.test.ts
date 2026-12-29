@@ -183,7 +183,9 @@ describe('bulkEnableRules', () => {
     expect(taskManager.bulkSchedule).not.toHaveBeenCalled();
 
     expect(taskManager.bulkEnable).toHaveBeenCalledTimes(1);
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['id1', 'id2']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['id1', 'id2'], true, {
+      runRruleAtNextOccurrence: true,
+    });
 
     expect(result).toStrictEqual({
       errors: [],
@@ -675,7 +677,9 @@ describe('bulkEnableRules', () => {
     expect(taskManager.bulkSchedule).not.toHaveBeenCalled();
 
     expect(taskManager.bulkEnable).toHaveBeenCalledTimes(1);
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['id1', 'id2']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['id1', 'id2'], true, {
+      runRruleAtNextOccurrence: true,
+    });
 
     expect(unsecuredSavedObjectsClient.bulkCreate).toHaveBeenCalledTimes(1);
     expect(unsecuredSavedObjectsClient.bulkCreate).toHaveBeenCalledWith(
@@ -719,7 +723,9 @@ describe('bulkEnableRules', () => {
     expect(taskManager.bulkSchedule).not.toHaveBeenCalled();
 
     expect(taskManager.bulkEnable).toHaveBeenCalledTimes(1);
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['id1', 'id2']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['id1', 'id2'], true, {
+      runRruleAtNextOccurrence: true,
+    });
 
     expect(unsecuredSavedObjectsClient.bulkCreate).toHaveBeenCalledTimes(1);
     expect(unsecuredSavedObjectsClient.bulkCreate).toHaveBeenCalledWith(
@@ -1081,7 +1087,9 @@ describe('bulkEnableRules', () => {
       await rulesClient.bulkEnableRules({ filter: 'fake_filter' });
 
       expect(taskManager.bulkEnable).toHaveBeenCalledTimes(1);
-      expect(taskManager.bulkEnable).toHaveBeenCalledWith(['id1', 'id2']);
+      expect(taskManager.bulkEnable).toHaveBeenCalledWith(['id1', 'id2'], true, {
+        runRruleAtNextOccurrence: true,
+      });
     });
 
     test('should should call task manager bulkEnable only for one task, if one rule have an error', async () => {
@@ -1092,7 +1100,9 @@ describe('bulkEnableRules', () => {
       await rulesClient.bulkEnableRules({ filter: 'fake_filter' });
 
       expect(taskManager.bulkEnable).toHaveBeenCalledTimes(1);
-      expect(taskManager.bulkEnable).toHaveBeenCalledWith(['id1']);
+      expect(taskManager.bulkEnable).toHaveBeenCalledWith(['id1'], true, {
+        runRruleAtNextOccurrence: true,
+      });
     });
 
     test('should skip task if rule is already enabled', async () => {
@@ -1114,7 +1124,9 @@ describe('bulkEnableRules', () => {
       await rulesClient.bulkEnableRules({ filter: 'fake_filter' });
 
       expect(taskManager.bulkEnable).toHaveBeenCalledTimes(1);
-      expect(taskManager.bulkEnable).toHaveBeenCalledWith(['id1']);
+      expect(taskManager.bulkEnable).toHaveBeenCalledWith(['id1'], true, {
+        runRruleAtNextOccurrence: true,
+      });
 
       expect(logger.debug).toHaveBeenCalledTimes(1);
       expect(logger.debug).toHaveBeenCalledWith(

@@ -11,6 +11,7 @@ import { ExecutionStatus } from '@kbn/workflows';
 import type { EsWorkflowExecution } from '@kbn/workflows';
 import { executionIoId } from '@kbn/workflows/server';
 import type { ExecutionsIoClient } from '../../repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
+import { WorkflowExecutionStorageStoppedError } from '../../repositories/data_access_layer/implementations/workflow_execution_storage_stopped_error';
 import type { StepExecutionRepository } from '../../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../../repositories/workflow_execution_repository';
 import type { StepIoRef } from '../step_io_service';
@@ -310,6 +311,34 @@ describe('StepIoService', () => {
         )
       ).toEqual({ v: 'new' });
       expect(stepExecutionRepository.getStepExecutionsByIds).not.toHaveBeenCalled();
+    });
+
+    it('keeps flushed data.set outputs when a later iteration reuses the contextId', async () => {
+      const { service, ioClient } = buildHarness({ maxBytes: 0 });
+      service.write({
+        executionId: 'iter-0',
+        contextId: 'process',
+        type: 'output',
+        value: { n: 0 },
+        keep: true,
+      });
+      service.write({
+        executionId: 'iter-1',
+        contextId: 'process',
+        type: 'output',
+        value: { n: 1 },
+        keep: true,
+      });
+      await service.flush();
+
+      const batch = await service.readBatch([
+        ref('iter-0', 'process', 'output'),
+        ref('iter-1', 'process', 'output'),
+      ]);
+
+      expect(batch.get(executionIoId('output', 'iter-0'))).toEqual({ n: 0 });
+      expect(batch.get(executionIoId('output', 'iter-1'))).toEqual({ n: 1 });
+      expect(ioClient.getByIds).not.toHaveBeenCalled();
     });
 
     it('misses when contextId matches but executionId does not (rehydrates by id)', async () => {
@@ -807,5 +836,52 @@ describe('StepIoService flush', () => {
     await service.flush();
 
     expect(created).toEqual([[executionIoId('output', 'big')]]);
+  });
+
+  it('logs a storage shutdown at warn and rethrows it', async () => {
+    const logger = loggerMock.create();
+    const service = new StepIoService({
+      ioClient: {
+        getByIds: jest.fn(),
+        bulkCreate: jest.fn(async () => {
+          throw new WorkflowExecutionStorageStoppedError();
+        }),
+      } as unknown as ExecutionsIoClient,
+      logger,
+    });
+
+    write(service, 'run-1');
+
+    await expect(service.flush()).rejects.toBeInstanceOf(WorkflowExecutionStorageStoppedError);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'Failed to flush pending IO: execution storage stopped during shutdown',
+      expect.objectContaining({
+        batchSize: 1,
+        executionIds: ['run-1'],
+      })
+    );
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
+  it('logs other flush failures at error and rethrows them', async () => {
+    const logger = loggerMock.create();
+    const service = new StepIoService({
+      ioClient: {
+        getByIds: jest.fn(),
+        bulkCreate: jest.fn(async () => {
+          throw new Error('bulk failed');
+        }),
+      } as unknown as ExecutionsIoClient,
+      logger,
+    });
+
+    write(service, 'run-1');
+
+    await expect(service.flush()).rejects.toThrow('bulk failed');
+    expect(logger.error).toHaveBeenCalledWith(
+      'Failed to flush pending IO',
+      expect.objectContaining({ error: expect.any(Error) })
+    );
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 });

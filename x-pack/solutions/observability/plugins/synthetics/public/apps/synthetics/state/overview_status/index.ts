@@ -200,13 +200,12 @@ const applyStaleBeforeWindow = (state: OverviewStatusStateReducer) => {
       continue;
     }
 
-    const scheduleMinutes = Number(meta.schedule) || 0;
     let hasStale = false;
     let latestTimestamp: string | undefined;
 
     const locations = meta.locations.map((location) => {
       const run = byLocation.get(location.id);
-      if (run && isRunStale(run.timestamp, scheduleMinutes)) {
+      if (run && isRunStale(run.timestamp, meta)) {
         hasStale = true;
         if (!latestTimestamp || Date.parse(run.timestamp) > Date.parse(latestTimestamp)) {
           latestTimestamp = run.timestamp;

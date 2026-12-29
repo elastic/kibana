@@ -9,7 +9,7 @@ requestBody:
               enabled: true
               periodDays: 365
         setSliIndexRounding:
-          summary: Save weekly as the requested SLI index rounding
+          summary: Write SLI data to weekly indices from the next UTC day
           value:
             sliIndexRounding:
               rounding: weekly
@@ -33,6 +33,9 @@ responses:
                 rounding: monthly
                 source: default
                 updatedAt: null
+                schedule:
+                  - from: null
+                    rounding: monthly
   '400':
     description: Bad request
     content:

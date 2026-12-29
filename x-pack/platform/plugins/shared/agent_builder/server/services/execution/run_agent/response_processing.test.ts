@@ -286,6 +286,16 @@ describe('processToolNodeResponse', () => {
     expect(turn.completedToolCallIds).toEqual([]);
   });
 
+  it('preserves file text that ends with the LangGraph error suffix', () => {
+    const content = 'An example\n Please fix your mistakes.';
+    const artifact = { results: [{ type: 'text', data: { content }, tool_result_id: 'r1' }] };
+    const turn = processToolNodeResponse(
+      [new ToolMessage({ tool_call_id: 'c1', content, artifact })],
+      deps
+    );
+    expect(turn.renderState.c1.content).toBe(content);
+  });
+
   it('strips the LangGraph error suffix and resolves a thrown tool error as an error result', () => {
     // What ToolNode emits when a tool throws: "Error: <message>" plus its fix-up suffix, no artifact.
     const turn = processToolNodeResponse(

@@ -47,6 +47,7 @@ export interface TableGridColumn<TRow> {
   id: TableGridColumnId;
   label: string;
   sizing: TableGridColumnSizing;
+  rowHeader?: boolean;
   visibleCellActions?: number;
   actions?: readonly TableGridCellActionDefinition<TRow>[];
   renderCell: (context: TableGridCellContext<TRow>) => ReactNode;
@@ -64,6 +65,7 @@ export interface TableGridControlColumn<TRow> {
   label: string;
   width: number;
   renderCell: (context: TableGridControlCellContext<TRow>) => ReactNode;
+  onActivate?: (context: TableGridControlCellContext<TRow>) => string;
 }
 
 export interface TableGridAppearance {

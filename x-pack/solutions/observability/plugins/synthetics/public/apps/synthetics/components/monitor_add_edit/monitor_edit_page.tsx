@@ -112,6 +112,7 @@ export const MonitorEditPage: React.FC = () => {
           <AlertingCallout isAlertingEnabled={data[ConfigKey.ALERT_CONFIG]?.status?.enabled} />
           <MonitorForm
             defaultValues={data}
+            isEditFlow
             readOnly={isReadOnly}
             canUsePublicLocations={canUsePublicLocations}
           >

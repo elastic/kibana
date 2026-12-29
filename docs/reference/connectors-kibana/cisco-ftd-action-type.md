@@ -19,7 +19,8 @@ Every change the connector makes is staged in the device's pending configuration
 
 Before you create a Cisco FTD connector:
 
-- You need an Elastic Enterprise subscription (or an Elastic serverless project).
+- On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
+- On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
 - The device must be managed locally by Firewall Device Manager.
 - {{kib}} must reach the device management interface over HTTPS.
 - You need a Device Manager account with API access. Cisco documents the `admin` user account for the REST API.
@@ -67,7 +68,7 @@ You can test a connector when you create or edit it in {{kib}}. The test signs i
 
 ## Connector actions [cisco-ftd-connector-actions]
 
-Agents in Agent Builder can use the read actions, `createNetworkObject`, and `createNetworkGroup`. The other actions aren't available to agents. You can run them from Workflows and with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+Agents in Agent Builder can use the read actions, `createNetworkObject`, and `createNetworkGroup`. The other actions aren't available to agents. You can run them from Workflows and with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ::::{note}
 This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the actions that change the device configuration. A workflow can also run them, including a workflow that an agent starts.

@@ -11,7 +11,7 @@ import { of } from 'rxjs';
 import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
 import { ChangeHistoryModalContext } from '@kbn/change-history-ui';
 import { useWorkflowsCapabilities, type WorkflowsManagementCapabilities } from '@kbn/workflows-ui';
-import { createMockWorkflowsCapabilities } from '@kbn/workflows-ui/mocks';
+import { createMockWorkflowApi, createMockWorkflowsCapabilities } from '@kbn/workflows-ui/mocks';
 import { WorkflowDetailHeader, type WorkflowDetailHeaderProps } from './workflow_detail_header';
 import { PLUGIN_ID } from '../../../../common';
 import { createMockStore } from '../../../entities/workflows/store/__mocks__/store.mock';
@@ -35,6 +35,7 @@ const mockUseWorkflowUrlState = jest.fn();
 const mockUseSaveYaml = jest.fn();
 const mockUseUpdateWorkflow = jest.fn();
 const mockUseMemoCss = jest.fn();
+const mockWorkflowApi = createMockWorkflowApi();
 let mockNavigateToApp: jest.Mock;
 
 jest.mock('../../../hooks/use_kibana', () => ({
@@ -53,6 +54,7 @@ jest.mock('@elastic/eui', () => ({
 }));
 jest.mock('@kbn/workflows-ui', () => ({
   ...jest.requireActual('@kbn/workflows-ui'),
+  useWorkflowsApi: () => mockWorkflowApi,
   useWorkflowsCapabilities: jest.fn(),
 }));
 
@@ -240,10 +242,148 @@ describe('WorkflowDetailHeader', () => {
     unmount();
   });
 
-  describe('Share page', () => {
-    const renderWithPage = (permissions: { execute: boolean }, withHistory = false) => {
+  describe('Trigger quotas', () => {
+    const quota = { key: 'manual', max: 5, window: '1d' };
+    const usage = { ...quota, used: 3, resetsAt: '2026-12-18T00:00:00.000Z' };
+    const savedWorkflow = {
+      ...mockWorkflow,
+      definition: {
+        version: '1' as const,
+        name: mockWorkflow.name,
+        enabled: true,
+        triggers: [{ type: 'manual' as const, quota }],
+        steps: [],
+      },
+    };
+    const { getTriggerQuotaUsage } = mockWorkflowApi;
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it.each([
+      { managed: false, canReadWorkflowExecution: false },
+      { managed: true, canReadWorkflowExecution: true },
+    ])(
+      'does not load or show quotas without execution access (managed: $managed)',
+      ({ managed, canReadWorkflowExecution }) => {
+        mockUseWorkflowsCapabilities.mockReturnValue({
+          ...defaultWorkflowsCapabilities,
+          canReadWorkflowExecution,
+          canReadManagedWorkflowExecution: false,
+        });
+        const { store } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
+        act(() => {
+          store.dispatch(setWorkflow({ ...savedWorkflow, managed }));
+        });
+        expect(getTriggerQuotaUsage).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('workflowTriggerQuotaUsage')).not.toBeInTheDocument();
+        expect(screen.queryByText('Quota usage unavailable')).not.toBeInTheDocument();
+      }
+    );
+
+    it('refreshes usage when the quota window resets', async () => {
+      jest.useFakeTimers({ now: new Date('2026-12-17T23:58:00.000Z') });
+      mockUseWorkflowsCapabilities.mockReturnValue(defaultWorkflowsCapabilities);
+      getTriggerQuotaUsage
+        .mockResolvedValueOnce({ 'test-123': [{ ...usage, used: 5 }] })
+        .mockResolvedValueOnce({
+          'test-123': [{ ...usage, used: 0, resetsAt: '2026-12-19T00:00:00.000Z' }],
+        });
+      const { store } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
+      act(() => {
+        store.dispatch(setWorkflow(savedWorkflow));
+      });
+      expect(await screen.findByText('Quota: 5 / 5 (manual)')).toBeInTheDocument();
+      const calls = getTriggerQuotaUsage.mock.calls.length;
+
+      act(() => {
+        jest.advanceTimersByTime(121_000);
+      });
+      expect(await screen.findByText('Quota: 0 / 5 (manual)')).toBeInTheDocument();
+      act(() => {
+        jest.advanceTimersByTime(60 * 60_000);
+      });
+      expect(getTriggerQuotaUsage).toHaveBeenCalledTimes(calls + 1);
+    });
+
+    it('loads usage for the saved trigger quotas and refreshes it on focus instead of polling', async () => {
+      jest.useFakeTimers({ now: new Date('2026-12-17T12:00:00.000Z') });
+      mockUseWorkflowsCapabilities.mockReturnValue({
+        ...defaultWorkflowsCapabilities,
+        canReadManagedWorkflowExecution: false,
+      });
+      getTriggerQuotaUsage
+        .mockResolvedValueOnce({ 'test-123': [usage] })
+        .mockResolvedValueOnce({ 'test-123': [{ ...usage, used: 5 }] });
+      const { store } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
+      act(() => {
+        store.dispatch(
+          setYamlString(
+            mockWorkflow.yaml.replace(
+              'type: manual',
+              'type: manual\n    quota: {max: 5, window: 1d}'
+            )
+          )
+        );
+      });
+      expect(getTriggerQuotaUsage).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('workflowTriggerQuotaUsage')).not.toBeInTheDocument();
+
+      act(() => {
+        store.dispatch(setWorkflow(savedWorkflow));
+      });
+      expect(await screen.findByText('Quota: 3 / 5 (manual)')).toBeInTheDocument();
+      expect(getTriggerQuotaUsage).toHaveBeenCalledWith({
+        ids: ['test-123'],
+        signal: expect.any(AbortSignal),
+      });
+      fireEvent.mouseOver(screen.getByTestId('workflowTriggerQuotaUsage'));
+      expect(
+        await screen.findByText(/manual: 3 \/ 5 runs per 1d\. Resets at .*UTC/)
+      ).toBeInTheDocument();
+
+      act(() => {
+        jest.advanceTimersByTime(60_000);
+      });
+      expect(getTriggerQuotaUsage).toHaveBeenCalledTimes(1);
+      fireEvent.focus(window);
+      expect(await screen.findByText('Quota: 5 / 5 (manual)')).toBeInTheDocument();
+
+      act(() => {
+        store.dispatch(setWorkflow(mockWorkflow));
+      });
+      expect(screen.queryByTestId('workflowTriggerQuotaUsage')).not.toBeInTheDocument();
+      fireEvent.focus(window);
+      expect(getTriggerQuotaUsage).toHaveBeenCalledTimes(2);
+    });
+
+    it('shows seconds when a window resets in the middle of a minute', async () => {
+      getTriggerQuotaUsage.mockResolvedValueOnce({
+        'test-123': [{ ...usage, window: '90s', resetsAt: '2026-12-18T00:01:30.000Z' }],
+      });
+      const { store } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
+      act(() => {
+        store.dispatch(setWorkflow(savedWorkflow));
+      });
+      fireEvent.mouseOver(await screen.findByTestId('workflowTriggerQuotaUsage'));
+      expect(await screen.findByText(/Resets at .*01:30.*UTC/)).toBeInTheDocument();
+    });
+
+    it('shows when usage is unavailable instead of reporting zero', async () => {
+      getTriggerQuotaUsage.mockRejectedValueOnce(new Error('Usage request failed'));
+      const { store } = renderWithProviders(<WorkflowDetailHeader {...defaultProps} />);
+      act(() => {
+        store.dispatch(setWorkflow(savedWorkflow));
+      });
+      expect(await screen.findByText('Quota usage unavailable')).toBeInTheDocument();
+    });
+  });
+
+  describe('Share form', () => {
+    const renderWithForm = (permissions: { execute: boolean }, withHistory = false) => {
       jest.spyOn(triggerSchemas, 'getTriggerSchemaOptions').mockReturnValue({
-        includePageTrigger: true,
+        includeFormTrigger: true,
       });
       const { services } = mockUseKibana();
       mockUseKibana.mockReturnValue({
@@ -254,7 +394,7 @@ describe('WorkflowDetailHeader', () => {
         setWorkflow({
           ...mockWorkflow,
           permissions: { read: true, execute: permissions.execute, edit: false, manage: false },
-          definition: { triggers: [{ type: 'page', id: 'default', title: 'Form' }] },
+          definition: { triggers: [{ type: 'form', id: 'default', title: 'Form' }] },
         } as unknown as Parameters<typeof setWorkflow>[0])
       );
       const header = <WorkflowDetailHeader {...defaultProps} />;
@@ -274,28 +414,28 @@ describe('WorkflowDetailHeader', () => {
 
     afterEach(() => jest.restoreAllMocks());
 
-    it('keeps Executions and Share page inline, with History in the overflow, as before the visual editor', async () => {
-      const result = renderWithPage({ execute: true }, true);
+    it('keeps Executions and Share form inline, with History in the overflow, as before the visual editor', async () => {
+      const result = renderWithForm({ execute: true }, true);
 
-      // The header fits two items: a workflow with a page shows Share page next to Executions.
+      // The header fits two items: a workflow with a form shows Share form next to Executions.
       expect(result.getByTestId('workflowDetailExecutionsButton')).toBeInTheDocument();
-      expect(result.getByTestId('workflowDetailSharePageButton')).toBeInTheDocument();
+      expect(result.getByTestId('workflowDetailShareFormButton')).toBeInTheDocument();
       expect(result.queryByTestId('workflowDetailHistoryButton')).not.toBeInTheDocument();
 
       await openAppMenuOverflow();
       expect(result.getByTestId('workflowDetailHistoryButton')).toBeInTheDocument();
     });
 
-    it('shows Share page when the user can run this workflow', async () => {
-      const result = renderWithPage({ execute: true });
+    it('shows Share form when the user can run this workflow', async () => {
+      const result = renderWithForm({ execute: true });
       await openAppMenuOverflow();
-      expect(result.queryAllByText('Share page').length).toBeGreaterThan(0);
+      expect(result.queryAllByText('Share form').length).toBeGreaterThan(0);
     });
 
-    it('hides Share page when the workflow ACL denies execute', async () => {
-      const result = renderWithPage({ execute: false });
+    it('hides Share form when the workflow ACL denies execute', async () => {
+      const result = renderWithForm({ execute: false });
       await openAppMenuOverflow();
-      expect(result.queryByText('Share page')).not.toBeInTheDocument();
+      expect(result.queryByText('Share form')).not.toBeInTheDocument();
     });
   });
 

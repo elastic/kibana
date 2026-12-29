@@ -93,7 +93,6 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
           enablePackageRollback: true,
           enableAgentPrivilegeLevelChange: true,
           enableAgentRollback: true,
-          enableFleetPolicyRevisionsCleanupTask: false,
           enableSloTemplates: true,
           enableOpAMP: true,
           installIntegrationsKnowledge: false,
@@ -125,6 +124,7 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
         `--xpack.task_manager.unsafe.exclude_task_types=${JSON.stringify([
           'fleet:agent-status-change-task',
           'fleet:version-specific-policy-assignment-task',
+          'fleet:policy-revisions-cleanup-task',
         ])} `,
       ],
     },

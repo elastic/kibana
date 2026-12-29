@@ -9,24 +9,15 @@
 
 import type { DataViewField } from '@kbn/data-views-plugin/common';
 
-export function canProvideStatsForField(field: DataViewField, isEsqlQuery: boolean): boolean {
-  if (isEsqlQuery) {
-    return false;
-  }
+export function canProvideStatsForField(field: DataViewField): boolean {
   return (
-    (field.aggregatable && canProvideAggregatedStatsForField(field, isEsqlQuery)) ||
+    (field.aggregatable && canProvideAggregatedStatsForField(field)) ||
     ((!field.aggregatable || field.type === 'geo_point' || field.type === 'geo_shape') &&
-      canProvideExamplesForField(field, isEsqlQuery))
+      canProvideExamplesForField(field))
   );
 }
 
-export function canProvideAggregatedStatsForField(
-  field: DataViewField,
-  isEsqlQuery: boolean
-): boolean {
-  if (isEsqlQuery) {
-    return false;
-  }
+export function canProvideAggregatedStatsForField(field: DataViewField): boolean {
   return !(
     field.type === 'document' ||
     field.type.includes('range') ||
@@ -37,20 +28,11 @@ export function canProvideAggregatedStatsForField(
   );
 }
 
-export function canProvideNumberSummaryForField(
-  field: DataViewField,
-  isEsqlQuery: boolean
-): boolean {
-  if (isEsqlQuery) {
-    return false;
-  }
+export function canProvideNumberSummaryForField(field: DataViewField): boolean {
   return field.timeSeriesMetric === 'counter';
 }
 
-export function canProvideExamplesForField(field: DataViewField, isEsqlQuery: boolean): boolean {
-  if (isEsqlQuery) {
-    return false;
-  }
+export function canProvideExamplesForField(field: DataViewField): boolean {
   if (field.name === '_score') {
     return false;
   }
@@ -64,8 +46,4 @@ export function canProvideExamplesForField(field: DataViewField, isEsqlQuery: bo
     'geo_point',
     'geo_shape',
   ].includes(field.type);
-}
-
-export function canProvideStatsForEsqlField(field: DataViewField): boolean {
-  return false;
 }
