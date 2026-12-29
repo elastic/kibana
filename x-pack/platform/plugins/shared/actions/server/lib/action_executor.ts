@@ -454,6 +454,9 @@ export class ActionExecutor {
         const { actionTypeId, name, config, secrets, rawAction, connectorVersion, isInMemory } =
           actionInfo;
         const authMode = rawAction.authMode;
+        const isSpecConnector = actionTypeRegistry.isSpecActionType(actionTypeId);
+        // Only spec-based connectors emit connector_execute audit events, to keep audit volume unchanged for other types.
+        const executeAuditLogger = isSpecConnector ? auditLogger : undefined;
         const profileUid = providedProfileUid || currentUser?.profile_uid;
         const loggerId = actionTypeId.startsWith('.') ? actionTypeId.substring(1) : actionTypeId;
         const logger = this.actionExecutorContext!.logger.get(loggerId);
@@ -471,7 +474,7 @@ export class ActionExecutor {
         if (this.connectorRateLimiter.isRateLimited(actionTypeId)) {
           recordConnectorExecute({
             connectorType: actionTypeId,
-            specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
+            specBased: isSpecConnector,
             origin: getConnectorExecuteOrigin(source?.type),
             errorType: 'rate_limited',
             errorSource: 'user',
@@ -495,7 +498,7 @@ export class ActionExecutor {
           } catch (e) {
             recordConnectorExecute({
               connectorType: actionTypeId,
-              specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
+              specBased: isSpecConnector,
               origin: getConnectorExecuteOrigin(source?.type),
               errorType: 'disabled',
               errorSource: 'framework',
@@ -649,7 +652,7 @@ export class ActionExecutor {
             },
           });
           eventLogger.logEvent(event);
-          auditLogger?.log(
+          executeAuditLogger?.log(
             connectorAuditEvent({
               action: ConnectorAuditAction.EXECUTE,
               savedObject: { type: 'action', id: actionId },
@@ -659,7 +662,7 @@ export class ActionExecutor {
           );
           recordConnectorExecute({
             connectorType: actionTypeId,
-            specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
+            specBased: isSpecConnector,
             origin: getConnectorExecuteOrigin(source?.type),
             errorType: err.reason === ActionExecutionErrorReason.SpecVersion ? 'other' : 'invalid',
             errorSource: err.result?.errorSource === TaskErrorSource.USER ? 'user' : 'framework',
@@ -756,7 +759,7 @@ export class ActionExecutor {
         const { subAction } = validatedParams;
         recordConnectorExecute({
           connectorType: actionTypeId,
-          specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
+          specBased: isSpecConnector,
           origin: getConnectorExecuteOrigin(source?.type),
           // Validated against the connector's params schema, so the value is bounded.
           // Connectors without sub-actions have a single operation, reported as "default".
@@ -861,7 +864,7 @@ export class ActionExecutor {
           }
 
           eventLogger.logEvent(event);
-          auditLogger?.log(
+          executeAuditLogger?.log(
             connectorAuditEvent({
               action: ConnectorAuditAction.EXECUTE,
               savedObject: { type: 'action', id: actionId },

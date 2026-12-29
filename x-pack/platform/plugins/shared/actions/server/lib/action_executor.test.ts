@@ -3404,9 +3404,10 @@ describe('execute() - spec version dispatch', () => {
   });
 
   describe('connector_execute audit event for connectors without a spec version', () => {
-    test('is emitted without a spec version', async () => {
+    test('is not emitted', async () => {
       const auditLogger = auditLoggerMock.create();
       jest.mocked(securityMockStart.audit.asScoped).mockReturnValue(auditLogger);
+      connectorTypeRegistry.isSpecActionType.mockReturnValue(false);
       const executor = jest.fn().mockResolvedValue({ status: 'ok', actionId: CONNECTOR_ID });
       encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
         savedObjectWithPin()
@@ -3415,11 +3416,31 @@ describe('execute() - spec version dispatch', () => {
 
       await actionExecutor.execute(executeParams);
 
-      expect(auditLogger.log).toHaveBeenCalledTimes(1);
-      const [auditEvent] = auditLogger.log.mock.calls[0];
-      expect(auditEvent?.event?.action).toBe('connector_execute');
-      expect(auditEvent?.event?.outcome).toBe('success');
-      expect(auditEvent?.kibana).toEqual({ saved_object: { type: 'action', id: CONNECTOR_ID } });
+      expect(executor).toHaveBeenCalledTimes(1);
+      expect(auditLogger.log).not.toHaveBeenCalled();
+    });
+
+    test('is not emitted when the execution fails validation', async () => {
+      const auditLogger = auditLoggerMock.create();
+      jest.mocked(securityMockStart.audit.asScoped).mockReturnValue(auditLogger);
+      connectorTypeRegistry.isSpecActionType.mockReturnValue(false);
+      encryptedSavedObjectsClient.getDecryptedAsInternalUser.mockResolvedValueOnce(
+        savedObjectWithPin()
+      );
+      connectorTypeRegistry.get.mockReturnValueOnce({
+        ...connectorType,
+        executor: jest.fn(),
+        validate: {
+          ...connectorType.validate,
+          params: {
+            schema: z.object({ required: z.string() }),
+          },
+        },
+      });
+
+      await actionExecutor.execute(executeParams);
+
+      expect(auditLogger.log).not.toHaveBeenCalled();
     });
 
     test('executes when the scoped audit logger is not available', async () => {
@@ -3722,6 +3743,7 @@ describe('execute() - patch resolution with a real registry', () => {
     beforeEach(() => {
       auditLogger = auditLoggerMock.create();
       jest.mocked(securityMockStart.audit.asScoped).mockReturnValue(auditLogger);
+      connectorTypeRegistry.isSpecActionType.mockReturnValue(true);
     });
 
     test('records the resolved major.minor.patch of a pinned connector', async () => {

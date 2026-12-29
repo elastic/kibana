@@ -307,7 +307,7 @@ Intent is logged per requested alert ID, or once for query-based updates. Unavai
 | | `failure` | User is not authorized to access a connector. |
 | `connector_find` | `success` | User has accessed a connector as part of a search operation. |
 | | `failure` | User is not authorized to search for connectors. |
-| `connector_execute` | `success` | User has executed a connector. For a spec-based connector, `kibana.connector.spec_version` records the `major.minor.patch` version that ran. |
+| `connector_execute` | `success` | User has executed a spec-based connector. `kibana.connector.spec_version` records the `major.minor.patch` version that ran. Other connector types do not emit this event. |
 | | `failure` | Failed attempt to execute a connector. |
 | `rule_get` | `success` | User has accessed a rule. |
 | | `failure` | User is not authorized to access a rule. |
