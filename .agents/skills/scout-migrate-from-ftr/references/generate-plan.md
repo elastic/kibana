@@ -14,15 +14,15 @@ Before starting, collect or confirm:
 
 1. **FTR directory path**: the root of the FTR suite(s) to analyze (e.g. `x-pack/platform/test/functional/apps/dashboard`).
 2. **FTR config path(s)**: the config file(s) that wire these tests (e.g. `x-pack/platform/test/functional/config.base.ts`). Walk up from the test directory if not provided.
-3. **Target Scout module root**: where the Scout tests will live (e.g. `x-pack/platform/plugins/shared/dashboard`). If unknown, infer from the plugin that owns the FTR tests.
+3. **Target Scout module root**: where the Scout tests will live (e.g. `src/platform/plugins/shared/dashboard`). If unknown, infer from the plugin that owns the FTR tests.
 4. **Deployment targets**: stateful, serverless, or both. Default: both.
 
 ## Output filename convention
 
 Write the plan to `migration-plan-<source-dir-slug>-<YYYY-MM-DD>.md` in the target Scout module root, where `<source-dir-slug>` is the basename of the FTR source directory and the date is the day the plan was generated. Examples:
 
-- FTR source `x-pack/platform/test/functional/apps/painless_lab` → `migration-plan-painless_lab-2026-05-06.md`
-- FTR source `x-pack/solutions/observability/test/api_integration/apm` → `migration-plan-apm-2026-05-06.md`
+- FTR source `x-pack/platform/test/functional/apps/rollup_job` → `migration-plan-rollup_job-2026-05-06.md`
+- FTR source `x-pack/solutions/observability/test/api_integration_deployment_agnostic/apis/apm` → `migration-plan-apm-2026-05-06.md`
 
 The shared `migration-plan-` prefix makes plans easy to identify and group; the source-dir slug + date together prevent collisions across multiple migrations under the same plugin while still allowing intentional re-runs on the same source/day to overwrite cleanly.
 

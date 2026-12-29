@@ -25,6 +25,7 @@ import { archiveTSBuildArtifacts } from './src/archive/archive_ts_build_artifact
 import { restoreTSBuildArtifacts } from './src/archive/restore_ts_build_artifacts';
 import { isCiEnvironment } from './src/archive/utils';
 import { normalizeProjectPath } from './src/normalize_project_path';
+import { formatProjectNotFoundMessage } from './src/project_not_found_message';
 import { resolveTypeCheckCompiler } from './src/resolve_compiler';
 import {
   buildConcurrencyArgs,
@@ -69,7 +70,7 @@ export const runLegacyTypeCheckCli = () => {
       );
 
       if (projectFilter && projects.length === 0) {
-        throw createFailError(`Could not find a TypeScript project at '${projectFilter}'.`);
+        throw createFailError(formatProjectNotFoundMessage(projectFilter));
       }
 
       const createdConfigs = await createTypeCheckConfigs(log, projects, TS_PROJECTS);

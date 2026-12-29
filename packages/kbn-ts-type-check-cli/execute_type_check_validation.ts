@@ -31,6 +31,7 @@ import { restoreTSBuildArtifacts } from './src/archive/restore_ts_build_artifact
 import { LOCAL_CACHE_ROOT } from './src/archive/constants';
 import { isCiEnvironment } from './src/archive/utils';
 import { formatPathForLog } from './src/normalize_project_path';
+import { formatProjectNotFoundMessage } from './src/project_not_found_message';
 import { resolveTypeCheckCompiler } from './src/resolve_compiler';
 import {
   buildConcurrencyArgs,
@@ -210,9 +211,7 @@ export const executeTypeCheckValidation = async ({
     );
 
     if (selectedProjects.length === 0) {
-      throw createFailError(
-        `Could not find a TypeScript project at '${baseContext.directTarget}'.`
-      );
+      throw createFailError(formatProjectNotFoundMessage(baseContext.directTarget));
     }
 
     const directTargetForLog = formatPathForLog(baseContext.directTarget);
