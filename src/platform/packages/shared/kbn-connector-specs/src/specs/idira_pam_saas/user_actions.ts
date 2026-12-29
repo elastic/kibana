@@ -49,7 +49,7 @@ export const userActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Find vault users, to turn the user name an alert carries into the numeric user ID that getVaultUser takes: pass search keywords (user name, first and last name), and sort. Set extendedDetails to true to also get the enabled and suspended state of each user and group memberships. Returns Users (every matching user, each with id, username, source, userType, componentUser and location) and Total. The API has no paging or other filters: it returns all matching users in one answer, so narrow with search. Vault users only, not Identity directory accounts. Needs the Audit users vault authorization.',
+      'Find vault users, to turn the user name an alert carries into the numeric user ID that getVaultUser takes: pass search keywords (user name, first and last name), and sort. Set extendedDetails to true to also get the enabled and suspended state of each user and group memberships. Returns Users (every matching user, each with id, username, source, userType, componentUser and location) and Total. All matching users come back in one answer, so narrow with search. Vault users only, not Identity directory accounts. Needs the Audit users vault authorization.',
     input: ListUsersInputSchema,
     handler: async (ctx, input: ListUsersInput) =>
       idiraRequest(ctx, {

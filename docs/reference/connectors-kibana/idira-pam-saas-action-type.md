@@ -9,7 +9,7 @@ applies_to:
 
 # Idira PAM SaaS connector [idira-pam-saas-action-type]
 
-The connector for Idira PAM SaaS (formerly CyberArk Privilege Cloud) uses the Privilege Cloud REST API so workflows and AI agents in **Agent Builder** can respond to a privileged-access incident without opening the Privilege Cloud portal. They can:
+The Idira PAM SaaS (formerly CyberArk Privilege Cloud) connector helps you respond to a privileged-access incident without opening the Privilege Cloud portal. With it, you can:
 
 - Find privileged accounts and enrich an alert with their details and audit activity.
 - Have the Central Policy Manager (CPM) rotate, reconcile, or verify a credential.
@@ -18,32 +18,24 @@ The connector for Idira PAM SaaS (formerly CyberArk Privilege Cloud) uses the Pr
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
-`changeAccountPassword`, `reconcileAccountCredentials`, `setAccountPassword`, `addAccount`, `updateAccount`, `addSafeMember`, `removeSafeMember`, `disableUser`, `enableUser`, `terminateSession`, `suspendSession`, and `resumeSession` aren't exposed to agents, because they replace a production credential, change an account, or change access. You can run them as workflow steps or through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+Actions marked _(Not exposed to agents)_ replace a production credential, change an account, or change access. Agents can't use them. You can run them as workflow steps or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
-The connector doesn't support self-hosted Privileged Access Manager or Endpoint Privilege Manager. Identity directory administration isn't supported either: to lock, disable, or sign out a user in the Identity directory, use the Idira Identity Security Platform connector.
+The connector doesn't support self-hosted Privileged Access Manager or Endpoint Privilege Manager. It also can't lock, disable, or sign out a user in the Identity directory.
 
 ## Prerequisites [idira-pam-saas-prerequisites]
 
-To use this connector, you need an Enterprise license in {{kib}}.
+To use this connector, you need:
+
+- On {{serverless-full}}, a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
+- On {{stack}} deployments or clusters, an [Enterprise subscription](https://www.elastic.co/subscriptions).
 
 ## Create connectors in {{kib}} [define-idira-pam-saas-ui]
 
 You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
-### Get API credentials [idira-pam-saas-api-credentials]
+### Required permissions [idira-pam-saas-required-permissions]
 
-The connector uses a service user that is an OAuth confidential client. To create one:
-
-1. In Identity Administration, select **Core Services** → **Users** and add a user, for example `kibana-svc`.
-2. Select **Is OAuth confidential client** and **Is service user**.
-3. In the **Password** field, enter a strong password. The user name is the client ID and the password is the client secret.
-4. Add the user to a role that gives it access to Privilege Cloud, for example **Privilege Cloud Users**. To use `disableUser` and `enableUser`, the role also needs the vault authorization to manage users. To use `listUsers` and `getVaultUser`, it needs the **Audit users** vault authorization.
-5. In Privilege Cloud, add the user as a member of each safe the connector acts on, with the safe permissions listed in [Required permissions](#idira-pam-saas-required-permissions).
-6. Note your identity tenant ID, shown in the identity tenant URL (`https://your-tenant-id.id.cyberark.cloud`), and your Privilege Cloud URL.
-
-#### Required permissions [idira-pam-saas-required-permissions]
-
-Privilege Cloud sets permissions per safe, so an action can succeed on one safe and fail with HTTP 403 on another. Add the service user as a member of each safe the connector acts on, with the permissions of the actions you use:
+Privilege Cloud sets permissions per safe. An action can succeed on one safe and fail with HTTP 403 on another. Add the service user as a member of each safe the connector acts on, with the permissions of the actions you use:
 
 | Safe permission | Required for |
 | --- | --- |
@@ -57,11 +49,27 @@ Privilege Cloud sets permissions per safe, so an action can succeed on one safe 
 | View Safe members | `listSafeMembers` |
 | Manage Safe members | `addSafeMember`, `removeSafeMember` |
 
-`disableUser` and `enableUser` need the vault authorization to manage users rather than a safe permission. `listUsers` and `getVaultUser` need the **Audit users** vault authorization. `listLiveSessions` and `listRecordings` return only the sessions the service user is allowed to see.
+`disableUser` and `enableUser` need the **Add/Update Users** vault authorization rather than a safe permission. `listUsers` and `getVaultUser` need the **Audit users** vault authorization. `listLiveSessions` and `listRecordings` return only the sessions the service user is allowed to see.
 
-`terminateSession`, `suspendSession`, and `resumeSession` need the **AllowPSMNotifications** setting set to **Yes**, and the service user, or one of its groups, listed in the Live Sessions Monitoring Settings: under **Terminating Live Sessions Users and Groups** for `terminateSession`, and under **Suspending Live Sessions Users and Groups** for `suspendSession` and `resumeSession`. `CanTerminate` and `CanSuspend` in the result of `listLiveSessions` show whether the service user can act on each session.
+To end, suspend, or resume live sessions, set **AllowPSMNotifications** to **Yes** in the Live Sessions Monitoring Settings. In the same settings, add the service user, or one of its groups, to the list for the action:
+
+- **Terminating Live Sessions Users and Groups** for `terminateSession`
+- **Suspending Live Sessions Users and Groups** for `suspendSession` and `resumeSession`
+
+`CanTerminate` and `CanSuspend` in the result of `listLiveSessions` show whether the service user can act on each session.
 
 On tenants that manage users in Identity Administration, the vault Users API can't change an Identity-managed user. For that user, `disableUser` and `enableUser` return HTTP 403 or 404.
+
+### Get API credentials [idira-pam-saas-api-credentials]
+
+The connector uses a service user that is an OAuth confidential client. To create one:
+
+1. In Identity Administration, select **Core Services** → **Users** and add a user, for example `kibana-svc`.
+2. Select **Is OAuth confidential client** and **Is service user**.
+3. In the **Password** field, enter a strong password. The user name is the client ID and the password is the client secret.
+4. Add the user to a role that gives it access to Privilege Cloud, for example **Privilege Cloud Users**. To use `disableUser` and `enableUser`, the role also needs the **Add/Update Users** vault authorization. To use `listUsers` and `getVaultUser`, it needs the **Audit users** vault authorization.
+5. In Privilege Cloud, add the user as a member of each safe the connector acts on, with the safe permissions listed in [Required permissions](#idira-pam-saas-required-permissions).
+6. Note your identity tenant ID, shown in the identity tenant URL (`https://your-tenant-id.id.cyberark.cloud`), and your Privilege Cloud URL.
 
 ### Connector configuration [idira-pam-saas-connector-configuration]
 
@@ -94,7 +102,7 @@ Account IDs look like `12_3` and come from `listAccounts`. Safe names come from 
 ### Accounts [idira-pam-saas-accounts]
 
 `listAccounts`
-:   Search privileged accounts. Returns one page: the accounts in `value` (each with `id`, `name`, `address`, `userName`, `platformId`, `safeName`, `secretType`, and `secretManagement`), the number of matching accounts in `count`, and `nextLink` when another page follows. Only accounts in safes where the service user has the List accounts permission are returned; accounts in other safes are left out without an error.
+:   Search privileged accounts. Returns one page with the accounts in `value` (each with `id`, `name`, `address`, `userName`, `platformId`, `safeName`, `secretType`, and `secretManagement`), the number of matching accounts in `count`, and `nextLink` when another page follows. You get only the accounts in safes where the service user has the List accounts permission. Accounts in other safes are left out without an error.
     - `search` (optional): Space-separated keywords matched against account name, address, user name, and platform, for example `svc-backup 192.0.2.5` or `UnixSSH`.
     - `searchType` (optional): `contains` (default) or `startswith`.
     - `safeName` (optional): Only accounts in this safe.
@@ -137,18 +145,20 @@ The CPM runs these operations in the background. Right after `addAccount`, they 
     - `changeEntireGroup` (optional): Only matters for an account in an account group. Defaults to `false`, which changes only this account, even though Privilege Cloud itself defaults to `true`. Set `true` to change every account in the group.
 
 `reconcileAccountCredentials` _(Not exposed to agents)_
-:   Reconcile the account with the platform's reconcile account, so the target system and the vault match again after someone changes the credential outside Privilege Cloud. When the operation completes, `lastReconciledTime` updates.
+:   Reconcile the account with the platform's reconcile account. Use this to make the target system and the vault match again after someone changes the credential outside Privilege Cloud. When the operation completes, `lastReconciledTime` updates.
     - `accountId` (required): The account ID.
 
 `verifyAccountCredentials`
-:   Check that the vaulted credential still works on the target system. No credential changes, but a failed check marks the account as failed. When the operation completes, `lastVerifiedTime` updates.
+:   Check that the vaulted credential still works on the target system. The check itself changes no credential, but a failed check marks the account as failed. If the account's platform reconciles out-of-sync passwords automatically, the CPM can then replace the credential. When the operation completes, `lastVerifiedTime` updates.
     - `accountId` (required): The account ID.
 
 `setAccountPassword` _(Not exposed to agents)_
-:   Change the credential to a value you supply. Take the password from a secret source, such as a secrets manager, never from alert data or chat. The connector doesn't log or return it, and its errors leave out Privilege Cloud's message, which can repeat the password. When you run the action with the Run a connector API, {{kib}} doesn't keep a copy of the input. In a workflow, the step's input, including `newCredentials`, is stored with the workflow execution, so use `changeAccountPassword` in workflows unless a known value is required.
+:   Change the credential to a value you supply. Take the password from a secret source, such as a secrets manager, never from alert data or chat. The connector doesn't log or return it, and its errors leave out Privilege Cloud's message, which can repeat the password.
+
+    When you run the action with the Run a connector API, {{kib}} doesn't keep a copy of the input. A workflow stores the step's input, including `newCredentials`, with the workflow execution. In workflows, use `changeAccountPassword` unless you need a known value.
     - `accountId` (required): The account ID.
     - `newCredentials` (required): The new password, at most 128 characters, meeting the platform's password policy.
-    - `changeImmediately` (optional): `true` changes the password immediately; `false` changes it at the next scheduled change.
+    - `changeImmediately` (optional): `true` changes the password immediately. `false` changes it at the next scheduled change.
 
 ### Safe members [idira-pam-saas-safe-members]
 
@@ -169,7 +179,7 @@ The CPM runs these operations in the background. Right after `addAccount`, they 
     - `memberName` (required): The user, group, or role to add. Can't be `.` or `..`.
     - `memberType` (required): `User`, `Group`, or `Role`.
     - `permissions` (required): The permissions to grant, as Boolean values, for example `{"listAccounts": true, "useAccounts": true}`. The connector rejects unknown permission names.
-    - `searchIn` (optional): Where to find the member. Defaults to `Vault`, for vault users. For Identity Administration users and groups, use the ID of the Identity directory; with `Vault`, adding an Identity user fails.
+    - `searchIn` (optional): Where to find the member. Defaults to `Vault`, for vault users. For Identity Administration users and groups, use the ID of the Identity directory. With `Vault`, adding an Identity user fails.
     - `membershipExpirationDate` (optional): When the membership ends, in epoch seconds. Must be in the future.
 
 `removeSafeMember` _(Not exposed to agents)_
@@ -179,7 +189,7 @@ The CPM runs these operations in the background. Right after `addAccount`, they 
 
 ### Privileged sessions [idira-pam-saas-sessions]
 
-Session IDs are the `SessionGuid` values that `listLiveSessions` returns. The session actions work on sessions through the session manager (PSM); sessions through PSM for SSH can't be ended, suspended, or resumed this way.
+Session IDs are the `SessionGuid` values that `listLiveSessions` returns. The session actions work on sessions through the session manager (PSM). They can't end, suspend, or resume sessions through PSM for SSH.
 
 `listLiveSessions`
 :   List the live privileged sessions. Returns one page: the sessions in `LiveSessions` (for example with `SessionGuid`, `User`, `AccountUsername`, `AccountAddress`, `SafeName`, `Protocol`, `Start`, `RiskScore`, `CanTerminate`, and `CanSuspend`), and the number of matching sessions in `Total`. To find the riskiest session first, set `sort` to `-RiskScore`. To act on a session's account, find its ID with `listAccounts` by searching for the account's user name and address.
@@ -194,41 +204,35 @@ Session IDs are the `SessionGuid` values that `listLiveSessions` returns. The se
 
 `listRecordings`
 :   List recorded sessions that have ended, to attach session evidence to an investigation. Returns one page: the recordings in `Recordings` (for example with `SessionID`, `SessionGuid`, `User`, `AccountUsername`, `AccountAddress`, `SafeName`, `Start`, `End`, `Duration`, `RiskScore`, and `RecordingFiles` with the metadata of each recording file), and the number of matching recordings in `Total`. It returns metadata only: the recording itself is a video stream, which you watch in the PAM SaaS portal.
-    - `fromTime` (optional): Only sessions that started at or after this Unix time, in seconds.
-    - `toTime` (optional): Only sessions that started at or before this Unix time, in seconds. Can't be earlier than `fromTime`.
-    - `safeName` (optional): Only sessions that use an account in this safe.
-    - `search` (optional): Keywords matched against session properties, such as the vault user, the account's user name, or the target address.
-    - `activities` (optional): Only sessions with these recorded activities.
-    - `sort` (optional): The property to sort by: `RiskScore`, `FileName`, `SafeName`, `FolderName`, `PSMVaultUserName`, `FromIP`, `RemoteMachine`, `Client`, `Protocol`, `AccountUserName`, `AccountAddress`, `AccountPlatformID`, `PSMStartTime`, or `TicketID`. Add a leading `-` to sort in descending order. When it's not set, PAM SaaS sorts by start time, newest first.
-    - `offset` (optional): Index of the first result. To read the next page, raise it by the page size until you have read `Total` items. Defaults to 0.
-    - `limit` (optional): Page size, 1–1,000. Defaults to 25.
+
+    It takes the same optional parameters as `listLiveSessions`, with the same defaults.
 
 `terminateSession` _(Not exposed to agents)_
 :   End a live session. The user is disconnected from the target at once. Returns `sessionId`.
     - `sessionId` (required): The `SessionGuid` of the session.
 
 `suspendSession` _(Not exposed to agents)_
-:   Suspend a live session. The user stays connected but can't interact with the target until the session is resumed, so you can freeze a session for review before you decide whether to end it. Returns `sessionId`.
+:   Suspend a live session. The user stays connected but can't interact with the target until the session is resumed. Use this to freeze a session for review before you decide whether to end it. Returns `sessionId`.
     - `sessionId` (required): The `SessionGuid` of the session.
 
 `resumeSession` _(Not exposed to agents)_
 :   Resume a suspended session, giving the user control of the target again. Returns `sessionId`.
     - `sessionId` (required): The `SessionGuid` of the session.
 
-The security events API of Privileged Threat Analytics (PTA) is available only for self-hosted Privileged Access Manager, so the connector doesn't offer it. The audit events of the Identity Security Platform need separate Audit service credentials (a SIEM API key and a dedicated OAuth app), so the connector doesn't read them either. To find risky sessions, sort `listLiveSessions` or `listRecordings` by `-RiskScore`.
+The connector doesn't read Privileged Threat Analytics (PTA) security events or Identity Security Platform audit events. To find risky sessions, sort `listLiveSessions` or `listRecordings` by `-RiskScore`.
 
 ### Vault users [idira-pam-saas-vault-users]
 
 The vault user actions take a numeric user ID. To find it from the user name that an alert carries, use `listUsers`. To confirm the user's state after `disableUser` or `enableUser`, read the user with `getVaultUser`, or with `listUsers` and `extendedDetails` set to `true`.
 
 `listUsers`
-:   Find vault users. Returns `Users` (every matching user, each with `id`, `username`, `source`, `userType`, `componentUser`, and `location`) and `Total`. The API doesn't page or filter by user type: it returns all matching users in one answer, so narrow the result with `search`. Covers vault users only, not Identity directory accounts. Needs the **Audit users** vault authorization.
+:   Find vault users. Returns every matching user at once in `Users` (each with `id`, `username`, `source`, `userType`, `componentUser`, and `location`), and their number in `Total`. To narrow the result, use `search`. Covers vault users only, not Identity directory accounts. Needs the **Audit users** vault authorization.
     - `search` (optional): Keywords matched against the user name, first name, and last name, for example `jsmith`.
     - `sort` (optional): Up to three of `username`, `source`, `userType`, `location`, `lastname`, `firstname`, and `middlename`, separated by commas, each optionally followed by `asc` (default) or `desc`. For example, `lastname asc, firstname`.
     - `extendedDetails` (optional): `true` also returns each user's `enableUser` (`false` while the user is disabled) and `suspended` state, `groupsMembership`, and, for LDAP users, `userDN`. Defaults to `false`.
 
 `disableUser` _(Not exposed to agents)_
-:   Disable a vault user, so the user can no longer sign in to the vault. This doesn't change the user's Identity directory account. Returns `userId`.
+:   Disable a vault user to stop them from signing in to the vault. This doesn't change the user's Identity directory account. Returns `userId`.
     - `userId` (required): The numeric vault user ID.
 
 `enableUser` _(Not exposed to agents)_
@@ -242,7 +246,6 @@ The vault user actions take a numeric user ID. To find it from the user name tha
 ## Usage notes [idira-pam-saas-usage-notes]
 
 - The connector doesn't retry any request, including one that Privilege Cloud rate-limits (HTTP 429). To retry in a workflow, use the step's `on-failure` setting.
-- When a request that changes data times out, loses its connection, or gets HTTP 500 or higher, such as the intermittent HTTP 502 that Privilege Cloud's gateway can return, Privilege Cloud might have applied the change, and the connector doesn't retry it. To avoid queuing a rotation twice, check the current state before you run the action again. For example, use `getAccountDetails` after a credential operation, or `listSafeMembers` after a membership change.
+- When a request that changes data times out, loses its connection, or gets HTTP 500 or higher, Privilege Cloud might still have applied the change. This includes the HTTP 502 that the Privilege Cloud gateway sometimes returns. To avoid queuing a rotation twice, check the current state before you run the action again. For example, use `getAccountDetails` after a credential operation, or `listSafeMembers` after a membership change.
 - A response larger than the response size limit fails with an error that says so. The limit is `xpack.actions.maxResponseContentLength` (1 MB by default), unless a workflow step sets its own `max-step-size`. Request a smaller page with `limit`, narrow the search, or raise the limit.
-- An error keeps the HTTP status of the answer and adds Privilege Cloud's own message, for example `Request failed with status code 403: ...`. Privilege Cloud sets permissions per safe, so a 403 on one safe and not on another means the service user lacks the permission of the action on that safe: see [Required permissions](#idira-pam-saas-required-permissions).
-- The connector removes leading and trailing spaces from text inputs such as `search`, `filter`, and `sort` before it checks them. A value of only spaces counts as not set.
+- An error keeps the HTTP status of the answer and adds Privilege Cloud's own message, for example `Request failed with status code 403: ...`. Errors from `setAccountPassword` leave that message out. If an action gets HTTP 403 on one safe and works on another, check the service user's permissions on that safe. See [Required permissions](#idira-pam-saas-required-permissions).

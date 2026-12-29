@@ -76,7 +76,7 @@ export const IdiraPamSaas: ConnectorSpec = {
               placeholder: 'https://your-tenant-id.id.cyberark.cloud/oauth2/platformtoken',
               helpText: i18n.translate('connectorSpecs.idiraPamSaas.auth.tokenUrl.helpText', {
                 defaultMessage:
-                  "Your identity tenant's platform token URL: replace your-tenant-id with your identity tenant ID. The service user needs a role with Privilege Cloud API access, and safe membership with these permissions on each safe it acts on: List accounts, View audit log, Initiate CPM account management operations, Specify next account content, Add accounts, Update account properties, Rename accounts, View Safe members, and Manage Safe members. Disabling and enabling vault users needs the vault authorization to manage users, and reading a vault user needs the Audit users vault authorization. Ending, suspending and resuming live sessions needs AllowPSMNotifications set to Yes and the service user in the Terminating or Suspending Live Sessions Users and Groups. Leave out what you do not use.",
+                  "Your identity tenant's platform token URL: replace your-tenant-id with your identity tenant ID. The service user needs a role with Privilege Cloud API access, and safe membership with these permissions on each safe it acts on: List accounts, View audit log, Initiate CPM account management operations, Specify next account content, Add accounts, Update account properties, Rename accounts, View Safe members, and Manage Safe members. Disabling and enabling vault users needs the Add/Update Users vault authorization, and reading a vault user needs the Audit users vault authorization. Ending, suspending and resuming live sessions needs AllowPSMNotifications set to Yes and the service user in the Terminating or Suspending Live Sessions Users and Groups. Leave out what you do not use.",
               }),
             },
             clientId: {
@@ -143,7 +143,7 @@ export const IdiraPamSaas: ConnectorSpec = {
     '5. Afterwards, poll `getAccountDetails` until `secretManagement.lastModifiedTime` (rotation) or `secretManagement.lastReconciledTime` (reconcile) is later than before; `secretManagement.status` then says `succeeded` or `failed` (`inProcess` while the CPM works).',
     '',
     '### Gotchas',
-    '- `verifyAccountCredentials` changes no credential, but a failed verification marks the account as failed. It returns before the CPM finishes: poll `secretManagement.lastVerifiedTime` with `getAccountDetails`.',
+    '- `verifyAccountCredentials` itself changes no credential, but a failed verification marks the account as failed, and the CPM can then replace the credential if the platform reconciles out-of-sync passwords automatically. It returns before the CPM finishes: poll `secretManagement.lastVerifiedTime` with `getAccountDetails`.',
     '- Permissions are per safe: a 403 on one safe and not another means the service user lacks the needed permission on that safe.',
     '- `listAccounts` and `listSafeMembers` return one page: while the answer has a `nextLink`, call again with `offset` set to the offset in it. `listLiveSessions` and `listRecordings` return one page and `Total`: raise `offset` by the page size until you have read `Total` items.',
   ].join('\n'),

@@ -60,7 +60,7 @@ export const credentialActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'destroy',
     description:
-      "Have the CPM check that the vaulted credential still works on the target. It changes no credential, but a failed check marks the account's status as failed. Returns accountId once the request is accepted, not when it finishes; read the outcome with getAccountDetails (secretManagement.lastVerifiedTime later than before; secretManagement.status succeeded or failed). If it failed, the credential no longer matches the target and a person or a workflow has to reconcile it.",
+      "Have the CPM check that the vaulted credential still works on the target. The check itself changes no credential, but a failed check marks the account's status as failed, and the CPM can then replace the credential if the account's platform reconciles out-of-sync passwords automatically. Returns accountId once the request is accepted, not when it finishes; read the outcome with getAccountDetails (secretManagement.lastVerifiedTime later than before; secretManagement.status succeeded or failed). If it failed and the platform does not reconcile automatically, a person or a workflow has to reconcile the account.",
     input: AccountIdInputSchema,
     handler: async (ctx, input: AccountIdInput) =>
       startCpmOperation(ctx, input.accountId, 'Verify'),
