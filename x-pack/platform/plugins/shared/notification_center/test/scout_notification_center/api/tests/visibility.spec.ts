@@ -28,6 +28,9 @@ const RUN_ID = randomUUID().slice(0, 8);
 const MODEL_PREFIX = `vis-${RUN_ID}-`;
 const MODEL_SPACE_ID = `nc-visibility-models-${RUN_ID}`;
 const SPACE_ID = 'nc-visibility-space';
+// A new role and space can take a moment to take effect. Poll until the space user can call the
+// route in the space, so the first test does not race the setup.
+const SPACE_USER_READY_TIMEOUT_MS = 30_000;
 
 // One custom role per worker (the SAML username is derived from it), so this single user covers
 // both the space and the privilege cases:
@@ -94,11 +97,9 @@ apiTest.describe(
       ({ cookieHeader: editorHeader } = await samlAuth.asInteractiveUser('editor'));
       ({ cookieHeader: adminHeader } = await samlAuth.asInteractiveUser('admin'));
 
-      // A new role and space can take a moment to take effect. Wait until the space user can call
-      // the route in the space, so the first test does not race the setup.
       await expect
         .poll(async () => (await spaceUser.getNotifications(apiClient, {}, SPACE_ID)).statusCode, {
-          timeout: 30_000,
+          timeout: SPACE_USER_READY_TIMEOUT_MS,
           intervals: [500, 1000, 2000],
         })
         .toBe(200);
