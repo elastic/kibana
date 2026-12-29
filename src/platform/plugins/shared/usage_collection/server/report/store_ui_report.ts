@@ -7,10 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ISavedObjectsRepository } from '@kbn/core/server';
 import moment from 'moment';
 import type { ReportSchemaType } from './schema';
-import { storeApplicationUsage } from './store_application_usage';
+import type { IApplicationUsageBuffer } from './application_usage_buffer';
 import type { InternalUsageCountersServiceSetup } from '../usage_counters';
 
 /**
@@ -36,8 +35,8 @@ export const truncateToUtf8Bytes = (value: string, maxBytes: number): string => 
 };
 
 export async function storeUiReport(
-  internalRepository: ISavedObjectsRepository,
   usageCounters: InternalUsageCountersServiceSetup,
+  applicationUsage: IApplicationUsageBuffer,
   report: ReportSchemaType
 ) {
   const uiCounters = report.uiCounter ? Object.values(report.uiCounter) : [];
@@ -46,6 +45,8 @@ export async function storeUiReport(
 
   const momentTimestamp = moment();
   const timestamp = momentTimestamp.toDate();
+
+  applicationUsage.add(appUsages, timestamp);
 
   return Promise.allSettled([
     // User Agent
@@ -65,7 +66,5 @@ export async function storeUiReport(
         source: 'ui',
       });
     }),
-    // Application Usage
-    storeApplicationUsage(internalRepository, appUsages, timestamp),
   ]);
 }

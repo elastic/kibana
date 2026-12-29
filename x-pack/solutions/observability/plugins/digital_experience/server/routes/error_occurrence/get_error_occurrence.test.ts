@@ -89,6 +89,23 @@ describe('getErrorOccurrence', () => {
     }
   );
 
+  it('names the remote cluster the occurrence was read from, and none for this cluster', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    client.esql.query
+      .mockResolvedValueOnce(
+        esqlResponse([{ ...row, _index: 'eu-west:logs-browser.otel-default' }])
+      )
+      .mockResolvedValueOnce(esqlResponse([row]));
+    const remote = await getErrorOccurrence({ ...search, esClient }, fingerprint, {
+      direction: 'latest',
+    });
+    const local = await getErrorOccurrence({ ...search, esClient }, fingerprint, {
+      direction: 'latest',
+    });
+    expect(remote.occurrence?.cluster).toBe('eu-west');
+    expect(local.occurrence).not.toHaveProperty('cluster');
+  });
+
   it('returns only earlier session activity in chronological order, without query strings or payloads', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query.mockResolvedValue(

@@ -8,10 +8,11 @@
  */
 
 import { Parser } from '@elastic/esql';
+import { INDEX_PATTERN_COMMANDS } from '@kbn/esql-language';
 
 export function getESQLWithSafeLimit(esql: string, limit: number): string {
   const { root } = Parser.parse(esql);
-  const sourceCommand = root.commands.find(({ name }) => ['from', 'ts', 'eql'].includes(name));
+  const sourceCommand = root.commands.find(({ name }) => INDEX_PATTERN_COMMANDS.includes(name));
   if (!sourceCommand) {
     return esql;
   }

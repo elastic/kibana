@@ -94,7 +94,10 @@ export class KnowledgeIndicatorClient {
       isSignificantEventsEnabled,
       this.writer,
       this.reader,
-      deps.space
+      deps.space,
+      deps.isRuleCreationEnabled,
+      deps.isDiscoveryActive,
+      deps.getDiscoveryHandoverState
     );
   }
 
@@ -204,7 +207,6 @@ export class KnowledgeIndicatorClient {
     filters?: {
       ruleUnbacked?: RuleUnbackedFilter;
       queryIds?: string[];
-      queryTypes?: string[];
       ruleIds?: string[];
       minSeverityScore?: number;
       includeExpired?: boolean;
@@ -282,7 +284,6 @@ export class KnowledgeIndicatorClient {
       includeExcluded?: boolean;
       featureTypes?: string[];
       featureIds?: string[];
-      queryTypes?: string[];
       queryIds?: string[];
       ruleIds?: string[];
       ruleUnbacked?: RuleUnbackedFilter;
@@ -326,7 +327,6 @@ export class KnowledgeIndicatorClient {
     query: string,
     filters?: {
       ruleUnbacked?: RuleUnbackedFilter;
-      queryTypes?: string[];
       queryIds?: string[];
       ruleIds?: string[];
     },

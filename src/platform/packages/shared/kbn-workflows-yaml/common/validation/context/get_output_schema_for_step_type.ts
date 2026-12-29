@@ -10,7 +10,8 @@
 import { getBuiltInStepDefinition, hitlAuditOutputFields } from '@kbn/workflows';
 import type { GraphNodeUnion, WorkflowExecuteGraphNode } from '@kbn/workflows/graph';
 import { isAtomic, isWorkflowExecute } from '@kbn/workflows/graph';
-import { buildFieldsZodValidator } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
+import { buildFieldsZodShape } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
+import { getAllConditionalFields } from '@kbn/workflows/spec/lib/conditional_inputs';
 import { normalizeFieldsToJsonSchema } from '@kbn/workflows/spec/lib/field_conversion';
 import { z } from '@kbn/zod/v4';
 import { fromJSONSchema } from '@kbn/zod/v4/from_json_schema';
@@ -169,7 +170,7 @@ const getCalledWorkflowOutputSchema = (
   const undeclaredNames = calledWorkflow.returnedOutputNames.filter(
     (name) => !declaredNames.includes(name)
   );
-  const declaredSchema = buildFieldsZodValidator(
+  const declaredSchema = buildFieldsZodShape(
     openNestedObjects(declaredOutputs) as typeof declaredOutputs
   );
   if (undeclaredNames.length > 0 && !(declaredSchema instanceof z.ZodObject)) {
@@ -207,7 +208,8 @@ export const getOutputSchemaForStepType = (
 
     if (jsonSchema) {
       try {
-        const zodSchema = fromJSONSchema(jsonSchema);
+        // A form collects the fields of every `if`/`then`/`else` branch too.
+        const zodSchema = fromJSONSchema(getAllConditionalFields(jsonSchema));
         if (zodSchema) {
           return z.object({
             response: zodSchema as z.ZodSchema,

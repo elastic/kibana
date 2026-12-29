@@ -89,6 +89,10 @@ describe('getSLOGlobalSettingsResponseSchema', () => {
           rounding: 'weekly',
           source: 'settings',
           updatedAt: new Date('2026-11-21T10:00:00.000Z'),
+          schedule: [
+            { from: null, rounding: 'legacy' },
+            { from: new Date('2027-01-01T00:00:00.000Z'), rounding: 'weekly' },
+          ],
         },
       })
     ).toEqual({
@@ -102,6 +106,10 @@ describe('getSLOGlobalSettingsResponseSchema', () => {
         rounding: 'weekly',
         source: 'settings',
         updatedAt: '2026-11-21T10:00:00.000Z',
+        schedule: [
+          { from: null, rounding: 'legacy' },
+          { from: '2027-01-01T00:00:00.000Z', rounding: 'weekly' },
+        ],
       },
     });
   });
@@ -114,7 +122,7 @@ describe('getSLOGlobalSettingsResponseSchema', () => {
         updatedAt: null,
         effective: { enabled: false, periodDays: 365, source: 'default' },
       },
-      sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null },
+      sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null, schedule: null },
     });
 
     expect(result.success).toBe(true);
@@ -128,7 +136,7 @@ describe('getSLOGlobalSettingsResponseSchema', () => {
         updatedAt: null,
         effective: { enabled: false, periodDays: 365, source: 'other' },
       },
-      sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null },
+      sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null, schedule: null },
     });
 
     expect(result.success).toBe(false);

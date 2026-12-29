@@ -142,11 +142,12 @@ export const OverlayPoints = ({
               yAccessors={[overlay.yAccessor]}
               data={overlay.data}
               hideInLegend
+              pointBuffer={0}
               color={color}
               bubbleSeriesStyle={{
                 point: {
                   shape: PointShape.Diamond,
-                  radius: 3.5,
+                  radius: 4,
                   strokeWidth: 1,
                   fill: color,
                   stroke: euiTheme.colors.backgroundBasePlain,

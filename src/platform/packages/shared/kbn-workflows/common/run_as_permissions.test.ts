@@ -1,0 +1,106 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import { getRunAsPermissions, isOwner } from './run_as_permissions';
+
+const creator = { username: 'alice', realm: 'native', profile_uid: 'u_alice' };
+const editor = { username: 'bob', realm: 'native', profile_uid: 'u_bob' };
+
+describe('isOwner', () => {
+  it('uses the profile when available on both sides', () => {
+    expect(isOwner(creator, { ...editor, profile_uid: creator.profile_uid })).toBe(true);
+    expect(isOwner(creator, { ...creator, profile_uid: editor.profile_uid })).toBe(false);
+  });
+
+  it('requires both username and realm otherwise', () => {
+    const withoutProfile = { username: 'alice', realm: 'native' };
+    expect(isOwner(creator, withoutProfile)).toBe(true);
+    expect(isOwner(withoutProfile, creator)).toBe(true);
+    expect(isOwner(withoutProfile, { ...creator, realm: 'other' })).toBe(false);
+    expect(isOwner(withoutProfile, editor)).toBe(false);
+    expect(isOwner({ username: 'alice', realm: '' }, { username: 'alice', realm: '' })).toBe(false);
+    expect(isOwner(undefined, creator)).toBe(false);
+    expect(isOwner(creator, undefined)).toBe(false);
+  });
+});
+
+describe('getRunAsPermissions', () => {
+  const input = {
+    caller: creator,
+    canEdit: true,
+    canBind: true,
+    workflow: { run_as_owner: creator, definition: { triggers: [{ type: 'manual' }] } },
+  };
+  const allowed = { allowed: true };
+  const notOwner = { allowed: false, reason: 'not_owner' };
+
+  it('lets the creator select either mode without bind permission', () => {
+    expect(getRunAsPermissions({ ...input, canBind: false })).toEqual({
+      owner: allowed,
+      initiator: allowed,
+      service_account: { allowed: false, reason: 'needs_bind_permission' },
+    });
+  });
+
+  it('lets another editor with bind switch away from owner mode to a service account', () => {
+    const workflow = {
+      ...input.workflow,
+      definition: { ...input.workflow.definition, settings: { run_as: 'owner' } },
+    };
+    expect(getRunAsPermissions({ ...input, workflow, caller: editor })).toEqual({
+      owner: notOwner,
+      initiator: notOwner,
+      service_account: allowed,
+    });
+  });
+
+  it.each([creator, editor])('requires edit access even with bind permission (%s)', (caller) => {
+    const result = getRunAsPermissions({ ...input, caller, canEdit: false });
+    expect(Object.values(result).every(({ allowed: canSelect }) => !canSelect)).toBe(true);
+  });
+
+  it.each([undefined, { username: 'alice', realm: 'native' }])(
+    'does not grant user modes without a stored owner profile (%s)',
+    (owner) => {
+      const noProfile = { allowed: false, reason: 'owner_has_no_profile' };
+      expect(getRunAsPermissions({ ...input, workflow: { run_as_owner: owner } })).toEqual({
+        owner: noProfile,
+        initiator: noProfile,
+        service_account: allowed,
+      });
+    }
+  );
+
+  it('allows Initiator for a form trigger alongside manual', () => {
+    const workflow = {
+      ...input.workflow,
+      definition: { triggers: [{ type: 'manual' }, { type: 'form' }] },
+    };
+    expect(getRunAsPermissions({ ...input, workflow })).toEqual({
+      owner: allowed,
+      initiator: allowed,
+      service_account: allowed,
+    });
+  });
+
+  it.each([
+    ['scheduled', 'has_schedule'],
+    ['cases.updated', 'has_event_trigger'],
+    ['alert', 'has_alert_action'],
+  ])('restricts only Initiator for a %s trigger', (type, reason) => {
+    const definition = { triggers: [{ type: 'manual' }, { type }] };
+    const workflow = { ...input.workflow, definition };
+    expect(getRunAsPermissions({ ...input, workflow })).toEqual({
+      owner: allowed,
+      initiator: { allowed: false, reason },
+      service_account: allowed,
+    });
+    expect(getRunAsPermissions({ ...input, workflow, caller: editor }).initiator).toEqual(notOwner);
+  });
+});
