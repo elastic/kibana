@@ -8,7 +8,7 @@
 // receives the configuration from the parser and renders
 import React, { useCallback, useContext, useMemo, useState } from 'react';
 import { css } from '@emotion/react';
-import { reduce } from 'lodash';
+import { castArray, reduce } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import { EuiButton, EuiToolTip } from '@elastic/eui';
 import { getFieldValue } from '@kbn/discover-utils';
@@ -21,6 +21,14 @@ import { expandDottedObject } from '../../../../../../common/utils/expand_dotted
 import { AlertDataContext } from '../../../../../flyout_v2/document/tools/investigation_guide/components/investigation_guide_view';
 import { useKibana } from '../../../../lib/kibana';
 import { OsqueryFlyout } from '../../../../../detections/components/osquery/osquery_flyout';
+import { getThirdPartyAgentTypeFromEventModules } from '../../../../lib/endpoint/utils/get_third_party_agent_type_from_event_modules';
+
+const THIRD_PARTY_AGENT_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.markdown.osquery.thirdPartyAgentTooltip',
+  {
+    defaultMessage: 'Osquery is not available for third-party integrations',
+  }
+);
 
 const OsqueryButtonIcon: React.FC = () => {
   const { osquery } = useKibana().services;
@@ -42,6 +50,14 @@ export const OsqueryRenderer = ({
   const hit = useContext(AlertDataContext);
   const agentId = useMemo(() => getFieldValue(hit, 'agent.id') as string | undefined, [hit]);
   const alertId = useMemo(() => hit.raw._id, [hit]);
+  // Third-party EDR alerts carry the ingesting Elastic Agent's id, not the alerted host's
+  const isThirdPartyAgent = useMemo(() => {
+    const eventModules = hit.flattened['event.module'];
+    return (
+      eventModules != null &&
+      getThirdPartyAgentTypeFromEventModules(castArray(eventModules).map(String)) !== undefined
+    );
+  }, [hit]);
   // This is a duplication of the code happening in the `timelineSearchStrategy`
   // We're doing this here to avoid having to refactor the `OsqueryFlyout` to receive the data in a different format.
   // The approach is to recreate the array similar to the one returned within the `timelineSearchStrategy` and that we often call in the call `dataFormattedForFieldBrowser`;
@@ -68,11 +84,16 @@ export const OsqueryRenderer = ({
 
   return (
     <>
-      <EuiToolTip content={interactionsUpsellingMessage}>
+      <EuiToolTip
+        content={
+          interactionsUpsellingMessage ??
+          (isThirdPartyAgent ? THIRD_PARTY_AGENT_TOOLTIP : undefined)
+        }
+      >
         <EuiButton
           iconType={OsqueryButtonIcon}
           onClick={handleOpen}
-          disabled={!!interactionsUpsellingMessage}
+          disabled={!!interactionsUpsellingMessage || isThirdPartyAgent}
           css={css`
             > span > img {
               margin-block-end: 0;
