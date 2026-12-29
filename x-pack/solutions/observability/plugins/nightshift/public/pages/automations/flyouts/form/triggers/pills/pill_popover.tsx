@@ -7,6 +7,11 @@
 
 import React, { useState } from 'react';
 import { EuiFormControlButton, EuiPopover } from '@elastic/eui';
+import { getEbtProps } from '@kbn/ebt-click';
+import {
+  NIGHTSHIFT_EBT_ACTIONS,
+  NIGHTSHIFT_EBT_ELEMENTS,
+} from '../../../../../../common/ebt_constants';
 
 export const PillPopover = ({
   label,
@@ -15,6 +20,10 @@ export const PillPopover = ({
   testSubject,
   isInvalid = false,
   isDisabled = false,
+  buttonEbt = {
+    action: NIGHTSHIFT_EBT_ACTIONS.OPEN_AUTOMATION_TRIGGER_FILTER,
+    element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_FORM,
+  },
 }: {
   label: string;
   ariaLabel: string;
@@ -22,6 +31,7 @@ export const PillPopover = ({
   testSubject: string;
   isInvalid?: boolean;
   isDisabled?: boolean;
+  buttonEbt?: Parameters<typeof getEbtProps>[0];
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   return (
@@ -44,6 +54,7 @@ export const PillPopover = ({
           iconSide="right"
           onClick={() => setIsOpen((open) => !open)}
           data-test-subj={testSubject}
+          {...getEbtProps(buttonEbt)}
         />
       }
     >

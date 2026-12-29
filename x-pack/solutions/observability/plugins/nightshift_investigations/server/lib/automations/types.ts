@@ -6,6 +6,7 @@
  */
 
 import type { AlertSeverity } from '@kbn/rule-data-utils';
+import type { Severity } from '@kbn/significant-events-schema';
 import type { PresetSchedule } from '../../../common/automation_schedule';
 import type { AlertSourceMode } from '../../../common/automation_limits';
 
@@ -36,6 +37,11 @@ export type NightshiftTriggerRow =
       /** Matched against the alert reason (`kibana.alert.reason`). Classic alerts only. */
       messageFilter?: string;
       messageFilterMatchMode?: MessageFilterMatchMode;
+      /** New configurator alert rows opt out explicitly. Omitted values preserve legacy matching. */
+    }
+  | {
+      kind: 'significant_event';
+      severities?: Severity[];
     }
   | (PresetSchedule & { kind: 'schedule' })
   | {

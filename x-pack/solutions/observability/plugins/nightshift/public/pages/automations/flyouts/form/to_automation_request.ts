@@ -46,6 +46,12 @@ const toTriggerRow = (
       ...toMessageFilter(messageFilter, trigger.messageFilterRegex),
     };
   }
+  if (trigger.kind === 'significant_event') {
+    return {
+      kind: trigger.kind,
+      ...(trigger.severities.length ? { severities: trigger.severities } : {}),
+    };
+  }
   if (isSlackTrigger(trigger)) {
     const messageFilter = trigger.messageFilter.trim();
     return {

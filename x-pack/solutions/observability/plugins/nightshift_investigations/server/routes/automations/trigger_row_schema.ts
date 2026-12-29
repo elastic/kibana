@@ -7,6 +7,7 @@
 
 import { lazySchema, z } from '@kbn/zod/v4';
 import { ALERT_SEVERITY_VALUES } from '@kbn/rule-data-utils';
+import { SEVERITY_OPTIONS, severitySchema } from '@kbn/significant-events-schema';
 import { presetScheduleSchema } from '../../../common/automation_schedule';
 import {
   MAX_ACTION_GROUPS,
@@ -39,6 +40,10 @@ export const triggerRowSchema = lazySchema(() =>
       actionGroups: z.array(z.string().trim().min(1).max(500)).max(MAX_ACTION_GROUPS).optional(),
       messageFilter: z.string().max(MAX_MESSAGE_FILTER_LENGTH).optional(),
       messageFilterMatchMode: z.enum(['substring', 'regex']).optional(),
+    }),
+    z.object({
+      kind: z.literal('significant_event'),
+      severities: z.array(severitySchema).max(SEVERITY_OPTIONS.length).optional(),
     }),
     presetScheduleSchema.and(
       z.object({
