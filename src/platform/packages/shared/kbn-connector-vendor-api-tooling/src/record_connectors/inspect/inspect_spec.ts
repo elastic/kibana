@@ -18,6 +18,7 @@ import {
 } from '../../emulator/schema/json_tree';
 import {
   HTTP_METHODS,
+  parametersOf,
   pathItemEntries,
   pathItemOf,
 } from '../../emulator/protocols/openapi/openapi_paths';
@@ -138,16 +139,9 @@ const describeParameters = (
   pathItem: JsonObject,
   operation: JsonObject,
   depth: number
-): JsonObject[] => {
-  const byKey = new Map<string, JsonObject>();
-  for (const list of [pathItem.parameters, operation.parameters]) {
-    for (const entry of Array.isArray(list) ? list : []) {
-      const parameter = resolveLocalObject(document, entry);
-      byKey.set(`${parameter.in}:${parameter.name}`, parameter);
-    }
-  }
-  return [...byKey.values()].map((parameter) => {
-    const location = String(parameter.in);
+): JsonObject[] =>
+  parametersOf(document, pathItem, operation).map((parameter) => {
+    const { in: location } = parameter;
     const style = typeof parameter.style === 'string' ? parameter.style : DEFAULT_STYLE[location];
     return withoutUndefined({
       name: parameter.name,
@@ -164,7 +158,6 @@ const describeParameters = (
         : { content: describeContent(document, parameter.content, depth) }),
     });
   });
-};
 
 const isSuccess = (status: string) => /^[23]/.test(status) || status === 'default';
 

@@ -7,7 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { isHttpMethod, operationAt, pathItemEntries, pathItemOf } from './openapi_paths';
+import {
+  isHttpMethod,
+  operationAt,
+  parametersOf,
+  pathItemEntries,
+  pathItemOf,
+} from './openapi_paths';
 
 const document = {
   paths: {
@@ -48,5 +54,35 @@ describe('isHttpMethod', () => {
   it('tells an operation key from the other keys of a Path Item', () => {
     expect(isHttpMethod('patch')).toBe(true);
     expect(isHttpMethod('parameters')).toBe(false);
+  });
+});
+
+describe('parametersOf', () => {
+  it("follows refs, and lets an operation override its path's parameters", () => {
+    const limit = { name: 'limit', in: 'query', schema: { type: 'integer' } };
+    const spec = { components: { parameters: { Limit: limit } } };
+    const pathItem = {
+      parameters: [
+        { name: 'id', in: 'path', required: true },
+        { name: 'limit', in: 'query', description: "the path's" },
+        { name: 'id', in: 'query' },
+      ],
+    };
+    const operation = {
+      parameters: [
+        { $ref: '#/components/parameters/Limit' },
+        { $ref: '#/components/parameters/Missing' },
+      ],
+    };
+
+    expect(parametersOf(spec, pathItem, operation)).toEqual([
+      { name: 'id', in: 'path', required: true },
+      limit,
+      { name: 'id', in: 'query' },
+    ]);
+  });
+
+  it('gives none for an operation without parameters', () => {
+    expect(parametersOf({}, {}, {})).toEqual([]);
   });
 });

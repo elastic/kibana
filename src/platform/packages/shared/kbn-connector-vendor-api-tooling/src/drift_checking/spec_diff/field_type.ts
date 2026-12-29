@@ -19,7 +19,11 @@
 
 import type { SpecChange } from '../drift_types';
 import { resolveLocalRef } from '../../emulator/schema/json_tree';
-import { isSuccessStatusKey, pathItemOf } from '../../emulator/protocols/openapi/openapi_paths';
+import {
+  isSuccessStatusKey,
+  parametersOf,
+  pathItemOf,
+} from '../../emulator/protocols/openapi/openapi_paths';
 import { quoted, requestParameterOf } from './oasdiff_text';
 import { isRecord } from '../../emulator/schema/schema_walk';
 
@@ -269,20 +273,10 @@ const lookupIn = ({ id, text, operation }: SpecChange, document: unknown): Looku
     if (parameter === undefined) {
       return {};
     }
-    // The operation's own parameters override those of its path.
-    const parameters = [
-      ...(Array.isArray(spec.parameters) ? spec.parameters : []),
-      ...(isRecord(pathItem) && Array.isArray(pathItem.parameters) ? pathItem.parameters : []),
-    ].map((declared) => resolveLocalRef(document, declared));
-    const found = parameters.find(
-      (candidate) =>
-        isRecord(candidate) &&
-        candidate.in === parameter.location &&
-        candidate.name === parameter.name
+    const found = parametersOf(document, pathItem ?? {}, spec).find(
+      (candidate) => candidate.in === parameter.location && candidate.name === parameter.name
     );
-    return isRecord(found) && found.schema !== undefined
-      ? { type: lengthened(typeOf(document, found.schema)) }
-      : {};
+    return found?.schema !== undefined ? { type: lengthened(typeOf(document, found.schema)) } : {};
   }
 
   // A response header is not in the body, where a property of the same name may be.

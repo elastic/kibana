@@ -9,7 +9,7 @@
 
 import { MS_PATHS_EXTENSION } from '../../contract/extensions';
 import type { JsonObject } from '../../schema/json_tree';
-import { resolvePathItem } from '../../schema/json_tree';
+import { resolveLocalRef, resolvePathItem } from '../../schema/json_tree';
 import { isRecord } from '../../schema/schema_walk';
 
 /** The keys of a Path Item that hold operations. */
@@ -59,4 +59,31 @@ export const operationAt = (
 ): JsonObject | undefined => {
   const operation = pathItemOf(document, path)?.[method.toLowerCase()];
   return isRecord(operation) ? operation : undefined;
+};
+
+/** A Parameter Object that has the two fields that identify it. */
+type NamedParameter = JsonObject & { readonly name: string; readonly in: string };
+
+const isNamedParameter = (value: unknown): value is NamedParameter =>
+  isRecord(value) && typeof value.name === 'string' && typeof value.in === 'string';
+
+/**
+ * The parameters of an operation, with their `$ref`s followed: those of its path, then its own. One
+ * of its own overrides the path's with the same name and location.
+ */
+export const parametersOf = (
+  document: unknown,
+  pathItem: JsonObject,
+  operation: JsonObject
+): NamedParameter[] => {
+  const byKey = new Map<string, NamedParameter>();
+  for (const list of [pathItem.parameters, operation.parameters]) {
+    for (const entry of Array.isArray(list) ? list : []) {
+      const parameter = resolveLocalRef(document, entry);
+      if (isNamedParameter(parameter)) {
+        byKey.set(`${parameter.in}:${parameter.name}`, parameter);
+      }
+    }
+  }
+  return [...byKey.values()];
 };

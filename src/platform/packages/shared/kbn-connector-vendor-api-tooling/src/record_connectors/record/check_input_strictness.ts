@@ -13,7 +13,11 @@ import type { StrictnessGap } from './compare_input_strictness';
 import { compareInputStrictness } from './compare_input_strictness';
 import type { JsonObject } from '../../emulator/schema/json_tree';
 import { resolveLocalRef } from '../../emulator/schema/json_tree';
-import { isHttpMethod, pathItemOf } from '../../emulator/protocols/openapi/openapi_paths';
+import {
+  isHttpMethod,
+  parametersOf,
+  pathItemOf,
+} from '../../emulator/protocols/openapi/openapi_paths';
 import { operationLabel } from '../../shared/common/matched_operation';
 import { isRecord } from '../../emulator/schema/schema_walk';
 
@@ -141,20 +145,11 @@ const fieldsOf = (
   if (!pathItem || !isRecord(operation)) {
     return { fields: [] };
   }
-  const byKey = new Map<string, JsonObject>();
-  for (const list of [pathItem.parameters, operation.parameters]) {
-    for (const entry of Array.isArray(list) ? list : []) {
-      const parameter = resolveLocalRef(document, entry);
-      if (isRecord(parameter) && typeof parameter.name === 'string') {
-        byKey.set(`${parameter.in}:${parameter.name}`, parameter);
-      }
-    }
-  }
-  const parameters = [...byKey.values()].map((parameter) => ({
+  const parameters = parametersOf(document, pathItem, operation).map((parameter) => ({
     label: `${parameter.in} ${parameter.name}`,
-    name: String(parameter.name),
-    path: String(parameter.name),
-    in: String(parameter.in),
+    name: parameter.name,
+    path: parameter.name,
+    in: parameter.in,
     schema: resolveSchema(document, parameter.schema),
   }));
   return { fields: [...parameters, ...bodyFieldsOf(document, operation)], template: path };

@@ -9,7 +9,11 @@
 
 import type { JsonObject } from '../../emulator/schema/json_tree';
 import { resolveLocalObject } from '../../emulator/schema/json_tree';
-import { isSuccessStatusKey, pathItemOf } from '../../emulator/protocols/openapi/openapi_paths';
+import {
+  isSuccessStatusKey,
+  parametersOf,
+  pathItemOf,
+} from '../../emulator/protocols/openapi/openapi_paths';
 import type { ManifestPagination } from '../../shared/common/manifest';
 import { isRecord } from '../../emulator/schema/schema_walk';
 
@@ -157,33 +161,24 @@ const jsonSchemaOf = (document: JsonObject, content: unknown): JsonObject | unde
   return media && isRecord(media.schema) ? resolveLocalObject(document, media.schema) : undefined;
 };
 
-const parametersOf = (document: JsonObject, pathItem: JsonObject, operation: JsonObject) => {
-  const declared = [pathItem.parameters, operation.parameters]
-    .flatMap((list) => (Array.isArray(list) ? list : []))
-    .map((parameter) => resolveLocalObject(document, parameter))
-    .filter(
-      (parameter): parameter is JsonObject & { name: string; in: 'query' | 'header' } =>
-        typeof parameter.name === 'string' &&
-        (parameter.in === 'query' || parameter.in === 'header')
-    )
-    .map(({ name, in: location, schema }) => ({
-      name,
-      in: location,
-      schema: resolveLocalObject(document, schema),
-    }));
-  // An operation's parameter overrides a path-level one with the same name and location.
-  const effective = [
-    ...new Map(
-      declared.map((parameter) => [`${parameter.in}:${parameter.name}`, parameter])
-    ).values(),
-  ];
+const requestFieldsOf = (
+  document: JsonObject,
+  pathItem: JsonObject,
+  operation: JsonObject
+): Parameter[] => {
+  const parameters = parametersOf(document, pathItem, operation).flatMap(
+    ({ name, in: location, schema }): Parameter[] =>
+      location === 'query' || location === 'header'
+        ? [{ name, in: location, schema: resolveLocalObject(document, schema) }]
+        : []
+  );
   const body = jsonSchemaOf(document, resolveLocalObject(document, operation.requestBody).content);
   const bodyFields = body
     ? fieldsOf(document, body)
         .filter(({ schema }) => !isRecord(schema.properties))
         .map(({ path, schema }) => ({ name: path, in: 'body' as const, schema }))
     : [];
-  return [...effective, ...bodyFields];
+  return [...parameters, ...bodyFields];
 };
 
 interface SuccessResponse {
@@ -439,7 +434,7 @@ export const assessPagination = (
 ): PaginationAssessment => {
   const pathItem = pathItemOf(document, path) ?? {};
   const operation = resolveLocalObject(document, pathItem[method]);
-  const parameters = parametersOf(document, pathItem, operation);
+  const parameters = requestFieldsOf(document, pathItem, operation);
   const response = successResponseOf(document, operation);
   const itemsPath = itemsPathOf(document, response.schema);
 
