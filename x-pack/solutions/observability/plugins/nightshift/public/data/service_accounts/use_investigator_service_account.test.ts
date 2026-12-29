@@ -9,10 +9,7 @@ import React from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { useKibana } from '../../hooks/use_kibana';
-import {
-  isNightshiftSetUp,
-  useSetUpNightshiftServiceAccount,
-} from './use_investigator_service_account';
+import { useSetUpNightshiftServiceAccount } from './use_investigator_service_account';
 
 jest.mock('../../hooks/use_kibana', () => ({ useKibana: jest.fn() }));
 jest.mock('@kbn/nightshift-shared', () => ({
@@ -80,24 +77,5 @@ describe('useSetUpNightshiftServiceAccount', () => {
     await waitFor(() =>
       expect(addSuccess).toHaveBeenCalledWith({ title: 'Elastic nightshift enabled' })
     );
-  });
-});
-
-describe('isNightshiftSetUp', () => {
-  it('is set up once the bound investigation is installed and enabled', () => {
-    expect(isNightshiftSetUp(status())).toBe(true);
-  });
-
-  it.each([
-    ['service accounts are turned off', { serviceAccountsEnabled: false }],
-    ['the bound investigation is missing', { installed: false, enabled: null }],
-    ['the bound investigation is disabled', { enabled: false }],
-    ['the entry point is bound to another account', { bound: false }],
-  ])('is not set up when %s', (_, overrides) => {
-    expect(isNightshiftSetUp(status(overrides))).toBe(false);
-  });
-
-  it('is not set up without a status', () => {
-    expect(isNightshiftSetUp(undefined)).toBe(false);
   });
 });

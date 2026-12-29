@@ -93,7 +93,7 @@ export class NavigationPublicPlugin implements Plugin<
       });
 
       const solutionView = activeSpace?.solution;
-      // Serverless always has a solution nav; `initNavigation` marks it customizable.
+      // Serverless always has a solution nav, which `initNavigation` marks customizable.
       if (!isServerless) {
         this.customizationService.setCustomizable(
           this.isSolutionNavEnabled && isKnownSolutionView(solutionView)
@@ -168,6 +168,7 @@ export class NavigationPublicPlugin implements Plugin<
         if (!this.claimActiveSolution(id)) return;
         chrome.project.initNavigation(id, navigationTree$);
         if (!isUnauthenticated) {
+          this.customizationService.setCustomizable(true);
           this.customizationService.enableUi({ core, chrome, security, solution: id });
         }
       },

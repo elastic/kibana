@@ -14,7 +14,7 @@ import {
   hideOverviewNavItem,
   OVERVIEW_NAV_ITEM_ID,
   restoreOverviewNavItem,
-} from './hide_overview_nav_item';
+} from './overview_nav_item';
 import { showOverviewHiddenToast } from './overview_hidden_toast';
 
 jest.mock('./overview_hidden_toast', () => ({ showOverviewHiddenToast: jest.fn() }));
@@ -27,7 +27,6 @@ const setup = ({
   alreadyHidden = false,
   completeOverview = true,
   solution = 'oblt',
-  setUp = true,
   hideResult = 'hidden',
   withNavigation = true,
 }: {
@@ -36,7 +35,6 @@ const setup = ({
   alreadyHidden?: boolean;
   completeOverview?: boolean;
   solution?: string;
-  setUp?: boolean;
   hideResult?: 'hidden' | 'skipped';
   withNavigation?: boolean;
 } = {}) => {
@@ -53,7 +51,6 @@ const setup = ({
 
   const spaces = spacesPluginMock.createStartContract();
   spaces.getActiveSpace = jest.fn().mockResolvedValue({ solution } as Pick<Space, 'solution'>);
-  const isNightshiftSetUp = jest.fn().mockResolvedValue(setUp);
 
   const run = () =>
     hideOverviewNavItem({
@@ -63,10 +60,9 @@ const setup = ({
         spaces,
       },
       isServerless,
-      isNightshiftSetUp,
     });
 
-  return { run, navigation, isNightshiftSetUp };
+  return { run, navigation };
 };
 
 describe('hideOverviewNavItem', () => {
@@ -92,7 +88,6 @@ describe('hideOverviewNavItem', () => {
     expect(showToastMock).not.toHaveBeenCalled();
   });
 
-  // A caller's setup check may cost a request, so it must come after every free check.
   it.each([
     ['Overview was already hidden once for this user', { alreadyHidden: true }],
     ['the navigation plugin is unavailable', { withNavigation: false }],
@@ -102,17 +97,8 @@ describe('hideOverviewNavItem', () => {
       { isServerless: true, completeOverview: false },
     ],
     ['the stateful space is not an Observability space', { solution: 'es' }],
-  ])('neither reads the setup status nor hides when %s', async (_label, overrides) => {
-    const { run, navigation, isNightshiftSetUp } = setup(overrides);
-
-    await run();
-
-    expect(isNightshiftSetUp).not.toHaveBeenCalled();
-    expect(navigation.hideItemByDefault).not.toHaveBeenCalled();
-  });
-
-  it('does not hide Overview where Nightshift is not set up', async () => {
-    const { run, navigation } = setup({ setUp: false });
+  ])('does not hide Overview when %s', async (_label, overrides) => {
+    const { run, navigation } = setup(overrides);
 
     await run();
 

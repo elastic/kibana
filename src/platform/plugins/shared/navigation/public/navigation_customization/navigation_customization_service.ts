@@ -38,8 +38,8 @@ import { NavigationCustomizationReporter } from './navigation_customization_repo
 const NAV_SNAPSHOT_TIMEOUT_MS = 5_000;
 
 /**
- * Upper bound for `hideItemByDefault` waiting to learn whether the nav is customizable (stateful
- * only learns it once the active space resolves). On timeout it skips, and a later call retries.
+ * Upper bound for hiding or restoring an item waiting to learn whether the nav is customizable
+ * (stateful only learns it once the active space resolves). On timeout it skips; a later call retries.
  */
 const CUSTOMIZABLE_TIMEOUT_MS = 10_000;
 
@@ -56,6 +56,19 @@ export type RestoreItemHiddenByDefaultResult = 'restored' | 'skipped';
  * user had already moved or hid it. Restoring only undoes the first.
  */
 type AutoHiddenItems = Record<string, HideItemByDefaultResult>;
+
+type UserStorage = CoreStart['userStorage'];
+
+// Both are written by hide and restore, so read with get(), not peek(): peek() could be a stale base.
+const readAutoHidden = (userStorage: UserStorage): Promise<AutoHiddenItems> =>
+  userStorage.get<AutoHiddenItems>(NAV_AUTO_HIDDEN_STORAGE_KEY, {});
+
+const readCustomization = (userStorage: UserStorage): Promise<NavigationCustomization> =>
+  userStorage.get<NavigationCustomization>(NAV_CUSTOMIZATION_STORAGE_KEY, EMPTY_CUSTOMIZATION);
+
+// `hidden` is typed as deep link ids but holds node ids (`id ?? link`), so compare as strings.
+const isHidden = ({ hidden }: NavigationCustomization, id: string): boolean =>
+  hidden.some((hiddenId) => hiddenId === id);
 
 export interface NavigationCustomizationServiceStartDeps {
   core: CoreStart;
@@ -140,7 +153,6 @@ export class NavigationCustomizationService {
     // Once the active space resolves, enable save reporting and emit the
     // per-load nav-state event (the reporter dedupes it to once per lifecycle).
     if (solution) {
-      this.isCustomizable$.next(true);
       this.reporter.markSolutionResolved();
       this.reporter.reportLoadedOnce({
         analytics: core.analytics,
@@ -167,8 +179,8 @@ export class NavigationCustomizationService {
   }
 
   /**
-   * Records whether the active space's nav can be customized (stateful: a solution view, not the
-   * classic nav). On Serverless, `enableUi` records it when it receives the solution.
+   * Records whether the active nav can be customized: a solution nav, not the classic one. Until
+   * it is called, hiding and restoring wait for it.
    */
   setCustomizable(isCustomizable: boolean): void {
     this.isCustomizable$.next(isCustomizable);
@@ -228,7 +240,7 @@ export class NavigationCustomizationService {
   }
 
   /** User storage, once it is known to be usable and the active nav customizable; else undefined. */
-  private async getWritableUserStorage(): Promise<CoreStart['userStorage'] | undefined> {
+  private async getWritableUserStorage(): Promise<UserStorage | undefined> {
     const userStorage = this.deps?.core.userStorage;
     if (!userStorage?.isAvailable()) return undefined;
 
@@ -245,21 +257,17 @@ export class NavigationCustomizationService {
     const userStorage = await this.getWritableUserStorage();
     if (!userStorage) return 'skipped';
 
-    // Read with get(), not peek(): both are written below, and peek() could be a stale base.
-    const autoHidden = await userStorage.get<AutoHiddenItems>(NAV_AUTO_HIDDEN_STORAGE_KEY, {});
+    const autoHidden = await readAutoHidden(userStorage);
     if (Object.hasOwn(autoHidden, id)) return 'skipped';
 
-    const { moves, hidden } = await userStorage.get<NavigationCustomization>(
-      NAV_CUSTOMIZATION_STORAGE_KEY,
-      EMPTY_CUSTOMIZATION
-    );
-    const isCustomizedByUser =
-      hidden.some((hiddenId) => hiddenId === id) || moves.some((move) => move.id === id);
+    const customization = await readCustomization(userStorage);
+    const { moves, hidden } = customization;
+    const isCustomizedByUser = isHidden(customization, id) || moves.some((move) => move.id === id);
 
     if (!isCustomizedByUser) {
       await userStorage.set<NavigationCustomization>(NAV_CUSTOMIZATION_STORAGE_KEY, {
         moves,
-        // Hidden ids are node ids (`id ?? link`), not only deep links; the modal casts the same way.
+        // Node ids, not only deep links (see `isHidden`); the modal casts the same way.
         hidden: [...hidden, id] as NavigationCustomization['hidden'],
       });
     }
@@ -281,20 +289,17 @@ export class NavigationCustomizationService {
     const userStorage = await this.getWritableUserStorage();
     if (!userStorage) return 'skipped';
 
-    const autoHidden = await userStorage.get<AutoHiddenItems>(NAV_AUTO_HIDDEN_STORAGE_KEY, {});
+    const autoHidden = await readAutoHidden(userStorage);
     if (!Object.hasOwn(autoHidden, id)) return 'skipped';
 
     let restored = false;
     if (autoHidden[id] === 'hidden') {
-      const { moves, hidden } = await userStorage.get<NavigationCustomization>(
-        NAV_CUSTOMIZATION_STORAGE_KEY,
-        EMPTY_CUSTOMIZATION
-      );
+      const customization = await readCustomization(userStorage);
       // Not hidden any more means the user already brought it back.
-      if (hidden.some((hiddenId) => hiddenId === id)) {
+      if (isHidden(customization, id)) {
         await this.saveCustomization(userStorage, {
-          moves,
-          hidden: hidden.filter((hiddenId) => hiddenId !== id),
+          moves: customization.moves,
+          hidden: customization.hidden.filter((hiddenId) => hiddenId !== id),
         });
         restored = true;
       }
@@ -311,7 +316,7 @@ export class NavigationCustomizationService {
 
   /** Removes the key when nothing is customized any more, as the modal's save does. */
   private saveCustomization(
-    userStorage: CoreStart['userStorage'],
+    userStorage: UserStorage,
     customization: NavigationCustomization
   ): Promise<unknown> {
     return customization.moves.length === 0 && customization.hidden.length === 0

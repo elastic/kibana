@@ -588,14 +588,6 @@ describe('NavigationCustomizationService', () => {
       }
     });
 
-    it('treats the nav as customizable once enableUi receives the solution (Serverless)', async () => {
-      const { core, chrome, service } = startWithStorage({ isCustomizable: 'unknown' });
-
-      service.enableUi({ core, chrome, solution: 'oblt' });
-
-      await expect(service.hideItemByDefault('a')).resolves.toBe('hidden');
-    });
-
     it('skips for unauthenticated users', async () => {
       const { core, service } = startWithStorage({ isUnauthenticated: true });
 

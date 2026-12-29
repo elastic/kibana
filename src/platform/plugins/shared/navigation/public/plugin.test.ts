@@ -435,5 +435,20 @@ describe('Navigation Plugin', () => {
       await expect(contract.hideItemByDefault('a')).resolves.toBe('skipped');
       expect(coreStart.userStorage.set).not.toHaveBeenCalled();
     });
+
+    it('hides the item on Serverless once the solution registers its navigation', async () => {
+      const { plugin, coreStart, unifiedSearch, cloud } = setup({ buildFlavor: 'serverless' });
+      (coreStart.userStorage.get as jest.Mock).mockImplementation(
+        (_key: string, defaultValue: unknown) => Promise.resolve(defaultValue)
+      );
+      (coreStart.security.authc.getCurrentUser as jest.Mock).mockResolvedValue({
+        username: 'test-user',
+      });
+      const contract = plugin.start(coreStart, { unifiedSearch, cloud });
+
+      contract.initNavigation('oblt', of({ body: [] }));
+
+      await expect(contract.hideItemByDefault('a')).resolves.toBe('hidden');
+    });
   });
 });

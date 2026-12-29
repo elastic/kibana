@@ -26,24 +26,19 @@ const getOverviewNavItemId = (isServerless: boolean): string =>
 const COMPLETE_OVERVIEW_FEATURE_ID = 'observability:complete_overview';
 
 /**
- * Once per user and space, moves the Observability "Overview" nav item under More where
- * Nightshift is set up, and tells the user how to bring it back. Overview misleads users looking
- * for Nightshift's problems (nightshift-program#2578).
- *
- * Checks run cheapest first. `isNightshiftSetUp` is only called once every other check passes,
- * so a caller may pass one that costs a request.
+ * Once per user and space, moves the Observability "Overview" nav item under More, and tells the
+ * user how to bring it back. For callers that know Nightshift is set up: Overview misleads users
+ * looking for Nightshift's problems (nightshift-program#2578).
  * Rejects when saving fails; the next call retries.
  */
 export const hideOverviewNavItem = async ({
   coreStart,
   pluginsStart: { navigation, spaces },
   isServerless,
-  isNightshiftSetUp,
 }: {
   coreStart: CoreStart;
   pluginsStart: Pick<NightshiftStartDependencies, 'navigation' | 'spaces'>;
   isServerless: boolean;
-  isNightshiftSetUp: () => Promise<boolean>;
 }): Promise<void> => {
   if (!navigation) return;
   if (!getNightshiftCapabilities(coreStart.application.capabilities.nightshift).canShow) return;
@@ -58,8 +53,6 @@ export const hideOverviewNavItem = async ({
     const activeSpace = await spaces?.getActiveSpace();
     if (activeSpace?.solution !== 'oblt') return;
   }
-
-  if (!(await isNightshiftSetUp())) return;
 
   const result = await navigation.hideItemByDefault(id);
   if (result === 'hidden') {

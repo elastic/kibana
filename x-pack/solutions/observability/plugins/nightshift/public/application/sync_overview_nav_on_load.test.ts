@@ -9,11 +9,11 @@ import { coreMock } from '@kbn/core/public/mocks';
 import {
   hideOverviewNavItem,
   restoreOverviewNavItem,
-} from '../data/overview_nav/hide_overview_nav_item';
+} from '../data/overview_nav/overview_nav_item';
 import type { NightshiftStartDependencies } from '../types';
 import { syncOverviewNavOnLoad } from './sync_overview_nav_on_load';
 
-jest.mock('../data/overview_nav/hide_overview_nav_item', () => ({
+jest.mock('../data/overview_nav/overview_nav_item', () => ({
   hideOverviewNavItem: jest.fn().mockResolvedValue(undefined),
   restoreOverviewNavItem: jest.fn().mockResolvedValue(undefined),
 }));

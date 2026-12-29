@@ -15,7 +15,8 @@ import { test } from '../fixtures';
 const OVERVIEW_DEEP_LINK_ID = 'observability-overview';
 /** The browser user's nav state the feature writes, cleared so every run starts from scratch. */
 const NAV_USER_STORAGE_KEYS = ['navigation:autoHidden', 'navigation:customization'];
-const TOAST_TIMEOUT = 60_000;
+/** The nav updates after the page loads, once Nightshift's availability check returns. */
+const NAV_UPDATE_TIMEOUT = 60_000;
 
 // Local only: the feature flag can only be overridden where dynamic config overrides are allowed.
 test.describe(
@@ -70,7 +71,7 @@ test.describe(
         await nav.gotoLanding();
         await nav.waitForLoad();
 
-        await expect(toast).toBeVisible({ timeout: TOAST_TIMEOUT });
+        await expect(toast).toBeVisible({ timeout: NAV_UPDATE_TIMEOUT });
         await expect(nav.navItemInPrimaryByDeepLinkId(OVERVIEW_DEEP_LINK_ID)).toHaveCount(0);
         await nav.openMoreMenu();
         await expect(nav.navItemInMoreByDeepLinkId(OVERVIEW_DEEP_LINK_ID)).toBeVisible();
@@ -90,7 +91,7 @@ test.describe(
         await nav.waitForLoad();
 
         await expect(nav.navItemInPrimaryByDeepLinkId(OVERVIEW_DEEP_LINK_ID)).toBeVisible({
-          timeout: TOAST_TIMEOUT,
+          timeout: NAV_UPDATE_TIMEOUT,
         });
       });
     });

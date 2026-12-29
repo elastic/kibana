@@ -24,10 +24,12 @@ import {
 } from '@kbn/nightshift-shared';
 import { isHttpClientError } from '../../common/http_error';
 import { useKibana } from '../../hooks/use_kibana';
-import { hideOverviewNavItem } from '../overview_nav/hide_overview_nav_item';
+import { hideOverviewNavItem } from '../overview_nav/overview_nav_item';
 import { NIGHTSHIFT_ONBOARDING_QUERY_KEY } from '../query_keys';
 import { createBrowserServiceAccountsApi } from './browser_service_accounts_api';
 
+// Defined with the status type in nightshift_investigations; still exported here because pages
+// import it, and their tests mock it, through this module.
 export { isNightshiftSetUp };
 
 const QUERY_KEY = ['nightshift.investigatorServiceAccount'] as const;
@@ -177,14 +179,13 @@ export const useSetUpNightshiftServiceAccount = (): UseMutationResult<
       });
       warnAboutUnboundAutomations(status, notifications);
       // Hide Overview now rather than on the next page load. The page-load trigger then skips.
-      hideOverviewNavItem({
-        coreStart: services,
-        pluginsStart: services,
-        isServerless,
-        isNightshiftSetUp: async () => isNightshiftSetUp(status),
-      }).catch(() => {
-        // Nothing to tell the user: Nightshift is enabled, and the next page load retries.
-      });
+      if (isNightshiftSetUp(status)) {
+        hideOverviewNavItem({ coreStart: services, pluginsStart: services, isServerless }).catch(
+          () => {
+            // Nothing to tell the user: Nightshift is enabled, and the next page load retries.
+          }
+        );
+      }
     },
     onError: (error) => {
       // A failed setup may have done part of its work; read the status again.

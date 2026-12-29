@@ -10,7 +10,7 @@ import { OBSERVABILITY_NIGHTSHIFT_SET_UP } from '@kbn/management-settings-ids';
 import {
   hideOverviewNavItem,
   restoreOverviewNavItem,
-} from '../data/overview_nav/hide_overview_nav_item';
+} from '../data/overview_nav/overview_nav_item';
 import type { NightshiftStartDependencies } from '../types';
 
 /**
@@ -33,12 +33,7 @@ export const syncOverviewNavOnLoad = async ({
   if (!uiSettings.isDeclared(OBSERVABILITY_NIGHTSHIFT_SET_UP)) return;
 
   if (uiSettings.get<boolean>(OBSERVABILITY_NIGHTSHIFT_SET_UP, false)) {
-    await hideOverviewNavItem({
-      coreStart,
-      pluginsStart,
-      isServerless,
-      isNightshiftSetUp: async () => true,
-    });
+    await hideOverviewNavItem({ coreStart, pluginsStart, isServerless });
   } else {
     await restoreOverviewNavItem({ pluginsStart, isServerless });
   }
