@@ -408,9 +408,14 @@ export type DeleteAcceptRiskRuleInput = z.infer<typeof DeleteAcceptRiskRuleInput
 export const ApplyAcceptRiskRulesInputSchema = lazySchema(() =>
   z
     .object({
-      repositoryId: numericId(10, 'repositoryId').describe(
-        'Repository id whose accept-risk rules are applied, from listAcceptRiskRules or listRepositories.'
-      ),
+      // Security Center reads repository 0 as all repositories.
+      repositoryId: numericId(10, 'repositoryId')
+        .refine((id) => Number(id) !== 0, {
+          message: 'repositoryId must be one repository, not 0.',
+        })
+        .describe(
+          'Repository id whose accept-risk rules are applied, from listAcceptRiskRules or listRepositories.'
+        ),
     })
     .strict()
 );

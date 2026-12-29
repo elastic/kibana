@@ -100,7 +100,7 @@ export const acceptRiskActions: ConnectorSpec['actions'] = {
         method: 'DELETE',
         path: `/acceptRiskRule/${encodeURIComponent(input.ruleId)}`,
       });
-      return { deleted: true, ruleId: input.ruleId };
+      return { ruleId: input.ruleId };
     },
   },
 
@@ -109,7 +109,7 @@ export const acceptRiskActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'write',
     description:
-      'Apply the accept-risk rules of one repository again, so the findings of a deleted rule show as open (Security Center applies the rules in the background, so they reopen shortly after the action returns). Run it after deleteAcceptRiskRule. acceptRisk does not need it: Security Center applies a new rule by itself.',
+      'Request that Security Center applies the accept-risk rules of one repository again, so the findings of a deleted rule show as open. Returns requested: true once the request is accepted; the rules are applied in the background, so the findings reopen shortly after the action returns. Run it after deleteAcceptRiskRule. acceptRisk does not need it: Security Center applies a new rule by itself.',
     input: ApplyAcceptRiskRulesInputSchema,
     handler: async (ctx, input: ApplyAcceptRiskRulesInput) => {
       await scRequest(ctx, {
@@ -118,7 +118,8 @@ export const acceptRiskActions: ConnectorSpec['actions'] = {
         path: '/acceptRiskRule/apply',
         data: { repository: { id: Number(input.repositoryId) } },
       });
-      return { applied: true, repositoryId: input.repositoryId };
+      // The answer is empty: the request is accepted, the rules are applied later.
+      return { requested: true, repositoryId: input.repositoryId };
     },
   },
 };

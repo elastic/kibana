@@ -113,7 +113,7 @@ export const TenableSc: ConnectorSpec = {
     '- Repository ids come from `listRepositories`, asset list ids from `listAssetLists`.',
     '',
     '### Scans',
-    '- `listScans` gives the scan ids, `listScanResults` the runs, `getScanResult` the status of one run. `launchScan` is not an agent tool: tell the user which scan id to launch. A running scan is stopped in Security Center.',
+    '- `listScans` gives the scan ids, `listScanResults` the runs (`truncated` true means the list is not complete: narrow the time window), `getScanResult` the status of one run. `launchScan` is not an agent tool: tell the user which scan id to launch. A running scan is stopped in Security Center.',
     '',
     '### Accepted risk',
     '- `listAcceptRiskRules` shows which findings are accepted. `acceptRisk`, `deleteAcceptRiskRule` and `applyAcceptRiskRules` are not agent tools: tell the user the repository, plugin and hosts to use.',
@@ -121,7 +121,7 @@ export const TenableSc: ConnectorSpec = {
     '',
     '### Gotchas',
     '- Paged lists return totalRecords as a numeric string; the next page starts at startOffset + returnedRecords.',
-    '- Errors carry the status and the message Security Center gave; nothing is retried.',
+    '- Errors carry the action, the HTTP status and the message Security Center gave; nothing is retried.',
   ].join('\n'),
 
   test: {
