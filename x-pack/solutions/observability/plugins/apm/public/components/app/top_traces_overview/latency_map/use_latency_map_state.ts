@@ -15,6 +15,7 @@ import { fromQuery, isInactiveHistoryError, toQuery } from '../../../shared/link
 import {
   LATENCY_MAP_QUERY_KEYS,
   NO_LATENCY_MAP_STATE,
+  clipSelectionToRange,
   isSelectionInRange,
   parseLatencyMapQuery,
   toLatencyMapQuery,
@@ -49,7 +50,8 @@ export interface UseLatencyMapState extends LatencyMapState {
 /**
  * The latency map's selection and errors filter, kept in the URL of the Traces page: shared
  * with the link and there again after a reload. Nothing is read or written while the map is
- * not enabled. A selection the time range has moved away from is removed.
+ * not enabled. A selection the time range has moved away from is removed, and one it covers
+ * in part is cut to that part.
  */
 export const useLatencyMapState = ({
   enabled,
@@ -98,10 +100,11 @@ export const useLatencyMapState = ({
   const isOutOfRange = Boolean(
     inUrl.selection && !isSelectionInRange(inUrl.selection, { start, end })
   );
-  const state = useMemo<LatencyMapState>(
-    () => (isOutOfRange ? { failedOnly: inUrl.failedOnly } : inUrl),
-    [inUrl, isOutOfRange]
-  );
+  // The selection as the time range covers it: what the table counts and the links open.
+  const state = useMemo<LatencyMapState>(() => {
+    if (isOutOfRange || !inUrl.selection) return { ...inUrl, selection: undefined };
+    return { ...inUrl, selection: clipSelectionToRange(inUrl.selection, { start, end }) };
+  }, [inUrl, isOutOfRange, start, end]);
 
   useEffect(() => {
     if (isOutOfRange) writeState(history, 'replace', { failedOnly: inUrl.failedOnly });

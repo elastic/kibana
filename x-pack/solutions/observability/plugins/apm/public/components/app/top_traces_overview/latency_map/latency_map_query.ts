@@ -101,20 +101,24 @@ export const omitLatencyMapQuery = <TQuery extends LatencyMapQuery>(
   return rest;
 };
 
-/** How far outside the time range a selection may sit before it counts as left behind. */
-const RANGE_GRACE_MS = 60_000;
-
-/**
- * Whether a selection still has to do with the time range: any overlap keeps it. The grace
- * keeps a relative range, resolved again seconds later, from dropping a selection just drawn
- * at its edge.
- */
+/** Whether a selection still has to do with the time range: any overlap keeps it. */
 export const isSelectionInRange = (
   { from, to }: Pick<LatencyMapSelection, 'from' | 'to'>,
   { start, end }: { start: string; end: string }
-): boolean =>
-  Date.parse(to) > Date.parse(start) - RANGE_GRACE_MS &&
-  Date.parse(from) < Date.parse(end) + RANGE_GRACE_MS;
+): boolean => Date.parse(to) > Date.parse(start) && Date.parse(from) < Date.parse(end);
+
+/**
+ * The part of a selection the time range covers: the window the trace groups are counted
+ * over, and so the one a link out of the table has to open.
+ */
+export const clipSelectionToRange = (
+  selection: LatencyMapSelection,
+  { start, end }: { start: string; end: string }
+): LatencyMapSelection => ({
+  ...selection,
+  from: Date.parse(selection.from) < Date.parse(start) ? start : selection.from,
+  to: Date.parse(selection.to) > Date.parse(end) ? end : selection.to,
+});
 
 /** Whether the map narrows the trace groups to the failed traces: its filter or its region. */
 export const isFailedOnly = ({ selection, failedOnly }: LatencyMapState): boolean =>

@@ -8,6 +8,7 @@
 import type { LatencyMapSelection } from '@kbn/trace-latency-map';
 import {
   getDrilldownKuery,
+  clipSelectionToRange,
   getSelectionDrilldown,
   getTraceSelectionParams,
   isFailedOnly,
@@ -146,11 +147,9 @@ describe('isSelectionInRange', () => {
     expect(inRange('2026-01-01T09:50:00.000Z', '2026-01-01T10:06:00.000Z')).toBe(true);
   });
 
-  it('keeps a selection a relative range has only just moved past', () => {
-    expect(inRange('2026-01-01T10:10:30.000Z', '2026-01-01T10:25:30.000Z')).toBe(true);
-  });
-
-  it('drops a selection the range has left behind', () => {
+  it('drops a selection the range has left behind, even by a moment', () => {
+    expect(inRange('2026-01-01T10:10:00.000Z', '2026-01-01T10:25:00.000Z')).toBe(false);
+    expect(inRange('2026-01-01T10:10:30.000Z', '2026-01-01T10:25:30.000Z')).toBe(false);
     expect(inRange('2026-01-01T10:11:00.000Z', '2026-01-01T10:26:00.000Z')).toBe(false);
     expect(inRange('2026-01-01T09:00:00.000Z', '2026-01-01T10:04:00.000Z')).toBe(false);
   });
@@ -180,6 +179,32 @@ describe('getTraceSelectionParams', () => {
       getTraceSelectionParams({ selection: { ...selection, failedOnly: true }, failedOnly: false })
         .selectionFailedOnly
     ).toBe(true);
+  });
+});
+
+describe('clipSelectionToRange', () => {
+  it('keeps a selection the range covers whole', () => {
+    expect(
+      clipSelectionToRange(selection, {
+        start: '2026-01-01T10:00:00.000Z',
+        end: '2026-01-01T10:15:00.000Z',
+      })
+    ).toEqual(selection);
+  });
+
+  it('cuts a selection to the part the range covers', () => {
+    expect(
+      clipSelectionToRange(selection, {
+        start: '2026-01-01T10:08:00.000Z',
+        end: '2026-01-01T10:23:00.000Z',
+      })
+    ).toEqual({ ...selection, from: '2026-01-01T10:08:00.000Z' });
+    expect(
+      clipSelectionToRange(selection, {
+        start: '2026-01-01T09:50:00.000Z',
+        end: '2026-01-01T10:06:00.000Z',
+      })
+    ).toEqual({ ...selection, to: '2026-01-01T10:06:00.000Z' });
   });
 });
 
