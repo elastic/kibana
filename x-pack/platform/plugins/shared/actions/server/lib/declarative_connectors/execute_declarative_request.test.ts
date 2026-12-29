@@ -581,4 +581,63 @@ describe('executeDeclarativeRequest', () => {
       })
     ).resolves.toEqual({ events: [], link: undefined });
   });
+
+  describe('conditional values', () => {
+    const conditional = parseDeclarativeConnectorSpec(loadFixture('conditional-values-1.0.yaml'));
+    const conditionalConfig = { baseUrl: 'https://example.test' };
+
+    const run = async (action: string, input: Record<string, unknown>) => {
+      const { client } = createRecordingAxiosClient({}, () => ({
+        data: {},
+        status: 200,
+        headers: {},
+      }));
+      const requestSpy = jest.spyOn(client, 'request');
+      await executeDeclarativeRequest({
+        client,
+        request: conditional.actions[action].request,
+        input,
+        config: conditionalConfig,
+      });
+      return requestSpy.mock.calls[0][0];
+    };
+
+    it('wraps the Jira description in ADF only when it is set', async () => {
+      const withDescription = await run('updateIssue', {
+        issueId: 'A-1',
+        summary: 'S',
+        description: 'Hello',
+      });
+      expect(withDescription?.data).toEqual({
+        fields: {
+          summary: 'S',
+          description: {
+            type: 'doc',
+            version: 1,
+            content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello' }] }],
+          },
+        },
+      });
+
+      const without = await run('updateIssue', { issueId: 'A-1', summary: 'S' });
+      expect(without?.data).toEqual({ fields: { summary: 'S' } });
+    });
+
+    it('sends dryRun=All only when the flag is true', async () => {
+      const pod = { kind: 'Pod' };
+      expect((await run('createPod', { namespace: 'ns', dryRun: true, pod }))?.params).toEqual({
+        dryRun: 'All',
+      });
+      expect((await run('createPod', { namespace: 'ns', dryRun: false, pod }))?.params).toEqual({});
+      expect((await run('createPod', { namespace: 'ns', pod }))?.params).toEqual({});
+    });
+
+    it('chooses the Sentry status from the input', async () => {
+      const status = async (input: Record<string, unknown>) =>
+        (await run('resolveIssue', { issueId: '1', ...input }))?.data;
+      expect(await status({ inNextRelease: true })).toEqual({ status: 'resolvedInNextRelease' });
+      expect(await status({ inNextRelease: false })).toEqual({ status: 'resolved' });
+      expect(await status({})).toEqual({ status: 'resolved' });
+    });
+  });
 });

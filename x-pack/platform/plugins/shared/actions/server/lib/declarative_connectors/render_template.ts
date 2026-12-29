@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { isConditionalNode, selectConditionalBranch } from './conditional_values';
+
 export interface TemplateContext {
   input: Record<string, unknown>;
   config: Record<string, unknown>;
@@ -112,8 +114,23 @@ export const renderTemplateValue = (
   if (typeof value === 'string') {
     return renderString(value, context, allowOptionalObjectValue);
   }
+  if (isConditionalNode(value)) {
+    const selection = selectConditionalBranch(
+      value,
+      (path) => resolveTemplatePath(path, context),
+      (message) => {
+        throw new TemplateRenderError(message);
+      }
+    );
+    return selection.selected
+      ? renderTemplateValue(selection.value, context, allowOptionalObjectValue)
+      : undefined;
+  }
   if (Array.isArray(value)) {
-    return value.map((item) => renderTemplateValue(item, context));
+    return value.flatMap((item) => {
+      const rendered = renderTemplateValue(item, context);
+      return rendered === undefined ? [] : [rendered];
+    });
   }
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(

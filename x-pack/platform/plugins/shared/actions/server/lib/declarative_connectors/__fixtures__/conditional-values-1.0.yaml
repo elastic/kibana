@@ -1,0 +1,103 @@
+schemaVersion: 1
+id: .conditional-values
+version: 1.0
+metadata:
+  displayName: Conditional values
+  description: Fixture exercising $ifSet, $when and $switch
+  minimumLicense: basic
+  supportedFeatureIds:
+    - workflows
+config:
+  type: object
+  properties:
+    baseUrl:
+      type: string
+      format: uri
+  required:
+    - baseUrl
+  additionalProperties: false
+auth:
+  types:
+    - none
+actions:
+  # Jira: wrap the description in an Atlassian Document Format document only when it is set.
+  updateIssue:
+    input:
+      type: object
+      properties:
+        issueId:
+          type: string
+        summary:
+          type: string
+        description:
+          type: string
+      required:
+        - issueId
+      additionalProperties: false
+    request:
+      method: PUT
+      baseUrl: '{{ config.baseUrl }}'
+      path: /rest/api/3/issue/{{ input.issueId }}
+      body:
+        fields:
+          summary: '{{ input.summary? }}'
+          description:
+            $ifSet: input.description
+            value:
+              type: doc
+              version: 1
+              content:
+                - type: paragraph
+                  content:
+                    - type: text
+                      text: '{{ input.description }}'
+  # Kubernetes: send dryRun=All only when the flag is true.
+  createPod:
+    input:
+      type: object
+      properties:
+        namespace:
+          type: string
+        dryRun:
+          type: boolean
+        pod:
+          type: object
+      required:
+        - namespace
+        - pod
+      additionalProperties: true
+    request:
+      method: POST
+      baseUrl: '{{ config.baseUrl }}'
+      path: /api/v1/namespaces/{{ input.namespace }}/pods
+      query:
+        dryRun:
+          $when: input.dryRun
+          value: All
+      body: '{{ input.pod }}'
+  # Sentry: resolve in the next release when asked, otherwise plain resolved.
+  resolveIssue:
+    input:
+      type: object
+      properties:
+        issueId:
+          type: string
+        inNextRelease:
+          type: boolean
+      required:
+        - issueId
+      additionalProperties: false
+    request:
+      method: PUT
+      baseUrl: '{{ config.baseUrl }}'
+      path: /api/0/issues/{{ input.issueId }}/
+      body:
+        status:
+          $switch: input.inNextRelease
+          cases:
+            true: resolvedInNextRelease
+          default: resolved
+test:
+  request:
+    method: GET
+    url: https://example.com/health
