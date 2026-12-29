@@ -17,7 +17,8 @@ You can use this connector in **Agent Builder** and **Workflows**.
 
 Before you create a Proofpoint TAP connector:
 
-- You need an Enterprise subscription, or an {{serverless-full}} project.
+- On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
+- On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
 - You need a Proofpoint TAP subscription and access to the TAP dashboard settings, where service credentials are created.
 
 ## Create connectors in {{kib}} [define-proofpoint-tap-ui]
@@ -115,4 +116,4 @@ The connection test and the event actions other than `fetchPermittedClickEvents`
 
 A busy window can return a large result because TAP doesn't page events. Agent Builder cuts a tool result above about 20,000 tokens. When an agent reads events, use a short window.
 
-{{kib}} refuses a response larger than `xpack.actions.maxResponseContentLength` (1 MB by default) with `maxContentLength size of 1048576 exceeded`. To avoid this error, use a shorter window, such as a `sinceSeconds` of 300 to 900. On self-managed {{kib}} and {{ech}}, you can also raise this setting. On {{serverless-full}}, you can't change it.
+{{kib}} refuses a response larger than `xpack.actions.maxResponseContentLength` (1 MB by default) with `maxContentLength size of 1048576 exceeded`. To avoid this error, use a shorter window, such as a `sinceSeconds` of 300 to 900. In a workflow, the step can set `max-step-size`, which raises the limit for that one call. On self-managed {{kib}} and {{ech}}, you can also raise `xpack.actions.maxResponseContentLength`, which applies to every connector. On {{serverless-full}}, you can't change it.
