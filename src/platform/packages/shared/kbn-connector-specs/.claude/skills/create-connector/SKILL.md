@@ -351,6 +351,11 @@ the contract test fails otherwise. The folder records the vendor operations each
 snapshot of the vendor's spec, so the connector is checked offline against it on every CI run. See
 "Vendor API artifacts" in the [`@kbn/connector-vendor-api-tooling` README](../../../../kbn-connector-vendor-api-tooling/README.md) for the file formats.
 
+A new or moved spec URL in `manifest.json` changes the firewall allowlist of the `update-connector-fixer`
+workflow. When the `Validate agentic workflow locks` check fails on it, run
+`node .github/scripts/connector_spec_hosts.js --write .github/workflows/update-connector-fixer.md`, then
+`node scripts/ensure_gh_aw_version.js && gh aw compile update-connector-fixer --no-check-update`, and commit both files and the lock file.
+
 1. **Record.** The sources you inspected in Step 1 are already in `manifest.json`, so run:
 
    ```bash
@@ -396,7 +401,8 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
      cursor isn't an identifier, even when it filters on one. If the input is looser on purpose, such
      as a refinement that checks the value another way, list it under `looseInputs` in
      `fixtures.json` with that reason. For every input you give a format or pattern, add a row to
-     `src/connector_spec_input_formats.test.ts` with values the vendor takes and values it doesn't.
+     `src/specs/<connector>/input_formats.test.ts` (using `describeInputFormats` from
+     `src/test/input_formats.ts`) with values the vendor takes and values it doesn't.
    - *failed on a response at the schema's bounds*, *crashed on HTTP …* or *returned a result for
      HTTP …*: the handler throws on a response the vendor can send, or turns a vendor error into a
      result. Fix the handler. *Stopped paging*, *didn't stop* or *returned a result missing … items*:
