@@ -64,8 +64,9 @@ export class DiscoveryHandoverCalls {
   }
 
   /**
-   * After a reconciliation in the space; does nothing unless it completed with no failed operation
-   * and no strategy error. With the engine `healthy` there it purges Discovery, otherwise, or when
+   * After a reconciliation in the space; does nothing unless it completed with no failed operation,
+   * no strategy error and no rule skipped for the space's budget, so every knowledge indicator has
+   * its rule before Discovery's go. With the engine `healthy` there it purges Discovery, otherwise, or when
    * the space isn't retired yet, it retires it: a retire that threw on `_enable`, or a space set up
    * before the deployment turned Discovery off, is handed over this way. A space is never retired
    * and purged by the same reconciliation, so Discovery's rules stay disabled, and a revert
@@ -175,4 +176,5 @@ export class DiscoveryHandoverCalls {
 const isClean = (reconciliation: ReconcileRulesResponse): boolean =>
   reconciliation.status === 'completed' &&
   reconciliation.failures.length === 0 &&
-  reconciliation.strategy_errors.length === 0;
+  reconciliation.strategy_errors.length === 0 &&
+  reconciliation.skipped.length === 0;

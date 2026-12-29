@@ -162,6 +162,10 @@ describe('DiscoveryHandoverCalls', () => {
         'a strategy error',
         { reconciliation: { ...CLEAN, strategy_errors: [{ strategy: 's', message: 'boom' }] } },
       ],
+      [
+        'a rule skipped for the budget',
+        { reconciliation: { ...CLEAN, skipped: [{ rule_id: 'r1', reason: 'budget spent' }] } },
+      ],
       ['another reconciliation holding the space', { reconciliation: { status: 'busy' } }],
       ['an aborted reconcile call', { abortSignal: AbortSignal.abort() }],
       ['a deployment that keeps Discovery on', { isDiscoveryEnabled: true }],
