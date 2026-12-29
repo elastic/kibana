@@ -27,6 +27,11 @@ interface OutputTokenLimitOptions {
    * model-name check below.
    */
   alwaysMaxCompletionTokens?: boolean;
+  /**
+   * Connector-level ceiling for callers that have no `InferenceConnector` at hand, such as the
+   * inference endpoint path. Takes precedence over `connector.config.maxTokens`.
+   */
+  connectorMaxTokens?: unknown;
 }
 
 export type OutputTokenLimit =
@@ -65,12 +70,18 @@ const getAzureDeploymentName = (apiUrl: unknown): string | undefined => {
  */
 export const getOutputTokenLimit = (
   maxTokens: unknown,
-  { connector, modelName, modelId, alwaysMaxCompletionTokens }: OutputTokenLimitOptions = {}
+  {
+    connector,
+    modelName,
+    modelId,
+    alwaysMaxCompletionTokens,
+    connectorMaxTokens,
+  }: OutputTokenLimitOptions = {}
 ): OutputTokenLimit => {
   // `config.maxTokens` is a hard ceiling set on the connector: it applies when the caller sends no
   // cap and lowers any larger caller cap, but never raises a smaller one.
   const callerCap = normalizeMaxTokens(maxTokens);
-  const connectorCap = normalizeMaxTokens(connector?.config?.maxTokens);
+  const connectorCap = normalizeMaxTokens(connectorMaxTokens ?? connector?.config?.maxTokens);
   const normalized =
     callerCap !== undefined && connectorCap !== undefined
       ? Math.min(callerCap, connectorCap)

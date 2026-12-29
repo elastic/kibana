@@ -89,6 +89,15 @@ describe('getOutputTokenLimit', () => {
     }
   });
 
+  describe('connectorMaxTokens option', () => {
+    it('applies without a connector, lowering a larger caller cap', () => {
+      const opts = { alwaysMaxCompletionTokens: true, connectorMaxTokens: 100 };
+      expect(getOutputTokenLimit(undefined, opts)).toEqual({ max_completion_tokens: 100 });
+      expect(getOutputTokenLimit(500, opts)).toEqual({ max_completion_tokens: 100 });
+      expect(getOutputTokenLimit(50, opts)).toEqual({ max_completion_tokens: 50 });
+    });
+  });
+
   describe('connector maxTokens ceiling', () => {
     const capped = (maxTokens: unknown) =>
       ({

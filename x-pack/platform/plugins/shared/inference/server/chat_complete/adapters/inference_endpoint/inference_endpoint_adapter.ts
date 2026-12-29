@@ -33,6 +33,7 @@ import {
   wrapWithSimulatedFunctionCalling,
 } from '../../simulated_function_calling';
 import { getTemperatureIfValid } from '../../utils/get_temperature';
+import type { OutputTokenLimit } from '../../utils/get_output_token_limit';
 import { getOutputTokenLimit } from '../../utils/get_output_token_limit';
 import type { InferenceEndpointExecutor } from '../../utils/inference_endpoint_executor';
 import { ensureToolsWhenHistoryHasToolUse } from '../../utils/ensure_tools_when_history_has_tool_use';
@@ -52,6 +53,11 @@ export interface InferenceEndpointAdapterChatCompleteOptions {
    * Omitted from the request when unset.
    */
   maxTokens?: number;
+  /**
+   * Hard ceiling from the stack connector's `config.maxTokens`, when the endpoint was resolved
+   * from one. Lowers a larger `maxTokens` and applies when none is given.
+   */
+  connectorMaxTokens?: number;
   reasoning?: ChatCompletionReasoning;
   modelName?: string;
   // Endpoint model identity is authoritative for parameter support.
@@ -85,6 +91,7 @@ export const inferenceEndpointAdapter = {
       functionCalling,
       temperature,
       maxTokens,
+      connectorMaxTokens,
       reasoning,
       modelName,
       endpointModelId,
@@ -102,6 +109,7 @@ export const inferenceEndpointAdapter = {
       modelName,
       modelId: endpointModelId,
       alwaysMaxCompletionTokens: true,
+      connectorMaxTokens,
     });
 
     if (template) {
@@ -137,7 +145,7 @@ export const inferenceEndpointAdapter = {
       tools: sanitizedTools,
       simulatedFunctionCalling: useSimulatedFunctionCalling,
       temperature,
-      maxTokens,
+      outputTokenLimit,
       reasoning,
       modelName,
       endpointModelId,
@@ -171,7 +179,7 @@ const createEndpointRequest = ({
   tools,
   simulatedFunctionCalling,
   temperature,
-  maxTokens,
+  outputTokenLimit,
   reasoning,
   modelName,
   endpointModelId,
@@ -186,7 +194,7 @@ const createEndpointRequest = ({
   tools?: ToolOptions['tools'];
   simulatedFunctionCalling: boolean;
   temperature?: number;
-  maxTokens?: number;
+  outputTokenLimit: OutputTokenLimit;
   reasoning?: ChatCompletionReasoning;
   modelName?: string;
   endpointModelId?: string;
@@ -198,12 +206,6 @@ const createEndpointRequest = ({
   const temperatureOptions = getTemperatureIfValid(temperature, {
     modelId: endpointModelId ?? modelName,
   });
-  const outputTokenLimit = getOutputTokenLimit(maxTokens, {
-    modelName,
-    modelId: endpointModelId,
-    alwaysMaxCompletionTokens: true,
-  });
-
   const eisFields: Pick<InferenceEndpointRequest, 'cache_control' | 'session_id'> = {};
   if (
     (cacheControl !== undefined || sessionId !== undefined) &&

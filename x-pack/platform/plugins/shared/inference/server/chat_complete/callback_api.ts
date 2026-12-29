@@ -508,6 +508,7 @@ function resolveAndCreatePipeline({
                 inferenceId: connector.connectorId,
                 esClient,
                 shouldStreamInferenceEndpoint,
+                connectorMaxTokens: connector.config?.maxTokens,
               });
             }
 
@@ -582,8 +583,11 @@ async function resolveInferenceEndpointContext({
   inferenceId,
   esClient,
   shouldStreamInferenceEndpoint,
+  connectorMaxTokens,
 }: {
   inferenceId: string;
+  /** `config.maxTokens` of the stack connector this endpoint was resolved from, if any. */
+  connectorMaxTokens?: number;
   esClient: ElasticsearchClient;
   shouldStreamInferenceEndpoint?: (service?: string) => Promise<boolean>;
 }): Promise<ResolvedPipelineContext> {
@@ -611,6 +615,7 @@ async function resolveInferenceEndpointContext({
         executor,
         endpointModelId: endpointMeta.modelId,
         provider: endpointMeta.provider,
+        connectorMaxTokens,
       }),
   };
 }

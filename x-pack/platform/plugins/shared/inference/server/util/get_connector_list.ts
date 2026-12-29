@@ -110,6 +110,9 @@ export const getConnectorList = async (
         taskType: ep.taskType,
         service: ep.service,
         modelCreator: ep.metadata?.display?.model_creator,
+        // The endpoint replaces its `.inference` stack connector, so carry over the connector-level
+        // output token ceiling that would otherwise be lost.
+        ...pickMaxTokens(stackConnectorByInferenceId.get(ep.inferenceId)),
       },
       capabilities: {},
       isInferenceEndpoint: true,
@@ -129,6 +132,9 @@ export const getConnectorList = async (
 
   return [...filteredConnectors, ...inferenceEndpointConnectors];
 };
+
+const pickMaxTokens = (connector?: InferenceConnector) =>
+  connector?.config?.maxTokens !== undefined ? { maxTokens: connector.config.maxTokens } : {};
 
 const getStackConnectors = async (
   options: GetConnectorListOptions

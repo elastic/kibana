@@ -492,6 +492,28 @@ describe('inferenceEndpointAdapter', () => {
       expect(body).not.toHaveProperty('max_tokens');
     });
 
+    it('applies the connector maxTokens ceiling to a larger or missing request cap', () => {
+      const bodyFor = (maxTokens?: number) => {
+        executorMock.invoke.mockClear();
+        executorMock.invoke.mockResolvedValue(
+          observableIntoEventSourceStream(of(createOpenAIChunk({ delta: { content: '' } })), logger)
+        );
+        inferenceEndpointAdapter
+          .chatComplete({
+            ...defaultArgs,
+            messages: [{ role: MessageRole.User, content: 'question' }],
+            connectorMaxTokens: 100,
+            ...(maxTokens !== undefined ? { maxTokens } : {}),
+          })
+          .subscribe(noop);
+        return executorMock.invoke.mock.calls[0][0].body as Record<string, unknown>;
+      };
+
+      expect(bodyFor().max_completion_tokens).toBe(100);
+      expect(bodyFor(500).max_completion_tokens).toBe(100);
+      expect(bodyFor(50).max_completion_tokens).toBe(50);
+    });
+
     it('omits max_tokens when maxTokens is not set, so the provider default applies', () => {
       executorMock.invoke.mockResolvedValue(
         observableIntoEventSourceStream(of(createOpenAIChunk({ delta: { content: '' } })), logger)

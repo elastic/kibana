@@ -138,6 +138,35 @@ describe('getConnectorList', () => {
     });
   });
 
+  it('carries the stack connector maxTokens ceiling onto the endpoint representation', async () => {
+    actionsClient.getAll.mockResolvedValue([
+      {
+        id: 'stack-connector-id',
+        actionTypeId: InferenceConnectorType.Inference,
+        name: 'Capped',
+        config: { inferenceId: 'my-endpoint', taskType: 'chat_completion', maxTokens: 2048 },
+        isPreconfigured: false,
+        isSystemAction: false,
+        isDeprecated: false,
+        referencedByCount: 0,
+        isMissingSecrets: false,
+      },
+    ] as any);
+    getInferenceEndpointsMock.mockResolvedValue([
+      {
+        inferenceId: 'my-endpoint',
+        taskType: 'chat_completion',
+        service: 'openai',
+        serviceSettings: {},
+        metadata: {},
+      },
+    ]);
+
+    const result = await getConnectorList({ actions, request, esClient, logger });
+
+    expect(result.find((c) => c.isInferenceEndpoint)?.config?.maxTokens).toBe(2048);
+  });
+
   it('falls back to inferenceId as name when no display.name and no matching stack connector', async () => {
     getInferenceEndpointsMock.mockResolvedValue([
       {
