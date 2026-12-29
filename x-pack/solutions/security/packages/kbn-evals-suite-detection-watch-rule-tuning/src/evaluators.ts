@@ -187,26 +187,26 @@ export const changeTypeAccuracyDefensible: Evaluator = {
   },
 };
 
-/** Length of the block comment `text` starts with. EQL block comments may nest. */
-const blockCommentLength = (text: string): number => {
+/** Length of the block comment `text` starts with, reading inner comments as nested or not. */
+const blockCommentLength = (text: string, nested: boolean): number => {
   let depth = 0;
-  let firstClose = 0;
   for (const { 0: marker, index = 0 } of text.matchAll(/\/\*|\*\//g)) {
     if (marker === '/*') {
-      depth++;
-    } else {
-      firstClose ||= index + marker.length;
-      if (--depth === 0) return index + marker.length;
+      depth = nested ? depth + 1 : 1;
+    } else if (--depth === 0) {
+      return index + marker.length;
     }
   }
-  return firstClose || text.length;
+  return text.length;
 };
 
 /** `text` without the whitespace and comments it starts with. */
-const skipEqlComments = (text: string): string => {
+const skipEqlComments = (text: string, nested: boolean): string => {
   const rest = text.trimStart();
-  if (rest.startsWith('//')) return skipEqlComments(rest.replace(/^\/\/.*/, ''));
-  if (rest.startsWith('/*')) return skipEqlComments(rest.slice(blockCommentLength(rest)));
+  if (rest.startsWith('//')) return skipEqlComments(rest.replace(/^\/\/.*/, ''), nested);
+  if (rest.startsWith('/*')) {
+    return skipEqlComments(rest.slice(blockCommentLength(rest, nested)), nested);
+  }
   return rest;
 };
 
@@ -215,17 +215,20 @@ const EQL_FIRST_TOKEN = /^(?:\??"{3}[\s\S]*?"{3}|\??"(?:[^"\\]|\\.)*"|[a-z_@]\w*
 
 /**
  * A smoke check on how the query starts: `sequence` or `sample` with their terms, or an event
- * category followed by `where`. Nothing later is read, so string values are never touched.
+ * category followed by `where`. Nothing later is read.
  */
-const isEql = (query: string): boolean => {
-  const start = skipEqlComments(query);
+const startsAsEql = (query: string, nested: boolean): boolean => {
+  const start = skipEqlComments(query, nested);
   const token = EQL_FIRST_TOKEN.exec(start)?.[0];
   if (!token) return false;
-  const next = skipEqlComments(start.slice(token.length));
+  const next = skipEqlComments(start.slice(token.length), nested);
   return /^(?:sequence|sample)$/i.test(token)
     ? /^(?:by\b|with\b|!?\[)/i.test(next)
     : /^where\b/i.test(next);
 };
+
+/** A stray `/*` in a comment reads two ways, so either reading may pass. */
+const isEql = (query: string): boolean => startsAsEql(query, true) || startsAsEql(query, false);
 
 /** Whether an EQL or ES|QL rule got a query in its own language. */
 const isInRuleLanguage = (query: string, ruleType: string | undefined): boolean => {

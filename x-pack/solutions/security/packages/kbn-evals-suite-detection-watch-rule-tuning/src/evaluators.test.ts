@@ -383,6 +383,7 @@ describe('rule-tuning evaluators', () => {
       ['eql', '@custom where true', 1],
       ['eql', '/* outer /* inner */ still a comment */ process where true', 1],
       ['eql', '/* see logs/* */ process where true', 1],
+      ['eql', '/* see /tmp/* */ process where process.executable : "*/tmp/*"', 1],
       ['eql', 'process where url.full == "http://example.com/*"', 1],
       ['eql', '"http://example.com" where true', 1],
       ['eql', 'sequence by host.name [process where true] [network where true]', 1],
