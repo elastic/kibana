@@ -2224,6 +2224,15 @@ describe('Slack', () => {
       expect(result).toEqual({});
     });
 
+    it('should not retry a rate-limited test message', async () => {
+      mockClient.post.mockRejectedValue({ message: 'rate limited', response: { status: 429 } });
+
+      await expect(testSpec.handler(webhookContext)).rejects.toMatchObject({
+        response: { status: 429 },
+      });
+      expect(mockClient.post).toHaveBeenCalledTimes(1);
+    });
+
     it('should return success when API is accessible', async () => {
       const mockResponse = {
         data: {

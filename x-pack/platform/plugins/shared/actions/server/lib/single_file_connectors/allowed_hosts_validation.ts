@@ -21,9 +21,12 @@ export const getAllowedHostsKeysFromShape = (shape: z.ZodRawShape): string[] => 
   return keys;
 };
 
-// The error contains the URL that is checked. Only the host matters for the check, so credentials, the
-// path and the query, which can be secrets, are left out. `URL.origin` is "null" for non-HTTP schemes.
-const withoutSecrets = (value: string): string => {
+/**
+ * Returns the URL to use for the allowedHosts check. The error contains the URL that is checked. Only the
+ * host matters for the check, so credentials, the path and the query, which can be secrets, are left out.
+ * `URL.origin` is "null" for non-HTTP schemes.
+ */
+export const withoutSecrets = (value: string): string => {
   if (!URL.canParse(value)) {
     return value;
   }
