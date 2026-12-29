@@ -38,7 +38,7 @@ export const createNightshiftInvestigationsServerRoute: CreateServerRouteFactory
     // Async, so the refusal below surfaces as a rejected promise like any other route error.
     handler: async (resources) => {
       if (gated) {
-        assertNightshiftSpace(resources.request.spaceId);
+        await assertNightshiftSpace(resources.request.spaceId);
       }
       return handler(resources);
     },

@@ -127,7 +127,7 @@ describe('bootstrapRenderer', () => {
       auth,
       packageInfo,
       uiPlugins,
-      baseHref: `/base-path/${packageInfo.buildShaShort}`, // the base href as provided by static assets module
+      getBaseHref: () => `/base-path/${packageInfo.buildShaShort}`, // the base href as provided by static assets module
       themeName$,
     });
   });
@@ -207,7 +207,7 @@ describe('bootstrapRenderer', () => {
         auth,
         packageInfo,
         uiPlugins,
-        baseHref: '/base-path',
+        getBaseHref: () => '/base-path',
         userSettingsService,
         themeName$,
       });
@@ -236,7 +236,7 @@ describe('bootstrapRenderer', () => {
         auth,
         packageInfo,
         uiPlugins,
-        baseHref: '/base-path',
+        getBaseHref: () => '/base-path',
         userSettingsService,
         themeName$,
       });
@@ -264,7 +264,7 @@ describe('bootstrapRenderer', () => {
         auth,
         packageInfo,
         uiPlugins,
-        baseHref: '/base-path',
+        getBaseHref: () => '/base-path',
         userSettingsService,
         themeName$,
       });
@@ -292,7 +292,7 @@ describe('bootstrapRenderer', () => {
         auth,
         packageInfo,
         uiPlugins,
-        baseHref: '/base-path',
+        getBaseHref: () => '/base-path',
         userSettingsService,
         themeName$,
       });
@@ -491,6 +491,32 @@ describe('bootstrapRenderer', () => {
     );
   });
 
+  it('resolves the base href on every render', async () => {
+    const getBaseHref = jest.fn().mockReturnValue('/base-path/buildShaShort');
+    renderer = bootstrapRendererFactory({ auth, packageInfo, uiPlugins, getBaseHref, themeName$ });
+
+    await renderer({ request: httpServerMock.createKibanaRequest(), uiSettingsClient });
+    expect(getRspackDependencyPathsMock).toHaveBeenLastCalledWith(
+      '/base-path/buildShaShort/bundles',
+      [],
+      expect.any(Array)
+    );
+    expect(JSON.parse(renderTemplateMock.mock.calls[0][0].publicPathMap)).toEqual(
+      expect.objectContaining({ core: '/base-path/buildShaShort/bundles/' })
+    );
+
+    getBaseHref.mockReturnValue('https://cdn.example.com/buildShaShort');
+    await renderer({ request: httpServerMock.createKibanaRequest(), uiSettingsClient });
+    expect(getRspackDependencyPathsMock).toHaveBeenLastCalledWith(
+      'https://cdn.example.com/buildShaShort/bundles',
+      [],
+      expect.any(Array)
+    );
+    expect(JSON.parse(renderTemplateMock.mock.calls[1][0].publicPathMap)).toEqual(
+      expect.objectContaining({ core: 'https://cdn.example.com/buildShaShort/bundles/' })
+    );
+  });
+
   it('uses selected preload paths from a valid chunk manifest', async () => {
     const bundlesHref = '/base-path/buildShaShort/bundles';
     const readFileSyncSpy = jest.spyOn(Fs, 'readFileSync').mockReturnValue(
@@ -582,7 +608,7 @@ describe('bootstrapRenderer', () => {
         auth,
         packageInfo,
         uiPlugins,
-        baseHref: `/base-path/${packageInfo.buildShaShort}`,
+        getBaseHref: () => `/base-path/${packageInfo.buildShaShort}`,
         themeName$,
       });
     });

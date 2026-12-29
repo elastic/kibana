@@ -22,6 +22,12 @@ import { createServerRoute } from '../routes/create_server_route';
 import type { ElasticAppsProvider } from '../types';
 import { SlackAppService } from './service';
 
+const autojoinQuery = () =>
+  z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((value) => value === 'true');
+
 function throwRelayError(error: RelayRequestError): never {
   const msg = error.relayMessage ?? error.message;
   // Boom `data` becomes the response's `attributes.data`, where the UI reads `reason`.
@@ -119,7 +125,7 @@ export const createSlackRoutes = ({
       access: 'internal',
       summary: 'Disconnect the Elastic Slack App',
       description:
-        'Invalidates the managed API key, asks the Relay to unbind the workspace, and clears the stored connection state. Also rejects a workspace that is awaiting confirmation. With `tenantKey`, returns 409 if a different workspace is stored.',
+        'Cancels an install or disconnects the workspace. With `cancelPendingInstall`, refuses to disconnect a confirmed workspace. With `tenantKey`, returns 409 if a different workspace is stored.',
     },
     security: {
       authz: {
@@ -128,12 +134,17 @@ export const createSlackRoutes = ({
     },
     params: lazySchema(() =>
       z.object({
-        body: z.object({ tenantKey: z.string().min(1).max(64).optional() }).nullish(),
+        body: z
+          .object({
+            tenantKey: z.string().min(1).max(64).optional(),
+            cancelPendingInstall: z.boolean().optional(),
+          })
+          .nullish(),
       })
     ),
     handler: async ({ params, request, server }): Promise<SlackAppDisconnectResponse> => {
       try {
-        return await new SlackAppService(server).disconnect(request, params?.body?.tenantKey);
+        return await new SlackAppService(server).disconnect(request, params?.body ?? {});
       } catch (error) {
         if (error instanceof RelayRequestError) throwRelayError(error);
         throw error;
@@ -178,17 +189,19 @@ export const createSlackRoutes = ({
       access: 'internal',
       summary: 'List Slack channels that can be connected',
       description:
-        'Returns the public channels the Elastic Slack App is in that no deployment has connected yet, as reported by the Relay. Private channels are never listed.',
+        'Returns the public channels the Elastic Slack App is in that no deployment has connected yet, as reported by the Relay. With autojoin=true, also returns the ones it can join. Private channels are never listed.',
     },
     security: {
       authz: {
         requiredPrivileges: [manage, configure],
       },
     },
-    params: lazySchema(() => z.object({})),
-    handler: async ({ request, server }): Promise<SlackAppAvailableChannelsResponse> => {
+    params: lazySchema(() => z.object({ query: z.strictObject({ autojoin: autojoinQuery() }) })),
+    handler: async ({ params, request, server }): Promise<SlackAppAvailableChannelsResponse> => {
       try {
-        return await new SlackAppService(server).listAvailableChannels(request);
+        return await new SlackAppService(server).listAvailableChannels(request, {
+          autojoin: params.query.autojoin,
+        });
       } catch (error) {
         if (error instanceof RelayRequestError) throwRelayError(error);
         throw error;
@@ -202,7 +215,7 @@ export const createSlackRoutes = ({
       access: 'internal',
       summary: 'Bind a Slack channel to this deployment',
       description:
-        'Claims an unclaimed channel for this deployment (put-if-absent). Returns 409 if the channel is already claimed by another deployment.',
+        'Claims an unclaimed channel for this deployment (put-if-absent). With autojoin=true, the Elastic Slack App first joins a public channel it is not in. Returns 409 if the channel is already claimed by another deployment.',
     },
     security: {
       authz: {
@@ -212,11 +225,14 @@ export const createSlackRoutes = ({
     params: lazySchema(() =>
       z.object({
         path: z.object({ channelId: z.string().max(32) }),
+        query: z.strictObject({ autojoin: autojoinQuery() }),
       })
     ),
     handler: async ({ params, request, server }): Promise<SlackAppBindChannelResponse> => {
       try {
-        await new SlackAppService(server).bindChannel(request, params.path.channelId);
+        await new SlackAppService(server).bindChannel(request, params.path.channelId, {
+          autojoin: params.query.autojoin,
+        });
       } catch (error) {
         if (error instanceof RelayRequestError) throwRelayError(error);
         throw error;

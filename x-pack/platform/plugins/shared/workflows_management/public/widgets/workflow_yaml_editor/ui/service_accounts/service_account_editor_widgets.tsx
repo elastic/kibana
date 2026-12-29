@@ -181,7 +181,8 @@ export const ServiceAccountEditorWidgets = ({
         dismissed = false;
         filterByTypedValue = false;
         restoreSuggestions();
-        close();
+        // The initial completion check can run after the pointer reaches the badge.
+        if (popupRef.current) close();
         return;
       }
       if (!suggestionSuppressed) {
@@ -190,6 +191,9 @@ export const ServiceAccountEditorWidgets = ({
       }
       editor.trigger('serviceAccounts', 'hideSuggestWidget', {});
       if (dismissed) return;
+      hoverGeneration++;
+      clearTimeout(hoverTimer);
+      restoreHover();
       const version = model.getVersionId();
       const current = ++completionGeneration;
       const query = filterByTypedValue ? value.id.toLocaleLowerCase() : '';
@@ -242,8 +246,6 @@ export const ServiceAccountEditorWidgets = ({
           })
         );
       }
-      hoverGeneration++;
-      clearTimeout(hoverTimer);
       pickerVisible.set(suggestions.length > 0);
       popupVisible.set(true);
       setPopup({
@@ -358,7 +360,9 @@ export const ServiceAccountEditorWidgets = ({
         close();
         restoreSuggestions();
       }),
-      editor.onDidScrollChange(close),
+      editor.onDidScrollChange(({ scrollTopChanged, scrollLeftChanged }) => {
+        if (scrollTopChanged || scrollLeftChanged) close();
+      }),
       action(
         'focusControls',
         [monaco.KeyMod.Shift + monaco.KeyCode.Tab],

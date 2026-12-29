@@ -15,6 +15,7 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import type { FileMimeType } from '../file_type';
 import type { MessageEditorInstance } from './use_message_editor';
 import { CommandMenuContainer } from './command_menu';
 import type { CommandMenuHandle } from './command_menu';
@@ -25,12 +26,12 @@ import {
 } from './command_badge';
 import { serializeEditorContent } from './serialize';
 import {
-  handleImagePlaceholderRemoveClick,
+  handleAttachmentPlaceholderRemoveClick,
   syncChipsUploadingState,
-  IMAGE_PLACEHOLDER_ATTRIBUTE,
-} from './image_placeholder';
-import { ImagePlaceholderTooltip } from './image_placeholder_tooltip';
-import { useImagePlaceholderStyles } from './use_editor_styles';
+  ATTACHMENT_PLACEHOLDER_ATTRIBUTE,
+} from './attachment_placeholder';
+import { AttachmentPlaceholderTooltip } from './attachment_placeholder_tooltip';
+import { useAttachmentPlaceholderStyles } from './use_editor_styles';
 import { getSelectionRange } from './utils';
 import { handleEditorPaste } from './paste_handler';
 
@@ -86,6 +87,8 @@ interface MessageEditorProps {
   ariaLabel?: string;
   'data-test-subj'?: string;
   onPasteFile?: (file: File) => string | undefined;
+  onUnsupportedFile?: (file: File) => void;
+  acceptedFileMimeTypes?: readonly FileMimeType[];
   onAfterInput?: () => void;
   onHoveredPlaceholderChange?: (name: string | null) => void;
   uploadingNames?: ReadonlySet<string>;
@@ -99,6 +102,8 @@ export const MessageEditor: React.FC<MessageEditorProps> = ({
   ariaLabel,
   'data-test-subj': dataTestSubj,
   onPasteFile,
+  onUnsupportedFile,
+  acceptedFileMimeTypes,
   onAfterInput,
   onHoveredPlaceholderChange,
   uploadingNames,
@@ -117,7 +122,7 @@ export const MessageEditor: React.FC<MessageEditorProps> = ({
     }
   `;
   const fontStyles = useEuiFontSize('s');
-  const imagePlaceholderStyles = useImagePlaceholderStyles();
+  const attachmentPlaceholderStyles = useAttachmentPlaceholderStyles();
   const commandBadgeStyles = css`
     [${COMMAND_BADGE_ATTRIBUTE}] {
       display: inline-flex;
@@ -145,7 +150,7 @@ export const MessageEditor: React.FC<MessageEditorProps> = ({
     placeholderStyles,
     fontStyles,
     commandBadgeStyles,
-    imagePlaceholderStyles,
+    attachmentPlaceholderStyles,
   ];
 
   // Flips loading state
@@ -187,12 +192,12 @@ export const MessageEditor: React.FC<MessageEditorProps> = ({
           onAfterInput?.();
         }}
         onMouseDown={(event) =>
-          handleImagePlaceholderRemoveClick(event.nativeEvent, { onChange, onAfterInput })
+          handleAttachmentPlaceholderRemoveClick(event.nativeEvent, { onChange, onAfterInput })
         }
         onMouseOver={(event) => {
           const target = event.target as HTMLElement;
           const placeholderEl = target.closest?.(
-            `[${IMAGE_PLACEHOLDER_ATTRIBUTE}]`
+            `[${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}]`
           ) as HTMLElement | null;
           onHoveredPlaceholderChange?.(placeholderEl?.dataset.placeholderName ?? null);
         }}
@@ -204,6 +209,8 @@ export const MessageEditor: React.FC<MessageEditorProps> = ({
         onPaste={(event) =>
           handleEditorPaste(event.nativeEvent, {
             onPasteFile,
+            onUnsupportedFile,
+            acceptedFileMimeTypes,
             editorRef: ref,
             onChange,
             onAfterInput,
@@ -259,7 +266,7 @@ export const MessageEditor: React.FC<MessageEditorProps> = ({
           }
         }}
       />
-      <ImagePlaceholderTooltip editorRef={ref} />
+      <AttachmentPlaceholderTooltip editorRef={ref} />
     </CommandMenuContainer>
   );
 };

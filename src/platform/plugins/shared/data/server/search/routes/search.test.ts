@@ -140,19 +140,30 @@ describe('Search service', () => {
     expect(options).toEqual(expect.objectContaining({ pollLength: '0ms' }));
   });
 
-  describe('pollLength validation', () => {
-    const getBodySchema = () => {
-      registerSearchRoute(
-        mockCoreSetup.http.createRouter(),
-        mockLogger,
-        mockCoreSetup.executionContext
-      );
-      const mockRouter = mockCoreSetup.http.createRouter.mock.results[0].value;
-      const { validate } =
-        mockRouter.versioned.post.mock.results[0].value.addVersion.mock.calls[0][0];
-      return validate.request.body;
-    };
+  const getBodySchema = () => {
+    registerSearchRoute(
+      mockCoreSetup.http.createRouter(),
+      mockLogger,
+      mockCoreSetup.executionContext
+    );
+    const mockRouter = mockCoreSetup.http.createRouter.mock.results[0].value;
+    const { validate } =
+      mockRouter.versioned.post.mock.results[0].value.addVersion.mock.calls[0][0];
+    return validate.request.body;
+  };
 
+  it('reports the planned project routing limit while accepting existing requests', () => {
+    const bodySchema = getBodySchema();
+    const { keys } = bodySchema.getSchema().describe();
+
+    expect(keys.projectRouting.metas).toContainEqual({ 'x-oas-planned-max-length': 10_000 });
+    expect(bodySchema.validate({}).projectRouting).toBeUndefined();
+
+    const projectRouting = 'p'.repeat(10_001);
+    expect(bodySchema.validate({ projectRouting }).projectRouting).toBe(projectRouting);
+  });
+
+  describe('pollLength validation', () => {
     it.each([['30s'], ['100ms'], ['0'], [5000]])('accepts %p', (pollLength) => {
       const { pollLength: validated } = getBodySchema().validate({ pollLength });
       expect(moment.isDuration(validated)).toBe(true);

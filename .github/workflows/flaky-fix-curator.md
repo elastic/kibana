@@ -1,6 +1,6 @@
 ---
 name: Flaky Fix Curator
-description: Weekly pass over the Flaky Fix Retrospective findings. Turns repeated findings into one draft PR that sharpens the shared fix guidelines or the fixer, verifier and investigator prompts.
+description: Weekly pass over the Flaky Fix Retrospective findings. Turns repeated findings into one PR that sharpens the shared fix guidelines or the fixer, verifier and investigator prompts.
 on:
   schedule: weekly on monday around 7:00
   workflow_dispatch:
@@ -126,7 +126,7 @@ safe-outputs:
   activation-comments: false
   report-failure-as-issue: false
   create-pull-request:
-    draft: true
+    draft: false
     max: 1
     title-prefix: '[Flaky Test Fixer] '
     labels: [flaky-fix-curator, release_note:skip, backport:skip, Team:QA]
@@ -157,7 +157,7 @@ max-ai-credits: 600
 
 # Flaky Fix Curator
 
-Every week the Flaky Fix Retrospective records what developers changed in the Flaky Test Fixer's PRs, which fixes they replaced or closed, and which merged fixes did not hold. Turn the findings that repeat into one small, evidence-backed change to the instructions those workflows run on, and open it as a draft PR for the QA team to review. You propose; humans decide.
+Every week the Flaky Fix Retrospective records what developers changed in the Flaky Test Fixer's PRs, which fixes they replaced or closed, and which merged fixes did not hold. Turn the findings that repeat into one small, evidence-backed change to the instructions those workflows run on, and open it as a PR for the QA team to review. You propose; humans decide.
 
 ## Inputs
 

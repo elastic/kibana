@@ -8,6 +8,7 @@
  */
 
 import { schema, type TypeOf } from '@kbn/config-schema';
+import type { ConfigDeprecationProvider } from '@kbn/config';
 import type { ServiceConfigDescriptor } from '@kbn/core-base-server-internal';
 
 /**
@@ -16,19 +17,21 @@ import type { ServiceConfigDescriptor } from '@kbn/core-base-server-internal';
  */
 export const configSchema = schema.object({
   allowDynamicConfigOverrides: schema.boolean({ defaultValue: false }),
-  /**
-   * Do not register unused bundle routes if the CDN configuration is enabled.
-   */
-  skipBundleRoutesIfCdnEnabled: schema.boolean({ defaultValue: true }),
 });
 
 export type CoreAppConfigType = TypeOf<typeof configSchema>;
 
 export const CoreAppPath = 'coreApp';
 
+const deprecations: ConfigDeprecationProvider = ({ unused }) => [
+  // Bundle routes are always registered because the CDN can be disabled at runtime via feature flag.
+  unused('skipBundleRoutesIfCdnEnabled', { level: 'warning' }),
+];
+
 export const config: ServiceConfigDescriptor<CoreAppConfigType> = {
   path: CoreAppPath,
   schema: configSchema,
+  deprecations,
 };
 
 /**
@@ -47,14 +50,7 @@ export class CoreAppConfig implements CoreAppConfigType {
    */
   public readonly allowDynamicConfigOverrides: boolean;
 
-  /**
-   * @internal
-   * When true, the registration of the bundle routes are skipped if CDN is enabled.
-   */
-  public readonly skipBundleRoutesIfCdnEnabled: boolean;
-
   constructor(rawConfig: CoreAppConfig) {
     this.allowDynamicConfigOverrides = rawConfig.allowDynamicConfigOverrides;
-    this.skipBundleRoutesIfCdnEnabled = rawConfig.skipBundleRoutesIfCdnEnabled;
   }
 }

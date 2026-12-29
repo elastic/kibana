@@ -14,7 +14,7 @@ import {
   TEMPLATE_ID_INVESTIGATION,
 } from '@kbn/alertzero-common';
 import { loggerMock } from '@kbn/logging-mocks';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import type { AlertZeroConfig } from './config';
 import { ALERTZERO_API_PRIVILEGE_READ, ALERTZERO_API_PRIVILEGE_WRITE } from '../common/constants';
 import { AlertZeroPlugin } from './plugin';
@@ -30,7 +30,7 @@ import { createWorkerServerContextMock } from './workers/worker_server_context.m
 import {
   TRIAGE_GROUPING_KILL_SWITCH,
   alertTriageServerDefinition,
-} from './alert_triage/worker_server';
+} from './workers/alert_triage/worker_server';
 
 jest.mock('./managed_workflows/register_owner', () => ({
   registerOwner: jest.fn(),
@@ -400,6 +400,49 @@ describe('AlertZeroPlugin feature-flag gating', () => {
 
     const routeDependencies = () => jest.mocked(registerRoutes).mock.calls[0][0];
 
+    it('reports the request space as unsupported when its solution view is not Security or Classic', async () => {
+      const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));
+      const coreSetup = coreMock.createSetup();
+      const spaces = spacesMock.createStart();
+      spaces.spacesService.getActiveSpace.mockResolvedValue({
+        id: DEFAULT_SPACE_ID,
+        name: 'Default',
+        disabledFeatures: [],
+        solution: 'oblt',
+      });
+      coreSetup.getStartServices.mockResolvedValue([
+        coreMock.createStart(),
+        { spaces },
+        {},
+      ] as never);
+
+      plugin.setup(
+        coreSetup as never,
+        {
+          features: { registerKibanaFeature: jest.fn() },
+          workflowsExtensions: {
+            registerManagedWorkflowOwner: jest.fn(),
+            registerStepDefinition: jest.fn(),
+          },
+          workflowsManagement: { management: {} },
+        } as never
+      );
+
+      expect(coreSetup.http.registerRouteHandlerContext).toHaveBeenCalledTimes(1);
+      const [[contextName, provider]] = coreSetup.http.registerRouteHandlerContext.mock.calls;
+      expect(contextName).toBe('alertzero');
+      const request = httpServerMock.createKibanaRequest();
+
+      await expect(
+        provider(
+          { licensing: Promise.resolve({ license: undefined }) } as never,
+          request,
+          httpServerMock.createResponseFactory()
+        )
+      ).resolves.toEqual(expect.objectContaining({ isSpaceSupported: false }));
+      expect(spaces.spacesService.getActiveSpace).toHaveBeenCalledWith(request);
+    });
+
     it('hands routes a cluster-client getter that throws before start', () => {
       const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));
       setupEnabled(plugin);
@@ -417,6 +460,42 @@ describe('AlertZeroPlugin feature-flag gating', () => {
       await plugin.start(coreStart, {} as never);
 
       expect(routeDependencies().getClusterClient()).toBe(coreStart.elasticsearch.client);
+    });
+
+    it('hands routes Hunt services whose match validation flag follows core feature flags until stop', async () => {
+      const plugin = new AlertZeroPlugin(createContext(createConfig({ enabled: true })));
+      setupEnabled(plugin);
+      const coreStart = coreMock.createStart();
+      jest.spyOn(coreStart.security.serviceAccounts, 'isEnabled').mockReturnValue(true);
+      const flag = new BehaviorSubject(true);
+      coreStart.featureFlags.getBooleanValue$.mockImplementation((key, fallback) =>
+        key === 'alertzero.hunt.matchValidation.enabled' ? flag : of(fallback)
+      );
+
+      await plugin.start(coreStart, {
+        spaces: undefined,
+        agentBuilder: { agents: { ensure: jest.fn() } },
+        workflowsExtensions: { initManagedWorkflowsClient: jest.fn() },
+        proposals: { getProposalsService: jest.fn().mockReturnValue({}) },
+        agenticInvestigations: { getImpactClient: jest.fn() },
+        inference: {},
+      } as never);
+      const huntServices = routeDependencies().getHuntServices();
+      const seen = [huntServices.isMatchValidationEnabled()];
+      flag.next(false);
+      seen.push(huntServices.isMatchValidationEnabled());
+      flag.next(true);
+      seen.push(huntServices.isMatchValidationEnabled());
+      plugin.stop();
+      flag.next(false);
+      seen.push(huntServices.isMatchValidationEnabled());
+
+      expect({
+        seen,
+        fallback: coreStart.featureFlags.getBooleanValue$.mock.calls.find(
+          ([key]) => key === 'alertzero.hunt.matchValidation.enabled'
+        )?.[1],
+      }).toEqual({ seen: [true, false, true, true], fallback: true });
     });
 
     it('grants no agentic investigations or escalations API privileges with the feature', () => {
@@ -519,6 +598,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
           'alertzero.reportWorkerOutcome',
           'alertzero.resolveProposals',
           'alertzero.resolveRemoteIndexTargets',
+          'alertzero.resolveWorkerRunVerdict',
           ...workerStepIds,
         ].sort()
       );

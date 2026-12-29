@@ -16,6 +16,7 @@ import {
 } from '@kbn/agent-builder-browser/attachments';
 import type { VisualizationServices } from '../services';
 import { useLensInput } from './use_lens_input';
+import type { SearchContext } from '../shared/get_search_context';
 import { BaseVisualization } from '../shared/base_visualization';
 import { FallbackVisualizationActions } from '../shared/visualization_actions';
 import { visualizationWrapperStyles } from '../shared/styles';
@@ -25,11 +26,13 @@ export function VisualizeLens({
   services,
   lensConfig,
   timeRange,
+  searchContext,
   registerActionButtons,
 }: {
   services: VisualizationServices;
   lensConfig: any;
   timeRange?: TimeRange;
+  searchContext?: SearchContext;
   registerActionButtons?: InlineRenderCallbacks['registerActionButtons'];
 }) {
   const { lens, dataViews } = services;
@@ -38,6 +41,7 @@ export function VisualizeLens({
     dataViews,
     lensConfig,
     timeRange,
+    searchContext,
   });
   const { height, width } = getVisualizationDimensionsFromLensConfig(
     lensConfig as Record<string, unknown>

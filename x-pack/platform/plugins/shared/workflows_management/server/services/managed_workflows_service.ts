@@ -14,6 +14,7 @@ import { requiresDelegatedIdentity, toWorkflowExecutionEngineModel } from '@kbn/
 import {
   getManagedWorkflowDefinition,
   getManagedWorkflowDefinitions,
+  getManagedWorkflowSelectorVisibilityContext,
   getManagedWorkflowVisibilityContexts,
   type ManagedWorkflowDefinition,
   type ManagedWorkflowId,
@@ -1377,6 +1378,10 @@ export class ManagedWorkflowsService {
           }
         : {}),
     });
+    if (existing) {
+      document.run_as_owner = existing.run_as_owner;
+      document.run_as_activation_id = existing.run_as_activation_id;
+    }
     return applyWorkflowVersion(document, existing);
   }
 
@@ -1583,6 +1588,11 @@ export class ManagedWorkflowsService {
   }
 
   private getManagedVisibilityContexts(definition: ManagedWorkflowDefinition): string[] {
-    return getManagedWorkflowVisibilityContexts(definition.visibility);
+    return [
+      ...getManagedWorkflowVisibilityContexts(definition.visibility),
+      ...(definition.callableFromUnmanaged
+        ? [getManagedWorkflowSelectorVisibilityContext('workflow_execute')]
+        : []),
+    ];
   }
 }

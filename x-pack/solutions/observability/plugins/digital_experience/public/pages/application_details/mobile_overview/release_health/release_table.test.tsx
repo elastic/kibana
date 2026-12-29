@@ -74,7 +74,7 @@ const RELEASES: MobileReleaseRow[] = [
   },
 ];
 
-const onSelectRelease = jest.fn();
+const onToggleRelease = jest.fn();
 
 /** The table with its sort kept above it, as the release health keeps it. */
 function SortedTable(props: Omit<React.ComponentProps<typeof ReleaseTable>, 'sort' | 'onSort'>) {
@@ -82,13 +82,19 @@ function SortedTable(props: Omit<React.ComponentProps<typeof ReleaseTable>, 'sor
   return <ReleaseTable {...props} sort={sort} onSort={setSort} />;
 }
 
-const renderTable = (selectedRelease?: string) =>
-  render(
+/** An included release limits the rows to the included ones, as the route reads them. */
+const renderTable = (selectedReleases: string[] = [], canAddRelease = true) => {
+  const releases =
+    selectedReleases.length > 0
+      ? RELEASES.filter(({ release }) => selectedReleases.includes(release))
+      : RELEASES;
+  return render(
     <SortedTable
-      releases={RELEASES}
-      colors={getReleaseColors(RELEASES, TEST_VIS_COLORS)}
-      selectedRelease={selectedRelease}
-      onSelectRelease={onSelectRelease}
+      releases={releases}
+      colors={getReleaseColors(releases, TEST_VIS_COLORS)}
+      selectedReleases={selectedReleases}
+      onToggleRelease={onToggleRelease}
+      canAddRelease={canAddRelease}
     />,
     {
       wrapper: ({ children }) => (
@@ -98,6 +104,7 @@ const renderTable = (selectedRelease?: string) =>
       ),
     }
   );
+};
 
 const row = (release: string) => screen.getByTestId(`digitalExperienceMobileReleaseRow-${release}`);
 
@@ -110,7 +117,7 @@ const releasesInOrder = () =>
     );
 
 beforeEach(() => {
-  onSelectRelease.mockClear();
+  onToggleRelease.mockClear();
   jest.mocked(useFormatters).mockReturnValue(createFormatters(createUiSettingsMock()));
 });
 
@@ -167,8 +174,9 @@ describe('ReleaseTable', () => {
           },
         ]}
         colors={new Map()}
-        selectedRelease={undefined}
-        onSelectRelease={onSelectRelease}
+        selectedReleases={[]}
+        onToggleRelease={onToggleRelease}
+        canAddRelease
       />,
       {
         wrapper: ({ children }) => (
@@ -226,8 +234,9 @@ describe('ReleaseTable', () => {
       <SortedTable
         releases={releases}
         colors={getReleaseColors(releases, TEST_VIS_COLORS)}
-        selectedRelease={undefined}
-        onSelectRelease={onSelectRelease}
+        selectedReleases={[]}
+        onToggleRelease={onToggleRelease}
+        canAddRelease
       />,
       {
         wrapper: ({ children }) => (
@@ -260,8 +269,9 @@ describe('ReleaseTable', () => {
       <SortedTable
         releases={releases}
         colors={getReleaseColors(releases, TEST_VIS_COLORS)}
-        selectedRelease={undefined}
-        onSelectRelease={onSelectRelease}
+        selectedReleases={[]}
+        onToggleRelease={onToggleRelease}
+        canAddRelease
       />,
       {
         wrapper: ({ children }) => (
@@ -314,22 +324,49 @@ describe('ReleaseTable', () => {
     expect(coldStart('')).toHaveTextContent('Not enough data');
   });
 
-  it('filters by a release, and takes the filter off when it is selected', () => {
+  it('adds a release to the filter, and takes it off when it is selected', () => {
+    // Without an included release, e.g. with excluded ones only, every release adds itself
     const { unmount } = renderTable();
     fireEvent.click(within(row('1.5.0')).getByRole('button', { name: 'Filter by release 1.5.0' }));
-    expect(onSelectRelease).toHaveBeenLastCalledWith('1.5.0');
+    expect(onToggleRelease).toHaveBeenLastCalledWith('1.5.0');
     unmount();
 
-    // The selected release is a removable pill
-    renderTable('1.5.0');
+    // Each included release is a removable pill
+    renderTable(['1.5.0', '2.0.0']);
     fireEvent.click(
       within(row('1.5.0')).getByRole('button', { name: 'Stop filtering by release 1.5.0' })
     );
-    expect(onSelectRelease).toHaveBeenLastCalledWith(undefined);
+    expect(onToggleRelease).toHaveBeenLastCalledWith('1.5.0');
+    expect(
+      within(row('2.0.0')).getByRole('button', { name: 'Stop filtering by release 2.0.0' })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Filter by release/ })).toBeNull();
   });
 
-  it('shows no share while filtered by a release, which would always read 100%', () => {
-    renderTable('2.0.0');
+  it('offers no release to add when the filter is full of excluded ones, saying why', async () => {
+    renderTable([], false);
+
+    expect(
+      within(row('1.5.0')).queryByRole('button', { name: 'Filter by release 1.5.0' })
+    ).not.toBeInTheDocument();
+    const full = within(row('1.5.0')).getByTestId('digitalExperienceMobileReleaseFilterFull');
+    fireEvent.mouseOver(full);
+    expect(
+      await screen.findByText('A filter takes up to 10 values. Remove one to pick another.')
+    ).toBeInTheDocument();
+  });
+
+  it('still takes an included release off when the filter is full', () => {
+    renderTable(['2.0.0'], false);
+
+    fireEvent.click(
+      within(row('2.0.0')).getByRole('button', { name: 'Stop filtering by release 2.0.0' })
+    );
+    expect(onToggleRelease).toHaveBeenLastCalledWith('2.0.0');
+  });
+
+  it('shows no share while filtered by releases, which would be of those only', () => {
+    renderTable(['2.0.0']);
 
     const sessionsCell = within(row('2.0.0')).getByTestId('digitalExperienceMobileReleaseSessions');
     expect(sessionsCell).toHaveTextContent('600');
@@ -343,27 +380,27 @@ describe('ReleaseTable', () => {
     expect(screen.getAllByTestId('digitalExperienceMobileReleaseFilterLink')).toHaveLength(3);
   });
 
-  it('has no filter on a release longer than the URL accepts, as the release picker', () => {
+  it('filters a release at the Unicode limit, but not one longer than the URL accepts', () => {
+    const boundaryRelease = `${'v'.repeat(MAX_RELEASE_LENGTH - 1)}😀`;
     const longRelease = 'v'.repeat(MAX_RELEASE_LENGTH + 1);
     render(
       <SortedTable
         releases={[
           {
+            ...RELEASES[0],
+            release: boundaryRelease,
+            sessions: 2,
+          },
+          {
+            ...RELEASES[0],
             release: longRelease,
-            isOther: false,
             sessions: 1,
-            users: 1,
-            crashRate: null,
-            errorRate: null,
-            freezesReported: true,
-            freezeRate: null,
-            coldStart: null,
-            coldStarts: 0,
           },
         ]}
         colors={new Map()}
-        selectedRelease={undefined}
-        onSelectRelease={onSelectRelease}
+        selectedReleases={[boundaryRelease]}
+        onToggleRelease={onToggleRelease}
+        canAddRelease
       />,
       {
         wrapper: ({ children }) => (
@@ -374,6 +411,11 @@ describe('ReleaseTable', () => {
       }
     );
 
+    expect(
+      within(row(boundaryRelease)).getByRole('button', {
+        name: `Stop filtering by release ${boundaryRelease}`,
+      })
+    ).toBeInTheDocument();
     expect(within(row(longRelease)).getByText(longRelease)).toBeInTheDocument();
     expect(within(row(longRelease)).queryByRole('button')).toBeNull();
   });

@@ -11,6 +11,7 @@ import { transparentize, useEuiTheme } from '@elastic/eui';
 import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import React from 'react';
 import { ensureWorkflowGraphEuiIcons } from './ensure_eui_icons';
+import { WORKFLOWS_BOTTOM_BAR_HEIGHT, WORKFLOWS_CANVAS_CHROME_INSET } from './surface_radius';
 import { WorkflowGraphCanvasWithoutProvider } from './workflow_graph_canvas';
 
 jest.mock('./ensure_eui_icons', () => ({ ensureWorkflowGraphEuiIcons: jest.fn() }));
@@ -74,15 +75,20 @@ jest.mock('@xyflow/react', () => ({
     mockCapturedMinimapNodeColor = nodeColor;
     return null;
   },
-  Panel: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
+  Panel: ({ children, style }: { children?: React.ReactNode; style?: React.CSSProperties }) => (
+    <div data-mock-panel style={style}>
+      {children}
+    </div>
+  ),
   Handle: () => null,
   useReactFlow: () => ({
     zoomIn: jest.fn(),
     zoomOut: jest.fn(),
     getViewport: () => ({ x: 0, y: 0, zoom: 1 }),
   }),
-  useStore: (selector: (s: { width: number; height: number }) => unknown) =>
-    selector({ width: mockStoreWidth, height: mockStoreHeight }),
+  useStore: (
+    selector: (s: { width: number; height: number; transform: [number, number, number] }) => unknown
+  ) => selector({ width: mockStoreWidth, height: mockStoreHeight, transform: [0, 0, 1] }),
   useNodesInitialized: () => mockNodesInitialized,
   ViewportPortal: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
 }));
@@ -588,6 +594,24 @@ describe('WorkflowGraphCanvas minimap collapse', () => {
     render(<WorkflowGraphCanvasWithoutProvider {...baseProps} showMinimap={false} />);
     expect(screen.queryByTestId('workflowCanvas-collapse-minimap')).not.toBeInTheDocument();
     expect(screen.queryByTestId('workflowCanvas-expand-minimap')).not.toBeInTheDocument();
+  });
+});
+
+describe('WorkflowGraphCanvas add-step hint', () => {
+  it('sits above the bottom bar, not under it', () => {
+    render(
+      <WorkflowGraphCanvasWithoutProvider
+        {...baseProps}
+        edit={{ onInsert: jest.fn(), onEditStep: jest.fn(), onDeleteNode: jest.fn() }}
+      />
+    );
+
+    const panel = screen
+      .getByTestId('workflowGraphCmdKCaption')
+      .closest<HTMLElement>('[data-mock-panel]');
+    expect(parseFloat(panel?.style.marginBottom ?? '0')).toBeGreaterThanOrEqual(
+      WORKFLOWS_CANVAS_CHROME_INSET + WORKFLOWS_BOTTOM_BAR_HEIGHT
+    );
   });
 });
 

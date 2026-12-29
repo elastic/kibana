@@ -37,7 +37,8 @@ import {
   useDefaultOutput,
   useOnboardingInstanceUrl,
 } from '../../../../../hooks';
-import { ExperimentalFeaturesService, pkgKeyFromPackageInfo } from '../../../../../services';
+import { pkgKeyFromPackageInfo } from '../../../../../services';
+import { getReturnTargetQuery } from '../../../../../../../services/package_policy_return_target';
 
 import {
   OTEL_INPUTS_MINIMUM_VERSION,
@@ -85,7 +86,6 @@ export const PackagePoliciesTable: React.FunctionComponent<Props> = ({
   const getOnboardingInstanceUrl = useOnboardingInstanceUrl();
   const { canUseMultipleAgentPolicies } = useMultipleAgentPolicies();
   const [showAddIntegrationFlyout, setShowAddIntegrationFlyout] = React.useState(false);
-  const { enableOtelIntegrations } = ExperimentalFeaturesService.get();
 
   const permissionCheck = usePermissionCheck();
   const missingSecurityConfiguration =
@@ -179,7 +179,7 @@ export const PackagePoliciesTable: React.FunctionComponent<Props> = ({
                 ) : null}
               </EuiLink>
             </EuiFlexItem>
-            {enableOtelIntegrations && packagePolicyHasOtelInputs(packagePolicy?.inputs) && (
+            {packagePolicyHasOtelInputs(packagePolicy?.inputs) && (
               <EuiFlexItem grow={false}>
                 <EuiIconTip
                   type="warning"
@@ -280,7 +280,7 @@ export const PackagePoliciesTable: React.FunctionComponent<Props> = ({
               <PackagePolicyUpgradeCell
                 packagePolicy={packagePolicy}
                 agentPolicies={[agentPolicy]}
-                from="fleet-policy-list"
+                returnTarget="agent-policy"
               />
             </EuiFlexGroup>
           );
@@ -377,12 +377,12 @@ export const PackagePoliciesTable: React.FunctionComponent<Props> = ({
               return canWriteIntegrationPolicies ? (
                 <PackagePolicyActionsMenu
                   agentPolicies={[agentPolicy]}
-                  from={'fleet-policy-list'}
+                  returnTarget="agent-policy"
                   packagePolicy={packagePolicy}
                   upgradePackagePolicyHref={`${getHref('upgrade_package_policy', {
                     policyId: agentPolicy.id,
                     packagePolicyId: packagePolicy.id,
-                  })}?from=fleet-policy-list`}
+                  })}?${getReturnTargetQuery('agent-policy')}`}
                 />
               ) : (
                 <></>
@@ -397,7 +397,6 @@ export const PackagePoliciesTable: React.FunctionComponent<Props> = ({
       getHref,
       getOnboardingInstanceUrl,
       agentPolicy,
-      enableOtelIntegrations,
       canUseMultipleAgentPolicies,
       canReadAgentPolicies,
       getSharedPoliciesNumber,

@@ -60,6 +60,7 @@ dependsOn:
   - '@kbn/core-security-browser-mocks'
   - '@kbn/core-ui-settings-browser-mocks'
   - '@kbn/core-user-profile-browser-mocks'
+  - '@kbn/core-notifications-browser-mocks'
 tags:
   - plugin
   - prod

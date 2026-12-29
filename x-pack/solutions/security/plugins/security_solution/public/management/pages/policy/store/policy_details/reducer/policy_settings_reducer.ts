@@ -72,13 +72,6 @@ export const policySettingsReducer: ImmutableReducer<PolicyDetailsState, AppActi
     };
   }
 
-  if (action.type === 'serverReturnedPolicyDetailsAgentSummaryData') {
-    return {
-      ...state,
-      ...action.payload,
-    };
-  }
-
   if (action.type === 'serverReturnedPolicyDetailsUpdateFailure') {
     return {
       ...state,

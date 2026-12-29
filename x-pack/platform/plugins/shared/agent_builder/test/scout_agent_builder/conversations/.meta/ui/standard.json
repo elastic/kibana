@@ -1,5 +1,5 @@
 {
-  "sha1": "4e79ed60a9dc058fcbeb7944c0612c6efb56fe10",
+  "sha1": "1fbf8d0c293add8d4165bbdf7153eedee7b3a204",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -42,7 +42,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/conversations/ui/tests/conversation_threads.spec.ts",
-        "line": 25,
+        "line": 29,
         "column": 23
       }
     },

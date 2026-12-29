@@ -52,6 +52,7 @@ const authz = {
 };
 // Mid-day UTC so snapping to full days ending yesterday differs from rolling now.
 const NOW = Date.UTC(2026, 10, 20, 15, 30);
+const summaries = { from: 0, summarizedFrom: 0, until: NOW, lagThresholdMs: 300000 };
 
 const run = async (
   input: {
@@ -108,7 +109,7 @@ describe('digital-experience.getScorecardReport', () => {
       tracedEsClient as unknown as ReturnType<typeof createDigitalExperienceTracedEsClient>
     );
     getScorecardReportMock.mockResolvedValue(REPORT);
-    getSearchContextMock.mockResolvedValue({ indices: LOCAL_INDICES });
+    getSearchContextMock.mockResolvedValue({ indices: LOCAL_INDICES, summaries });
     authz.mode.useRbacForRequest.mockReturnValue(true);
     checkPrivileges.mockResolvedValue({ hasAllRequested: true });
   });
@@ -132,6 +133,8 @@ describe('digital-experience.getScorecardReport', () => {
     expect(getScorecardReportMock).toHaveBeenCalledWith({
       esClient: tracedEsClient,
       indices: LOCAL_INDICES,
+      summaries,
+      signal: abortSignal,
       serviceName: 'shop',
       environment: 'production',
       start: Date.UTC(2026, 10, 17, 0, 0),

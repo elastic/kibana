@@ -8,7 +8,11 @@
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { MockedLogger } from '@kbn/logging-mocks';
 import { connectorTokenClientMock } from '../connector_token_client.mock';
-import { createSessionCache, SESSION_TOKEN_TYPE } from './create_session_cache';
+import {
+  AUTH_SESSION_TOKEN_TYPE,
+  createSessionCache,
+  SESSION_TOKEN_TYPE,
+} from './create_session_cache';
 
 describe('createSessionCache', () => {
   const connectorId = 'connector-1';
@@ -214,6 +218,39 @@ describe('createSessionCache', () => {
       const cache = createSessionCache({ connectorId, connectorTokenClient, logger });
       await expect(cache.delete()).resolves.toBeUndefined();
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('delete boom'));
+    });
+  });
+
+  it('uses a custom tokenType across get, set, and delete', async () => {
+    connectorTokenClient.get.mockResolvedValue({
+      hasErrors: false,
+      connectorToken: null,
+    });
+
+    const cache = createSessionCache({
+      connectorId,
+      connectorTokenClient,
+      logger,
+      tokenType: AUTH_SESSION_TOKEN_TYPE,
+    });
+
+    await cache.get();
+    await cache.set('auth-tok', { expiresInSec: 300 });
+    await cache.delete();
+
+    expect(connectorTokenClient.get).toHaveBeenCalledWith({
+      connectorId,
+      tokenType: AUTH_SESSION_TOKEN_TYPE,
+    });
+    expect(connectorTokenClient.create).toHaveBeenCalledWith({
+      connectorId,
+      token: 'auth-tok',
+      expiresAtMillis: expect.any(String),
+      tokenType: AUTH_SESSION_TOKEN_TYPE,
+    });
+    expect(connectorTokenClient.deleteConnectorTokens).toHaveBeenCalledWith({
+      connectorId,
+      tokenType: AUTH_SESSION_TOKEN_TYPE,
     });
   });
 });

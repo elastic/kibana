@@ -23,8 +23,10 @@ import {
   InvalidEndpointPolicyError,
   POLICY_ERROR_MESSAGES,
   PolicyAmbiguousNameError,
+  PolicyApprovalContentTooLargeError,
   PolicyBaselineUnavailableError,
   PolicyBlockedChangeError,
+  PolicyChangedSinceApprovalError,
   PolicyNoChangeError,
   PolicyNotFoundError,
   PolicyVersionConflictError,
@@ -70,12 +72,20 @@ export const classifyPolicyError = (error: unknown): PolicyToolErrorClass => {
     return 'version_conflict';
   }
 
+  if (error instanceof PolicyChangedSinceApprovalError) {
+    return 'changed_since_approval';
+  }
+
   if (error instanceof PolicyBlockedChangeError) {
     return 'blocked_change';
   }
 
   if (error instanceof PolicyNoChangeError) {
     return 'no_change';
+  }
+
+  if (error instanceof PolicyApprovalContentTooLargeError) {
+    return 'approval_content_too_large';
   }
 
   if (error instanceof PolicyWriteRejectedError) {

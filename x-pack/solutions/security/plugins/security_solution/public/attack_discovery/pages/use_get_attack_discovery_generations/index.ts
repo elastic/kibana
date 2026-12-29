@@ -16,6 +16,7 @@ import { useQuery, useQueryClient } from '@kbn/react-query';
 import { useCallback, useRef } from 'react';
 
 import { useAppToasts } from '../../../common/hooks/use_app_toasts';
+import { getParsedDate } from '../utils/get_parsed_date';
 import * as i18n from './translations';
 
 type ServerError = IHttpFetchError<ResponseErrorBody>;
@@ -61,10 +62,10 @@ export const useGetAttackDiscoveryGenerations = ({
         method: 'GET',
         version: API_VERSIONS.public.v1,
         query: {
-          end,
+          end: end == null ? end : getParsedDate(end, true),
           scheduled,
           size,
-          start,
+          start: start == null ? start : getParsedDate(start),
         },
         signal: abortController.current.signal,
       }

@@ -7,7 +7,7 @@
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type { BoostProfile, BoostRule } from '../../common/types';
-import { simulateBoost, toSimulationSizes } from './simulate';
+import { getOutrankedByRuleNames, simulateBoost, toSimulationSizes } from './simulate';
 
 const SIZES = { recent: 1, standard: 20, background: 300 };
 
@@ -24,14 +24,17 @@ describe('simulateBoost', () => {
 
     await simulateBoost(client, { rule });
 
-    expect(client.transport.request).toHaveBeenCalledWith({
-      method: 'POST',
-      path: '/_boost/simulate',
-      querystring: { storage_size: true },
-      body: {
-        rule: { name: 'logs', index_pattern: 'logs-*', boost_profile: 'recent', priority: 0 },
+    expect(client.transport.request).toHaveBeenCalledWith(
+      {
+        method: 'POST',
+        path: '/_boost/simulate',
+        querystring: { storage_size: true },
+        body: {
+          rule: { name: 'logs', index_pattern: 'logs-*', boost_profile: 'recent', priority: 0 },
+        },
       },
-    });
+      { signal: undefined }
+    );
   });
 
   it('simulates a profile without `is_builtin`', async () => {
@@ -49,7 +52,8 @@ describe('simulateBoost', () => {
 
     const { is_builtin: _, ...expected } = profile;
     expect(client.transport.request).toHaveBeenCalledWith(
-      expect.objectContaining({ body: { profile: expected } })
+      expect.objectContaining({ body: { profile: expected } }),
+      expect.anything()
     );
   });
 });
@@ -113,5 +117,22 @@ describe('toSimulationSizes', () => {
     expect(
       toSimulationSizes({ total_storage: { error: { reason: 'missing privileges' } } })
     ).toEqual({ periodSizes: undefined, storageSizes: {} });
+  });
+});
+
+describe('getOutrankedByRuleNames', () => {
+  it('names the rule that applies to each match a higher-ranked rule outranks', () => {
+    expect(
+      getOutrankedByRuleNames(
+        {
+          indices: {
+            catalog: { matches: [{ name: 'draft' }, { name: 'default_indices' }] },
+            products: { matches: [{ name: 'products' }, { name: 'draft' }] },
+          },
+          data_streams: { logs: { matches: [{ name: 'logs' }, { name: 'draft' }] } },
+        },
+        'draft'
+      )
+    ).toEqual({ products: 'products', logs: 'logs' });
   });
 });

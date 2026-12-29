@@ -9,6 +9,7 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
+import type { ApplicationTrendSourceResponse } from '../../../../../common/types/overview';
 import { useEnvironment } from '../../../../hooks/use_environment';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { useOverviewFilters } from '../../../../hooks/use_overview_filters';
@@ -48,7 +49,11 @@ const lastProps = (): EmbeddableProps => {
 const renderPanel = (lastReloadRequestTime?: number) =>
   render(
     <EuiProvider>
-      <SessionsTrend serviceName="shop" lastReloadRequestTime={lastReloadRequestTime} />
+      <SessionsTrend
+        serviceName="shop"
+        source={{ summariesQuery: null }}
+        lastReloadRequestTime={lastReloadRequestTime}
+      />
     </EuiProvider>
   );
 
@@ -75,6 +80,63 @@ beforeEach(() => {
 });
 
 describe('SessionsTrend', () => {
+  it('waits for the wide-range source and uses the Overview scope for estimated sessions', () => {
+    jest.mocked(useOverviewKuery).mockReturnValue({ kuery: '', setKuery: jest.fn() });
+    jest.mocked(useTimeRange).mockReturnValue({
+      timeRange: { rangeFrom: 'now-90d', rangeTo: 'now' },
+      isTimeRangeInUrl: true,
+      setTimeRange: jest.fn(),
+    });
+    const summariesQuery: ApplicationTrendSourceResponse['summariesQuery'] = {
+      bool: {
+        filter: [
+          { term: { 'service.name': 'shop' } },
+          { term: { environment: 'production' } },
+          { terms: { 'user_agent.browser': ['Chrome'] } },
+        ],
+      },
+    };
+    const panel = (source?: ApplicationTrendSourceResponse) => (
+      <EuiProvider>
+        <SessionsTrend serviceName="shop" source={source} />
+      </EuiProvider>
+    );
+    const { rerender } = render(panel());
+    expect(EmbeddableComponent).not.toHaveBeenCalled();
+
+    rerender(panel({ summariesQuery }));
+    const { attributes, timeRange } = lastProps();
+    expect(timeRange).toEqual({ from: 'now-90d', to: 'now' });
+    const [layer] = Object.values(attributes.state.datasourceStates.textBased?.layers ?? {});
+    expect(layer.query?.esql).toContain(`FROM ${LOCAL_INDICES.browserSessions}`);
+    expect(layer.timeField).toBeUndefined();
+    expect(JSON.stringify(attributes.state.filters)).toContain(JSON.stringify(summariesQuery));
+    expect(screen.getByText('Sessions (estimated)')).toBeInTheDocument();
+
+    rerender(panel({ summariesQuery: null }));
+    const raw = lastProps().attributes.state;
+    expect(JSON.stringify(raw)).toContain(`FROM ${LOCAL_INDICES.telemetryLogs}`);
+    expect(raw.filters).toEqual([]);
+    expect(screen.getByText('Sessions')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['now-24h', ''],
+    ['now-90d', 'user.id : "u-1"'],
+  ])('starts raw queries immediately for %s with KQL "%s"', (rangeFrom, kuery) => {
+    jest.mocked(useOverviewKuery).mockReturnValue({ kuery, setKuery: jest.fn() });
+    jest.mocked(useTimeRange).mockReturnValue({
+      timeRange: { rangeFrom, rangeTo: 'now' },
+      isTimeRangeInUrl: true,
+      setTimeRange: jest.fn(),
+    });
+    renderPanel();
+    expect(JSON.stringify(lastProps().attributes.state)).toContain(
+      `FROM ${LOCAL_INDICES.telemetryLogs}`
+    );
+    expect(lastProps().query.query).toBe(kuery);
+  });
+
   it("charts the sessions over the Overview's range, query, environment and filters", () => {
     renderPanel();
 

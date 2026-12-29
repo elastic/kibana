@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { EuiButtonEmpty } from '@elastic/eui';
+import { EuiButtonEmpty, EuiToolTip } from '@elastic/eui';
 import React, { useCallback, useMemo, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux-v7';
 import type { CaseAttachmentsWithoutOwner } from '@kbn/cases-plugin/public';
@@ -14,6 +14,7 @@ import { SECURITY_TIMELINE_ATTACHMENT_TYPE } from '@kbn/cases-plugin/common';
 import { UNTITLED_TIMELINE } from '../../timeline/properties/translations';
 import { selectTimelineById } from '../../../store/selectors';
 import type { State } from '../../../../common/store';
+import type { TimelineModel } from '../../../store/model';
 import { APP_ID, APP_UI_ID } from '../../../../../common/constants';
 import { setInsertTimeline, showTimeline } from '../../../store/actions';
 import { useKibana } from '../../../../common/lib/kibana';
@@ -22,6 +23,21 @@ import { TimelineStatusEnum, TimelineTypeEnum } from '../../../../../common/api/
 import { getCaseDetailsUrl, getCreateCaseUrl } from '../../../../common/components/link_to';
 import { SecurityPageName } from '../../../../app/types';
 import * as i18n from './translations';
+
+const getDisabledReason = ({
+  savedObjectId,
+  status,
+  timelineType,
+}: Pick<TimelineModel, 'savedObjectId' | 'status' | 'timelineType'>): string | null => {
+  if (timelineType !== TimelineTypeEnum.default) {
+    return i18n.ATTACH_TO_CASE_TEMPLATE_TOOLTIP;
+  }
+  // A duplicated timeline is `active` but has no saved object until the user saves it.
+  if (status === TimelineStatusEnum.draft || !savedObjectId) {
+    return i18n.ATTACH_TO_CASE_UNSAVED_TOOLTIP;
+  }
+  return null;
+};
 
 interface AttachToCaseButtonProps {
   /**
@@ -103,17 +119,23 @@ export const AttachToCaseButton = React.memo<AttachToCaseButtonProps>(({ timelin
     openCaseModal(true);
   }, [addToExistingCaseModal, attachmentsEnabled, timelineAttachments]);
 
+  const disabledReason = getDisabledReason({ savedObjectId, status: timelineStatus, timelineType });
+
   return (
     <>
-      <EuiButtonEmpty
-        disabled={
-          timelineStatus === TimelineStatusEnum.draft || timelineType !== TimelineTypeEnum.default
-        }
-        data-test-subj="timeline-modal-attach-to-case-button"
-        onClick={attachToCase}
+      <EuiToolTip
+        content={disabledReason}
+        position="bottom"
+        data-test-subj="timeline-modal-attach-to-case-tooltip"
       >
-        {i18n.ATTACH_TO_CASE}
-      </EuiButtonEmpty>
+        <EuiButtonEmpty
+          disabled={disabledReason != null}
+          data-test-subj="timeline-modal-attach-to-case-button"
+          onClick={attachToCase}
+        >
+          {i18n.ATTACH_TO_CASE}
+        </EuiButtonEmpty>
+      </EuiToolTip>
       {!attachmentsEnabled &&
         isCaseModalOpen &&
         cases.ui.getAllCasesSelectorModal({

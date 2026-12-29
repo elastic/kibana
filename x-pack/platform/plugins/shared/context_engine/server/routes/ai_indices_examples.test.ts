@@ -80,7 +80,6 @@ registerAiIndexRoutes({
   getAgentBuilder: jest.fn(),
   getWorkflowsManagementApi: jest.fn(),
   getDreamingScheduleService: jest.fn(),
-  getSpaces: jest.fn(),
 });
 
 // The memory write routes learn that Context Engine is off from the session memory client.

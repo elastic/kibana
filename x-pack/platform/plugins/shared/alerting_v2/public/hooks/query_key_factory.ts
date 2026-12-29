@@ -39,6 +39,7 @@ export const ruleTemplateKeys = {
     perPage: number;
     search?: string;
     tags?: string[];
+    excludedTags?: string[];
     sortField?: string;
     sortOrder?: 'asc' | 'desc';
   }) => [...ruleTemplateKeys.lists(), filters] as const,
@@ -118,7 +119,7 @@ export const userProfileKeys = {
   bulk: (uids: string[]) => [...userProfileKeys.all, 'bulk', [...uids].sort()] as const,
 };
 
-export const importKeys = {
-  all: ['import'] as const,
-  list: () => [...importKeys.all, 'list'] as const,
+export const externalSourceKeys = {
+  all: ['external_source'] as const,
+  list: () => [...externalSourceKeys.all, 'list'] as const,
 };

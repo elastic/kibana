@@ -935,7 +935,8 @@ describe('AuthConfig renders', () => {
       it('submits the token type entered in the field', async () => {
         renderHttpForm();
 
-        await userEvent.type(await screen.findByTestId('tokenTypeOAuth2'), 'Bearer');
+        await userEvent.click(await screen.findByTestId('tokenTypeOAuth2'));
+        await userEvent.paste('Bearer');
         await userEvent.click(await screen.findByTestId('form-test-provide-submit'));
 
         await waitFor(() => expect(onSubmit).toHaveBeenCalled());
@@ -959,9 +960,9 @@ describe('AuthConfig renders', () => {
       });
 
       it('rejects a token type that is not a single auth scheme', async () => {
-        renderHttpForm();
+        renderHttpForm('Bearer token');
 
-        await userEvent.type(await screen.findByTestId('tokenTypeOAuth2'), 'Bearer token');
+        expect(await screen.findByTestId('tokenTypeOAuth2')).toHaveValue('Bearer token');
         await userEvent.click(await screen.findByTestId('form-test-provide-submit'));
 
         expect(
