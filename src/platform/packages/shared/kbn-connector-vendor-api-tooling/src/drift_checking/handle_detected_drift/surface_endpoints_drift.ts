@@ -74,7 +74,7 @@ export const renderEndpointsIssue = (
             '|---|---|---|---|',
             ...review.map(
               (item) =>
-                `| ${item.key.replace(/\|/g, '\\|')} | ${cell(item.declared)} | ${cell(item.vendor)} | ${REVIEW_TEXT[item.kind]} |`
+                `| ${item.key.replace(/[\\|]/g, '\\$&')} | ${cell(item.declared)} | ${cell(item.vendor)} | ${REVIEW_TEXT[item.kind]} |`
             ),
             ...(added.length > 0
               ? [

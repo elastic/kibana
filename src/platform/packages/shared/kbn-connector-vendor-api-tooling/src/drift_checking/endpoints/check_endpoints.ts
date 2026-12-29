@@ -86,11 +86,14 @@ export const detectEndpointsDrift = async ({
 export const refreshEndpoints = async ({
   vendorApiDirectory,
   fetchText,
+  detected,
 }: {
   readonly vendorApiDirectory: string;
   readonly fetchText: (url: string) => Promise<string>;
+  /** The drift already detected for this connector; read again when left out. */
+  readonly detected?: EndpointsDrift;
 }): Promise<readonly string[]> => {
-  const drift = await detectEndpointsDrift({ vendorApiDirectory, fetchText });
+  const drift = detected ?? (await detectEndpointsDrift({ vendorApiDirectory, fetchText }));
   const file = await readEndpointsFile(vendorApiDirectory);
   if (!drift || !file || drift.added.length === 0) return [];
   const updated = drift.added.reduce(

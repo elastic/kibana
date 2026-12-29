@@ -72,6 +72,7 @@ describe('Zscaler Internet Access connector', () => {
     'https://acme.zslogin.net/oauth2/v1/token/',
     'https://-acme.zslogin.net/oauth2/v1/token',
     'https://acme.zscaler.net/oauth2/v1/token',
+    'https://api.zscaler.com/oauth2/v1/token',
   ])('rejects the token URL %s', (tokenUrl) => {
     expect(authSchema.safeParse(secret(tokenUrl)).success).toBe(false);
   });

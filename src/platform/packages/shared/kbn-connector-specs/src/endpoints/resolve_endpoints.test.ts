@@ -8,6 +8,7 @@
  */
 
 import newRelicJson from '../specs/new_relic/endpoints.json';
+import entraJson from '../specs/microsoft_entra_id/endpoints.json';
 import qualysJson from '../specs/qualys/endpoints.json';
 import {
   addOption,
@@ -167,6 +168,17 @@ describe('planOption', () => {
     expect(optionHosts(next).find(({ key }) => key === 'UK2')?.host).toBe(
       'qualysapi.qg5.apps.qualys.co.uk'
     );
+  });
+});
+
+describe('addOption on a file that includes shared sets', () => {
+  it('adds an option without merging the shared servers twice', () => {
+    const entra = defineEndpoints(entraJson);
+    const next = addOption(entra, 'germany', {
+      servers: ['graph'],
+      values: {},
+    });
+    expect(Object.keys(next.combinations?.options ?? {})).toContain('germany');
   });
 });
 

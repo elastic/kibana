@@ -307,8 +307,10 @@ export const addOption = (
         : variable,
     ])
   );
+  // The file is already merged: its included servers and variables are in it, so `include` goes.
+  const { include: _merged, ...merged } = file;
   return defineEndpoints({
-    ...file,
+    ...merged,
     ...(file.variables ? { variables } : {}),
     combinations: {
       ...combinations,

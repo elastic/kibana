@@ -34,7 +34,10 @@ import { lookupActions } from './lookup_actions';
 
 const CLOUD_IDS = combinationOptionKeys(ENDPOINTS);
 const DEFAULT_CLOUD = combinationDefault(ENDPOINTS);
-const LOGIN_SERVERS = ENDPOINTS.servers.filter(({ purpose }) => purpose === 'token');
+// The audience is a token-purpose host too, but it is not a login host.
+const LOGIN_SERVERS = ENDPOINTS.servers.filter(
+  ({ purpose, id }) => purpose === 'token' && id !== 'audience'
+);
 const TOKEN_URL_EXAMPLE = `${serverUrl(ENDPOINTS, 'login', {
   vanity: 'your-vanity-domain',
 })}${TOKEN_PATH}`;

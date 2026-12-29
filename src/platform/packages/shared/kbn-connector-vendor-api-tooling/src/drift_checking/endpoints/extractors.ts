@@ -18,6 +18,7 @@ import { microsoftGraphDeploymentsHtml } from './extractors/microsoft_graph_depl
 import { newrelicNerdgraphHtml } from './extractors/newrelic_nerdgraph_html';
 import { openapiServersDescribed } from './extractors/openapi_servers_described';
 import { swagger2Host } from './extractors/swagger2_host';
+import { cellsOf } from './html_text';
 
 /** A host a vendor publishes, with the name it gives it (a platform id) when it has one. */
 export interface VendorHost {
@@ -37,20 +38,6 @@ export type Extraction =
 
 /** Reads the hosts out of the page or document a connector's `endpoints.json` names as its source. */
 export type EndpointExtractor = (text: string) => Extraction;
-
-const textOf = (html: string): string =>
-  html
-    .replace(/<[^>]*>/g, '')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
-    .replace(/&nbsp;/g, ' ')
-    .trim();
-
-const cellsOf = (row: string, tag: 'td' | 'th'): string[] =>
-  [...row.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, 'gi'))].map(([, cell]) =>
-    textOf(cell)
-  );
 
 const hostOfUrl = (value: string): string | undefined => {
   try {

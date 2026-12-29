@@ -247,6 +247,7 @@ run(
       const connectors = endpointsId ? [await findConnector(endpointsId)] : await listConnectors();
       const entries: Array<Record<string, unknown>> = [];
       const surfaced: EndpointsDriftEntry[] = [];
+      const checkFailures: string[] = [];
       // Connectors that share a source (the Microsoft Graph spec is 45 MB) fetch it once per run.
       const fetched = new Map<string, Promise<string>>();
       const fetchOnce = (url: string): Promise<string> => {
@@ -263,9 +264,14 @@ run(
           });
           if (!drift) continue;
           // Not read from the spec cache, so the vendor's current page is compared.
-          const written = refresh
-            ? await refreshEndpoints({ vendorApiDirectory: directory, fetchText: fetchOnce })
-            : [];
+          const written =
+            refresh && drift.added.length > 0
+              ? await refreshEndpoints({
+                  vendorApiDirectory: directory,
+                  fetchText: fetchOnce,
+                  detected: drift,
+                })
+              : [];
           log.info(`${id}: ${describeEndpointsDrift(drift, written)}`);
           entries.push({ connector: id, endpoints: drift, written });
           surfaced.push({
@@ -277,6 +283,7 @@ run(
         } catch (error) {
           log.error(`${id}: ${errorMessage(error)}`);
           entries.push({ connector: id, error: errorMessage(error) });
+          checkFailures.push(`  - ${id}: ${errorMessage(error)}`);
         }
       }
       const reportPath = flagsReader.string('report');
@@ -315,6 +322,11 @@ run(
               .join('\n')}`
           );
         }
+      }
+      if (checkFailures.length > 0) {
+        throw createFailError(
+          `${checkFailures.length} connector(s) could not be checked:\n${checkFailures.join('\n')}`
+        );
       }
       return;
     }

@@ -14,7 +14,6 @@
     { "id": "id", "url": "https://api.id.xdr.trendmicro.com", "purpose": "api", "sandbox": false }
   ],
   "fromConfig": [{ "field": "apiUrl", "in": "config", "kind": "url", "purpose": "api" }],
-  "source": { "url": "https://automation.trendmicro.com/sp-api-open-v3.0.json", "extractor": "openapi-servers" },
   "source": {
     "url": "https://automation.trendmicro.com/sp-api-open-v3.0.json",
     "extractor": "openapi-servers",

@@ -7,19 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { cellsOf } from '../html_text';
 import type { EndpointExtractor } from '../extractors';
-
-const textOf = (html: string): string =>
-  html
-    .replace(/<[^>]*>/g, '')
-    .replace(/&amp;/g, '&')
-    .replace(/&nbsp;/g, ' ')
-    .trim();
-
-const cellsOf = (row: string, tag: 'td' | 'th'): string[] =>
-  [...row.matchAll(new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, 'gi'))].map(([, cell]) =>
-    textOf(cell)
-  );
 
 /** The name an option of a connector's `endpoints.json` gives each national cloud of Microsoft Graph. */
 const cloudKey = (name: string): string | undefined => {
@@ -45,7 +34,9 @@ export const microsoftGraphDeploymentsHtml: EndpointExtractor = (html) => {
     if (column < 0) continue;
     const hosts = rows.slice(1).flatMap((row) => {
       const cells = cellsOf(row, 'td');
-      const key = cloudKey(cells[0] ?? '');
+      const name = cells[0] ?? '';
+      // A cloud this extractor does not know keeps its own name, so the check reports it.
+      const key = cloudKey(name) ?? name;
       try {
         const { hostname } = new URL(cells[column] ?? '');
         return key ? [{ key, host: hostname.toLowerCase() }] : [];
