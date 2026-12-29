@@ -12,8 +12,8 @@ import {
 } from '@kbn/alerting-v2-constants';
 import type { ApiServicesFixture, EsClient, KbnClient, KibanaRole } from '@kbn/scout-oblt';
 
-export const V1_EPISODE_TAG = 'scout-obs-priv-v1';
-export const V2_EPISODE_TAG = 'scout-obs-priv-v2';
+export const V1_ALERT_TAG = 'scout-obs-priv-v1';
+export const V2_ALERT_TAG = 'scout-obs-priv-v2';
 export const CUSTOM_THRESHOLD_RULE_TYPE_ID = 'observability.rules.custom_threshold';
 export const V2_PRIVILEGE_RULE_NAME = '[scout] Observability privilege v2 rule';
 
@@ -115,7 +115,7 @@ const deleteRuleAlerts = async (
 
 /**
  * Waits for the custom threshold alert of `ruleId`, then sets its `kibana.alert.workflow_tags` to
- * `[V1_EPISODE_TAG]` so the classic-source tag aggregation (which reads workflow tags, not rule
+ * `[V1_ALERT_TAG]` so the classic-source tag aggregation (which reads workflow tags, not rule
  * tags) includes it in the "Alert tags" filter.
  */
 export const waitForV1RuleAlert = async (
@@ -132,7 +132,7 @@ export const waitForV1RuleAlert = async (
     body: {
       index: OBS_THRESHOLD_ALERTS_INDEX_PATTERN,
       alertIds,
-      add: [V1_EPISODE_TAG],
+      add: [V1_ALERT_TAG],
     },
   });
   await esClient.indices.refresh({ index: OBS_THRESHOLD_ALERTS_INDEX_PATTERN }, { ignore: [404] });
@@ -292,7 +292,7 @@ export const deleteStackPrivilegeRuleData = async ({
 };
 
 /**
- * Creates a disabled v2 rule plus one episode and a tag action so the inbox
+ * Creates a disabled v2 rule plus one alert and a tag action so the inbox
  * tag filter can merge classic (v1) and v2 tag options.
  */
 export const seedV2PrivilegeRule = async (
@@ -306,7 +306,7 @@ export const seedV2PrivilegeRule = async (
     headers: RULE_API_HEADERS,
     body: {
       kind: 'alert',
-      metadata: { name: V2_PRIVILEGE_RULE_NAME, tags: [V2_EPISODE_TAG] },
+      metadata: { name: V2_PRIVILEGE_RULE_NAME, tags: [V2_ALERT_TAG] },
       schedule: { every: '1h' },
       query: { base: 'FROM logs-* | LIMIT 1' },
       recovery: { strategy: 'no_breach' },
@@ -316,7 +316,7 @@ export const seedV2PrivilegeRule = async (
 
   const ruleId = rule.id;
   const groupHash = `${ruleId}-group`;
-  const episodeId = `${ruleId}-episode`;
+  const alertId = `${ruleId}-alert`;
   const now = new Date().toISOString();
 
   try {
@@ -340,7 +340,7 @@ export const seedV2PrivilegeRule = async (
           source: 'scout-test',
           type: 'alert',
           space_id: 'default',
-          alert: { id: episodeId, status: 'active' },
+          alert: { id: alertId, status: 'active' },
         },
         { create: { _index: ALERT_ACTIONS_DATA_STREAM } },
         {
@@ -348,10 +348,10 @@ export const seedV2PrivilegeRule = async (
           last_series_event_timestamp: now,
           actor: null,
           action_type: 'tag',
-          alert_id: episodeId,
+          alert_id: alertId,
           group_hash: groupHash,
           rule_id: ruleId,
-          tags: [V2_EPISODE_TAG],
+          tags: [V2_ALERT_TAG],
           space_id: 'default',
           source: 'scout-test',
         },

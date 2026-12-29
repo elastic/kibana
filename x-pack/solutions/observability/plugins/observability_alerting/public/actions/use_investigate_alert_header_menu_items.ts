@@ -12,8 +12,8 @@ import type { AlertEpisode } from '@kbn/alerting-v2-episodes-ui/queries/episodes
 import { getAlertIdFromEpisode, useInvestigateAlert } from '@kbn/observability-plugin/public';
 
 /** Adds investigation controls to the Universal alert details header. */
-export const useInvestigateEpisodeHeaderMenuItems = (
-  episode: AlertEpisode | undefined
+export const useInvestigateAlertHeaderMenuItems = (
+  alert: AlertEpisode | undefined
 ): NonNullable<AppHeaderMenu['items']> => {
   const { services } = useKibana<Pick<CoreStart, 'application'>>();
   const {
@@ -29,12 +29,12 @@ export const useInvestigateEpisodeHeaderMenuItems = (
     viewInvestigationEbtProps,
     markInvestigationViewed,
   } = useInvestigateAlert({
-    alertId: episode ? getAlertIdFromEpisode(episode) : undefined,
+    alertId: alert ? getAlertIdFromEpisode(alert) : undefined,
     ebtElement: 'alertDetailsPageActions',
   });
 
   if (
-    !episode ||
+    !alert ||
     !showInvestigateAction ||
     !(isStarting || viewInvestigationUrl || (showInvestigateButton && !hasInvestigation))
   ) {
@@ -61,7 +61,9 @@ export const useInvestigateEpisodeHeaderMenuItems = (
             }
           }
         : () => void handleInvestigate(),
-      testId: showView ? 'episodeDetailsViewInvestigation' : 'episodeDetailsInvestigate',
+      testId: showView
+        ? 'alertingV2AlertDetailsViewInvestigation'
+        : 'alertingV2AlertDetailsInvestigate',
       ebt: {
         action: ebtProps['data-ebt-action'],
         detail: ebtProps['data-ebt-detail'],
@@ -76,7 +78,7 @@ export const useInvestigateEpisodeHeaderMenuItems = (
       iconType: 'inspect',
       overflow: true,
       run: () => void handleInvestigate(),
-      testId: 'episodeDetailsReinvestigate',
+      testId: 'alertingV2AlertDetailsReinvestigate',
       ebt: {
         action: investigateEbtProps['data-ebt-action'],
         detail: investigateEbtProps['data-ebt-detail'],

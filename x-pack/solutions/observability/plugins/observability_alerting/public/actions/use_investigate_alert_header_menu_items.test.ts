@@ -8,7 +8,7 @@
 import { renderHook } from '@testing-library/react';
 import type { AlertEpisode } from '@kbn/alerting-v2-episodes-ui/queries/episodes_query';
 import { useInvestigateAlert } from '@kbn/observability-plugin/public';
-import { useInvestigateEpisodeHeaderMenuItems } from './use_investigate_episode_header_menu_items';
+import { useInvestigateAlertHeaderMenuItems } from './use_investigate_alert_header_menu_items';
 
 jest.mock('@kbn/observability-plugin/public', () => ({
   ...jest.requireActual(
@@ -22,14 +22,14 @@ jest.mock('@kbn/kibana-react-plugin/public', () => ({
 
 const mockNavigateToUrl = jest.fn();
 const mockUseInvestigateAlert = jest.mocked(useInvestigateAlert);
-const episode = { 'episode.id': 'v2-episode' } as AlertEpisode;
+const alert = { 'episode.id': 'v2-alert' } as AlertEpisode;
 const handleInvestigate = jest.fn(async () => {});
 const markInvestigationViewed = jest.fn();
 let investigation: ReturnType<typeof useInvestigateAlert>;
 
 const renderItems = (overrides: Partial<typeof investigation> = {}) => {
   mockUseInvestigateAlert.mockReturnValue({ ...investigation, ...overrides });
-  return renderHook(() => useInvestigateEpisodeHeaderMenuItems(episode));
+  return renderHook(() => useInvestigateAlertHeaderMenuItems(alert));
 };
 
 beforeEach(() => {
@@ -60,7 +60,7 @@ beforeEach(() => {
 it('starts a Universal alert investigation from a leading header action', () => {
   const { result } = renderItems();
   expect(mockUseInvestigateAlert).toHaveBeenCalledWith({
-    alertId: 'v2-episode',
+    alertId: 'v2-alert',
     ebtElement: 'alertDetailsPageActions',
   });
   expect(result.current).toHaveLength(1);
@@ -84,7 +84,7 @@ it.each([{ showInvestigateAction: false }, { showInvestigateButton: false }])(
 
 it('hides the button before an alert is loaded', () => {
   mockUseInvestigateAlert.mockReturnValue(investigation);
-  const { result } = renderHook(() => useInvestigateEpisodeHeaderMenuItems(undefined));
+  const { result } = renderHook(() => useInvestigateAlertHeaderMenuItems(undefined));
   expect(result.current).toEqual([]);
   expect(mockUseInvestigateAlert).toHaveBeenCalledWith({
     alertId: undefined,

@@ -12,25 +12,25 @@ import {
   setAlertingV2EnabledSetting,
   unsetAlertingV2EnabledSetting,
 } from '../fixtures/alerting_v2_setting';
-import { deleteInboxEpisode, seedInboxEpisode } from '../fixtures/inbox_episode';
+import { deleteInboxAlert, seedInboxAlert } from '../fixtures/inbox_alert';
 import {
   MANAGEMENT_ALERTING_V2_EPISODES_URL_RE,
   MANAGEMENT_ALERTING_V2_RULES_URL_RE,
   MANAGEMENT_ALERTING_V2_URL_RE,
-  OBSERVABILITY_ALERTING_ALERTS_EPISODE_URL_RE,
+  OBSERVABILITY_ALERTING_ALERT_DETAILS_URL_RE,
   OBSERVABILITY_ALERTING_RULE_DETAILS_URL_RE,
 } from '../fixtures/page_objects';
 
 test.describe(
-  'Observability Alerting inbox and episode host-aware URLs',
+  'Observability Alerting inbox and alert host-aware URLs',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
     let ruleId: string;
-    let episodeId: string;
+    let alertId: string;
 
     test.beforeAll(async ({ esClient, kbnClient }) => {
       await setAlertingV2EnabledSetting(kbnClient, true);
-      ({ ruleId, episodeId } = await seedInboxEpisode(esClient, kbnClient));
+      ({ ruleId, alertId } = await seedInboxAlert(esClient, kbnClient));
     });
 
     test.beforeEach(async ({ browserAuth }) => {
@@ -38,7 +38,7 @@ test.describe(
     });
 
     test.afterAll(async ({ esClient, kbnClient }) => {
-      await deleteInboxEpisode(esClient, kbnClient, { ruleId });
+      await deleteInboxAlert(esClient, kbnClient, { ruleId });
       await unsetAlertingV2EnabledSetting(kbnClient);
     });
 
@@ -48,11 +48,11 @@ test.describe(
     }) => {
       const alerting = pageObjects.observabilityAlerting;
 
-      await test.step('open the seeded episode flyout from the inbox', async () => {
+      await test.step('open the seeded alert flyout from the inbox', async () => {
         await alerting.gotoInboxFilteredByRule(ruleId);
         await expect(alerting.pageTitle).toHaveText('Alerts', { timeout: 30_000 });
         await expect(alerting.expandRowButton).toHaveCount(1);
-        await alerting.openEpisodeFlyout();
+        await alerting.openAlertFlyout();
       });
 
       await test.step('Take action View details stays on observability, not management', async () => {
@@ -63,10 +63,10 @@ test.describe(
         );
 
         await alerting.clickViewDetails();
-        await expect(page).toHaveURL(OBSERVABILITY_ALERTING_ALERTS_EPISODE_URL_RE);
+        await expect(page).toHaveURL(OBSERVABILITY_ALERTING_ALERT_DETAILS_URL_RE);
         await expect(page).not.toHaveURL(MANAGEMENT_ALERTING_V2_EPISODES_URL_RE);
-        await expect(page).toHaveURL(new RegExp(`/alerts/${episodeId}(/|$|\\?|#)`));
-        await expect(alerting.episodeDetailsPage).toBeVisible();
+        await expect(page).toHaveURL(new RegExp(`/alerts/${alertId}(/|$|\\?|#)`));
+        await expect(alerting.alertDetailsPage).toBeVisible();
       });
     });
 
@@ -76,11 +76,11 @@ test.describe(
     }) => {
       const alerting = pageObjects.observabilityAlerting;
 
-      await test.step('open the seeded episode flyout from the inbox', async () => {
+      await test.step('open the seeded alert flyout from the inbox', async () => {
         await alerting.gotoInboxFilteredByRule(ruleId);
         await expect(alerting.pageTitle).toHaveText('Alerts', { timeout: 30_000 });
         await expect(alerting.expandRowButton).toHaveCount(1);
-        await alerting.openEpisodeFlyout();
+        await alerting.openAlertFlyout();
       });
 
       await test.step('View rule details stays on observability, not management', async () => {
@@ -98,18 +98,18 @@ test.describe(
       });
     });
 
-    test('View rule details from the episode details page stays on observability alerting', async ({
+    test('View rule details from the alert details page stays on observability alerting', async ({
       page,
       pageObjects,
     }) => {
       const alerting = pageObjects.observabilityAlerting;
 
-      await test.step('open the seeded episode details page', async () => {
-        await alerting.gotoEpisodeDetails(episodeId);
-        await expect(page).toHaveURL(OBSERVABILITY_ALERTING_ALERTS_EPISODE_URL_RE);
+      await test.step('open the seeded alert details page', async () => {
+        await alerting.gotoAlertDetails(alertId);
+        await expect(page).toHaveURL(OBSERVABILITY_ALERTING_ALERT_DETAILS_URL_RE);
         await expect(page).not.toHaveURL(MANAGEMENT_ALERTING_V2_EPISODES_URL_RE);
-        await expect(page).toHaveURL(new RegExp(`/alerts/${episodeId}(/|$|\\?|#)`));
-        await expect(alerting.episodeDetailsPage).toBeVisible();
+        await expect(page).toHaveURL(new RegExp(`/alerts/${alertId}(/|$|\\?|#)`));
+        await expect(alerting.alertDetailsPage).toBeVisible();
       });
 
       await test.step('View rule details stays on observability, not management', async () => {

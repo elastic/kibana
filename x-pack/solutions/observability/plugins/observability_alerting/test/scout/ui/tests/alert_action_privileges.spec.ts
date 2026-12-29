@@ -16,8 +16,8 @@ import {
 import {
   APM_ALL_OBSERVABILITY_ALERTS_READ_ROLE,
   CLASSIC_WRITE_UNIVERSAL_READ_ROLE,
-  expectEpisodeWriteActions,
-  expectNoEpisodeWriteActions,
+  expectAlertWriteActions,
+  expectNoAlertWriteActions,
   gotoSeededClassicAlert,
   gotoSeededMixedSourceAlerts,
   LOGS_ALL_ROLE,
@@ -68,7 +68,7 @@ test.describe(
     }) => {
       await browserAuth.loginWithCustomRole(LOGS_ALL_ROLE);
       await gotoSeededClassicAlert(pageObjects.observabilityAlerting, v1RuleId, V1_RULE_NAME);
-      await expectEpisodeWriteActions(pageObjects.observabilityAlerting, V1_RULE_NAME);
+      await expectAlertWriteActions(pageObjects.observabilityAlerting, V1_RULE_NAME);
     });
 
     test('user with the alerts-only write capability sees the classic write actions', async ({
@@ -77,7 +77,7 @@ test.describe(
     }) => {
       await browserAuth.loginWithCustomRole(OBSERVABILITY_ALERTS_ALL_ROLE);
       await gotoSeededClassicAlert(pageObjects.observabilityAlerting, v1RuleId, V1_RULE_NAME);
-      await expectEpisodeWriteActions(pageObjects.observabilityAlerting, V1_RULE_NAME);
+      await expectAlertWriteActions(pageObjects.observabilityAlerting, V1_RULE_NAME);
     });
 
     test('rule privileges on any rule type grant the classic write actions', async ({
@@ -86,7 +86,7 @@ test.describe(
     }) => {
       await browserAuth.loginWithCustomRole(APM_ALL_OBSERVABILITY_ALERTS_READ_ROLE);
       await gotoSeededClassicAlert(pageObjects.observabilityAlerting, v1RuleId, V1_RULE_NAME);
-      await expectEpisodeWriteActions(pageObjects.observabilityAlerting, V1_RULE_NAME);
+      await expectAlertWriteActions(pageObjects.observabilityAlerting, V1_RULE_NAME);
     });
 
     test('read-only user only sees the read-safe view-in-app action', async ({
@@ -99,12 +99,12 @@ test.describe(
 
       await test.step('the read-safe view-in-app control is available', async () => {
         await expect(
-          observabilityAlerting.episodeRowAction(VIEW_V1_ALERT_IN_APP_ACTION_ID, V1_RULE_NAME)
+          observabilityAlerting.alertRowAction(VIEW_V1_ALERT_IN_APP_ACTION_ID, V1_RULE_NAME)
         ).toBeVisible();
       });
 
       await test.step('no write action is rendered, inline or in the overflow menu', async () => {
-        await expectNoEpisodeWriteActions(observabilityAlerting, V1_RULE_NAME);
+        await expectNoAlertWriteActions(observabilityAlerting, V1_RULE_NAME);
       });
     });
 
@@ -117,11 +117,11 @@ test.describe(
       await gotoSeededMixedSourceAlerts(observabilityAlerting);
 
       await test.step('the universal alert offers the write actions', async () => {
-        await expectEpisodeWriteActions(observabilityAlerting, V2_PRIVILEGE_RULE_NAME);
+        await expectAlertWriteActions(observabilityAlerting, V2_PRIVILEGE_RULE_NAME);
       });
 
       await test.step('the classic alert offers no write action', async () => {
-        await expectNoEpisodeWriteActions(observabilityAlerting, V1_RULE_NAME);
+        await expectNoAlertWriteActions(observabilityAlerting, V1_RULE_NAME);
       });
     });
 
@@ -134,16 +134,16 @@ test.describe(
       await gotoSeededMixedSourceAlerts(observabilityAlerting);
 
       await test.step('the classic alert offers the write actions', async () => {
-        await expectEpisodeWriteActions(observabilityAlerting, V1_RULE_NAME);
+        await expectAlertWriteActions(observabilityAlerting, V1_RULE_NAME);
       });
 
       await test.step('the universal alert offers no write action', async () => {
-        await expectNoEpisodeWriteActions(observabilityAlerting, V2_PRIVILEGE_RULE_NAME);
+        await expectNoAlertWriteActions(observabilityAlerting, V2_PRIVILEGE_RULE_NAME);
       });
 
       await test.step('the universal alert keeps the self-authorizing actions', async () => {
         await expect(
-          observabilityAlerting.episodeRowAction(OPEN_IN_DISCOVER_ACTION_ID, V2_PRIVILEGE_RULE_NAME)
+          observabilityAlerting.alertRowAction(OPEN_IN_DISCOVER_ACTION_ID, V2_PRIVILEGE_RULE_NAME)
         ).toBeVisible();
       });
     });

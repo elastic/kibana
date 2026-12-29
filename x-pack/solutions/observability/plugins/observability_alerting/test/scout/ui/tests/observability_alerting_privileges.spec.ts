@@ -22,8 +22,8 @@ import {
   READER_ES_PRIVILEGES,
   seedV2PrivilegeRule,
   THRESHOLD_TEST_INDEX,
-  V1_EPISODE_TAG,
-  V2_EPISODE_TAG,
+  V1_ALERT_TAG,
+  V2_ALERT_TAG,
 } from '../fixtures/privilege_test_data';
 import { OBSERVABILITY_ALERTING_ALERTS_PATH } from '../../../../public/constants';
 
@@ -97,7 +97,7 @@ const NO_ALERTING_ROLE: KibanaRole = {
 /** Matches both the uncapped (`Showing N alert(s)`) and capped toolbar labels. */
 const ALERTS_ITEM_COUNT_RE = /^Showing(?: first)? \d[\d,]* alerts?$/;
 
-const assertEpisodesInboxHappyPath = async (
+const assertAlertsInboxHappyPath = async (
   observabilityAlerting: ObservabilityAlertingPage,
   {
     expectedTags,
@@ -117,22 +117,22 @@ const assertEpisodesInboxHappyPath = async (
   });
 
   await test.step('KPI panels render successfully', async () => {
-    await expect(observabilityAlerting.episodesKpisAlertsPanel).toBeVisible();
-    await expect(observabilityAlerting.episodesKpisAlertActionsPanel).toBeVisible();
+    await expect(observabilityAlerting.kpisAlertsPanel).toBeVisible();
+    await expect(observabilityAlerting.kpisAlertActionsPanel).toBeVisible();
   });
 
   await test.step('histogram chart renders successfully', async () => {
-    await expect(observabilityAlerting.episodesHistogramPanel).toBeVisible();
-    await expect(observabilityAlerting.episodesHistogramChart).toBeVisible({ timeout: 30_000 });
-    await expect(observabilityAlerting.episodesHistogramError).toHaveCount(0);
+    await expect(observabilityAlerting.histogramPanel).toBeVisible();
+    await expect(observabilityAlerting.histogramChart).toBeVisible({ timeout: 30_000 });
+    await expect(observabilityAlerting.histogramError).toHaveCount(0);
   });
 
-  await test.step('episodes list resolves', async () => {
-    await expect(observabilityAlerting.episodesListPage).toBeVisible();
-    await expect(observabilityAlerting.episodesTableToolbar).toBeVisible({ timeout: 60_000 });
-    await expect(observabilityAlerting.episodesItemCount).toHaveText(ALERTS_ITEM_COUNT_RE);
+  await test.step('alerts list resolves', async () => {
+    await expect(observabilityAlerting.alertsListPage).toBeVisible();
+    await expect(observabilityAlerting.alertsTableToolbar).toBeVisible({ timeout: 60_000 });
+    await expect(observabilityAlerting.alertsItemCount).toHaveText(ALERTS_ITEM_COUNT_RE);
     for (const ruleName of expectedRuleNames) {
-      await expect(observabilityAlerting.episodeRuleCell(ruleName)).toBeVisible({
+      await expect(observabilityAlerting.alertRuleCell(ruleName)).toBeVisible({
         timeout: 30_000,
       });
     }
@@ -165,7 +165,7 @@ const assertEpisodesInboxHappyPath = async (
  * when the user holds the v1 logs privilege or the v2 alerting_v2_alerts
  * privilege. Each privileged test asserts that the KPI panels, histogram,
  * list item count, and tags filter render and that no error toast is shown. Classic-only
- * users must also see the seeded classic episode row; one of them has ES read on the classic
+ * users must also see the seeded classic alert row; one of them has ES read on the classic
  * indices only, so any v2 query would fail with a security exception.
  * Logs read can RAC classic custom-threshold alerts
  * but has no `alerting_v2_alerts` privilege, so only the v1 tag appears even though its ES
@@ -211,9 +211,9 @@ test.describe(
     }) => {
       await browserAuth.loginWithCustomRole(LOGS_READ_ROLE);
       await pageObjects.observabilityAlerting.goto(OBSERVABILITY_ALERTING_ALERTS_PATH);
-      await assertEpisodesInboxHappyPath(pageObjects.observabilityAlerting, {
-        expectedTags: [V1_EPISODE_TAG],
-        unexpectedTags: [V2_EPISODE_TAG],
+      await assertAlertsInboxHappyPath(pageObjects.observabilityAlerting, {
+        expectedTags: [V1_ALERT_TAG],
+        unexpectedTags: [V2_ALERT_TAG],
         expectedRuleNames: [V1_RULE_NAME],
       });
     });
@@ -224,9 +224,9 @@ test.describe(
     }) => {
       await browserAuth.loginWithCustomRole(LOGS_READ_CLASSIC_INDICES_ROLE);
       await pageObjects.observabilityAlerting.goto(OBSERVABILITY_ALERTING_ALERTS_PATH);
-      await assertEpisodesInboxHappyPath(pageObjects.observabilityAlerting, {
-        expectedTags: [V1_EPISODE_TAG],
-        unexpectedTags: [V2_EPISODE_TAG],
+      await assertAlertsInboxHappyPath(pageObjects.observabilityAlerting, {
+        expectedTags: [V1_ALERT_TAG],
+        unexpectedTags: [V2_ALERT_TAG],
         expectedRuleNames: [V1_RULE_NAME],
       });
     });
@@ -237,9 +237,9 @@ test.describe(
     }) => {
       await browserAuth.loginWithCustomRole(ALERTING_V2_ALERTS_READ_ROLE);
       await pageObjects.observabilityAlerting.goto(OBSERVABILITY_ALERTING_ALERTS_PATH);
-      await assertEpisodesInboxHappyPath(pageObjects.observabilityAlerting, {
-        expectedTags: [V2_EPISODE_TAG],
-        unexpectedTags: [V1_EPISODE_TAG],
+      await assertAlertsInboxHappyPath(pageObjects.observabilityAlerting, {
+        expectedTags: [V2_ALERT_TAG],
+        unexpectedTags: [V1_ALERT_TAG],
       });
     });
 
