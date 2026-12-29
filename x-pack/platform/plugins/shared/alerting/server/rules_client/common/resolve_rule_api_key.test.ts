@@ -173,6 +173,20 @@ describe('resolveRuleAPIKey', () => {
   });
 
   describe('create path (no existing rule, cloneApiKeysOnCreate false)', () => {
+    test('reuses the caller key without a grant when object-level security is on', async () => {
+      const context = createMockContext({
+        ols: {} as RulesClientContext['ols'],
+        isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
+      });
+
+      const result = await resolveRuleAPIKey(context, 'test-rule', true);
+
+      expect(result).toEqual({ createdAPIKey: userKey, isAuthTypeApiKey: true });
+      expect(context.getAuthenticationAPIKey).toHaveBeenCalledWith('test-rule-user-created');
+      expect(context.createAPIKey).not.toHaveBeenCalled();
+      expect(context.cloneAPIKey).not.toHaveBeenCalled();
+    });
+
     test('uses getAuthenticationAPIKey when request is API-key-authed', async () => {
       const context = createMockContext({
         isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
@@ -308,6 +322,30 @@ describe('resolveRuleAPIKey', () => {
       expect(result).toEqual({ createdAPIKey: userKey, isAuthTypeApiKey: true });
       expect(context.getAuthenticationAPIKey).toHaveBeenCalledWith('test-rule-user-created');
       expect(context.cloneAPIKey).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('with object-level security', () => {
+    // A new key is checked against the rule's connectors right away, by searching the API key index.
+    const ols = {} as RulesClientContext['ols'];
+
+    test('grants with a refresh, also when the caller skips it', async () => {
+      const context = createMockContext({ ols });
+
+      await resolveRuleAPIKey(context, 'test-rule', true, { refresh: false });
+
+      expect(context.createAPIKey).toHaveBeenCalledWith('test-rule', 'wait_for');
+    });
+
+    test('clones with a refresh', async () => {
+      const context = createMockContext({
+        ols,
+        isAuthenticationTypeAPIKey: jest.fn().mockReturnValue(true),
+      });
+
+      await resolveRuleAPIKey(context, 'test-rule', true, { cloneApiKey: true, refresh: false });
+
+      expect(context.cloneAPIKey).toHaveBeenCalledWith('test-rule', 'wait_for');
     });
   });
 });
