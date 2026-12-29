@@ -11,24 +11,24 @@ triggers:
   - type: manual
 steps:
   - name: notify_start
-    type: slack
+    type: slack2.sendMessage
     connector-id: __SLACK_CONNECTOR_ID__
     with:
-      message: "starting"
+      text: "starting"
   - name: notify_each
     type: foreach
     foreach: "${{ consts.channels }}"
     steps:
       - name: notify_channel
-        type: slack
+        type: slack2.sendMessage
         connector-id: __SLACK_CONNECTOR_ID__
         with:
-          message: "channel {{ foreach.item }}"
+          text: "channel {{ foreach.item }}"
   - name: notify_unknown
-    type: slack
+    type: slack2.sendMessage
     connector-id: not_existing
     with:
-      message: "an id no connector has"
+      text: "an id no connector has"
   - name: list_held_messages
     type: mimecast.listHeldMessages
     connector-id: __MIMECAST_CONNECTOR_ID__
@@ -52,8 +52,36 @@ steps:
     with:
       name: blk-192.0.2.10
       shared: true
+  - name: list_gateways
+    type: check_point_firewall.listGateways
+    connector-id: __CHECK_POINT_FIREWALL_CONNECTOR_ID__
+    with:
+      limit: 50
+      offset: 0
+      detailsLevel: standard
+  - name: list_tags
+    type: palo_alto_scm.listTags
+    connector-id: __PALO_ALTO_SCM_CONNECTOR_ID__
+    with:
+      folder: Shared
   - name: list_mailbox_rules
     type: microsoft_exchange_online.listMailboxRules
     connector-id: __MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__
     with:
       mailbox: scout@example.com
+  - name: list_asset_groups
+    type: qualys.listAssetGroups
+    connector-id: __QUALYS_CONNECTOR_ID__
+    with:
+      truncationLimit: 100
+  - name: search_cves
+    type: nvd.searchCves
+    connector-id: __NVD_CONNECTOR_ID__
+    with:
+      keywordSearch: log4j
+      resultsPerPage: 3
+  - name: list_threat_events
+    type: upwind.listThreatEvents
+    connector-id: __UPWIND_CONNECTOR_ID__
+    with:
+      perPage: 50
