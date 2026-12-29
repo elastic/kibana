@@ -7,6 +7,8 @@
 
 export { createConnectorCatalogStorage } from './connector_catalog_storage';
 export { createAcceptAllCatalogVerifier } from './catalog_verifier';
+export { createCatalogIconStore } from './catalog_icon_store';
+export type { CatalogIconStore } from './catalog_icon_store';
 export { parseCatalogManifest } from './parse_catalog_manifest';
 export { syncConnectorCatalog } from './sync_connector_catalog';
 export { loadCatalogConnectorTypes } from './load_catalog_connector_types';

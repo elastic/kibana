@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { render } from '@testing-library/react';
+import { render, renderHook } from '@testing-library/react';
 import type { ContentEditorKibanaDependencies, TagSelectorProps } from './services';
 import { ContentEditorKibanaProvider, useServices } from './services';
 
@@ -62,6 +62,13 @@ const TagListConsumer = ({ tagIds }: { tagIds: string[] }) => {
 };
 
 describe('ContentEditorKibanaProvider', () => {
+  test('omits tag fields when the tagging service is unavailable', () => {
+    const { result } = renderHook(useServices, { wrapper: createWrapper(undefined) });
+
+    expect(result.current.TagList).toBeUndefined();
+    expect(result.current.TagSelector).toBeUndefined();
+  });
+
   test('adapts tag IDs to saved object references for the plugin TagList', () => {
     const PluginTagList = jest.fn<React.ReactElement | null, [PluginTagListProps]>(() => null);
     const SavedObjectSaveModalTagSelector = jest.fn<React.ReactElement | null, [TagSelectorProps]>(

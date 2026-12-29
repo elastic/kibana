@@ -35,7 +35,6 @@ describe('workflow validation rules registry', () => {
         "invalidIfConditionSyntax",
         "invalidInequalityOperator",
         "invalidInputType",
-        "invalidParallelMode",
         "invalidSecretName",
         "invalidStepProperty",
         "invalidTriggerCondition",
@@ -61,6 +60,7 @@ describe('workflow validation rules registry', () => {
         "unknownInputKey",
         "unknownSecret",
         "unknownVariableType",
+        "unsupportedConnectorAction",
         "variablePathParseError",
         "yamlSyntaxError",
       ]
