@@ -17,7 +17,6 @@ const _allowedExperimentalValues = {
   enableEsqlViewInstall: false,
   enableSloTemplates: true,
   enableOpAMP: true, // When enabled, OpAMP features will be available in the API and UI.
-  enableResolveDependencies: true, // When enabled, the resolve dependencies step will be available during package installation.
   enableIncludeTagsInEvents: true, // When enabled, the include_tags_in_events agent policy advanced setting is available in the UI.
   // NOTE: Prefer Kibana feature flags over adding new entries here. See x-pack/platform/plugins/shared/fleet/common/constants/feature_flags.ts
 };

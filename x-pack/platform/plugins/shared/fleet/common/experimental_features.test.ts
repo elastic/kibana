@@ -121,7 +121,6 @@ describe('allowedExperimentalValues', () => {
     'enableEsqlViewInstall',
     'enableSloTemplates',
     'enableOpAMP',
-    'enableResolveDependencies',
     'enableIncludeTagsInEvents',
   ];
 
