@@ -79,10 +79,22 @@ const getKqlFieldNamesOrUndefined = (queryText: string): string[] | undefined =>
   }
 };
 
+/** Field part of `field:value`; escaped characters are allowed, such as `runtime_\*`. */
+const LUCENE_FIELD_SELECTOR = /(?:[^\s:()"\\]|\\.)+(?=:)/g;
+
+const getLuceneFieldSelectors = (queryText: string): string[] =>
+  (queryText.match(LUCENE_FIELD_SELECTOR) ?? []).map((token) =>
+    token.replace(/^[+\-!]+/, '').replace(/\\(.)/g, '$1')
+  );
+
 /**
  * KQL()/QSTR() run against index mappings, so filters on data-view-only fields would
- * silently match nothing. Lucene has no field extractor, so field names are matched as
- * plain substrings (errs on the side of blocking).
+ * silently match nothing. KQL field names come from the parser. Lucene has no parser, so
+ * its `field:` selectors are read with a regex and matched like KQL ones, plus a plain
+ * substring check.
+ *
+ * Known gap: a Lucene term with no field, such as `css` or `a OR css`, searches every
+ * field, runtime fields included, and is not detected.
  */
 export const queryUsesDataViewOnlyField = (
   query: Pick<Query, 'query' | 'language'> | undefined,
@@ -103,5 +115,10 @@ export const queryUsesDataViewOnlyField = (
       ) ?? true
     );
   }
-  return dataViewOnlyFieldNames.some((fieldName) => queryText.includes(fieldName));
+  const selectors = getLuceneFieldSelectors(queryText.replace(/\*:\*/g, ''));
+  return dataViewOnlyFieldNames.some(
+    (fieldName) =>
+      queryText.includes(fieldName) ||
+      selectors.some((selector) => selectorMatchesField(selector, fieldName))
+  );
 };

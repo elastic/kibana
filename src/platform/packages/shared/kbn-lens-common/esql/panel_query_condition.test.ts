@@ -146,6 +146,36 @@ describe('getPanelQueryCondition', () => {
     ).toEqual({ success: true, condition: expect.stringContaining('KQL(') });
   });
 
+  it.each<[string, string]>([
+    ['an escaped trailing wildcard', 'runtime_\\*:css'],
+    ['an escaped wildcard in the middle', 'run\\*host:css'],
+    ['a negated selector', '-runtime_host:css'],
+    ['a NOT selector', 'NOT runtime_host:css'],
+  ])('rejects a Lucene panel query with %s that matches a data view only field', (_, query) => {
+    expect(
+      getPanelQueryCondition({
+        panelQuery: { query, language: 'lucene' },
+        indexPattern: createIndexPattern({ fields: [runtimeField] }),
+      })
+    ).toEqual({ success: false, reason: 'panel_query_data_view_only_field_not_supported' });
+  });
+
+  it.each<[string, string]>([
+    ['a wildcard selector that does not match', 'other_\\*:css'],
+    ['a regular field', 'extension:css'],
+    ['match-all', '*:*'],
+  ])(
+    'accepts a Lucene panel query with %s even when the data view has a runtime field',
+    (_, query) => {
+      expect(
+        getPanelQueryCondition({
+          panelQuery: { query, language: 'lucene' },
+          indexPattern: createIndexPattern({ fields: [runtimeField] }),
+        })
+      ).toEqual({ success: true, condition: expect.stringContaining('QSTR(') });
+    }
+  );
+
   it('rejects a data view only field combined with match-all', () => {
     expect(
       getPanelQueryCondition({
