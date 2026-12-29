@@ -9,7 +9,7 @@ applies_to:
 
 # OPNsense connector [opnsense-action-type]
 
-The OPNsense connector blocks IP addresses on an OPNsense firewall. It adds an address to a firewall alias, a named list of addresses that your firewall rules use, and removes it. It also ends the open connections of an address, and reads the aliases, the firewall rules, and the open connections. It uses the [OPNsense API](https://docs.opnsense.org/development/api.html).
+The OPNsense connector blocks IP addresses on an OPNsense firewall. To block an address, the connector adds it to a firewall alias. An alias is a named list of addresses that your firewall rules use. To unblock the address, the connector removes it from the alias. The connector also ends the open connections of an address, and reads the aliases, the firewall rules, and the open connections. It uses the [OPNsense API](https://docs.opnsense.org/development/api.html).
 
 You can use this connector in **Agent Builder** and **Workflows**. Agents can use only the actions that read data.
 
@@ -31,23 +31,23 @@ Before you create a connector:
 
 Each connector works with one firewall. To cover several firewalls, create one connector for each.
 
-## Prepare the firewall [opnsense-prepare-firewall]
+## Create connectors in {{kib}} [define-opnsense-ui]
+
+You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
+
+### Prepare the firewall [opnsense-prepare-firewall]
 
 The connector changes the content of an alias. It doesn't create the alias or the rule. Do these steps in the web interface of the firewall, or ask its administrator:
 
-1. In **Firewall** → **Aliases**, add an alias of type **Host(s)**, for example `elastic_blocklist`, and apply the change. Refer to [Types of alias](#opnsense-alias-types) for the other types.
+1. In **Firewall** → **Aliases**, add an alias of type **Host(s)** for this connector only, for example `elastic_blocklist`, and apply the change. Don't use an alias that a rule uses to allow traffic, because `blockIp` then gives the address access. Refer to [Types of alias](#opnsense-alias-types) for the other types.
 2. In **Firewall** → **Rules**, add a rule. Set **Interface (rule)** to the interface that receives the traffic, such as **WAN**, **Action** to **Block**, **Version** to **any**, and **Source** to the alias, and keep **Quick** selected. By default, a new rule allows the traffic, and applies to IPv4 only.
 3. Place this rule before the rules that allow the traffic, and apply the change. A new rule goes after the existing ones. To move it, select its box, and then select the arrow on the row of the rule that must come after it. OPNsense [reads the rules in order](https://docs.opnsense.org/manual/firewall.html): the automatic rules, the floating rules, the rules of interface groups, and then the rules of each interface. The first quick rule that matches the traffic applies.
 4. To also block the connections that your network opens to these addresses, add a second rule with the alias as the **Destination**, on the interface of your internal network.
 5. Check the destination NAT (port forward) rules of the services you want to protect. When their **Firewall rule** option is **Pass**, the traffic skips all the firewall rules.
 
-Each address that you add to or remove from a **Host(s)** alias also creates a backup of the configuration. OPNsense keeps 100 backups by default and deletes the oldest ones, so many blocks can remove the history of other changes. To keep more, raise **Backup Count** in **System** → **Configuration** → **Backups**.
+Each address that you add to or remove from a **Host(s)** or **Network(s)** alias also creates a backup of the configuration. OPNsense keeps 100 backups by default and deletes the oldest ones. Frequent blocks can therefore remove the history of other changes. To keep more, raise **Backup Count** in **System** → **Configuration** → **Backups**.
 
 If you have two firewalls in [high availability](https://docs.opnsense.org/manual/hacarp.html), OPNsense copies the configuration to the second one only on demand or with a scheduled task. Until then, the second firewall doesn't have the new address in its alias.
-
-## Create connectors in {{kib}} [define-opnsense-ui]
-
-You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 ### Required permissions [opnsense-required-permissions]
 
@@ -60,7 +60,9 @@ The connector uses the API key of an OPNsense user. This user needs the privileg
 | **Firewall: Rules** (**Firewall: Rules [new]** when OPNsense lists it) | `listFirewallRules` |
 | **Diagnostics: Show States** | `listStates`, `killStatesByIp`, and `killStateById` |
 
-OPNsense has no privilege for one alias only: a key that can block addresses can change the content of every alias. The **Firewall: Rules** privilege also lets the key change rules through the OPNsense API, even though the connector only reads them. The **Firewall: Aliases** privilege also lets the key read the credentials that OPNsense stores in some aliases. Leave them out if you don't need `listFirewallRules` or `listAliases`.
+OPNsense has no privilege for one alias only. A key that can block addresses can change the content of every alias.
+
+The **Firewall: Rules** privilege also lets the key change rules through the OPNsense API, even though the connector only reads them. The **Firewall: Aliases** privilege also lets the key read the credentials that OPNsense stores in some aliases. If you don't need `listFirewallRules` or `listAliases`, leave out the matching privilege.
 
 For a connector that only reads, enable only the read actions on the connector, and add the **System: Deny config write** privilege to the user. OPNsense then refuses to add or remove addresses. This privilege doesn't stop the key from ending connections.
 
@@ -133,9 +135,9 @@ To allow reads only, refer to [Required permissions](#opnsense-required-permissi
 `listFirewallRules`
 :   List the firewall rules in the order in which the firewall reads them, including the automatic ones. Optional inputs: `search`, `limit` (1 to 100, 20 by default), and `page`. Returns `total` and `rules`, with the names of the aliases but not their content, and without the `audit` field, which names administrators.
 
-    `search` keeps the rules that contain every word, such as an alias name or an interface. An IP address also finds the rules that use an alias containing it.
+    `search` takes one or more words, such as an alias name or an interface, and keeps the rules that contain all of them. An IP address also finds the rules that use an alias containing it.
 
-    A rule has `pf_rules` when the firewall has loaded it, which can take up to 5 minutes to show. An automatic rule with an empty `action` allows the traffic.
+    The `pf_rules` field shows that the firewall has loaded a rule. It can take up to 5 minutes to appear. An automatic rule with an empty `action` allows the traffic.
 
 `listStates`
 :   List the open connections where one address is the source, the destination, the translated address, or the gateway. Required input: `ip`, a single IPv4 or IPv6 address. Optional inputs: `limit` (1 to 500, 50 by default) and `page`. Returns `total` and `states`. The `id` of a connection is the input of `killStateById`.
@@ -152,7 +154,7 @@ To allow reads only, refer to [Required permissions](#opnsense-required-permissi
 
     When `result` is empty, OPNsense got no response from the command, and the connection can still be open. To check it, run `listStates` again.
 
-`page` is the number of the page, from 1 (the default) to 10,000. Continue while `page` multiplied by `limit` is lower than `total`.
+`page` is the number of the page, from 1 (the default) to 10,000. To read all the results of a list action, increase `page` while `page` multiplied by `limit` is lower than `total`.
 
 ## Workflow example [opnsense-workflow-example]
 
@@ -231,7 +233,7 @@ steps:
 
 Put the addresses of your firewall, its gateway, {{kib}}, and your own critical services in `protected_addresses`. Write the IPv6 addresses of this list in their short form and in lowercase. The input can have any form, because the workflow compares the address that `findAliasesByIp` returns.
 
-The workflow ends up to 500 connections. For an IPv4 address, you can replace `read_connections` and `end_connections` with one `killStatesByIp` step, which has no such limit.
+The workflow ends up to 500 connections. For an IPv4 address, you can replace `read_connections` and `end_connections` with one `killStatesByIp` step, which has no such limit. If you do, also remove the `Open connections found` line from `report_block`, because it reads the output of `read_connections`.
 
 When `limit` or `page` comes from a template, write it with `${{ }}` to keep it a number. With `{{ }}`, it becomes text, and the action fails with `expected number, received string`.
 
@@ -240,12 +242,14 @@ For a text input such as `ip`, `alias`, or `search`, use `{{ }}`. If the templat
 ## Usage notes [opnsense-usage-notes]
 
 * A firewall rule applies to new connections only. After you block an address, end its open connections. Block the address first, because a connection can open again if no rule blocks the address.
-* To check a block, run `findAliasesByIp`, and then `listFirewallRules` with the name of the alias. The rule must be enabled and loaded, its action must be `block` or `reject`, and no earlier rule must allow the traffic. Look also at its interface, its direction, its IP version, and whether its source or destination is inverted.
+* To check a block, run `findAliasesByIp`, and then `listFirewallRules` with the name of the alias. The rule must be enabled and loaded, and its action must be `block` or `reject`. Check that no earlier rule allows the traffic. Also check the interface, the direction, and the IP version of the rule, and whether its source or destination is inverted.
 * After you unblock an address, run `findAliasesByIp` again. A network or another alias can still contain the address.
 * The `ip` input accepts an IPv6 address in any form. The connector uses its short form in lowercase, such as `2001:db8::10`, as the firewall does. The `search` input of `listAliasAddresses` compares text. Enter the short form there.
 * If someone entered an IPv6 address in another form in the alias, `unblockIp` removes it from the firewall, but it comes back at the next update of the alias. Remove it in the web interface of OPNsense instead.
 * Enter an IPv4 address in its IPv4 form, such as `203.0.113.10`, and not as `::ffff:203.0.113.10`, which doesn't match IPv4 traffic.
-* OPNsense returns every alias with its saved content, and {{kib}} refuses a response over 1 MB by default. If `listAliases` fails with `maxContentLength size of 1048576 exceeded`, use a lower `limit`. An alias with tens of thousands of saved addresses can exceed 1 MB on its own, whatever the `limit`.
+* OPNsense returns every alias with its saved content, and {{kib}} refuses a response over 1 MB by default. If `listAliases` fails with `maxContentLength size of 1048576 exceeded`, use a lower `limit`. An alias with tens of thousands of saved addresses can exceed 1 MB on its own, whatever the `limit`. In a workflow, raise the limit of the step with `max-step-size`, for example `10mb`.
+
+  {applies_to}`stack: preview 9.7` To raise the limit for every connector, set [`xpack.actions.maxResponseContentLength`](/reference/configuration-reference/alerting-settings.md#action-settings).
 
 ### Types of alias [opnsense-alias-types]
 
@@ -257,7 +261,7 @@ The type of the alias decides how long a blocked address stays in it:
 | --- | --- |
 | **Host(s)** | OPNsense saves it in its configuration and keeps it after a restart. Recommended. |
 | **Network(s)** | OPNsense saves it with a `/32` or `/128` prefix and keeps it after a restart. |
-| **External (advanced)** | OPNsense keeps it in memory only and loses it at the next restart. It creates no backup of the configuration, so this type suits frequent blocks. |
+| **External (advanced)** | OPNsense keeps it in memory only and loses it at the next restart. Use this type for frequent blocks, because it creates no backup of the configuration. |
 | Other types, such as **URL Table (IPs)** or **GeoIP** | Don't use them. OPNsense [doesn't support adding addresses to them](https://docs.opnsense.org/manual/aliases.html), and the next update of the list can remove the address. |
 
 ## Troubleshooting [opnsense-troubleshooting]
@@ -278,7 +282,7 @@ The type of the alias decides how long a blocked address stays in it:
 :   A web page responded instead of the API, such as the page of a sign-in portal or a proxy. Check the URL. The error also appears when the configured URL redirects to another server, because {{kib}} doesn't send the API key there. In this case, enter the final address.
 
 The status is `done`, but the traffic isn't blocked
-:   Check that **Enabled** is selected in the alias. Without it, the alias accepts the address, but no longer blocks it after a restart. Then run `findAliasesByIp`. If the alias isn't in the result, check its [type](#opnsense-alias-types). If it is, check the rule, as described in [Usage notes](#opnsense-usage-notes), and look for connections that were already open with `listStates`.
+:   Check that **Enabled** is selected in the alias. Without it, the alias accepts the address, but no longer blocks it after a restart. Then run `findAliasesByIp`. If the alias isn't in the result, check its [type](#opnsense-alias-types). If the alias is in the result, check the rule, as described in [Usage notes](#opnsense-usage-notes), and look for connections that were already open with `listStates`.
 
 The certificate is refused
 :   Upload the certificate of the web interface, or of the authority that signed it, in **CA certificate (PEM)**. If the URL contains an IP address, set **Verification mode** to `certificate`.
