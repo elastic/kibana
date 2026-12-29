@@ -22,7 +22,7 @@ import { mount, shallow } from 'enzyme';
 import { createBrowserHistory } from 'history';
 
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
-import { themeServiceMock } from '@kbn/core-theme-browser-mocks';
+import { themeServiceMock } from '@kbn/core-theme-browser-internal/mocks';
 import { overlayServiceMock } from '@kbn/core-overlays-browser-mocks';
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser-mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';

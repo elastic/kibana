@@ -9,7 +9,7 @@
 
 import { ReplaySubject, type Observable } from 'rxjs';
 
-import type { CoreContext } from '@kbn/core-base-browser-internal';
+import type { CoreContext } from '@kbn/core-base-browser/internal';
 import type { InternalInjectedMetadataStart } from '@kbn/core-injected-metadata-browser-internal';
 import type { AnalyticsServiceSetup } from '@kbn/core-analytics-browser';
 import type { DocLinksStart } from '@kbn/core-doc-links-browser';

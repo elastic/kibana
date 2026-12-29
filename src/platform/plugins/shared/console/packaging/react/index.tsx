@@ -33,8 +33,8 @@ import { noop } from 'lodash';
 
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 
-import { DocLinksService } from '@kbn/core-doc-links-browser-internal';
-import type { CoreContext } from '@kbn/core-base-browser-internal';
+import { DocLinksService } from '@kbn/core-doc-links-browser/internal';
+import type { CoreContext } from '@kbn/core-base-browser/internal';
 
 import { HttpService } from '@kbn/core-http-browser-internal';
 import { ExecutionContextService } from '@kbn/core-execution-context-browser-internal';

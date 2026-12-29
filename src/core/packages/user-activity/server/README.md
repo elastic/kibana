@@ -316,3 +316,9 @@ Format: `{Subject} {past-tense verb} {object} [{qualifier}].`
 - [ ] No duplicate sub-event is emitted for the same user action
 - [ ] Bulk operations, append  `_bulk` to the noun
 
+
+## Entry points
+
+- `@kbn/core-user-activity-server`: public API.
+- `@kbn/core-user-activity-server/internal`: Core implementation.
+- `@kbn/core-user-activity-server/mocks`: test doubles.

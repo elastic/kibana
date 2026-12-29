@@ -12,7 +12,7 @@ import { apm, type Transaction } from '@elastic/apm-rum';
 import type { AnalyticsClient } from '@elastic/ebt/client';
 import { createAnalytics } from '@elastic/ebt/client';
 import { registerPerformanceMetricEventType } from '@kbn/ebt-tools';
-import type { CoreContext } from '@kbn/core-base-browser-internal';
+import type { CoreContext } from '@kbn/core-base-browser/internal';
 import type { InternalInjectedMetadataSetup } from '@kbn/core-injected-metadata-browser-internal';
 import type { AnalyticsServiceSetup, AnalyticsServiceStart } from '@kbn/core-analytics-browser';
 import { trackPerformanceMeasureEntries } from './track_performance_measure_entries';

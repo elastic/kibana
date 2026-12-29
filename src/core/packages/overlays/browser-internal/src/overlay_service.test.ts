@@ -11,7 +11,7 @@ import './overlay.test.mocks';
 import React from 'react';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-browser-mocks';
-import { themeServiceMock } from '@kbn/core-theme-browser-mocks';
+import { themeServiceMock } from '@kbn/core-theme-browser-internal/mocks';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
 import { OverlayService } from './overlay_service';

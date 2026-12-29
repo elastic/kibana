@@ -24,7 +24,7 @@ dependsOn:
   - '@kbn/core-fatal-errors-browser'
   - '@kbn/i18n-react'
   - '@kbn/core-injected-metadata-browser-mocks'
-  - '@kbn/core-theme-browser-mocks'
+  - '@kbn/core-theme-browser-internal'
   - '@kbn/test-jest-helpers'
   - '@kbn/react-kibana-context-root'
   - '@kbn/core-analytics-browser-mocks'

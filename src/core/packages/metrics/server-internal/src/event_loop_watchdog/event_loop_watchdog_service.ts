@@ -30,7 +30,7 @@ import {
   type Observable,
 } from 'rxjs';
 import type { Logger } from '@kbn/logging';
-import type { CoreContext } from '@kbn/core-base-server-internal';
+import type { CoreContext } from '@kbn/core-base-server/internal';
 import type { FeatureFlagsStart } from '@kbn/core-feature-flags-server';
 import { ServiceStatusLevels, type ServiceStatus } from '@kbn/core-status-common';
 import {

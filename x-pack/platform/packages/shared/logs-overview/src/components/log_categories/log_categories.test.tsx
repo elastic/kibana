@@ -6,7 +6,7 @@
  */
 
 import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
-import { themeServiceMock } from '@kbn/core-theme-browser-mocks';
+import { themeServiceMock } from '@kbn/core-theme-browser-internal/mocks';
 import { settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { createStubDataView } from '@kbn/data-views-plugin/common/mocks';

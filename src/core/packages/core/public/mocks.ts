@@ -8,16 +8,16 @@
  */
 
 import { createMemoryHistory } from 'history';
-import { themeServiceMock } from '@kbn/core-theme-browser-mocks';
-import { coreContextMock } from '@kbn/core-base-browser-mocks';
+import { themeServiceMock } from '@kbn/core-theme-browser-internal/mocks';
+import { coreContextMock } from '@kbn/core-base-browser/mocks';
 import { CoreScopedHistory } from '@kbn/core-application-browser-internal';
 import type { AppMountParameters } from '@kbn/core-application-browser';
 import { pluginsServiceMock } from '@kbn/core-plugins-browser-mocks';
 import { coreLifecycleMock } from '@kbn/core-lifecycle-browser-mocks';
 
 export { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser-mocks';
-export { docLinksServiceMock } from '@kbn/core-doc-links-browser-mocks';
-export { themeServiceMock } from '@kbn/core-theme-browser-mocks';
+export { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
+export { themeServiceMock } from '@kbn/core-theme-browser-internal/mocks';
 export { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
 export { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 export { executionContextServiceMock } from '@kbn/core-execution-context-browser-mocks';
