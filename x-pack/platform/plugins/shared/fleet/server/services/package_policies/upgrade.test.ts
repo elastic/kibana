@@ -342,11 +342,13 @@ describe('Upgrade', () => {
             },
           ],
         });
-        jest.mocked(getAgentTemplateAssetsMap).mockResolvedValueOnce(
-          new Map([
-            ['/agent/input/stream.yml.hbs', Buffer.from('host: {{host}}')],
-          ]) as PackagePolicyAssetsMap
-        );
+        jest
+          .mocked(getAgentTemplateAssetsMap)
+          .mockResolvedValueOnce(
+            new Map([
+              ['/agent/input/stream.yml.hbs', Buffer.from('host: {{host}}')],
+            ]) as PackagePolicyAssetsMap
+          );
 
         const res = await _packagePoliciesGetUpgradeDryRunDiff({
           id: 'package-policy-id',
