@@ -9,7 +9,7 @@ applies_to:
 
 # WithSecure Elements connector [withsecure-elements-action-type]
 
-The WithSecure Elements connector reads the incidents of WithSecure Elements, their detections, and the devices they touch. It also isolates or scans a device, ends processes, and comments, updates, or closes an incident. WithSecure also calls an incident a Broad Context Detection.
+The WithSecure Elements connector reads the incidents of WithSecure Elements, their detections, and the devices they touch. It also isolates or scans a device, ends processes, and comments on, updates, or closes an incident. WithSecure also calls an incident a Broad Context Detection.
 
 You can use this connector in **Agent Builder** and **Workflows**. Some actions aren't exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
@@ -50,8 +50,8 @@ To create an API client in WithSecure, you need the **IAM Administrator** role.
 If you don't manage WithSecure Elements, ask your WithSecure administrator to do these steps and give you the client ID and the secret.
 
 1. In Elements Security Center, under **Management**, select **Organization Settings**, and then select the **API Clients** tab.
-2. Select **Add new**.
-3. Select the organization and enter a description. For an API client that can only read, select **Read-only**. For one that can also change WithSecure, clear it. WithSecure doesn't let you change an API client later.
+2. In the scope selector, select the organization that the API client is for.
+3. Select **Add new** and enter a description. For an API client that can only read, select **Read-only**. For one that can also change WithSecure, clear it. WithSecure doesn't let you change an API client later.
 4. Select **Add**.
 5. Copy the client ID and the secret. WithSecure shows the secret only once.
 6. Select **I have copied and stored the secret**, and then **Done**.
@@ -115,7 +115,7 @@ A workflow published as an Agent Builder tool doesn't ask for confirmation by de
     - `resolution`: A list of `unconfirmed`, `incident`, `falsePositive`, `securityTest`, `acceptedRisk`, `acceptedBehavior`, `inconclusive`, `merged`, `autoUnconfirmed`, `autoFalsePositive`, or `confirmed`. An incident closed by a suppression rule can also have `autoAcceptedBehavior`, which the filter doesn't accept.
     - `createdAfter` and `createdBefore`, or `updatedAfter` and `updatedBefore`: The time the incident was created or updated. The action refuses a search that uses both pairs.
     - `archived`: Set it to `true` to include archived incidents.
-    - `order`: `asc` or `desc`, the default of WithSecure.
+    - `order`: `asc` or `desc`. WithSecure uses `desc` by default.
     - `limit` (1 to 50, `20` by default) and `anchor`.
 
 `listDetections`
@@ -184,8 +184,8 @@ A workflow published as an Agent Builder tool doesn't ask for confirmation by de
 
     Also give exactly one of these lists, with one to six values:
 
-    - `processPaths`: Full paths of executables, up to 4,096 characters each. Prefer this list, with the path that `listDetections` gives in `exePath`. On macOS and Linux, the case counts.
-    - `processNames`: Names of processes, up to 255 characters each. On Windows, leave out `.exe`, for example `notepad`, or the action refuses the name. On macOS and Linux, the case counts, and the extension is part of the name.
+    - `processPaths`: Full paths of executables, up to 4,096 characters each. Prefer this list, with the path that `listDetections` gives in `exePath`. On macOS and Linux, paths are case-sensitive.
+    - `processNames`: Names of processes, up to 255 characters each. On Windows, leave out `.exe`, for example `notepad`, or the action refuses the name. On macOS and Linux, names are case-sensitive and include the extension.
     - `processIds`: Process IDs, as numbers. The device might have given the ID to another process since the detection.
 
     Optional input: `comment` (up to 1,000 characters).
@@ -218,8 +218,8 @@ Before you isolate a computer:
 
 `isolateDevice` and `releaseDevice` only send a request. A response without an error means that WithSecure created the request, not that the computer is isolated or released. To confirm the result:
 
-1. Run `listDeviceOperations`, and find the operation whose `id` is the `operationId` that the action returned. Its `operationName` is `isolateFromNetwork` or `releaseFromNetworkIsolation`. Repeat this step while its `status` is `pending` or `ongoing`. A `status` of `failed`, `internalError`, or `unknownError` means that the operation ended with an error, so the computer might not be isolated or released.
-2. Run `listDevices` with the `deviceId`. `protectionStatus` is `isolated` when the computer is isolated. It shows only the most severe issue of the device, so another value doesn't prove on its own that the computer is released.
+1. Run `listDeviceOperations`, and find the operation whose `id` is the `operationId` that the action returned. Its `operationName` is `isolateFromNetwork` or `releaseFromNetworkIsolation`. Repeat this step while its `status` is `pending` or `ongoing`. A `status` of `failed`, `internalError`, or `unknownError` means that the operation ended with an error. The computer might not be isolated or released.
+2. Run `listDevices` with the `deviceId`. `protectionStatus` is `isolated` when the computer is isolated. Another value doesn't prove on its own that the computer is released, because `protectionStatus` shows only the most severe issue of the device.
 
 An empty list in `listDeviceOperations` doesn't prove anything. WithSecure returns it for every device that isn't active. It also removes a pending operation after its `expirationTimestamp`.
 
@@ -342,8 +342,8 @@ steps:
 
 The workflow doesn't isolate the device when it belongs to another organization than the incident, when it isn't a computer, when it's already isolated, or when `listDevices` returns no device. `log_no_isolation` shows which case it is. Without a device, its values are empty in the message. The workflow stops with an error if WithSecure finds no incident, or if the first detection names no device.
 
-`organizationId` is optional. Give it when the API client belongs to a partner.
+`organizationId` is optional. Give it when the API client belongs to a partner. The `read_incident` step writes it with `${{ }}`, unlike the other text inputs, to leave the input out when you don't give it.
 
-When a step that reads fails, `on-failure` runs it again, up to five times. The delay is set to one minute, but {{kib}} can start the next attempt sooner. Before the isolation, only the status 429 is retried, so a wrong client secret or incident ID stops the workflow at once. After the isolation, other errors are retried too, so that the incident still gets its comment. The `isolate` and `comment_incident` steps have no retry, because WithSecure might have taken the first request.
+When a step that reads fails, `on-failure` runs it again, up to five times. The delay is set to one minute, but {{kib}} can start the next attempt sooner. Before the isolation, only the status 429 is retried. Any other error, such as a wrong client secret or incident ID, stops the workflow at once. After the isolation, other errors are retried too, so that the incident still gets its comment. The `isolate` and `comment_incident` steps have no retry, because WithSecure might have taken the first request.
 
 If the comment says `pending` or `ongoing`, or if the protection status isn't `isolated`, read the device again later. An incident can touch several devices, and this workflow isolates only the first one.
