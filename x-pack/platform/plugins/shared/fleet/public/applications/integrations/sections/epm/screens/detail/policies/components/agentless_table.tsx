@@ -40,7 +40,6 @@ import {
 } from '../../../../../../hooks';
 import { getAgentlessThroughputIndexPatterns } from '../../../../../../../../../common/services';
 import { removeVersionSuffixFromPolicyId } from '../../../../../../../../../common/services/version_specific_policies_utils';
-import { isAgentlessPoliciesUIEnabled } from '../../../../../../services';
 import {
   Loading,
   PackagePolicyActionsMenu,
@@ -231,15 +230,13 @@ export const AgentlessPackagePoliciesTable = ({
             }),
             render(_, { agentPolicies, packagePolicy }) {
               // Hint that this is an agentless policy so the edit page reads/writes through the
-              // agentless API rather than the package-policy API (detect-before-read). Suppressed
-              // when the agentless policies UI kill switch is off: rows then come from the legacy
-              // list source and edits must route through the legacy APIs too.
+              // agentless API rather than the package-policy API (detect-before-read).
               const editHref = getPackagePolicyFormHref({
                 getHref,
                 action: 'edit',
                 packagePolicyId: packagePolicy.id,
                 returnTarget,
-                isAgentless: isAgentlessPoliciesUIEnabled(),
+                isAgentless: true,
                 useIntegrationsRoute: true,
               });
               // A policy managed by a cloud onboarding instance is edited in the onboarding flow.

@@ -79,17 +79,6 @@ describe('PackagePolicyUpgradeCell', () => {
     expect(button).toHaveAttribute('href');
   });
 
-  it('links to the legacy upgrade route for an agentless policy while disableAgentlessLegacyAPI is off', () => {
-    jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
-      ...allowedExperimentalValues,
-      disableAgentlessLegacyAPI: false,
-    });
-    const utils = renderCell({ packagePolicy: createPackagePolicy({ supports_agentless: true }) });
-    const button = utils.getByTestId('integrationPolicyUpgradeBtn');
-    // Flag off (default): the legacy edit-page upgrade still works, so the link is untouched.
-    expect(button).toHaveAttribute('href');
-  });
-
   it('does not link to the upgrade page of an agent-based policy managed by a cloud onboarding instance', () => {
     const utils = renderCell({
       packagePolicy: createPackagePolicy({
@@ -116,14 +105,7 @@ describe('PackagePolicyUpgradeCell', () => {
     expect(utils.getByTestId('pendingUpgradeReviewStatus')).toBeInTheDocument();
   });
 
-  describe('with disableAgentlessLegacyAPI enabled', () => {
-    beforeEach(() => {
-      // disableAgentlessLegacyAPI is on by default via allowedExperimentalValues.
-      jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
-        ...allowedExperimentalValues,
-      });
-    });
-
+  describe('with an agentless policy', () => {
     it('opens the agentless upgrade confirm modal instead of linking to the legacy route', async () => {
       const utils = renderCell({
         packagePolicy: createPackagePolicy({ supports_agentless: true }),

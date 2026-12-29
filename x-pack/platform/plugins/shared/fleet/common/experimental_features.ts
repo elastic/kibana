@@ -11,8 +11,6 @@ const _allowedExperimentalValues = {
   enablePackageRollback: true,
   enableAgentPrivilegeLevelChange: true,
   installIntegrationsKnowledge: true,
-  disableAgentlessLegacyAPI: true, // When enabled, the legacy agent/package policy APIs reject agentless create, update, upgrade, and copy. Forces enableAgentlessPoliciesUI on (see below).
-  enableAgentlessPoliciesUI: true, // When enabled, the UI reads/writes agentless integration policies through the managed integrations API. Disable as a kill switch to fall back to the legacy APIs — but disableAgentlessLegacyAPI overrides it (the fallback would 400).
   enableEsqlViewInstall: false,
   enableOpAMP: true, // When enabled, OpAMP features will be available in the API and UI.
   enableIncludeTagsInEvents: true, // When enabled, the include_tags_in_events agent policy advanced setting is available in the UI.

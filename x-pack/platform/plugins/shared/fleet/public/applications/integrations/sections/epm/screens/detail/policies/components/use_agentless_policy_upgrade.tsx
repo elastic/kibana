@@ -12,19 +12,16 @@ import { i18n } from '@kbn/i18n';
 
 import type { InMemoryPackagePolicy } from '../../../../../../types';
 import { sendBulkUpgradeAgentlessPolicies, useStartServices } from '../../../../../../hooks';
-import { ExperimentalFeaturesService } from '../../../../../../services';
 
 /**
  * Shared per-row agentless upgrade action for the deployments-table upgrade controls
  * (the inline `PackagePolicyUpgradeCell` button and the `PackagePolicyActionsMenu` item).
  *
- * Once `disableAgentlessLegacyAPI` is on, the legacy `upgrade_package_policy` edit route those
- * controls link to is blocked for agentless policies (the edit-page dry-run 400s and the flow
- * no-ops). When `isAgentlessUpgrade` is true, callers should render an action that calls
- * `openModal` instead of linking to that route; the returned `confirmModal` performs the upgrade
- * through the agentless API and calls `onUpgraded` so the caller can refetch. While the flag is
- * off the legacy edit-page upgrade still works, so `isAgentlessUpgrade` is false and callers keep
- * their existing link.
+ * The legacy `upgrade_package_policy` edit route those controls link to is blocked for agentless
+ * policies (the edit-page dry-run 400s and the flow no-ops). When `isAgentlessUpgrade` is true,
+ * callers should render an action that calls `openModal` instead of linking to that route; the
+ * returned `confirmModal` performs the upgrade through the agentless API and calls `onUpgraded` so
+ * the caller can refetch.
  */
 export const useAgentlessPolicyUpgrade = ({
   packagePolicy,
@@ -38,9 +35,7 @@ export const useAgentlessPolicyUpgrade = ({
   confirmModal: React.ReactNode;
 } => {
   const { notifications } = useStartServices();
-  const isAgentlessUpgrade =
-    Boolean(packagePolicy.supports_agentless) &&
-    ExperimentalFeaturesService.get().disableAgentlessLegacyAPI;
+  const isAgentlessUpgrade = Boolean(packagePolicy.supports_agentless);
   const [isModalVisible, setIsModalVisible] = useState(false);
   const [isUpgrading, setIsUpgrading] = useState(false);
   const modalTitleId = useGeneratedHtmlId();

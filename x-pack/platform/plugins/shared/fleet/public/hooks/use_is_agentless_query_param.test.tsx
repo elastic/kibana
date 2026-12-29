@@ -30,7 +30,7 @@ describe('useIsAgentlessQueryParam', () => {
     jest.restoreAllMocks();
   });
 
-  it('returns true when the isAgentless param is set and the agentless policies UI is enabled', () => {
+  it('returns true when the isAgentless param is set', () => {
     const { result } = renderWithSearch('?isAgentless=true');
     expect(result.current).toBe(true);
   });
@@ -42,17 +42,6 @@ describe('useIsAgentlessQueryParam', () => {
 
   it('returns false when the isAgentless param is not "true"', () => {
     const { result } = renderWithSearch('?isAgentless=false');
-    expect(result.current).toBe(false);
-  });
-
-  it('ignores the isAgentless param when the agentless policies UI is disabled', () => {
-    jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
-      ...allowedExperimentalValues,
-      enableAgentlessPoliciesUI: false,
-      // disableAgentlessLegacyAPI forces the UI on, so it must be off to exercise the disabled path.
-      disableAgentlessLegacyAPI: false,
-    });
-    const { result } = renderWithSearch('?isAgentless=true');
     expect(result.current).toBe(false);
   });
 });

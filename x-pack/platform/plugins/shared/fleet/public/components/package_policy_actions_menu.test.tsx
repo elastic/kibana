@@ -221,10 +221,9 @@ describe('PackagePolicyActionsMenu', () => {
     });
   });
 
-  describe('agentless upgrade (disableAgentlessLegacyAPI enabled)', () => {
+  describe('agentless upgrade', () => {
     beforeEach(() => {
       jest.mocked(sendBulkUpgradeAgentlessPolicies).mockReset();
-      // disableAgentlessLegacyAPI is on by default via allowedExperimentalValues.
       jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
         ...allowedExperimentalValues,
       });
@@ -246,8 +245,8 @@ describe('PackagePolicyActionsMenu', () => {
       const { utils } = renderMenu({ agentPolicies, packagePolicy, onUpgraded });
 
       const upgradeButton = await utils.findByTestId('PackagePolicyActionsUpgradeItem');
-      // With the legacy API disabled, the agentless upgrade opens a confirm modal instead of
-      // linking to the (now-blocked) legacy edit route.
+      // The agentless upgrade opens a confirm modal instead of linking to the (blocked) legacy
+      // edit route.
       expect(upgradeButton).not.toHaveAttribute('href');
 
       await act(async () => {
@@ -273,21 +272,6 @@ describe('PackagePolicyActionsMenu', () => {
       const upgradeButton = await utils.findByTestId('PackagePolicyActionsUpgradeItem');
       expect(upgradeButton).toHaveAttribute('href', '/test/upgrade-link');
     });
-  });
-
-  it('keeps the legacy upgrade link for an agentless policy while disableAgentlessLegacyAPI is off', async () => {
-    jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
-      ...allowedExperimentalValues,
-      disableAgentlessLegacyAPI: false,
-    });
-    const agentPolicies = createMockAgentPolicies({ supports_agentless: true });
-    const packagePolicy = createMockPackagePolicy({ hasUpgrade: true, supports_agentless: true });
-    const { utils } = renderMenu({ agentPolicies, packagePolicy });
-
-    const upgradeButton = await utils.findByTestId('PackagePolicyActionsUpgradeItem');
-    // Flag off: the legacy edit-page upgrade still works, so the link is untouched.
-    expect(upgradeButton).toHaveAttribute('href', '/test/upgrade-link');
-    jest.mocked(ExperimentalFeaturesService.get).mockRestore();
   });
 
   describe('a policy managed by a cloud onboarding instance', () => {
@@ -466,30 +450,6 @@ describe('PackagePolicyActionsMenu', () => {
         '/mock/app/integrations/edit-integration/some-uuid2?from=fleet-policy-list&isAgentless=true'
       );
     });
-  });
-
-  it('Should not append the isAgentless hint to agentless edit links when the agentless policies UI is disabled', async () => {
-    jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
-      ...allowedExperimentalValues,
-      enableAgentlessPoliciesUI: false,
-      // disableAgentlessLegacyAPI forces the UI on, so it must be off to exercise the disabled path.
-      disableAgentlessLegacyAPI: false,
-    });
-    const agentPolicies = createMockAgentPolicies({});
-    const packagePolicy = createMockPackagePolicy({
-      supports_agentless: true,
-    });
-    const { utils } = renderMenu({ agentPolicies, packagePolicy });
-    await waitFor(() => {
-      const editButton = utils.getByTestId('PackagePolicyActionsEditItem');
-      // Route target is unchanged; only the hint is suppressed so the edit page falls
-      // back to the legacy package-policy APIs.
-      expect(editButton).toHaveAttribute(
-        'href',
-        '/mock/app/integrations/edit-integration/some-uuid2?from=fleet-policy-list'
-      );
-    });
-    jest.mocked(ExperimentalFeaturesService.get).mockRestore();
   });
 
   it('Should show Edit integration with correct href when there is no agent policy', async () => {

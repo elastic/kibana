@@ -15,8 +15,6 @@ import { sendGetAgentsForRq } from '../../../../../../../../hooks/use_request/ag
 // table uses. Import + mock it separately so we can assert the flyout's own agent lookup.
 import { sendGetAgents as sendGetAgentsFromFlyout } from '../../../../../../../../hooks';
 import { createIntegrationsTestRendererMock } from '../../../../../../../../mock';
-import { allowedExperimentalValues } from '../../../../../../../../../common/experimental_features';
-import { ExperimentalFeaturesService } from '../../../../../../services';
 
 import { AgentlessPackagePoliciesTable } from './agentless_table';
 
@@ -224,30 +222,12 @@ describe('AgentlessPackagePoliciesTable', () => {
     expect(nameLink).toHaveAttribute('href', '/app/onboarding/aws?deploymentId=deploy-1');
   });
 
-  it('appends the isAgentless hint to edit links when the agentless policies UI is enabled', async () => {
+  it('appends the isAgentless hint to edit links', async () => {
     const renderer = createIntegrationsTestRendererMock();
     const result = renderer.render(<AgentlessPackagePoliciesTable {...defaultProps} />);
 
     const nameLink = await result.findByTestId('agentlessIntegrationNameLink');
     expect(nameLink.getAttribute('href')).toContain('isAgentless=true');
-  });
-
-  it('does not append the isAgentless hint to edit links when the agentless policies UI is disabled', async () => {
-    jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
-      ...allowedExperimentalValues,
-      enableAgentlessPoliciesUI: false,
-      // disableAgentlessLegacyAPI forces the UI on, so it must be off to exercise the disabled path.
-      disableAgentlessLegacyAPI: false,
-    });
-    const renderer = createIntegrationsTestRendererMock();
-    const result = renderer.render(<AgentlessPackagePoliciesTable {...defaultProps} />);
-
-    const nameLink = await result.findByTestId('agentlessIntegrationNameLink');
-    expect(nameLink.getAttribute('href')).not.toContain('isAgentless');
-    // With the hint suppressed and no `from`, the query string is empty — the href must not
-    // end in a dangling `?`.
-    expect(nameLink.getAttribute('href')).not.toContain('?');
-    jest.mocked(ExperimentalFeaturesService.get).mockRestore();
   });
 
   it('displays agent health status when agents are loaded', async () => {

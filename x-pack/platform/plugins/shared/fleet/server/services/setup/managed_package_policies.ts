@@ -404,10 +404,10 @@ async function upgradePackagePolicies(
   }
 
   try {
-    // Agentless is intentionally NOT filtered out under disableAgentlessLegacyAPI: the flag targets
-    // the public legacy policy APIs, not this managed/keep_policies_up_to_date auto-upgrade — which
-    // is the only automatic upgrader for those packages. Same engine the agentless API uses, and the
-    // periodic deployment-sync task reconciles the workload by revision.
+    // Agentless is intentionally NOT filtered out: the legacy policy APIs reject agentless
+    // policies, but this managed/keep_policies_up_to_date auto-upgrade is the only automatic upgrader
+    // for those packages. Same engine the agentless API uses, and the periodic deployment-sync task
+    // reconciles the workload by revision.
     //
     // A single bulk call raises each affected agent policy's revision once per batch instead of
     // once per package policy, and deploys asynchronously.

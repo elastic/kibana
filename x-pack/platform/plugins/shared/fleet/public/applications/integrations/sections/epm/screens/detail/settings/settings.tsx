@@ -53,7 +53,7 @@ import { useSpaceSettingsContext } from '../../../../../../../hooks/use_space_se
 import { KeepPoliciesUpToDateSwitch, NamespaceCustomizationSection } from '../components';
 import { useChangelog } from '../hooks';
 
-import { ExperimentalFeaturesService, isAgentlessPoliciesUIEnabled } from '../../../../../services';
+import { ExperimentalFeaturesService } from '../../../../../services';
 
 import { DeprecationCallout, DeprecatedFeaturesCallout } from '../overview/deprecation_callout';
 
@@ -168,11 +168,7 @@ export const SettingsPage: React.FC<Props> = memo(
 
     // Agentless package policies must upgrade through the agentless API, not the
     // (deprecated-for-agentless) package-policy API. Partition by whether each policy is
-    // effectively agentless so each set goes to its own upgrade + dry-run endpoint. When the
-    // agentless policies UI kill switch is off, everything stays on the legacy package-policy
-    // upgrade path (the agentless partition is empty, so its dry-run and upgrade calls never fire).
-    const agentlessUIEnabled = isAgentlessPoliciesUIEnabled();
-
+    // effectively agentless so each set goes to its own upgrade + dry-run endpoint.
     const agentPolicyIds = useMemo(
       () => packagePoliciesData?.items.flatMap((packagePolicy) => packagePolicy.policy_ids) ?? [],
       [packagePoliciesData]
@@ -181,13 +177,12 @@ export const SettingsPage: React.FC<Props> = memo(
     // The server's legacy-API block treats a policy as agentless if its own `supports_agentless`
     // flag is set OR its parent agent policy is agentless (older policies predate the per-policy
     // flag). Mirror that fallback so such a policy is routed to the agentless upgrade path instead
-    // of poisoning the legacy batch — otherwise, with `disableAgentlessLegacyAPI` on, the whole
-    // legacy dry-run/upgrade 400s and takes the user's regular policies down with it. Only needed
-    // when the agentless UI is enabled; the query stays disabled otherwise.
+    // of poisoning the legacy batch — otherwise the whole legacy dry-run/upgrade 400s and takes the
+    // user's regular policies down with it.
     const { data: agentPoliciesData, isLoading: isAgentPoliciesLoading } =
       useBulkGetAgentPoliciesQuery(agentPolicyIds, {
         ignoreMissing: true,
-        enabled: agentlessUIEnabled && agentPolicyIds.length > 0,
+        enabled: agentPolicyIds.length > 0,
       });
     const agentlessParentPolicyIds = useMemo(
       () =>
@@ -208,25 +203,22 @@ export const SettingsPage: React.FC<Props> = memo(
     // mis-classified as legacy; hold the legacy dry-run until it settles so we never fire it with a
     // still-hidden agentless policy in the batch. The guard short-circuits before reading the
     // loading state when the query is disabled (a disabled react-query reports `isLoading` forever).
-    const isAgentlessDetectionPending =
-      agentlessUIEnabled && agentPolicyIds.length > 0 && isAgentPoliciesLoading;
+    const isAgentlessDetectionPending = agentPolicyIds.length > 0 && isAgentPoliciesLoading;
 
     const agentlessPolicyIds = useMemo(
       () =>
-        agentlessUIEnabled
-          ? (packagePoliciesData?.items
-              .filter((packagePolicy) => isEffectivelyAgentless(packagePolicy))
-              .map(({ id }) => id) ?? [])
-          : [],
-      [packagePoliciesData, agentlessUIEnabled, isEffectivelyAgentless]
+        packagePoliciesData?.items
+          .filter((packagePolicy) => isEffectivelyAgentless(packagePolicy))
+          .map(({ id }) => id) ?? [],
+      [packagePoliciesData, isEffectivelyAgentless]
     );
 
     const packagePolicyIds = useMemo(
       () =>
         packagePoliciesData?.items
-          .filter((packagePolicy) => !agentlessUIEnabled || !isEffectivelyAgentless(packagePolicy))
+          .filter((packagePolicy) => !isEffectivelyAgentless(packagePolicy))
           .map(({ id }) => id) ?? [],
-      [packagePoliciesData, agentlessUIEnabled, isEffectivelyAgentless]
+      [packagePoliciesData, isEffectivelyAgentless]
     );
 
     const { data: dryRunData } = useUpgradePackagePolicyDryRunQuery(

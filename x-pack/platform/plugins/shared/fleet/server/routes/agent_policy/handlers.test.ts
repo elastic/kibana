@@ -88,12 +88,8 @@ describe('Agent policy API handlers', () => {
       appContextService.stop();
     });
 
-    it('should reject agentless agent policies when disableAgentlessLegacyAPI is enabled', async () => {
-      appContextService.start(
-        createAppContextStartContractMock({}, false, undefined, {
-          disableAgentlessLegacyAPI: true,
-        })
-      );
+    it('should reject agentless agent policies', async () => {
+      appContextService.start(createAppContextStartContractMock());
       const request = httpServerMock.createKibanaRequest({
         body: { name: 'Agentless policy', namespace: 'default', supports_agentless: true },
       });
@@ -104,25 +100,7 @@ describe('Agent policy API handlers', () => {
       expect(createAgentPolicyWithPackages).not.toHaveBeenCalled();
     });
 
-    it('should allow agentless agent policies when disableAgentlessLegacyAPI is disabled', async () => {
-      appContextService.start(createAppContextStartContractMock());
-      const request = httpServerMock.createKibanaRequest({
-        body: { name: 'Agentless policy', namespace: 'default', supports_agentless: true },
-      });
-
-      await createAgentPolicyHandler(context, request, response);
-
-      expect(response.ok).toHaveBeenCalledWith({
-        body: { item: createdAgentPolicy },
-      });
-      // Flag off: the legacy agentless write is allowed but logged so it stays
-      // measurable before the flag is flipped fleet-wide.
-      expect(appContextService.getLogger().warn).toHaveBeenCalledWith(
-        expect.stringContaining('legacy_agentless_write_deprecation')
-      );
-    });
-
-    it('should not log the legacy agentless deprecation for non-agentless agent policies when the flag is disabled', async () => {
+    it('should allow non-agentless agent policies', async () => {
       appContextService.start(createAppContextStartContractMock());
       const request = httpServerMock.createKibanaRequest({
         body: { name: 'Regular policy', namespace: 'default' },
@@ -130,10 +108,9 @@ describe('Agent policy API handlers', () => {
 
       await createAgentPolicyHandler(context, request, response);
 
-      expect(response.ok).toHaveBeenCalled();
-      expect(appContextService.getLogger().warn).not.toHaveBeenCalledWith(
-        expect.stringContaining('legacy_agentless_write_deprecation')
-      );
+      expect(response.ok).toHaveBeenCalledWith({
+        body: { item: createdAgentPolicy },
+      });
     });
 
     describe('Settings-gated overrides', () => {
@@ -280,12 +257,8 @@ describe('Agent policy API handlers', () => {
         body: { name: 'Copied policy', description: '' },
       });
 
-    it('should reject copying agentless agent policies when disableAgentlessLegacyAPI is enabled', async () => {
-      appContextService.start(
-        createAppContextStartContractMock({}, false, undefined, {
-          disableAgentlessLegacyAPI: true,
-        })
-      );
+    it('should reject copying agentless agent policies', async () => {
+      appContextService.start(createAppContextStartContractMock());
       agentPolicyServiceMock.get.mockResolvedValue({
         id: 'source-policy',
         supports_agentless: true,
@@ -297,12 +270,8 @@ describe('Agent policy API handlers', () => {
       expect(agentPolicyServiceMock.copy).not.toHaveBeenCalled();
     });
 
-    it('should allow copying regular agent policies when disableAgentlessLegacyAPI is enabled', async () => {
-      appContextService.start(
-        createAppContextStartContractMock({}, false, undefined, {
-          disableAgentlessLegacyAPI: true,
-        })
-      );
+    it('should allow copying regular agent policies', async () => {
+      appContextService.start(createAppContextStartContractMock());
       agentPolicyServiceMock.get.mockResolvedValue({ id: 'source-policy' } as AgentPolicy);
 
       await copyAgentPolicyHandler(context, getCopyRequest(), response);
@@ -310,17 +279,6 @@ describe('Agent policy API handlers', () => {
       expect(response.ok).toHaveBeenCalledWith({
         body: { item: copiedAgentPolicy },
       });
-    });
-
-    it('should allow copying agentless agent policies when disableAgentlessLegacyAPI is disabled', async () => {
-      appContextService.start(createAppContextStartContractMock());
-
-      await copyAgentPolicyHandler(context, getCopyRequest(), response);
-
-      expect(response.ok).toHaveBeenCalledWith({
-        body: { item: copiedAgentPolicy },
-      });
-      expect(agentPolicyServiceMock.get).not.toHaveBeenCalled();
     });
   });
 

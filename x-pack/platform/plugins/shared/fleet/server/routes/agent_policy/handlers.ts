@@ -35,7 +35,6 @@ import {
   licenseService,
 } from '../../services';
 import { removeSOAttributes, type AgentClient } from '../../services/agents';
-import { logLegacyAgentlessWriteDeprecation } from '../../services/utils/agentless';
 import { UNPRIVILEGED_AGENT_KUERY } from '../../constants';
 import { buildAgentVersionConditionAgentsFilter } from '../../services/package_policies/agent_version_guard';
 import type {
@@ -512,14 +511,8 @@ export const createAgentPolicyHandler: FleetRequestHandler<
       }
     }
 
-    // The cheap `supports_agentless` detection runs regardless of the flag so
-    // legacy agentless usage is measurable (deprecation warn) before the flag is
-    // flipped fleet-wide — the flip is what starts rejecting these callers.
     if (request.body.supports_agentless) {
-      if (appContextService.getExperimentalFeatures().disableAgentlessLegacyAPI) {
-        throw new FleetError('To create managed integrations, use the managed integrations API.');
-      }
-      logLegacyAgentlessWriteDeprecation('create agent policy');
+      throw new FleetError('To create managed integrations, use the managed integrations API.');
     }
 
     const agentPolicy = await createAgentPolicyWithPackages({
@@ -797,18 +790,16 @@ export const copyAgentPolicyHandler: RequestHandler<
   const esClient = coreContext.elasticsearch.client.asInternalUser;
   const user = appContextService.getSecurityCore().authc.getCurrentUser(request) || undefined;
   try {
-    if (appContextService.getExperimentalFeatures().disableAgentlessLegacyAPI) {
-      const sourceAgentPolicy = await agentPolicyService.get(
-        soClient,
-        request.params.agentPolicyId,
-        false
+    const sourceAgentPolicy = await agentPolicyService.get(
+      soClient,
+      request.params.agentPolicyId,
+      false
+    );
+    // A missing source falls through to `copy`, which reports the not-found error.
+    if (sourceAgentPolicy?.supports_agentless) {
+      throw new FleetError(
+        `Managed integrations cannot be copied. To create a managed integration, use the managed integrations API. Offending ID: ${request.params.agentPolicyId}.`
       );
-      // A missing source falls through to `copy`, which reports the not-found error.
-      if (sourceAgentPolicy?.supports_agentless) {
-        throw new FleetError(
-          `Managed integrations cannot be copied. To create a managed integration, use the managed integrations API. Offending ID: ${request.params.agentPolicyId}.`
-        );
-      }
     }
 
     const agentPolicy = await agentPolicyService.copy(

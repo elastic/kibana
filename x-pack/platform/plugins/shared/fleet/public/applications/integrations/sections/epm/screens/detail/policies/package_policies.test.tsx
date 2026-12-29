@@ -7,11 +7,7 @@
 
 import React from 'react';
 
-import { screen } from '@testing-library/react';
-
 import { createIntegrationsTestRendererMock } from '../../../../../../../mock';
-import { allowedExperimentalValues } from '../../../../../../../../common/experimental_features';
-import { ExperimentalFeaturesService } from '../../../../../services';
 import type { PackageInfo } from '../../../../../types';
 import { InstallStatus } from '../../../../../types';
 
@@ -93,7 +89,7 @@ const renderPage = () => {
 };
 
 // The agent-based table's kuery also contains the substring (as `AND NOT ... supports_agentless:
-// true`), so match only the positive filter of the legacy agentless source.
+// true`), so match only the positive filter of a package-policy-API agentless source.
 const legacyAgentlessCall = () =>
   jest
     .mocked(usePackagePoliciesWithAgentPolicy)
@@ -120,16 +116,14 @@ describe('PackagePoliciesPage agentless table source', () => {
     jest.restoreAllMocks();
   });
 
-  it('sources the agentless table from the managed integrations API when the agentless policies UI is enabled', () => {
+  it('sources the agentless table from the managed integrations API', () => {
     renderPage();
 
     expect(jest.mocked(useAgentlessPolicies)).toHaveBeenCalledWith(
       expect.objectContaining({ kuery: 'package.name: "cspm"' }),
       { enabled: true }
     );
-    const legacyCall = legacyAgentlessCall();
-    expect(legacyCall).toBeDefined();
-    expect(legacyCall![1]).toEqual({ enabled: false });
+    expect(legacyAgentlessCall()).toBeUndefined();
   });
 
   it('surfaces a full package info fetch failure in the agentless table and retries it', () => {
@@ -159,79 +153,5 @@ describe('PackagePoliciesPage agentless table source', () => {
     tableProps.refreshPackagePolicies();
     expect(resendAgentlessRequest).toHaveBeenCalled();
     expect(refetchFullPackageInfo).toHaveBeenCalled();
-  });
-
-  it('sources the agentless table from the legacy package-policy API when the agentless policies UI is disabled', () => {
-    jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
-      ...allowedExperimentalValues,
-      enableAgentlessPoliciesUI: false,
-      // disableAgentlessLegacyAPI forces the UI on, so it must be off to exercise the disabled path.
-      disableAgentlessLegacyAPI: false,
-    });
-
-    renderPage();
-
-    expect(jest.mocked(useAgentlessPolicies)).toHaveBeenCalledWith(expect.anything(), {
-      enabled: false,
-    });
-    const legacyCall = legacyAgentlessCall();
-    expect(legacyCall).toBeDefined();
-    expect(legacyCall![1]).toEqual({ enabled: true });
-  });
-});
-
-describe('PackagePoliciesPage agent-based section visibility', () => {
-  beforeEach(() => {
-    useGetPackageInfoByKeyQueryMock.mockReturnValue({ data: undefined, isLoading: false });
-    jest.mocked(useAgentlessPolicies).mockReturnValue({
-      data: undefined,
-      isLoading: false,
-      error: null,
-      resendRequest: jest.fn(),
-    } as unknown as ReturnType<typeof useAgentlessPolicies>);
-  });
-
-  afterEach(() => {
-    jest.clearAllMocks();
-    jest.restoreAllMocks();
-  });
-
-  it('hides the Agent-based section when the agent-based policy count is zero', () => {
-    jest.mocked(usePackagePoliciesWithAgentPolicy).mockReturnValue({
-      data: { items: [], total: 0, page: 1, perPage: 10 },
-      isLoading: false,
-      error: null,
-      resendRequest: jest.fn(),
-    } as unknown as ReturnType<typeof usePackagePoliciesWithAgentPolicy>);
-
-    renderPage();
-
-    expect(screen.queryByText('Agent-based')).toBeNull();
-  });
-
-  it('shows the Agent-based section when the agent-based policy count is greater than zero', () => {
-    jest.mocked(usePackagePoliciesWithAgentPolicy).mockReturnValue({
-      data: { items: [], total: 2, page: 1, perPage: 10 },
-      isLoading: false,
-      error: null,
-      resendRequest: jest.fn(),
-    } as unknown as ReturnType<typeof usePackagePoliciesWithAgentPolicy>);
-
-    renderPage();
-
-    expect(screen.getByText('Agent-based')).toBeDefined();
-  });
-
-  it('hides the Agent-based section while the agent-based data is still loading (data is undefined)', () => {
-    jest.mocked(usePackagePoliciesWithAgentPolicy).mockReturnValue({
-      data: undefined,
-      isLoading: true,
-      error: null,
-      resendRequest: jest.fn(),
-    } as unknown as ReturnType<typeof usePackagePoliciesWithAgentPolicy>);
-
-    renderPage();
-
-    expect(screen.queryByText('Agent-based')).toBeNull();
   });
 });

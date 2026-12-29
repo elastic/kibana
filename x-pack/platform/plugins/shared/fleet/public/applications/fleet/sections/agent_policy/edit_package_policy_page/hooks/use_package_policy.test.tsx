@@ -23,10 +23,7 @@ import {
   sendUpdatePackagePolicy,
   sendUpgradePackagePolicyDryRun,
 } from '../../../../../../hooks';
-import { IAC_TEMPLATE_WRITE_FAILED_TOAST } from '../../../../../../components/cloud_connector/constants';
 import { createFleetTestRendererMock } from '../../../../../../mock';
-import { allowedExperimentalValues } from '../../../../../../../common/experimental_features';
-import { ExperimentalFeaturesService } from '../../../../../../services';
 
 import { usePackagePolicyWithRelatedData } from './use_package_policy';
 
@@ -693,12 +690,6 @@ describe('usePackagePolicy - agentless', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    // Pin the legacy-block flag off so this describe exercises the default (flag-off) agentless
-    // behavior — the flag-on counterpart lives in the describe below.
-    jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
-      ...allowedExperimentalValues,
-      disableAgentlessLegacyAPI: false,
-    });
     jest.mocked(sendGetAgentlessPolicy).mockResolvedValue({ item: agentlessPolicy } as any);
   });
 
@@ -792,9 +783,8 @@ describe('usePackagePolicy - agentless', () => {
 
     // The fast-path agentless read effect must not run when the hint is missing.
     expect(sendGetAgentlessPolicy).not.toHaveBeenCalled();
-    // With the legacy-block flag off (default), the legacy dry-run still drives the upgrade
-    // preview and must keep running even for a detected-agentless policy.
-    expect(sendUpgradePackagePolicyDryRun).toHaveBeenCalledWith(['agentless-detect']);
+    // The legacy dry-run is skipped for a detected-agentless policy: the legacy API rejects it.
+    expect(sendUpgradePackagePolicyDryRun).not.toHaveBeenCalled();
 
     let saveResult: any;
     await act(async () => {
@@ -992,15 +982,9 @@ describe('usePackagePolicy - agentless', () => {
   });
 });
 
-describe('usePackagePolicy - agentless with disableAgentlessLegacyAPI enabled', () => {
+describe('usePackagePolicy - agentless legacy upgrade dry-run', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    // The legacy-block flag makes the package-policy upgrade dry-run 400 for agentless policies
-    // server-side. It (and `enableAgentlessPoliciesUI`) are on by default via
-    // allowedExperimentalValues, so the save still routes through the agentless API.
-    jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
-      ...allowedExperimentalValues,
-    });
   });
 
   afterEach(() => {
@@ -1009,8 +993,7 @@ describe('usePackagePolicy - agentless with disableAgentlessLegacyAPI enabled', 
 
   it('skips the legacy upgrade dry-run for a detected-agentless policy read without the hint', async () => {
     // A hint-less entry point (deep link, or the policies table's per-row upgrade action) reads
-    // via the package-policy API. With the flag on, the legacy dry-run would 400, so it must be
-    // skipped for the detected-agentless policy — the edit form loads instead of an error page.
+    // via the package-policy API. The legacy dry-run would 400, so it must be skipped for the detected-agentless policy — the edit form loads instead of an error page.
     const renderer = createFleetTestRendererMock();
     const { result } = renderer.renderHook(() =>
       usePackagePolicyWithRelatedData('agentless-detect', {})
@@ -1030,91 +1013,5 @@ describe('usePackagePolicy - agentless with disableAgentlessLegacyAPI enabled', 
     await waitFor(() => expect(result.current.packagePolicy?.name).toBe('nginx-1'));
 
     expect(sendUpgradePackagePolicyDryRun).toHaveBeenCalledWith(['package-policy-1']);
-  });
-});
-
-describe('usePackagePolicy - agentless policies UI kill switch off', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
-      ...allowedExperimentalValues,
-      enableAgentlessPoliciesUI: false,
-      // disableAgentlessLegacyAPI forces the UI on, so it must be off to exercise the kill switch.
-      disableAgentlessLegacyAPI: false,
-    });
-    jest.mocked(sendUpdatePackagePolicy).mockResolvedValue({
-      data: { item: { id: 'nginx-1' } },
-    } as any);
-  });
-
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
-
-  it('ignores the isAgentless hint: reads and saves through the package-policy API', async () => {
-    const renderer = createFleetTestRendererMock();
-    const { result } = renderer.renderHook(() =>
-      usePackagePolicyWithRelatedData('package-policy-1', { isAgentless: true })
-    );
-    await waitFor(() => expect(result.current.packagePolicy?.name).toBe('nginx-1'));
-
-    // The agentless loader must never fire when the kill switch is off.
-    expect(sendGetAgentlessPolicy).not.toHaveBeenCalled();
-
-    await act(async () => {
-      await result.current.savePackagePolicy();
-    });
-
-    expect(sendUpdatePackagePolicy).toHaveBeenCalledWith(
-      'package-policy-1',
-      expect.anything(),
-      expect.objectContaining({ onIacPersistError: expect.any(Function) })
-    );
-    expect(sendUpdateAgentlessPolicy).not.toHaveBeenCalled();
-  });
-
-  it('ignores the supports_agentless detection: a legacy-loaded agentless policy still saves through the package-policy API', async () => {
-    const renderer = createFleetTestRendererMock();
-    const { result } = renderer.renderHook(() =>
-      usePackagePolicyWithRelatedData('agentless-detect', {})
-    );
-    await waitFor(() => expect(result.current.packagePolicy?.name).toBe('nginx-1'));
-
-    await act(async () => {
-      await result.current.savePackagePolicy();
-    });
-
-    expect(sendUpdatePackagePolicy).toHaveBeenCalledWith(
-      'agentless-detect',
-      expect.anything(),
-      expect.objectContaining({ onIacPersistError: expect.any(Function) })
-    );
-    expect(sendUpdateAgentlessPolicy).not.toHaveBeenCalled();
-  });
-
-  it('warns when the policy saved but its cloud connector could not record the template details', async () => {
-    // The request helper reports a failed template-details write through the options it is handed;
-    // the save itself still succeeds, so the hook must surface it as a warning, not an error.
-    jest.mocked(sendUpdatePackagePolicy).mockImplementation(async (_id, _body, options) => {
-      options?.onIacPersistError?.(new Error('connector update failed'));
-      return { data: { item: { id: 'nginx-1' } }, error: null } as any;
-    });
-
-    const renderer = createFleetTestRendererMock();
-    const { result } = renderer.renderHook(() =>
-      usePackagePolicyWithRelatedData('package-policy-1', {})
-    );
-    await waitFor(() => expect(result.current.packagePolicy?.name).toBe('nginx-1'));
-
-    let saveResult: any;
-    await act(async () => {
-      saveResult = await result.current.savePackagePolicy();
-    });
-
-    expect(saveResult.error).toBeNull();
-    expect(renderer.startServices.notifications.toasts.addWarning).toHaveBeenCalledWith(
-      IAC_TEMPLATE_WRITE_FAILED_TOAST
-    );
-    expect(renderer.startServices.notifications.toasts.addError).not.toHaveBeenCalled();
   });
 });

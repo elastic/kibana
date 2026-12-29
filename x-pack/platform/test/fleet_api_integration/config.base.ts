@@ -94,9 +94,6 @@ export default async function ({ readConfigFile, log }: FtrConfigProviderContext
           enableAgentPrivilegeLevelChange: true,
           enableOpAMP: true,
           installIntegrationsKnowledge: false,
-          // Keep the legacy agentless APIs enabled here so the base suite exercises legacy behavior;
-          // config.agentless_legacy_disabled.ts overrides this to true for the rejection tests.
-          disableAgentlessLegacyAPI: false,
         })}`,
         // Deploy every agent policy as `<id>#sentinel` too, so the version specific policy code paths run in all suites
         `--feature_flags.overrides.fleet.enableSentinelPolicyVersion=true`,

@@ -26,8 +26,8 @@ export const PackagePolicyUpgradeCell: React.FC<{
   agentPolicies: AgentPolicy[];
   /** The page the upgrade page returns to. */
   returnTarget: PackagePolicyReturnTarget;
-  // Refetch callback used only for the agentless upgrade path (agentless row +
-  // `disableAgentlessLegacyAPI`), so the deployments table refreshes after the upgrade.
+  // Refetch callback used only for the agentless upgrade path (agentless row), so the
+  // deployments table refreshes after the upgrade.
   onUpgraded?: () => void;
 }> = ({ packagePolicy, agentPolicies, returnTarget, onUpgraded }) => {
   const { getHref } = useLink();
