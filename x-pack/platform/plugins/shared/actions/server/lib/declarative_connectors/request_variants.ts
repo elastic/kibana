@@ -22,25 +22,27 @@ export const MAX_REQUEST_VARIANTS = 16;
 const MAX_CONDITION_PATHS = 16;
 const CONDITION_PATH = /^(input|config)(\.[a-zA-Z0-9_]+)+$/;
 
-const conditionPathSchema = z
-  .string()
-  .max(256)
-  .superRefine((path, context) => {
-    if (!CONDITION_PATH.test(path)) {
-      context.addIssue({
-        code: 'custom',
-        message: `"${path}" is not a valid condition path. Use input.<name> or config.<name>.`,
-      });
-      return;
-    }
-    const unsafe = path.split('.').find((segment) => UNSAFE_PATH_SEGMENTS.has(segment));
-    if (unsafe !== undefined) {
-      context.addIssue({
-        code: 'custom',
-        message: `Condition path "${path}" contains unsafe path segment "${unsafe}".`,
-      });
-    }
-  });
+const conditionPathSchema = lazySchema(() =>
+  z
+    .string()
+    .max(256)
+    .superRefine((path, context) => {
+      if (!CONDITION_PATH.test(path)) {
+        context.addIssue({
+          code: 'custom',
+          message: `"${path}" is not a valid condition path. Use input.<name> or config.<name>.`,
+        });
+        return;
+      }
+      const unsafe = path.split('.').find((segment) => UNSAFE_PATH_SEGMENTS.has(segment));
+      if (unsafe !== undefined) {
+        context.addIssue({
+          code: 'custom',
+          message: `Condition path "${path}" contains unsafe path segment "${unsafe}".`,
+        });
+      }
+    })
+);
 
 /** The `when` of a request variant: `set` and `unset` lists, all of whose conditions must hold. */
 export const requestWhenSchema = lazySchema(() =>

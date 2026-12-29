@@ -259,7 +259,7 @@ describe('executeDeclarativeRequest with filters', () => {
 });
 
 describe('parseDeclarativeConnectorSpec with filters', () => {
-  const spec = (requestYaml: string) => `schemaVersion: 1
+  const spec = (requestYaml: string) => `schemaVersion: 2
 id: .test
 version: 1.0
 metadata:

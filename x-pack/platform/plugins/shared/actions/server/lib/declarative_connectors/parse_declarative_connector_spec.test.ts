@@ -11,7 +11,7 @@ import { SUPPORTED_SCHEMA_VERSION } from './schema_version';
 import type { DeclarativeRequest } from './types';
 import { DeclarativeConnectorSpecError } from './types';
 
-const minimalSpec = (requestYaml: string): string => `schemaVersion: 1
+const minimalSpec = (requestYaml: string): string => `schemaVersion: 2
 id: .test
 version: 1.0
 metadata:
@@ -501,10 +501,10 @@ ${bodyYaml}`);
     it('parses the Jira, Kubernetes and Sentry conditional examples', () => {
       const parsed = parseDeclarativeConnectorSpec(loadFixture('conditional-values-1.0.yaml'));
 
-      expect(parsed.actions.createPod.request.query).toEqual({
+      expect((parsed.actions.createPod.request as DeclarativeRequest).query).toEqual({
         dryRun: { $when: 'input.dryRun', value: 'All' },
       });
-      expect(parsed.actions.resolveIssue.request.body).toEqual({
+      expect((parsed.actions.resolveIssue.request as DeclarativeRequest).body).toEqual({
         status: {
           $switch: 'input.inNextRelease',
           cases: { true: 'resolvedInNextRelease' },
@@ -512,8 +512,11 @@ ${bodyYaml}`);
         },
       });
       expect(
-        (parsed.actions.updateIssue.request.body as { fields: { description: unknown } }).fields
-          .description
+        (
+          (parsed.actions.updateIssue.request as DeclarativeRequest).body as {
+            fields: { description: unknown };
+          }
+        ).fields.description
       ).toEqual(expect.objectContaining({ $ifSet: 'input.description' }));
     });
 

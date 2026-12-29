@@ -1,6 +1,6 @@
 # Uses template filters (Datadog tags, Bitbucket uuid, CloudWatch epoch seconds) and the
-# literal-brace escape (Slack-style JSON text). Becomes schemaVersion 2 once version gating lands.
-schemaVersion: 1
+# literal-brace escape (Slack-style JSON text).
+schemaVersion: 2
 id: .template_filters_fixture
 version: 1.0
 metadata:

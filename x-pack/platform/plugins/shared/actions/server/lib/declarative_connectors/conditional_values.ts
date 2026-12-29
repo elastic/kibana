@@ -162,6 +162,9 @@ const containsConditionalNode = (value: unknown): boolean => {
 
 /** Reports whether any request in the spec uses `$ifSet`, `$when` or `$switch`. */
 export const usesConditionalValues = (spec: DeclarativeConnectorSpec): boolean =>
-  [...Object.values(spec.actions).map((action) => action.request), spec.test.request].some(
-    ({ query, headers, body }) => [query, headers, body].some(containsConditionalNode)
-  );
+  [
+    ...Object.values(spec.actions).flatMap(({ request }) =>
+      Array.isArray(request) ? request : [request]
+    ),
+    spec.test.request,
+  ].some(({ query, headers, body }) => [query, headers, body].some(containsConditionalNode));
