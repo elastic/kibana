@@ -143,22 +143,22 @@ describe('PoliciesExecutionHistoryTable', () => {
     expect(screen.getByText(/2026-05-05/)).toBeInTheDocument();
   });
 
-  it('shows the Episodes and Action groups columns by default', () => {
+  it('shows the Alerts and Action groups columns by default', () => {
     renderTable({});
 
     expect(lastGridColumns()).toEqual(
       expect.arrayContaining([
-        POLICY_EXECUTION_FIELDS.episodeCount,
+        POLICY_EXECUTION_FIELDS.alertCount,
         POLICY_EXECUTION_FIELDS.actionGroupCount,
       ])
     );
   });
 
-  it('hides the Episodes and Action groups columns when showEpisodeColumns is false', () => {
-    renderTable({ showEpisodeColumns: false });
+  it('hides the Alerts and Action groups columns when showAlertColumns is false', () => {
+    renderTable({ showAlertColumns: false });
 
     const columns = lastGridColumns();
-    expect(columns).not.toContain(POLICY_EXECUTION_FIELDS.episodeCount);
+    expect(columns).not.toContain(POLICY_EXECUTION_FIELDS.alertCount);
     expect(columns).not.toContain(POLICY_EXECUTION_FIELDS.actionGroupCount);
     expect(columns).toEqual(
       expect.arrayContaining([POLICY_EXECUTION_FIELDS.policy, POLICY_EXECUTION_FIELDS.workflows])

@@ -164,7 +164,7 @@ describe('toListExecutionHistoryRequest', () => {
         search: 'foo',
         ruleIds: ['rule-1', 'rule-2'],
         outcomes: ['success'],
-        episodeIds: ['ep-1'],
+        alertIds: ['ep-1'],
         sortField: 'dispatchedAt',
         sortOrder: 'asc',
       })

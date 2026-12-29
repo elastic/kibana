@@ -218,12 +218,12 @@ interface Props {
   onRuleClick?: (ruleId: string) => void;
   activeRuleId?: string | null;
   noItemsMessage: ReactNode;
-  showEpisodeColumns?: boolean;
+  showAlertColumns?: boolean;
   showRulesColumn?: boolean;
   tableCaption: string;
   /**
    * Fill the (bounded) parent and scroll the grid internally. Enable it in flex-grow layouts (the
-   * Policies tab); leave it off inside an already-scrolling container (episode details).
+   * Policies tab); leave it off inside an already-scrolling container (alert details).
    */
   fillHeight?: boolean;
 }
@@ -240,7 +240,7 @@ export const PoliciesExecutionHistoryTable = ({
   onRuleClick = () => {},
   activeRuleId = null,
   noItemsMessage,
-  showEpisodeColumns = true,
+  showAlertColumns = true,
   showRulesColumn = true,
   tableCaption,
   fillHeight = false,
@@ -261,8 +261,8 @@ export const PoliciesExecutionHistoryTable = ({
     POLICY_EXECUTION_FIELDS.policy,
     POLICY_EXECUTION_FIELDS.outcome,
     ...(showRulesColumn ? [POLICY_EXECUTION_FIELDS.rules] : []),
-    ...(showEpisodeColumns
-      ? [POLICY_EXECUTION_FIELDS.episodeCount, POLICY_EXECUTION_FIELDS.actionGroupCount]
+    ...(showAlertColumns
+      ? [POLICY_EXECUTION_FIELDS.alertCount, POLICY_EXECUTION_FIELDS.actionGroupCount]
       : []),
     POLICY_EXECUTION_FIELDS.workflows,
   ];
@@ -304,7 +304,7 @@ export const PoliciesExecutionHistoryTable = ({
           canReadRules={canReadRules}
         />
       ),
-      [POLICY_EXECUTION_FIELDS.episodeCount]: PolicyCountCell,
+      [POLICY_EXECUTION_FIELDS.alertCount]: PolicyCountCell,
       [POLICY_EXECUTION_FIELDS.actionGroupCount]: PolicyCountCell,
       [POLICY_EXECUTION_FIELDS.workflows]: (props) => (
         <PolicyWorkflowsCell {...props} getWorkflowUrl={getWorkflowUrl} />

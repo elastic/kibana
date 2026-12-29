@@ -99,7 +99,7 @@ const gridStyleOverride = {
 
 // UnifiedDataTable draws cell borders but not an outer frame, so the wrapper supplies the border,
 // rounded corners, and toolbar/header padding. Targeting the grid's internal classes is the only
-// way to reach its chrome; the episodes list page styles it the same way.
+// way to reach its chrome; the alerts list page styles it the same way.
 const getTableCss = (euiTheme: EuiThemeComputed) => css`
   height: 100%;
   border: ${euiTheme.border.thin};

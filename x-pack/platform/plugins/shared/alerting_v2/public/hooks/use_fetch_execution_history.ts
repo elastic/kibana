@@ -22,7 +22,7 @@ export interface ListExecutionHistoryUiParams {
   search?: string;
   ruleIds?: string[];
   outcomes?: PolicyExecutionOutcomeFilter;
-  episodeIds?: string[];
+  alertIds?: string[];
   from?: string;
   to?: string;
   sortField?: 'dispatchedAt';
@@ -35,7 +35,7 @@ export const toListExecutionHistoryRequest = ({
   search,
   ruleIds,
   outcomes,
-  episodeIds,
+  alertIds,
   from,
   to,
   sortField,
@@ -49,7 +49,7 @@ export const toListExecutionHistoryRequest = ({
     search,
     rule_ids: ruleIds,
     outcomes,
-    alert_ids: episodeIds,
+    alert_ids: alertIds,
     from,
     to,
     sort_field: sortField === 'dispatchedAt' ? 'dispatched_at' : sortField,
@@ -63,7 +63,7 @@ interface UseFetchExecutionHistoryParams {
   search?: string;
   ruleIds?: string[];
   outcomes?: PolicyExecutionOutcomeFilter;
-  episodeIds?: string[];
+  alertIds?: string[];
   from?: string;
   to?: string;
   sortField?: 'dispatchedAt';
@@ -76,7 +76,7 @@ export const useFetchExecutionHistory = ({
   search,
   ruleIds,
   outcomes,
-  episodeIds,
+  alertIds,
   from,
   to,
   sortField,
@@ -91,7 +91,7 @@ export const useFetchExecutionHistory = ({
       search,
       ruleIds,
       outcomes,
-      episodeIds,
+      alertIds,
       from,
       to,
       sortField,
@@ -105,7 +105,7 @@ export const useFetchExecutionHistory = ({
           search,
           ruleIds,
           outcomes,
-          episodeIds,
+          alertIds,
           from,
           to,
           sortField,

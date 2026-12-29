@@ -12,7 +12,7 @@ import { CoreStart, useService } from '@kbn/core-di-browser';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 
-// The execution-history app is not wrapped in a KibanaContextProvider (unlike the episodes app),
+// The execution-history app is not wrapped in a KibanaContextProvider (unlike the alerts app),
 // so the `services` bag UnifiedDataTable needs is assembled from the DI container instead of
 // `useKibana`. A single localStorage-backed Storage instance is shared across renders.
 const storage = new Storage(localStorage);
