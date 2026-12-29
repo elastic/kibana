@@ -1432,10 +1432,9 @@ export const Slack: ConnectorSpec = {
 
   test: {
     description: i18n.translate('connectorSpecs.slack.test.description', {
-      defaultMessage: 'Verifies Slack connection by checking API access',
+      defaultMessage:
+        'Verifies Slack connection by checking API access, or by sending a test message to the incoming webhook',
     }),
-    // The webhook test sends a message.
-    scope: 'write',
     handler: async (ctx) => {
       ctx.log.debug('Slack test handler');
 
