@@ -247,7 +247,11 @@ export const runTriager = async (
   }
 
   if (!judge) {
-    templateAll(batches.flat(), 'agent_error');
+    batches
+      .flat()
+      .forEach(({ caseId }) =>
+        useTemplate(caseId, 'agent_error', 'Agent Builder is unavailable for triage.')
+      );
     templateAll(templated, 'budget');
     return collect(ordered, state);
   }
@@ -266,8 +270,14 @@ export const runTriager = async (
       try {
         await judge.ensureAgent(spaceId);
         agentReady = true;
-      } catch (error) {
-        templateAll(batch, 'agent_error');
+      } catch {
+        batch.forEach(({ caseId }) =>
+          useTemplate(
+            caseId,
+            'agent_error',
+            'Could not prepare the detection triager. Check the Kibana server log.'
+          )
+        );
         breaker.recordFailure({ spaceId, now: now() });
         continue;
       }

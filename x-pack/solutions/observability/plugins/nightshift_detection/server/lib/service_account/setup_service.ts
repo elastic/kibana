@@ -105,7 +105,6 @@ export class DetectionSetupService {
     request,
     spaceId,
     serviceAccountId,
-    bindReviewedTriagerProfile,
   }: DetectionEngineEnableBody & {
     request: KibanaRequest;
     spaceId: string;
@@ -159,7 +158,7 @@ export class DetectionSetupService {
     }
 
     try {
-      await this.triager.bind({ request, spaceId, serviceAccountId, bindReviewedTriagerProfile });
+      await this.triager.bind({ request, spaceId, serviceAccountId });
       return { spaceId, serviceAccountId };
     } catch (error) {
       this.logger.warn(

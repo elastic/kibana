@@ -172,10 +172,8 @@ The service batches up to ten cases, keeps the newest case per series, and falls
 medium-severity template when the judge cannot answer or exceeds its budget.
 
 Setup returns `triagerBindingWarning` if judge binding fails. The engine stays enabled and replay
-uses the template until the judge is bound. To repair an existing profile, an Agent Builder admin
-with `manage_security` and profile write access reviews it, sets access to **Shared**, and removes
-explicit grants. In that space, call `POST /internal/nightshift/detection/service_account/_enable`
-with its `serviceAccountId` and `bindReviewedTriagerProfile: true`.
+uses the template until the judge is bound. An Agent Builder admin with `manage_security` and
+profile write access can rerun setup to bind the judge.
 
 ```yaml
 xpack.nightshiftDetection.triager:

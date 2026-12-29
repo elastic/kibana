@@ -7,12 +7,7 @@
 
 import { inject, injectable } from 'inversify';
 import pRetry, { AbortError } from 'p-retry';
-import {
-  AgentAccessControlMode,
-  isAgentNotFoundError,
-  isForbiddenError,
-  SYSTEM_USER_ID,
-} from '@kbn/agent-builder-common';
+import { isAgentNotFoundError, isForbiddenError } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import type { KibanaRequest } from '@kbn/core/server';
@@ -57,12 +52,10 @@ export class DetectionTriagerAgentInstaller {
     request,
     spaceId,
     serviceAccountId,
-    bindReviewedTriagerProfile = false,
   }: {
     request: KibanaRequest;
     spaceId: string;
     serviceAccountId: string;
-    bindReviewedTriagerProfile?: boolean;
   }): Promise<void> {
     if (!this.start) return;
 
@@ -78,22 +71,6 @@ export class DetectionTriagerAgentInstaller {
 
     if (agent.type !== NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID) {
       throw new EngineHttpError('The detection triager profile has the wrong agent type.', 409);
-    }
-    if (agent.service_account_id === serviceAccountId && !bindReviewedTriagerProfile) return;
-
-    // Restrict edits before granting an unbound profile access to the detection account.
-    const isSharedSystemProfile =
-      agent.created_by?.username === SYSTEM_USER_ID &&
-      agent.created_by.id === undefined &&
-      agent.access_control?.access_mode === AgentAccessControlMode.Shared &&
-      agent.access_control.entries.length === 0;
-    const isStock =
-      agent.updated_by?.username === SYSTEM_USER_ID && agent.updated_by.id === undefined;
-    if (!isSharedSystemProfile || (!isStock && !bindReviewedTriagerProfile)) {
-      throw new EngineHttpError(
-        'In Agent Builder, review the system-owned detection triager profile, set its access to Shared, and remove any explicit access grants. Then rerun Nightshift detection setup with bindReviewedTriagerProfile set to true.',
-        409
-      );
     }
     try {
       await registry.setServiceAccount(NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID, serviceAccountId);

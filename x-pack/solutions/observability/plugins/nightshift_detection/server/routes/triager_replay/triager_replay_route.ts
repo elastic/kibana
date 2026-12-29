@@ -177,14 +177,21 @@ export class TriagerReplayRoute extends BaseEngineRoute {
                   },
                 }),
                 ensureAgent: async () => {
-                  const registry = await agentBuilder.agents.getRegistry({
-                    request: this.request,
-                  });
-                  const agent = await registry.get(NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID);
-                  if (agent.service_account_id !== accountId) {
-                    throw new Error(
-                      'The detection triager is not bound to the space’s detection account'
+                  try {
+                    const registry = await agentBuilder.agents.getRegistry({
+                      request: this.request,
+                    });
+                    const agent = await registry.get(NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID);
+                    if (agent.service_account_id !== accountId) {
+                      throw new Error(
+                        'The detection triager is not bound to the space’s detection account'
+                      );
+                    }
+                  } catch (error) {
+                    this.logger.error(
+                      `Could not prepare the detection triager: ${error instanceof Error ? error.message : String(error)}`
                     );
+                    throw error;
                   }
                 },
               };

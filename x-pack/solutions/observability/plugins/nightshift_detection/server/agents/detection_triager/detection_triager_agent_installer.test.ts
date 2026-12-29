@@ -36,17 +36,17 @@ describe('DetectionTriagerAgentInstaller', () => {
       expectedStatus: undefined,
     },
     {
-      name: 'refuses a public profile even after review',
+      name: 'binds a public profile',
       mode: AgentAccessControlMode.Public,
       editor: 'agent-editor',
       reviewed: true,
-      expectedStatus: 409,
+      expectedStatus: undefined,
     },
     {
-      name: 'requires explicit review of a customized profile',
+      name: 'binds a customized profile',
       mode: AgentAccessControlMode.Shared,
       editor: 'agent-editor',
-      expectedStatus: 409,
+      expectedStatus: undefined,
     },
     {
       name: 'binds a reviewed shared profile',
@@ -85,7 +85,6 @@ describe('DetectionTriagerAgentInstaller', () => {
       editor,
       existingAccount,
       workloadAccount,
-      reviewed,
       bindingError,
       expectedStatus,
     }) => {
@@ -117,7 +116,6 @@ describe('DetectionTriagerAgentInstaller', () => {
         request: httpServerMock.createKibanaRequest(),
         spaceId: 'default',
         serviceAccountId: 'detection-account',
-        bindReviewedTriagerProfile: reviewed,
       });
 
       if (expectedStatus === undefined) {

@@ -217,12 +217,20 @@ describe('runTriager', () => {
   });
 
   it('gives agent_error when the agent cannot be installed', async () => {
-    const { deps, ensureAgent, run } = setup();
+    const { deps, ensureAgent, run, activity } = setup();
     ensureAgent.mockRejectedValue(new Error('no agent'));
 
     const results = await runTriager(params([[a]]), deps);
 
     expect(results[0].reason).toBe('agent_error');
+    expect(activity.recorded).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          action: 'template_fallback',
+          message: expect.stringContaining('server log'),
+        }),
+      ])
+    );
     expect(run).not.toHaveBeenCalled();
   });
 
