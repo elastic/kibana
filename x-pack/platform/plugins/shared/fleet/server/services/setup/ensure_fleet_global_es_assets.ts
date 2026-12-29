@@ -45,6 +45,7 @@ export async function ensureFleetGlobalEsAssets(
     ensureFleetFinalPipelineIsInstalled(esClient, logger),
     ensureFleetEventIngestedPipelineIsInstalled(esClient, logger),
   ]);
+  const globalAssetsChangedAt = Date.now();
 
   if (options?.reinstallPackages) {
     const assetResults = globalAssetsRes.flat() as GlobalAssetResult[];
@@ -59,7 +60,10 @@ export async function ensureFleetGlobalEsAssets(
 
       const taskManager = appContextService.getTaskManagerStart();
       if (taskManager) {
-        await scheduleSetupTask(taskManager, { type: 'reinstallPackagesForGlobalAssetUpdate' });
+        await scheduleSetupTask(taskManager, {
+          type: 'reinstallPackagesForGlobalAssetUpdate',
+          globalAssetsChangedAt,
+        });
       } else {
         logger.warn(
           'Task manager not available, skipping deferred package reinstallation. ' +

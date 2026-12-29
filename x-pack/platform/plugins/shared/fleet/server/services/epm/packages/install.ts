@@ -431,6 +431,8 @@ interface InstallRegistryPackageParams {
   esClient: ElasticsearchClient;
   spaceId: string;
   force?: boolean;
+  /** Reinstall only if this saved object version still exists and no install is running. */
+  expectedInstallationVersion?: string;
   allowOutdatedVersion?: boolean;
   neverIgnoreVerificationError?: boolean;
   ignoreConstraints?: boolean;
@@ -527,6 +529,7 @@ async function installPackageFromRegistry({
   spaceId,
   request,
   force = false,
+  expectedInstallationVersion,
   allowOutdatedVersion = false,
   ignoreConstraints = false,
   neverIgnoreVerificationError = false,
@@ -653,6 +656,7 @@ async function installPackageFromRegistry({
       esClient,
       spaceId,
       force,
+      expectedInstallationVersion,
       packageInstallContext,
       paths,
       verificationResult,
@@ -735,6 +739,7 @@ export async function installPackageWithStateMachine(options: {
   esClient: ElasticsearchClient;
   spaceId: string;
   force?: boolean;
+  expectedInstallationVersion?: string;
   packageInstallContext: PackageInstallContext;
   paths: string[];
   verificationResult?: PackageVerificationResult;
@@ -761,6 +766,7 @@ export async function installPackageWithStateMachine(options: {
     installType,
     savedObjectsClient,
     force,
+    expectedInstallationVersion,
     esClient,
     spaceId,
     verificationResult,
@@ -896,6 +902,7 @@ export async function installPackageWithStateMachine(options: {
       installSource,
       request,
       force,
+      expectedInstallationVersion,
       ignoreMappingUpdateErrors,
       skipDataStreamRollover,
       retryFromLastState,
@@ -976,9 +983,12 @@ async function installPackageByUpload({
   ignoreMappingUpdateErrors,
   skipDataStreamRollover,
   isBundledPackage,
+  expectedInstallationVersion,
   skipRateLimitCheck,
   skipAssetVerification,
-}: InstallUploadedArchiveParams): Promise<InstallResult> {
+}: InstallUploadedArchiveParams & {
+  expectedInstallationVersion?: string;
+}): Promise<InstallResult> {
   const logger = appContextService.getLogger();
 
   // if an error happens during getInstallType, report that we don't know
@@ -1090,6 +1100,7 @@ async function installPackageByUpload({
       esClient,
       spaceId,
       force: true, // upload has implicit force
+      expectedInstallationVersion,
       paths,
       request,
       ignoreMappingUpdateErrors,
@@ -1136,6 +1147,7 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
     const {
       pkgkey,
       force,
+      expectedInstallationVersion,
       allowOutdatedVersion,
       ignoreConstraints,
       spaceId,
@@ -1198,6 +1210,7 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
         ignoreMappingUpdateErrors,
         skipDataStreamRollover,
         isBundledPackage: true,
+        expectedInstallationVersion,
         skipRateLimitCheck: true,
         skipAssetVerification,
       });
@@ -1212,6 +1225,7 @@ export async function installPackage(args: InstallPackageParams): Promise<Instal
       esClient,
       spaceId,
       force,
+      expectedInstallationVersion,
       allowOutdatedVersion,
       neverIgnoreVerificationError,
       ignoreConstraints,
@@ -1398,6 +1412,7 @@ export async function restartInstallation(options: {
   existingIsDependencyOf?: { name: string; version: string }[];
   dependencies?: PackageDependencies | null;
   installStartedAt?: string;
+  expectedInstallationVersion?: string;
 }) {
   const {
     savedObjectsClient,
@@ -1408,6 +1423,7 @@ export async function restartInstallation(options: {
     previousVersion,
     dependencies,
     installStartedAt = new Date().toISOString(),
+    expectedInstallationVersion,
   } = options;
 
   let savedObjectUpdate: Partial<Installation> = {
@@ -1447,7 +1463,12 @@ export async function restartInstallation(options: {
     savedObjectType: PACKAGES_SAVED_OBJECT_TYPE,
   });
 
-  await savedObjectsClient.update(PACKAGES_SAVED_OBJECT_TYPE, pkgName, savedObjectUpdate);
+  await savedObjectsClient.update(
+    PACKAGES_SAVED_OBJECT_TYPE,
+    pkgName,
+    savedObjectUpdate,
+    expectedInstallationVersion === undefined ? undefined : { version: expectedInstallationVersion }
+  );
 }
 
 export async function createInstallation(options: {

@@ -49,6 +49,7 @@ describe('reinstallPackageForInstallation', () => {
       reinstallPackageForInstallation({
         soClient,
         esClient,
+        expectedInstallationVersion: 'saved-object-version',
         installation: {
           install_source: 'registry',
           name: 'test',
@@ -62,6 +63,7 @@ describe('reinstallPackageForInstallation', () => {
         installSource: 'registry',
         pkgkey: 'test-1.0.0',
         force: true,
+        expectedInstallationVersion: 'saved-object-version',
       })
     );
   });

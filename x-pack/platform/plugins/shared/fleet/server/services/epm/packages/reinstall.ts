@@ -21,10 +21,12 @@ export async function reinstallPackageForInstallation({
   soClient,
   esClient,
   installation,
+  expectedInstallationVersion,
 }: {
   soClient: SavedObjectsClientContract;
   esClient: ElasticsearchClient;
   installation: Installation;
+  expectedInstallationVersion?: string;
 }) {
   if (installation.install_source === 'upload' || installation.install_source === 'bundled') {
     // If there is a matching bundled package
@@ -52,5 +54,6 @@ export async function reinstallPackageForInstallation({
     spaceId: installation.installed_kibana_space_id || DEFAULT_SPACE_ID,
     // Force install the package will update the index template and the datastream write indices
     force: true,
+    expectedInstallationVersion,
   });
 }

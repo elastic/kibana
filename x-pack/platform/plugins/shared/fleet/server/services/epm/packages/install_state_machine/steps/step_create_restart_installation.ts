@@ -8,6 +8,7 @@
 import semverGt from 'semver/functions/gt';
 import semverLt from 'semver/functions/lt';
 import type { SavedObject } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 
 import { ConcurrentInstallOperationError } from '../../../../../errors';
 import { MAX_TIME_COMPLETE_INSTALL } from '../../../../../constants';
@@ -27,6 +28,7 @@ export async function stepCreateRestartInstallation(context: InstallContext) {
     packageInstallContext,
     spaceId,
     force,
+    expectedInstallationVersion,
     verificationResult,
     installedPkg,
     installedAsDependencyOf,
@@ -37,7 +39,18 @@ export async function stepCreateRestartInstallation(context: InstallContext) {
   // Recorded on the installation and kept in the context, so later steps can tell whether another
   // installation of the same package was started while this one was running.
   const installStartedAt = new Date().toISOString();
-  let restartedRunningInstall = false;
+  const restartedRunningInstall = installedPkg ? isInstallationInProgress(installedPkg) : false;
+  const concurrentInstallMessage = `Concurrent installation or upgrade of ${pkgName || 'unknown'}-${
+    pkgVersion || 'unknown'
+  } detected, aborting.`;
+
+  if (
+    (expectedInstallationVersion !== undefined &&
+      installedPkg?.version !== expectedInstallationVersion) ||
+    (restartedRunningInstall && (!force || expectedInstallationVersion !== undefined))
+  ) {
+    throw new ConcurrentInstallOperationError(concurrentInstallMessage);
+  }
 
   // if some installation already exists
   if (installedPkg) {
@@ -49,42 +62,14 @@ export async function stepCreateRestartInstallation(context: InstallContext) {
     }
     logger.debug(`Package install - Install status ${installedPkg.attributes.install_status}`);
 
-    // if the installation is currently running, don't try to install
-    // instead, only return already installed assets
-    if (isInstallationInProgress(installedPkg)) {
-      // If this is a forced installation, ignore the timeout and restart the installation anyway
-      logger.debug(`Package install - Installation is running and has not exceeded timeout`);
-
-      if (force) {
-        logger.debug(`Package install - Forced installation, restarting`);
-        restartedRunningInstall = true;
-        await withPackageSpan('Restarting installation with force flag', () =>
-          restartInstallation({
-            savedObjectsClient,
-            pkgName,
-            pkgVersion,
-            installSource,
-            verificationResult,
-            previousVersion,
-            installedAsDependencyOf,
-            existingIsDependencyOf: installedPkg.attributes.is_dependency_of ?? [],
-            dependencies,
-            installStartedAt,
-          })
-        );
-      } else {
-        throw new ConcurrentInstallOperationError(
-          `Concurrent installation or upgrade of ${pkgName || 'unknown'}-${
-            pkgVersion || 'unknown'
-          } detected, aborting.`
-        );
-      }
+    if (restartedRunningInstall) {
+      logger.debug('Package install - Forced restart of an installation in progress');
     } else {
-      // if no installation is running, or the installation has been running longer than MAX_TIME_COMPLETE_INSTALL
-      // (it might be stuck) update the saved object and proceed
       logger.debug(
         `Package install - no installation running or the installation has been running longer than ${MAX_TIME_COMPLETE_INSTALL}, restarting`
       );
+    }
+    try {
       await withPackageSpan('Restarting installation', () =>
         restartInstallation({
           savedObjectsClient,
@@ -97,8 +82,18 @@ export async function stepCreateRestartInstallation(context: InstallContext) {
           existingIsDependencyOf: installedPkg.attributes.is_dependency_of ?? [],
           dependencies,
           installStartedAt,
+          expectedInstallationVersion,
         })
       );
+    } catch (error) {
+      if (
+        expectedInstallationVersion !== undefined &&
+        (SavedObjectsErrorHelpers.isConflictError(error) ||
+          SavedObjectsErrorHelpers.isNotFoundError(error))
+      ) {
+        throw new ConcurrentInstallOperationError(concurrentInstallMessage);
+      }
+      throw error;
     }
   } else {
     logger.debug(`Package install - Create installation`);

@@ -12,7 +12,7 @@ import type {
 
 import { appContextService } from '../../services';
 
-import { TASK_TIMEOUT, TASK_TITLE, TASK_TYPE, type SetupTaskParams } from './utils';
+import { TASK_TIMEOUT, TASK_TITLE, TASK_TYPE, setupTaskParamsSchema } from './utils';
 import { runBackportPackagePolicyInputId } from './run_backport_package_policy_input_id';
 import { runMigrateComponentTemplateILMs } from './run_migrate_component_template_ilms';
 import { runUpgradePackageInstallVersion } from './run_upgrade_package_install_version';
@@ -28,6 +28,7 @@ export function registerSetupTasks(taskManager: TaskManagerSetupContract) {
       title: TASK_TITLE,
       timeout: TASK_TIMEOUT,
       maxAttempts: 3,
+      paramsSchema: setupTaskParamsSchema,
       createTaskRunner: ({
         taskInstance,
         signal,
@@ -41,7 +42,7 @@ export function registerSetupTasks(taskManager: TaskManagerSetupContract) {
           run: async () => {
             logger.debug(`Starting setup operation: ${taskInstance.params.type}`);
 
-            const taskParams = taskInstance.params as SetupTaskParams;
+            const taskParams = setupTaskParamsSchema.validate(taskInstance.params);
             try {
               if (taskParams.type === 'backportPackagePolicyInputId') {
                 await runBackportPackagePolicyInputId({
@@ -62,6 +63,7 @@ export function registerSetupTasks(taskManager: TaskManagerSetupContract) {
                 await runReinstallPackagesForGlobalAssetUpdate({
                   signal,
                   logger,
+                  globalAssetsChangedAt: taskParams.globalAssetsChangedAt,
                 });
               } else if (taskParams.type === 'backfillPolicyBaseId') {
                 // Returns the next run when the backfill is not finished

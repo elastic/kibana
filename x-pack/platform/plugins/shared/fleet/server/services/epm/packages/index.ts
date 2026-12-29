@@ -38,6 +38,7 @@ export {
   packagePolicyBreakingChangesToError,
 } from './breaking_changes';
 export { reinstallPackageForInstallation } from './reinstall';
+export { isInstallationInProgress } from './install_state_machine/steps/step_create_restart_installation';
 export { removeInstallation } from './remove';
 export { updateCustomIntegration, incrementVersionAndUpdate } from './update_custom_integration';
 export {

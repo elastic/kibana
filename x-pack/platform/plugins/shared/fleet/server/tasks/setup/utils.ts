@@ -5,15 +5,22 @@
  * 2.0.
  */
 
+import { schema, type TypeOf } from '@kbn/config-schema';
+
 export const TASK_TYPE = 'fleet:setup';
 export const TASK_TITLE = 'Fleet setup operations';
 export const TASK_TIMEOUT = '10m';
 
-export interface SetupTaskParams {
-  type:
-    | 'backportPackagePolicyInputId'
-    | 'migrateComponentTemplateILMs'
-    | 'upgradePackageInstallVersion'
-    | 'reinstallPackagesForGlobalAssetUpdate'
-    | 'backfillPolicyBaseId';
-}
+export const setupTaskParamsSchema = schema.object({
+  type: schema.oneOf([
+    schema.literal('backportPackagePolicyInputId'),
+    schema.literal('migrateComponentTemplateILMs'),
+    schema.literal('upgradePackageInstallVersion'),
+    schema.literal('reinstallPackagesForGlobalAssetUpdate'),
+    schema.literal('backfillPolicyBaseId'),
+  ]),
+  // Reinstall tasks already scheduled before this cutoff was introduced can still run.
+  globalAssetsChangedAt: schema.maybe(schema.number({ min: 0 })),
+});
+
+export type SetupTaskParams = TypeOf<typeof setupTaskParamsSchema>;

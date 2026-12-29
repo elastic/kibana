@@ -10,6 +10,7 @@ import type {
   ElasticsearchClient,
   SavedObject,
 } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import {
   savedObjectsClientMock,
   elasticsearchServiceMock,
@@ -24,6 +25,7 @@ import {
 
 import { appContextService } from '../../../../app_context';
 import { createAppContextStartContractMock } from '../../../../../mocks';
+import { ConcurrentInstallOperationError } from '../../../../../errors';
 
 import { INSTALL_STATES } from '../../../../../../common/types';
 
@@ -32,6 +34,8 @@ import { restartInstallation, createInstallation } from '../../install';
 import type { Installation } from '../../../../../../common';
 
 import { createArchiveIteratorFromMap } from '../../../archive/archive_iterator';
+
+import type { InstallContext } from '../_state_machine_package_install';
 
 import { stepCreateRestartInstallation } from './step_create_restart_installation';
 
@@ -247,6 +251,100 @@ describe('stepCreateRestartInstallation', () => {
 
         expect(mockedRestartInstallation).toHaveBeenCalled();
         expect(result.restartedRunningInstall).toBe(false);
+      });
+    });
+
+    describe('When reinstalling a specific saved object version', () => {
+      const installedPkg: SavedObject<Installation> = {
+        ...mockInstalledPackageSo,
+        version: 'expected-version',
+        attributes: { ...mockInstalledPackageSo.attributes, install_status: 'installed' },
+      };
+
+      const getContext = (): InstallContext => ({
+        savedObjectsClient: soClient,
+        esClient,
+        logger,
+        installedPkg,
+        packageInstallContext: {
+          archiveIterator: createArchiveIteratorFromMap(new Map()),
+          paths: [],
+          packageInfo: {
+            title: 'Test package',
+            name: 'test-package',
+            version: '1.0.0',
+            description: 'test',
+            type: 'integration',
+            categories: [],
+            format_version: 'string',
+            release: 'experimental',
+            conditions: { kibana: { version: 'x.y.z' } },
+            owner: { github: 'elastic/fleet' },
+          },
+        },
+        installType: 'reinstall',
+        installSource: 'registry',
+        spaceId: DEFAULT_SPACE_ID,
+        force: true,
+        expectedInstallationVersion: installedPkg.version,
+      });
+
+      beforeEach(() => {
+        mockedRestartInstallation.mockClear();
+      });
+
+      it('rejects an upgrade that completed after the task read the installation', async () => {
+        await expect(
+          stepCreateRestartInstallation({
+            ...getContext(),
+            installedPkg: {
+              ...installedPkg,
+              version: 'newer-version',
+              attributes: {
+                ...installedPkg.attributes,
+                version: '2.0.0',
+                install_version: '2.0.0',
+              },
+            },
+          })
+        ).rejects.toThrow(ConcurrentInstallOperationError);
+        expect(mockedRestartInstallation).not.toHaveBeenCalled();
+      });
+
+      it('rejects an installation in progress even with force enabled', async () => {
+        await expect(
+          stepCreateRestartInstallation({
+            ...getContext(),
+            installedPkg: {
+              ...installedPkg,
+              attributes: {
+                ...installedPkg.attributes,
+                install_status: 'installing',
+                install_started_at: new Date().toISOString(),
+              },
+            },
+          })
+        ).rejects.toThrow(ConcurrentInstallOperationError);
+        expect(mockedRestartInstallation).not.toHaveBeenCalled();
+      });
+
+      it('aborts the reinstall if an upgrade changes the installation before the write', async () => {
+        mockedRestartInstallation.mockImplementationOnce(
+          jest.requireActual<typeof import('../../install')>('../../install').restartInstallation
+        );
+        soClient.update.mockRejectedValueOnce(
+          SavedObjectsErrorHelpers.createConflictError(PACKAGES_SAVED_OBJECT_TYPE, 'test-package')
+        );
+
+        await expect(stepCreateRestartInstallation(getContext())).rejects.toThrow(
+          ConcurrentInstallOperationError
+        );
+        expect(soClient.update).toHaveBeenCalledWith(
+          PACKAGES_SAVED_OBJECT_TYPE,
+          'test-package',
+          expect.objectContaining({ install_status: 'installing' }),
+          { version: 'expected-version' }
+        );
       });
     });
   });
