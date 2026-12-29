@@ -19,8 +19,11 @@ export const getInScopeDeployment = (cloud?: CloudFlags): QueryLogsDeployment | 
   if (!cloud?.isCloudEnabled) {
     return 'selfManaged';
   }
-  if (cloud.isServerlessEnabled || cloud.isEce || !cloud.isElasticCloudHosted) {
+  if (cloud.isServerlessEnabled) {
     return undefined;
   }
-  return 'ech';
+  if (cloud.isElasticCloudHosted === true) {
+    return 'ech';
+  }
+  return undefined;
 };
