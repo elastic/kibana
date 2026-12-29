@@ -487,4 +487,91 @@ describe('parseDeclarativeConnectorSpec', () => {
       /request keys cannot contain template markers/
     );
   });
+
+  describe('conditional values', () => {
+    const bodySpec = (bodyYaml: string) =>
+      minimalSpec(`      method: POST
+      url: https://example.com
+      body:
+${bodyYaml}`);
+
+    it('parses the Jira, Kubernetes and Sentry conditional examples', () => {
+      const parsed = parseDeclarativeConnectorSpec(loadFixture('conditional-values-1.0.yaml'));
+
+      expect(parsed.actions.createPod.request.query).toEqual({
+        dryRun: { $when: 'input.dryRun', value: 'All' },
+      });
+      expect(parsed.actions.resolveIssue.request.body).toEqual({
+        status: {
+          $switch: 'input.inNextRelease',
+          cases: { true: 'resolvedInNextRelease' },
+          default: 'resolved',
+        },
+      });
+      expect(
+        (parsed.actions.updateIssue.request.body as { fields: { description: unknown } }).fields
+          .description
+      ).toEqual(expect.objectContaining({ $ifSet: 'input.description' }));
+    });
+
+    it('accepts conditionals nested in arrays and in other conditionals', () => {
+      expect(() =>
+        parseDeclarativeConnectorSpec(
+          bodySpec(`        list:
+          - $when: input.a
+            value:
+              $ifSet: config.b
+              value: x`)
+        )
+      ).not.toThrow();
+    });
+
+    it('keeps unrelated $-prefixed keys as plain data', () => {
+      expect(() =>
+        parseDeclarativeConnectorSpec(bodySpec('        $filter: name eq 1'))
+      ).not.toThrow();
+    });
+
+    it.each([
+      [
+        'an unknown $ key beside a directive',
+        '        a:\n          $when: input.a\n          $unless: input.b\n          value: 1',
+        /does not support the key "\$unless"/,
+      ],
+      ['a missing value', '        a:\n          $ifSet: input.a', /\$ifSet requires a "value"/],
+      ['a missing cases', '        a:\n          $switch: input.a', /non-empty "cases"/],
+      [
+        'a response condition',
+        '        a:\n          $when: response.ok\n          value: 1',
+        /Conditions cannot read the response/,
+      ],
+      [
+        'a template as the condition',
+        '        a:\n          $ifSet: "{{ input.a }}"\n          value: 1',
+        /must name an input or config path/,
+      ],
+      [
+        'two directives',
+        '        a:\n          $when: input.a\n          $ifSet: input.b\n          value: 1',
+        /only one of/,
+      ],
+    ])('rejects %s', (_name, bodyYaml, message) => {
+      expect(() => parseDeclarativeConnectorSpec(bodySpec(bodyYaml.replace(/\\n/g, '\n')))).toThrow(
+        message
+      );
+    });
+
+    it('still validates templates inside conditional branches', () => {
+      expect(() =>
+        parseDeclarativeConnectorSpec(
+          bodySpec(
+            '        a:\n          $when: input.a\n          value: "{{ secrets.key }}"'.replace(
+              /\\n/g,
+              '\n'
+            )
+          )
+        )
+      ).toThrow(/may only read from input or config/);
+    });
+  });
 });

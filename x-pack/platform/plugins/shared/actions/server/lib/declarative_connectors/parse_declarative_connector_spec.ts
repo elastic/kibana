@@ -11,6 +11,7 @@ import type { AuthTypeDef } from '@kbn/connector-specs';
 import { getAuthModeForAuthTypeId } from '@kbn/connector-specs';
 import { authTypeSpecs } from '@kbn/connector-specs/server';
 import { z, ZodError, lazySchema } from '@kbn/zod/v4';
+import { assertConditionalValuesAreValid } from './conditional_values';
 import { isExactSpecVersion } from '../resolve_connector_spec_version';
 import { assertSupportedSchemaVersion } from './schema_version';
 import type {
@@ -345,6 +346,9 @@ const assertTemplateMarkersAreValid = (actionName: string, value: unknown): void
 
 const assertTemplateRoots = (actionName: string, request: DeclarativeRequest): void => {
   assertTemplateMarkersAreValid(actionName, requestTemplateValue(request));
+  assertConditionalValuesAreValid(actionName, requestTemplateValue(request), (message) => {
+    throw new DeclarativeConnectorSpecError(message);
+  });
   const templatePaths = collectTemplatePaths(requestTemplateValue(request));
   const roots = collectTemplateRoots(request);
   for (const [index, templatePath] of templatePaths.entries()) {
