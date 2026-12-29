@@ -29,6 +29,7 @@
     ".buildkite",
     ".cato",
     ".censys",
+    ".check_point_firewall",
     ".cisa_kev",
     ".cisco_duo",
     ".cisco_fmc",
@@ -520,6 +521,27 @@
     "censys.getWebProperty",
     "censys.rescan",
     "censys.scanStatus",
+    "check_point_firewall.addAccessRule",
+    "check_point_firewall.addNetwork",
+    "check_point_firewall.addThreatIndicator",
+    "check_point_firewall.blockIp",
+    "check_point_firewall.deleteAccessRule",
+    "check_point_firewall.deleteHost",
+    "check_point_firewall.deleteThreatIndicator",
+    "check_point_firewall.discardSession",
+    "check_point_firewall.installPolicy",
+    "check_point_firewall.listGateways",
+    "check_point_firewall.listThreatIndicators",
+    "check_point_firewall.publishSession",
+    "check_point_firewall.setAccessRule",
+    "check_point_firewall.showAccessRulebase",
+    "check_point_firewall.showGroup",
+    "check_point_firewall.showHost",
+    "check_point_firewall.showNetwork",
+    "check_point_firewall.showTask",
+    "check_point_firewall.unblockIp",
+    "check_point_firewall.updateGroupMembers",
+    "check_point_firewall.verifyPolicy",
     "cisa_kev.checkCve",
     "cisa_kev.getCatalog",
     "cisa_kev.queryByDateAdded",
@@ -2245,11 +2267,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "97d4f15545f8e809e17aeaea9a782658932297b154a931b44510e57e187a52fc"
+      "sha256": "db609c655ab8d24882d6383c9726c2c7ecc4b74f113484a6675b6e0efb2b4656"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "8aa0ed624dc23df54d812bde8a36054b948693d97ef179dd415c7fe8660697da"
+      "sha256": "4243ee62b2f6411c9edd46daffdd53c46e1016163be79e610070bc76c08d23af"
     }
   }
 }
