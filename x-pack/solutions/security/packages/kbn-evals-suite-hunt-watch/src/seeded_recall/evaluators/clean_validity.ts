@@ -246,6 +246,18 @@ export const createCleanValidityEvaluator = (): Evaluator<HuntExample, HuntRunRe
         })`,
       };
     }
+    // The data matched, so the run is not clean, but nothing confirmed a false hit either.
+    if (
+      result.verdict === 'clean' &&
+      output.run.behaviours.some((b) => b.executed && b.reason === 'unlinked_to_report')
+    ) {
+      return {
+        score: null,
+        label: 'n/a: untied match',
+        explanation:
+          'a behaviour matched data without being tied to the report; see HuntWatchUntiedBehaviourMatchOnCleanData',
+      };
+    }
     return unlessUnsearched(
       output,
       {

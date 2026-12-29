@@ -20,8 +20,10 @@ import {
   classificationIsTotal,
   seededHitRecallTier1,
   seededHitRecallTier2,
+  createCleanValidityEvaluator,
 } from './clean_validity';
-import { InvalidCell, type ReportClass } from '../types';
+import type { HuntMetadata, HuntRunRecord } from './run_record';
+import { InvalidCell, type CoordinatorRun, type ReportClass } from '../types';
 import { sut, behNone, behExecNoHit, behExecHit, T2_FAILURES } from './sut_mirror';
 import {
   harnessIds,
@@ -675,5 +677,40 @@ describe('unscorable planted behaviours never enter the Tier 2 denominator', () 
     });
     expect(denominator).toBe(0);
     expect(recall).toBeNull();
+  });
+});
+
+describe('clean validity beside a behaviour match not tied to the report', () => {
+  const evaluate = async (behaviours: CoordinatorRun['behaviours']) => {
+    const output = {
+      phase: 'E0',
+      reportClass: 'R-beh-A',
+      run: sut({ tier1_status: 'no_searchable_terms', behaviours }),
+    } as unknown as HuntRunRecord;
+    return createCleanValidityEvaluator().evaluate({
+      output,
+      metadata: { report_class: 'R-beh-A', controls: { failures: [] } } as unknown as HuntMetadata,
+      input: undefined,
+      expected: output,
+    });
+  };
+  const untied = { executed: true, hit: false, reason: 'unlinked_to_report' };
+
+  it('is not scored when the data matched an executed behaviour', async () => {
+    const result = await evaluate([untied, ...behExecNoHit]);
+    expect(result.score).toBeNull();
+    expect(result.label).toBe('n/a: untied match');
+    expect(result.explanation).toContain('HuntWatchUntiedBehaviourMatchOnCleanData');
+  });
+
+  it('keeps 0 for a false hit and for an incomplete hunt', async () => {
+    expect((await evaluate([untied, ...behExecHit])).score).toBe(0);
+    expect((await evaluate([{ executed: false, hit: false, reason: 'execute_failed' }])).score).toBe(
+      0
+    );
+  });
+
+  it('scores 1 when nothing matched', async () => {
+    expect((await evaluate(behExecNoHit)).score).toBe(1);
   });
 });

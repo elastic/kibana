@@ -17,6 +17,7 @@ import {
   seededHitRecallTier2,
   type IdBucketValue,
 } from './clean_validity';
+import { techniqueRelated } from '../datasets/labels';
 import {
   invalidCellVerdict,
   unlessUnsearched,
@@ -147,6 +148,36 @@ export const createSeededHitRecallTier2Evaluator = (): Evaluator<HuntExample, Hu
   },
 });
 
+/** Whether the listed documents are every row the query matched. */
+const listsEveryRow = (
+  listed: ReadonlyArray<unknown>,
+  { row_count: rows, row_limit_reached: atLimit }: RunBehaviour
+): boolean => !atLimit && rows !== undefined && listed.length >= rows;
+
+/**
+ * Whether a planted behaviour was missed while a match of a related technique left rows out:
+ * one of those rows could have been the seeded document, so the miss is not known.
+ */
+const missMayBeUnlisted = (
+  behaviours: Array<{ techniqueId?: string; hit: boolean; hitIds: string[]; complete: boolean }>,
+  plantedBehaviours: Array<{ techniques: string[]; positiveDocIds: string[] }>
+): boolean =>
+  plantedBehaviours.some(
+    (planted) =>
+      seededHitRecallTier2({ behaviours, plantedBehaviours: [planted] }).recall !== 1 &&
+      behaviours.some(
+        ({ techniqueId, hit, complete }) =>
+          hit &&
+          !complete &&
+          techniqueId !== undefined &&
+          planted.techniques.some((t) => techniqueRelated(t, techniqueId))
+      )
+  );
+
+const unlistedRows = notApplicable(
+  'a planted behaviour was not recalled, and a related match lists only some of its rows'
+);
+
 /**
  * E+ only: the share of this chain's planted behaviours that an untied match
  * points at (related technique and a seeded attack document among the sampled
@@ -170,15 +201,15 @@ export const createUntiedMatchRecallEvaluator = (): Evaluator<HuntExample, HuntR
         techniqueId: b.technique_id,
         hit: b.reason === 'unlinked_to_report',
         hitIds: (b.untied_hits ?? []).map((h) => h._id),
+        complete: listsEveryRow(b.untied_hits ?? [], b),
       }));
-    const { recall, denominator } = seededHitRecallTier2({
+    const plantedBehaviours = searchedPlantedBehaviours({
+      run: output.run,
       behaviours,
-      plantedBehaviours: searchedPlantedBehaviours({
-        run: output.run,
-        behaviours,
-        plantedBehaviours: plantedForChain(metadata, output.chain),
-      }),
+      plantedBehaviours: plantedForChain(metadata, output.chain),
     });
+    if (missMayBeUnlisted(behaviours, plantedBehaviours)) return unlistedRows;
+    const { recall, denominator } = seededHitRecallTier2({ behaviours, plantedBehaviours });
     const result = {
       score: recall,
       label: `untied match recall=${recall?.toFixed(2) ?? 'n/a'} (not confirmed hits)`,
@@ -194,11 +225,12 @@ export const createUntiedMatchRecallEvaluator = (): Evaluator<HuntExample, HuntR
  * cannot be identified: the hunt samples a few rows, and may keep none.
  */
 const untiedOnCleanData = (
-  { untied_hits: sampled = [], row_count: rows, row_limit_reached: atLimit }: RunBehaviour,
+  behaviour: RunBehaviour,
   twins: ReadonlySet<string>
 ): 'clean' | 'twins-only' | 'unknown' => {
+  const sampled = behaviour.untied_hits ?? [];
   if (twins.size === 0 || sampled.some((h) => !twins.has(h._id))) return 'clean';
-  const complete = !atLimit && rows !== undefined && sampled.length > 0 && sampled.length >= rows;
+  const complete = sampled.length > 0 && listsEveryRow(sampled, behaviour);
   return complete ? 'twins-only' : 'unknown';
 };
 

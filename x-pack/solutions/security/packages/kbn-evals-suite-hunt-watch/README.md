@@ -224,7 +224,9 @@ HUNT_WATCH_CHAINS=encoded-powershell node scripts/evals start --suite hunt-watch
 Behaviour reports carry no indicator, so the product never counts their matches as hits. Those
 matches are scored apart, as `HuntWatchUntiedBehaviourMatchRecall` (E+) and
 `HuntWatchUntiedBehaviourMatchOnCleanData` (E0 and E-); neither means a confirmed hit. Tier 2
-recall is N/A for these reports, so read the untied evaluators instead. A document the suite did
+recall is N/A for these reports, so read the untied evaluators instead. Clean validity is also
+N/A when an otherwise clean hunt has such a match. An untied match lists only some of its rows, so
+when a planted behaviour is not recalled and a related match leaves rows out, the recall is N/A. A document the suite did
 not seed counts as a false hit even in a seeded stream, so run it on a stack without other data.
 A Tier 2 hit on an attack document whose sample names no technique is neither true nor false, and
 is left out of the false-hit rate, as recall leaves it out. In E-, an untied match only on retained

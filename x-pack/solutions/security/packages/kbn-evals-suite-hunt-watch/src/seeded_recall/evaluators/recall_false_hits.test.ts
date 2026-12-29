@@ -335,6 +335,7 @@ describe('behaviour matches not tied to the report', () => {
     }) as unknown as HuntRunRecord;
   const untied = (id: string) => ({
     reason: 'unlinked_to_report',
+    row_count: 1,
     untied_hits: [{ _id: id, _index: 'logs-x' }],
   });
   const score = async (e: Evaluator<HuntExample, HuntRunRecord>, output: HuntRunRecord) =>
@@ -357,6 +358,33 @@ describe('behaviour matches not tied to the report', () => {
     expect(await score(recall, cell('E+', untied('p1')))).toBe(1);
     expect(await score(recall, cell('E+', untied('benign')))).toBe(0);
     expect(await score(recall, cell('E0', untied('p1')))).toBeNull();
+  });
+
+  const sampled = (ids: string[], rows: number) => ({
+    reason: 'unlinked_to_report',
+    row_count: rows,
+    untied_hits: ids.map((_id) => ({ _id, _index: 'logs-x' })),
+  });
+  const others = Array.from({ length: 10 }, (_, i) => `benign-${i}`);
+
+  it('does not score a miss when the sample leaves matched rows out', async () => {
+    const recall = createUntiedMatchRecallEvaluator();
+    expect(await score(recall, cell('E+', sampled(others, 30)))).toBeNull();
+    expect(await score(recall, cell('E+', { reason: 'unlinked_to_report' }))).toBeNull();
+  });
+
+  it('scores a miss when the sample holds every matched row', async () => {
+    expect(await score(createUntiedMatchRecallEvaluator(), cell('E+', sampled(others, 10)))).toBe(0);
+  });
+
+  it('scores a planted document found in a sample that leaves rows out', async () => {
+    const found = sampled(['p1', ...others.slice(1)], 30);
+    expect(await score(createUntiedMatchRecallEvaluator(), cell('E+', found))).toBe(1);
+  });
+
+  it('ignores an unfinished sample of an unrelated technique', async () => {
+    const unrelated = { ...sampled(others, 30), technique_id: 'T1003' };
+    expect(await score(createUntiedMatchRecallEvaluator(), cell('E+', unrelated))).toBe(0);
   });
 
   it('exposes untied matches on clean data', async () => {
