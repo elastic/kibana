@@ -187,7 +187,7 @@ export const ServiceAccountPicker = ({
     allowCurrentUser && active === 0
       ? currentUserLabel
       : selected
-        ? `${getServiceAccountLabel(selected)} ${selected.roles.join(', ')}`
+        ? `${getServiceAccountLabel(selected)} ${selected.id} ${selected.roles.join(', ')}`
         : hasMore
           ? loadMoreLabel
           : '';

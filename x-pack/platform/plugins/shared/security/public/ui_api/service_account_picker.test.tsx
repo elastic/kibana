@@ -136,6 +136,23 @@ describe('getServiceAccountPicker UI API', () => {
       expect(options[0]).toHaveTextContent('kibana/first');
       expect(options[1]).toHaveTextContent('kibana/second');
     });
+
+    it('announces the ID of the active account, so two with the same full name sound different', async () => {
+      const { render } = setup();
+      await render({
+        directory: directoryOf(
+          { ...named, id: 'kibana/first' },
+          { ...named, id: 'kibana/second', name: 'second' }
+        ),
+      });
+
+      const [first] = await screen.findAllByRole('option', { name: /Night Reader/ });
+      expect(screen.getByRole('status')).toHaveTextContent('Night Reader kibana/first viewer');
+
+      act(() => first.focus());
+      await user.keyboard('{ArrowDown}');
+      expect(screen.getByRole('status')).toHaveTextContent('Night Reader kibana/second viewer');
+    });
   });
 
   it('does not render or fetch with the feature flag disabled', async () => {
