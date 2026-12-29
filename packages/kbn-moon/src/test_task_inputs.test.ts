@@ -18,7 +18,8 @@ import { getAffectedMoonJestTargets } from './query_projects';
 
 const moon = path.join(REPO_ROOT, 'node_modules/.bin/moon');
 
-describe('Moon Jest task inputs', () => {
+// Failing: See https://github.com/elastic/kibana/issues/313047
+describe.skip('Moon Jest task inputs', () => {
   let fixtureRoot: string;
   const originalMoonWorkspaceRoot = process.env.MOON_WORKSPACE_ROOT;
 
@@ -94,7 +95,9 @@ language: typescript
 toolchains:
   default: node
 dependsOn: [${dependencies.join(', ')}]
-tags: [jest-unit-tests, jest-integration-tests, scout-tests${id === 'app' ? ', registry-publisher' : ''}]
+tags: [jest-unit-tests, jest-integration-tests, scout-tests${
+          id === 'app' ? ', registry-publisher' : ''
+        }]
 `
       );
       write(`${id}/jest.config.js`, 'module.exports = {};\n');

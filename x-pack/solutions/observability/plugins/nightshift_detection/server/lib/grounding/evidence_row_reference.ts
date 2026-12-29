@@ -12,8 +12,8 @@ const REF_HASH_LENGTH = 6;
 
 /**
  * The ref of the `index`th thing (1-based) a read returned. An evidence item's summary with no
- * `field` argument numbers within the item and says what it numbers (`E1-pattern#2`), so it cannot
- * be taken for the item's stored row `E1#2`. Every other read numbers within a set derived from
+ * `field` argument numbers within the item and says what it numbers (`E1-pattern#2`), so a pattern
+ * and an example never share a ref. Every other read numbers within a set derived from
  * the query text that ran (`logs-1a2b3c#2`), so the same read always gives the same refs and no
  * counter is kept.
  */

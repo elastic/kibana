@@ -116,6 +116,50 @@ describe('executeRecoveryQuery', () => {
     expect(events[0].routing).toEqual({ tags: ['sre', 'payments'] });
   });
 
+  it.each(['date', 'date_nanos'])(
+    'recovers a group keyed by a %s column with the group hash of the breach path',
+    async (columnType) => {
+      const { queryService, scopedEsClient } = setup();
+      const groupingFields = ['bucket', 'host.name'];
+
+      scopedEsClient.esql.query.mockResolvedValue(
+        createEsqlResponse(
+          [
+            { name: 'bucket', type: columnType },
+            { name: 'host.name', type: 'keyword' },
+          ],
+          [['2025-12-01T00:00:00.000Z', 'recovery-host-1']]
+        )
+      );
+
+      // The breach path streams its rows, so hash the same group as it would.
+      const breachRows: Array<Record<string, unknown>> = [];
+      for await (const batch of queryService.executeQueryStream({ query: 'FROM logs-*' })) {
+        breachRows.push(...batch);
+      }
+      const breachHash = buildGroupHash({ rowDoc: breachRows[0], groupKeyFields: groupingFields });
+
+      const events = await executeRecoveryQuery({
+        queryService,
+        logger: loggerService,
+        rule: createRuleResponse({
+          kind: 'alert',
+          recovery: { strategy: 'query', query: 'FROM logs-* | WHERE recovered = true' },
+          grouping: { fields: groupingFields },
+          query: { base: 'FROM logs-* | LIMIT 10' },
+        }),
+        effectiveQuery: 'FROM logs-* | WHERE recovered = true',
+        input: createRuleExecutionInput(),
+        activeGroupHashes: toActive([breachHash]),
+        breachedGroupHashes: new Set(),
+      });
+
+      expect(events).toHaveLength(1);
+      expect(events[0].group_hash).toBe(breachHash);
+      expect(events[0].data).toEqual({ bucket: 1764547200000, 'host.name': 'recovery-host-1' });
+    }
+  );
+
   it('returns no events when the recovery query returns empty results', async () => {
     const { queryService, scopedEsClient } = setup();
 
