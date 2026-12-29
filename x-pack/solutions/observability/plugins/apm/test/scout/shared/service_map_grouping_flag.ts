@@ -28,8 +28,18 @@ export const enableServiceMapGrouping = async ({ core }: CoreApiServices): Promi
 };
 
 /**
- * Removes the override added by `enableServiceMapGrouping`, so the flag goes back
- * to its default (off).
+ * Turns the service map grouping feature flag off for the whole Kibana server, whatever value the
+ * feature flag provider serves. Same constraints as `enableServiceMapGrouping`.
+ */
+export const disableServiceMapGrouping = async ({ core }: CoreApiServices): Promise<void> => {
+  await core.settings({
+    'feature_flags.overrides': { [SERVICE_MAP_GROUPING_ENABLED_FEATURE_FLAG_KEY]: false },
+  });
+};
+
+/**
+ * Removes the override added by `enableServiceMapGrouping` or `disableServiceMapGrouping`, so the
+ * flag goes back to its default (off).
  */
 export const removeServiceMapGroupingOverride = async ({
   core,
