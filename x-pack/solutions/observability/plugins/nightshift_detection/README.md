@@ -226,6 +226,14 @@ Two clients, two identities:
   registered with Core, which installs a stream's template only on its first `initializeClient`, so
   their writes go through Core's data stream client: the same kibana_system user.
 
+The mutable event and reading stores use `.nightshift-detection_engine-events` and
+`.nightshift-detection_engine-state`. Before wiring them into a tick, verify the deployed Kibana
+identity can create, read, and write those exact indices through the
+[Elasticsearch reserved-role grant](https://github.com/elastic/elasticsearch/pull/166272). The stores
+also call the refresh API at queue and working-set visibility boundaries. Verify the identity can
+refresh both indices and delete published reading documents through the state index's cleanup query.
+Keep deployment changes scoped to these engine-owned indices.
+
 ## Activity log
 
 Every run records what it decided, in words for people, in the hidden
