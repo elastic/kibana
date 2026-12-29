@@ -8,8 +8,21 @@
 import type { HttpHandler } from '@kbn/core/public';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { ToolingLog } from '@kbn/tooling-log';
-import { REVIEW_INVESTIGATION_CONVERSATION_KEY, REVIEW_INVESTIGATION_STEP_ID } from './constants';
-import { decideReviewProposal, isReviewAtApprovalGate } from './workflow_task';
+import {
+  DIAGNOSE_STEP_ID,
+  REVIEW_INVESTIGATION_CONVERSATION_KEY,
+  REVIEW_INVESTIGATION_STEP_ID,
+  WORKER_DISPATCH_STEP_ID,
+} from './constants';
+import {
+  decideReviewProposal,
+  isReviewAtApprovalGate,
+  runRuleTuningWorkflow,
+} from './workflow_task';
+
+jest.mock('./worker_identity', () => ({
+  bindRuleTuningWorker: jest.fn(async () => ({ workflowId: 'bound', enabledByBind: false })),
+}));
 
 const CONVERSATION_ID = 'conv-1';
 
@@ -177,5 +190,133 @@ describe('decideReviewProposal', () => {
       ) as unknown as jest.MockedFunction<HttpHandler>;
 
     await expect(decide(fetch)).resolves.toBe(true);
+  });
+});
+
+describe('runRuleTuningWorkflow after it approved the change', () => {
+  const EXECUTIONS = '/api/workflows/executions';
+
+  /** One entry per poll after the approval; the last one repeats. */
+  type Tick = [
+    status: ExecutionStatus,
+    pending: Array<{ id: string; previousExecutionError?: string }> | Error,
+  ];
+
+  const runWith = async (ticks: Tick[]) => {
+    const log = { info: jest.fn(), warning: jest.fn() };
+    const approvals: string[] = [];
+    let polls = -1;
+    const tick = (): Tick =>
+      approvals.length === 0
+        ? [ExecutionStatus.WAITING_FOR_CHILD, [{ id: 'p1' }]]
+        : ticks[Math.min(Math.max(polls, 0), ticks.length - 1)];
+
+    const fetch = jest.fn(
+      async (path: string, { query }: { query?: { statuses?: string[] } } = {}) => {
+        if (path === '/api/workflows/workflow/bound/run') {
+          return { workflowExecutionId: 'dispatcher' };
+        }
+        if (path === `${EXECUTIONS}/dispatcher`) {
+          return {
+            status: 'completed',
+            stepExecutions: [{ stepId: WORKER_DISPATCH_STEP_ID, output: { executionId: 'sweep' } }],
+          };
+        }
+        if (path === `${EXECUTIONS}/sweep`) return { status: 'completed', stepExecutions: [] };
+        if (path === `${EXECUTIONS}/review-1`) {
+          if (approvals.length > 0) polls++;
+          const [status] = tick();
+          return {
+            id: 'review-1',
+            status,
+            stepExecutions: [
+              ...review(status).stepExecutions,
+              {
+                stepId: DIAGNOSE_STEP_ID,
+                stepType: 'ai.agent',
+                status: 'completed',
+                output: { structured_output: { change_type: 'query' } },
+              },
+            ],
+          };
+        }
+        if (path === '/internal/proposals') {
+          const [, pending] = tick();
+          if (pending instanceof Error) throw pending;
+          return { proposals: pending };
+        }
+        const approved = /^\/internal\/proposals\/(.+)\/approve$/.exec(path);
+        if (approved) {
+          approvals.push(approved[1]);
+          return {};
+        }
+        // Only the child lookup asks for finished executions; nothing is stale beforehand.
+        return query?.statuses?.includes('completed')
+          ? {
+              results: [
+                {
+                  id: 'review-1',
+                  status: 'waiting_for_child',
+                  startedAt: new Date(Date.now() + 1000).toISOString(),
+                },
+              ],
+            }
+          : { results: [] };
+      }
+    );
+
+    const verdict = await runRuleTuningWorkflow({
+      fetch: fetch as unknown as HttpHandler,
+      log: log as unknown as ToolingLog,
+      maxWaitMs: 1_000,
+      pollIntervalMs: 1,
+    });
+    return { verdict, approvals, warnings: log.warning.mock.calls.flat().join('\n') };
+  };
+
+  it('stops at the proposal offered again and keeps the diagnosis', async () => {
+    const { verdict, approvals, warnings } = await runWith([
+      [ExecutionStatus.WAITING_FOR_CHILD, []],
+      [
+        ExecutionStatus.WAITING_FOR_CHILD,
+        [{ id: 'p2', previousExecutionError: 'HTTP 503 api_key=hunter2' }],
+      ],
+    ]);
+
+    expect(approvals).toEqual(['p1']);
+    expect(verdict).toMatchObject({ change_type: 'query', executionId: 'review-1' });
+    expect(verdict.missingProposal).toBeUndefined();
+    expect(verdict.unmeasured).toBeUndefined();
+    expect(warnings).toContain('could not apply its approved change');
+    expect(warnings).toContain('HTTP 503');
+    expect(warnings).not.toContain('hunter2');
+    expect(warnings).not.toContain('did not reach a terminal status');
+  });
+
+  it('keeps waiting while the approved proposal is still listed as pending', async () => {
+    const { verdict, approvals, warnings } = await runWith([
+      [ExecutionStatus.WAITING_FOR_CHILD, [{ id: 'p1' }]],
+      [ExecutionStatus.WAITING_FOR_CHILD, []],
+      [ExecutionStatus.COMPLETED, []],
+    ]);
+
+    expect(approvals).toEqual(['p1']);
+    expect(verdict.executionStatus).toBe(ExecutionStatus.COMPLETED);
+    expect(warnings).toBe('');
+  });
+
+  it('keeps waiting when the pending proposals cannot be read', async () => {
+    const { verdict, approvals, warnings } = await runWith([
+      [ExecutionStatus.WAITING_FOR_CHILD, new Error('503 api_key=hunter2')],
+      [ExecutionStatus.COMPLETED, []],
+    ]);
+
+    expect(approvals).toEqual(['p1']);
+    expect(verdict).toMatchObject({
+      change_type: 'query',
+      executionStatus: ExecutionStatus.COMPLETED,
+    });
+    expect(warnings).toContain('Could not check whether the approved change was applied');
+    expect(warnings).not.toContain('hunter2');
   });
 });

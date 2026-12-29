@@ -179,16 +179,22 @@ const readInvestigationConversationId = (
   )?.[REVIEW_INVESTIGATION_CONVERSATION_KEY];
 };
 
+/** `previousExecutionError` is set only on a proposal offered again after its action failed. */
+interface PendingProposal {
+  id: string;
+  previousExecutionError?: string;
+}
+
 const listPendingProposals = async (
   fetch: HttpHandler,
   conversationId: string
-): Promise<Array<{ id: string }>> =>
+): Promise<PendingProposal[]> =>
   (
     (await fetch(`/internal/proposals`, {
       method: 'GET',
       headers: { 'elastic-api-version': '1' },
       query: { conversationId, status: 'pending' },
-    })) as { proposals?: Array<{ id: string }> }
+    })) as { proposals?: PendingProposal[] }
   ).proposals ?? [];
 
 /**
@@ -207,6 +213,29 @@ export const isReviewAtApprovalGate = async ({
   const conversationId = readInvestigationConversationId(review.stepExecutions ?? []);
   if (!conversationId) return false;
   return (await listPendingProposals(fetch, conversationId)).length > 0;
+};
+
+/**
+ * Why the approved change failed to apply, when the review is offering it again. This only
+ * shortens the wait, so a failed read is logged and the caller polls again.
+ */
+const readFailedApplyError = async (
+  fetch: HttpHandler,
+  log: ToolingLog,
+  review: Pick<WorkflowExecutionDto, 'stepExecutions'>
+): Promise<string | undefined> => {
+  const conversationId = readInvestigationConversationId(review.stepExecutions ?? []);
+  if (!conversationId) return undefined;
+  try {
+    const pending = await listPendingProposals(fetch, conversationId);
+    return pending.find(({ previousExecutionError }) => previousExecutionError)
+      ?.previousExecutionError;
+  } catch (error) {
+    log.warning(
+      `Could not check whether the approved change was applied: ${redactCredentials(String(error))}`
+    );
+    return undefined;
+  }
 };
 
 /**
@@ -1013,9 +1042,15 @@ export const runRuleTuningWorkflow = async ({
 
   // The review usually starts after the worker settled, so the loop above never saw it.
   // Drive it to a terminal status, approving its gate, so the proposal read sees a finished review.
+  // An approved change that fails to apply is offered again and the review parks until someone
+  // answers. The diagnosis is already final by then, so stop instead of waiting for the deadline.
   let review = await getExecution(fetch, reviewChild.id);
+  let failedApplyError: string | undefined;
   while (!isTerminal(review.status) && Date.now() < deadline) {
-    if (!approvedReviews.has(review.id) && (await isReviewAtApprovalGate({ fetch, review }))) {
+    if (approvedReviews.has(review.id)) {
+      failedApplyError = await readFailedApplyError(fetch, log, review);
+      if (failedApplyError) break;
+    } else if (await isReviewAtApprovalGate({ fetch, review })) {
       const decided = await decideReviewProposal({
         fetch,
         log,
@@ -1029,7 +1064,12 @@ export const runRuleTuningWorkflow = async ({
     await sleep(pollIntervalMs);
     review = await getExecution(fetch, reviewChild.id);
   }
-  if (!isTerminal(review.status)) {
+  if (failedApplyError) {
+    log.warning(
+      `Review execution ${review.id} could not apply its approved change, so only its diagnosis ` +
+        `is graded: ${redactCredentials(failedApplyError)}`
+    );
+  } else if (!isTerminal(review.status)) {
     log.warning(
       `Review execution ${review.id} did not reach a terminal status within ${maxWaitMs}ms (last status: ${review.status})`
     );
