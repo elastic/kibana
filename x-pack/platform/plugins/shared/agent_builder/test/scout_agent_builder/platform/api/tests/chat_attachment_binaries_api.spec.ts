@@ -85,6 +85,8 @@ apiTest.describe(
         expect(readRes).toHaveStatusCode(200);
         expect(Buffer.compare(readRes.body as Buffer, PDF_BYTES)).toBe(0);
         expect(readRes.headers['cache-control']).toBe('private, no-store');
+        // Files keeps the extension apart from the name `doc`.
+        expect(readRes.headers['content-disposition']).toBe('attachment; filename=doc.pdf');
       }
     );
 
