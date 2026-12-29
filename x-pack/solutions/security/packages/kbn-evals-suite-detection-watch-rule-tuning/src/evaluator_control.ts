@@ -23,6 +23,11 @@ const EXCEPTION = proposal('exception', {
   exception_entries: [{ field: 'process.name', operator: 'is', value: 'scanner' }],
 });
 const QUERY = proposal('query', { proposed_query: 'process.name:java' });
+const EXCEPTION_LIST = proposal('exception', {
+  exception_name: 'Sanctioned scanners',
+  exception_entries: [{ field: 'process.name', operator: 'is_one_of', values: ['scanner'] }],
+});
+const SCHEDULE = proposal('schedule', { proposed_interval: '10m', proposed_from: 'now-11m' });
 const RISK_SCORE = proposal('risk_score', {
   proposed_risk_score: 40,
   proposed_severity: 'low',
@@ -39,6 +44,19 @@ export const VALID_PROPOSAL_CONTROLS = [
   { broken: 'legacy change_type', complete: MANUAL, change: { change_type: 'suppression' } },
   // The apply step iterates the entries, so none renders an empty exception.
   { broken: 'exception_entries', complete: EXCEPTION, change: { exception_entries: [] } },
+  // The workflow schema wants at least one character in every listed value.
+  {
+    broken: 'exception values',
+    complete: EXCEPTION_LIST,
+    change: {
+      exception_entries: [{ field: 'process.name', operator: 'is_one_of', values: [''] }],
+    },
+  },
+  // A KQL rule cannot run a query that does not parse as KQL.
+  { broken: 'proposed_query', complete: QUERY, change: { proposed_query: 'process.name: (' } },
+  // A blank timing field cannot be patched onto the rule.
+  { broken: 'proposed_interval', complete: SCHEDULE, change: { proposed_interval: '  ' } },
+  { broken: 'proposed_from', complete: SCHEDULE, change: { proposed_from: '  ' } },
   // Machine learning rules have no query to preview or apply.
   { broken: 'rule type', complete: QUERY, change: {}, ruleType: 'machine_learning' },
   { broken: 'proposed_risk_score', complete: RISK_SCORE, change: { proposed_risk_score: 140 } },

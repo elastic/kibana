@@ -25,6 +25,8 @@ dependsOn:
   - '@kbn/alertzero-common'
   - '@kbn/agent-builder-common'
   - '@kbn/inference-plugin'
+  - '@kbn/es-query'
+  - '@kbn/security-solution-plugin'
 tags:
   - functional-tests
   - package

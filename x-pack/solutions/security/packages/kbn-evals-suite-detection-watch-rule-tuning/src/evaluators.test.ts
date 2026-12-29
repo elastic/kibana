@@ -453,6 +453,64 @@ describe('rule-tuning evaluators', () => {
       expect((badValue.metadata as { payloadValid: boolean }).payloadValid).toBe(false);
     });
 
+    const scoreQuery = async (proposedQuery: string, ruleType: string) =>
+      (
+        await validProposal.evaluate!({
+          output: { ...base, change_type: 'query', proposed_query: proposedQuery },
+          metadata: { ruleType },
+        } as never)
+      ).score;
+
+    it.each([
+      'host.name: ("a" or and (',
+      'FROM logs-* | WHERE host.name == "a"',
+      'process where host.name == "a"',
+    ])('rejects a KQL rule query that is not KQL: %s', async (proposedQuery) => {
+      for (const ruleType of ['query', 'threshold', 'new_terms']) {
+        expect(await scoreQuery(proposedQuery, ruleType)).toBe(0);
+      }
+    });
+
+    it.each([
+      'process.name: "java" and not host.name: "build-agent-01"',
+      'host.name: ("a" or "b")',
+      'process.command_line: *scan* and event.risk_score >= 10',
+    ])('accepts a KQL rule query: %s', async (proposedQuery) => {
+      expect(await scoreQuery(proposedQuery, 'query')).toBe(1);
+    });
+
+    it.each(['is_one_of', 'is_not_one_of'])(
+      'rejects an empty string among %s values',
+      async (operator) => {
+        const score = async (values: string[]) =>
+          (
+            await validProposal.evaluate!({
+              output: { ...base, exception_entries: [{ field: 'host.name', operator, values }] },
+            } as never)
+          ).score;
+
+        expect(await score(['a', 'b'])).toBe(1);
+        expect(await score(['a', ''])).toBe(0);
+      }
+    );
+
+    it.each(['proposed_interval', 'proposed_from'])(
+      'rejects a schedule proposal with a blank %s',
+      async (field) => {
+        const result = await validProposal.evaluate!({
+          output: {
+            ...base,
+            change_type: 'schedule',
+            proposed_interval: '10m',
+            proposed_from: 'now-11m',
+            [field]: '  ',
+          },
+          metadata: { ruleType: 'query' },
+        } as never);
+        expect(result.score).toBe(0);
+      }
+    );
+
     it('accepts a schedule proposal only with both timing fields populated', async () => {
       const ok = await validProposal.evaluate!({
         output: {

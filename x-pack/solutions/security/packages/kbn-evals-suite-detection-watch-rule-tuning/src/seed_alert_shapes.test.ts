@@ -8,8 +8,7 @@
 import { cleanupSeededArtifacts, seedRuleAndFpAlerts } from '../evals/seed_fp_cluster';
 
 /** The product's own emitters, so a seeded alert cannot drift from what a rule writes. */
-const RULE_TYPES =
-  '../../../plugins/security_solution/server/lib/detection_engine/rule_types' as const;
+const RULE_TYPES = '@kbn/security-solution-plugin/server/lib/detection_engine/rule_types' as const;
 const reasons = jest.requireActual(`${RULE_TYPES}/utils/reason_formatters`);
 const { transformBucketIntoHit } = jest.requireActual(
   `${RULE_TYPES}/threshold/bulk_create_threshold_signals`

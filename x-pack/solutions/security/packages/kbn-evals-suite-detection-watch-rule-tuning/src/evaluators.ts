@@ -6,6 +6,7 @@
  */
 
 import { Parser } from '@elastic/esql';
+import { fromKueryExpression } from '@kbn/es-query';
 import type { Evaluator } from '@kbn/evals';
 import {
   CHANGE_TYPES,
@@ -28,7 +29,7 @@ const asExpected = (expected: unknown): { change_type?: ChangeType } | undefined
  * an `operator` from the published vocabulary, and the payload that operator
  * requires (a `value` string, a `values` array, or nothing for
  * exists/does_not_exist). `value` mirrors the schema's `minLength: 1`; `values`
- * mirrors `minItems: 1` and leaves item contents to the schema.
+ * mirrors `minItems: 1` and `minLength: 1` on each item.
  */
 const isValidExceptionEntry = (entry: unknown): boolean => {
   if (entry == null || typeof entry !== 'object') {
@@ -51,7 +52,11 @@ const isValidExceptionEntry = (entry: unknown): boolean => {
     return typeof value === 'string' && value !== '';
   }
   if (required === 'values') {
-    return Array.isArray(values) && values.length > 0 && values.every((v) => typeof v === 'string');
+    return (
+      Array.isArray(values) &&
+      values.length > 0 &&
+      values.every((v) => typeof v === 'string' && v !== '')
+    );
   }
   return true;
 };
@@ -238,7 +243,16 @@ const isEql = (query: string): boolean => {
   return follows(keywordEnds, /by\b|with\b|\[/iy) || follows(categoryEnds, /where\b/iy);
 };
 
-/** Whether an EQL or ES|QL rule got a query in its own language. */
+const isKql = (query: string): boolean => {
+  try {
+    fromKueryExpression(query);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Whether the rule got a query in its own language: EQL, ES|QL, or KQL for every other type. */
 const isInRuleLanguage = (query: string, ruleType: string | undefined): boolean => {
   if (ruleType === 'eql') {
     return isEql(query);
@@ -246,8 +260,10 @@ const isInRuleLanguage = (query: string, ruleType: string | undefined): boolean 
   if (ruleType === 'esql') {
     return Parser.parse(query).errors.length === 0;
   }
-  return true;
+  return isKql(query);
 };
+
+const nonEmptyString = (v: unknown): boolean => typeof v === 'string' && v.trim() !== '';
 
 /**
  * Guardrail: the structured output must be a well-formed proposal — a `change_type`
@@ -316,10 +332,7 @@ export const validProposal: Evaluator = {
         // Mirrors the schedule branch: both fields are always
         // populated because the patch replaces them atomically.
         payloadValid =
-          typeof proposal.proposed_interval === 'string' &&
-          proposal.proposed_interval !== '' &&
-          typeof proposal.proposed_from === 'string' &&
-          proposal.proposed_from !== '';
+          nonEmptyString(proposal.proposed_interval) && nonEmptyString(proposal.proposed_from);
         break;
       case 'manual':
         // The hand-off branch's whole content IS the summary, checked below.
@@ -334,7 +347,6 @@ export const validProposal: Evaluator = {
     // review_tuning gate opens only when `structured_output.summary != null` —
     // a summary-less proposal can never produce an approval decision, whatever
     // its change_type.
-    const nonEmptyString = (v: unknown) => typeof v === 'string' && v.trim() !== '';
     const summaryValid = nonEmptyString(proposal.summary);
     const commonFieldsValid =
       nonEmptyString(proposal.title) &&
