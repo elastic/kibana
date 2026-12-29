@@ -110,6 +110,24 @@ describe('Chat files route', () => {
     await expect(getConversationClient()).resolves.toBe(conversationClient);
   });
 
+  it.each([
+    ['adds the extension that Files keeps apart', 'doc', 'application/pdf', 'pdf', 'doc.pdf'],
+    ['keeps an extension the name already has', 'shot.PNG', 'image/png', 'png', 'shot.PNG'],
+    ['accepts another spelling of the extension', 'photo.jpg', 'image/jpeg', 'jpeg', 'photo.jpg'],
+    ['keeps the name without a known extension', 'notes', undefined, undefined, 'notes'],
+  ])('%s', async (_, name, mimeType, extension, expected) => {
+    mockGetReadableChatFile.mockResolvedValue({
+      data: { name, mimeType, extension },
+      downloadContent: async () => Readable.from(Buffer.from('bytes')),
+    } as unknown as Awaited<ReturnType<typeof getReadableChatFile>>);
+
+    const response = await routeHandler(createContext(), createRequest(), kibanaResponseFactory);
+
+    expect(response.options.headers['content-disposition']).toBe(
+      `attachment; filename=${expected}`
+    );
+  });
+
   it('answers 404 when the user may not read the file', async () => {
     mockGetReadableChatFile.mockResolvedValue(undefined);
 

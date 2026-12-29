@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import mimeTypes from 'mime-types';
 import { schema } from '@kbn/config-schema';
 import { CONVERSATION_ID_MAX_LENGTH } from '@kbn/agent-builder-common';
 import { getFileUploaderCandidate } from '@kbn/agent-builder-server/attachments';
@@ -13,6 +14,29 @@ import { getHandlerWrapper } from '../wrap_handler';
 import { apiPrivileges } from '../../../common/features';
 import { chatFileRoutePath } from '../../../common/chat_files';
 import { getReadableChatFile } from '../../services/attachments/get_readable_chat_file';
+
+/**
+ * The name to save the file as. Files keeps the extension apart from the name, but a name the
+ * browser uploaded already ends with it, maybe in another spelling (`.jpg` for `jpeg`).
+ */
+const getDownloadName = ({
+  name,
+  mimeType,
+  extension,
+}: {
+  name: string;
+  mimeType?: string;
+  extension?: string;
+}): string => {
+  if (!extension) {
+    return name;
+  }
+  const knownExtensions = [extension, ...((mimeType && mimeTypes.extensions[mimeType]) || [])];
+  const lowerName = name.toLowerCase();
+  return knownExtensions.some((known) => lowerName.endsWith(`.${known.toLowerCase()}`))
+    ? name
+    : `${name}.${extension}`;
+};
 
 export function registerChatFileRoutes({
   router,
@@ -64,7 +88,7 @@ export function registerChatFileRoutes({
 
       return response.file({
         body: await file.downloadContent(),
-        filename: file.data.name,
+        filename: getDownloadName(file.data),
         fileContentType: file.data.mimeType ?? 'application/octet-stream',
         // Access can change, so a browser must not keep the file.
         headers: { 'cache-control': 'private, no-store' },
