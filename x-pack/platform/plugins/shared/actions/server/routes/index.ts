@@ -37,7 +37,6 @@ import { inboundEventsRoute } from './inbound_events';
 import type { ActionsPluginsStart } from '../plugin';
 import type { OAuthRateLimiter } from '../lib/oauth_rate_limiter';
 import type { InboundEventsSetup } from '../inbound/setup_inbound_events';
-import type { CatalogIconStore } from '../lib/connector_catalog';
 
 export interface RouteOptions {
   getSpaceId?: (request: KibanaRequest) => string;
@@ -49,8 +48,6 @@ export interface RouteOptions {
   core: CoreSetup<ActionsPluginsStart>;
   oauthRateLimiter: OAuthRateLimiter;
   inboundEvents?: InboundEventsSetup;
-  catalogIconStore: CatalogIconStore;
-  whenCatalogReady: () => Promise<void>;
 }
 
 export function defineRoutes(opts: RouteOptions) {
@@ -62,8 +59,6 @@ export function defineRoutes(opts: RouteOptions) {
     core,
     oauthRateLimiter,
     inboundEvents,
-    catalogIconStore,
-    whenCatalogReady,
   } = opts;
 
   if (actionsConfigUtils.isConnectorSigningKeysEnabled()) {
@@ -89,7 +84,7 @@ export function defineRoutes(opts: RouteOptions) {
   listTypesWithSystemRoute(router, licenseState);
 
   getConnectorSpecRoute(router, licenseState, actionsConfigUtils);
-  getConnectorIconRoute(router, licenseState, catalogIconStore, whenCatalogReady);
+  getConnectorIconRoute(router, licenseState);
 
   // Only register when `xpack.actions.inboundEvents.enabled` — absent when off (not 403).
   if (inboundEvents) {

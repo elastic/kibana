@@ -11,15 +11,12 @@ import { AuthzDisabled } from '@kbn/core-security-server';
 import type { IRouter } from '@kbn/core/server';
 import { INTERNAL_BASE_ACTION_API_PATH } from '../../../../common';
 import type { ILicenseState } from '../../../lib';
-import type { CatalogIconStore } from '../../../lib/connector_catalog';
 import type { ActionsRequestHandlerContext } from '../../../types';
 import { verifyAccessAndContext } from '../../verify_access_and_context';
 
 export const getConnectorIconRoute = (
   router: IRouter<ActionsRequestHandlerContext>,
-  licenseState: ILicenseState,
-  catalogIconStore: CatalogIconStore,
-  whenCatalogReady: () => Promise<void>
+  licenseState: ILicenseState
 ): void => {
   router.get(
     {
@@ -35,10 +32,9 @@ export const getConnectorIconRoute = (
       },
     },
     router.handleLegacyErrors(
-      verifyAccessAndContext(licenseState, async (_context, request, response) => {
-        await whenCatalogReady();
-
-        const icon = catalogIconStore.get(request.params.id);
+      verifyAccessAndContext(licenseState, async (context, request, response) => {
+        const actionsClient = (await context.actions).getActionsClient();
+        const icon = actionsClient.getConnectorIcon(request.params.id);
         if (!icon) {
           return response.notFound();
         }

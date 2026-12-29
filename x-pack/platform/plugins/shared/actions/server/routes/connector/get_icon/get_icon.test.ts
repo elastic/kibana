@@ -9,15 +9,15 @@ import type { Type } from '@kbn/config-schema';
 import { MAX_CONNECTOR_TYPE_ID_LENGTH } from '@kbn/connector-specs';
 import { AuthzDisabled } from '@kbn/core-security-server';
 import { httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
-import { createCatalogIconStore } from '../../../lib/connector_catalog/catalog_icon_store';
 import { licenseStateMock } from '../../../lib/license_state.mock';
+import { actionsClientMock } from '../../../mocks';
 import { mockHandlerArguments } from '../../_mock_handler_arguments';
 import { getConnectorIconRoute } from './get_icon';
 
 const connectorTypeId = '.catalog-connector';
 const icon = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><title>Connector</title></svg>');
 
-function setupRoute(whenCatalogReady: () => Promise<void> = () => Promise.resolve()) {
+function setupRoute() {
   const router = httpServiceMock.createRouter();
   const licenseState = licenseStateMock.create();
   licenseState.getLicenseInformation.mockReturnValue({
@@ -25,18 +25,18 @@ function setupRoute(whenCatalogReady: () => Promise<void> = () => Promise.resolv
     enableAppLink: true,
     message: '',
   });
-  const catalogIconStore = createCatalogIconStore();
-  getConnectorIconRoute(router, licenseState, catalogIconStore, whenCatalogReady);
+  const actionsClient = actionsClientMock.create();
+  getConnectorIconRoute(router, licenseState);
   const [config, handler] = router.get.mock.calls[0];
   const response = httpServerMock.createResponseFactory();
 
   return {
     config,
     licenseState,
-    catalogIconStore,
+    actionsClient,
     response,
     requestIcon: (id: string) => {
-      const [context, request] = mockHandlerArguments({}, { params: { id } });
+      const [context, request] = mockHandlerArguments({ actionsClient }, { params: { id } });
       return handler(context, request, response);
     },
   };
@@ -52,11 +52,12 @@ describe('getConnectorIconRoute', () => {
   });
 
   it('returns 200 with the SVG bytes and serving headers', async () => {
-    const { catalogIconStore, response, requestIcon } = setupRoute();
-    catalogIconStore.replaceAll(new Map([[connectorTypeId, icon]]));
+    const { actionsClient, response, requestIcon } = setupRoute();
+    actionsClient.getConnectorIcon.mockReturnValue(icon);
 
     await requestIcon(connectorTypeId);
 
+    expect(actionsClient.getConnectorIcon).toHaveBeenCalledWith(connectorTypeId);
     expect(response.ok).toHaveBeenCalledWith({
       body: icon,
       headers: {
@@ -77,8 +78,10 @@ describe('getConnectorIconRoute', () => {
   });
 
   it('returns 404 for an unknown connector type when another icon exists', async () => {
-    const { catalogIconStore, response, requestIcon } = setupRoute();
-    catalogIconStore.replaceAll(new Map([[connectorTypeId, icon]]));
+    const { actionsClient, response, requestIcon } = setupRoute();
+    actionsClient.getConnectorIcon.mockImplementation((id) =>
+      id === connectorTypeId ? icon : undefined
+    );
 
     await requestIcon('.unknown-connector');
 
@@ -94,9 +97,8 @@ describe('getConnectorIconRoute', () => {
     expect(() => request.params.validate({ id: `${maxLengthId}a` })).toThrow('maximum length');
   });
 
-  it('rejects the request before waiting for the catalog when the Actions license disallows access', async () => {
-    const whenCatalogReady = jest.fn(() => Promise.resolve());
-    const { licenseState, requestIcon } = setupRoute(whenCatalogReady);
+  it('rejects the request before looking up the icon when the Actions license disallows access', async () => {
+    const { licenseState, actionsClient, requestIcon } = setupRoute();
     licenseState.getLicenseInformation.mockReturnValue({
       showAppLink: true,
       enableAppLink: false,
@@ -106,25 +108,6 @@ describe('getConnectorIconRoute', () => {
     await expect(requestIcon(connectorTypeId)).rejects.toMatchObject({
       output: { statusCode: 403 },
     });
-    expect(whenCatalogReady).not.toHaveBeenCalled();
-  });
-
-  it('waits for the catalog before looking up the icon', async () => {
-    const ready = Promise.withResolvers<void>();
-    const whenCatalogReady = jest.fn(() => ready.promise);
-    const { catalogIconStore, response, requestIcon } = setupRoute(whenCatalogReady);
-    const getIcon = jest.spyOn(catalogIconStore, 'get');
-
-    const pendingResponse = requestIcon(connectorTypeId);
-
-    expect(whenCatalogReady).toHaveBeenCalledTimes(1);
-    expect(getIcon).not.toHaveBeenCalled();
-
-    catalogIconStore.replaceAll(new Map([[connectorTypeId, icon]]));
-    ready.resolve();
-    await pendingResponse;
-
-    expect(getIcon).toHaveBeenCalledWith(connectorTypeId);
-    expect(response.ok).toHaveBeenCalledWith(expect.objectContaining({ body: icon }));
+    expect(actionsClient.getConnectorIcon).not.toHaveBeenCalled();
   });
 });
