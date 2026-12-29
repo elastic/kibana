@@ -27,6 +27,7 @@
       "agentBuilder",
       "agenticInvestigations",
       "cps",
+      "navigation",
       "nightshiftInvestigations",
       "searchInferenceEndpoints",
       "serverless",

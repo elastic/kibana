@@ -206,6 +206,9 @@ export class NightshiftPlugin implements Plugin<
           hidesSectionLinks$: this.hidesSectionLinks$,
           onAvailabilityChange: (isAvailable) => {
             this.isSignificantEventsAvailable = isAvailable;
+            if (isAvailable) {
+              this.hideOverviewNavOnLoad(coreStart, pluginsStart);
+            }
           },
         });
       })
@@ -273,6 +276,26 @@ export class NightshiftPlugin implements Plugin<
       })
       .catch((error) => {
         this.context.logger.get().error(`Failed to register the automation flyout: ${error}`);
+      });
+  }
+
+  /**
+   * Loaded with `import()` like the services above: it only does work once per user and space,
+   * so the page load bundle should not carry it.
+   */
+  private hideOverviewNavOnLoad(coreStart: CoreStart, pluginsStart: NightshiftStartDependencies) {
+    const logger = this.context.logger.get('nightshiftOverviewNav');
+    void import('./application/hide_overview_nav_on_load')
+      .then(({ hideOverviewNavOnLoad }) =>
+        hideOverviewNavOnLoad({
+          coreStart,
+          pluginsStart,
+          isServerless: this.context.env.packageInfo.buildFlavor === 'serverless',
+        })
+      )
+      .catch((error) => {
+        // The next page load retries.
+        logger.warn(`Failed to move Overview under More: ${error}`);
       });
   }
 
