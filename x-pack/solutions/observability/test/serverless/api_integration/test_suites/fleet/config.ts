@@ -21,5 +21,8 @@ export default createTestConfig({
   // include settings from project controller
   esServerArgs: [],
 
-  kbnServerArgs,
+  kbnServerArgs: [
+    ...kbnServerArgs,
+    '--feature_flags.overrides.fleet.serverlessSelfManagedFleetServerEnabled=false',
+  ],
 });

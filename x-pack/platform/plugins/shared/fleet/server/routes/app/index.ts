@@ -22,6 +22,7 @@ import { GenerateServiceTokenError } from '../../errors';
 import type { FleetRequestHandler } from '../../types';
 import { CheckPermissionsRequestSchema, CheckPermissionsResponseSchema } from '../../types';
 import { enableSpaceAwarenessMigration } from '../../services/spaces/enable_space_awareness';
+import { isServerlessSelfManagedFleetServerEnabled } from '../../services/utils/serverless_self_managed_fleet_server';
 import { genericErrorResponse } from '../schema/errors';
 import { FLEET_API_PRIVILEGES } from '../../constants/api_privileges';
 
@@ -53,8 +54,11 @@ export const getCheckPermissionsHandler: FleetRequestHandler<
         } as CheckPermissionsResponse,
       });
     }
-    // check the manage_service_account cluster privilege only on stateful
-    else if (request.query.fleetServerSetup && !isServerless) {
+    // check the manage_service_account cluster privilege on stateful, and on serverless when self-managed Fleet Servers are allowed
+    else if (
+      request.query.fleetServerSetup &&
+      (!isServerless || (await isServerlessSelfManagedFleetServerEnabled(context)))
+    ) {
       const esClient = (await context.core).elasticsearch.client.asCurrentUser;
       const { has_all_requested: hasAllPrivileges } = await esClient.security.hasPrivileges({
         cluster: ['manage_service_account'],

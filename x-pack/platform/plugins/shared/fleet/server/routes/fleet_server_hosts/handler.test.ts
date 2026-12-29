@@ -22,11 +22,15 @@ const putFleetServerHostHandlerWithErrorHandler =
   withDefaultErrorHandler(putFleetServerHostHandler);
 
 describe('fleet server hosts handler', () => {
+  const mockGetBooleanValue = jest.fn();
   const mockContext = {
     core: Promise.resolve({
       savedObjects: {},
       elasticsearch: {
         client: {},
+      },
+      featureFlags: {
+        getBooleanValue: mockGetBooleanValue,
       },
     }),
   } as any;
@@ -36,6 +40,8 @@ describe('fleet server hosts handler', () => {
   };
 
   beforeEach(() => {
+    mockGetBooleanValue.mockReset();
+    mockGetBooleanValue.mockResolvedValue(false);
     jest
       .spyOn(appContextService, 'getLogger')
       .mockReturnValue({ error: jest.fn(), debug: jest.fn() } as any);
@@ -73,6 +79,39 @@ describe('fleet server hosts handler', () => {
     const res = await postFleetServerHostWithErrorHandler(
       mockContext,
       { body: { id: 'host1', host_urls: ['http://elasticsearch:9200'] } } as any,
+      mockResponse as any
+    );
+
+    expect(res).toEqual({ body: { item: { id: 'host1' } } });
+  });
+
+  it('should return ok on post in serverless if host url is different from default and self-managed Fleet Server flag is enabled', async () => {
+    jest.spyOn(appContextService, 'getCloud').mockReturnValue({ isServerlessEnabled: true } as any);
+    mockGetBooleanValue.mockResolvedValue(true);
+
+    const res = await postFleetServerHostWithErrorHandler(
+      mockContext,
+      { body: { id: 'host1', host_urls: ['http://localhost:8080'] } } as any,
+      mockResponse as any
+    );
+
+    expect(mockGetBooleanValue).toHaveBeenCalledWith(
+      'fleet.serverlessSelfManagedFleetServerEnabled',
+      expect.any(Boolean)
+    );
+    expect(res).toEqual({ body: { item: { id: 'host1' } } });
+  });
+
+  it('should return ok on put in serverless if host url is different from default and self-managed Fleet Server flag is enabled', async () => {
+    jest.spyOn(appContextService, 'getCloud').mockReturnValue({ isServerlessEnabled: true } as any);
+    mockGetBooleanValue.mockResolvedValue(true);
+
+    const res = await putFleetServerHostHandlerWithErrorHandler(
+      mockContext,
+      {
+        body: { host_urls: ['http://localhost:8080'] },
+        params: { itemId: 'host1' },
+      } as any,
       mockResponse as any
     );
 

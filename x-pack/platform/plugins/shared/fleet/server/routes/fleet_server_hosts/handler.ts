@@ -6,7 +6,11 @@
  */
 
 import type { TypeOf } from '@kbn/config-schema';
-import type { RequestHandler, SavedObjectsClientContract } from '@kbn/core/server';
+import type {
+  RequestHandler,
+  RequestHandlerContext,
+  SavedObjectsClientContract,
+} from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { isEqual } from 'lodash';
 import Boom from '@hapi/boom';
@@ -20,6 +24,7 @@ import {
 
 import { FleetServerHostUnauthorizedError } from '../../errors';
 import { agentPolicyService, appContextService, fleetServerHostService } from '../../services';
+import { isServerlessSelfManagedFleetServerEnabled } from '../../services/utils/serverless_self_managed_fleet_server';
 
 import type {
   FleetRequestHandler,
@@ -59,11 +64,17 @@ function ensureNoDuplicateSecrets(fleetServerHost: Partial<FleetServerHost>) {
 }
 
 async function checkFleetServerHostsWriteAPIsAllowed(
+  context: Pick<RequestHandlerContext, 'core'>,
   soClient: SavedObjectsClientContract,
   hostUrls: string[]
 ) {
   const cloudSetup = appContextService.getCloud();
   if (!cloudSetup?.isServerlessEnabled) {
+    return;
+  }
+
+  // Self-managed Fleet Servers can use any host URL when the feature flag is enabled.
+  if (await isServerlessSelfManagedFleetServerEnabled(context)) {
     return;
   }
 
@@ -106,7 +117,7 @@ export const postFleetServerHost: RequestHandler<
   const esClient = coreContext.elasticsearch.client.asInternalUser;
 
   // In serverless, allow create fleet server host if host url is same as default.
-  await checkFleetServerHostsWriteAPIsAllowed(soClient, request.body.host_urls);
+  await checkFleetServerHostsWriteAPIsAllowed(context, soClient, request.body.host_urls);
 
   const { id, ...data } = request.body;
   validateFleetServerHostSsl(data);
@@ -186,7 +197,7 @@ export const putFleetServerHostHandler: RequestHandler<
 
     // In serverless, allow update fleet server host if host url is same as default.
     if (request.body.host_urls) {
-      await checkFleetServerHostsWriteAPIsAllowed(soClient, request.body.host_urls);
+      await checkFleetServerHostsWriteAPIsAllowed(context, soClient, request.body.host_urls);
     }
     validateFleetServerHostSsl(request.body);
     ensureNoDuplicateSecrets(request.body);

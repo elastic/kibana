@@ -15,6 +15,7 @@ enabled:
   - x-pack/platform/test/serverless/api_integration/configs/observability/config.group1.ts
   - x-pack/platform/test/serverless/api_integration/configs/observability/config.logs_essentials.group1.ts
   - x-pack/solutions/observability/test/serverless/api_integration/test_suites/fleet/config.ts
+  - x-pack/solutions/observability/test/serverless/api_integration/test_suites/fleet/config.self_managed_fleet_server.ts
   - x-pack/solutions/observability/test/serverless/functional/configs/config.ts
   - x-pack/solutions/observability/test/serverless/functional/configs/config.cases_and_rules.ts
   - x-pack/solutions/observability/test/serverless/functional/configs/config.ml_and_discover.ts
