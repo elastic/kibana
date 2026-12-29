@@ -19,6 +19,7 @@ import {
 import { ANCESTOR_INDEX } from '../constants/field_names';
 import { ANALYZER_PREVIEW_LOADING_TEST_ID, ANALYZER_PREVIEW_TEST_ID } from './test_ids';
 import { getTreeNodes } from '../utils/analyzer_helpers';
+import { normalizeResolverIndexPatterns } from '../utils/normalize_resolver_index_patterns';
 import type { StatsNode } from '../hooks/use_alert_prevalence_from_process_tree';
 import { useAlertPrevalenceFromProcessTree } from '../hooks/use_alert_prevalence_from_process_tree';
 import {
@@ -82,9 +83,10 @@ export const AnalyzerPreview = memo(
             ? ruleParameters.index
             : [ruleParameters.index]
           : [];
-      // Rule APIs accept comma-joined patterns in one entry; split so each stays under the resolver index pattern bound.
-      return (ruleIndices.length > 0 ? ruleIndices : ruleParametersIndices).flatMap((index) =>
-        index.split(',')
+      // Rule APIs accept comma-joined patterns in one entry; normalize so each entry and the
+      // array stay within the resolver index pattern / maxSize bounds.
+      return normalizeResolverIndexPatterns(
+        ruleIndices.length > 0 ? ruleIndices : ruleParametersIndices
       );
     }, [hit]);
     const ancestorId = useMemo(() => getFieldValue(hit, ALERT_ANCESTORS_ID) as string, [hit]);
