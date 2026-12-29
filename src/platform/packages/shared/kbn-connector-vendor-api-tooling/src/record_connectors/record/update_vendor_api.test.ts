@@ -712,6 +712,20 @@ actions:
       expect(fetched).toEqual([]);
     });
 
+    it.each(['tenable-sc-html', 'qualys-reference-html'] as const)(
+      'does not capture a %s reference, which is read a page per operation',
+      async (format) => {
+        await expect(
+          update({
+            formats: { main: format },
+            captures: { main: '<html></html>' },
+            notes: { main: 'Captured.' },
+          })
+        ).rejects.toThrow('main is a Tenable.sc or Qualys reference');
+        expect(fetched).toEqual([]);
+      }
+    );
+
     it('only captures a source the manifest or --source names', async () => {
       await expect(
         update({ captures: { other: specYaml('2.0') }, notes: { other: 'Captured.' } })
@@ -897,7 +911,9 @@ actions:
     it('refuses --pages for a source that is not a Markdown reference', async () => {
       await expect(
         update({ sources: { main: SPEC_URL }, pages: { main: ['api/'] } })
-      ).rejects.toThrow('main: --pages only applies to Markdown references; pass --format');
+      ).rejects.toThrow(
+        'main: --pages only applies to Markdown, Tenable.sc and Qualys references; pass --format'
+      );
     });
 
     it('refuses --format and --pages for a source that does not exist', async () => {

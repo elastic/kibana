@@ -17,6 +17,7 @@ import {
 } from '@elastic/eui';
 import type { HttpStart } from '@kbn/core/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
+import { i18n } from '@kbn/i18n';
 import { KbnInfoCallout } from '@kbn/ui-callout';
 import {
   createHttpServiceAccountsApi,
@@ -24,6 +25,8 @@ import {
 } from '@kbn/nightshift-shared';
 import { DETECTION_ENGINE_API_PATH } from '../../common/constants';
 import { JUDGE_CASE_REPLAY_PATH } from '../../common/judge_case_replay';
+import type { TriagerReplayResponse } from '../../common/triager_replay';
+import { TRIAGER_REPLAY_PATH } from '../../common/triager_replay';
 import type { JudgeCaseReplayResponse } from '../../common/judge_case_replay';
 import type { ReconcileRulesResponse } from '../../common/reconcile';
 import type { DetectionEngineEnableBody } from '../../common/service_account';
@@ -48,7 +51,9 @@ function getEngineActions({ isServerless }: { isServerless: boolean }): EngineAc
   return [
     {
       id: 'service_account_status',
-      label: 'Service account status',
+      label: i18n.translate('xpack.nightshiftDetection.inspector.serviceAccountStatusButtonLabel', {
+        defaultMessage: 'Service account status',
+      }),
       run: async (http) => ({
         view: 'raw',
         response: await http.get(`${DETECTION_ENGINE_API_PATH}/service_account`),
@@ -56,22 +61,30 @@ function getEngineActions({ isServerless }: { isServerless: boolean }): EngineAc
     },
     {
       id: 'set_up_space',
-      label: 'Set up this space',
+      label: i18n.translate('xpack.nightshiftDetection.inspector.setUpSpaceButtonLabel', {
+        defaultMessage: 'Set up this space',
+      }),
       run: async (http) => ({ view: 'raw', response: await setUpSpace({ http, isServerless }) }),
     },
     {
       id: 'tick',
-      label: 'Tick',
+      label: i18n.translate('xpack.nightshiftDetection.inspector.tickButtonLabel', {
+        defaultMessage: 'Tick',
+      }),
       run: (http) => tick({ http, skipBacklog: false }),
     },
     {
       id: 'tick_skip_backlog',
-      label: 'Tick, skip backlog',
+      label: i18n.translate('xpack.nightshiftDetection.inspector.skipBacklogButtonLabel', {
+        defaultMessage: 'Tick, skip backlog',
+      }),
       run: (http) => tick({ http, skipBacklog: true }),
     },
     {
       id: 'reconcile',
-      label: 'Reconcile rules',
+      label: i18n.translate('xpack.nightshiftDetection.inspector.reconcileRulesButtonLabel', {
+        defaultMessage: 'Reconcile rules',
+      }),
       run: async (http) => ({
         view: 'reconcile',
         response: await http.post<ReconcileRulesResponse>(
@@ -81,10 +94,23 @@ function getEngineActions({ isServerless }: { isServerless: boolean }): EngineAc
     },
     {
       id: 'cases',
-      label: 'Cases',
+      label: i18n.translate('xpack.nightshiftDetection.inspector.casesButtonLabel', {
+        defaultMessage: 'Cases',
+      }),
       run: async (http) => ({
         view: 'cases',
         response: await http.post<JudgeCaseReplayResponse>(JUDGE_CASE_REPLAY_PATH),
+      }),
+    },
+    {
+      // This action can call the judge.
+      id: 'triager',
+      label: i18n.translate('xpack.nightshiftDetection.inspector.triageNewestSignalsButtonLabel', {
+        defaultMessage: 'Triage newest signals',
+      }),
+      run: async (http) => ({
+        view: 'raw',
+        response: await http.post<TriagerReplayResponse>(TRIAGER_REPLAY_PATH),
       }),
     },
   ];
@@ -199,7 +225,9 @@ export function InspectorPage({
   return (
     <EuiPageTemplate data-test-subj="nightshiftDetectionInspector" restrictWidth={false}>
       <EuiPageTemplate.Header
-        pageTitle="Detection engine inspector"
+        pageTitle={i18n.translate('xpack.nightshiftDetection.inspector.pageTitle', {
+          defaultMessage: 'Detection engine inspector',
+        })}
         rightSideItems={[
           <HealthBadge key="health" health={engineRuns.health} error={engineRuns.healthError} />,
           ...(discoverLinks
@@ -210,7 +238,9 @@ export function InspectorPage({
                   href={discoverLinks.getSignalsHref({ from: 'now-24h', to: 'now' })}
                   data-test-subj="nightshiftDetectionInspectorSignalsLink"
                 >
-                  Signals of the last 24 hours in Discover
+                  {i18n.translate('xpack.nightshiftDetection.inspector.openSignalsLinkText', {
+                    defaultMessage: 'Signals of the last 24 hours in Discover',
+                  })}
                 </EuiButtonEmpty>,
               ]
             : []),
@@ -219,7 +249,10 @@ export function InspectorPage({
       <EuiPageTemplate.Section>
         <KbnInfoCallout
           size="s"
-          title="Temporary page for the engine's developers. Ticks and reconciles run as this space's detection service account; the page is deleted before the engine ships on."
+          title={i18n.translate('xpack.nightshiftDetection.inspector.developerCalloutTitle', {
+            defaultMessage:
+              'Ticks and reconciliations run as the detection service account for this space.',
+          })}
         />
         <EuiSpacer />
         <EuiFlexGroup gutterSize="s" wrap responsive={false}>
@@ -248,7 +281,11 @@ export function InspectorPage({
         <EuiSpacer />
         {results.length === 0 ? (
           <EuiText color="subdued" size="s">
-            <p>Nothing run yet in this session.</p>
+            <p>
+              {i18n.translate('xpack.nightshiftDetection.inspector.noResultsDescription', {
+                defaultMessage: 'Nothing run yet in this session.',
+              })}
+            </p>
           </EuiText>
         ) : (
           results.map((result) => (
