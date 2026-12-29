@@ -79,7 +79,7 @@ export interface DeclarativeAction {
 }
 
 export interface DeclarativeConnectorSpec {
-  schemaVersion: 1;
+  schemaVersion: number;
   id: string;
   version: string;
   metadata: DeclarativeConnectorMetadata;

@@ -11,3 +11,9 @@ export { executeDeclarativeRequest } from './execute_declarative_request';
 export { TemplateRenderError } from './render_template';
 export { DeclarativeConnectorSpecError } from './types';
 export type { DeclarativeAction, DeclarativeConnectorSpec, DeclarativeRequest } from './types';
+export {
+  SCHEMA_VERSION_FEATURES,
+  SUPPORTED_SCHEMA_VERSION,
+  getSchemaVersionFeatureError,
+} from './schema_version';
+export type { DeclarativeFormatFeature } from './schema_version';

@@ -22,6 +22,7 @@ import { ActionExecutor } from '../action_executor';
 import { SpecVersionUnavailableError } from '../errors';
 import { ConnectorRateLimiter } from '../connector_rate_limiter';
 import { loadFixture } from '../declarative_connectors/__fixtures__/load_fixture';
+import { SUPPORTED_SCHEMA_VERSION } from '../declarative_connectors/schema_version';
 import { licenseStateMock } from '../license_state.mock';
 import { TaskRunnerFactory } from '../task_runner_factory';
 import { inMemoryMetricsMock } from '../../monitoring/in_memory_metrics.mock';
@@ -299,6 +300,40 @@ describe('loadCatalogConnectorTypes', () => {
     expect(registry.has('.declarative-bad')).toBe(false);
     expect(logger.warn).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('.declarative-bad'));
+  });
+
+  it('skips a spec with a newer schemaVersion, marks it unbuildable, and registers the others', async () => {
+    const markUnbuildableVersion = jest.spyOn(registry, 'markUnbuildableVersion');
+    const futureVersion = SUPPORTED_SCHEMA_VERSION + 1;
+    const storage = createStorage({
+      manifest: createManifest([
+        { id: '.declarative-good', version: '1.0' },
+        { id: '.declarative-future', version: '1.0' },
+      ]),
+      definitions: [
+        createDefinition('.declarative-good', '1.0'),
+        createDefinition(
+          '.declarative-future',
+          '1.0',
+          createYaml('.declarative-future', '1.0').replace(
+            'schemaVersion: 1',
+            `schemaVersion: ${futureVersion}`
+          )
+        ),
+      ],
+    });
+
+    await expect(load(storage)).resolves.toBe(1);
+
+    expect(registry.has('.declarative-good')).toBe(true);
+    expect(registry.has('.declarative-future')).toBe(false);
+    expect(markUnbuildableVersion).toHaveBeenCalledWith('.declarative-future', '1.0');
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `uses schemaVersion ${futureVersion}, but this Kibana supports up to schemaVersion ${SUPPORTED_SCHEMA_VERSION}`
+      )
+    );
   });
 
   it('skips a spec whose id is already registered and keeps the in-tree type', async () => {

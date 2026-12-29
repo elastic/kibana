@@ -12,6 +12,7 @@ import { getAuthModeForAuthTypeId } from '@kbn/connector-specs';
 import { authTypeSpecs } from '@kbn/connector-specs/server';
 import { z, ZodError, lazySchema } from '@kbn/zod/v4';
 import { isExactSpecVersion } from '../resolve_connector_spec_version';
+import { assertSupportedSchemaVersion } from './schema_version';
 import type {
   DeclarativeConnectorSpec,
   DeclarativeJsonSchema,
@@ -367,7 +368,7 @@ const assertTemplateRoots = (actionName: string, request: DeclarativeRequest): v
 const connectorSpecSchema = lazySchema(() =>
   z
     .object({
-      schemaVersion: z.literal(1),
+      schemaVersion: z.number().int().min(1),
       id: z.string().regex(/^\.[a-z0-9_-]+$/),
       version: z
         .string({ error: VERSION_FORMAT_MESSAGE })
@@ -438,7 +439,7 @@ const withVersionAsWritten = (document: Document, parsed: unknown): unknown => {
   return { ...parsed, version: versionNode.source };
 };
 
-/** Parses a schemaVersion 1 YAML catalog contract into a declarative connector spec. */
+/** Parses a YAML catalog contract into a declarative connector spec. */
 export const parseDeclarativeConnectorSpec = (raw: string): DeclarativeConnectorSpec => {
   let parsed: unknown;
   try {
@@ -456,6 +457,7 @@ export const parseDeclarativeConnectorSpec = (raw: string): DeclarativeConnector
   }
 
   try {
+    assertSupportedSchemaVersion(parsed);
     const connector = connectorSpecSchema.parse(parsed);
     const authTypes = normalizeAuth(connector.auth);
     for (const authType of authTypes) {
