@@ -124,7 +124,7 @@ const isSet = (path: string, context: { input: unknown; config: unknown }): bool
     }
     current = (current as Record<string, unknown>)[segment];
   }
-  return current !== undefined && current !== null;
+  return current !== undefined;
 };
 
 const matchesWhen = (

@@ -43,9 +43,9 @@ describe('selectRequestVariant', () => {
     expect(pathFor({ b: 2 })).toBe('/no-a');
   });
 
-  it('treats undefined and null as unset, and falsy values as set', () => {
+  it('treats only undefined as unset, and null and falsy values as set, as $ifSet does', () => {
     expect(pathFor({ a: undefined, b: 2 })).toBe('/no-a');
-    expect(pathFor({ a: null, b: 2 })).toBe('/no-a');
+    expect(pathFor({ a: null, b: 2 })).toBe('/ab');
     expect(pathFor({ a: 0, b: '' })).toBe('/ab');
     expect(pathFor({ a: false, b: false })).toBe('/ab');
   });
