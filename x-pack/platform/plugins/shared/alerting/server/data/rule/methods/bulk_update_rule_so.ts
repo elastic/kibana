@@ -15,7 +15,7 @@ import type { RawRule } from '../../../types';
 
 export interface BulkUpdateRuleSoParams {
   savedObjectsClient: SavedObjectsClientContract;
-  rules: Array<{ id: string; attributes: Partial<RawRule> }>;
+  rules: Array<{ id: string; attributes: Partial<RawRule>; version?: string }>;
   options?: SavedObjectsBulkUpdateOptions;
 }
 
@@ -26,6 +26,7 @@ export const bulkUpdateRuleSo = (
     type: RULE_SAVED_OBJECT_TYPE,
     id: rule.id,
     attributes: rule.attributes,
+    ...(rule.version !== undefined ? { version: rule.version } : {}),
   }));
 
   return params.savedObjectsClient.bulkUpdate<RawRule>(rulesToUpdate, params.options);

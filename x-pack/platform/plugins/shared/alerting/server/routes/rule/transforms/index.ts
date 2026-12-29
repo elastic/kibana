@@ -25,3 +25,12 @@ export {
   transformRuleToRuleResponseInternal as transformRuleToRuleResponseInternalV1,
   transformRuleActions as transformRuleActionsInternalV1,
 } from './transform_rule_to_rule_response_internal/v1';
+
+export {
+  transformBulkSnoozeUnsnoozeRulesRequest,
+  transformBulkSnoozeUnsnoozeResponse,
+} from './transform_bulk_snooze_unsnooze_alerts/latest';
+export {
+  transformBulkSnoozeUnsnoozeRulesRequest as transformBulkSnoozeUnsnoozeRulesRequestV1,
+  transformBulkSnoozeUnsnoozeResponse as transformBulkSnoozeUnsnoozeResponseV1,
+} from './transform_bulk_snooze_unsnooze_alerts/v1';
