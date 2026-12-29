@@ -147,10 +147,12 @@ import {
   buildTypeFromStoredSpec,
   CATALOG_MAX_MANIFEST_ENTRIES,
   CATALOG_REQUEST_WAIT_MS,
+  createCatalogIconStore,
   createConnectorCatalogStorage,
   createContentHashVerifier,
   startConnectorCatalog,
   syncConnectorCatalog,
+  type CatalogIconStore,
   type ConnectorCatalogHandle,
 } from './lib/connector_catalog';
 import { checkEprManifestUpdate, createEprCatalogSource } from './lib/connector_catalog/epr';
@@ -360,6 +362,7 @@ export class ActionsPlugin implements Plugin<
   private isCatalogFeatureFlagEnabled = false;
   private connectorCatalogFeatureFlagSubscription?: Subscription;
   private connectorCatalog?: ConnectorCatalogHandle;
+  private readonly catalogIconStore: CatalogIconStore = createCatalogIconStore();
   private catalogReady: Promise<void> = Promise.resolve();
   // Request paths wait on this instead of catalogReady. It resolves at ready or after CATALOG_REQUEST_WAIT_MS.
   private catalogRequestWait: Promise<void> = Promise.resolve();
@@ -1298,6 +1301,7 @@ export class ActionsPlugin implements Plugin<
             }
           : undefined,
       actionTypeRegistry: actionTypeRegistry!,
+      iconStore: this.catalogIconStore,
       buildType: (definition) => {
         if (!setupContract) {
           throw new Error('The actions plugin setup contract is not available.');
