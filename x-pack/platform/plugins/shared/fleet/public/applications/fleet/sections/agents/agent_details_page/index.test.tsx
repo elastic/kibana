@@ -10,11 +10,9 @@ import { act, fireEvent } from '@testing-library/react';
 
 import { createFleetTestRendererMock } from '../../../../../mock';
 import type { Agent } from '../../../types';
-import { ExperimentalFeaturesService } from '../../../services';
 
 const mockCloseActionsMenu = jest.fn();
 
-jest.mock('../../../../../services/experimental_features');
 jest.mock('../../../hooks', () => ({
   ...jest.requireActual('../../../hooks'),
   useGetOneAgent: jest.fn(),
@@ -77,7 +75,6 @@ import { useGetOneAgent } from '../../../hooks';
 import { AgentDetailsPage } from '.';
 
 const mockedUseGetOneAgent = jest.mocked(useGetOneAgent);
-const mockedExperimentalFeaturesService = jest.mocked(ExperimentalFeaturesService);
 
 const mockAgent = (overrides: Partial<Agent> = {}): Agent =>
   ({
@@ -95,17 +92,7 @@ const mockAgent = (overrides: Partial<Agent> = {}): Agent =>
   }) as unknown as Agent;
 
 describe('AgentDetailsPage', () => {
-  const setupMocks = ({
-    agent,
-    enableOtelUI = false,
-  }: {
-    agent: Agent;
-    enableOtelUI?: boolean;
-  }) => {
-    mockedExperimentalFeaturesService.get.mockReturnValue({
-      enableOtelUI,
-    } as any);
-
+  const setupMocks = ({ agent }: { agent: Agent }) => {
     mockedUseGetOneAgent.mockReturnValue({
       isLoading: false,
       isInitialRequest: false,
@@ -129,46 +116,39 @@ describe('AgentDetailsPage', () => {
     jest.clearAllMocks();
   });
 
-  it('should render CollectorDetailsContent for OPAMP agent when enableOtelUI is true', async () => {
-    setupMocks({ agent: mockAgent({ type: 'OPAMP' }), enableOtelUI: true });
+  it('should render CollectorDetailsContent for OPAMP agent', async () => {
+    setupMocks({ agent: mockAgent({ type: 'OPAMP' }) });
     const result = await render();
     expect(result.queryByText('CollectorDetailsContent')).not.toBeNull();
     expect(result.queryByText('AgentDetailsContent')).toBeNull();
   });
 
   it('should not show Diagnostics tab for OPAMP collector', async () => {
-    setupMocks({ agent: mockAgent({ type: 'OPAMP' }), enableOtelUI: true });
+    setupMocks({ agent: mockAgent({ type: 'OPAMP' }) });
     const result = await render();
     expect(result.queryByText('Diagnostics')).toBeNull();
   });
 
   it('should show Diagnostics tab for non-collector agents', async () => {
-    setupMocks({ agent: mockAgent({ type: 'PERMANENT' }), enableOtelUI: true });
+    setupMocks({ agent: mockAgent({ type: 'PERMANENT' }) });
     const result = await render();
     expect(result.queryByText('Diagnostics')).not.toBeNull();
   });
 
   it('should not show Settings tab for OPAMP collector', async () => {
-    setupMocks({ agent: mockAgent({ type: 'OPAMP' }), enableOtelUI: true });
+    setupMocks({ agent: mockAgent({ type: 'OPAMP' }) });
     const result = await render();
     expect(result.queryByText('Settings')).toBeNull();
   });
 
   it('should show Settings tab for non-collector agents', async () => {
-    setupMocks({ agent: mockAgent({ type: 'PERMANENT' }), enableOtelUI: true });
+    setupMocks({ agent: mockAgent({ type: 'PERMANENT' }) });
     const result = await render();
     expect(result.queryByText('Settings')).not.toBeNull();
   });
 
   it('should render AgentDetailsContent for non-OPAMP agent', async () => {
-    setupMocks({ agent: mockAgent({ type: 'PERMANENT' }), enableOtelUI: true });
-    const result = await render();
-    expect(result.queryByText('AgentDetailsContent')).not.toBeNull();
-    expect(result.queryByText('CollectorDetailsContent')).toBeNull();
-  });
-
-  it('should render AgentDetailsContent for OPAMP agent when enableOtelUI is false', async () => {
-    setupMocks({ agent: mockAgent({ type: 'OPAMP' }), enableOtelUI: false });
+    setupMocks({ agent: mockAgent({ type: 'PERMANENT' }) });
     const result = await render();
     expect(result.queryByText('AgentDetailsContent')).not.toBeNull();
     expect(result.queryByText('CollectorDetailsContent')).toBeNull();
