@@ -288,6 +288,7 @@ export class AgentBuilderPlugin implements Plugin<
       onClose,
       onConversationUpdated,
       trailingActions,
+      type,
     }: OpenConversationDetailsOptions): Promise<() => void> => {
       const { openConversationDetailsFlyout } =
         await import('./flyout/open_conversation_details_flyout');
@@ -299,6 +300,7 @@ export class AgentBuilderPlugin implements Plugin<
         onClose,
         onConversationUpdated,
         trailingActions,
+        type,
       });
     };
 

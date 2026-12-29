@@ -54,6 +54,7 @@ export interface OpenConversationDetailsFlyoutOptions {
   onClose?: () => void;
   onConversationUpdated?: () => void;
   trailingActions?: EuiFlyoutMenuAction[];
+  type?: 'push' | 'overlay';
 }
 
 export const openConversationDetailsFlyout = async ({
@@ -64,6 +65,7 @@ export const openConversationDetailsFlyout = async ({
   onClose,
   onConversationUpdated,
   trailingActions,
+  type = 'push',
 }: OpenConversationDetailsFlyoutOptions): Promise<() => void> => {
   const flyoutId = generateFlyoutId();
   const queryClient = new QueryClient();
@@ -80,7 +82,8 @@ export const openConversationDetailsFlyout = async ({
       historyKey: CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY,
       flyoutMenuProps: { title: FLYOUT_TITLE, trailingActions },
       ...getConversationDetailsFlyoutWidthProps(),
-      type: 'push',
+      type,
+      ownFocus: type === 'push',
       role: 'region',
       'data-test-subj': 'agentBuilderConversationDetailsFlyout-snapshot',
     },
