@@ -24,6 +24,7 @@ import {
   EVALS_EXPERIMENT_URL,
   EVALS_EXPERIMENTS_URL,
   EVALS_SCORES_URL,
+  EVALS_SCORES_REFRESH_URL,
   GetEvaluationDatasetResponse,
   GetEvaluationExperimentResponse,
   GetEvaluationExperimentDatasetExamplesResponse,
@@ -43,6 +44,7 @@ import {
   type DatasetMaturity,
   type EvaluationScoreDocument,
   type IngestScoresRequestBodyInput,
+  type IngestScoresRequestQueryInput,
   type PinnedBaseline,
   type Model as EvalsModel,
 } from '@kbn/evals-common';
@@ -225,11 +227,22 @@ export class EvalsClient {
     return this.homeSpaceId ? `/s/${encodeURIComponent(this.homeSpaceId)}${path}` : path;
   }
 
-  async ingestScores(request: IngestScoresRequestBodyInput): Promise<IngestScoresResult> {
+  /**
+   * Writes a batch of scores. With `waitForRefresh: false` the server returns without waiting for
+   * the next index refresh, so the scores may not be searchable yet when this resolves.
+   */
+  async ingestScores(
+    request: IngestScoresRequestBodyInput,
+    { waitForRefresh = true }: { waitForRefresh?: boolean } = {}
+  ): Promise<IngestScoresResult> {
     const body = IngestScoresRequestBody.parse(request);
+    const query: IngestScoresRequestQueryInput = {
+      refresh: waitForRefresh ? 'wait_for' : 'false',
+    };
     const response = await this.kbnClient.request({
       path: this.path(EVALS_SCORES_URL),
       method: 'POST',
+      query,
       body,
       headers: VERSIONED_HEADERS,
       ignoreErrors: [400, 429, 500],
@@ -254,6 +267,21 @@ export class EvalsClient {
     }
 
     return IngestScoresResponse.parse(data);
+  }
+
+  /**
+   * Makes every score ingested so far searchable, including those sent with `waitForRefresh: false`.
+   * Resolves to `false` when the server has no refresh route: such a server also ignores
+   * `refresh=false`, so every write to it already waited for a refresh.
+   */
+  async refreshScores(): Promise<boolean> {
+    const { status } = await this.kbnClient.request({
+      path: this.path(EVALS_SCORES_REFRESH_URL),
+      method: 'POST',
+      headers: VERSIONED_HEADERS,
+      ignoreErrors: [404],
+    });
+    return status !== 404;
   }
 
   async getExperimentStats(

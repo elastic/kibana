@@ -5,23 +5,23 @@
  * 2.0.
  */
 
-import {
-  crashRateOf,
-  mobilePanelRangeQuery,
-  withCrashRateSeries,
-  type CrashRateSeriesRow,
-} from '../../../common/mobile/crash_rate';
+import { crashRateOf, type CrashRateSeriesRow } from '../../../common/mobile/crash_rate';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
 import { MIN_BUCKET_SESSIONS } from '../../../common/mobile/releases';
 import type { MobileCrashRatePoint, MobileCrashRateResponse } from '../../../common/types/mobile';
-import { mobileTimeFilter, runEsql } from '../../lib/esql';
+import { runEsql } from '../../lib/esql';
 import { getHistogramInterval } from '../../lib/helpers/time_series';
 import {
   allBucketTimestamps,
   fillBuckets,
   getBucketTimestamps,
 } from '../../lib/mobile/bucket_timestamps';
+import {
+  mobileCrashRateSeriesQuery,
+  mobileSummariesScopeQuery,
+} from '../../lib/mobile/summary_queries';
 import type { MobileSeriesSearch } from './mobile_params';
+import { toSources } from '../../../common/indices';
 
 const emptyPoint = (timestamp: number): MobileCrashRatePoint => ({
   timestamp,
@@ -30,9 +30,10 @@ const emptyPoint = (timestamp: number): MobileCrashRatePoint => ({
   crashRate: null,
 });
 
-/** The session crash rate per bucket of the range, every bucket included. */
+/** The session crash rate per bucket of the range from the session summaries, every bucket included. */
 export const getMobileCrashRate = async ({
   esClient,
+  indices,
   filters,
   start,
   end,
@@ -49,13 +50,14 @@ export const getMobileCrashRate = async ({
     end,
     interval: histogram.interval,
     timeZone,
+    indices: toSources(indices.mobileSessions),
   });
   bucketTimestamps.catch(() => {});
   const rows = await runEsql<CrashRateSeriesRow>(
     esClient,
     'get_mobile_crash_rate',
-    withCrashRateSeries(mobilePanelRangeQuery(filters, start, end), histogram.interval),
-    mobileTimeFilter(start, end, environment),
+    mobileCrashRateSeriesQuery(indices, histogram.interval),
+    mobileSummariesScopeQuery({ ...filters, environment, start, end, overlap: false }),
     timeZone
   );
   const points = rows.map((row): MobileCrashRatePoint => {

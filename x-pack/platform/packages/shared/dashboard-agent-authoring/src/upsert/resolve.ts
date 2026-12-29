@@ -14,7 +14,11 @@ import {
   type PlannedControl,
 } from '../controls';
 import type { PanelContentSource, ResolvePanelContent } from '../panels';
-import type { PanelContent, PanelContentAttempt, ResolveEsqlVariables } from '../resolve_panel';
+import type {
+  PanelContent,
+  PanelContentAttempt,
+  PanelResolutionRequestBase,
+} from '../resolve_panel';
 import type {
   ResolveAttachmentPanel,
   ResolveControlFieldCapabilities,
@@ -48,7 +52,7 @@ export interface ResolvedChanges {
 const resolveContent = (
   content: PanelContentSource,
   { resolvePanelContent, resolveAttachmentPanel }: PanelResolvers,
-  resolveEsqlVariables: ResolveEsqlVariables
+  context: Pick<PanelResolutionRequestBase, 'resolveEsqlVariables' | 'timeRange'>
 ): PanelContentAttempt | Promise<PanelContentAttempt> => {
   switch (content.source) {
     case 'config':
@@ -56,7 +60,7 @@ const resolveContent = (
     case 'attachment':
       return resolveAttachmentPanel(content.attachmentId);
     case 'request':
-      return resolvePanelContent({ ...content.request, resolveEsqlVariables });
+      return resolvePanelContent({ ...content.request, ...context });
   }
 };
 
@@ -109,11 +113,10 @@ export const resolvePlan = async ({
     Promise.all(
       panels.map(({ id, content }) => {
         if (!content) return undefined;
-        return resolveContent(
-          content,
-          resolvers,
-          getEsqlVariablesResolver(sectionIdByPanelId.get(id))
-        );
+        return resolveContent(content, resolvers, {
+          resolveEsqlVariables: getEsqlVariablesResolver(sectionIdByPanelId.get(id)),
+          timeRange,
+        });
       })
     ),
     resolveControls({

@@ -8,6 +8,7 @@
 import { screen, within, act } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { EuiTableTestHarness } from '@kbn/test-eui-helpers';
+import moment from 'moment-timezone';
 
 import './mocks';
 import { getAutoFollowPatternMock } from './fixtures/auto_follow_pattern';
@@ -35,6 +36,8 @@ describe('<AutoFollowPatternList />', () => {
 
   beforeAll(() => {
     jest.useFakeTimers();
+    // The expected error timestamps are New York times.
+    moment.tz.setDefault('America/New_York');
   });
 
   afterAll(() => {

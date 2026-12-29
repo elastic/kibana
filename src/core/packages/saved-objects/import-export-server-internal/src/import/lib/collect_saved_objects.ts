@@ -66,6 +66,9 @@ export async function collectSavedObjects({
       });
       return false;
     }),
+    // An import file can hold any property. Remove `acl`, so that an access control list never
+    // enters Kibana from a file.
+    createMapStream(({ acl, ...object }: SavedObject & { acl?: unknown }) => object),
     ...(accessControlTransforms?.filterStream ? [accessControlTransforms.filterStream] : []),
     ...(accessControlTransforms?.mapStream ? [accessControlTransforms.mapStream] : []),
     createFilterStream<SavedObject>((obj) => (filter ? filter(obj) : true)),

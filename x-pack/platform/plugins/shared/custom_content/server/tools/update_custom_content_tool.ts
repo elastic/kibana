@@ -124,6 +124,7 @@ On success this returns \`attachment_id\` and \`version\`. You MUST render the u
         resolveEsqlVariables: currentData?.esql_variables?.length
           ? async () => currentData.esql_variables
           : undefined,
+        timeRange: currentData?.time_range,
         existing: {
           esqlQueries: existingQueries,
           template: currentData?.panel_template || undefined,

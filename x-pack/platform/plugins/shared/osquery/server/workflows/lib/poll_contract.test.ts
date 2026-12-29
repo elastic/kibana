@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { deriveStepStatus, parseWaitTimeoutMs, rollupPackStatus } from './poll_contract';
+import {
+  deriveStepStatus,
+  parseWaitTimeoutMs,
+  rollupPackStatus,
+  statusForIncompleteRows,
+} from './poll_contract';
 import type { StepStatus } from '../../../common/workflows/contract/schemas';
 
 describe('poll_contract', () => {
@@ -116,6 +121,17 @@ describe('poll_contract', () => {
 
     it('clamps values above the cap', () => {
       expect(parseWaitTimeoutMs('5h', bounds)).toBe(1_800_000);
+    });
+  });
+
+  describe('statusForIncompleteRows', () => {
+    it.each<[StepStatus, StepStatus]>([
+      ['success', 'partial'],
+      ['partial', 'partial'],
+      ['failed', 'failed'],
+      ['timed_out', 'timed_out'],
+    ])('%s becomes %s', (status, expected) => {
+      expect(statusForIncompleteRows(status)).toBe(expected);
     });
   });
 

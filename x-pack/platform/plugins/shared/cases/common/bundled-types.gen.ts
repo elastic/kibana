@@ -1247,6 +1247,105 @@ export const Templates = lazySchema(() =>
 export type Templates = z.infer<typeof Templates>;
 
 /**
+  * The custom observable types. If you send this array, it replaces all existing custom types, and any type you leave out is deleted. To change how a type is auto-extracted, use `observableTypeSettings`.
+
+  */
+export const ObservableTypesRequest = lazySchema(() =>
+  z
+    .array(
+      z.object({
+        /**
+         * The observable type key.
+         */
+        key: z
+          .string()
+          .min(1)
+          .max(36)
+          .regex(/^[a-z0-9_-]+$/)
+          .describe('The observable type key.'),
+        /**
+         * The observable type label.
+         */
+        label: z.string().min(1).max(50).describe('The observable type label.'),
+      })
+    )
+    .max(10)
+);
+export type ObservableTypesRequest = z.infer<typeof ObservableTypesRequest>;
+
+/**
+  * The auto-extract settings for preset and custom observable types, one entry per type key. If you send this array, it replaces all existing settings, and any type you leave out reverts to its default settings. A create request without this array removes all existing settings. Only owners that support automatic observable extraction can set it.
+
+  */
+export const ObservableTypeSettingsRequest = lazySchema(() =>
+  z
+    .array(
+      z.object({
+        /**
+      * The key of a preset or custom observable type.
+
+      */
+        key: z
+          .string()
+          .min(1)
+          .max(36)
+          .regex(/^[a-z0-9_-]+$/)
+          .describe('The key of a preset or custom observable type.\n'),
+        /**
+      * The alert or event fields to auto-extract values from. For a preset type, list only the fields you change or add. Each field can be listed only once per type.
+
+      */
+        paths: z
+          .array(
+            z.object({
+              /**
+      * The alert or event field name, matched exactly against the flattened `_source`
+
+      */
+              path: z
+                .string()
+                .min(1)
+                .max(256)
+                .describe(
+                  'The alert or event field name, matched exactly against the flattened `_source`\n'
+                ),
+              /**
+               * When `false`, auto-extract skips this field.
+               */
+              enabled: z.boolean().describe('When `false`, auto-extract skips this field.'),
+              /**
+      * Values to skip. Matching is exact and case-sensitive.
+
+      */
+              excludedValues: z
+                .array(z.string().min(1).max(256))
+                .max(50)
+                .optional()
+                .describe('Values to skip. Matching is exact and case-sensitive.\n'),
+            })
+          )
+          .max(50)
+          .optional()
+          .describe(
+            'The alert or event fields to auto-extract values from. For a preset type, list only the fields you change or add. Each field can be listed only once per type.\n'
+          ),
+        /**
+      * An RE2 regular expression that values must match. Custom types only.
+
+      */
+        valuePattern: z
+          .string()
+          .min(1)
+          .max(256)
+          .optional()
+          .describe('An RE2 regular expression that values must match. Custom types only.\n'),
+      })
+    )
+    .max(19)
+);
+export type ObservableTypeSettingsRequest = z.infer<typeof ObservableTypeSettingsRequest>;
+
+/**
  * External connection details, such as the closure type and default connector for cases.
  */
 export const SetCaseConfigurationRequest = lazySchema(() =>
@@ -1351,6 +1450,8 @@ export const SetCaseConfigurationRequest = lazySchema(() =>
       .describe(
         "Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. When omitted, defaults to the owner's default: `true` for Security, `false` for Stack and Observability. Observable extraction is available only for Security cases. For Stack and Observability cases, a value that is not sent resolves to `false`, and setting it to `true` returns a 400 error.\n"
       ),
+    observableTypes: ObservableTypesRequest.optional(),
+    observableTypeSettings: ObservableTypeSettingsRequest.optional(),
     owner: Owner,
     templates: Templates.optional(),
     /**
@@ -1474,6 +1575,8 @@ export const UpdateCaseConfigurationRequest = lazySchema(() =>
       .describe(
         'Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. Observable extraction is available only for Security cases. For Stack and Observability cases, changing it to `true` returns a 400 error. A request that keeps an already stored `true` is accepted.\n'
       ),
+    observableTypes: ObservableTypesRequest.optional(),
+    observableTypeSettings: ObservableTypeSettingsRequest.optional(),
     templates: Templates.optional(),
     /**
       * Workflow tags that limit which workflows appear in Cases workflow selectors. An empty array shows all workflows.
@@ -1523,13 +1626,24 @@ export const TemplateV2Response = lazySchema(() =>
       .max(50)
       .describe('The owning solution (e.g. cases, observability, securitySolution).'),
     /**
-     * The parsed template definition.
-     */
-    definition: z.unknown().describe('The parsed template definition.'),
+      * The parsed template definition. This is derived output rebuilt from the stored YAML: keys appear in schema order rather than the order you wrote them, keys the schema does not recognize are omitted, and defaults are filled in (for example `type: keyword` on fields and `combine: all` on `show_when` conditions). Treat `definitionString` as the source of truth when storing or diffing a template.
+
+      */
+    definition: z
+      .unknown()
+      .describe(
+        'The parsed template definition. This is derived output rebuilt from the stored YAML: keys appear in schema order rather than the order you wrote them, keys the schema does not recognize are omitted, and defaults are filled in (for example `type: keyword` on fields and `combine: all` on `show_when` conditions). Treat `definitionString` as the source of truth when storing or diffing a template.\n'
+      ),
     /**
-     * The raw YAML definition string.
-     */
-    definitionString: z.string().max(30000).describe('The raw YAML definition string.'),
+      * The raw YAML definition string, exactly as stored. Send it back unchanged as `definitionString` (or `definition`) when creating or replacing a template.
+
+      */
+    definitionString: z
+      .string()
+      .max(30000)
+      .describe(
+        'The raw YAML definition string, exactly as stored. Send it back unchanged as `definitionString` (or `definition`) when creating or replacing a template.\n'
+      ),
     /**
      * The version number of this template revision.
      */
@@ -1648,7 +1762,7 @@ export type GetCaseTemplatesResponse = z.infer<typeof GetCaseTemplatesResponse>;
 /**
   * The body for creating or fully replacing a case template. Server-managed attributes (author, usage statistics, field summaries, version flags) are computed and cannot be set.
 
-Resource limits (enforced on write; a violation returns `400`): an owner may have at most 200 templates per space, and a definition may declare at most 200 fields. Version history is intentionally uncapped. A single stored extended-field value may not exceed 30000 UTF-8 bytes. The YAML `definition` string itself may not exceed 30000 characters (enforced on create, update, and `dry_run`).
+Resource limits (enforced on write; a violation returns `400`): an owner may have at most 200 templates per space, and a definition may declare at most 200 fields. Version history is intentionally uncapped. A single stored extended-field value may not exceed 30000 UTF-8 bytes. The YAML definition may not exceed 30000 characters, whether you send it as `definitionString`, as a `definition` string, or as a `definition` object (the limit applies to the YAML the object is converted to). It is enforced on create, update, and `dry_run`.
 
   */
 export const TemplateWriteRequest = lazySchema(() =>
@@ -1667,14 +1781,25 @@ export const TemplateWriteRequest = lazySchema(() =>
       ),
     owner: Owner,
     /**
-      * The template definition as a YAML string: case defaults (name, severity, category, tags, assignees, connector, settings) and a `fields` array of inline field definitions or `$ref` entries pointing into the owner's field library. Stored field values appear on cases under `extended_fields` keys shaped `<field_name>_as_<storage_type>`. Observable extraction (`settings.extractObservables`) is available only for Security templates. For Stack and Observability templates, setting it to `true` returns a 400 error. An update that keeps an already stored `true` for the same owner is accepted.
+      * The template definition as a YAML string, the same value GET returns as `definitionString`. Exactly one of `definition` or `definitionString` is required; sending both, or neither, returns a `400`.
+
+      */
+    definitionString: z
+      .string()
+      .max(30000)
+      .optional()
+      .describe(
+        'The template definition as a YAML string, the same value GET returns as `definitionString`. Exactly one of `definition` or `definitionString` is required; sending both, or neither, returns a `400`.\n'
+      ),
+    /**
+      * The template definition, either as a YAML string or as an object (the shape GET returns as `definition`). Exactly one of `definition` or `definitionString` is required; sending both, or neither, returns a `400`. Keys the schema does not recognize are rejected with a `400`. The definition contains case defaults (name, severity, category, tags, assignees, connector, settings) and a `fields` array of inline field definitions or `$ref` entries pointing into the owner's field library. Stored field values appear on cases under `extended_fields` keys shaped `<field_name>_as_<storage_type>`. Observable extraction (`settings.extractObservables`) is available only for Security templates. For Stack and Observability templates, setting it to `true` returns a 400 error. An update that keeps an already stored `true` for the same owner is accepted.
 
       */
     definition: z
-      .string()
-      .max(30000)
+      .union([z.string().max(30000), z.object({}).catchall(z.unknown())])
+      .optional()
       .describe(
-        "The template definition as a YAML string: case defaults (name, severity, category, tags, assignees, connector, settings) and a `fields` array of inline field definitions or `$ref` entries pointing into the owner's field library. Stored field values appear on cases under `extended_fields` keys shaped `<field_name>_as_<storage_type>`. Observable extraction (`settings.extractObservables`) is available only for Security templates. For Stack and Observability templates, setting it to `true` returns a 400 error. An update that keeps an already stored `true` for the same owner is accepted.\n"
+        "The template definition, either as a YAML string or as an object (the shape GET returns as `definition`). Exactly one of `definition` or `definitionString` is required; sending both, or neither, returns a `400`. Keys the schema does not recognize are rejected with a `400`. The definition contains case defaults (name, severity, category, tags, assignees, connector, settings) and a `fields` array of inline field definitions or `$ref` entries pointing into the owner's field library. Stored field values appear on cases under `extended_fields` keys shaped `<field_name>_as_<storage_type>`. Observable extraction (`settings.extractObservables`) is available only for Security templates. For Stack and Observability templates, setting it to `true` returns a 400 error. An update that keeps an already stored `true` for the same owner is accepted.\n"
       ),
     /**
      * A description of the template.

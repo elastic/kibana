@@ -21,7 +21,7 @@ import {
   compareFilters,
   COMPARE_ALL_OPTIONS,
 } from '@kbn/es-query';
-import type { PersistableStateService } from '@kbn/kibana-utils-plugin/common/persistable_state';
+import type { PersistableStateService } from '@kbn/kibana-utils-common';
 import { sortFilters } from './lib/sort_filters';
 import { mapAndFlattenFilters } from './lib/map_and_flatten_filters';
 
@@ -55,7 +55,7 @@ export class FilterManager implements PersistableStateService<Filter[]> {
     // existing globalFilters should be mutated by appFilters
     // ignore original appFilters which are already inside globalFilters
     const cleanedAppFilters: Filter[] = [];
-    _.each(appFilters, function (filter, i) {
+    _.each(appFilters, function (filter) {
       const match = _.find(globalFilters, function (globalFilter) {
         return compareFilters(globalFilter, filter);
       });

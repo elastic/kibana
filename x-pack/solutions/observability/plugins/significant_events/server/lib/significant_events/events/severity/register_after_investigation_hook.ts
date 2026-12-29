@@ -106,9 +106,11 @@ export const registerAfterInvestigationHook = ({
 
   const handler = async (context: AfterExecutionHookContext): Promise<void> => {
     const { agentId, conversationId, conversationAccess, round, request } = context;
+    // Onboarding uses the investigator agent but does not create an investigation.
     if (
       agentId !== NIGHTSHIFT_INVESTIGATION_AGENT_ID ||
       !conversationId ||
+      conversationId.startsWith('nightshift-onboarding-') ||
       conversationAccess === 'readOnly' ||
       round.status !== ConversationRoundStatus.completed
     ) {

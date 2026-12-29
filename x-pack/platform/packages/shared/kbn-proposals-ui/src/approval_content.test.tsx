@@ -8,12 +8,15 @@
 import React from 'react';
 import type { IBasePath } from '@kbn/core-http-browser';
 import moment from 'moment';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act, within } from '@testing-library/react';
+import userEventLib from '@testing-library/user-event';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { ApprovalContent, type ApprovalContentProps } from './approval_content';
 import { DATE_TIME_FORMAT } from './proposal_helpers';
 import type { ApprovalProposal } from './types';
+
+const userEvent = userEventLib.setup();
 
 const wrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <I18nProvider>
@@ -615,6 +618,23 @@ describe('ApprovalContent', () => {
     );
   });
 
+  it('explains that the workflow stopped, and why, once the proposal is aborted', () => {
+    renderContent({
+      proposal: {
+        ...baseProposal,
+        status: 'aborted',
+        executionError: 'The gate execution ended as cancelled before it settled the proposal.',
+      },
+    });
+
+    const callout = screen.getByTestId('approvalContent-aborted');
+    expect(callout).toHaveTextContent('Stopped before a decision and can no longer be applied');
+    expect(callout).toHaveTextContent(
+      'The gate execution ended as cancelled before it settled the proposal.'
+    );
+    expect(screen.queryByTestId('approvalContent-expired')).not.toBeInTheDocument();
+  });
+
   it('shows why the proposal expired', () => {
     const reason =
       "The rule was deleted after this proposal was created, so this tuning can't be applied.";
@@ -802,6 +822,15 @@ describe('ApprovalContent', () => {
         'Expired and can no longer be applied'
       );
     });
+
+    it('shows the Aborted badge instead of Needs review, hiding the actions, once the workflow settles it as aborted', () => {
+      renderContent({ onDismiss: jest.fn(), proposal: { ...baseProposal, status: 'aborted' } });
+      expect(screen.getByText('Aborted')).toBeInTheDocument();
+      expect(screen.queryByText('Expired')).not.toBeInTheDocument();
+      expect(screen.queryByText('Needs review')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('approvalContent-confirm')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('approvalContent-dismiss')).not.toBeInTheDocument();
+    });
   });
 
   describe('built-in decline flow (onDismiss)', () => {
@@ -935,6 +964,112 @@ describe('ApprovalContent', () => {
       expect(screen.queryByTestId('card-decline-form')).not.toBeInTheDocument();
       expect(screen.getByTestId('card-comment')).toHaveTextContent(baseProposal.comment ?? '');
       expect(screen.getByTestId('card-outcome')).toHaveTextContent(/^Declining • You$/);
+    });
+
+    describe('keyboard and screen reader access', () => {
+      it('names the reasons as a radio group', async () => {
+        renderContent({ onDismiss: jest.fn(), 'data-test-subj': 'card' });
+        await userEvent.click(screen.getByTestId('card-dismiss'));
+
+        const group = screen.getByRole('radiogroup', { name: 'Decline reason' });
+        expect(within(group).getAllByRole('radio')).toHaveLength(6);
+        within(group)
+          .getAllByRole('radio')
+          .forEach((radio) => expect(radio).toHaveAccessibleName());
+      });
+
+      it('moves focus to the checked reason when Decline is clicked', async () => {
+        renderContent({ onDismiss: jest.fn(), 'data-test-subj': 'card' });
+        await userEvent.click(screen.getByTestId('card-dismiss'));
+
+        expect(screen.getByRole('radio', { name: 'Decline without a reason' })).toHaveFocus();
+      });
+
+      it('changes the reason with the arrow keys, then Tab reaches the detail, Cancel and Decline', async () => {
+        renderContent({ onDismiss: jest.fn(), 'data-test-subj': 'card' });
+        await userEvent.click(screen.getByTestId('card-dismiss'));
+
+        await userEvent.keyboard('{ArrowDown}');
+        expect(
+          screen.getByRole('radio', { name: 'Already reported elsewhere (duplicate)' })
+        ).toBeChecked();
+        await userEvent.keyboard('{ArrowUp}');
+        expect(screen.getByRole('radio', { name: 'Decline without a reason' })).toBeChecked();
+
+        await userEvent.tab();
+        expect(screen.getByTestId('card-decline-form-rationale')).toHaveFocus();
+        await userEvent.tab();
+        expect(screen.getByTestId('card-cancel-decline')).toHaveFocus();
+        await userEvent.tab();
+        expect(screen.getByTestId('card-confirm-decline')).toHaveFocus();
+      });
+
+      it('keeps focus inside the content after Cancel', async () => {
+        renderContent({ onDismiss: jest.fn(), 'data-test-subj': 'card' });
+        await userEvent.click(screen.getByTestId('card-dismiss'));
+        await userEvent.click(screen.getByTestId('card-cancel-decline'));
+
+        expect(screen.getByTestId('card-dismiss')).toBeInTheDocument();
+        expect(document.body).not.toHaveFocus();
+      });
+
+      it('moves focus to the outcome banner when the focused footer button goes away', async () => {
+        // Pending until the host reports the decline as in flight.
+        const onDismiss = jest.fn(() => new Promise<void>(() => {}));
+        const { rerender } = renderContent({ onDismiss, 'data-test-subj': 'card' });
+        await userEvent.click(screen.getByTestId('card-dismiss'));
+        await userEvent.click(screen.getByTestId('card-confirm-decline'));
+        expect(screen.getByTestId('card-confirm-decline')).toHaveFocus();
+
+        rerender(
+          <ApprovalContent
+            {...baseProps}
+            onDismiss={onDismiss}
+            isSubmitting="declining"
+            data-test-subj="card"
+          />
+        );
+
+        expect(screen.queryByTestId('card-confirm-decline')).not.toBeInTheDocument();
+        expect(screen.getByTestId('card-outcome').parentElement).toHaveFocus();
+      });
+
+      it('leaves focus alone when it is somewhere else, as in the chat card', async () => {
+        const onDismiss = jest.fn();
+        const { rerender } = render(
+          <>
+            <input data-test-subj="chatInput" aria-label="Chat input" />
+            <ApprovalContent {...baseProps} onDismiss={onDismiss} data-test-subj="card" />
+          </>,
+          { wrapper }
+        );
+        await userEvent.click(screen.getByRole('textbox', { name: 'Chat input' }));
+
+        rerender(
+          <>
+            <input data-test-subj="chatInput" aria-label="Chat input" />
+            <ApprovalContent
+              {...baseProps}
+              onDismiss={onDismiss}
+              isSubmitting="applying"
+              data-test-subj="card"
+            />
+          </>
+        );
+
+        expect(screen.getByTestId('card-outcome')).toBeInTheDocument();
+        expect(screen.getByRole('textbox', { name: 'Chat input' })).toHaveFocus();
+      });
+
+      it('does not take focus when it mounts already decided', () => {
+        renderContent({
+          onDismiss: jest.fn(),
+          proposal: { ...baseProposal, status: 'expired' },
+          'data-test-subj': 'card',
+        });
+
+        expect(document.body).toHaveFocus();
+      });
     });
   });
 });

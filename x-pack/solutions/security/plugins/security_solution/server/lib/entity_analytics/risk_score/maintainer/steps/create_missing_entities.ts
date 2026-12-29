@@ -21,7 +21,7 @@ interface CreateMissingEntitiesParams {
   alertsIndex: string;
   alertFilters: QueryDslQueryContainer[];
   logger: ScopedLogger;
-  /** Base scores whose `id_value` had no entity store record as of `fetchEntitiesByIds`. */
+  /** Base scores whose entity has no entity store document. */
   missingScores: EntityRiskScoreRecord[];
   /** Where base scoring read EUIDs from; the representative alert lookup follows it. */
   entityIdSource: EntityIdSource;

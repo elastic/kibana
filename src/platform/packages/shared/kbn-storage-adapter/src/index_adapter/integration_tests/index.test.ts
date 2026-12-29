@@ -510,6 +510,69 @@ describe('StorageIndexAdapter', () => {
       });
     });
 
+    it('retries a template simulation response without mappings and then updates the mappings', async () => {
+      jest.spyOn(getSchemaVersionModule, 'getSchemaVersion').mockReturnValue('current_version');
+      await client.clean();
+      await client.index({ id: 'doc1', document: { foo: 'bar' } });
+
+      jest.spyOn(getSchemaVersionModule, 'getSchemaVersion').mockReturnValue('retried_update');
+
+      const simulateIndexTemplate = esClient.indices.simulateIndexTemplate.bind(esClient.indices);
+      const simulateSpy = jest
+        .spyOn(esClient.indices, 'simulateIndexTemplate')
+        .mockResolvedValueOnce({} as Awaited<ReturnType<typeof simulateIndexTemplate>>)
+        .mockImplementation(simulateIndexTemplate);
+
+      try {
+        const updatedClient = createStorageIndexAdapter(updatedStorageSettings).getClient();
+
+        await updatedClient.search({ track_total_hits: true, size: 1, query: { match_all: {} } });
+
+        expect(simulateSpy).toHaveBeenCalledTimes(2);
+      } finally {
+        simulateSpy.mockRestore();
+      }
+
+      const getIndicesResponse = await esClient.indices.get({ index: TEST_INDEX_NAME });
+      const writeIndex = getIndicesResponse[`${TEST_INDEX_NAME}-000001`];
+
+      expect(writeIndex.mappings?._meta?.version).toEqual('retried_update');
+      expect(writeIndex.mappings?.properties).toMatchObject({
+        foo: { type: 'keyword' },
+        bar: { type: 'keyword' },
+      });
+    });
+
+    it('fails without changing the mappings when the template simulation never includes them', async () => {
+      jest.spyOn(getSchemaVersionModule, 'getSchemaVersion').mockReturnValue('current_version');
+      await client.clean();
+      await client.index({ id: 'doc1', document: { foo: 'bar' } });
+
+      jest.spyOn(getSchemaVersionModule, 'getSchemaVersion').mockReturnValue('never_updated');
+
+      const simulateSpy = jest
+        .spyOn(esClient.indices, 'simulateIndexTemplate')
+        .mockResolvedValue(
+          {} as Awaited<ReturnType<typeof esClient.indices.simulateIndexTemplate>>
+        );
+
+      try {
+        const updatedClient = createStorageIndexAdapter(updatedStorageSettings).getClient();
+
+        await expect(
+          updatedClient.search({ track_total_hits: true, size: 1, query: { match_all: {} } })
+        ).rejects.toThrow(/index template simulation returned an incomplete response/);
+      } finally {
+        simulateSpy.mockRestore();
+      }
+
+      const getIndicesResponse = await esClient.indices.get({ index: TEST_INDEX_NAME });
+      const writeIndex = getIndicesResponse[`${TEST_INDEX_NAME}-000001`];
+
+      expect(writeIndex.mappings?._meta?.version).toEqual('current_version');
+      expect(writeIndex.mappings?.properties).not.toHaveProperty('bar');
+    });
+
     it('does not create resources when searching on a clean instance', async () => {
       await client.clean();
 

@@ -97,7 +97,7 @@ export interface CloudSecurityDataTableProps {
    * Specify if distribution bar is shown on data table, used to calculate height of data table in virtualized mode
    */
   hasDistributionBar?: boolean;
-  /* Specify Flyout type so the expandable API hook knows what parameter it uses to call the flout */
+  /* Specify Flyout type so the flyout hook knows which finding flyout to open */
   flyoutType?: 'misconfiguration' | 'vulnerability';
 }
 

@@ -12,5 +12,6 @@ export interface GetConnectorSpecParams {
   context: ActionsClientContext;
   id: string;
   specVersion?: string;
-  configurationUtilities: ActionsConfigurationUtilities;
+  /** Defaults to the utilities held by the action type registry. */
+  configurationUtilities?: ActionsConfigurationUtilities;
 }

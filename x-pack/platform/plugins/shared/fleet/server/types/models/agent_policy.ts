@@ -10,6 +10,7 @@ import { schema } from '@kbn/config-schema';
 import type { GlobalDataTag } from '../../../common/types';
 
 import {
+  ALL_SPACES_ID,
   agentPolicyStatuses,
   dataTypes,
   FLEET_SCHEMA_NAME_MAX_LENGTH,
@@ -90,7 +91,7 @@ export const AgentPolicyOverridesRequestSchema = schema.maybe(
         },
         meta: {
           description:
-            'Override settings that are defined in the agent policy. Input, output permissions and OpenTelemetry collector settings (receivers, exporters, processors, connectors, extensions, service) cannot be overridden. The override option should be used only in unusual circumstances and not as a routine procedure.',
+            'Override settings that are defined in the agent policy. Input, output permissions and OpenTelemetry collector settings (receivers, exporters, processors, connectors, extensions, service) cannot be overridden. Including `outputs`, `fleet`, or `agent.download` overrides also requires the Fleet **Settings: All** privilege. The override option should be used only in unusual circumstances and not as a routine procedure.',
         },
       }
     ),
@@ -290,6 +291,17 @@ export const AgentPolicyBaseSchema = {
   ),
 };
 
+// Request-only check, deliberately kept out of `validateGlobalDataTagInput`: that validator is also
+// inherited by `PreconfiguredAgentPoliciesSchema` (kibana.yml), where rejecting an existing empty
+// tag name would stop Kibana from starting after an upgrade.
+function validateGlobalDataTagNames(tags: GlobalDataTag[]): string | undefined {
+  const emptyNameCount = tags.filter((tag) => tag.name.trim() === '').length;
+
+  if (emptyNameCount !== 0) {
+    return `Found ${emptyNameCount} tag(s) with an empty name, tag names cannot be empty.`;
+  }
+}
+
 function validateGlobalDataTagInput(tags: GlobalDataTag[]): string | undefined {
   const seen = new Set<string>([]);
   const duplicates: string[] = [];
@@ -483,6 +495,11 @@ export const NewAgentPolicySchema = AgentPolicySchemaV6.extends(
         schema.spaceId.warn({ minLength: 0, label: 'fleet.agent_policies.space_ids' }),
         {
           maxSize: 100,
+          validate: (spaceIds) => {
+            if (spaceIds.includes(ALL_SPACES_ID) && spaceIds.length > 1) {
+              return `"${ALL_SPACES_ID}" (All Spaces) cannot be combined with other spaces`;
+            }
+          },
         }
       )
     ),
@@ -543,7 +560,7 @@ export const NewAgentPolicySchema = AgentPolicySchemaV6.extends(
           value: schema.oneOf([schema.string(), schema.number()]),
         }),
         {
-          validate: validateGlobalDataTagInput,
+          validate: (tags) => validateGlobalDataTagNames(tags) ?? validateGlobalDataTagInput(tags),
           meta: {
             description:
               'User defined data tags that are added to all of the inputs. The values can be strings or numbers.',

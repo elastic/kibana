@@ -7,7 +7,15 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 
-import type { KibanaRequest } from '@kbn/core/server';
+import type { KibanaRequest, SavedObjectsAuditScope } from '@kbn/core/server';
+import type {
+  CoreScopedOlsService,
+  OlsFilterVisibleParams,
+  OlsGetPermissionsParams,
+  OlsGetReadFilterParams,
+  OlsObjectAccessParams,
+  OlsValidateInitialAclParams,
+} from '@kbn/core-security-server';
 import { ALL_SPACES_ID, DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import {
   type AccessOperation,
@@ -24,6 +32,7 @@ import {
   generalAccessPermits,
   getOperationsAtAccess,
   type InitialAccess,
+  isReservedOperation,
   ObjectAccessError,
   prepareAclChange,
   prepareInitialAcl,
@@ -40,66 +49,7 @@ import { resolvePrincipal } from './principal';
 import { validateRecipients } from './recipients';
 import { getRecoveryAction } from './recovery';
 import type { RequestState } from './request_state';
-
-/**
- * Parameters shared by the methods that decide one operation for objects of one type.
- */
-export interface OlsObjectAccessParams {
-  /** The object type. */
-  type: string;
-  /** The space the objects are in. */
-  spaceId: string;
-  /** The operation to decide, as named by the type's access policy. */
-  operation: string;
-  /** The objects, each with its stored ACL and its display name for audit events. */
-  objects: Array<{ id: string; name?: string; acl?: StoredAcl }>;
-}
-
-/**
- * Parameters of {@link ScopedOlsServiceContract.getPermissions}.
- */
-export interface OlsGetPermissionsParams {
-  /** The object type. */
-  type: string;
-  /** The space the object is in. */
-  spaceId: string;
-  /** The object's stored ACL. */
-  acl?: StoredAcl;
-}
-
-/**
- * Parameters of {@link ScopedOlsService.filterVisible}.
- */
-export interface OlsFilterVisibleParams<T extends { id: string; acl?: StoredAcl }> {
-  /** The object type. */
-  type: string;
-  /** The space the objects are in. */
-  spaceId: string;
-  /** The objects, each with its stored ACL. */
-  objects: T[];
-}
-
-/**
- * Parameters of {@link ScopedOlsService.getReadFilter}.
- */
-export interface OlsGetReadFilterParams {
-  /** The object type. */
-  type: string;
-  /** The spaces the search covers, `*` meaning every space. */
-  spaceIds: string[];
-}
-
-/**
- * Parameters of {@link ScopedOlsService.validateInitialAcl}.
- */
-export interface OlsValidateInitialAclParams {
-  /** The type of the new object. */
-  type: string;
-  /** The space the object is created in. */
-  spaceId: string;
-  /** The access the caller asks for. The type's default applies when it's left out. */
-  requested?: InitialAccess;
-}
+import type { SecurityLicense } from '../../../common';
 
 /**
  * Parameters of {@link ScopedOlsService.prepareInitialAcl}.
@@ -146,33 +96,70 @@ export interface OlsAuthorizedChange {
 }
 
 /**
- * Object-level security (OLS) for one request, as other code uses it.
+ * Whether a license says that security is disabled in Elasticsearch. Then there are no users and no
+ * feature privileges, so OLS is disabled for every request. Without a license, Kibana can't tell
+ * yet, so it returns `false`.
+ *
+ * @param license The Security license.
+ * @returns `true` when a license is available and security is disabled in Elasticsearch.
  */
-export interface ScopedOlsServiceContract {
+export const isSecurityDisabledInElasticsearch = (license: SecurityLicense): boolean =>
+  license.isLicenseAvailable() && !license.isEnabled();
+
+/**
+ * Returns the decision for an object while OLS is disabled: the stored ACL is ignored, so the
+ * caller gets every operation the type defines, whatever access it needs, and no access management.
+ *
+ * @param policy The access policy of the object's type.
+ * @param acl The object's stored ACL, for its state only.
+ * @returns The decision, before feature privileges apply.
+ */
+const getDecisionWithoutOls = (policy: AccessPolicy, acl: StoredAcl | undefined): AclDecision => ({
+  state: evaluateAcl({ policy, acl }).state,
+  access: 'edit',
+  isOwner: false,
+  restricted: false,
+  operations: new Set(Object.keys(policy.operations)),
+  operationsViaRecovery: new Set(),
+});
+
+/**
+ * How an object-level security (OLS) check writes its audit events.
+ */
+export interface OlsAuditOptions {
+  /**
+   * The audit scope of the Saved Objects repository call that the check is part of. When it is
+   * set, each event is held in the scope and written when the repository commits it, after the
+   * events of the security extension. Otherwise each event is written at once.
+   */
+  auditScope?: SavedObjectsAuditScope;
+}
+
+/**
+ * Object-level security (OLS) for one request, as code in the Security plugin uses it. Core gives
+ * other plugins only the {@link CoreScopedOlsService} part of it.
+ */
+export interface ScopedOlsServiceContract extends CoreScopedOlsService {
   /** @returns `true` when OLS is enforced. */
   isEnabled(): boolean;
-  /** See {@link ScopedOlsService.getPrincipal}. */
-  getPrincipal(): Promise<Principal | undefined>;
-  /** See {@link ScopedOlsService.getPermissions}. */
-  getPermissions(params: OlsGetPermissionsParams): Promise<AclDecision>;
-  /** See {@link ScopedOlsService.authorizeObjectAccess}. */
-  authorizeObjectAccess(params: OlsObjectAccessParams): Promise<Map<string, AclObjectDecision>>;
-  /** See {@link ScopedOlsService.ensureObjectAccess}. */
-  ensureObjectAccess(params: OlsObjectAccessParams): Promise<void>;
-  /** See {@link ScopedOlsService.filterVisible}. */
-  filterVisible<T extends { id: string; acl?: StoredAcl }>(
-    params: OlsFilterVisibleParams<T>
-  ): Promise<T[]>;
-  /** See {@link ScopedOlsService.getReadFilter}. */
-  getReadFilter(
-    params: OlsGetReadFilterParams
-  ): Promise<estypes.QueryDslQueryContainer | undefined>;
-  /** See {@link ScopedOlsService.validateInitialAcl}. */
-  validateInitialAcl(params: OlsValidateInitialAclParams): Promise<void>;
+  /**
+   * See {@link ScopedOlsService.authorizeObjectAccess}. Code in the Security plugin can also hold
+   * the audit events in the audit scope of a Saved Objects repository call.
+   */
+  authorizeObjectAccess(
+    params: OlsObjectAccessParams,
+    options?: OlsAuditOptions
+  ): Promise<Map<string, AclObjectDecision>>;
   /** See {@link ScopedOlsService.prepareInitialAcl}. */
   prepareInitialAcl(params: OlsPrepareInitialAclParams): Promise<Acl | undefined>;
   /** See {@link ScopedOlsService.authorizeChange}. */
   authorizeChange(params: OlsAuthorizeChangeParams): Promise<OlsAuthorizedChange>;
+  /** See {@link ScopedOlsService.getPolicy}. */
+  getPolicy(type: string): AccessPolicy | undefined;
+  /** See {@link ScopedOlsService.getAccessPrivilegeActions}. */
+  getAccessPrivilegeActions(policy: AccessPolicy, access: EntryAccess): string[];
+  /** See {@link ScopedOlsService.getOperationPrivilegeActions}. */
+  getOperationPrivilegeActions(policy: AccessPolicy, names: string[]): string[];
 }
 
 /**
@@ -190,10 +177,16 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
   }
 
   /**
-   * @returns `true` when OLS is enforced.
+   * @returns `true` when OLS is enforced: it is enabled in configuration, and no license says that
+   *   security is disabled in Elasticsearch.
    */
   public isEnabled(): boolean {
-    return this.params.enabled;
+    return this.params.enabled && !isSecurityDisabledInElasticsearch(this.params.license);
+  }
+
+  /** See {@link CoreScopedOlsService.enabled}. */
+  public get enabled(): boolean {
+    return this.isEnabled();
   }
 
   /**
@@ -251,7 +244,9 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
    * already allows the operation.
    *
    * While OLS is disabled, the stored ACL is ignored: the caller gets every ordinary operation its
-   * feature privileges allow, and no access management.
+   * feature privileges allow, and no access management. While security is disabled in
+   * Elasticsearch, there are no feature privileges to check either, so the caller gets every
+   * ordinary operation.
    *
    * @param params See {@link OlsGetPermissionsParams}.
    * @returns The decision for the object.
@@ -263,6 +258,11 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
     acl,
   }: OlsGetPermissionsParams): Promise<AclDecision> {
     const policy = this.requirePolicy(type);
+    // Without security in Elasticsearch, a privilege check fails, and there is nothing to check.
+    if (isSecurityDisabledInElasticsearch(this.params.license)) {
+      return getDecisionWithoutOls(policy, acl);
+    }
+
     const enabled = this.isEnabled();
     const authzActions = this.params.authz.actions;
     const recoveryAction = getRecoveryAction(authzActions, type);
@@ -297,15 +297,7 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
       this.primeRecovery(type, [spaceId], recovery);
       decision = evaluateAcl({ policy, acl, principal: await this.getPrincipal(), recovery });
     } else {
-      decision = {
-        state: evaluateAcl({ policy, acl }).state,
-        access: 'edit',
-        isOwner: false,
-        restricted: false,
-        // Every operation the type defines, whatever access it needs: only feature privileges apply.
-        operations: new Set(Object.keys(policy.operations)),
-        operationsViaRecovery: new Set(),
-      };
+      decision = getDecisionWithoutOls(policy, acl);
     }
 
     // Object-level grants never exceed feature privileges. Access management and transfer need the
@@ -332,14 +324,13 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
    * no lookup. Denials, and access that relied on a grant or on recovery, are audited.
    *
    * @param params See {@link OlsObjectAccessParams}.
+   * @param options See {@link OlsAuditOptions}.
    * @returns The decision for each object, keyed by object ID.
    */
-  public async authorizeObjectAccess({
-    type,
-    spaceId,
-    operation,
-    objects,
-  }: OlsObjectAccessParams): Promise<Map<string, AclObjectDecision>> {
+  public async authorizeObjectAccess(
+    { type, spaceId, operation, objects }: OlsObjectAccessParams,
+    { auditScope }: OlsAuditOptions = {}
+  ): Promise<Map<string, AclObjectDecision>> {
     const policy = this.getPolicy(type);
     const decisions = new Map<string, AclObjectDecision>(
       objects.map(({ id }) => [id, { status: 'allowed' }])
@@ -366,7 +357,10 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
       if (decision.operations.has(operation)) {
         // Access that relied on ownership or a named grant, rather than on general access.
         if (needsMoreThanView) {
-          this.audit({ action: 'ols_access', type, id, name, spaceId, operation, principal });
+          this.audit(
+            { action: 'ols_access', type, id, name, spaceId, operation, principal },
+            auditScope
+          );
         }
         continue;
       }
@@ -379,15 +373,18 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
 
       const objectDecision = toObjectDecision(decision, operation);
       decisions.set(id, objectDecision);
-      this.audit({
-        action: objectDecision.status === 'allowed' ? 'ols_admin_override' : 'ols_denied',
-        type,
-        id,
-        name,
-        spaceId,
-        operation,
-        principal,
-      });
+      this.audit(
+        {
+          action: objectDecision.status === 'allowed' ? 'ols_admin_override' : 'ols_denied',
+          type,
+          id,
+          name,
+          spaceId,
+          operation,
+          principal,
+        },
+        auditScope
+      );
     }
 
     return decisions;
@@ -655,20 +652,56 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
     };
   }
 
-  private getPolicy(type: string) {
+  /**
+   * Returns the access policy of a type.
+   *
+   * @param type The object type.
+   * @returns The access policy, or `undefined` when the type has none.
+   */
+  public getPolicy(type: string): AccessPolicy | undefined {
     return this.params.policies.getAccessPolicy(type);
   }
 
   /**
    * Returns the privilege actions that every operation an access permits needs. The access doesn't
    * have to be one the type lets entries grant.
+   *
+   * @param policy The access policy of the type.
+   * @param access The access whose operations to collect.
+   * @returns Each privilege action one time.
    */
-  private getAccessPrivilegeActions(policy: AccessPolicy, access: EntryAccess) {
+  public getAccessPrivilegeActions(policy: AccessPolicy, access: EntryAccess): string[] {
+    // A reserved operation, such as `manage_access` for `manage`, belongs to the platform, so no
+    // policy defines it. It needs the privileges of the `edit` operation, which `manage` already
+    // collects. The other names are own operations of the policy.
+    return this.getOperationPrivilegeActions(
+      policy,
+      [...getOperationsAtAccess(policy, access)].filter((name) => !isReservedOperation(name))
+    );
+  }
+
+  /**
+   * Returns the privilege actions that the named operations need. A caller check uses it for the
+   * operation that it gates, as {@link getPermissions} does, because an access can permit other
+   * operations with privileges that the caller doesn't need.
+   *
+   * @param policy The access policy of the type.
+   * @param names The names of the operations.
+   * @returns Each privilege action one time. The list is empty when the operations need no feature
+   *   privileges.
+   * @throws When the policy doesn't define one of the operations as its own property, so that a
+   *   caller check fails closed rather than skip the operation.
+   */
+  public getOperationPrivilegeActions(policy: AccessPolicy, names: string[]): string[] {
     return [
       ...new Set(
-        [...getOperationsAtAccess(policy, access)].flatMap((name) => {
-          const operation = policy.operations[name];
-          return operation ? this.getPrivilegeActions(operation) : [];
+        names.flatMap((name) => {
+          // Only own properties, so that a name such as `toString` or an inherited operation finds
+          // no operation.
+          if (!Object.hasOwn(policy.operations, name)) {
+            throw new Error(`Operation "${name}" is not defined by the access policy.`);
+          }
+          return this.getPrivilegeActions(policy.operations[name]);
         })
       ),
     ];
@@ -862,17 +895,28 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
 
   /**
    * Writes an audit event once per request, action, object, and operation.
+   *
+   * @param params The event.
+   * @param auditScope When set, the event is held in this audit scope and written when the
+   *   repository commits it.
    */
-  private audit(params: OlsAuditEventParams) {
-    const key = `${params.action}:${params.type}:${params.id ?? params.spaceId}:${
-      params.operation
-    }`;
+  private audit(params: OlsAuditEventParams, auditScope?: SavedObjectsAuditScope) {
+    // A list event names a space and no object, so the key marks which one it names: an object
+    // whose ID equals a space ID then never shares a key with a list event.
+    const target = params.id !== undefined ? `object:${params.id}` : `space:${params.spaceId}`;
+    const key = `${params.action}:${params.type}:${target}:${params.operation}`;
     if (this.state.auditedEvents.has(key)) {
       return;
     }
 
     this.state.auditedEvents.add(key);
-    this.auditLogger.log(this.createAuditEvent(params));
+    const event = this.createAuditEvent(params);
+    if (auditScope) {
+      // OLS events form their own stream, so the outcome of the call does not change them.
+      auditScope.defer(() => this.auditLogger.log(event));
+    } else {
+      this.auditLogger.log(event);
+    }
   }
 }
 

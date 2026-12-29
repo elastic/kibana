@@ -55,7 +55,7 @@ export const accessPatternSchema = lazySchema(() =>
 
 export type AccessPattern = z.infer<typeof accessPatternSchema>;
 
-const accessPatternsSchema = lazySchema(() =>
+export const accessPatternsSchema = lazySchema(() =>
   z.array(accessPatternSchema).max(MAX_DREAMING_ACCESS_PATTERNS)
 );
 
@@ -227,6 +227,7 @@ export const applyDreamChangesStepCommonDefinition: CommonStepDefinition<
   }),
   category: StepCategory.Kibana,
   stability: 'tech_preview',
+  exposure: 'managed_only',
   inputSchema: applyDreamChangesInputSchema,
   outputSchema: applyDreamChangesOutputSchema,
   documentation: {

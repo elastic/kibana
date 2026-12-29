@@ -13,7 +13,7 @@ import { coreMock } from '@kbn/core/public/mocks';
 import type { IEsSearchRequest, IKibanaSearchRequest } from '@kbn/search-types';
 import { type IKibanaSearchResponse } from '@kbn/search-types';
 import { SearchInterceptor } from './search_interceptor';
-import { AbortError } from '@kbn/kibana-utils-plugin/public';
+import { AbortError } from '@kbn/kibana-utils-browser';
 import { EsError, type IEsError } from '@kbn/search-errors';
 import type { ISessionService, SearchInterceptorDeps } from '..';
 import { SearchSessionState } from '..';
@@ -21,7 +21,7 @@ import * as searchPhaseException from '../../../common/search/test_data/search_p
 import * as resourceNotFoundException from '../../../common/search/test_data/resource_not_found_exception.json';
 import { BehaviorSubject } from 'rxjs';
 import { dataPluginMock } from '../../mocks';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import {
   ENHANCED_ES_SEARCH_STRATEGY,
   ESQL_ASYNC_SEARCH_STRATEGY,

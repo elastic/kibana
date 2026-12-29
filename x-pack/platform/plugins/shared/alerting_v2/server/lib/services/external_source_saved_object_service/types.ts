@@ -35,8 +35,8 @@ export interface FindExternalSourceSavedObjectsParams {
   sortOrder?: 'asc' | 'desc';
   /** Only returns external sources whose saved object references this connector. */
   connectorId?: string;
-  /** Only returns external sources with this `type` attribute. */
-  type?: string;
+  /** Only returns external sources whose `type` attribute is one of these. */
+  types?: readonly string[];
 }
 
 export interface FindExternalSourceSavedObjectsResult {

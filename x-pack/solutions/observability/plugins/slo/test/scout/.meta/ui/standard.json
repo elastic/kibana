@@ -1,5 +1,5 @@
 {
-  "sha1": "48f5d1efcc334c2c5fcd2573759fcac14cc81b69",
+  "sha1": "c57a1ab854a2292d2a46187e1bb917e1ff80c341",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -176,8 +176,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/ui/tests/slo_global_settings.spec.ts",
-        "line": 37,
-        "column": 42
+        "line": 54,
+        "column": 48
       }
     },
     {

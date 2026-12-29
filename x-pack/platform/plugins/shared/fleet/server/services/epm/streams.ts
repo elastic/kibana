@@ -5,14 +5,6 @@
  * 2.0.
  */
 
-import { PassThrough } from 'stream';
-
-export function bufferToStream(buffer: Buffer): PassThrough {
-  const stream = new PassThrough();
-  stream.end(buffer);
-  return stream;
-}
-
 export function streamToString(stream: NodeJS.ReadableStream | Buffer): Promise<string> {
   if (stream instanceof Buffer) return Promise.resolve(stream.toString());
 

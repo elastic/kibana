@@ -12,7 +12,7 @@ import { userEvent } from '@testing-library/user-event';
 import { renderWithProviders } from '../../../../../test_utils/test_utils';
 import type { IUiSettingsClient, HttpSetup } from '@kbn/core/public';
 import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { kqlPluginMock } from '@kbn/kql/public/mocks';

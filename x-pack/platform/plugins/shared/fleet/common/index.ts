@@ -13,6 +13,7 @@ export {
   FLEET_APM_PACKAGE,
   FLEET_SERVER_PACKAGE,
   FLEET_SYSTEM_PACKAGE,
+  FLEET_HOSTMETRICS_OTEL_PACKAGE,
   FLEET_SYNTHETICS_PACKAGE,
   FLEET_ELASTIC_AGENT_PACKAGE,
   FLEET_KUBERNETES_PACKAGE,
@@ -322,3 +323,10 @@ export {
   AZURE_INPUT_FIELDS_TEST_SUBJECTS,
 } from './services/cloud_connectors/test_subjects';
 export { DATA_STREAM_DATASET_VAR, DATA_STREAM_TYPE_VAR } from './services/policy_template';
+
+// Ingest Hub constants used by the observability_onboarding plugin
+export { INGEST_HUB_ONBOARDING_ENABLED_FLAG } from './ingest_hub/core/constants';
+export {
+  AWS_ONBOARDING_TITLE,
+  AWS_ONBOARDING_DESCRIPTION,
+} from './ingest_hub/providers/aws/constants';

@@ -159,7 +159,11 @@ export async function handleState(
         ...updatedContext.latestExecutedState,
         error: errorMessage,
       } as LatestExecutedState<string>;
-      updatedContext = { ...updatedContext, latestExecutedState: latestStateWithError };
+      updatedContext = {
+        ...updatedContext,
+        latestExecutedState: latestStateWithError,
+        latestExecutionError: error,
+      };
       logger.warn(errorMessage);
 
       // execute post transition function when transition failed too

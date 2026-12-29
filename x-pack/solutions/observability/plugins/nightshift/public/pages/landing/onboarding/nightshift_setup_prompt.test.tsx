@@ -12,6 +12,10 @@ import { NightshiftSetupPrompt } from './nightshift_setup_prompt';
 
 const mockMutate = jest.fn();
 
+jest.mock('./intro_banner_video', () => ({
+  IntroBannerVideo: () => <div data-test-subj="introVideoStub" />,
+}));
+
 jest.mock('../../../data/service_accounts/use_investigator_service_account', () => ({
   useSetUpNightshiftServiceAccount: () => ({ mutate: mockMutate, isLoading: false }),
 }));
@@ -56,10 +60,18 @@ describe('NightshiftSetupPrompt', () => {
     canConfigure = true;
   });
 
+  it('pitches Nightshift with the intro video above the setup copy', () => {
+    renderPrompt();
+
+    expect(screen.getByTestId('introVideoStub')).toBeInTheDocument();
+    expect(screen.getByRole('heading')).toHaveTextContent(
+      'Elastic nightshift AI SRE co-worker helps you detect, investigate and resolve problems faster'
+    );
+  });
+
   it('enables Nightshift in one click for a user with manage_security', () => {
     renderPrompt();
 
-    expect(screen.getByText('One-time admin setup required for this space')).toBeInTheDocument();
     expect(screen.getByText('nightshift_agent')).toBeInTheDocument();
     expect(screen.getByTestId('nightshiftSetupPrivilegesLink')).toHaveAttribute('target', '_blank');
     fireEvent.click(screen.getByTestId('nightshiftSetUpServiceAccount'));

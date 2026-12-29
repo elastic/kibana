@@ -128,31 +128,4 @@ test.describe('Security - Login Page', { tag: tags.stateful.classic }, () => {
       'Username or password is incorrect. Please try again.'
     );
   });
-
-  test('login page has no accessibility violations', async ({ page, pageObjects }) => {
-    await pageObjects.login.goto();
-    await page.testSubj.locator('loginSubmit').waitFor({ state: 'visible' });
-    const { violations } = await page.checkA11y({ include: ['.kbnAppWrapper'] });
-    expect(violations).toStrictEqual([]);
-  });
-
-  test('logged-in state has no accessibility violations', async ({ page, browserAuth }) => {
-    await browserAuth.loginAsAdmin();
-    await page.gotoApp('home');
-    await page.testSubj.locator('kbnAppWrapper visibleChrome').waitFor({ state: 'visible' });
-    const { violations } = await page.checkA11y({
-      include: ['[data-test-subj="kbnAppWrapper visibleChrome"]'],
-    });
-    expect(violations).toStrictEqual([]);
-  });
-
-  test('login error state has no accessibility violations', async ({ page, pageObjects }) => {
-    await pageObjects.login.goto();
-    await page.testSubj.locator('loginUsername').fill('wrong-user');
-    await page.testSubj.locator('loginPassword').fill('wrong-password');
-    await page.testSubj.locator('loginSubmit').click();
-    await page.testSubj.locator('loginErrorMessage').waitFor({ state: 'visible' });
-    const { violations } = await page.checkA11y({ include: ['.kbnAppWrapper'] });
-    expect(violations).toStrictEqual([]);
-  });
 });

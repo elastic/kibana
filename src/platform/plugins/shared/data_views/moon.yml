@@ -21,7 +21,6 @@ dependsOn:
   - '@kbn/data-views-types'
   - '@kbn/data-view-validation'
   - '@kbn/usage-collection-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/field-formats-plugin'
   - '@kbn/expressions-plugin'
   - '@kbn/core-notifications-browser'
@@ -48,6 +47,7 @@ dependsOn:
   - '@kbn/cps-utils'
   - '@kbn/as-code-data-views-schema'
   - '@kbn/core-http-browser-mocks'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod

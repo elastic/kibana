@@ -21,5 +21,6 @@
     "@kbn/i18n",
     "@kbn/i18n-react",
     "@kbn/esql-utils",
+    "@kbn/shared-ux-utility",
   ]
 }

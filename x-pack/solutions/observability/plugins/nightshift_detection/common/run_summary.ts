@@ -15,8 +15,9 @@ import type { StrategyRunResult } from './tick';
  * - `aborted`: the caller cancelled the run and a strategy failed because of it.
  * - `busy`: another run held the space, so this one did nothing.
  * - `paused`: the space is paused (#2086).
+ * - `refused`: the `_tick` route failed before the engine ran, and `error` says why.
  */
-export type RunStatus = 'ok' | 'partial' | 'failed' | 'aborted' | 'busy' | 'paused';
+export type RunStatus = 'ok' | 'partial' | 'failed' | 'aborted' | 'busy' | 'paused' | 'refused';
 
 /**
  * What one strategy did in a run. Its fields are listed, not the whole tick result, so a field added
@@ -36,9 +37,9 @@ export interface RunSummary {
   started_at: string;
   duration_ms: number;
   status: RunStatus;
-  /** Why a run that threw before it finished failed. */
+  /** Why a run that threw before it finished failed, or why a tick was refused. */
   error?: string;
-  /** The strategies that were due; empty for a busy run. */
+  /** The strategies that were due; empty for a busy or refused run. */
   strategies: StrategyRunSummary[];
   /** Signals per triage outcome. Stored, never searched. */
   outcomes?: Record<string, number>;

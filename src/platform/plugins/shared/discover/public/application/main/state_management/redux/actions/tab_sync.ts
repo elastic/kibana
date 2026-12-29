@@ -12,7 +12,7 @@ import {
   connectToQueryState,
   noSearchSessionStorageCapabilityMessage,
 } from '@kbn/data-plugin/public';
-import { syncState } from '@kbn/kibana-utils-plugin/public';
+import { syncState } from '@kbn/kibana-utils-browser';
 import { FilterStateStore, isOfAggregateQueryType } from '@kbn/es-query';
 import type { TabActionPayload, InternalStateThunkActionCreator } from '../internal_state';
 import { selectTab, selectTabAppState } from '../selectors';

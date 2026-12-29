@@ -112,13 +112,34 @@ const gradientLabelCss = (
   color: transparent !important;
   -webkit-text-fill-color: transparent !important;
 
+  @media (forced-colors: active) {
+    background: none !important;
+    background-clip: initial !important;
+    -webkit-background-clip: initial !important;
+    color: inherit !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+
   ${
     hoverGradient
       ? `button:hover:not(:disabled) &,
-      button:focus-visible:not(:disabled) & {
+      button:focus-visible:not(:disabled) &,
+      a:hover &,
+      a:focus-visible & {
         background: ${hoverGradient} !important;
         background-clip: text !important;
         -webkit-background-clip: text !important;
+      }
+
+      @media (forced-colors: active) {
+        button:hover:not(:disabled) &,
+        button:focus-visible:not(:disabled) &,
+        a:hover &,
+        a:focus-visible & {
+          background: none !important;
+          background-clip: initial !important;
+          -webkit-background-clip: initial !important;
+        }
       }`
       : ''
   }
@@ -199,7 +220,8 @@ const iconFillGradientCss = ({
 const resolveVariantStyles = (
   variant: AiButtonVariant,
   euiTheme: UseEuiTheme['euiTheme'],
-  buttonGradientAngle: number
+  buttonGradientAngle: number,
+  highContrastMode: UseEuiTheme['highContrastMode']
 ) => {
   const {
     colors,
@@ -225,7 +247,9 @@ const resolveVariantStyles = (
         buttonBackground: 'transparent',
         hoverBackground: hoverGradient,
         labelColor: defaultLabelColor,
-        labelCss: plainLabelCss(euiTheme, defaultLabelColor),
+        labelCss: highContrastMode
+          ? plainLabelCss(euiTheme, defaultLabelColor)
+          : gradientLabelCss(euiTheme, labelGradient, `${hoverGradient}, ${labelGradient}`),
       };
 
     case 'outlined':
@@ -242,7 +266,9 @@ const resolveVariantStyles = (
           }
         ),
         labelColor: defaultLabelColor,
-        labelCss: gradientLabelCss(euiTheme, labelGradient),
+        labelCss: highContrastMode
+          ? plainLabelCss(euiTheme, defaultLabelColor)
+          : gradientLabelCss(euiTheme, labelGradient, `${hoverGradient}, ${labelGradient}`),
       };
 
     case 'accent': {
@@ -285,12 +311,12 @@ export const useAiButtonGradientStyles = ({
   variant = 'base',
   iconOnly,
 }: AiButtonGradientOptions = {}): AiButtonGradientStyles => {
-  const { euiTheme } = useEuiTheme();
+  const { euiTheme, highContrastMode } = useEuiTheme();
 
   return useMemo(() => {
     const buttonGradientAngle = resolveGradientAngle({ iconOnly, variant });
     const { buttonBackground, hoverBackground, borderGradient, labelColor, labelCss } =
-      resolveVariantStyles(variant, euiTheme, buttonGradientAngle);
+      resolveVariantStyles(variant, euiTheme, buttonGradientAngle, highContrastMode);
 
     const buttonCss = css`
       background: ${buttonBackground} !important;
@@ -324,7 +350,7 @@ export const useAiButtonGradientStyles = ({
     `;
 
     return { buttonCss, labelCss };
-  }, [variant, iconOnly, euiTheme]);
+  }, [variant, iconOnly, euiTheme, highContrastMode]);
 };
 
 export const useSvgAiGradient = ({ variant }: AiButtonGradientOptions = {}): SvgAiGradient => {

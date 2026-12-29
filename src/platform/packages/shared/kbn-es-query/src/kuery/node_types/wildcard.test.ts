@@ -18,6 +18,7 @@ import {
   toKqlExpression,
   toQueryStringQuery,
 } from './wildcard';
+import { fromKueryExpression } from '../ast';
 
 describe('kuery node types', () => {
   describe('wildcard', () => {
@@ -107,6 +108,21 @@ describe('kuery node types', () => {
         };
         const result = toKqlExpression(node);
         expect(result).toBe('foo\\*bar*baz');
+      });
+
+      test.each([
+        ['not', '\\u006eot found*'],
+        ['NOT', '\\u004eOT found*'],
+      ])('should escape a leading %p so it round-trips as a wildcard', (keyword, expected) => {
+        const node: KqlWildcardNode = {
+          type: 'wildcard',
+          value: `${keyword} found${KQL_WILDCARD_SYMBOL}`,
+        };
+        const result = toKqlExpression(node);
+        expect(result).toBe(expected);
+        const { function: fn, arguments: args } = fromKueryExpression(`message: ${result}`);
+        expect(fn).toBe('is');
+        expect(args[1]).toEqual(node);
       });
     });
   });

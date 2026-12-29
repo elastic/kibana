@@ -20,8 +20,8 @@ import {
   createStartServicesGetter,
   Storage,
   withNotifyOnErrors,
-} from '@kbn/kibana-utils-plugin/public';
-import { replaceUrlHashQuery } from '@kbn/kibana-utils-plugin/common';
+} from '@kbn/kibana-utils-browser';
+import { replaceUrlHashQuery } from '@kbn/kibana-utils-common';
 
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 
@@ -143,8 +143,8 @@ export interface VisualizationsStart extends TypesStart {
   findListItems: (
     search: string,
     size: number,
-    references?: Reference[],
-    referencesToExclude?: Reference[]
+    references?: Array<Pick<Reference, 'id'>>,
+    referencesToExclude?: Array<Pick<Reference, 'id'>>
   ) => ReturnType<typeof findListItems>;
   updateVisualizationLibraryItem: (
     id: string,
@@ -152,6 +152,7 @@ export interface VisualizationsStart extends TypesStart {
     newAttributes: {
       title: string;
       description: string;
+      tags?: string[];
     }
   ) => ReturnType<typeof updateBasicSoAttributes>;
   deleteVisualizationLibraryItem: (id: string, type: string) => ReturnType<typeof deleteSOByType>;

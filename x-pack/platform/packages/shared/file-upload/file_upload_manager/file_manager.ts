@@ -34,6 +34,7 @@ import type {
   InputOverrides,
 } from '@kbn/file-upload-common';
 import { isEqual } from 'lodash';
+import { isDefined } from '@kbn/ml-is-defined';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import { buildPath } from '@kbn/core-http-browser';
 import type { FileAnalysis } from './file_wrapper';
@@ -90,6 +91,7 @@ export interface UploadStatus {
   mappingsJsonValid: boolean;
   settingsJsonValid: boolean;
   pipelinesJsonValid: boolean;
+  invalidPipelineFileNames: string[];
   indexSearchable: boolean;
   allDocsSearchable: boolean;
   errors: Array<{ title: string; error: any }>;
@@ -159,6 +161,7 @@ export class FileUploadManager {
     mappingsJsonValid: true,
     settingsJsonValid: true,
     pipelinesJsonValid: true,
+    invalidPipelineFileNames: [],
     indexSearchable: false,
     allDocsSearchable: false,
     errors: [],
@@ -173,7 +176,7 @@ export class FileUploadManager {
   constructor(
     dependencies: Dependencies,
     private autoAddInferenceEndpointName: string | null = null,
-    private autoCreateDataView: boolean = true,
+    private readonly autoCreateDataView: boolean = true,
     private removePipelinesAfterImport: boolean = true,
     existingIndexName: string | null = null,
     indexSettingsOverride: IndicesIndexSettings | undefined = undefined,
@@ -271,7 +274,7 @@ export class FileUploadManager {
               ? fileClashes
               : getMappingClashInfo(mappingClashes, existingIndexChecks, statuses),
           analysisStatus: mappingsOk && formatsOk && fileSizesOk ? STATUS.COMPLETED : STATUS.FAILED,
-          pipelinesJsonValid: this.allPipelinesValid(),
+          ...this.getPipelinesValidity(),
         });
       }
     });
@@ -435,10 +438,8 @@ export class FileUploadManager {
     this._existingIndexName$.next(name);
     if (name === null) {
       this.existingIndexMappings$.next(null);
-      this.autoCreateDataView = true;
     } else {
       this.loadExistingIndexMappings();
-      this.autoCreateDataView = false;
     }
   }
 
@@ -497,15 +498,24 @@ export class FileUploadManager {
     return files.map((file) => file.getPipeline());
   }
 
-  private allPipelinesValid() {
-    const files = this.getFiles();
-    return files.every((file) => file.isPipelineValid());
+  private getPipelinesValidity(): Pick<
+    UploadStatus,
+    'pipelinesJsonValid' | 'invalidPipelineFileNames'
+  > {
+    const invalidPipelineFileNames = this.getFiles()
+      .filter((file) => file.isPipelineValid() === false)
+      .map((file) => file.getFileName());
+    return {
+      pipelinesJsonValid: invalidPipelineFileNames.length === 0,
+      invalidPipelineFileNames,
+    };
   }
 
   public updatePipeline(index: number) {
     return (pipeline: string) => {
       const files = this.getFiles();
       files[index].updatePipeline(pipeline);
+      this.setStatus(this.getPipelinesValidity());
     };
   }
 
@@ -517,7 +527,9 @@ export class FileUploadManager {
     const files = this.getFiles();
     files.forEach((file, i) => {
       file.setPipeline(pipelines[i]);
+      file.setPipelineValid(true);
     });
+    this.setStatus(this.getPipelinesValidity());
   }
 
   /**
@@ -590,11 +602,12 @@ export class FileUploadManager {
   }
 
   /**
-   * Gets whether a data view should be automatically created after import.
+   * Gets whether the import will create a data view. It only creates one when the uploader was set
+   * up to create one and the data is going into a new index.
    * @returns True if auto-creating data view, false otherwise
    */
   public getAutoCreateDataView() {
-    return this.autoCreateDataView;
+    return this.autoCreateDataView && !this.isExistingIndexUpload();
   }
 
   /**
@@ -635,7 +648,7 @@ export class FileUploadManager {
     this.setStatus({
       overallImportStatus: STATUS.STARTED,
       dataViewCreated:
-        this.autoCreateDataView && dataViewName !== null ? STATUS.NOT_STARTED : STATUS.NA,
+        this.getAutoCreateDataView() && dataViewName !== null ? STATUS.NOT_STARTED : STATUS.NA,
     });
 
     this.importer = await this.fileUpload.importerFactory(this.commonFileFormat, {});
@@ -815,7 +828,7 @@ export class FileUploadManager {
     checkImportAborted();
 
     let dataViewResp;
-    if (this.canCreateDataView && this.autoCreateDataView && dataViewName !== null) {
+    if (this.canCreateDataView && this.getAutoCreateDataView() && dataViewName !== null) {
       this.setStatus({
         dataViewCreated: STATUS.STARTED,
       });
@@ -861,6 +874,8 @@ export class FileUploadManager {
       dataView: dataViewResp ? { id: dataViewResp.id!, title: dataViewResp.title! } : undefined,
       inferenceId: this.inferenceId ?? undefined,
       timeFieldName: this.timeFieldName ?? undefined,
+      mappings,
+      pipelines: pipelines.filter(isDefined),
       files: this.getFiles().map((file) => {
         const status = file.getStatus();
         return {
@@ -1023,7 +1038,7 @@ export class FileUploadManager {
           session_cancelled: this.importAbortController?.signal.aborted ?? false,
           session_time_ms: new Date().getTime() - startTime,
           new_index_created: isExistingIndex === false,
-          data_view_created: this.autoCreateDataView && dataViewName !== null,
+          data_view_created: this.getAutoCreateDataView() && dataViewName !== null,
           mapping_clash_total_new_fields: mappingClashTotalNewFields,
           mapping_clash_total_missing_fields: mappingClashTotalMissingFields,
           contains_auto_added_semantic_text_field: containsAutoAddedSemanticTextField,

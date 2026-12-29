@@ -15,6 +15,7 @@ import type { I18nCheckTaskContext, MessageDescriptor } from '../types';
 
 import {
   checkConfigs,
+  checkDevOnlyExtraction,
   mergeConfigs,
   checkUntrackedNamespacesTask,
   validateTranslationsTask,
@@ -107,6 +108,11 @@ run(
               filterNamespaces,
               ignoreMalformed,
             }),
+        },
+        {
+          title: 'Checking devOnly packages have an extraction decision',
+          task: (context, task) =>
+            task.newListr(checkDevOnlyExtraction(includeConfig, { fix }), { exitOnError: true }),
         },
         {
           title: 'Checking Untracked i18n Messages outside defined namespaces',

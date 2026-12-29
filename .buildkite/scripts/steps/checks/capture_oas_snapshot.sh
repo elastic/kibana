@@ -23,6 +23,7 @@ cmd="node scripts/capture_oas_snapshot\
   --include-path /api/agent_builder \
   --include-path /api/chat/message \
   --include-path /api/context_engine \
+  --include-path /api/model_management \
   --include-path /api/workflows \
   --include-path /api/dashboards \
   --include-path /api/visualizations \

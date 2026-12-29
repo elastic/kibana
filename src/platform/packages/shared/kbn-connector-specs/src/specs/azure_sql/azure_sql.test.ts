@@ -104,8 +104,8 @@ describe('AzureSql', () => {
       expect(configSchema.shape).not.toHaveProperty('password');
     });
 
-    it('supports agentBuilder only (workflows added in a follow-up)', () => {
-      expect(AzureSql.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+    it('supports agentBuilder and workflows', () => {
+      expect(AzureSql.metadata.supportedFeatureIds).toEqual(['workflows', 'agentBuilder']);
     });
 
     it('keeps the test button enabled', () => {

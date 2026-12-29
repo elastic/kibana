@@ -57,7 +57,7 @@ export const serverlessCoreEnv = {
 /**
  * Wraps children with real context providers (`CoreEnvContextProvider`,
  * `ChromeServiceProvider`, `ChromeComponentsProvider`) so that hooks like
- * `useIsServerless()`, `useKibanaVersion()`, `useHelpMenu()`, and
+ * `useIsServerless()`, `useKibanaVersion()`, `useHelpMenuItems()`, and
  * `useChromeStyle()` work without module-level `jest.mock` calls.
  *
  * Pass overrides to control test-specific behavior:

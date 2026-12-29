@@ -247,7 +247,7 @@ export interface DocumentFlyoutApi {
 
 /**
  * Developer-facing API to open the new (EUI-based) document flyout and its tool flyouts, in the
- * same mindset as `useExpandableFlyoutApi`. It encapsulates the provider wiring
+ * same mindset as the other `use*FlyoutApi` hooks. It encapsulates the provider wiring
  * (`flyoutProviders` + `overlays.openSystemFlyout`, via `useOpenFlyout`) and the per-tool flyout
  * properties so call sites don't have to repeat them. `useOpenFlyout` also reports open/close
  * telemetry for every method below.

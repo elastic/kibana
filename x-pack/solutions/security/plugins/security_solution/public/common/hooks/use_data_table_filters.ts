@@ -5,15 +5,21 @@
  * 2.0.
  */
 
-import type { TableId } from '@kbn/securitysolution-data-table';
 import {
+  TableId,
   tableDefaults,
   dataTableSelectors,
   dataTableActions,
 } from '@kbn/securitysolution-data-table';
 import { useCallback, useMemo } from 'react';
 import { useDispatch } from 'react-redux-v7';
+import { useLocation } from 'react-router-dom';
 import { useShallowEqualSelector } from './use_selector';
+import { URL_PARAM_KEY } from './constants';
+import {
+  getObjectFromQueryString,
+  useReplaceUrlParams,
+} from '../utils/global_query_string/helpers';
 
 const { updateShowBuildingBlockAlertsFilter, updateShowThreatIndicatorAlertsFilter } =
   dataTableActions;
@@ -30,11 +36,20 @@ export const useDataTableFilters: UseDataTableFilters = (tableId: TableId) => {
 
   const getTable = useMemo(() => dataTableSelectors.getTableByIdSelector(), []);
 
-  const { showOnlyThreatIndicatorAlerts, showBuildingBlockAlerts } = useShallowEqualSelector(
-    (state) =>
-      (getTable(state, tableId) ?? tableDefaults).additionalFilters ??
-      tableDefaults.additionalFilters
-  );
+  const { search } = useLocation();
+  const replaceUrlParams = useReplaceUrlParams();
+  // A link to alerts that may be building blocks shows them while its param is in the URL. The URL
+  // is the only state: nothing is saved, so the user's own setting returns once the param is gone.
+  const isShownByUrl =
+    tableId === TableId.alertsOnAlertsPage &&
+    getObjectFromQueryString(URL_PARAM_KEY.showBuildingBlockAlerts, search) === true;
+
+  const { showOnlyThreatIndicatorAlerts, showBuildingBlockAlerts: savedShowBuildingBlockAlerts } =
+    useShallowEqualSelector(
+      (state) =>
+        (getTable(state, tableId) ?? tableDefaults).additionalFilters ??
+        tableDefaults.additionalFilters
+    );
 
   const setShowBuildingBlockAlerts = useCallback(
     (value: boolean) => {
@@ -44,8 +59,12 @@ export const useDataTableFilters: UseDataTableFilters = (tableId: TableId) => {
           showBuildingBlockAlerts: value,
         })
       );
+      // The user's choice replaces the link's.
+      if (isShownByUrl) {
+        replaceUrlParams({ [URL_PARAM_KEY.showBuildingBlockAlerts]: null });
+      }
     },
-    [dispatch, tableId]
+    [dispatch, tableId, isShownByUrl, replaceUrlParams]
   );
 
   const setShowOnlyThreatIndicatorAlerts = useCallback(
@@ -61,7 +80,7 @@ export const useDataTableFilters: UseDataTableFilters = (tableId: TableId) => {
   );
 
   return {
-    showBuildingBlockAlerts,
+    showBuildingBlockAlerts: savedShowBuildingBlockAlerts || isShownByUrl,
     setShowBuildingBlockAlerts,
     showOnlyThreatIndicatorAlerts,
     setShowOnlyThreatIndicatorAlerts,

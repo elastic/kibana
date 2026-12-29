@@ -432,6 +432,13 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
     while (!visited.has(currentNodeId)) {
       visited.add(currentNodeId);
 
+      // An IO failure marks the workflow failed and stops the top-level cursor
+      // while this loop is still inside the current node. Do not start the next
+      // body node after that.
+      if (this.wfExecutionRuntimeManager.getWorkflowExecutionStatus() === ExecutionStatus.FAILED) {
+        return { status: 'failed', currentNodeId };
+      }
+
       // If the deadline has already passed before starting the next node, stop.
       // This happens when the branch parked in a durable wait/poll on a prior
       // tick and its `branch-timeout` elapsed before it was re-ticked. The parked
@@ -891,10 +898,8 @@ export class EnterParallelNodeImpl implements NodeImplementation, CancellableNod
     const branchIo = new Map<number, { output: unknown; error: unknown }>();
     await Promise.all(
       [...branchRuntimes.entries()].map(async ([index, runtime]) => {
-        const [output, error] = await Promise.all([
-          runtime.getCurrentStepOutput(),
-          runtime.getCurrentStepError(),
-        ]);
+        const error = runtime.getCurrentStepError();
+        const output = await runtime.getCurrentStepOutput();
         branchIo.set(index, { output, error });
       })
     );

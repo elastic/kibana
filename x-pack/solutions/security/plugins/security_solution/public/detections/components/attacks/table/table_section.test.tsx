@@ -33,6 +33,7 @@ import { useLocalStorage } from '../../../../common/components/local_storage';
 import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
 import { createFlyoutApiMock } from '../../../../flyout_v2/use_flyout_api.mock';
 
+jest.mock('../../../../common/hooks/use_data_table_filters');
 jest.mock('../../../../common/components/local_storage', () => ({
   useLocalStorage: jest.fn(),
 }));

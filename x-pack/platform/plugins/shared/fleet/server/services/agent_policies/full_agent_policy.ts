@@ -95,6 +95,11 @@ export async function getFullAgentPolicy(
   id: string,
   options?: {
     standalone?: boolean;
+    /**
+     * Set when building the Kubernetes manifest. Its agent reads `${API_KEY}` from an
+     * environment variable, and has none for the OTel exporter's encoded API key.
+     */
+    kubernetes?: boolean;
     agentPolicy?: AgentPolicy;
     agentVersion?: string;
     /**
@@ -106,8 +111,6 @@ export async function getFullAgentPolicy(
   }
 ): Promise<FullAgentPolicy | null> {
   const logger = appContextService.getLogger().get('getFullAgentPolicy');
-
-  const experimentalFeature = appContextService.getExperimentalFeatures();
 
   logger.debug(
     `Getting full policy for agent policy [${id}] using so scoped to [${soClient.getCurrentNamespace()}]`
@@ -203,35 +206,33 @@ export async function getFullAgentPolicy(
     agentPolicyNamespace
   );
 
-  let otelcolConfig;
-  if (experimentalFeature.enableOtelIntegrations) {
-    const dataOutputProxy =
-      dataOutput && isBeatsOutput(dataOutput) && dataOutput.proxy_id
-        ? proxies.find((p) => p.id === dataOutput.proxy_id)
-        : undefined;
+  const dataOutputProxy =
+    dataOutput && isBeatsOutput(dataOutput) && dataOutput.proxy_id
+      ? proxies.find((p) => p.id === dataOutput.proxy_id)
+      : undefined;
 
-    const packageOutputs = new Map<string, Output>();
-    for (const pkgPolicy of (agentPolicy.package_policies ?? []) as PackagePolicy[]) {
-      if (!pkgPolicy.output_id) continue;
-      const override = outputs.find((o) => o.id === pkgPolicy.output_id);
-      if (override) {
-        packageOutputs.set(pkgPolicy.id, override);
-      } else {
-        logger.warn(
-          `Output override [${pkgPolicy.output_id}] for package policy [${pkgPolicy.id}] not found, falling back to data output`
-        );
-      }
+  const packageOutputs = new Map<string, Output>();
+  for (const pkgPolicy of (agentPolicy.package_policies ?? []) as PackagePolicy[]) {
+    if (!pkgPolicy.output_id) continue;
+    const override = outputs.find((o) => o.id === pkgPolicy.output_id);
+    if (override) {
+      packageOutputs.set(pkgPolicy.id, override);
+    } else {
+      logger.warn(
+        `Output override [${pkgPolicy.output_id}] for package policy [${pkgPolicy.id}] not found, falling back to data output`
+      );
     }
-
-    otelcolConfig = generateOtelcolConfig({
-      inputs: agentInputs,
-      dataOutput,
-      packageOutputs,
-      packageInfoCache,
-      proxy: dataOutputProxy,
-      logger,
-    });
   }
+
+  const otelcolConfig = generateOtelcolConfig({
+    inputs: agentInputs,
+    dataOutput,
+    packageOutputs,
+    packageInfoCache,
+    proxy: dataOutputProxy,
+    logger,
+    standalone: standalone && !options?.kubernetes,
+  });
 
   const getOutputProxy = (output: Output) =>
     isBeatsOutput(output) && output.proxy_id

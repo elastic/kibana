@@ -8,6 +8,23 @@ The tool is used to extract default messages from all `*.{js, ts, jsx, tsx, html
 
 It uses Typescript compiler to parse code and build an AST for each file. The tool is able to validate, extract and match IDs, default messages and descriptions only if they are defined statically and together, otherwise it will fail with detailed explanation. That means one can't define ID in one place and default message in another, or use function call to dynamically create default message etc.
 
+### Path overrides
+
+`pathOverrides` in each `.i18nrc.json` changes how the tooling treats a path. Keys are paths relative to that file, and every entry needs a `reason`:
+
+```json
+"pathOverrides": {
+  "plugins/my_pre_ga_plugin": { "extraction": "skip", "reason": "pre-GA" },
+  "packages/my_unregistered_package": { "untrackedCheck": "skip", "reason": "not internationalized yet" }
+}
+```
+
+* `"extraction": "skip"` leaves the path's messages out of the extracted `en.json`, so they are not sent for translation. `i18n_check` still validates them. Use it for pre-GA plugins until they go GA.
+* `"extraction": "extract"` sends the path for translation anyway. Use it for a devOnly package whose strings should be translated.
+* `"untrackedCheck": "skip"` lets a path that is not registered under any namespace contain i18n messages.
+
+For extraction, the nearest entry at or above a path that sets `"extraction"` wins, so an `"extract"` inside a skipped folder is honored. An entry with only `"untrackedCheck"` does not affect extraction. devOnly packages never ship, so `i18n_check` fails when a devOnly package that owns messages has no `extraction` decision. `node scripts/i18n_check --fix` adds one that skips it.
+
 ### Examples and restrictions
 
 **Global restrictions**:
@@ -159,12 +176,14 @@ We don't catch every possible misuse of i18n framework, but only the most common
 
 To perform translations compatibility checks tool relies on existing translations referenced in `translations` section of [.i18nrc.json](../../../.i18nrc.json).
 
-Currently auto-fixer (`--fix`) can only automatically fix two types of errors, and for both of them the fix is just removing of conflicting translation entries from JSON files:
+Currently auto-fixer (`--fix`) can only automatically fix three types of errors:
 
 * incompatible translation - this error means that the value references in internationalized label differ from the ones
-in the existing translation
+in the existing translation. The fix removes the translation entry.
 
-* unused translation - this error means that the translations file includes label that doesn't exist anymore.
+* unused translation - this error means that the translations file includes label that doesn't exist anymore. The fix removes the translation entry.
+
+* undecided devOnly package - a devOnly package owns messages but has no `extraction` decision in `pathOverrides`. The fix adds `"extraction": "skip"` for it in the `.i18nrc.json` that registers its namespace.
 
 ### Usage
 
@@ -176,6 +195,6 @@ node scripts/i18n_check --fix
 * `--namespace` Filter which namespaces to run the i18n checker on. All namespaces must be defined in the `.i18nrc.json` files. This is useful when ran locally against a subset of namespaces on a branch.
 * `--ignore-unused` Check against the translation files. Remove outdated message that are no longer inside codebase
 * `--ignore-incompatible` Check against the translation files. Remove messages insied the code base that are no longer compatible with the defaultMessage inside the codebase (variables changed)
-* `--ignore-untracked` Check against the codebase. Skip the check that fails on files containing i18n messages under a path that is neither registered under a namespace nor listed in `exclude` in the `.i18nrc.json` files. This check runs by default, including in CI, regardless of `--namespace`.
+* `--ignore-untracked` Check against the codebase. Skip the check that fails on files containing i18n messages under a path that is neither registered under a namespace nor covered by a `pathOverrides` entry with `"untrackedCheck": "skip"` in the `.i18nrc.json` files. This check runs by default, including in CI, regardless of `--namespace`.
 * `--ignore-malformed` Check against the codebase. Ignore messages with malformed ICU syntax.
 * `--include-config` specifies additional paths to `.i18nrc.json` files (may be useful for 3rd-party plugins)

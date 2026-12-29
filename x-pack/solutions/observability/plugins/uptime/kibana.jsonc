@@ -54,7 +54,6 @@
     "requiredBundles": [
       "fleet",
       "kibanaReact",
-      "kibanaUtils",
       "observability"
     ]
   }

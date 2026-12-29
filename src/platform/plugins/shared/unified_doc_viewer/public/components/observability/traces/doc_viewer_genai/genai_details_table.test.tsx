@@ -212,6 +212,30 @@ describe('GenAiDetailsTable', () => {
     );
   });
 
+  it('renders agent details when they are the only GenAI fields present', () => {
+    const flattened = {
+      'attributes.gen_ai.agent.name': 'my-test-agent',
+      'gen_ai.agent.name': 'my-test-agent',
+      'attributes.gen_ai.agent.id': 'agent-123',
+      'attributes.gen_ai.agent.version': null,
+      'gen_ai.agent.version': '3',
+      'labels.gen_ai_agent_description': 'Helps with math problems',
+    };
+
+    expect(hasGenAiDetailFields(flattened)).toBe(true);
+    render(<GenAiDetailsTable hit={buildHit(flattened)} dataView={dataView} />);
+
+    const { fieldNames, fieldConfigurations } = mockContentFrameworkTable.mock.calls[0][0];
+    expect(
+      fieldNames.map((fieldName) => [fieldName, fieldConfigurations?.[fieldName].title])
+    ).toEqual([
+      ['attributes.gen_ai.agent.name', 'Agent name'],
+      ['attributes.gen_ai.agent.id', 'Agent ID'],
+      ['gen_ai.agent.version', 'Agent version'],
+      ['labels.gen_ai_agent_description', 'Agent description'],
+    ]);
+  });
+
   it.each([
     { field: 'attributes.gen_ai.usage.reasoning.output_tokens', count: 12 },
     { field: 'gen_ai.usage.reasoning.output_tokens', count: 0 },

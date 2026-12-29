@@ -14,8 +14,10 @@ export const CLOUD_SNAPSHOTS_PATH = 'elasticsearch/snapshots/';
 
 export const ELASTICSEARCH_CONFIG_ROUTE = '/api/internal/cloud/elasticsearch_config';
 
+export const ORGANIZATION_ACCESS_ROUTE = '/internal/cloud/organization_access';
+
 /**
- * Users with any of these roles are shown Cloud billing links.
+ * Without UIAM, users with any of these roles are shown Cloud billing links.
  */
 export const CLOUD_BILLING_ROLES: readonly string[] = ['superuser', 'admin'];
 

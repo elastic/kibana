@@ -11,7 +11,7 @@ import type { FtrProviderContext } from '../ftr_provider_context';
 
 export default function ({ loadTestFile }: FtrProviderContext) {
   describe('apis', () => {
-    loadTestFile(require.resolve('./custom_integration'));
+    // custom_integration migrated to Scout: src/platform/plugins/shared/custom_integrations/test/scout/api/tests/custom_integrations.spec.ts
     // general (cookies) migrated to Scout: src/core/packages/core/test/scout/api/tests/cookies.spec.ts
     loadTestFile(require.resolve('./event_annotations'));
     loadTestFile(require.resolve('./saved_objects'));
@@ -19,8 +19,7 @@ export default function ({ loadTestFile }: FtrProviderContext) {
     // suggestions migrated to Scout: src/platform/plugins/shared/kql/test/scout/api/tests/value_suggestions*.spec.ts
     // status migrated to Scout: src/core/test/scout/api/tests/status.spec.ts
     // stats migrated to Scout: src/platform/plugins/shared/usage_collection/test/scout/api/tests/stats.spec.ts
-    // ui_metric migrated to Scout: src/platform/plugins/shared/usage_collection/test/scout/api/tests/ui_metric.spec.ts
     // ui_counters migrated to Scout: src/platform/plugins/shared/usage_collection/test/scout/api/tests/ui_counters.spec.ts
-    loadTestFile(require.resolve('./telemetry'));
+    // telemetry migrated to Scout: src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_*.spec.ts
   });
 }

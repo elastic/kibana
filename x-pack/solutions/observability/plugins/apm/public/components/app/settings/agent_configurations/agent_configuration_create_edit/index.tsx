@@ -7,6 +7,7 @@
 
 import { EuiCallOut, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { KbnInfoCallout } from '@kbn/ui-callout';
 import type { History } from 'history';
 import { isEmpty } from 'lodash';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -16,6 +17,7 @@ import type {
   AgentConfigurationIntake,
 } from '../../../../../../common/agent_configuration/configuration_types';
 import type { FetcherResult } from '../../../../../hooks/use_fetcher';
+import { useHasApmData } from '../../../../routing/templates/apm_main_template/use_has_apm_data';
 import { fromQuery, toQuery } from '../../../../shared/links/url_helpers';
 import { ServicePage } from './service_page/service_page';
 import { SettingsPage } from './settings_page/settings_page';
@@ -71,6 +73,7 @@ export function AgentConfigurationCreateEdit({
   const history = useHistory();
   const existingConfig = existingConfigResult?.data;
   const isEditMode = Boolean(existingConfigResult);
+  const { hasApmData } = useHasApmData();
   const [newConfig, setNewConfig] = useState<AgentConfigurationIntake>(
     getInitialNewConfig(existingConfig)
   );
@@ -127,6 +130,22 @@ export function AgentConfigurationCreateEdit({
           <EuiSpacer size="m" />
         </>
       ) : null}
+
+      {!isEditMode && hasApmData === false && (
+        <>
+          <KbnInfoCallout
+            data-test-subj="apmAgentConfigurationNoDataCallout"
+            title={i18n.translate('xpack.apm.agentConfigurationCreateEdit.noDataCallout.title', {
+              defaultMessage: 'There is no APM data yet',
+            })}
+            text={i18n.translate('xpack.apm.agentConfigurationCreateEdit.noDataCallout.text', {
+              defaultMessage:
+                'This configuration will apply to any matching agent that connects later, and can affect what data you see.',
+            })}
+          />
+          <EuiSpacer size="m" />
+        </>
+      )}
 
       <EuiTitle size="s">
         <h2>

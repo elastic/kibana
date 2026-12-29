@@ -8,6 +8,7 @@
  */
 
 import { valid } from 'semver';
+import type { ConfigDeprecationProvider } from '@kbn/config';
 import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
 import type { ServiceConfigDescriptor } from '@kbn/core-base-server-internal';
@@ -97,14 +98,33 @@ const soSchema = schema.object({
     schema.boolean({ defaultValue: true }),
     schema.boolean({ defaultValue: false })
   ),
-  enableAccessControl: schema.boolean({ defaultValue: true }),
+  /* Unsafe: lets `GET /api/saved_objects/_find` aggregations expose private space IDs and encrypted attributes */
+  allowUnsafeFindAggregations: schema.boolean({ defaultValue: false }),
 });
 
 export type SavedObjectsConfigType = TypeOf<typeof soSchema>;
 
+const deprecations: ConfigDeprecationProvider = ({ deprecate, unused }) => [
+  unused('enableAccessControl', { level: 'warning' }),
+  deprecate('allowUnsafeFindAggregations', '10.0.0', {
+    level: 'critical',
+    message:
+      'Configuring "savedObjects.allowUnsafeFindAggregations" is deprecated and will be removed in 10.0.0. ' +
+      'When enabled, aggregations on "GET /api/saved_objects/_find" can expose private space IDs and encrypted attributes. ' +
+      'Update callers to stop using "top_hits" or "namespace"/"namespaces" aggregations on "GET /api/saved_objects/_find", then remove this setting.',
+    correctiveActions: {
+      manualSteps: [
+        'Update callers of "GET /api/saved_objects/_find" to remove "top_hits" aggregations and aggregations on the "namespace" or "namespaces" fields.',
+        'Remove "savedObjects.allowUnsafeFindAggregations" from the Kibana config file, CLI flag, or environment variable (in Docker only) before upgrading to 10.0.0.',
+      ],
+    },
+  }),
+];
+
 export const savedObjectsConfig: ServiceConfigDescriptor<SavedObjectsConfigType> = {
   path: 'savedObjects',
   schema: soSchema,
+  deprecations,
 };
 
 export class SavedObjectConfig {
@@ -113,7 +133,7 @@ export class SavedObjectConfig {
   /* @internal depend on env: see https://github.com/elastic/dev/issues/2200 */
   public allowHttpApiAccess: boolean;
   public migration: SavedObjectsMigrationConfigType;
-  public enableAccessControl: boolean;
+  public allowUnsafeFindAggregations: boolean;
 
   constructor(
     rawConfig: SavedObjectsConfigType,
@@ -123,6 +143,6 @@ export class SavedObjectConfig {
     this.maxImportExportSize = rawConfig.maxImportExportSize;
     this.migration = rawMigrationConfig;
     this.allowHttpApiAccess = rawConfig.allowHttpApiAccess;
-    this.enableAccessControl = rawConfig.enableAccessControl;
+    this.allowUnsafeFindAggregations = rawConfig.allowUnsafeFindAggregations;
   }
 }

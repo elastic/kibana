@@ -136,7 +136,7 @@ describe('McpClient', () => {
       getServerCapabilities: jest.fn(),
     };
 
-    mockTransport = {} as StreamableHTTPClientTransport;
+    mockTransport = { start: jest.fn() } as unknown as StreamableHTTPClientTransport;
 
     (Client as jest.MockedClass<typeof Client>).mockImplementation(
       () => mockClient as unknown as Client
@@ -245,7 +245,10 @@ describe('McpClient', () => {
 
       const result = await client.connect();
 
-      expect(mockClient.connect).toHaveBeenCalledWith(mockTransport);
+      expect(mockClient.connect).toHaveBeenCalledTimes(1);
+      const [[transport]] = mockClient.connect.mock.calls;
+      await transport.start();
+      expect(mockTransport.start).toHaveBeenCalled();
       expect(result).toEqual({
         connected: true,
         capabilities: mockCapabilities,

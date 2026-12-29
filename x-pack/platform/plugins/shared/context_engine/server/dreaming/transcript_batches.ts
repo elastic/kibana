@@ -8,30 +8,17 @@
 import { MAX_DREAMING_STEP_MEMORIES } from '../../common/dreaming';
 import type { DreamingMemory } from '../../common/step_types/dreaming_memory';
 import type { SessionTurnRef } from '../../common/step_types/load_session_transcripts';
-
-const CHARS_PER_TOKEN = 4;
+import { CHARS_PER_TOKEN, estimateUnroundedTextTokens } from '../utils/estimate_tokens';
 
 /**
- * Estimates the tokens a transcript takes in the model prompt, which carries it as JSON: characters
- * count as they are escaped there, a quarter token each, and a non-ASCII character counts as a
- * whole token, as scripts such as CJK and emoji tokenize far denser than English text.
+ * Estimates the tokens a transcript takes in the model prompt, which carries it as JSON, so
+ * characters count as JSON-escaped.
  */
 export const estimateTokens = (round: Pick<DreamingMemory, 'title' | 'content'>) =>
   Math.ceil(estimateExactTokens(round));
 
-const estimateExactTokens = ({ title, content }: Pick<DreamingMemory, 'title' | 'content'>) => {
-  const escaped = JSON.stringify(title + content);
-  let ascii = 0;
-  let wide = 0;
-  for (let i = 1; i < escaped.length - 1; i++) {
-    if (escaped.charCodeAt(i) < 128) {
-      ascii++;
-    } else {
-      wide++;
-    }
-  }
-  return ascii / CHARS_PER_TOKEN + wide;
-};
+const estimateExactTokens = ({ title, content }: Pick<DreamingMemory, 'title' | 'content'>) =>
+  estimateUnroundedTextTokens(JSON.stringify(title + content).slice(1, -1));
 
 const groupInOrder = <T>(items: T[], keyOf: (item: T) => string): T[][] => {
   const groups = new Map<string, T[]>();

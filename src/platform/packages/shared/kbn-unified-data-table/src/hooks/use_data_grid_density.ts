@@ -8,7 +8,7 @@
  */
 
 import { mathWithUnits, type EuiDataGridStyle, type EuiThemeComputed } from '@elastic/eui';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { useCallback, useMemo } from 'react';
 import { useRestorableRef } from '../restorable_state';
 import {

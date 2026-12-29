@@ -27,3 +27,23 @@ export const assertCanStoreExtractObservables = ({
     `Setting extractObservables to true is not allowed for the "${owner}" owner. Only owners that support automatic observable extraction can enable it.`
   );
 };
+
+/**
+ * Throws a 400 when a non-empty `observableTypeSettings` is set for an owner that cannot
+ * auto-extract observables. An empty or undefined value never throws.
+ */
+export const assertCanStoreObservableTypeSettings = ({
+  owner,
+  observableTypeSettings,
+}: {
+  owner: string;
+  observableTypeSettings: readonly unknown[] | undefined;
+}): void => {
+  if (!observableTypeSettings?.length || canStoreExtractObservablesTrue(owner)) {
+    return;
+  }
+
+  throw Boom.badRequest(
+    `Setting observableTypeSettings is not allowed for the "${owner}" owner. Only owners that support automatic observable extraction can set it.`
+  );
+};

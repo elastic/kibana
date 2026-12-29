@@ -129,6 +129,7 @@ export async function filterGapsWithOverlappingBackfills(
     const overlappingBackfills = await backfillClient.findOverlappingBackfills({
       ruleId,
       ranges: ruleGaps.map((gap) => ({ start: gap.range.gte, end: gap.range.lte })),
+      namespace: rulesClientContext.namespace,
       savedObjectsRepository: rulesClientContext.internalSavedObjectsRepository,
       actionsClient,
     });

@@ -6,7 +6,6 @@
  */
 import type { Subscription } from 'rxjs';
 import { i18n } from '@kbn/i18n';
-import { extractApiKeyIdFromAuthzHeader } from '@kbn/core-security-server';
 import type { PublicMethodsOf, Writable } from '@kbn/utility-types';
 import type { UsageCollectionSetup, UsageCounter } from '@kbn/usage-collection-plugin/server';
 import type {
@@ -22,7 +21,9 @@ import type {
   SavedObjectsBulkGetObject,
   ISavedObjectsRepository,
 } from '@kbn/core/server';
+import { kibanaRequestFactory } from '@kbn/core-http-server-utils';
 import { SECURITY_EXTENSION_ID } from '@kbn/core-saved-objects-server';
+import { HTTPAuthorizationHeader } from '@kbn/core-security-server';
 import type {
   EncryptedSavedObjectsClient,
   EncryptedSavedObjectsPluginSetup,
@@ -44,6 +45,7 @@ import type {
 import type { MonitoringCollectionSetup } from '@kbn/monitoring-collection-plugin/server';
 
 import type { ServerlessPluginSetup, ServerlessPluginStart } from '@kbn/serverless/server';
+import type { PackageRegistryPluginStart } from '@kbn/package-registry-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { AxiosInstance } from 'axios';
 import type { UsageApiSetup } from '@kbn/usage-api-plugin/server';
@@ -143,11 +145,17 @@ import { getAxiosInstanceWithAuth, getCredentialWithAuth } from './lib/get_axios
 import { RelayClient, type RelayClientContract } from './lib/relay';
 import {
   buildTypeFromStoredSpec,
+  CATALOG_MAX_MANIFEST_ENTRIES,
   CATALOG_REQUEST_WAIT_MS,
+  createCatalogIconStore,
   createConnectorCatalogStorage,
+  createContentHashVerifier,
   startConnectorCatalog,
+  syncConnectorCatalog,
+  type CatalogIconStore,
   type ConnectorCatalogHandle,
 } from './lib/connector_catalog';
+import { checkEprManifestUpdate, createEprCatalogSource } from './lib/connector_catalog/epr';
 
 export interface PluginSetupContract {
   registerType<
@@ -304,6 +312,7 @@ export interface ActionsPluginsStart {
   spaces?: SpacesPluginStart;
   security?: SecurityPluginStart;
   serverless?: ServerlessPluginStart;
+  packageRegistry?: PackageRegistryPluginStart;
 }
 
 const includedHiddenTypes = [
@@ -322,6 +331,7 @@ export class ActionsPlugin implements Plugin<
   ActionsPluginsStart
 > {
   private readonly logger: Logger;
+  private readonly kibanaVersion: string;
   private readonly actionsConfig: ActionsConfig;
   private taskRunnerFactory?: TaskRunnerFactory;
   private actionTypeRegistry?: ActionTypeRegistry;
@@ -352,6 +362,7 @@ export class ActionsPlugin implements Plugin<
   private isCatalogFeatureFlagEnabled = false;
   private connectorCatalogFeatureFlagSubscription?: Subscription;
   private connectorCatalog?: ConnectorCatalogHandle;
+  private readonly catalogIconStore: CatalogIconStore = createCatalogIconStore();
   private catalogReady: Promise<void> = Promise.resolve();
   // Request paths wait on this instead of catalogReady. It resolves at ready or after CATALOG_REQUEST_WAIT_MS.
   private catalogRequestWait: Promise<void> = Promise.resolve();
@@ -360,6 +371,7 @@ export class ActionsPlugin implements Plugin<
 
   constructor(initContext: PluginInitializerContext) {
     this.logger = initContext.logger.get();
+    this.kibanaVersion = initContext.env.packageInfo.version;
     this.clientLeasePool = new LeasePool<unknown>(this.logger);
     this.actionsConfig = getValidatedConfig(
       this.logger,
@@ -549,7 +561,6 @@ export class ActionsPlugin implements Plugin<
       http: core.http,
       getStartServices: core.getStartServices,
       logger: this.logger,
-      spaces: this.spaces,
       inMemoryConnectors: this.inMemoryConnectors,
       getConnectorEventEmitter: () => this.connectorEventEmitter,
     });
@@ -559,7 +570,7 @@ export class ActionsPlugin implements Plugin<
       });
     }
     defineRoutes({
-      getSpaceId: (request) => this.spaces?.spacesService.getSpaceId(request) ?? 'default',
+      getSpaceId: (request) => request.spaceId,
       router,
       licenseState: this.licenseState,
       actionsConfigUtils,
@@ -676,7 +687,7 @@ export class ActionsPlugin implements Plugin<
       );
     }
 
-    const connectorCatalog = this.startConnectorCatalog(core);
+    const connectorCatalog = this.startConnectorCatalog(core, plugins.packageRegistry);
     this.connectorCatalogFeatureFlagSubscription = core.featureFlags
       .getBooleanValue$(ACTIONS_CONNECTOR_CATALOG_ENABLED_FLAG, false)
       .subscribe((isCatalogEnabled: boolean) => {
@@ -733,6 +744,7 @@ export class ActionsPlugin implements Plugin<
         logger,
         unsecuredSavedObjectsClient,
         actionTypeRegistry: actionTypeRegistry!,
+        catalogIconStore: this.catalogIconStore,
         authTypeRegistry: this.authTypeRegistry!,
         kibanaIndices: core.savedObjects.getAllIndices(),
         scopedClusterClient: core.elasticsearch.client.asScoped(request),
@@ -854,36 +866,23 @@ export class ActionsPlugin implements Plugin<
     /**
      * Resolves profile UID from the `Authorization` API-key header for callers that run under a
      * `FakeRequest` (action executor / background execution), where there is no browser session
-     * and `userProfiles.getCurrent` cannot run. For real `KibanaRequest` traffic, use
-     * `getCurrentUserProfileIdFromRequest` instead.
+     * and `userProfiles.getCurrent` cannot run. Core resolves an Elasticsearch key by looking it up,
+     * and a UIAM key, which Elasticsearch can't look up, from the creator UIAM reports. For real
+     * `KibanaRequest` traffic, use `getCurrentUserProfileIdFromRequest` instead.
      */
     async function getCurrentUserProfileIdFromAPIKey(
       request: KibanaRequest
     ): Promise<string | undefined> {
+      // Sessions and Basic credentials fall back to the executor's current user; resolving them
+      // here would read the session or activate the profile on every run.
+      if (HTTPAuthorizationHeader.parseFromRequest(request)?.scheme.toLowerCase() !== 'apikey') {
+        return undefined;
+      }
       try {
-        const id = extractApiKeyIdFromAuthzHeader(request.headers.authorization);
-        if (!id) {
-          logger.debug(`Failed to decode API key ID from Authorization header.`);
-          return undefined;
-        }
-
-        const response = await core.elasticsearch.client
-          .asScoped(request)
-          .asCurrentUser.security.getApiKey({
-            with_profile_uid: true,
-            id,
-          });
-
-        if (response.api_keys && response.api_keys.length > 0) {
-          return response.api_keys[0].profile_uid;
-        }
-
-        logger.debug(
-          `No API keys were returned from query, cannot retrieve associated profile id.`
-        );
+        return (await core.userProfile.getCurrentProfileId({ request })) ?? undefined;
       } catch (error) {
         logger.debug(
-          `Failed to retrieve API key for user profile retrieval: ${
+          `Failed to resolve the profile ID of the API key: ${
             error instanceof Error ? error.message : String(error)
           }`
         );
@@ -921,6 +920,7 @@ export class ActionsPlugin implements Plugin<
       },
       analyticsService: core.analytics,
       getCurrentUserProfileIdFromAPIKey,
+      kibanaVersion: this.kibanaVersion,
     });
 
     taskRunnerFactory!.initialize({
@@ -1017,14 +1017,7 @@ export class ActionsPlugin implements Plugin<
   private getUnsecuredSavedObjectsClientWithFakeRequest = (
     savedObjects: CoreStart['savedObjects']
   ) => {
-    const fakeRequest = {
-      headers: {},
-      getBasePath: () => '',
-      path: '/',
-      route: { settings: {} },
-      url: { href: {} },
-      raw: { req: { url: '/' } },
-    } as unknown as KibanaRequest;
+    const fakeRequest = kibanaRequestFactory({ headers: {}, path: '/' });
     return savedObjects.getScopedClient(fakeRequest, {
       excludedExtensions: [SECURITY_EXTENSION_ID],
       includedHiddenTypes,
@@ -1165,6 +1158,7 @@ export class ActionsPlugin implements Plugin<
       spaces,
       connectorLifecycleListeners,
       actionsConfig,
+      catalogIconStore,
     } = this;
     const getSkippedPreconfiguredIds = () => this.skippedPreconfiguredConnectorIds;
     const isCatalogFeatureFlagEnabled = () => this.isCatalogFeatureFlagEnabled;
@@ -1204,6 +1198,7 @@ export class ActionsPlugin implements Plugin<
             logger,
             unsecuredSavedObjectsClient,
             actionTypeRegistry: actionTypeRegistry!,
+            catalogIconStore,
             authTypeRegistry: authTypeRegistry!,
             kibanaIndices: savedObjects.getAllIndices(),
             scopedClusterClient: coreContext.elasticsearch.client,
@@ -1250,16 +1245,66 @@ export class ActionsPlugin implements Plugin<
     };
   };
 
-  private startConnectorCatalog(core: CoreStart): ConnectorCatalogHandle {
+  private startConnectorCatalog(
+    core: CoreStart,
+    packageRegistry: PackageRegistryPluginStart | undefined
+  ): ConnectorCatalogHandle {
     const { setupContract, actionTypeRegistry, logger } = this;
-    const isEnabled = this.actionsConfig.catalog.enabled;
+    const { enabled: isEnabled, epr } = this.actionsConfig.catalog;
+    // The source vouches for the manifest; every definition and icon is checked against its hash.
+    const verifier = createContentHashVerifier();
+    const storage = createConnectorCatalogStorage({
+      esClient: core.elasticsearch.client.asInternalUser,
+      logger,
+    });
     const handle = startConnectorCatalog({
       isEnabled,
-      storage: createConnectorCatalogStorage({
-        esClient: core.elasticsearch.client.asInternalUser,
-        logger,
-      }),
+      storage,
+      sync:
+        isEnabled && packageRegistry
+          ? async (signal) => {
+              // A stored manifest is the last known working state: start sends no request, and
+              // later updates come from the refresh task.
+              const stored = await storage.getManifest({ signal });
+              if (stored?.raw !== undefined) {
+                logger.debug(
+                  'A connector catalog manifest is stored. Skipping the catalog sync at start.'
+                );
+                return;
+              }
+              const name = `package ${epr.packageName} from ${packageRegistry.location}`;
+              const source = createEprCatalogSource({
+                // The registry is read with the package registry plugin's own settings.
+                client: packageRegistry.createClient(),
+                packageName: epr.packageName,
+                includePrerelease: epr.includePrerelease,
+                maxUnpackedBytes: epr.maxPackageSize.getValueInBytes(),
+                logger,
+              });
+              const { definitionsCreated, assetsCreated, manifestReplaced, manifestUpdateSkipped } =
+                await syncConnectorCatalog({
+                  source,
+                  storage,
+                  verifier,
+                  checkManifestUpdate: checkEprManifestUpdate,
+                  maxManifestEntries: CATALOG_MAX_MANIFEST_ENTRIES,
+                  logger,
+                  signal,
+                });
+              if (signal.aborted || manifestUpdateSkipped) {
+                return;
+              }
+              if (manifestReplaced || definitionsCreated > 0 || assetsCreated > 0) {
+                logger.info(
+                  `Synced the connector catalog from ${name}: created ${definitionsCreated} definition(s) and ${assetsCreated} asset(s).`
+                );
+              } else {
+                logger.debug(`The connector catalog from ${name} is up to date.`);
+              }
+            }
+          : undefined,
       actionTypeRegistry: actionTypeRegistry!,
+      iconStore: this.catalogIconStore,
       buildType: (definition) => {
         if (!setupContract) {
           throw new Error('The actions plugin setup contract is not available.');

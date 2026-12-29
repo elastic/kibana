@@ -22,8 +22,7 @@ describe('getElserModelId', () => {
     const license = licensingMock.createLicense({
       license: { type: hasEnterpriseLicense ? 'enterprise' : 'basic' },
     });
-    const getELSER = jest.fn().mockResolvedValue({ model_id: '.elser_model_2_linux-x86_64' });
-    const trainedModelsProvider = jest.fn().mockReturnValue({ getELSER });
+    const getElserModel = jest.fn().mockResolvedValue({ model_id: '.elser_model_2_linux-x86_64' });
 
     core.getStartServices.mockResolvedValue([
       coreStart,
@@ -31,36 +30,37 @@ describe('getElserModelId', () => {
       {},
     ] as unknown as Awaited<ReturnType<typeof core.getStartServices>>);
     core.plugins.onSetup.mockResolvedValue({
-      ml: { found: true, contract: { trainedModelsProvider } },
+      ml: { found: true, contract: { getElserModel } },
     });
 
-    return { core, coreStart, trainedModelsProvider, getELSER, logger: loggerMock.create() };
+    return { core, coreStart, getElserModel, logger: loggerMock.create() };
   };
 
-  it('passes an internal saved objects repository to the ML trained models provider', async () => {
-    const { core, coreStart, trainedModelsProvider, logger } = setup();
+  it('passes an internal saved objects repository to ML', async () => {
+    const { core, coreStart, getElserModel, logger } = setup();
     const repository = coreStart.savedObjects.createInternalRepository();
 
     const modelId = await getElserModelId({ core: core as unknown as Core, logger });
 
     expect(modelId).toBe('.elser_model_2_linux-x86_64');
     expect(repository).toBeDefined();
-    expect(trainedModelsProvider).toHaveBeenCalledWith(expect.any(Object), repository);
+    expect(getElserModel).toHaveBeenCalledTimes(1);
+    expect(getElserModel).toHaveBeenCalledWith(repository);
     expect(logger.error).not.toHaveBeenCalled();
   });
 
   it('returns the default model id without calling ML below an enterprise license', async () => {
-    const { core, trainedModelsProvider, logger } = setup({ hasEnterpriseLicense: false });
+    const { core, getElserModel, logger } = setup({ hasEnterpriseLicense: false });
 
     const modelId = await getElserModelId({ core: core as unknown as Core, logger });
 
     expect(modelId).toBe('.elser_model_2');
-    expect(trainedModelsProvider).not.toHaveBeenCalled();
+    expect(getElserModel).not.toHaveBeenCalled();
   });
 
   it('falls back to the default model id when ML fails', async () => {
-    const { core, getELSER, logger } = setup();
-    getELSER.mockRejectedValue(new Error('boom'));
+    const { core, getElserModel, logger } = setup();
+    getElserModel.mockRejectedValue(new Error('boom'));
 
     const modelId = await getElserModelId({ core: core as unknown as Core, logger });
 

@@ -53,10 +53,15 @@ export const useControllerValue = <T>(
     () => serverValue
   );
 
-/** Connects an independently measured list to the cascade's shared scroll container. */
+/**
+ * Connects an independently measured list to the cascade's shared scroll container. The `cellId` identifies
+ * the cascade cell the list renders in, an optional `connectionId` the view of the cell's content it is
+ * (see `ConnectChildOptions`).
+ */
 export const useConnectedChildVirtualizer = <T extends VirtualizerItem>({
   controller,
   cellId,
+  connectionId,
   rowIndex,
   rows,
   estimatedRowHeight = 65,
@@ -71,7 +76,7 @@ export const useConnectedChildVirtualizer = <T extends VirtualizerItem>({
   const isDetached = useControllerValue(controller, (c) => c.isDetached(cellId), false);
   const restoreAnchor = useControllerValue<number | null>(
     controller,
-    (c) => c.getRestoreAnchor(cellId),
+    (c) => c.getRestoreAnchor(cellId, connectionId),
     null
   );
   const rootScrollMargin = useControllerValue(
@@ -85,8 +90,8 @@ export const useConnectedChildVirtualizer = <T extends VirtualizerItem>({
   const layoutKey = `${measurementKey}:${isDetached}`;
 
   const initialMeasurementsCache = useMemo(
-    () => controller.getMeasurements(cellId, rows, layoutKey),
-    [controller, cellId, rows, layoutKey]
+    () => controller.getMeasurements(cellId, rows, layoutKey, connectionId),
+    [controller, cellId, connectionId, rows, layoutKey]
   );
 
   const handle = useMemo<UseConnectedChildVirtualizerResult['handle']>(
@@ -112,6 +117,10 @@ export const useConnectedChildVirtualizer = <T extends VirtualizerItem>({
         lastAttachedOffset.current = instance.scrollOffset ?? 0;
       }
 
+      // the item right below the sticky header, and how far into it the header's bottom edge sits
+      const anchorOffset = (instance.scrollOffset ?? 0) + (isDetached ? 0 : scrollPaddingStart);
+      const anchorItem = instance.getVirtualItemForOffset(anchorOffset);
+
       connectionRef.current?.reportState({
         scrollOffset: instance.scrollOffset ?? 0,
         range: instance.range
@@ -119,10 +128,8 @@ export const useConnectedChildVirtualizer = <T extends VirtualizerItem>({
           : null,
         totalSize: instance.getTotalSize(),
         totalItemCount: rows.length,
-        scrollAnchorItemIndex:
-          instance.getVirtualItemForOffset(
-            (instance.scrollOffset ?? 0) + (isDetached ? 0 : scrollPaddingStart)
-          )?.index ?? null,
+        scrollAnchorItemIndex: anchorItem?.index ?? null,
+        scrollAnchorItemOffset: anchorItem ? anchorOffset - anchorItem.start : null,
         hasStabilized: restoreAnchor === null,
       });
     },
@@ -150,19 +157,32 @@ export const useConnectedChildVirtualizer = <T extends VirtualizerItem>({
     scrollMargin: isDetached ? 0 : rootScrollMargin + scrollMarginOffset,
     scrollPaddingStart: isDetached ? 0 : scrollPaddingStart,
     scrollPaddingEnd: isDetached ? 0 : scrollPaddingEnd,
-    initialOffset: controller.getInitialOffset,
+    // The virtualizer scrolls its scroll element to this offset when it attaches to it: the cascade's scroll
+    // element stays where it is, whereas the private one of a view that connects while the cell is detached
+    // (e.g. a view swapped in while in full screen mode) starts at the top
+    initialOffset: () => (isDetached ? 0 : controller.getInitialOffset()),
     initialMeasurementsCache,
     onChange: reportState,
   });
 
+  // Connects in a layout effect, so the connection exists before the first frame of this connection
+  // is painted. It is released in a passive cleanup, which React runs after the layout effects of the
+  // same commit: a connection that replaces this one for the cell (e.g. an alternate view of the cell's
+  // content) is thereby registered before this one goes away, and takes over from it.
   useLayoutEffect(() => {
-    const connection = controller.connect(cellId, rowIndexRef.current, instance.cancelScroll);
-    connectionRef.current = connection;
+    connectionRef.current = controller.connect(cellId, rowIndexRef.current, {
+      connectionId,
+      cancelScroll: instance.cancelScroll,
+    });
+  }, [controller, cellId, connectionId, instance]);
+
+  useEffect(() => {
+    const connection = connectionRef.current;
     return () => {
-      connection.disconnect();
-      connectionRef.current = null;
+      connection?.disconnect();
+      if (connectionRef.current === connection) connectionRef.current = null;
     };
-  }, [controller, cellId, instance]);
+  }, [controller, cellId, connectionId, instance]);
 
   // useLayoutEffect(() => connectionRef.current?.reportState({ rowIndex }), [rowIndex]);
 
@@ -202,7 +222,8 @@ export const useConnectedChildVirtualizer = <T extends VirtualizerItem>({
     instance.getTotalSize();
     const item = instance.measurementsCache[restoreAnchor];
     if (!item) return;
-    const offset = item.start - scrollPaddingStart;
+    const offset =
+      item.start - scrollPaddingStart + controller.getPersistedAnchorOffset(cellId, connectionId);
     if (restoration.current.offset === offset) return;
 
     controller.cancelRootScroll();
@@ -227,10 +248,15 @@ export const useConnectedChildVirtualizer = <T extends VirtualizerItem>({
   useLayoutEffect(() => {
     reportState(instance);
     return () => {
-      if (isActive)
-        controller.saveMeasurements(cellId, { rows, layoutKey, items: instance.takeSnapshot() });
+      if (isActive) {
+        controller.saveMeasurements(
+          cellId,
+          { rows, layoutKey, items: instance.takeSnapshot() },
+          connectionId
+        );
+      }
     };
-  }, [instance, reportState, controller, cellId, rows, layoutKey, isActive]);
+  }, [instance, reportState, controller, cellId, connectionId, rows, layoutKey, isActive]);
 
   instance.shouldAdjustScrollPositionOnItemSizeChange = (item) =>
     restoreAnchor === null && item.start < (instance.scrollOffset ?? 0);

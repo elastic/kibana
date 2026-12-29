@@ -18,7 +18,7 @@ import type {
 } from '@kbn/core/public';
 import { DEFAULT_APP_CATEGORIES } from '@kbn/core/public';
 import { i18n } from '@kbn/i18n';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { Logger } from '@kbn/logging';
 import type { RecentlyAccessed } from '@kbn/recently-accessed';
 import {
@@ -51,7 +51,8 @@ import { stepSchemas } from '../common/step_schemas';
 
 /** The server config the browser gets (`exposeToBrowser`). */
 interface WorkflowsManagementPublicConfig {
-  pages: { enabled: boolean };
+  forms: { enabled: boolean };
+  import: { maxPayloadBytes?: number };
 }
 
 export class WorkflowsPlugin implements Plugin<
@@ -69,11 +70,16 @@ export class WorkflowsPlugin implements Plugin<
   private settingsSubscription?: Subscription;
   private appVisibilitySubscription?: Subscription;
   private recentlyViewedWorkflows?: RecentlyAccessed;
-  private readonly pagesEnabled: boolean;
+  private readonly formsEnabled: boolean;
+  private readonly importMaxPayloadBytes: number | undefined;
+  private readonly isServerless: boolean;
 
   constructor(initializerContext: PluginInitializerContext<WorkflowsManagementPublicConfig>) {
     this.logger = initializerContext.logger.get('WorkflowsManagement');
-    this.pagesEnabled = initializerContext.config.get().pages.enabled;
+    const config = initializerContext.config.get();
+    this.formsEnabled = config.forms.enabled;
+    this.importMaxPayloadBytes = config.import.maxPayloadBytes;
+    this.isServerless = initializerContext.env.packageInfo.buildFlavor === 'serverless';
     this.appUpdater$ = new Subject<AppUpdater>();
     this.telemetryService = new TelemetryService();
     this.availabilityService = new AvailabilityService();
@@ -142,7 +148,7 @@ export class WorkflowsPlugin implements Plugin<
   ): WorkflowsPublicPluginStart {
     // Initialize singletons with workflowsExtensions
     stepSchemas.initialize(plugins.workflowsExtensions);
-    triggerSchemas.initialize(plugins.workflowsExtensions, { pagesEnabled: this.pagesEnabled });
+    triggerSchemas.initialize(plugins.workflowsExtensions, { formsEnabled: this.formsEnabled });
 
     this.subscribeToWorkflowsSettingChange(core);
 
@@ -336,6 +342,8 @@ export class WorkflowsPlugin implements Plugin<
         telemetry: this.telemetryService.getClient(),
         agentBuilder,
         recentlyViewed: this.getRecentlyViewedWorkflows(coreStart),
+        importMaxPayloadBytes: this.importMaxPayloadBytes,
+        isServerless: this.isServerless,
       },
     };
 

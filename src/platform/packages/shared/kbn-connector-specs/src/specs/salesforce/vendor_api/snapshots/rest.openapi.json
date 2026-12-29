@@ -1,0 +1,1548 @@
+{
+  "components": {
+    "schemas": {
+      "DescribeSObjectResult": {
+        "properties": {
+          "actionOverrides": {
+            "items": {
+              "properties": {
+                "formFactor": {
+                  "type": "string"
+                },
+                "isAvailableInTouch": {
+                  "type": "boolean"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "pageId": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "activateable": {
+            "type": "boolean"
+          },
+          "associateEntityType": {
+            "type": "string"
+          },
+          "associateParentEntity": {
+            "type": "string"
+          },
+          "childRelationships": {
+            "items": {
+              "properties": {
+                "cascadeDelete": {
+                  "type": "boolean"
+                },
+                "childSObject": {
+                  "type": "string"
+                },
+                "deprecatedAndHidden": {
+                  "type": "boolean"
+                },
+                "field": {
+                  "type": "string"
+                },
+                "junctionIdListNames": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "junctionReferenceTo": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "relationshipName": {
+                  "type": "string"
+                },
+                "restrictedDelete": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "compactLayoutable": {
+            "type": "boolean"
+          },
+          "createable": {
+            "type": "boolean"
+          },
+          "custom": {
+            "type": "boolean"
+          },
+          "customSetting": {
+            "type": "boolean"
+          },
+          "dataTranslationEnabled": {
+            "type": "boolean"
+          },
+          "deepCloneable": {
+            "type": "boolean"
+          },
+          "defaultImplementation": {
+            "type": "string"
+          },
+          "deletable": {
+            "type": "boolean"
+          },
+          "deprecatedAndHidden": {
+            "type": "boolean"
+          },
+          "extendedBy": {
+            "type": "string"
+          },
+          "extendsInterfaces": {
+            "type": "string"
+          },
+          "feedEnabled": {
+            "type": "boolean"
+          },
+          "fields": {
+            "items": {
+              "properties": {
+                "aggregatable": {
+                  "type": "boolean"
+                },
+                "aiPredictionField": {
+                  "type": "boolean"
+                },
+                "autoNumber": {
+                  "type": "boolean"
+                },
+                "byteLength": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "calculated": {
+                  "type": "boolean"
+                },
+                "calculatedFormula": {
+                  "type": "string"
+                },
+                "cascadeDelete": {
+                  "type": "boolean"
+                },
+                "caseSensitive": {
+                  "type": "boolean"
+                },
+                "compoundFieldName": {
+                  "type": "string"
+                },
+                "controllerName": {
+                  "type": "string"
+                },
+                "createable": {
+                  "type": "boolean"
+                },
+                "custom": {
+                  "type": "boolean"
+                },
+                "dataTranslationEnabled": {
+                  "type": "boolean"
+                },
+                "defaultValue": {
+                  "type": "object"
+                },
+                "defaultValueFormula": {
+                  "type": "string"
+                },
+                "defaultedOnCreate": {
+                  "type": "boolean"
+                },
+                "dependentPicklist": {
+                  "type": "boolean"
+                },
+                "deprecatedAndHidden": {
+                  "type": "boolean"
+                },
+                "digits": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "displayLocationInDecimal": {
+                  "type": "boolean"
+                },
+                "encrypted": {
+                  "type": "boolean"
+                },
+                "externalId": {
+                  "type": "boolean"
+                },
+                "extraTypeInfo": {
+                  "type": "string"
+                },
+                "filterable": {
+                  "type": "boolean"
+                },
+                "filteredLookupInfo": {
+                  "properties": {
+                    "controllingFields": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "dependent": {
+                      "type": "boolean"
+                    },
+                    "optionalFilter": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                },
+                "formulaTreatNullNumberAsZero": {
+                  "type": "boolean"
+                },
+                "groupable": {
+                  "type": "boolean"
+                },
+                "highScaleNumber": {
+                  "type": "boolean"
+                },
+                "htmlFormatted": {
+                  "type": "boolean"
+                },
+                "idLookup": {
+                  "type": "boolean"
+                },
+                "inlineHelpText": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "length": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "mask": {
+                  "type": "string"
+                },
+                "maskType": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "nameField": {
+                  "type": "boolean"
+                },
+                "namePointing": {
+                  "type": "boolean"
+                },
+                "nillable": {
+                  "type": "boolean"
+                },
+                "permissionable": {
+                  "type": "boolean"
+                },
+                "picklistValues": {
+                  "items": {
+                    "properties": {
+                      "active": {
+                        "type": "boolean"
+                      },
+                      "defaultValue": {
+                        "type": "boolean"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "validFor": {
+                        "type": "string"
+                      },
+                      "value": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "polymorphicForeignKey": {
+                  "type": "boolean"
+                },
+                "precision": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "queryByDistance": {
+                  "type": "boolean"
+                },
+                "referenceTargetField": {
+                  "type": "string"
+                },
+                "referenceTo": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "relationshipName": {
+                  "type": "string"
+                },
+                "relationshipOrder": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "restrictedDelete": {
+                  "type": "boolean"
+                },
+                "restrictedPicklist": {
+                  "type": "boolean"
+                },
+                "scale": {
+                  "format": "int32",
+                  "type": "integer"
+                },
+                "searchPrefilterable": {
+                  "type": "boolean"
+                },
+                "soapType": {
+                  "type": "string"
+                },
+                "sortable": {
+                  "type": "boolean"
+                },
+                "type": {
+                  "type": "string"
+                },
+                "unique": {
+                  "type": "boolean"
+                },
+                "updateable": {
+                  "type": "boolean"
+                },
+                "writeRequiresMasterRead": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "hasSubtypes": {
+            "type": "boolean"
+          },
+          "implementedBy": {
+            "type": "string"
+          },
+          "implementsInterfaces": {
+            "type": "string"
+          },
+          "isInterface": {
+            "type": "boolean"
+          },
+          "isSubtype": {
+            "type": "boolean"
+          },
+          "keyPrefix": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "labelPlural": {
+            "type": "string"
+          },
+          "layoutable": {
+            "type": "boolean"
+          },
+          "listviewable": {
+            "type": "boolean"
+          },
+          "lookupLayoutable": {
+            "type": "boolean"
+          },
+          "mergeable": {
+            "type": "boolean"
+          },
+          "mruEnabled": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "namedLayoutInfos": {
+            "items": {
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "urls": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "networkScopeFieldName": {
+            "type": "string"
+          },
+          "queryable": {
+            "type": "boolean"
+          },
+          "recordTypeInfos": {
+            "items": {
+              "properties": {
+                "active": {
+                  "type": "boolean"
+                },
+                "available": {
+                  "type": "boolean"
+                },
+                "defaultRecordTypeMapping": {
+                  "type": "boolean"
+                },
+                "developerName": {
+                  "type": "string"
+                },
+                "master": {
+                  "type": "boolean"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "recordTypeId": {
+                  "type": "string"
+                },
+                "urls": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "replicateable": {
+            "type": "boolean"
+          },
+          "retrieveable": {
+            "type": "boolean"
+          },
+          "searchLayoutable": {
+            "type": "boolean"
+          },
+          "searchable": {
+            "type": "boolean"
+          },
+          "sobjectDescribeOption": {
+            "enum": [
+              "DEFAULT",
+              "FULL",
+              "DEFERRED"
+            ],
+            "type": "string"
+          },
+          "supportedScopes": {
+            "items": {
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "triggerable": {
+            "type": "boolean"
+          },
+          "undeletable": {
+            "type": "boolean"
+          },
+          "updateable": {
+            "type": "boolean"
+          },
+          "urls": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "ErrorInfo": {
+        "properties": {
+          "errorCode": {
+            "type": "string"
+          },
+          "extendedErrorDetails": {
+            "items": {
+              "properties": {
+                "extendedErrorCode": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "QueryResult": {
+        "properties": {
+          "done": {
+            "type": "boolean"
+          },
+          "nextRecordsUrl": {
+            "type": "string"
+          },
+          "records": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "totalSize": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "RestApiError": {
+        "properties": {
+          "errorCode": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SObject": {
+        "discriminator": {
+          "propertyName": "apiSObjectType"
+        },
+        "properties": {
+          "Id": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "apiSObjectType": {
+            "type": "string"
+          },
+          "attributes": {
+            "properties": {
+              "type": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "readOnly": true,
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "SObjectType": {
+        "enum": [
+          "Account",
+          "Case",
+          "Contact",
+          "ContentDocumentLink",
+          "ContentVersion",
+          "Lead",
+          "Opportunity",
+          "Task"
+        ],
+        "type": "string"
+      }
+    },
+    "securitySchemes": {
+      "bearerAuth": {
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "oAuth2": {
+        "flows": {
+          "authorizationCode": {
+            "authorizationUrl": "https://login.salesforce.com/services/oauth2/authorize",
+            "scopes": {
+              "address": "Allows access to the identity URL service. You can request profile, email, address, or phone individually to get the same result as using id; they are all synonymous.",
+              "api": "Allows access to the current, logged-in user’s account using APIs, such as REST API and Bulk API. This scope also includes chatter_api, which allows access to Connect REST API resources.",
+              "chatter_api": "Allows access to Connect REST API resources on behalf of the user.",
+              "custom_permissions": "Allows access to the custom permissions in an org associated with the connected app. This scope also shows whether the current user has each permission enabled.",
+              "eclair_api": "Access and manage your Eclair data.",
+              "email": "Allows access to the identity URL service. You can request profile, email, address, or phone individually to get the same result as using id; they are all synonymous.",
+              "full": "Allows access to all data accessible by the logged-in user, and encompasses all other scopes. full doesn’t return a refresh token. You must explicitly request the refresh_token scope to get a refresh token.",
+              "id": "Allows access to the identity URL service. You can request profile, email, address, or phone individually to get the same result as using id; they are all synonymous.",
+              "offline_access": "Allows a refresh token to be returned when the requesting client is eligible to receive one. With a refresh token, the app can interact with the user’s data while the user is offline. This token is synonymous with requesting offline_access.",
+              "openid": "Allows access to the current, logged in user’s unique identifier for OpenID Connect apps. In the OAuth 2.0 user-agent flow and the OAuth 2.0 web server flow, use the openid scope. In addition to the access token, this scope enables you to receive a signed ID token that conforms to the OpenID Connect specifications.",
+              "pardot_api": "Allows access to Pardot API services on behalf of the user. Manage the full extent of accessible services in Pardot.",
+              "phone": "Allows access to the identity URL service. You can request profile, email, address, or phone individually to get the same result as using id; they are all synonymous.",
+              "profile": "Allows access to the identity URL service. You can request profile, email, address, or phone individually to get the same result as using id; they are all synonymous.",
+              "refresh_token": "Allows a refresh token to be returned when the requesting client is eligible to receive one. With a refresh token, the app can interact with the user’s data while the user is offline. This token is synonymous with requesting offline_access.",
+              "visualforce": "Allows access to customer-created Visualforce pages only. This scope doesn’t allow access to standard Salesforce UIs.",
+              "wave_api": "Access and manage your Wave data.",
+              "web": "Allows use of the access_token on the web. This scope also includes visualforce, allowing access to customer-created Visualforce pages."
+            },
+            "tokenUrl": "https://login.salesforce.com/services/oauth2/token"
+          },
+          "implicit": {
+            "authorizationUrl": "https://login.salesforce.com/services/oauth2/authorize",
+            "scopes": {
+              "address": "Allows access to the identity URL service. You can request profile, email, address, or phone individually to get the same result as using id; they are all synonymous.",
+              "api": "Allows access to the current, logged-in user’s account using APIs, such as REST API and Bulk API. This scope also includes chatter_api, which allows access to Connect REST API resources.",
+              "chatter_api": "Allows access to Connect REST API resources on behalf of the user.",
+              "custom_permissions": "Allows access to the custom permissions in an org associated with the connected app. This scope also shows whether the current user has each permission enabled.",
+              "eclair_api": "Access and manage your Eclair data.",
+              "email": "Allows access to the identity URL service. You can request profile, email, address, or phone individually to get the same result as using id; they are all synonymous.",
+              "full": "Allows access to all data accessible by the logged-in user, and encompasses all other scopes. full doesn’t return a refresh token. You must explicitly request the refresh_token scope to get a refresh token.",
+              "id": "Allows access to the identity URL service. You can request profile, email, address, or phone individually to get the same result as using id; they are all synonymous.",
+              "offline_access": "Allows a refresh token to be returned when the requesting client is eligible to receive one. With a refresh token, the app can interact with the user’s data while the user is offline. This token is synonymous with requesting offline_access.",
+              "openid": "Allows access to the current, logged in user’s unique identifier for OpenID Connect apps. In the OAuth 2.0 user-agent flow and the OAuth 2.0 web server flow, use the openid scope. In addition to the access token, this scope enables you to receive a signed ID token that conforms to the OpenID Connect specifications.",
+              "pardot_api": "Allows access to Pardot API services on behalf of the user. Manage the full extent of accessible services in Pardot.",
+              "phone": "Allows access to the identity URL service. You can request profile, email, address, or phone individually to get the same result as using id; they are all synonymous.",
+              "profile": "Allows access to the identity URL service. You can request profile, email, address, or phone individually to get the same result as using id; they are all synonymous.",
+              "refresh_token": "Allows a refresh token to be returned when the requesting client is eligible to receive one. With a refresh token, the app can interact with the user’s data while the user is offline. This token is synonymous with requesting offline_access.",
+              "visualforce": "Allows access to customer-created Visualforce pages only. This scope doesn’t allow access to standard Salesforce UIs.",
+              "wave_api": "Access and manage your Wave data.",
+              "web": "Allows use of the access_token on the web. This scope also includes visualforce, allowing access to customer-created Visualforce pages."
+            }
+          },
+          "password": {
+            "scopes": {
+              "api": "Allows access to the current, logged-in user’s account using APIs, such as REST API and Bulk API. This scope also includes chatter_api, which allows access to Connect REST API resources."
+            },
+            "tokenUrl": "https://login.salesforce.com/services/oauth2/token"
+          }
+        },
+        "type": "oauth2"
+      },
+      "openIDConnectDiscovery": {
+        "openIdConnectUrl": "https://login.salesforce.com/.well-known/openid-configuration",
+        "type": "openIdConnect"
+      }
+    }
+  },
+  "info": {
+    "title": "Lightning Platform REST API"
+  },
+  "openapi": "3.0.1",
+  "paths": {
+    "/query": {
+      "get": {
+        "operationId": "query",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Sforce-Query-Options",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResult"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/query/{queryLocator}": {
+      "get": {
+        "operationId": "queryMore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "queryLocator",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Sforce-Query-Options",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResult"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              },
+              "application/xml": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sobjects/{sObject}/describe": {
+      "get": {
+        "operationId": "describeSObject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sObject",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Modified-Since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Unmodified-Since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DescribeSObjectResult"
+                }
+              }
+            }
+          },
+          "304": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sobjects/{sObject}/{id}": {
+      "get": {
+        "operationId": "getSObject",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sObject",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/SObjectType"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Modified-Since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Unmodified-Since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "If-None-Match",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SObject"
+                }
+              }
+            }
+          },
+          "304": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "412": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/sobjects/{sObject}/{id}/{blobField}": {
+      "get": {
+        "operationId": "getBlobField",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "sObject",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "blobField",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RestApiError"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "410": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "*/*": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ErrorInfo"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    },
+    {
+      "oAuth2": []
+    },
+    {
+      "openIDConnectDiscovery": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://MyDomainName.my.salesforce.com/services/data/v68.0"
+    }
+  ]
+}

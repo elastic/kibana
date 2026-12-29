@@ -30,7 +30,6 @@ const makeQueryLink = (
 ): QueryLink => ({
   query: {
     id: 'q1',
-    type: 'match',
     title: overrides.title ?? 'Test rule',
     description: 'desc',
     esql: { query: 'FROM logs | WHERE body.text:"error"' },

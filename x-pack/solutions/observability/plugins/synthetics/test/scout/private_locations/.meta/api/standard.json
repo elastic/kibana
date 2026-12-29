@@ -1,5 +1,5 @@
 {
-  "sha1": "839998e41e81154465dca9595c6ca0cc14f6fed0",
+  "sha1": "e918de0a517961194102ba68271cdda527f9731b",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -930,26 +930,26 @@
     {
       "id": "90667665ddacd0b-cd6af572a976a8b",
       "title": "ScalablePrivateLocationMaintenanceWindowSync redeploys an updated maintenance window and bumps the agent policy",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/scalable_private_location_mw_sync.spec.ts",
-        "line": 147,
+        "line": 146,
         "column": 42
       }
     },
     {
       "id": "90667665ddacd0b-abfaa12cb438db7",
       "title": "ScalablePrivateLocationMaintenanceWindowSync removes a deleted maintenance window from the package policy and the monitor",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/api/tests/scalable_private_location_mw_sync.spec.ts",
-        "line": 181,
+        "line": 180,
         "column": 19
       }
     },

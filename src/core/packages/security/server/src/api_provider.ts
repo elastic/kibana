@@ -22,6 +22,7 @@ import type {
 import type { CoreAuditService } from './audit';
 import type { CoreAuthenticationService, FakeRequestEnricher } from './authc';
 import type { CoreAuthorizationService } from './authz';
+import type { CoreScopedOlsService } from './ols';
 import type { CoreServiceAccountsService } from './service_accounts';
 
 /**
@@ -56,7 +57,33 @@ export interface CoreSecurityDelegateContract {
  */
 export type AuthenticationServiceContract = CoreAuthenticationService;
 
-export type AuthorizationServiceContract = CoreAuthorizationService;
+/**
+ * The authorization contract that the security provider must implement. Mirrors
+ * {@link CoreAuthorizationService}, except that object-level security (OLS) can decline a request.
+ *
+ * @public
+ */
+export interface AuthorizationServiceContract extends Omit<CoreAuthorizationService, 'ols'> {
+  /** Object-level security (OLS), or `null` when OLS is disabled in configuration. */
+  ols: OlsServiceContract | null;
+}
+
+/**
+ * The object-level security (OLS) contract that the security provider must implement.
+ *
+ * @public
+ */
+export interface OlsServiceContract {
+  /**
+   * Returns the service scoped to a request.
+   *
+   * @param request The request to scope the service to.
+   * @returns The scoped service, or `undefined` when the provider can't enforce OLS for the
+   *   request, for example because Kibana has no license from Elasticsearch yet. Core then uses a
+   *   service that fails closed, as the Saved Objects client provider does with an OLS extension.
+   */
+  asScoped(request: KibanaRequest): CoreScopedOlsService | undefined;
+}
 
 export type AuditServiceContract = CoreAuditService;
 

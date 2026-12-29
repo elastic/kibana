@@ -19,6 +19,7 @@ project:
 dependsOn:
   - '@kbn/data-plugin'
   - '@kbn/core'
+  - '@kbn/field-types'
 tags:
   - shared-common
   - package

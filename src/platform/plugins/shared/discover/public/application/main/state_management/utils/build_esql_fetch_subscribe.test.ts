@@ -13,7 +13,7 @@ import { createMockEsqlSource } from '@kbn/data-source/src/__mocks__/esql_source
 import { dataViewMock } from '@kbn/discover-utils/src/__mocks__';
 import { DEFAULT_COLUMNS_SETTING } from '@kbn/discover-utils';
 import { createMemoryHistory } from 'history';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import { createDiscoverServicesMock } from '../../../../__mocks__/services';
 import {
   createContextAwarenessMocks,

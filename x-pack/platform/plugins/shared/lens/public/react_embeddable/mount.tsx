@@ -11,7 +11,7 @@ import { type UseEuiTheme } from '@elastic/eui';
 import { openLazyFlyout } from '@kbn/presentation-util';
 
 /** Default width for ES|QL inline flyouts. DSL panels keep `openLazyFlyout`'s 500px. */
-export const LENS_ESQL_INLINE_FLYOUT_SIZE = 600;
+const LENS_ESQL_INLINE_FLYOUT_SIZE = 600;
 
 /**
  * Shared logic to mount the inline config panel
@@ -85,7 +85,7 @@ const inlineFlyoutStyles = ({ euiTheme }: UseEuiTheme) => `
   }
 `;
 
-export const lensFlyoutProps: OverlayFlyoutOpenOptions = {
+const lensFlyoutProps: OverlayFlyoutOpenOptions = {
   css: inlineFlyoutStyles,
   'data-test-subj': 'customizeLens',
   isResizable: true,

@@ -8,15 +8,18 @@
 import type { MlCapabilities } from '@kbn/ml-common-types/capabilities';
 import {
   adminMlCapabilities,
+  kibanaSavedObjectsMlCapabilities,
   userMlCapabilities,
   getDefaultMlCapabilities,
 } from '@kbn/ml-common-types/capabilities';
 
 export function getAdminCapabilities() {
   const caps: any = Object.create(null);
-  Object.keys(adminMlCapabilities).forEach((k) => {
-    caps[k] = true;
-  });
+  [...Object.keys(adminMlCapabilities), ...Object.keys(kibanaSavedObjectsMlCapabilities)].forEach(
+    (k) => {
+      caps[k] = true;
+    }
+  );
   return { ...getUserCapabilities(), ...caps } as MlCapabilities;
 }
 

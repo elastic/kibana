@@ -172,6 +172,7 @@ describe('runHistorySnapshotTask — schedule reconciliation', () => {
 
       expect(mockRunHistorySnapshot).toHaveBeenCalledWith({
         abortSignal: expect.any(AbortSignal),
+        trigger: 'task',
         run,
         deadline: Date.now() + 25 * 60 * 1000,
       });

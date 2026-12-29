@@ -23,7 +23,7 @@ import { ruleDisabledTrigger } from './rule_disabled';
 import { toLifecycleWorkflowPayload } from './to_lifecycle_payload';
 
 const tags = ['critical', 'security'] as const;
-const ruleRef = { ruleId: 'rule-1', spaceId: 'default', tags: [...tags] };
+const ruleRef = { ruleId: 'rule-1', spaceId: 'default', version: 7, tags: [...tags] };
 
 /**
  * Internal event payload carries the full domain rule plus envelope fields. The
@@ -35,6 +35,7 @@ const enrichedPayload: RuleEvent['payload'] = {
   spaceId: ruleRef.spaceId,
   rule: createRuleResponse({
     id: ruleRef.ruleId,
+    version: ruleRef.version,
     metadata: { name: 'secret rule', tags: [...tags] },
   }),
   correlationId: 'bulk-1',
@@ -97,14 +98,14 @@ describe('rule lifecycle workflow trigger bindings', () => {
 });
 
 describe('toLifecycleWorkflowPayload', () => {
-  it('defaults tags to an empty array when the domain rule is missing (bulk-delete fallback)', () => {
+  it('defaults version to null and tags to an empty array when the domain rule is missing (bulk-delete fallback)', () => {
     const event: RuleEvent = {
       type: RULE_DELETED_EVENT_TYPE,
       payload: { ruleId: 'rule-1', spaceId: 'default' },
     };
 
     expect(toLifecycleWorkflowPayload(event)).toEqual({
-      rule: { ruleId: 'rule-1', spaceId: 'default', tags: [] },
+      rule: { ruleId: 'rule-1', spaceId: 'default', version: null, tags: [] },
     });
   });
 

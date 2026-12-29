@@ -106,8 +106,8 @@ export interface EmbeddableConversationProps {
    * the default list; when omitted or empty, those are shown.
    *
    * At most 3 are shown, with labels of up to 30 characters. The label is rendered as plain text on
-   * the card. A click sends the optional `prompt` of the starter as the message, or its label when
-   * it has none. Pass already-translated strings.
+   * the card. A click fills the input with the optional `prompt` of the starter, or with its label
+   * when it has none, and the user sends it. Pass already-translated strings.
    *
    * Like the rest of this config, they are kept until `clearChatConfig` is called, and `openChat`
    * options replace them.
@@ -167,7 +167,8 @@ export interface PublicEmbeddableConversationInputProps {
    * input calls this handler with the message and its attachments (e.g. pasted
    * images) instead of navigating to the Agent Builder app. Use this when
    * embedding the input in a host UI that handles the message locally (e.g.
-   * via `openChat`).
+   * via `openChat`). A pasted PDF comes as `{ type: 'binary', origin: <file id> }`
+   * with no `data`: pass it on as it is, the server reads the file when the message is sent.
    */
   onSubmit?: (message: string, attachments: ConversationAttachment[]) => void;
 }
@@ -178,7 +179,8 @@ export interface PublicEmbeddableConversationInputProps {
 export interface OpenConversationSidebarOptions extends EmbeddableConversationProps {
   onClose?: () => void;
   /**
-   * Conversation id to restore when the sidebar opens.
+   * Opens this conversation in the sidebar, including when it is already open. This open uses
+   * default chat settings and remembers the conversation for the page's registered session and agent.
    */
   conversationId?: string;
 }

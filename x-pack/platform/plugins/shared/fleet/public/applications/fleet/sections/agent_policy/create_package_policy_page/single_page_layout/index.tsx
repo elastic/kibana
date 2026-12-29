@@ -35,7 +35,7 @@ import {
   TransformInstallWithCurrentUserPermissionCallout,
 } from '../../../../../../components/transform_install_as_current_user_callout';
 
-import { useCancelAddPackagePolicy } from '../hooks';
+import { useCancelAddPackagePolicy, useOnSaveNavigate } from '../hooks';
 
 import {
   checkIntegrationFipsLooseCompatibility,
@@ -69,9 +69,10 @@ import {
   ConfirmDeployAgentPolicyModal,
   IncompatibleAgentVersionCallout,
 } from '../../components';
-import { ExperimentalFeaturesService, pkgKeyFromPackageInfo } from '../../../../services';
+import { pkgKeyFromPackageInfo } from '../../../../services';
 
-import type { CreatePackagePolicyParams } from '../types';
+import type { CreatePackagePolicyParams, SavedPolicyResult } from '../types';
+import type { CreatePackagePolicyResult } from '../services/create_package_policy';
 
 import {
   IntegrationBreadcrumb,
@@ -122,7 +123,8 @@ const CustomEuiBottomBar = styled(EuiBottomBar)`
 `;
 
 export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
-  from,
+  mode = 'add',
+  returnTarget,
   queryParamsPolicyId,
   prerelease,
   pkgName,
@@ -214,6 +216,18 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     packageHasAtLeastOneSecret({ packageInfo });
 
   const isAddIntegrationFlyout = !!addIntegrationFlyoutProps;
+
+  const onSaveNavigate = useOnSaveNavigate({ queryParamsPolicyId });
+  const onSaved = useCallback(
+    ({ savedPolicy, isAgentless }: CreatePackagePolicyResult) =>
+      // Agentless policies have no agent to enroll, so open the enrollment status flyout instead
+      onSaveNavigate(savedPolicy, isAgentless ? ['openEnrollmentFlyout'] : []),
+    [onSaveNavigate]
+  );
+  const navigateAddAgent = (policy: SavedPolicyResult) =>
+    onSaveNavigate(policy, ['openEnrollmentFlyout']);
+  const navigateAddAgentHelp = (policy: SavedPolicyResult) =>
+    onSaveNavigate(policy, ['showAddAgentHelp']);
   // Save package policy
   const replaceDefineStepView = useUIExtension(
     packageInfo?.name ?? '',
@@ -229,8 +243,6 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     savedPackagePolicy,
     formState,
     setFormState,
-    navigateAddAgent,
-    navigateAddAgentHelp,
     setHasAgentPolicyError,
     validationResults,
     hasAgentPolicyError,
@@ -244,6 +256,13 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     identityFederationProvider,
     onIdentityFederationReadyChange,
     onIacTemplateRecorded,
+    onIdentityFederationCallbackWaitingChange,
+    isInputToggleLocked,
+    identityFederationHasNoEnabledInputs,
+    newIdentityLaunch,
+    onNewIdentityLaunchChange,
+    newIdentityDraft,
+    onNewIdentityDraftChange,
     isIdentityFederationSaveBlocked,
     submitAttempted,
     createDatasetTemplates,
@@ -257,7 +276,8 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     newAgentPolicy,
     selectedPolicyTab,
     withSysMonitoring,
-    queryParamsPolicyId,
+    onSaved: isAddIntegrationFlyout ? undefined : onSaved,
+    skipPostSaveModals: isAddIntegrationFlyout,
     integrationToEnable,
     hasFleetAddAgentsPrivileges,
     setNewAgentPolicy,
@@ -369,7 +389,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
   const agentPolicyIds = agentPolicies.map((policy) => policy.id);
 
   const { cancelClickHandler, cancelUrl } = useCancelAddPackagePolicy({
-    from,
+    returnTarget,
     pkgkey: pkgVersion ? `${pkgName}-${pkgVersion}` : pkgName,
     agentPolicyId: agentPolicyIds[0],
   });
@@ -412,7 +432,6 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
   // agents would stop collecting the integration's data
   const isAgentVersionAcknowledgementMissing =
     incompatibleAgentVersion.status !== 'NONE' &&
-    incompatibleAgentVersion.requiresAcknowledgement &&
     !isAgentlessSelected &&
     !acknowledgeAgentVersionIncompatibility;
 
@@ -433,7 +452,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
         return;
       }
       setFormState('LOADING');
-      onSubmit({ skipConfirmModal: true })
+      onSubmit()
         .then(() => {
           addIntegrationFlyoutProps?.onSubmitCompleted();
         })
@@ -496,7 +515,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
 
   const layoutProps = useMemo(
     () => ({
-      from,
+      mode,
       cancelUrl,
       onCancel: cancelClickHandler,
       agentPolicies,
@@ -508,7 +527,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
       agentPolicies,
       cancelClickHandler,
       cancelUrl,
-      from,
+      mode,
       integrationInfo,
       packageInfo,
       defaultPolicyData,
@@ -584,7 +603,6 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
   }
   const { getAgentlessStatusForPackage } = useAgentless();
   const { isAgentless, isDefaultDeploymentMode } = getAgentlessStatusForPackage(packageInfo);
-  const { enableIntegrationTileClickToAdd } = ExperimentalFeaturesService.get();
 
   const useCheckableCardsForSetupTechnologySelector = useMemo(() => {
     return !replaceDefineStepView && isDefaultDeploymentMode;
@@ -619,7 +637,8 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
       const showBetaBadge = release !== undefined && release !== 'ga';
       return (
         <SetupTechnologySelector
-          disabled={false}
+          // Switching technology while a launched stack is created would drop the wait.
+          disabled={isInputToggleLocked}
           packageInfo={packageInfo}
           allowedSetupTechnologies={allowedSetupTechnologies}
           setupTechnology={selectedSetupTechnology}
@@ -643,6 +662,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
     selectedSetupTechnology,
     handleSetupTechnologyChange,
     packageInfo,
+    isInputToggleLocked,
   ]);
 
   const stepConfigurePackagePolicy = useMemo(
@@ -680,6 +700,13 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
                 provider: identityFederationProvider,
                 onReadyChange: onIdentityFederationReadyChange,
                 onIacTemplateRecorded,
+                onCallbackWaitingChange: onIdentityFederationCallbackWaitingChange,
+                isCallbackWaiting: isInputToggleLocked,
+                hasNoEnabledInputs: identityFederationHasNoEnabledInputs,
+                newIdentityLaunch,
+                onNewIdentityLaunchChange,
+                newIdentityDraft,
+                onNewIdentityDraftChange,
               }
             }
           />
@@ -695,6 +722,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
               submitAttempted={submitAttempted}
               isAgentlessSelected={isAgentlessSelected}
               varGroupSelections={packageVarGroups.selections}
+              isInputToggleLocked={isInputToggleLocked}
               bottomExtension={
                 createBottomExtensionView && packagePolicy.package?.name ? (
                   <ExtensionWrapper>
@@ -737,6 +765,13 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
       identityFederationProvider,
       onIdentityFederationReadyChange,
       onIacTemplateRecorded,
+      onIdentityFederationCallbackWaitingChange,
+      isInputToggleLocked,
+      identityFederationHasNoEnabledInputs,
+      newIdentityLaunch,
+      onNewIdentityLaunchChange,
+      newIdentityDraft,
+      onNewIdentityDraftChange,
       setupTechnologySelector,
       useCheckableCardsForSetupTechnologySelector,
       createDatasetTemplates,
@@ -815,7 +850,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
 
   const children = (
     <>
-      {enableIntegrationTileClickToAdd && packageInfo?.readme && (
+      {packageInfo?.readme && (
         <>
           <EuiPanel hasBorder paddingSize="m" data-test-subj="packageDocumentationCallout">
             <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
@@ -915,11 +950,7 @@ export const CreatePackagePolicySinglePage: CreatePackagePolicyParams = ({
           minVersion={incompatibleAgentVersion.minVersion}
           agentPolicyCount={incompatibleAgentVersion.agentPolicyCount}
           acknowledged={acknowledgeAgentVersionIncompatibility}
-          onAcknowledgeChange={
-            incompatibleAgentVersion.requiresAcknowledgement
-              ? setAcknowledgeAgentVersionIncompatibility
-              : undefined
-          }
+          onAcknowledgeChange={setAcknowledgeAgentVersionIncompatibility}
         />
       )}
 

@@ -106,8 +106,7 @@ const FIRST_RECORD_PAGINATION = {
 /**
  * Standalone host details flyout content (for use with the entity flyout API).
  *
- * Runs the same data hooks as the v1 `HostPanel`, but without the expandable-flyout
- * navigation or preview-mode handling. Detail panels (risk inputs, graph view, etc.)
+ * Detail panels (risk inputs, graph view, etc.)
  * open as separate system flyouts via `useFlyoutApi`.
  */
 export const Host: FC<HostProps> = memo(function Host({
@@ -307,6 +306,7 @@ export const Host: FC<HostProps> = memo(function Host({
         engineType: string | undefined;
         entityId: string;
         entityName: string | undefined;
+        mode?: EntityViewMode;
       },
       origin: FlyoutOrigin
     ) =>
@@ -316,6 +316,7 @@ export const Host: FC<HostProps> = memo(function Host({
         entityName: params.entityName,
         scopeId,
         origin,
+        mode: params.mode,
       }),
     [openEntityDetailsAsChild, scopeId]
   );
@@ -325,6 +326,7 @@ export const Host: FC<HostProps> = memo(function Host({
       engineType: string | undefined;
       entityId: string;
       entityName: string | undefined;
+      mode?: EntityViewMode;
     }) => onShowRelatedEntity(params, FLYOUT_ORIGIN.GRAPH_NODE),
     [onShowRelatedEntity]
   );
@@ -412,6 +414,7 @@ export const Host: FC<HostProps> = memo(function Host({
             flyoutType: FLYOUT_TYPE.HOST,
             origin: FLYOUT_ORIGIN.VISUALIZATIONS_GRAPH,
             entryPoint,
+            mode,
           });
         case EntityDetailsLeftPanelTab.RESOLUTION_GROUP:
           if (!entityStoreEntityId) return;

@@ -13,8 +13,8 @@ import type { CoreStart } from '@kbn/core/public';
 import { fromStoredFilters } from '@kbn/as-code-filters-transforms';
 import { toAsCodeQuery, toStoredQuery } from '@kbn/as-code-shared-transforms';
 import type { DataView } from '@kbn/data-views-plugin/public';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
-import { dispatchRenderComplete } from '@kbn/kibana-utils-plugin/public';
+import { AbortReason } from '@kbn/kibana-utils-common';
+import { dispatchRenderComplete } from '@kbn/kibana-utils-browser';
 import type { HasInspectorAdapters } from '@kbn/inspector-plugin/public';
 import type {
   DefaultEmbeddableApi,

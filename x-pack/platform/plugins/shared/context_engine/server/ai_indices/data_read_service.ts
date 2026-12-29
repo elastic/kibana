@@ -16,25 +16,48 @@ import type {
 } from '../../common/http_api/ai_indices';
 import { AiIndexAuditAction, aiIndexAuditEvent } from '../audit/audit_events';
 import { describeAiIndex } from './describe';
-import { AiIndexNotReadableError } from './errors';
-import { filterReadableAiIndices, probeAiIndices } from './filter_readable_ai_indices';
+import { exportAiIndex, type AiIndexExport } from './export';
+import { AiIndexNotFoundError, AiIndexNotReadableError } from './errors';
+import {
+  filterReadableAiIndices,
+  probeAiIndices,
+  type ProbedAiIndex,
+} from './filter_readable_ai_indices';
 import { queryAiIndices } from './query';
 import { searchAiIndices, type AiIndexSearchResult, type SearchAiIndicesRequest } from './search';
 import type { AiIndexService } from './service';
 
 export type { AiIndexSearchResult, SearchAiIndicesRequest } from './search';
 
+/** The error a read of an AI index fails with when its readability probe failed. */
+const toReadError = (
+  aiIndexId: string,
+  { privilege, reason }: NonNullable<ProbedAiIndex['failure']>
+): Error =>
+  privilege
+    ? new AiIndexNotReadableError(aiIndexId)
+    : new Error(`AI index '${aiIndexId}' is not available: ${reason}`);
+
+/** An export, and whether the AI index it is of is managed. */
+export interface AiIndexExportResult extends AiIndexExport {
+  managed: boolean;
+}
+
 /** Caller-scoped AI-index reads. One instance per request; shared by HTTP routes and agent tools. */
 export interface AiIndexDataReadServiceApi {
   query(request: QueryAiIndicesRequest): Promise<QueryAiIndicesResponse>;
   /** Throws `AiIndexNotFoundError` for an unknown id, `AiIndexNotReadableError` when the caller cannot read the backing index. */
   describe(id: string, scope?: AiIndexReadScope): Promise<DescribeAiIndexResponse>;
+  /** Every live Knowledge Indicator of an AI Index, read a page at a time. Throws as `describe` does. */
+  export(id: string, scope?: AiIndexReadScope): Promise<AiIndexExportResult>;
   /**
    * The AI Indices registered in this space whose backing index the caller can read. An empty
    * backing index still counts. Left out when the caller cannot read it, or when the check itself
-   * failed. `ids` limits which entries are checked.
+   * failed.
    */
-  list(ids?: string[]): Promise<AiIndexItem[]>;
+  list(): Promise<AiIndexItem[]>;
+  /** The AI Indices among `ids` that the caller can read, by the same rule as `list`. Unknown ids are left out. */
+  listByIds(ids: readonly string[]): Promise<AiIndexItem[]>;
   /** Hybrid search over the readable AI Indices in this space, scoped to `userId`. */
   search(request: SearchAiIndicesRequest): Promise<AiIndexSearchResult[]>;
 }
@@ -45,7 +68,7 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
       esClient: ElasticsearchClient;
       spaceId: string;
       auditLogger: AuditLogger;
-      aiIndexService: Pick<AiIndexService, 'get' | 'list'>;
+      aiIndexService: Pick<AiIndexService, 'get' | 'list' | 'listByIds'>;
       logger: Logger;
       isMemoryEnabled: () => Promise<boolean>;
     }
@@ -71,10 +94,7 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
     if (failure === undefined) {
       return;
     }
-    if (failure.privilege) {
-      throw new AiIndexNotReadableError(aiIndex.id);
-    }
-    throw new Error(`AI index '${aiIndex.id}' is not available: ${failure.reason}`);
+    throw toReadError(aiIndex.id, failure);
   }
 
   async describe(id: string, { userId }: AiIndexReadScope = {}): Promise<DescribeAiIndexResponse> {
@@ -100,17 +120,85 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
     }
   }
 
-  async list(ids?: string[]): Promise<AiIndexItem[]> {
+  async export(id: string, { userId }: AiIndexReadScope = {}): Promise<AiIndexExportResult> {
+    const { esClient, spaceId, auditLogger, aiIndexService } = this.deps;
+    try {
+      const aiIndex = await aiIndexService.get(id, spaceId);
+      await this.assertReadable(aiIndex);
+      const snapshot = await exportAiIndex({ esClient, spaceId, aiIndex, userId });
+      auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.EXPORT, id }));
+      return {
+        ...snapshot,
+        items: this.auditingLaterReads(id, snapshot.items),
+        managed: aiIndex.managed,
+      };
+    } catch (error) {
+      auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.EXPORT, id, error }));
+      throw error;
+    }
+  }
+
+  /** An export is audited once its first page is read. A later page that fails is audited here. */
+  private async *auditingLaterReads(
+    id: string,
+    items: AiIndexExport['items']
+  ): AiIndexExport['items'] {
+    try {
+      yield* items;
+    } catch (error) {
+      this.deps.auditLogger.log(
+        aiIndexAuditEvent({ action: AiIndexAuditAction.EXPORT, id, error })
+      );
+      throw error;
+    }
+  }
+
+  async list(): Promise<AiIndexItem[]> {
     const { esClient, spaceId, auditLogger, aiIndexService, logger } = this.deps;
     try {
-      const registry = await aiIndexService.list(spaceId);
-      const requested = ids && new Set(ids);
-      const aiIndices = requested ? registry.filter(({ id }) => requested.has(id)) : registry;
+      const aiIndices = await aiIndexService.list(spaceId);
       const readable = await filterReadableAiIndices({ esClient, aiIndices, logger });
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST }));
       return readable;
     } catch (error) {
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.LIST, error }));
+      throw error;
+    }
+  }
+
+  /** Audits a `get` of each requested id: a success when returned, a failure with the reason when left out. */
+  async listByIds(ids: readonly string[]): Promise<AiIndexItem[]> {
+    const { esClient, spaceId, auditLogger, aiIndexService, logger } = this.deps;
+    try {
+      const aiIndices = await aiIndexService.listByIds(ids, spaceId);
+      const probed = await probeAiIndices({ esClient, aiIndices, logger });
+
+      const found = new Set(aiIndices.map(({ id }) => id));
+      for (const id of new Set(ids)) {
+        if (!found.has(id)) {
+          auditLogger.log(
+            aiIndexAuditEvent({
+              action: AiIndexAuditAction.GET,
+              id,
+              error: new AiIndexNotFoundError(id),
+            })
+          );
+        }
+      }
+
+      return probed.flatMap(({ aiIndex, failure }) => {
+        const { id } = aiIndex;
+        if (failure === undefined) {
+          auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id }));
+          return [aiIndex];
+        }
+        auditLogger.log(
+          aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id, error: toReadError(id, failure) })
+        );
+        return [];
+      });
+    } catch (error) {
+      auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, error }));
       throw error;
     }
   }

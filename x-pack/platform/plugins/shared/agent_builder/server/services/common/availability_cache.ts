@@ -28,7 +28,12 @@ interface PendingComputation {
 }
 
 interface AvailabilityStore {
-  results: LRUCache<string, AvailabilityResult>;
+  /**
+   * Created with the first result to cache: lru-cache reserves storage for `maxEntries`
+   * as soon as it is created, which a store that never holds a result should not pay for.
+   */
+  results?: LRUCache<string, AvailabilityResult>;
+  readonly maxEntries: number;
   /** Computations in progress, so that concurrent misses for a key share one handler call. */
   pending: Map<string, PendingComputation>;
 }
@@ -38,15 +43,18 @@ interface CacheLocation {
   key: string;
 }
 
-const createStore = (max: number): AvailabilityStore => ({
-  results: new LRUCache<string, AvailabilityResult>({
+const createStore = (maxEntries: number): AvailabilityStore => ({
+  maxEntries,
+  pending: new Map(),
+});
+
+const createResults = (max: number): LRUCache<string, AvailabilityResult> =>
+  new LRUCache<string, AvailabilityResult>({
     max,
     ttl: DEFAULT_TTL,
     allowStale: false,
     ttlAutopurge: false,
-  }),
-  pending: new Map(),
-});
+  });
 
 export interface AvailabilityCacheOptions {
   /**
@@ -78,7 +86,7 @@ export class AvailabilityCache {
     }
 
     const { store, key } = location;
-    const cachedValue = store.results.get(key);
+    const cachedValue = store.results?.get(key);
     if (cachedValue !== undefined) {
       return cachedValue;
     }
@@ -90,6 +98,7 @@ export class AvailabilityCache {
 
     // The async wrapper turns a handler that throws synchronously into a rejected promise.
     const result = (async () => config.handler(context))().then((value) => {
+      store.results ??= createResults(store.maxEntries);
       store.results.set(key, value, {
         ttl: config.cacheTtl ? config.cacheTtl * 1000 : DEFAULT_TTL,
       });
@@ -111,7 +120,7 @@ export class AvailabilityCache {
 
   clear() {
     for (const store of [this.sharedStore, this.principalStore]) {
-      store.results.clear();
+      store.results?.clear();
       store.pending.clear();
     }
   }
@@ -119,7 +128,7 @@ export class AvailabilityCache {
   /** Whether a computed result is cached. A computation still in progress does not count. */
   has(resourceId: string, config: AvailabilityConfig, context: AvailabilityContext): boolean {
     const location = this.getCacheLocation(resourceId, config, context);
-    return location ? location.store.results.has(location.key) : false;
+    return location?.store.results?.has(location.key) ?? false;
   }
 
   private getCacheLocation(

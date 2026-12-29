@@ -29,6 +29,7 @@ import { injectionServiceMock } from '@kbn/core-di-mocks';
 
 export const mockHttpService = httpServiceMock.create();
 jest.doMock('@kbn/core-http-server-internal', () => ({
+  ...jest.requireActual('@kbn/core-http-server-internal'),
   HttpService: jest.fn(() => mockHttpService),
 }));
 

@@ -117,6 +117,8 @@ function getMessageAndTypeFromId<K extends ErrorTypes>({
           defaultMessage: 'LET binding "{name}" is declared but never referenced',
           values: { name: out.name },
         }),
+        type: 'warning',
+        underlinedWarning: true,
       };
     case 'subqueryNotSupportedInTs':
       return {
@@ -677,7 +679,7 @@ export function getMessageFromId<K extends ErrorTypes>({
   return createMessage(type, message, locations, payload.messageId, underlinedWarning);
 }
 
-export function createMessage(
+function createMessage(
   type: ESQLMessage['type'],
   message: string,
   location: ESQLMessage['location'],
@@ -721,7 +723,7 @@ const createError = (messageId: string, location: ESQLLocation, message: string 
  *   )
  * ```
  */
-export function tagSemanticError(error: ESQLMessage, requiresCallback: string): ESQLMessage {
+function tagSemanticError(error: ESQLMessage, requiresCallback: string): ESQLMessage {
   return { ...error, errorType: 'semantic', requiresCallback };
 }
 

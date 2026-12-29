@@ -7,6 +7,8 @@
 
 import { MAX_AI_INDEX_ID_LENGTH } from '../../common/constants';
 import {
+  extractRecallSessionStores,
+  hasRecallSessionStores,
   needsMemoryEnabled,
   parseRecallInclude,
   validateRecallIncludeEntry,
@@ -92,6 +94,41 @@ describe('parseRecallInclude', () => {
       ok: false,
       error: expect.stringContaining('[ai_index:Bad]'),
     });
+  });
+});
+
+describe('extractRecallSessionStores', () => {
+  it.each<[string, readonly string[], readonly string[]]>([
+    ['single session_events store', ['session_events'], ['session_events']],
+    ['single session_memory store', ['session_memory'], ['session_memory']],
+    [
+      'deduplicates repeated stores',
+      ['session_events', 'session_events', 'session_memory', 'session_memory'],
+      ['session_events', 'session_memory'],
+    ],
+    [
+      'returns stores in canonical order regardless of input order',
+      ['session_memory', 'session_events'],
+      ['session_events', 'session_memory'],
+    ],
+    [
+      'filters out AI index entries while preserving canonical session store order',
+      ['ai_index:ops', 'session_memory', 'ai_index:*', 'session_events', 'session_memory'],
+      ['session_events', 'session_memory'],
+    ],
+    ['returns empty for AI-index wildcard only', ['ai_index:*'], []],
+    ['returns empty for specific AI indices only', ['ai_index:docs', 'ai_index:ops'], []],
+    ['returns empty for empty input', [], []],
+  ])('%s', (_label, entries, expected) => {
+    expect(extractRecallSessionStores(entries)).toEqual(expected);
+  });
+});
+
+describe('hasRecallSessionStores', () => {
+  it('returns true for non-empty session store lists and false for empty lists', () => {
+    expect(hasRecallSessionStores(['session_events'])).toBe(true);
+    expect(hasRecallSessionStores(['session_events', 'session_memory'])).toBe(true);
+    expect(hasRecallSessionStores([])).toBe(false);
   });
 });
 

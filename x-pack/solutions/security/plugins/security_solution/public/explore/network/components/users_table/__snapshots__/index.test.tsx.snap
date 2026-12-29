@@ -1,14 +1,14 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
 exports[`Users Table Component Rendering it renders the default Users table 1`] = `
+.c0 {
+  position: relative;
+}
+
 .c1 .siemSubtitle__item {
   color: #98A8C3;
   font-size: 12px;
   line-height: 1.5;
-}
-
-.c0 {
-  position: relative;
 }
 
 .c2 tbody th,

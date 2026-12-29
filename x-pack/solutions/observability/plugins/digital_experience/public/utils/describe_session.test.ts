@@ -6,7 +6,14 @@
  */
 
 import { SESSIONS_JOURNEY_SIZE } from '../../common/sessions';
-import { journeyOf, sessionSignals, shortSessionId } from './describe_session';
+import {
+  browserOf,
+  clientSummaryOf,
+  journeyOf,
+  sessionSignals,
+  shortBuildId,
+  shortSessionId,
+} from './describe_session';
 
 describe('journeyOf', () => {
   it.each([
@@ -61,5 +68,48 @@ describe('sessionSignals', () => {
         bounced: false,
       })
     ).toEqual([]);
+  });
+});
+
+describe('clientSummaryOf', () => {
+  const geo = { countryIso: 'US', region: null, city: null };
+
+  it('gives the browser without its minor versions, the OS and the country', () => {
+    const userAgent = {
+      browser: 'Chrome',
+      browserVersion: '141.0.7390.54',
+      os: 'Android',
+      device: null,
+    };
+    expect(browserOf({ userAgent })).toBe('Chrome 141');
+    expect(clientSummaryOf({ userAgent, geo })).toBe('Chrome 141 · Android · US');
+  });
+
+  it('leaves out what the session does not say', () => {
+    expect(
+      clientSummaryOf({
+        userAgent: { browser: 'Safari', browserVersion: null, os: null, device: null },
+        geo: { countryIso: null, region: null, city: null },
+      })
+    ).toBe('Safari');
+    expect(
+      clientSummaryOf({
+        userAgent: { browser: null, browserVersion: null, os: null, device: null },
+        geo: { countryIso: null, region: null, city: null },
+      })
+    ).toBe('');
+  });
+});
+
+describe('shortBuildId', () => {
+  it('cuts a long build ID to its first 8 characters', () => {
+    expect(shortBuildId('7b7e3957dc873c0e28437209c8204939dab99efbfdbf9d6dbf98029139e1b4d4')).toBe(
+      '7b7e3957'
+    );
+  });
+
+  it('leaves a short build ID as it was sent', () => {
+    expect(shortBuildId('418')).toBe('418');
+    expect(shortBuildId('4f2a9c1d7e0b')).toBe('4f2a9c1d7e0b');
   });
 });

@@ -39,6 +39,7 @@ import { updateCurrentWriteIndices } from '../../elasticsearch/template/template
 import { installIndexTemplatesAndPipelines } from '../install_index_template_pipeline';
 
 import { createArchiveIteratorFromMap } from '../../archive/archive_iterator';
+import { verifyEsAssetsExist } from '../verify_es_assets';
 
 import { handleState } from './state_machine';
 import {
@@ -51,6 +52,13 @@ import { cleanupLatestExecutedState } from './steps';
 jest.mock('./state_machine');
 jest.mock('../install');
 jest.mock('./steps');
+jest.mock('../verify_es_assets', () => ({
+  ...jest.requireActual('../verify_es_assets'),
+  verifyEsAssetsExist: jest.fn().mockResolvedValue([]),
+}));
+const mockVerifyEsAssetsExist = verifyEsAssetsExist as jest.MockedFunction<
+  typeof verifyEsAssetsExist
+>;
 
 const mockedInstallIndexTemplatesAndPipelines =
   installIndexTemplatesAndPipelines as jest.MockedFunction<
@@ -300,6 +308,133 @@ describe('_stateMachineInstallPackage', () => {
         expect.any(Object),
         expect.any(Object)
       );
+    });
+  });
+
+  describe('pre-install asset baseline', () => {
+    const presentRef = { type: 'ingest_pipeline', id: 'logs-xyz-4.5.6' } as any;
+    const staleRefs = [
+      { type: 'ingest_pipeline', id: 'logs-xyz-1.0.0' },
+      { type: 'ingest_pipeline', id: 'logs-xyz-2.0.0' },
+    ] as any[];
+
+    const getContext = (overrides: Record<string, any> = {}) =>
+      ({
+        savedObjectsClient: soClient,
+        savedObjectsImporter: jest.fn(),
+        esClient,
+        logger: loggerMock.create(),
+        packageInstallContext: {
+          archiveIterator: createArchiveIteratorFromMap(new Map()),
+          paths: [],
+          packageInfo: { name: 'xyz', version: '4.5.6' },
+        },
+        installType: 'update',
+        installSource: 'registry',
+        spaceId: DEFAULT_SPACE_ID,
+        installedPkg: {
+          id: 'xyz',
+          attributes: {
+            name: 'xyz',
+            version: '4.0.0',
+            installed_es: [presentRef, ...staleRefs],
+          },
+        },
+        ...overrides,
+      }) as any;
+
+    const getHandleStateContext = () => mockHandleState.mock.calls[0][2] as any;
+
+    beforeEach(() => {
+      mockHandleState.mockReset();
+      mockHandleState.mockResolvedValue({} as any);
+      mockVerifyEsAssetsExist.mockReset();
+    });
+
+    it('records the installed_es refs already missing before the install, checked once', async () => {
+      mockVerifyEsAssetsExist.mockResolvedValue(staleRefs);
+
+      await _stateMachineInstallPackage(getContext());
+
+      expect(mockVerifyEsAssetsExist).toHaveBeenCalledWith(
+        esClient,
+        [presentRef, ...staleRefs],
+        expect.anything(),
+        { maxAttempts: 1, treatErrorsAsMissing: true }
+      );
+      expect(getHandleStateContext().preInstallMissingEsRefs).toEqual(
+        new Set(['ingest_pipeline:logs-xyz-1.0.0', 'ingest_pipeline:logs-xyz-2.0.0'])
+      );
+    });
+
+    it('uses an empty baseline for a fresh install', async () => {
+      await _stateMachineInstallPackage(
+        getContext({ installType: 'install', installedPkg: undefined })
+      );
+
+      expect(mockVerifyEsAssetsExist).not.toHaveBeenCalled();
+      expect(getHandleStateContext().preInstallMissingEsRefs).toEqual(new Set());
+    });
+
+    it('has no baseline when the pre-install check fails', async () => {
+      mockVerifyEsAssetsExist.mockRejectedValue(new Error('es error'));
+
+      await _stateMachineInstallPackage(getContext());
+
+      expect(getHandleStateContext().preInstallMissingEsRefs).toBeUndefined();
+    });
+
+    it('has no baseline when resuming at verify_assets', async () => {
+      const context = getContext({ retryFromLastState: true });
+      context.installedPkg.attributes.latest_executed_state = {
+        name: 'create_alerting_assets',
+        error: 'Package installation verification failed',
+      };
+
+      await _stateMachineInstallPackage(context);
+
+      expect(mockHandleState).toHaveBeenCalledWith(
+        'verify_assets',
+        expect.any(Object),
+        expect.any(Object)
+      );
+      expect(mockVerifyEsAssetsExist).not.toHaveBeenCalled();
+      expect(getHandleStateContext().preInstallMissingEsRefs).toBeUndefined();
+    });
+
+    it('takes a baseline when resuming at an earlier state', async () => {
+      mockVerifyEsAssetsExist.mockResolvedValue(staleRefs);
+      const context = getContext({ retryFromLastState: true });
+      context.installedPkg.attributes.latest_executed_state = {
+        name: 'install_index_template_pipelines',
+        error: 'Some error',
+      };
+
+      await _stateMachineInstallPackage(context);
+
+      expect(getHandleStateContext().preInstallMissingEsRefs?.size).toBe(2);
+    });
+
+    it('skips the check when another installation is in progress and force is not set', async () => {
+      const context = getContext();
+      context.installedPkg.attributes.install_status = 'installing';
+      context.installedPkg.attributes.install_started_at = new Date().toISOString();
+
+      await _stateMachineInstallPackage(context);
+
+      expect(mockVerifyEsAssetsExist).not.toHaveBeenCalled();
+      expect(getHandleStateContext().preInstallMissingEsRefs).toBeUndefined();
+    });
+
+    it('takes a baseline when another installation is in progress and force is set', async () => {
+      mockVerifyEsAssetsExist.mockResolvedValue(staleRefs);
+      const context = getContext({ force: true });
+      context.installedPkg.attributes.install_status = 'installing';
+      context.installedPkg.attributes.install_started_at = new Date().toISOString();
+
+      await _stateMachineInstallPackage(context);
+
+      expect(getHandleStateContext().preInstallMissingEsRefs?.size).toBe(2);
     });
   });
 

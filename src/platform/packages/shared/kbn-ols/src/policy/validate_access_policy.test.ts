@@ -27,6 +27,32 @@ describe('validateAccessPolicy', () => {
     expect(() => validateAccessPolicy(POLICY)).not.toThrow();
   });
 
+  it('accepts operations in an object without a prototype', () => {
+    const operations = Object.assign(Object.create(null), POLICY.operations);
+
+    expect(() => validateAccessPolicy({ ...POLICY, operations })).not.toThrow();
+  });
+
+  it('rejects operations that inherit a required operation', () => {
+    const { edit, ...ownOperations } = POLICY.operations;
+    const operations = Object.assign(Object.create({ edit }), ownOperations);
+
+    expect(() => validateAccessPolicy({ ...POLICY, operations })).toThrow(
+      'Operations must be a plain object, without inherited operations.'
+    );
+  });
+
+  it('rejects operations that inherit a reserved operation', () => {
+    const operations = Object.assign(
+      Object.create({ manage_access: { access: 'manage', privileges: {} } }),
+      POLICY.operations
+    );
+
+    expect(() => validateAccessPolicy({ ...POLICY, operations })).toThrow(
+      'Operations must be a plain object, without inherited operations.'
+    );
+  });
+
   it.each<[string, Partial<AccessPolicy>]>([
     ['manage general access', { generalAccess: ['edit', 'manage' as 'edit'] }],
     ['no general access values', { generalAccess: [] }],

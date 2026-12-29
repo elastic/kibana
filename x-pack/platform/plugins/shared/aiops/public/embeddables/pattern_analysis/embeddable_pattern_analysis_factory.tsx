@@ -21,7 +21,7 @@ import {
   timeRangeComparators,
   titleComparators,
 } from '@kbn/presentation-publishing';
-import type { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import type { AbortReason } from '@kbn/kibana-utils-common';
 import { initializeStateApi } from '@kbn/presentation-publishing';
 import fastIsEqual from 'fast-deep-equal';
 import React, { useEffect, useMemo } from 'react';
@@ -236,17 +236,18 @@ export const getPatternAnalysisEmbeddableFactory = (
             []
           );
 
-          const timeRange$ = useMemo(
+          const searchContext$ = useMemo(
             () =>
               fetch$(api).pipe(
-                map((fetchContext) => fetchContext.timeRange),
+                map(({ timeRange, searchSessionId }) => ({ timeRange, searchSessionId })),
                 distinctUntilChanged(fastIsEqual)
               ),
             []
           );
 
           const lastReloadRequestTime = useObservable(reload$, Date.now());
-          const timeRange = useObservable(timeRange$, undefined);
+          const searchContext = useObservable(searchContext$);
+          if (!searchContext) return null;
 
           const embeddingOrigin = apiHasExecutionContext(parentApi)
             ? parentApi.executionContext.type
@@ -260,7 +261,8 @@ export const getPatternAnalysisEmbeddableFactory = (
               minimumTimeRangeOption={toUiMinimumTimeRange(minimumTimeRangeOption)}
               randomSamplerMode={randomSamplerMode}
               randomSamplerProbability={randomSamplerProbability}
-              timeRange={timeRange}
+              timeRange={searchContext.timeRange}
+              searchSessionId={searchContext.searchSessionId}
               onLoading={onLoading}
               onRenderComplete={onRenderComplete}
               onError={onError}

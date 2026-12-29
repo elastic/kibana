@@ -68,13 +68,39 @@ const triggerIconAnchorStyle = css({
 
 interface TriggerIconProps {
   triggerType: string;
-  nextExecution?: string;
+  /** Called only while the tooltip is open, so the schedule is evaluated lazily and never goes stale. */
+  getNextExecution?: () => string | undefined;
   showLabelInTooltip?: boolean;
 }
 
+const NextExecutionTooltipContent = ({
+  label,
+  showLabel,
+  getNextExecution,
+}: {
+  label: string;
+  showLabel: boolean;
+  getNextExecution: () => string | undefined;
+}) => {
+  const nextExecution = getNextExecution();
+  return (
+    <>
+      {(showLabel || !nextExecution) && <div>{label}</div>}
+      {nextExecution && (
+        <div>
+          {i18nTranslate.translate('workflows.triggers.nextExecution.tooltip', {
+            defaultMessage: 'Next execution: {date}',
+            values: { date: nextExecution },
+          })}
+        </div>
+      )}
+    </>
+  );
+};
+
 export function TriggerIcon({
   triggerType,
-  nextExecution,
+  getNextExecution,
   showLabelInTooltip = true,
 }: TriggerIconProps) {
   const icon = getTriggerIconType(triggerType);
@@ -88,20 +114,15 @@ export function TriggerIcon({
       </Suspense>
     );
 
-  if (nextExecution) {
-    const tooltipContent = (
-      <>
-        {showLabelInTooltip && <div>{label}</div>}
-        <div>
-          {i18nTranslate.translate('workflows.triggers.nextExecution.tooltip', {
-            defaultMessage: 'Next execution: {date}',
-            values: { date: nextExecution },
-          })}
-        </div>
-      </>
+  if (getNextExecution) {
+    return withTooltip(
+      iconNode,
+      <NextExecutionTooltipContent
+        label={label}
+        showLabel={showLabelInTooltip}
+        getNextExecution={getNextExecution}
+      />
     );
-
-    return withTooltip(iconNode, tooltipContent);
   }
 
   if (showLabelInTooltip) {

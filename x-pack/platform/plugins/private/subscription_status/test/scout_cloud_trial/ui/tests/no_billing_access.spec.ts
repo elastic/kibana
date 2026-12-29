@@ -13,7 +13,7 @@ test.describe(
   { tag: ['@local-serverless-search'] },
   () => {
     test.beforeEach(async ({ browserAuth, page }) => {
-      await browserAuth.loginAsViewer();
+      await browserAuth.loginAsAdmin();
       await page.gotoApp('management');
     });
 

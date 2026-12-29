@@ -251,6 +251,68 @@ Error: ResponseError: search_phase_execution_exception
     });
   });
 
+  describe('authentication errors', () => {
+    // An expired, revoked or deleted rule API key fails every request with a 401 security_exception
+    // until the rule owner re-saves or re-enables the rule, which mints a new key. The security
+    // rule type wrapper only sees it from a request made before the pre-run index check, such as
+    // the exception list fetch, which rethrows it with the `unable to fetch exception list items`
+    // prefix. The two bodies are the stateful Elasticsearch response and the Serverless (UIAM)
+    // response; both must stay user errors or dead keys count against the rule-run SLO
+    // (https://github.com/elastic/kibana/issues/287128).
+    const statefulReason =
+      'unable to authenticate with provided credentials and anonymous access is not allowed for this request';
+    const serverlessReason = 'failed to authenticate cloud API key: [0xD38358]';
+    const responseError = (error: Record<string, unknown>) =>
+      new errors.ResponseError({
+        statusCode: 401,
+        body: { error, status: 401 },
+        headers: {},
+        meta: {},
+        warnings: null,
+      } as unknown as ConstructorParameters<typeof errors.ResponseError>[0]);
+    const statefulError = () =>
+      responseError({
+        root_cause: [{ type: 'security_exception', reason: statefulReason }],
+        type: 'security_exception',
+        reason: statefulReason,
+      });
+    const serverlessError = () =>
+      responseError({
+        type: 'security_exception',
+        reason: serverlessReason,
+        caused_by: { type: 'security_exception', reason: serverlessReason },
+      });
+    // getExceptions in rule_types/utils/utils.ts rethrows the client error with this prefix.
+    const exceptionListFetchError = (error: Error) =>
+      new Error(
+        `unable to fetch exception list items, message: "${error.message}" full error: "${error}"`
+      );
+
+    it.each([
+      ['stateful', statefulError],
+      ['Serverless', serverlessError],
+    ])('should mark a %s API key authentication failure as user error', (_, buildError) => {
+      expect(checkErrorDetails(exceptionListFetchError(buildError()))).toEqual({
+        isUserError: true,
+      });
+    });
+
+    it.each([
+      ['stateful', statefulError],
+      ['Serverless', serverlessError],
+    ])(
+      'should mark a %s API key authentication failure from the client as user error',
+      (_, buildError) => {
+        expect(checkErrorDetails(buildError())).toEqual({ isUserError: true });
+      }
+    );
+
+    it('should mark an API key authentication failure from a shard failure string as user error', () => {
+      const error = `index: "logs-a-000001" reason: "${statefulReason}" type: "security_exception"`;
+      expect(checkErrorDetails(error)).toEqual({ isUserError: true });
+    });
+  });
+
   describe('rule timeout errors', () => {
     // These strings are copied verbatim from the Alerting Framework
     // (x-pack/platform/plugins/shared/alerting/server/lib/wrap_scoped_cluster_client.ts) and from the

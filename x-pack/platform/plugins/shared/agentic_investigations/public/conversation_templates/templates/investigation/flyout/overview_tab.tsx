@@ -20,7 +20,9 @@ import { HypothesisTreeCard } from '../../../../hypotheses/tree/hypothesis_tree_
 import { ImpactContent } from '../../../../impact/attachments/impact_view';
 import { SubjectList } from '../../../../subjects/attachments/subject_view';
 import { useInvestigation } from '../../../../investigations/hooks/use_investigation';
+import { OptionalContentBoundary } from '../../../shared/optional_content_boundary';
 import { getInvestigationDisplayTitle } from '../to_view_model';
+import type { InvestigationOverviewCallout } from '../../../../types';
 
 const readMetadataString = (value: unknown): string | undefined =>
   typeof value === 'string' && value.trim().length > 0 ? value : undefined;
@@ -114,6 +116,7 @@ export const InvestigationOverview: React.FC<
   OverviewSlotRenderProps & {
     /** Present when a solution registered an entity flyout. Entity-store ids open it. */
     onOpenEntity?: (entity: ImpactEntityTarget) => void;
+    callout?: InvestigationOverviewCallout;
   }
 > = ({
   conversation,
@@ -121,6 +124,7 @@ export const InvestigationOverview: React.FC<
   proposedActionsContent,
   proposedActionsCount,
   onOpenEntity,
+  callout: OverviewCallout,
 }) => {
   const { data } = useInvestigation(conversation.id);
   useRefetchProposalsOnChange(conversation.id, data?.proposals);
@@ -136,26 +140,33 @@ export const InvestigationOverview: React.FC<
     [data, conversation.metadata?.verdict, onOpenEntity]
   );
 
-  // The skeleton only stands in for an empty overview. Once there is anything to read, such as
-  // when an agent resumes after a proposal is decided, the header's running state is enough. The
-  // subjects are the trigger, known from the start, so they do not count as findings.
-  const { impact, conclusion, reasoning } = sections;
-  const hasFindings =
-    Boolean(investigation.summary?.trim()) ||
-    Boolean(impact) ||
-    Boolean(conclusion) ||
-    Boolean(reasoning) ||
-    (data?.proposals.length ?? 0) > 0;
+  // While an agent works, the overview fills in step by step: first only the trigger is known, so
+  // "What's happened" shows a skeleton above it; once the summary is written, a note and a skeleton
+  // stand in for the findings still to come, with the hypothesis tree appearing under them. Real
+  // findings (impact, conclusion) or a proposal end the loading state, such as when an agent
+  // resumes after a proposal is decided. Proposed actions stay hidden until then.
+  const { impact, conclusion } = sections;
+  const hasSummary = Boolean(investigation.summary?.trim());
+  const awaitingFindings =
+    (data?.in_progress ?? false) && !impact && !conclusion && (data?.proposals.length ?? 0) === 0;
 
   return (
-    <OverviewTab
-      investigation={investigation}
-      attachments={conversation.attachments}
-      groupedAttachments={groupedAttachments}
-      proposedActionsContent={proposedActionsContent}
-      proposedActionsCount={proposedActionsCount}
-      sections={sections}
-      showLoadingSection={(data?.in_progress ?? false) && !hasFindings}
-    />
+    <>
+      {OverviewCallout && (
+        <OptionalContentBoundary key={conversation.id}>
+          <OverviewCallout investigationId={conversation.id} />
+        </OptionalContentBoundary>
+      )}
+      <OverviewTab
+        investigation={investigation}
+        attachments={conversation.attachments}
+        groupedAttachments={groupedAttachments}
+        proposedActionsContent={proposedActionsContent}
+        proposedActionsCount={proposedActionsCount}
+        sections={sections}
+        isSummaryLoading={awaitingFindings && !hasSummary}
+        showLoadingSection={awaitingFindings && hasSummary}
+      />
+    </>
   );
 };

@@ -88,3 +88,10 @@ export const validateIndexPattern = (indexPattern: string): IndexPatternError | 
 
 export const isValidPriority = (priority: number): boolean =>
   Number.isSafeInteger(priority) && priority >= 0;
+
+const PRIORITY_INVALID_MESSAGE = i18n.translate('xpack.searchBoost.validation.priorityInvalid', {
+  defaultMessage: 'Use a whole number of 0 or more.',
+});
+
+export const validatePriority = (priority: number): ValidationError<'invalid'> | undefined =>
+  isValidPriority(priority) ? undefined : { code: 'invalid', message: PRIORITY_INVALID_MESSAGE };

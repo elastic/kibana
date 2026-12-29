@@ -19,7 +19,7 @@ import { getDefaultVisualValuesForLayer } from '../../../shared_components/datas
 import { getDataLayers } from '../visualization_helpers';
 import { LegendSettings } from '../../../shared_components';
 
-export const defaultLegendTitle = i18n.translate('xpack.lens.xyChart.legendTitle', {
+const defaultLegendTitle = i18n.translate('xpack.lens.xyChart.legendTitle', {
   defaultMessage: 'Legend',
 });
 
@@ -197,7 +197,7 @@ export const XyLegendSettings = ({
   );
 };
 
-export const legendOptions: Array<{
+const legendOptions: Array<{
   id: string;
   value: 'auto' | 'show' | 'hide';
   label: string;
@@ -225,7 +225,7 @@ export const legendOptions: Array<{
   },
 ];
 
-export const xyLegendValues: Array<{
+const xyLegendValues: Array<{
   value: XYLegendValue;
   label: string;
   toolTipContent: string;

@@ -30,7 +30,9 @@ dependsOn:
   - '@kbn/core-user-settings-types'
   - '@kbn/picomatcher'
   - '@kbn/repo-packages'
+  - '@kbn/crypto'
   - '@kbn/oxfmt'
+  - '@kbn/liquid-engine'
 tags:
   - shared-common
   - package

@@ -13,6 +13,9 @@ import {
 
 export const ALERTZERO_FEATURE_ID = 'alertzero' as const;
 export const ALERTZERO_PLUGIN_NAME = 'AlertZero' as const;
+
+/** The title of the Analyst recommendation that lists Behavior Hunt matches nothing ties to a report. */
+export const MATCH_REVIEW_TITLE = 'Review Behavior Hunt matches' as const;
 /** Mirrored as `ALERTZERO_APP_ID` in `@kbn/security-solution-navigation`; keep the two in sync. */
 export const ALERTZERO_APP_ID = 'alertzero' as const;
 export const ALERTZERO_APP_PATH = '/app/alertzero' as const;
@@ -93,6 +96,16 @@ export const FIND_OR_CREATE_INVESTIGATION_URL =
 
 /** Stamps the hunt-once gate on a report after a completed `run_hunt_coordinator` call. */
 export const WRITE_HUNT_EVIDENCE_URL = `${HUNT_INTERNAL_ROUTE_BASE}/write_hunt_evidence` as const;
+
+/** Decides before an Investigation opens whether the environment has data for a report's technology. */
+export const TECHNOLOGY_GATE_URL = `${HUNT_INTERNAL_ROUTE_BASE}/technology_gate` as const;
+
+/**
+ * Per-space advanced setting for the Hunt Watch technology gate. On by default. Off, the gate route
+ * returns `unknown` without searching and the coordinator hunts as it did before the gate.
+ */
+export const ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID =
+  'securitySolution:alertzeroHuntTechnologyGate' as const;
 
 /** Failed managed scans in the trailing 24 hours, folded onto Workers. */
 export const ALERTZERO_SCAN_FAILURES_URL = `${ALERTZERO_INTERNAL_URL}/scan-failures` as const;

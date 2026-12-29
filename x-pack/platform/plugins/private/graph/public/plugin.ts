@@ -19,7 +19,7 @@ import type {
 import { AppStatus, DEFAULT_APP_CATEGORIES } from '@kbn/core/public';
 
 import type { Start as InspectorPublicPluginStart } from '@kbn/inspector-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { NavigationPublicPluginStart as NavigationStart } from '@kbn/navigation-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type {

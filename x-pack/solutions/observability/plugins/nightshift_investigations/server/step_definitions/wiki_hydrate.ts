@@ -5,8 +5,6 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
-import { StepCategory } from '@kbn/workflows';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import type { AnalyticsServiceSetup, CoreStart, Logger } from '@kbn/core/server';
 import type { NightshiftSandboxStart } from '../sandbox_audit';
@@ -17,6 +15,7 @@ import { withNightshiftBackgroundSpan } from '../tracing';
 import { scopeConversationId, unscopeConversationId } from '../tools/sandbox_bash/tool_utils';
 import { getSandboxStepCaller } from './sandbox_caller';
 import { withTimeout } from './with_timeout';
+import { wikiHydrateStepCommonDefinition } from '../../common/workflows/steps/wiki_hydrate';
 
 /** Caps a stuck write so it cannot stall the rest of the parallel hydrate. */
 const HYDRATE_TIMEOUT_MS = 45_000;
@@ -37,49 +36,7 @@ export const wikiHydrateStepDefinition = ({
   isEnabled?: () => boolean;
 }) =>
   createServerStepDefinition({
-    id: 'nightshift.wikiHydrate',
-    label: 'Hydrate nightshift Wiki into Sandbox',
-    category: StepCategory.Ai,
-    description:
-      'Writes the current Wiki into /workspace/wiki for the sandbox obtained ' +
-      'earlier in this workflow. Does not allocate; accepts its sandbox_id or a legacy conversation_id.',
-    inputSchema: z
-      .object({
-        sandbox_id: z
-          .string()
-          .min(1)
-          .max(1024)
-          .optional()
-          .describe('Workspace key from nightshift.obtainSandbox. Already space-scoped.'),
-        conversation_id: z
-          .string()
-          .min(1)
-          .max(1024)
-          .optional()
-          .describe('Legacy unscoped conversation id. Scoped using the workflow Space.'),
-      })
-      .refine(
-        ({ sandbox_id: sandboxId, conversation_id: conversationId }) => {
-          return sandboxId !== undefined || conversationId !== undefined;
-        },
-        { message: 'Either sandbox_id or conversation_id is required.' }
-      ),
-    outputSchema: z.object({
-      sandbox_id: z.string().describe('Sandbox that was hydrated.'),
-      conversation_id: z.string().describe('Unscoped conversation id for legacy consumers.'),
-      hydrated_ids: z
-        .array(z.string())
-        .optional()
-        .describe('Canonical Wiki page ids materialized into the sandbox.'),
-      skipped: z.boolean().optional(),
-      failed: z.boolean().optional().describe('The write failed; its contents may be incomplete.'),
-      notification: z
-        .string()
-        .describe(
-          'Empty on success. On failure, the incomplete-materialization notice for ' +
-            '/workspace/wiki.'
-        ),
-    }),
+    ...wikiHydrateStepCommonDefinition,
     handler: async (context) => {
       const { sandbox_id: providedSandboxId, conversation_id: conversationId } = context.input;
       const workflowContext = context.contextManager.getContext();

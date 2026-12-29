@@ -22,7 +22,10 @@ import {
 } from '@kbn/es-query';
 import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import type { ProjectRouting } from '@kbn/cloud-security-posture-common/schema/graph/v1';
-import { ApiMessageCode } from '@kbn/cloud-security-posture-common/types/graph/latest';
+import {
+  ApiMessageCode,
+  type GraphRequest,
+} from '@kbn/cloud-security-posture-common/types/graph/latest';
 import { css } from '@emotion/react';
 import { Panel } from '@xyflow/react';
 import { getEsQueryConfig } from '@kbn/data-service';
@@ -32,7 +35,7 @@ import useSessionStorage from 'react-use/lib/useSessionStorage';
 import { Graph, isEntityNode } from '../../..';
 import { type UseFetchGraphDataParams, useFetchGraphData } from '../../hooks/use_fetch_graph_data';
 import { getGraphFetchErrorCategory } from '../../hooks/graph_fetch_error';
-import { GRAPH_INVESTIGATION_TEST_ID } from '../test_ids';
+import { GRAPH_INVESTIGATION_CANVAS_TEST_ID, GRAPH_INVESTIGATION_TEST_ID } from '../test_ids';
 import { useIpPopover } from '../node/ips/ips';
 import { useCountryFlagsPopover } from '../node/country_flags/country_flags';
 import { useEventDetailsPopover } from '../popovers/details/use_event_details_popover';
@@ -46,6 +49,7 @@ import {
 } from '../../common/constants';
 import { Actions } from '../controls/actions';
 import { AnimatedSearchBarContainer, useBorder } from './styles';
+import { GraphCallouts } from './graph_callouts';
 import {
   CONTROLLED_BY_GRAPH_INVESTIGATION_FILTER,
   CONTROLLED_BY_GRAPH_INVESTIGATION_DEFAULT_FILTER,
@@ -117,13 +121,13 @@ const useGraphPopovers = ({
     onOpenEventPreview,
     onTelemetryEvent
   );
-  // Pass onOpenNetworkPreview so popover items call it directly instead of relying on PreviewLink.
+  // Pass onOpenNetworkPreview so popover items open the network preview directly.
   const onNetworkPreviewForPopover = useMemo(
     () =>
       onOpenNetworkPreview ? (ip: string) => onOpenNetworkPreview(ip, GRAPH_SCOPE_ID) : undefined,
     [onOpenNetworkPreview]
   );
-  const ipPopover = useIpPopover(currentIps, GRAPH_SCOPE_ID, onNetworkPreviewForPopover);
+  const ipPopover = useIpPopover(currentIps, onNetworkPreviewForPopover);
   const countryFlagsPopover = useCountryFlagsPopover(currentCountryCodes);
   const eventPopover = useEventDetailsPopover(currentEventAnalysis, currentEventText);
 
@@ -283,6 +287,14 @@ export interface GraphInvestigationProps {
   };
 
   /**
+   * The entity view of the flyout the graph was opened from: it picks the AI summary of the single
+   * entity or of its resolution group, and whether entities others resolve to show their group's
+   * risk. When set, the origin cards' details (AI summary, risk level and change) are requested;
+   * when omitted none are (the server does not read them).
+   */
+  entityViewMode?: GraphRequest['entityViewMode'];
+
+  /**
    * Callback when "show entity/event preview" is clicked.
    */
   onOpenEventPreview?: (node: NodeViewModel) => void;
@@ -336,6 +348,7 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
       timeRange: initialTimeRange,
       projectRouting,
     },
+    entityViewMode,
     showInvestigateInTimeline = false,
     showToggleSearch = false,
     onInvestigateInTimeline,
@@ -496,6 +509,7 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
           projectRouting,
         },
         nodesLimit: GRAPH_NODES_LIMIT,
+        ...(entityViewMode ? { entityViewMode, includeOriginDetails: true } : {}),
       },
       options: {
         refetchOnWindowFocus: false,
@@ -925,6 +939,9 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
         ? NEGATED_FILTER_SEARCH_WARNING_MESSAGE
         : undefined;
 
+    const border = useBorder();
+    const isSearchBarVisible = Boolean(dataView) && (!showToggleSearch || searchToggled);
+
     const defaultFilterItems = dataView && defaultFilters.length > 0 && (
       <DefaultFilterItems filters={defaultFilters} dataView={dataView} />
     );
@@ -947,10 +964,11 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
           {dataView && (
             <EuiFlexItem grow={false}>
               <AnimatedSearchBarContainer
-                className={!searchToggled && showToggleSearch ? 'toggled-off' : undefined}
+                className={isSearchBarVisible ? undefined : 'toggled-off'}
               >
                 <div>
                   <SearchBar<Query>
+                    displayStyle="inPage"
                     showFilterBar={true}
                     showDatePicker={true}
                     showAutoRefreshOnly={false}
@@ -1015,12 +1033,14 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
             </EuiFlexItem>
           )}
           <EuiFlexItem
+            data-test-subj={GRAPH_INVESTIGATION_CANVAS_TEST_ID}
             css={css`
-              border-top: ${useBorder()};
+              ${isSearchBarVisible ? `border-top: ${border};` : ''}
               position: relative;
             `}
           >
             {isFetching && <EuiProgress size="xs" color="accent" position="absolute" />}
+            <GraphCallouts nodes={data?.nodes} isFetching={isFetching} />
             <Graph
               css={css`
                 height: 100%;
@@ -1031,6 +1051,9 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
               interactive={true}
               isLocked={isPopoverOpen}
               showMinimap={true}
+              onToggleSearch={
+                dataView && showToggleSearch ? () => setSearchToggled(!searchToggled) : undefined
+              }
             >
               <Panel position="top-right">
                 <Actions

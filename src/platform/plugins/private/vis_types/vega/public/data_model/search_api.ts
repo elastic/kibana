@@ -201,7 +201,7 @@ export class SearchAPI {
     if (requestResponder) {
       requestResponder
         .stats(dataPluginSearch.getResponseInspectorStats(response.rawResponse))
-        .ok({ json: response.rawResponse });
+        .ok({ json: response.rawResponse, isCached: response.isCached });
     }
   }
 }

@@ -221,7 +221,7 @@ export const registerUISettings = ({ uiSettings }: { uiSettings: UiSettingsServi
       }),
       description: i18n.translate('xpack.agentBuilder.uiSettings.tracing.userData.description', {
         defaultMessage:
-          'Real user IDs and usernames are omitted by default. A stable user.hash is kept for correlation.',
+          'Real user IDs, usernames, email addresses and full names are omitted by default. A stable user.hash is kept for correlation.',
       }),
       schema: schema.boolean(),
       value: false,

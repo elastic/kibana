@@ -11,14 +11,16 @@ import { EuiLoadingChart } from '@elastic/eui';
 import type { ChangePointCardModel } from '@kbn/change-point-chart-viewer';
 import { getAbsoluteTimeRange } from '@kbn/data-plugin/common';
 import type { DataView } from '@kbn/data-views-plugin/common';
+import type { ChangePointGridConfiguration, PublishesDiscoverParams } from '@kbn/discover-utils';
 import type { AggregateQuery } from '@kbn/es-query';
 import { getIndexPatternFromESQLQuery } from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
-import type { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import type { AbortReason } from '@kbn/kibana-utils-common';
 import {
   apiPublishesDataLoading,
   combineCompatibleChildrenApis,
   initializeStateApi,
+  initializeStateManager,
   initializeTimeRangeManager,
   initializeTitleManager,
   timeRangeComparators,
@@ -31,8 +33,11 @@ import {
   type PublishesDataSources,
   type PublishesEsql,
   type PublishesRendered,
+  type PublishesUnsavedChanges,
   type PublishesWritableTimeRange,
+  type PublishesWritableTitle,
   type PublishingSubject,
+  type StateComparators,
 } from '@kbn/presentation-publishing';
 import type {
   DefaultEmbeddableApi,
@@ -47,8 +52,16 @@ import { ACTION_EXPLORE_DATA } from '../constants';
 import type { DiscoverServices } from '../../build_services';
 import type { ChangePointGridEmbeddableState } from '../../../server/embeddable/change_point_grid_schema';
 import { ChangePointGridRenderer } from './change_point_grid_renderer';
+import { getChangePointGridDiscoverLocatorParams } from './get_change_point_grid_discover_locator_params';
 import { initializeChangePointGridFetch } from './initialize_change_point_grid_fetch';
 import type { ChangePointGridSearchRequest } from './resolve_change_point_grid_search_request';
+
+// A static panel stores variable values without the dashboard controls Discover needs to restore them.
+const canOpenInDiscover = (
+  searchContext: ChangePointGridSearchRequest | undefined,
+  applyDashboardContext: boolean
+): searchContext is ChangePointGridSearchRequest =>
+  Boolean(searchContext) && (applyDashboardContext || !searchContext?.esqlVariables.length);
 
 const defaultTitle = i18n.translate('discover.changePointGrid.defaultTitle', {
   defaultMessage: 'Change point charts',
@@ -67,6 +80,13 @@ const getDefaultPanelTitle = (esql: string): string => {
   });
 };
 
+type ChangePointGridQueryState = Pick<ChangePointGridEmbeddableState, 'esql' | 'configuration'>;
+
+const queryStateComparators: StateComparators<ChangePointGridQueryState> = {
+  esql: 'referenceEquality',
+  configuration: 'deepEquality',
+};
+
 type ChangePointGridApi = DefaultEmbeddableApi<ChangePointGridEmbeddableState> &
   HasTypeDisplayName &
   CanCancelRequests &
@@ -75,9 +95,15 @@ type ChangePointGridApi = DefaultEmbeddableApi<ChangePointGridEmbeddableState> &
   PublishesRendered &
   PublishesDataSources<DataView> &
   PublishesEsql &
-  PublishesWritableTimeRange & {
-    searchContext$: PublishingSubject<ChangePointGridSearchRequest | undefined>;
-    applyDashboardContext: boolean;
+  PublishesUnsavedChanges &
+  PublishesWritableTitle &
+  PublishesWritableTimeRange &
+  PublishesDiscoverParams & {
+    configuration$: PublishingSubject<ChangePointGridConfiguration | undefined>;
+    updateChangePointQuery: (update: {
+      esql: string;
+      configuration: ChangePointGridConfiguration | undefined;
+    }) => void;
   };
 
 export const getChangePointGridEmbeddableFactory = ({
@@ -89,6 +115,17 @@ export const getChangePointGridEmbeddableFactory = ({
   buildEmbeddable: async ({ initialState, finalizeApi, parentApi, uuid }) => {
     const titleManager = initializeTitleManager(initialState);
     const timeRangeManager = initializeTimeRangeManager(initialState);
+    const queryStateManager = initializeStateManager<ChangePointGridQueryState>(
+      {
+        esql: initialState.esql,
+        configuration: initialState.configuration,
+      },
+      {
+        esql: '',
+        configuration: undefined,
+      },
+      queryStateComparators
+    );
     const defaultTitle$ = new BehaviorSubject<string | undefined>(
       getDefaultPanelTitle(initialState.esql)
     );
@@ -97,6 +134,10 @@ export const getChangePointGridEmbeddableFactory = ({
     const esql$ = new BehaviorSubject<AggregateQuery[]>([{ esql: initialState.esql }]);
     const approximationApplied$ = new BehaviorSubject<boolean | undefined>(undefined);
     const applyDashboardContext = initialState.apply_dashboard_context !== false;
+    const canOpenInDiscover$ = new BehaviorSubject(false);
+    const canOpenInDiscoverSubscription = searchContext$.subscribe((searchContext) =>
+      canOpenInDiscover$.next(canOpenInDiscover(searchContext, applyDashboardContext))
+    );
     const searchLoading$ = new BehaviorSubject<boolean | undefined>(true);
     const dataLoading$ = new BehaviorSubject<boolean | undefined>(true);
     const rendered$ = new BehaviorSubject(false);
@@ -105,6 +146,14 @@ export const getChangePointGridEmbeddableFactory = ({
     const blockingError$ = new BehaviorSubject<Error | undefined>(undefined);
     const refresh$ = new ReplaySubject<UnifiedHistogramFetch$Arguments>(1);
     const setRendered = (rendered: boolean) => rendered$.next(rendered);
+
+    const syncDerivedEsqlSubjects = (previousEsql: string) => {
+      const nextEsql = queryStateManager.api.esql$.getValue();
+      if (nextEsql !== previousEsql) {
+        esql$.next([{ esql: nextEsql }]);
+        defaultTitle$.next(getDefaultPanelTitle(nextEsql));
+      }
+    };
 
     // The mini Lens charts run their own queries after the main search. They are not dashboard
     // children, so the panel tracks and cancels them itself.
@@ -132,24 +181,35 @@ export const getChangePointGridEmbeddableFactory = ({
     const stateApi = initializeStateApi<ChangePointGridEmbeddableState>({
       uuid,
       parentApi,
-      serializeState: () => ({
-        ...titleManager.getLatestState(),
-        ...timeRangeManager.getLatestState(),
-        esql: initialState.esql,
-        apply_dashboard_context: applyDashboardContext,
-        ...(applyDashboardContext ? {} : { static_context: initialState.static_context }),
-      }),
-      anyStateChange$: merge(titleManager.anyStateChange$, timeRangeManager.anyStateChange$),
+      serializeState: () => {
+        const { esql, configuration } = queryStateManager.getLatestState();
+        return {
+          ...titleManager.getLatestState(),
+          ...timeRangeManager.getLatestState(),
+          esql,
+          apply_dashboard_context: applyDashboardContext,
+          ...(applyDashboardContext ? {} : { static_context: initialState.static_context }),
+          ...(configuration ? { configuration } : {}),
+        };
+      },
+      anyStateChange$: merge(
+        titleManager.anyStateChange$,
+        timeRangeManager.anyStateChange$,
+        queryStateManager.anyStateChange$
+      ),
       getComparators: () => ({
         ...titleComparators,
         ...timeRangeComparators,
-        esql: 'skip',
+        ...queryStateComparators,
         apply_dashboard_context: 'skip',
         static_context: 'skip',
       }),
       applySerializedState: (state) => {
+        const previousEsql = queryStateManager.api.esql$.getValue();
         titleManager.reinitializeState(state);
         timeRangeManager.reinitializeState(state);
+        queryStateManager.reinitializeState(state);
+        syncDerivedEsqlSubjects(previousEsql);
       },
     });
 
@@ -165,8 +225,23 @@ export const getChangePointGridEmbeddableFactory = ({
       blockingError$,
       esql$,
       approximationApplied$,
-      searchContext$,
-      applyDashboardContext,
+      configuration$: queryStateManager.api.configuration$,
+      updateChangePointQuery: ({ esql: nextEsql, configuration: nextConfiguration }) => {
+        const previousEsql = queryStateManager.api.esql$.getValue();
+        queryStateManager.api.setEsql(nextEsql);
+        queryStateManager.api.setConfiguration(nextConfiguration);
+        syncDerivedEsqlSubjects(previousEsql);
+      },
+      canOpenInDiscover$,
+      getDiscoverParams: async () => {
+        const searchContext = searchContext$.getValue();
+        if (!canOpenInDiscover(searchContext, applyDashboardContext)) return;
+        return getChangePointGridDiscoverLocatorParams({
+          esql: queryStateManager.api.esql$.getValue(),
+          searchContext,
+          parentApi,
+        });
+      },
       getTypeDisplayName: () => defaultTitle,
       cancelRequests: (reason?: AbortReason) => {
         cancelSearch(reason);
@@ -179,6 +254,7 @@ export const getChangePointGridEmbeddableFactory = ({
     const { cleanup: cleanupFetch, cancelRequests: cancelFetch } = initializeChangePointGridFetch({
       api,
       state: initialState,
+      esqlQuery$: queryStateManager.api.esql$,
       discoverServices,
       cards$,
       searchContext$,
@@ -199,6 +275,7 @@ export const getChangePointGridEmbeddableFactory = ({
     cancelSearch = cancelFetch;
     const cleanup = () => {
       loadingSubscription.unsubscribe();
+      canOpenInDiscoverSubscription.unsubscribe();
       cleanupFetch();
     };
 
@@ -207,10 +284,11 @@ export const getChangePointGridEmbeddableFactory = ({
       Component: () => {
         useEffect(() => cleanup, []);
 
-        const [cards, searchContext, isLoading] = useBatchedPublishingSubjects(
+        const [cards, searchContext, isLoading, currentEsql] = useBatchedPublishingSubjects(
           cards$,
           searchContext$,
-          dataLoading$
+          dataLoading$,
+          queryStateManager.api.esql$
         );
         const fetchParams = useMemo(
           () =>
@@ -233,7 +311,7 @@ export const getChangePointGridEmbeddableFactory = ({
 
         return (
           <ChangePointGridRenderer
-            esql={initialState.esql}
+            esql={currentEsql}
             cards={cards}
             services={discoverServices}
             fetchParams={fetchParams}

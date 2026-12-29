@@ -32,7 +32,6 @@ const createMockVis = (overrides: Partial<Vis<VisParams>> = {}): Vis<VisParams> 
     title: 'Test Visualization',
     type: {
       name: 'area',
-      inspectorAdapters: undefined,
       getExpressionVariables: jest.fn().mockResolvedValue({}),
       ...overrides.type,
     } as any,

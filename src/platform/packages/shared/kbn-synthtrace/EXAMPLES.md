@@ -927,15 +927,16 @@ The data is written through the `otelEsClient`, which indexes documents as-is. I
 
 #### `digital_experience_browser`
 
-Generates EDOT Browser data for five apps in different states of health:
+Generates EDOT Browser data for six apps in different states of health:
 
-| `service.name`       | Health   | Notes                                               |
-| -------------------- | -------- | --------------------------------------------------- |
-| `storefront-web`     | healthy  | high traffic, good vitals, few JS errors            |
-| `checkout-web`       | erroring | failing `POST /api/payment`, frequent JS errors     |
-| `media-portal-web`   | slow     | poor LCP from large images and render-blocking CSS  |
-| `support-center-web` | critical | poor INP/CLS, high error and request failure rate   |
-| `docs-web`           | healthy  | low traffic, mostly desktop, no environment         |
+| `service.name`       | Health   | Notes                                                          |
+| -------------------- | -------- | -------------------------------------------------------------- |
+| `storefront-web`     | healthy  | high traffic, good vitals, few JS errors                       |
+| `checkout-web`       | erroring | failing `POST /api/payment`, frequent JS errors                |
+| `media-portal-web`   | slow     | poor LCP from large images and render-blocking CSS             |
+| `support-center-web` | critical | poor INP/CLS, high error and request failure rate              |
+| `docs-web`           | healthy  | low traffic, mostly desktop, no environment                    |
+| `elastic-co-web`     | healthy  | synthetic `elastic.example` pages with 6 multi-page session replay snapshots |
 
 The data is shaped to fill the views of the Digital Experience application details:
 

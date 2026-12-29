@@ -23,8 +23,8 @@ import { i18n } from '@kbn/i18n';
 
 import { FormattedMessage } from '@kbn/i18n-react';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { KbnDangerCallout, KbnInfoCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { useKibanaContextForPlugin } from '../../utils/use_kibana';
 import { ENTERPRISE_SEARCH_CONNECTOR_CRAWLER_SERVICE_TYPE } from '../../../common/constants';
 import { CONNECTOR_DETAIL_TAB_PATH } from '../routes';
 import { SyncJobs } from '../search_index/sync_jobs/sync_jobs';
@@ -45,7 +45,7 @@ import { DESCRIPTION_LABEL } from '../connectors/translations';
 export const ConnectorDetailOverview: React.FC = () => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const isCloud = useAppContext();
   const { indexData } = useValues(IndexViewLogic({ http }));
   const { connector, error, isWaitingOnAgentlessDeployment, connectorAgentlessPolicy } = useValues(

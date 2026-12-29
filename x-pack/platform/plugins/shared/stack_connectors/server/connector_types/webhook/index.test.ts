@@ -1369,6 +1369,41 @@ describe('execute()', () => {
       expect((utils.request as jest.Mock).mock.calls[0][0].headers.Authorization).toBe(accessToken);
     });
 
+    it('does not count unsent secret headers as secret', async () => {
+      (getOAuthClientCredentialsAccessToken as jest.Mock).mockResolvedValueOnce('Bearer token');
+      createAxiosInstanceMock.mockReturnValue(axiosInstanceMock);
+
+      await connectorType.executor({
+        actionId: 'test-id',
+        config: {
+          method: WebhookMethods.POST,
+          url: 'https://test.com',
+          hasAuth: true,
+          authType: AuthType.OAuth2ClientCredentials,
+          accessTokenUrl: 'https://token.url',
+          clientId: 'client',
+          headers: { 'Content-Type': 'application/json' },
+        },
+        params: { body: '{}' },
+        secrets: {
+          clientSecret: 'secret',
+          key: null,
+          user: null,
+          password: null,
+          crt: null,
+          pfx: null,
+          // The OAuth branch does not send secret headers.
+          secretHeaders: { 'Content-Type': 'text/plain' },
+        },
+        configurationUtilities,
+        logger: mockedLogger,
+        services,
+        connectorUsageCollector,
+      });
+
+      expect((utils.request as jest.Mock).mock.calls[0][0].secretHeaderNames).toEqual([]);
+    });
+
     it('merges custom headers with Authorization header', async () => {
       const accessToken = 'Bearer token123';
       (getOAuthClientCredentialsAccessToken as jest.Mock).mockResolvedValueOnce(accessToken);

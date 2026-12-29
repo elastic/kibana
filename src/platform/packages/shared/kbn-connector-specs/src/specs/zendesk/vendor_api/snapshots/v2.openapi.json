@@ -1,27 +1,6 @@
 {
   "components": {
     "parameters": {
-      "CursorPaginationPage": {
-        "explode": true,
-        "in": "query",
-        "name": "page",
-        "schema": {
-          "properties": {
-            "after": {
-              "type": "string"
-            },
-            "before": {
-              "type": "string"
-            },
-            "size": {
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          "type": "object"
-        },
-        "style": "deepObject"
-      },
       "CursorPaginationSort": {
         "in": "query",
         "name": "sort",
@@ -266,6 +245,49 @@
         },
         "type": "object"
       },
+      "CursorPaginationMeta": {
+        "properties": {
+          "links": {
+            "properties": {
+              "next": {
+                "nullable": true,
+                "type": "string"
+              },
+              "prev": {
+                "nullable": true,
+                "type": "string"
+              }
+            },
+            "required": [
+              "prev",
+              "next"
+            ],
+            "type": "object"
+          },
+          "meta": {
+            "properties": {
+              "after_cursor": {
+                "nullable": true,
+                "type": "string"
+              },
+              "before_cursor": {
+                "nullable": true,
+                "type": "string"
+              },
+              "has_more": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "has_more",
+              "after_cursor",
+              "before_cursor"
+            ],
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
       "EmailCCObject": {
         "allOf": [
           {
@@ -317,6 +339,24 @@
             ]
           },
           "user_name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "OffsetPaginationObject": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "next_page": {
+            "format": "uri",
+            "nullable": true,
+            "type": "string"
+          },
+          "previous_page": {
+            "format": "uri",
             "nullable": true,
             "type": "string"
           }
@@ -494,14 +534,25 @@
         "type": "object"
       },
       "TicketCommentsResponse": {
-        "properties": {
-          "comments": {
-            "items": {
-              "$ref": "#/components/schemas/TicketCommentObject"
+        "allOf": [
+          {
+            "properties": {
+              "comments": {
+                "items": {
+                  "$ref": "#/components/schemas/TicketCommentObject"
+                },
+                "type": "array"
+              }
             },
-            "type": "array"
+            "type": "object"
+          },
+          {
+            "$ref": "#/components/schemas/OffsetPaginationObject"
+          },
+          {
+            "$ref": "#/components/schemas/CursorPaginationMeta"
           }
-        },
+        ],
         "type": "object"
       },
       "TicketFieldValueInput": {
@@ -1735,6 +1786,7 @@
               "accounts:write": "Accounts write scope.",
               "ai_agents:chat": "Ai agents chat scope.",
               "ai_agents:list": "Ai agents list scope.",
+              "ai_agents:search": "Ai agents search scope.",
               "any_channel:write": "Push messages from an external channel into Zendesk. Includes creating tickets, comments, and users from an integrated channel. Write only.",
               "apps:read": "View installed apps and their settings. Includes a list of installed apps and each app's settings.",
               "apps:write": "Install, configure, and remove apps. Includes installing and uninstalling apps, changing settings, and uploading custom app packages.",
@@ -1758,6 +1810,8 @@
               "macros:write": "Create, edit, and delete macros and their attachments.",
               "organizations:read": "View organizations and their details. Includes memberships, subscriptions, and merge history.",
               "organizations:write": "Create, edit, and delete organizations and manage their memberships. Includes adding and removing users, managing subscriptions, and merging organizations.",
+              "qa:read": "QA read scope.",
+              "qa:write": "QA write scope.",
               "read": "Read all data. Gives access to GET endpoints, including permission to sideload related resources.",
               "requests:read": "View support requests and their comments.",
               "requests:write": "Submit and edit support requests. Includes creating new requests and adding comments to existing ones.",
@@ -2011,7 +2065,7 @@
             }
           },
           {
-            "$ref": "#/components/parameters/CursorPaginationPage"
+            "$ref": "#/components/parameters/DualPaginationPage"
           }
         ],
         "responses": {

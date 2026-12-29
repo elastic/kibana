@@ -9,6 +9,7 @@ import {
   NO_ENVIRONMENTS,
   keyBuckets,
   termsAggregate,
+  topHitsAggregate,
 } from '../../../lib/helpers/aggregate_fixtures.test_helpers';
 import type { HttpRequestsAggregations, ResourcesAggregations } from './search_responses';
 import { toHttpRequests, toSlowestResources } from './to_network';
@@ -23,20 +24,45 @@ const percentile = (value: number | null) => {
   };
 };
 
+/** The `top_hits` of a request the search found, with the fields it asked for. */
+const sampleHit = (traceId: string, timestamp: string, durationNs: number) => ({
+  trace_id: [traceId],
+  '@timestamp': [timestamp],
+  duration: [durationNs],
+});
+
+const sample = (hit?: ReturnType<typeof sampleHit>) => ({
+  doc_count: hit ? 1 : 0,
+  request: topHitsAggregate(hit ? [hit] : []),
+});
+
 const request = (
   url: string,
   method: string,
   count: number,
   failed: number,
-  p95Ns: number | null
+  p95Ns: number | null,
+  samples: {
+    slowest?: ReturnType<typeof sampleHit>;
+    slowestFailed?: ReturnType<typeof sampleHit>;
+    weight?: number;
+    withOutcomeWeight?: number;
+    failedWeight?: number;
+  } = {}
 ): RequestBucket => {
   return {
     key: [url, method],
     key_as_string: `${url}|${method}`,
     doc_count: count,
-    withOutcome: { doc_count: count },
-    failed: { doc_count: failed },
+    weight: { value: samples.weight ?? count },
+    withOutcome: { doc_count: count, weight: { value: samples.withOutcomeWeight ?? count } },
+    failed: {
+      doc_count: failed,
+      weight: { value: samples.failedWeight ?? failed },
+      slowest: sample(samples.slowestFailed),
+    },
     duration: { values: p95Ns === null ? [] : [{ key: 95, value: p95Ns }] },
+    slowest: sample(samples.slowest),
   };
 };
 
@@ -76,6 +102,8 @@ describe('toHttpRequests', () => {
         p95Ms: 1.5,
         failedCount: 0,
         failedRatio: 0,
+        slowestRequest: null,
+        slowestFailedRequest: null,
       },
       {
         method: 'GET',
@@ -84,6 +112,8 @@ describe('toHttpRequests', () => {
         p95Ms: 250,
         failedCount: 1,
         failedRatio: 0.25,
+        slowestRequest: null,
+        slowestFailedRequest: null,
       },
       {
         method: 'POST',
@@ -92,6 +122,92 @@ describe('toHttpRequests', () => {
         p95Ms: null,
         failedCount: 0,
         failedRatio: 0,
+        slowestRequest: null,
+        slowestFailedRequest: null,
+      },
+    ]);
+  });
+
+  it('maps the slowest request and the slowest failed request of a group, with their traces, whose backend spans are not counted yet', () => {
+    const aggregations: HttpRequestsAggregations = {
+      ...NO_ENVIRONMENTS,
+      inEnvironment: {
+        doc_count: 0,
+        requests: termsAggregate([
+          request('https://api/products', 'GET', 4, 1, 250_000_000, {
+            slowest: sampleHit('a'.repeat(32), '2021-01-18T12:30:00.000Z', 900_000_000),
+            slowestFailed: sampleHit('b'.repeat(32), '2021-01-18T12:31:00.000Z', 400_000_000),
+          }),
+        ]),
+      },
+    };
+
+    const [group] = toHttpRequests(aggregations);
+
+    expect(group.slowestRequest).toEqual({
+      traceId: 'a'.repeat(32),
+      startTime: '2021-01-18T12:30:00.000Z',
+      durationMs: 900,
+      backendSpanCount: null,
+      openableInApm: null,
+      traceIndices: null,
+    });
+    expect(group.slowestFailedRequest).toEqual({
+      traceId: 'b'.repeat(32),
+      startTime: '2021-01-18T12:31:00.000Z',
+      durationMs: 400,
+      backendSpanCount: null,
+      openableInApm: null,
+      traceIndices: null,
+    });
+  });
+
+  it('has no sample request for a hit that lacks its trace, start or duration', () => {
+    const aggregations: HttpRequestsAggregations = {
+      ...NO_ENVIRONMENTS,
+      inEnvironment: {
+        doc_count: 0,
+        requests: termsAggregate([
+          request('https://api/products', 'GET', 2, 1, 1_000_000, {
+            slowest: { trace_id: [], '@timestamp': ['2021-01-18T12:30:00.000Z'], duration: [1] },
+            slowestFailed: { trace_id: ['a'.repeat(32)], '@timestamp': [], duration: [1] },
+          }),
+        ]),
+      },
+    };
+
+    const [group] = toHttpRequests(aggregations);
+
+    expect(group.slowestRequest).toBeNull();
+    expect(group.slowestFailedRequest).toBeNull();
+  });
+
+  it('uses extrapolated weights and rounds mixed-sampling-rate counts', () => {
+    // 1 request at 0.25 (weight 4) + 1 at 0.3 (weight 3.333) = 7.333; failed: 1 at 0.3 (weight 3.333)
+    const aggregations: HttpRequestsAggregations = {
+      ...NO_ENVIRONMENTS,
+      inEnvironment: {
+        doc_count: 0,
+        requests: termsAggregate([
+          request('https://api/checkout', 'POST', 2, 1, 100_000_000, {
+            weight: 4 + 1 / 0.3,
+            withOutcomeWeight: 4 + 1 / 0.3,
+            failedWeight: 1 / 0.3,
+          }),
+        ]),
+      },
+    };
+
+    expect(toHttpRequests(aggregations)).toEqual([
+      {
+        method: 'POST',
+        url: 'https://api/checkout',
+        count: 7,
+        p95Ms: 100,
+        failedCount: 3,
+        failedRatio: 1 / 0.3 / (4 + 1 / 0.3),
+        slowestRequest: null,
+        slowestFailedRequest: null,
       },
     ]);
   });
@@ -107,6 +223,7 @@ describe('toSlowestResources', () => {
       {
         key: 'https://cdn/app.js',
         doc_count: 2,
+        weight: { value: 6.4 },
         duration: percentile(850.5),
         transferSize: percentile(4096),
         initiatorType: termsAggregate(keyBuckets(['script'])),
@@ -115,6 +232,7 @@ describe('toSlowestResources', () => {
       {
         key: 'https://cdn/logo.svg',
         doc_count: 1,
+        weight: { value: 1 },
         duration: percentile(null),
         transferSize: percentile(null),
         initiatorType: termsAggregate([]),
@@ -127,7 +245,7 @@ describe('toSlowestResources', () => {
         url: 'https://cdn/app.js',
         initiatorType: 'script',
         renderBlocking: true,
-        count: 2,
+        count: 6,
         p75Ms: 850.5,
         transferSizeP75Bytes: 4096,
       },

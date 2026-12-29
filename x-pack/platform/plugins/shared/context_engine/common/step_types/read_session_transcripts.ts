@@ -12,6 +12,8 @@ import { i18n } from '@kbn/i18n';
 import { aiIndexIdSchema } from './ki';
 import {
   DEFAULT_TRANSCRIPT_SETTLE_MINUTES,
+  MAX_TRANSCRIPT_SETTLE_MINUTES,
+  MIN_TRANSCRIPT_SETTLE_MINUTES,
   DEFAULT_TRANSCRIPTS_BATCH_TOKENS,
   DEFAULT_TRANSCRIPTS_READ_TOKENS,
   MAX_TRANSCRIPTS_BATCH_TOKENS,
@@ -25,7 +27,7 @@ export const READ_SESSION_TRANSCRIPTS_STEP_ID = 'context-engine.readSessionTrans
 export const MAX_SESSION_TRANSCRIPTS_READ_SIZE = 10_000;
 export const DEFAULT_SESSION_TRANSCRIPTS_READ_SIZE = 500;
 const MAX_TIMESTAMP_LENGTH = 64;
-const MAX_CURSOR_LENGTH = 2048;
+export const MAX_SESSION_TRANSCRIPTS_CURSOR_LENGTH = 2048;
 
 /** The most batches one read returns: the most branches a `parallel` step fans out to. */
 export const MAX_SESSION_TRANSCRIPTS_BATCHES = DEFAULT_PARALLEL_MAX_FAN_OUT;
@@ -58,7 +60,7 @@ export const readSessionTranscriptsInputSchema = lazySchema(() =>
         .describe('Read the events saved since this ISO 8601 time'),
       after: z
         .string()
-        .max(MAX_CURSOR_LENGTH)
+        .max(MAX_SESSION_TRANSCRIPTS_CURSOR_LENGTH)
         .optional()
         .describe(
           'The resume_after of the read that stopped at since: the event to continue after. Empty or omitted: read from since.'
@@ -93,8 +95,8 @@ export const readSessionTranscriptsInputSchema = lazySchema(() =>
       settle_minutes: z
         .number()
         .int()
-        .min(0)
-        .max(60)
+        .min(MIN_TRANSCRIPT_SETTLE_MINUTES)
+        .max(MAX_TRANSCRIPT_SETTLE_MINUTES)
         .optional()
         .describe(
           `Leave events saved this recently for the next run: their turn may still be running. Defaults to ${DEFAULT_TRANSCRIPT_SETTLE_MINUTES}.`
@@ -151,6 +153,7 @@ export const readSessionTranscriptsStepCommonDefinition: CommonStepDefinition<
   ),
   category: StepCategory.Kibana,
   stability: 'tech_preview',
+  exposure: 'managed_only',
   inputSchema: readSessionTranscriptsInputSchema,
   outputSchema: readSessionTranscriptsOutputSchema,
   documentation: {

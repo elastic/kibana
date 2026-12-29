@@ -8,7 +8,7 @@
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { APM_API_PRIVILEGE, DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import {
-  REPORT_EMAIL_CONNECTORS_ENDPOINT,
+  REPORT_DELIVERY_CONNECTORS_ENDPOINT,
   SCHEDULED_REPORTS_CREATE_ENDPOINT,
   SCHEDULED_REPORTS_LIST_ENDPOINT,
   SCHEDULED_REPORT_DELETE_ENDPOINT,
@@ -36,7 +36,7 @@ describe('scheduledReportsRouteRepository', () => {
   };
 
   it('requires read privileges for listing and manage privileges for connectors and mutations', () => {
-    expect(scheduledReportsRouteRepository[REPORT_EMAIL_CONNECTORS_ENDPOINT].security).toEqual({
+    expect(scheduledReportsRouteRepository[REPORT_DELIVERY_CONNECTORS_ENDPOINT].security).toEqual({
       authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manage] },
     });
     expect(scheduledReportsRouteRepository[SCHEDULED_REPORTS_LIST_ENDPOINT].security).toEqual({
@@ -131,9 +131,25 @@ describe('scheduledReportsRouteRepository', () => {
       { path: { serviceName: 'shop' }, body: { ...validBody, name: 'Weekly {% if x %}' } },
       { path: { serviceName: 'shop' }, body: { ...validBody, environment: 'prod {{ x' } },
       { path: { serviceName: 'shop' }, body: { ...validBody, connectorId: 'conn-{%' } },
+      { path: { serviceName: 'shop' }, body: { ...validBody, kuery: 'url.path : "{{ x"' } },
+      { path: { serviceName: 'shop' }, body: { ...validBody, filters: 'not-valid-rison' } },
+      { path: { serviceName: 'shop' }, body: { ...validBody, kuery: 'browser.* : "Chrome"' } },
     ]) {
       expect(schema.safeParse(invalid).success).toBe(false);
     }
+
+    // Accepts valid Overview filters and KQL queries.
+    expect(
+      schema.safeParse({
+        path: { serviceName: 'shop' },
+        body: {
+          ...validBody,
+          filters:
+            '!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))',
+          kuery: 'user_agent.name : "Chrome"',
+        },
+      }).success
+    ).toBe(true);
 
     // Listing still allows arbitrary service names.
     expect(
@@ -155,6 +171,60 @@ describe('scheduledReportsRouteRepository', () => {
         body: { ...validBody, reportType: 'unknown' },
       }).success
     ).toBe(false);
+  });
+
+  it('accepts Slack and Teams delivery, alone or with email, and bounds what they take', () => {
+    const schema = scheduledReportsRouteRepository[SCHEDULED_REPORTS_CREATE_ENDPOINT].params;
+    const { connectorId, recipients, ...withoutEmail } = validBody;
+    const parse = (body: object) => schema.safeParse({ path: { serviceName: 'shop' }, body });
+
+    expect(connectorId).toBe('email-1');
+    expect(recipients).toHaveLength(1);
+    expect(
+      parse({
+        ...withoutEmail,
+        recipients: [],
+        slack: { connectorId: 'slack2-1', channel: 'C0123456789' },
+      }).success
+    ).toBe(true);
+    expect(
+      parse({ ...withoutEmail, recipients: [], slack: { connectorId: 'slack-1' } }).success
+    ).toBe(true);
+    // A report that is not emailed needs no recipients list at all.
+    expect(parse({ ...withoutEmail, teams: { connectorId: 'teams-1' } }).success).toBe(true);
+    expect(
+      parse({ ...withoutEmail, recipients: [], teams: { connectorId: 'teams-1' } }).success
+    ).toBe(true);
+    expect(
+      parse({
+        ...validBody,
+        slack: { connectorId: 'slack2-1', channel: 'C0123456789' },
+        teams: { connectorId: 'teams-1' },
+      }).success
+    ).toBe(true);
+
+    for (const invalid of [
+      { ...validBody, slack: { connectorId: '  ' } },
+      { ...validBody, slack: { connectorId: 'slack2-1', channel: '   ' } },
+      { ...validBody, slack: { connectorId: 'slack2-1', channel: 'C{{ x' } },
+      { ...validBody, slack: { connectorId: 'slack2-1', channel: 'C'.repeat(201) } },
+      { ...validBody, slack: { connectorId: 'slack-{%' } },
+      { ...validBody, teams: { connectorId: '  ' } },
+      { ...validBody, teams: { connectorId: 'teams-{{' } },
+    ]) {
+      expect(parse(invalid).success).toBe(false);
+    }
+  });
+
+  it('accepts the choice to send only on a regression as a boolean', () => {
+    const schema = scheduledReportsRouteRepository[SCHEDULED_REPORTS_CREATE_ENDPOINT].params;
+    const parse = (onlyOnRegression: unknown) =>
+      schema.safeParse({ path: { serviceName: 'shop' }, body: { ...validBody, onlyOnRegression } });
+
+    expect(parse(true).success).toBe(true);
+    expect(parse(false).success).toBe(true);
+    expect(parse('yes').success).toBe(false);
+    expect(schema.safeParse({ path: { serviceName: 'shop' }, body: validBody }).success).toBe(true);
   });
 
   it('returns 404 when the Digital Experience feature flag is off', async () => {

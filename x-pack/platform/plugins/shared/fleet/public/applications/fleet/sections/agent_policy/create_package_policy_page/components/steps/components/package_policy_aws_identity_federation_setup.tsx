@@ -16,7 +16,9 @@ import {
 import type { AwsIdentityFederationSetupProps } from '../../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup';
 import { AwsIdentityFederationSetup } from '../../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup';
 import { AWS_CLOUD_CONNECTOR_FIELD_NAMES } from '../../../../../../../../components/cloud_connector/constants';
+import { SINGLE_ACCOUNT } from '../../../../../../../../../common/constants/cloud_connector';
 import { useGetCloudConnectors } from '../../../../../../../../components/cloud_connector/hooks/use_get_cloud_connectors';
+import { useGetCloudConnector } from '../../../../../../../../components/cloud_connector/hooks/use_get_cloud_connector';
 import type { UpdatePolicy } from '../../../../../../../../components/cloud_connector/types';
 import {
   isAwsCloudConnectorVars,
@@ -27,7 +29,18 @@ import { getIdentityFederationIntegrations } from '../../../single_page_layout/h
 
 type Props = Pick<
   AwsIdentityFederationSetupProps,
-  'cloud' | 'accountType' | 'iacTemplateUrl' | 'onReadyChange' | 'onIacTemplateRecorded'
+  | 'cloud'
+  | 'accountType'
+  | 'iacTemplateUrl'
+  | 'onReadyChange'
+  | 'onIacTemplateRecorded'
+  | 'isEditPage'
+  | 'onCallbackWaitingChange'
+  | 'newIdentityLaunch'
+  | 'isIacUpdateOptional'
+  | 'newIdentityDraft'
+  | 'onNewIdentityDraftChange'
+  | 'onNewIdentityLaunchChange'
 > & {
   packageInfo: PackageInfo;
   packagePolicy: NewPackagePolicy;
@@ -89,19 +102,37 @@ export function PackagePolicyAwsIdentityFederationSetup({
     [packageName, inputs]
   );
 
-  // Same list and filters as the shared setup, so the query is served from the same cache.
-  const { data: connectors = [] } = useGetCloudConnectors({
+  // The setup lists single-account identities when no account type is given. Resolve the same
+  // default here and hand it down, so this list is always the setup's own query.
+  const accountType = setupProps.accountType ?? SINGLE_ACCOUNT;
+  const { data: connectors = [], isLoading: isLoadingConnectors } = useGetCloudConnectors({
     cloudProvider: 'aws',
-    accountType: setupProps.accountType,
+    accountType,
     packageName,
   });
 
   const attachedConnectorId = packagePolicy.cloud_connector_id ?? undefined;
+  // The list is paged and filtered by policy group, so the policy's own identity can be missing
+  // from it while it still exists: read it by id before treating it as gone.
+  const isAttachedUnlisted =
+    !!attachedConnectorId &&
+    !isLoadingConnectors &&
+    !connectors.some(({ id }) => id === attachedConnectorId);
+  const { data: attachedConnector } = useGetCloudConnector(attachedConnectorId, {
+    enabled: isAttachedUnlisted,
+  });
   const onConnectorIdChange = useCallback(
     (connectorId: string | undefined) => {
       // An identity not in the list yet attaches nothing; validation keeps Save disabled until
       // the list refreshes and this runs again.
-      const connector = connectorId ? connectors.find((c) => c.id === connectorId) : undefined;
+      const listed = connectorId ? connectors.find((c) => c.id === connectorId) : undefined;
+      const isAttachedLookup = isAttachedUnlisted && connectorId === attachedConnectorId;
+      const connector = listed ?? (isAttachedLookup ? (attachedConnector ?? undefined) : undefined);
+      // The setup's own list can load a render before this one. Until this list has loaded, a
+      // reported identity is not known to be missing, so detaching it would drop a saved identity.
+      if (connectorId && !connector && isLoadingConnectors) return;
+      // Same for the policy's own identity while its lookup is in flight; `null` means it is gone.
+      if (isAttachedLookup && attachedConnector === undefined) return;
       const roleArnValue =
         connector && isAwsCloudConnectorVars(connector.vars, 'aws')
           ? connector.vars.role_arn?.value
@@ -118,7 +149,16 @@ export function PackagePolicyAwsIdentityFederationSetup({
       }
       updatePolicy({ updatedPolicy });
     },
-    [connectors, packageInfo, packagePolicy, updatePolicy]
+    [
+      connectors,
+      isLoadingConnectors,
+      isAttachedUnlisted,
+      attachedConnectorId,
+      attachedConnector,
+      packageInfo,
+      packagePolicy,
+      updatePolicy,
+    ]
   );
 
   return (
@@ -128,6 +168,8 @@ export function PackagePolicyAwsIdentityFederationSetup({
       // is handed back so it stays selected and its coverage is checked again.
       key={JSON.stringify(integrations)}
       {...setupProps}
+      accountType={accountType}
+      telemetrySurface="package_policy_editor"
       packageName={packageName}
       integrations={integrations}
       initialConnectorId={attachedConnectorId}
