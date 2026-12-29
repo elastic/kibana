@@ -60,11 +60,26 @@ export class AlertStatusChangedWorkflowSubscriber extends BaseEventBusSubscriber
     event: AlertStatusChangedEvent,
     context: AlertingPublisherContext
   ): Promise<void> {
+    const { spaceId, alert, rule } = event.payload;
+
+    // Scheduling a triggered workflow needs the caller's credentials, which an internal-user
+    // write has none of, such as an alert written from a connector event.
+    if (context.origin.actor === 'internal') {
+      this.logger.debug({
+        message: () =>
+          `Skipping workflow trigger "${AlertStatusChangedTriggerId}" for alert ${alert.id}: written by the internal user`,
+        labels: {
+          event_type: ALERT_STATUS_CHANGED_EVENT_TYPE,
+          space_id: spaceId,
+          alert_id: alert.id,
+        },
+      });
+      return;
+    }
+
     try {
       await this.workflows.emitEvent(context.request, AlertStatusChangedTriggerId, event.payload);
     } catch (err) {
-      const { spaceId, alert, rule } = event.payload;
-
       this.logger.error({
         error: err,
         code: ALERTING_LOG_CODES.EVENTS_ALERT_STATUS_CHANGED_WORKFLOW_SUBSCRIBER_FAILED,

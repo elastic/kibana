@@ -8,8 +8,13 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { SavedViewScope } from '../../common/saved_views';
 
-/** Toolbars without saved views: the mobile Network and Sessions tabs. */
-export type UnsavedViewTab = 'mobileNetwork' | 'mobileSessions';
+/** The tabs whose filters can't be saved as a view: mobile Network and Sessions, and Journeys. */
+export const UNSAVED_VIEW_TABS = ['mobileNetwork', 'mobileSessions', 'journeys'] as const;
+
+export type UnsavedViewTab = (typeof UNSAVED_VIEW_TABS)[number];
+
+export const isUnsavedViewTab = (tab: string): tab is UnsavedViewTab =>
+  UNSAVED_VIEW_TABS.some((unsaved) => unsaved === tab);
 
 export type FilterFlyoutTab = SavedViewScope | 'scorecard' | UnsavedViewTab;
 

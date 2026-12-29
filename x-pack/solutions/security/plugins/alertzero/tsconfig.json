@@ -3,7 +3,7 @@
   "compilerOptions": {
     "outDir": "target/types"
   },
-  "include": ["common/**/*", "public/**/*", "server/**/*"],
+  "include": ["common/**/*", "integration_tests/**/*", "public/**/*", "server/**/*"],
   "exclude": ["target/**/*"],
   "kbn_references": [
     "@kbn/securitysolution-alerts-page-url",
@@ -86,6 +86,7 @@
     "@kbn/core-test-helpers-kbn-server",
     "@kbn/discover-plugin",
     "@kbn/workflows-execution-engine",
-    "@kbn/kibana-utils-browser"
+    "@kbn/kibana-utils-browser",
+    "@kbn/inference-langchain"
   ]
 }
