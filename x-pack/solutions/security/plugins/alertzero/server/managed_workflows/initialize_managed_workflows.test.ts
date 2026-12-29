@@ -43,7 +43,10 @@ const createDependencies = () => {
     uninstall: jest.fn(async (_id: string, _options: Record<string, unknown>) => undefined),
     ready: jest.fn(async () => undefined),
     execute: jest.fn(),
-    getWorkflowStatus: jest.fn(),
+    getWorkflowStatus: jest.fn(async (id: string) => ({
+      definitionId: id,
+      status: 'intact',
+    })) as jest.Mock,
     getInstalledWorkflowState: jest.fn(async (id: string, spaceId: string) => ({
       workflowId: id,
       spaceId,
@@ -104,33 +107,40 @@ describe('initializeManagedWorkflows', () => {
     expect(client.ready).not.toHaveBeenCalled();
   });
 
-  it('checks each hunt child is installed in the global space before reconciling', async () => {
+  it('checks each hunt child in the global space before reconciling', async () => {
     const { client, workflowsExtensions, logger } = createDependencies();
 
     await initializeManagedWorkflows({ workflowsExtensions, logger });
 
-    expect(client.getInstalledWorkflowState.mock.calls).toEqual(
-      ALERTZERO_HUNT_CHILD_WORKFLOW_IDS.map((id) => [id, GLOBAL_WORKFLOW_SPACE_ID])
+    expect(client.getWorkflowStatus.mock.calls).toEqual(
+      ALERTZERO_HUNT_CHILD_WORKFLOW_IDS.map((id) => [id, { spaceId: GLOBAL_WORKFLOW_SPACE_ID }])
     );
+    expect(client.ready).toHaveBeenCalledTimes(1);
   });
 
-  it('does not reconcile when a hunt child is missing after install', async () => {
+  it.each(['missing', 'disabled', 'invalid', 'drifted'])(
+    'does not reconcile when a hunt child is %s after install',
+    async (status) => {
+      const { client, workflowsExtensions, logger } = createDependencies();
+      client.getWorkflowStatus.mockImplementation(async (id: string) => ({
+        definitionId: id,
+        status: id === 'system-security-hunt-technology-gate' ? status : 'intact',
+      }));
+
+      await expect(initializeManagedWorkflows({ workflowsExtensions, logger })).resolves.toBe(
+        client
+      );
+
+      expect(logger.error).toHaveBeenCalledWith(
+        `Managed AlertZero hunt workflow "system-security-hunt-technology-gate" is ${status}`
+      );
+      expect(client.ready).not.toHaveBeenCalled();
+    }
+  );
+
+  it('still reconciles when the hunt child check cannot read the status', async () => {
     const { client, workflowsExtensions, logger } = createDependencies();
-    client.getInstalledWorkflowState.mockImplementation(async (id: string) =>
-      id === 'system-security-hunt-technology-gate' ? null : { workflowId: id }
-    );
-
-    await expect(initializeManagedWorkflows({ workflowsExtensions, logger })).resolves.toBe(client);
-
-    expect(logger.error).toHaveBeenCalledWith(
-      'Managed AlertZero hunt workflow "system-security-hunt-technology-gate" is not installed'
-    );
-    expect(client.ready).not.toHaveBeenCalled();
-  });
-
-  it('still reconciles when the hunt child check cannot read the state', async () => {
-    const { client, workflowsExtensions, logger } = createDependencies();
-    client.getInstalledWorkflowState.mockRejectedValue(
+    client.getWorkflowStatus.mockRejectedValue(
       new Error('Workflows is not available in this environment')
     );
 

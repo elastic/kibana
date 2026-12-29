@@ -55,9 +55,6 @@ export interface ThreatReportApiResponse {
     last_hunt_status?: string;
     last_hunted_at?: string;
     last_hunt_run_id?: string;
-    hunt_skip_reason?: string;
-    hunt_skip_detail?: string;
-    hunt_skip_version?: number;
     corroborated_rank_score?: number;
   };
 }
