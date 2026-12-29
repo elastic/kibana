@@ -699,7 +699,6 @@ export const ConnectorIconsMap: Map<
     '.cloudflare',
     lazy(() => import(/* webpackChunkName: "connectorIconCloudflare" */ './specs/cloudflare/icon')),
   ],
-
   [
     '.threatconnect',
     lazy(
@@ -707,4 +706,9 @@ export const ConnectorIconsMap: Map<
         import(/* webpackChunkName: "connectorIconThreatConnect" */ './specs/threatconnect/icon')
     ),
   ],
+  [
+    '.qualys',
+    lazy(() => import(/* webpackChunkName: "connectorIconqualys" */ './specs/qualys/icon')),
+  ],
+  ['.nvd', lazy(() => import(/* webpackChunkName: "connectorIconNvd" */ './specs/nvd/icon'))],
 ]);
