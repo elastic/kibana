@@ -191,6 +191,7 @@ const putRoleTest = (
 describe('PUT role', () => {
   describe('request validation', () => {
     let requestParamsSchema: z.ZodType;
+    let requestQuerySchema: z.ZodType;
     beforeEach(() => {
       const mockRouteDefinitionParams = routeDefinitionParamsMock.create();
       const versionedRouterMock = mockRouteDefinitionParams.router
@@ -201,7 +202,15 @@ describe('PUT role', () => {
       const { config } = versionedRouterMock.getRoute('put', '/api/security/role/{name}').versions[
         API_VERSIONS.roles.public.v1
       ];
-      requestParamsSchema = (config.validate as any).request.params;
+      const { request } = config.validate as {
+        request: { params: z.ZodType; query: z.ZodType };
+      };
+      requestParamsSchema = request.params;
+      requestQuerySchema = request.query;
+    });
+
+    test('defaults an omitted createOnly query parameter to false', () => {
+      expect(requestQuerySchema.parse({})).toEqual({ createOnly: false });
     });
 
     test('requires name in params', () => {

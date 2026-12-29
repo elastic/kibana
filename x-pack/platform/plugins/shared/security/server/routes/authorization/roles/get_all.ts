@@ -18,7 +18,7 @@ import { isRoleHiddenOnServerless } from '../../../../common/model';
 import { compareRolesByName, transformElasticsearchRoleToRole } from '../../../authorization';
 import { wrapIntoCustomErrorResponse } from '../../../errors';
 import { createLicensedRouteHandler } from '../../licensed_route_handler';
-import { booleanSchema } from '../../schemas';
+import { booleanSchema, jsonFromString } from '../../schemas';
 
 export function defineGetAllRolesRoutes({
   router,
@@ -78,8 +78,8 @@ export function defineGetAllRolesRoutes({
         },
         validate: {
           request: {
-            query: z
-              .strictObject({
+            query: jsonFromString(
+              z.strictObject({
                 includeReservedRoles: booleanSchema
                   .optional()
                   .describe(
@@ -91,7 +91,7 @@ export function defineGetAllRolesRoutes({
                     'If `true` and the response contains any privileges that are associated with deprecated features, they are omitted in favor of details about the appropriate replacement feature privileges.'
                   ),
               })
-              .optional(),
+            ).optional(),
           },
           response: {
             200: {

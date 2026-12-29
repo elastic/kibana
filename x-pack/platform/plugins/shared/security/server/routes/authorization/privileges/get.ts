@@ -9,6 +9,7 @@ import { z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '../..';
 import { createLicensedRouteHandler } from '../../licensed_route_handler';
+import { jsonFromString } from '../../schemas';
 
 export function defineGetPrivilegesRoutes({ router, authz }: RouteDefinitionParams) {
   router.get(
@@ -22,12 +23,12 @@ export function defineGetPrivilegesRoutes({ router, authz }: RouteDefinitionPara
         },
       },
       validate: {
-        query: z
-          .strictObject({
+        query: jsonFromString(
+          z.strictObject({
             includeActions: z.enum(['true', 'false']).optional(),
             respectLicenseLevel: z.enum(['true', 'false']).optional(),
           })
-          .prefault({}),
+        ).prefault({}),
       },
       options: { access: 'public' },
     },

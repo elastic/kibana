@@ -15,7 +15,7 @@ import { API_VERSIONS } from '../../../../common/constants';
 import { transformElasticsearchRoleToRole } from '../../../authorization';
 import { wrapIntoCustomErrorResponse } from '../../../errors';
 import { createLicensedRouteHandler } from '../../licensed_route_handler';
-import { booleanSchema, numberSchema } from '../../schemas';
+import { booleanSchema, jsonFromString, numberSchema } from '../../schemas';
 
 interface QueryClause {
   [key: string]: any;
@@ -98,36 +98,39 @@ export function defineQueryRolesRoutes({
         },
         validate: {
           request: {
-            body: z
-              .strictObject({
-                query: searchFilter.warn().optional(),
-                from: numberSchema().optional(),
-                size: numberSchema().optional(),
-                sort: z
-                  .strictObject({
-                    field: querySortField.warn(),
-                    direction: z.enum(['asc', 'desc']),
-                  })
-                  .meta({
-                    id: 'security_query_roles_sort',
-                    description: 'The sort criteria for the query.',
-                  })
-                  .optional(),
-                filters: z
-                  .strictObject({
-                    showReservedRoles: booleanSchema.optional(),
-                  })
-                  .meta({
-                    id: 'security_query_roles_filters',
-                    description: 'The filter criteria for the query.',
-                  })
-                  .optional(),
-              })
-              .meta({
-                id: 'security_query_roles_body',
-                description: 'The request body for querying roles.',
-              })
-              .prefault({}),
+            body: jsonFromString(
+              z
+                .strictObject({
+                  query: searchFilter.warn().optional(),
+                  from: numberSchema().optional(),
+                  size: numberSchema().optional(),
+                  sort: jsonFromString(
+                    z
+                      .strictObject({
+                        field: querySortField.warn(),
+                        direction: z.enum(['asc', 'desc']),
+                      })
+                      .meta({
+                        id: 'security_query_roles_sort',
+                        description: 'The sort criteria for the query.',
+                      })
+                  ).optional(),
+                  filters: jsonFromString(
+                    z
+                      .strictObject({
+                        showReservedRoles: booleanSchema.optional(),
+                      })
+                      .meta({
+                        id: 'security_query_roles_filters',
+                        description: 'The filter criteria for the query.',
+                      })
+                  ).optional(),
+                })
+                .meta({
+                  id: 'security_query_roles_body',
+                  description: 'The request body for querying roles.',
+                })
+            ).prefault({}),
           },
           response: {
             200: {

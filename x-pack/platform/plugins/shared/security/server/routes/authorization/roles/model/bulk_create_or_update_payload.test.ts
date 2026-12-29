@@ -35,6 +35,17 @@ describe('getBulkCreateOrUpdatePayloadSchema', () => {
     expect(() => bulkCreateOrUpdatePayloadSchema.parse(payload)).not.toThrow();
   });
 
+  it('parses the body, roles record, and role definition supplied as JSON strings', () => {
+    const role = JSON.stringify({ kibana: JSON.stringify([{ base: '["read"]' }]) });
+    expect(
+      bulkCreateOrUpdatePayloadSchema.parse(
+        JSON.stringify({ roles: JSON.stringify({ reader: role }) })
+      )
+    ).toEqual({
+      roles: { reader: { elasticsearch: {}, kibana: [{ spaces: ['*'], base: ['read'] }] } },
+    });
+  });
+
   it('should throw an error for missing roles', () => {
     const payload = {};
 

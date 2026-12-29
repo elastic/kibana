@@ -69,6 +69,12 @@ describe('Update API Key route', () => {
       ).not.toThrow();
     });
 
+    it('parses JSON strings from the API key flyout', () => {
+      expect(
+        bodyValidation.parse({ id: 'test_id', metadata: '{}', role_descriptors: '{}' })
+      ).toEqual({ id: 'test_id', metadata: {}, role_descriptors: {} });
+    });
+
     it('accepts a cross-cluster API key payload', () => {
       expect(() =>
         bodyValidation.parse({

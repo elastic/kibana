@@ -8,9 +8,12 @@
 import { z } from '@kbn/zod';
 import { BooleanFromString } from '@kbn/zod-helpers/v4';
 
+export { jsonFromString } from '@kbn/security-plugin-types-server';
+
 export const booleanSchema = BooleanFromString.or(
   z
     .string()
+    .max(5)
     .regex(/^(?:true|false)$/i)
     .transform((value) => value.toLowerCase() === 'true')
 ).meta({ type: 'boolean', anyOf: undefined });
@@ -19,20 +22,10 @@ export const numberSchema = (min = Number.MIN_SAFE_INTEGER, max = Number.MAX_SAF
   z
     .union([
       z.number(),
-      z.string().regex(/^\s*[+-]?(?:(?:\d+(?:\.\d*)?)|(?:\.\d+))(?:e[+-]?\d+)?\s*$/i),
+      z
+        .string()
+        .max(64)
+        .regex(/^\s*[+-]?(?:(?:\d+(?:\.\d*)?)|(?:\.\d+))(?:e[+-]?\d+)?\s*$/i),
     ])
     .pipe(z.coerce.number<string | number>().min(min).max(max))
     .meta({ type: 'number', anyOf: undefined });
-
-export const jsonFromString = <Schema extends z.ZodType>(schema: Schema) =>
-  z.preprocess((value) => {
-    if (typeof value !== 'string') {
-      return value;
-    }
-
-    try {
-      return JSON.parse(value);
-    } catch {
-      return value;
-    }
-  }, schema);

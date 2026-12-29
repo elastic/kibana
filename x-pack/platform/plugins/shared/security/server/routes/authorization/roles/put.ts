@@ -15,7 +15,7 @@ import { API_VERSIONS, MAX_NAME_LENGTH } from '../../../../common/constants';
 import { wrapIntoCustomErrorResponse } from '../../../errors';
 import { validateKibanaPrivileges } from '../../../lib';
 import { createLicensedRouteHandler } from '../../licensed_route_handler';
-import { booleanSchema } from '../../schemas';
+import { booleanSchema, jsonFromString } from '../../schemas';
 
 export function definePutRolesRoutes({
   router,
@@ -65,20 +65,22 @@ export function definePutRolesRoutes({
         },
         validate: {
           request: {
-            params: z.strictObject({
-              name: boundedString({
-                minLength: 1,
-                maxLength: MAX_NAME_LENGTH,
-              }).describe('The role name.'),
-            }),
-            query: z
-              .strictObject({
+            params: jsonFromString(
+              z.strictObject({
+                name: boundedString({
+                  minLength: 1,
+                  maxLength: MAX_NAME_LENGTH,
+                }).describe('The role name.'),
+              })
+            ),
+            query: jsonFromString(
+              z.strictObject({
                 createOnly: booleanSchema
-                  .default(false)
                   .optional()
+                  .default(false)
                   .describe('When true, a role is not overwritten if it already exists.'),
               })
-              .prefault({}),
+            ).prefault({}),
             body: getPutPayloadSchema(() => {
               const privileges = authz.privileges.get();
               return {

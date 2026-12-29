@@ -15,7 +15,7 @@ import { API_VERSIONS } from '../../../../common/constants';
 import { transformElasticsearchRoleToRole } from '../../../authorization';
 import { wrapIntoCustomErrorResponse } from '../../../errors';
 import { createLicensedRouteHandler } from '../../licensed_route_handler';
-import { booleanSchema } from '../../schemas';
+import { booleanSchema, jsonFromString } from '../../schemas';
 
 export function defineGetRolesRoutes({
   router,
@@ -73,24 +73,26 @@ export function defineGetRolesRoutes({
         },
         validate: {
           request: {
-            params: z.strictObject({
-              name: boundedString
-                .warn({
-                  minLength: 1,
-                  maxLength: 1024,
-                  label: 'security.get_role.name',
-                })
-                .describe('The role name.'),
-            }),
-            query: z
-              .strictObject({
+            params: jsonFromString(
+              z.strictObject({
+                name: boundedString
+                  .warn({
+                    minLength: 1,
+                    maxLength: 1024,
+                    label: 'security.get_role.name',
+                  })
+                  .describe('The role name.'),
+              })
+            ),
+            query: jsonFromString(
+              z.strictObject({
                 replaceDeprecatedPrivileges: booleanSchema
                   .optional()
                   .describe(
                     'If `true` and the response contains any privileges that are associated with deprecated features, they are omitted in favor of details about the appropriate replacement feature privileges.'
                   ),
               })
-              .optional(),
+            ).optional(),
           },
           response: {
             200: {

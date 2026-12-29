@@ -24,6 +24,25 @@ describe('Put payload schema', () => {
     expect(() => roleSchema.parse({ elasticsearch: { unexpected: true } })).toThrow();
   });
 
+  test('parses metadata supplied as a JSON string', () => {
+    const roleSchema = getPutPayloadSchema(() => basePrivilegeNamesMap);
+    expect(roleSchema.parse({ metadata: '{"team":"security","tag":null}' })).toEqual({
+      elasticsearch: {},
+      metadata: { team: 'security', tag: null },
+    });
+  });
+
+  test('rejects null in kibana[].base', () => {
+    const roleSchema = getPutPayloadSchema(() => basePrivilegeNamesMap);
+    const result = roleSchema.safeParse({
+      kibana: [{ base: null, feature: { dashboard: ['read'] } }],
+    });
+
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({ path: ['kibana', 0, 'base'] }),
+    ]);
+  });
+
   test('only allows features that match the pattern', () => {
     expect(() =>
       getPutPayloadSchema(() => basePrivilegeNamesMap).parse({

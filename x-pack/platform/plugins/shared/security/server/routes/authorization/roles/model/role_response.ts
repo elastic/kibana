@@ -71,7 +71,7 @@ export const roleResponseSchema = lazySchema(() =>
     .strictObject({
       name: z.string().describe('The role name.'),
       description: z.string().describe('A description for the role.').optional(),
-      elasticsearch: elasticsearchRoleSchema,
+      elasticsearch: elasticsearchRoleSchema.unwrap(),
       kibana: z.array(roleKibanaPrivilegeResponseSchema),
       metadata: metadataSchema.optional(),
       transient_metadata: metadataSchema.optional(),

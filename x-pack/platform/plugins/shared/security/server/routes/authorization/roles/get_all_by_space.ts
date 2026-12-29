@@ -14,6 +14,7 @@ import { ALL_SPACES_ID } from '../../../../common/constants';
 import { compareRolesByName, transformElasticsearchRoleToRole } from '../../../authorization';
 import { wrapIntoCustomErrorResponse } from '../../../errors';
 import { createLicensedRouteHandler } from '../../licensed_route_handler';
+import { jsonFromString } from '../../schemas';
 
 export function defineGetAllRolesBySpaceRoutes({
   router,
@@ -32,7 +33,7 @@ export function defineGetAllRolesBySpaceRoutes({
         },
       },
       validate: {
-        params: z.strictObject({ spaceId: spaceId.warn({ minLength: 1 }) }),
+        params: jsonFromString(z.strictObject({ spaceId: spaceId.warn({ minLength: 1 }) })),
       },
     },
     createLicensedRouteHandler(async (context, request, response) => {

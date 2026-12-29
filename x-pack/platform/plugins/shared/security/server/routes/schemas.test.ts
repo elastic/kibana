@@ -24,6 +24,13 @@ describe('route schemas', () => {
     }
   });
 
+  it('rejects strings over the boolean and number limits', () => {
+    expect(booleanSchema.safeParse('FALSEF').success).toBe(false);
+    const schema = numberSchema();
+    expect(schema.parse('0'.repeat(64))).toBe(0);
+    expect(schema.safeParse('0'.repeat(65)).success).toBe(false);
+  });
+
   describe('jsonFromString', () => {
     it('parses a JSON object string', () => {
       const schema = jsonFromString(z.object({ name: z.string() }));

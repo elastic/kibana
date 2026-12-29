@@ -10,7 +10,7 @@ import { boundedString, z } from '@kbn/zod';
 
 import { createOlsHandler, OLS_ROUTE_SECURITY, typeParamsSchema } from './common';
 import type { RouteDefinitionParams } from '../..';
-import { numberSchema } from '../../schemas';
+import { jsonFromString, numberSchema } from '../../schemas';
 
 // A shorter name matches too many profiles, so one request could list them in bulk.
 const MIN_NAME_LENGTH = 3;
@@ -29,13 +29,15 @@ export function defineSuggestPrincipalsRoute(params: RouteDefinitionParams) {
       path: '/internal/security/ols/{type}/_suggest_principals',
       validate: {
         params: typeParamsSchema,
-        body: z.strictObject({
-          name: boundedString({ minLength: MIN_NAME_LENGTH, maxLength: 1024 }).refine(
-            (value) => value.trim().length >= MIN_NAME_LENGTH,
-            `must have at least ${MIN_NAME_LENGTH} characters, not counting spaces at its start and end`
-          ),
-          size: numberSchema(1, 50).default(20),
-        }),
+        body: jsonFromString(
+          z.strictObject({
+            name: boundedString({ minLength: MIN_NAME_LENGTH, maxLength: 1024 }).refine(
+              (value) => value.trim().length >= MIN_NAME_LENGTH,
+              `must have at least ${MIN_NAME_LENGTH} characters, not counting spaces at its start and end`
+            ),
+            size: numberSchema(1, 50).default(20),
+          })
+        ),
       },
       security: OLS_ROUTE_SECURITY,
       options: { access: 'internal' },

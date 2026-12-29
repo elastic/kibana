@@ -12,6 +12,7 @@ import type { RouteDefinitionParams } from '../..';
 import { API_VERSIONS } from '../../../../common/constants';
 import { wrapIntoCustomErrorResponse } from '../../../errors';
 import { createLicensedRouteHandler } from '../../licensed_route_handler';
+import { jsonFromString } from '../../schemas';
 
 export function defineDeleteRolesRoutes({ router }: RouteDefinitionParams) {
   router.versioned
@@ -33,15 +34,17 @@ export function defineDeleteRolesRoutes({ router }: RouteDefinitionParams) {
         version: API_VERSIONS.roles.public.v1,
         validate: {
           request: {
-            params: z.strictObject({
-              name: boundedString
-                .warn({
-                  minLength: 1,
-                  maxLength: 1024,
-                  label: 'security.delete_role.name',
-                })
-                .describe('The role name.'),
-            }),
+            params: jsonFromString(
+              z.strictObject({
+                name: boundedString
+                  .warn({
+                    minLength: 1,
+                    maxLength: 1024,
+                    label: 'security.delete_role.name',
+                  })
+                  .describe('The role name.'),
+              })
+            ),
           },
           response: {
             204: {

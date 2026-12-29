@@ -15,6 +15,7 @@ import type { ScopedOlsServiceContract } from '../../../authorization/ols/scoped
 import { wrapIntoCustomErrorResponse } from '../../../errors';
 import type { SecurityRequestHandlerContext } from '../../../types';
 import { createLicensedRouteHandler } from '../../licensed_route_handler';
+import { jsonFromString } from '../../schemas';
 
 /**
  * The security config of each OLS route. The handler checks the access policy of the type and the
@@ -25,7 +26,9 @@ export const OLS_ROUTE_SECURITY = { authz: AuthzDisabled.delegateToOls } as cons
 /**
  * The path parameters of a route for one object type.
  */
-export const typeParamsSchema = lazySchema(() => z.strictObject({ type: savedObjectType() }));
+export const typeParamsSchema = lazySchema(() =>
+  jsonFromString(z.strictObject({ type: savedObjectType() }))
+);
 
 /**
  * What {@link createOlsHandler} gives an OLS route handler.

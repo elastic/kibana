@@ -160,6 +160,17 @@ describe('Query roles', () => {
       from: 2,
       size: 3,
     });
+    expect(
+      body.parse(
+        JSON.stringify({
+          sort: '{"field":"name","direction":"asc"}',
+          filters: '{"showReservedRoles":"true"}',
+        })
+      )
+    ).toEqual({
+      sort: { field: 'name', direction: 'asc' },
+      filters: { showReservedRoles: true },
+    });
     expect(() => body.parse({ unexpected: true })).toThrow();
     expect(() => body.parse({ filters: { unexpected: true } })).toThrow();
     expect(() => body.parse({ from: '' })).toThrow();

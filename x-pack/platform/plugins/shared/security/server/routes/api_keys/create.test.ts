@@ -64,6 +64,12 @@ describe('Create API Key route', () => {
       ).not.toThrow();
     });
 
+    test('parses JSON strings from the API key flyout', () => {
+      expect(
+        bodyValidation.parse({ name: 'my api key', metadata: '{}', role_descriptors: '{}' })
+      ).toEqual({ name: 'my api key', metadata: {}, role_descriptors: {} });
+    });
+
     test('accepts a cross-cluster API key payload', () => {
       expect(() =>
         bodyValidation.parse({
@@ -75,6 +81,23 @@ describe('Create API Key route', () => {
           },
         })
       ).not.toThrow();
+    });
+
+    test('parses cross-cluster metadata and access supplied as JSON strings', () => {
+      const searchRule = JSON.stringify({ names: '["logs*"]' });
+      expect(
+        bodyValidation.parse({
+          type: 'cross_cluster',
+          name: 'my cc api key',
+          metadata: '{}',
+          access: JSON.stringify({ search: JSON.stringify([searchRule]) }),
+        })
+      ).toEqual({
+        type: 'cross_cluster',
+        name: 'my cc api key',
+        metadata: {},
+        access: { search: [{ names: ['logs*'] }] },
+      });
     });
 
     test('preserves Kibana role descriptors and rejects overlapping spaces', () => {
