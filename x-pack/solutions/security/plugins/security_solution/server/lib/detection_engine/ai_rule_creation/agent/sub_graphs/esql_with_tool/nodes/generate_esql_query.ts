@@ -177,12 +177,13 @@ Optimize for Elastic Security: Suggest additional filters, aggregations, or enha
         };
       }
 
-      // The query may read another index than the one picked, including one that does not exist.
+      // The pick exists, so a query reading a missing index is a model error, not missing data:
+      // INVALID_OUTPUT keeps the gap open for another attempt, where NO_DATA would close it.
       if (!(await exists(pattern, esClient))) {
         events?.reportProgress(`Generated ES|QL query reads "${pattern}", which matches no index`);
         return {
           rejectionReason: {
-            code: 'NO_DATA' as RejectionCode,
+            code: 'INVALID_OUTPUT' as RejectionCode,
             message: 'The generated ES|QL query reads from no existing index',
             details: esqlResponse.query,
           },

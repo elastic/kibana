@@ -110,7 +110,7 @@ describe('generateEsqlQueryNode', () => {
     expect(generateEsqlMock).not.toHaveBeenCalled();
   });
 
-  it('rejects with NO_DATA when the query reads an index other than the pick that does not exist', async () => {
+  it('rejects as INVALID_OUTPUT when the query reads an index other than the pick that does not exist', async () => {
     const query =
       'FROM logs-aws.cloudtrail-default | WHERE event.provider == "signin.amazonaws.com"';
     generateEsqlMock.mockResolvedValue({ query });
@@ -123,7 +123,7 @@ describe('generateEsqlQueryNode', () => {
 
     expect(result).toEqual({
       rejectionReason: {
-        code: 'NO_DATA',
+        code: 'INVALID_OUTPUT',
         message: 'The generated ES|QL query reads from no existing index',
         details: query,
       },

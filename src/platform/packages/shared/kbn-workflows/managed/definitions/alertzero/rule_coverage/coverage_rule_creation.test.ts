@@ -412,6 +412,20 @@ describe('Detection Rule Creation worker', () => {
       expect(render({}).trim()).toBe('');
       expect(render({ data_sources: [] }).trim()).toBe('');
     });
+
+    it("keeps the largest hint the inputs allow under the step's context limit", () => {
+      const context = String(stepByName('draft_creation')?.with?.context);
+      // The input limits of data_sources and validated_esql, and security.draftDetectionRule's context limit.
+      const largest = createWorkflowLiquidEngine().parseAndRenderSync(context, {
+        inputs: {
+          data_sources: Array.from({ length: 100 }, () => 'x'.repeat(512)),
+          validated_esql: '~~~'.repeat(32000 / 3),
+        },
+      });
+
+      expect(largest.length).toBeLessThanOrEqual(40000);
+      expect(largest).toContain('then select no index.');
+    });
   });
 
   describe('investigation', () => {

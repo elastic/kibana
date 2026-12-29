@@ -137,7 +137,7 @@ describe('RuleCreationClient.run', () => {
 
   const clientWith = (
     status: ExecutionStatus,
-    steps: Array<{ stepId: string; output: unknown }>
+    steps: Array<{ stepId: string; output: unknown; error?: unknown }>
   ) => {
     const fetch = jest.fn(async (path: string) =>
       path.endsWith('/run')
@@ -184,14 +184,21 @@ describe('RuleCreationClient.run', () => {
     ];
     await expect(
       clientWith(ExecutionStatus.COMPLETED, steps).run({ input: gap, pollIntervalMs: 1 })
-    ).rejects.toThrow('completed without a draft_creation result');
+    ).rejects.toThrow('ended completed without a draft_creation result');
   });
 
-  it('reports a failed run with no draft as a failure to score', async () => {
-    const result = await clientWith(ExecutionStatus.FAILED, []).run({
-      input: gap,
-      pollIntervalMs: 1,
-    });
-    expect(result).toMatchObject({ rule: undefined, skipped: false });
+  it("fails a run whose draft step failed, with the step's error", async () => {
+    const steps = [
+      {
+        stepId: DRAFT_STEP_ID,
+        output: null,
+        error: { type: 'Error', message: 'model unavailable' },
+      },
+    ];
+    await expect(
+      clientWith(ExecutionStatus.FAILED, steps).run({ input: gap, pollIntervalMs: 1 })
+    ).rejects.toThrow(
+      'ended failed without a draft_creation result, so the run cannot be scored: model unavailable'
+    );
   });
 });

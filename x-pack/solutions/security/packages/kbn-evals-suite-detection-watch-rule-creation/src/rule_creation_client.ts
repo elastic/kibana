@@ -199,16 +199,15 @@ export class RuleCreationClient {
     const { rule, skipped, skipReason, failure } = extractDraftFromSteps(steps);
     const draft = stepOutput(steps, DRAFT_STEP_ID);
     const { connectorId, usage } = extractUsage(steps);
-    // The draft step always returns output, so a run that ended well without it was not measured.
-    if (!draft && execution.status === ExecutionStatus.COMPLETED) {
+    // A run without the draft's output was not measured, so scoring it would only give N/A.
+    if (!draft) {
+      const stepError = steps.find(({ stepId }) => stepId === DRAFT_STEP_ID)?.error?.message;
       throw new Error(
-        `Workflow ${workflowExecutionId} completed without a draft_creation result, so the run ` +
-          `cannot be scored`
+        `Workflow ${workflowExecutionId} ended ${execution.status} without a draft_creation ` +
+          `result, so the run cannot be scored${stepError ? `: ${stepError}` : ''}`
       );
     }
-    if (draft) {
-      this.assertModel({ workflowExecutionId, connectorId, reason: failure ?? skipReason });
-    }
+    this.assertModel({ workflowExecutionId, connectorId, reason: failure ?? skipReason });
 
     if (skipped) {
       this.log.info(

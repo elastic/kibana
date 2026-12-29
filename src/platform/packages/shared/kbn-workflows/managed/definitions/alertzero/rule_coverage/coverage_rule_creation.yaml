@@ -95,6 +95,8 @@ consts:
 
 steps:
   # Hunt's data sources and query go in as a hint only, since the data can live elsewhere.
+  # Both are truncated well above what Hunt sends (queries under 500 characters), so the hint
+  # stays far under the step's 40,000 character context limit.
   - name: draft_creation
     type: security.draftDetectionRule
     timeout: "10m"
@@ -107,10 +109,10 @@ steps:
         {% if inputs.confidence != blank %}Confidence: {{ inputs.confidence }}
         {% endif %}
       context: |-
-        {% if inputs.data_sources != blank and inputs.data_sources.size > 0 %}Data sources a threat hunt named for this gap: {{ inputs.data_sources | join: ', ' }}. Prefer them. Another index counts only if it records the same system's activity, such as Windows process starts from another integration. Logs from a different product or vendor do not cover this gap; then select no index.
+        {% if inputs.data_sources != blank and inputs.data_sources.size > 0 %}Data sources a threat hunt named for this gap: {{ inputs.data_sources | join: ', ' | truncate: 1000 }}. Prefer them. Another index counts only if it records the same system's activity, such as Windows process starts from another integration. Logs from a different product or vendor do not cover this gap; then select no index.
         {% endif %}{% if inputs.validated_esql != blank %}A query the threat hunt ran for this gap. Use it as a reference for fields and logic, not as the rule: leave out its time filters, LIMIT and display-only commands.
         ~~~esql
-        {{ inputs.validated_esql | replace: '~~~', '~ ~ ~' }}
+        {{ inputs.validated_esql | replace: '~~~', '~ ~ ~' | truncate: 4000 }}
         ~~~
         {% endif %}
       # Keep in sync with ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID in @kbn/alertzero-common.
