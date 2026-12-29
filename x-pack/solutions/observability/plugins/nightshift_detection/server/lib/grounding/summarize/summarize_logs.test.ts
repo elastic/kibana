@@ -5,9 +5,14 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { createEsqlClient, tableOf, verificationError } from '../../../test_utils/esql_client';
-import { summarizeLogs } from './summarize_logs';
+import {
+  compileCountEvidenceQuery,
+  compileDataStartQuery,
+} from '../../strategies/known_failures/compile_known_failure_query';
+import { readShorterHistory, summarizeLogs } from './summarize_logs';
 import type { ResolvedScope } from '../types';
 
 const logger = loggingSystemMock.createLogger();
@@ -137,7 +142,7 @@ describe('summarizeLogs', () => {
       logger,
     });
 
-    expect(queries[1]).toContain('CATEGORIZE(host.name)');
+    expect(queries[1]).toContain('CATEGORIZE(host.name,');
   });
 
   it('groups another text column when the indicator text filter column holds no text', async () => {
@@ -151,7 +156,7 @@ describe('summarizeLogs', () => {
     const { esClient } = createEsqlClient((query) => {
       if (isNewest(query)) return NEWEST;
       if (query.endsWith('LIMIT 0')) return MAPPED_TEXT;
-      return query.includes('CATEGORIZE(message)') ? nullGroup : PATTERNS;
+      return query.includes('CATEGORIZE(message,') ? nullGroup : PATTERNS;
     });
 
     expect(
@@ -177,7 +182,7 @@ describe('summarizeLogs', () => {
     const { esClient } = createEsqlClient((query) => {
       if (isNewest(query)) return NEWEST;
       if (query.endsWith('LIMIT 0')) return MAPPED_TEXT;
-      return query.includes('CATEGORIZE(message)') ? { ...nullGroup, is_partial: true } : PATTERNS;
+      return query.includes('CATEGORIZE(message,') ? { ...nullGroup, is_partial: true } : PATTERNS;
     });
 
     expect(
@@ -204,7 +209,7 @@ describe('summarizeLogs', () => {
     const { esClient } = createEsqlClient((query) => {
       if (isNewest(query)) return NEWEST;
       if (query.endsWith('LIMIT 0')) return MAPPED_TEXT;
-      return query.includes('CATEGORIZE(body.text)') ? (other ?? nullGroup) : nullGroup;
+      return query.includes('CATEGORIZE(body.text,') ? (other ?? nullGroup) : nullGroup;
     });
 
     expect(
@@ -237,7 +242,7 @@ describe('summarizeLogs', () => {
         logger,
       })
     ).toMatchObject({ status: 'found', field: 'message', patterns: [] });
-    expect(queries.some((query) => query.includes('CATEGORIZE(body.text)'))).toBe(false);
+    expect(queries.some((query) => query.includes('CATEGORIZE(body.text,'))).toBe(false);
     expect(queries).toHaveLength(4);
   });
 
@@ -268,7 +273,7 @@ describe('summarizeLogs', () => {
       logger,
     });
 
-    expect(queries[1]).toContain('CATEGORIZE(kubernetes.pod.name)');
+    expect(queries[1]).toContain('CATEGORIZE(kubernetes.pod.name,');
   });
 
   it('applies the indicator projection to the lines it groups, so a hidden field stays hidden', async () => {
@@ -355,7 +360,7 @@ describe('summarizeLogs', () => {
       const { esClient } = createEsqlClient((query) => {
         if (isNewest(query)) return noMessage;
         if (query.endsWith('LIMIT 0')) return bothMapped;
-        return query.includes('CATEGORIZE(message)') ? nullGroup : PATTERNS;
+        return query.includes('CATEGORIZE(message,') ? nullGroup : PATTERNS;
       });
 
       expect(await summarizeLogs({ scope: evidenceScope(), esClient, logger })).toMatchObject({
@@ -724,20 +729,44 @@ describe('summarizeLogs', () => {
             first_non_zero: '2026-12-01T10:00:00.000Z',
             last_non_zero: '2026-12-01T10:03:00.000Z',
           },
-          buckets: [
-            { period: '2026-12-01T10:03:00.000Z', matches: 2 },
-            { period: '2026-12-01T10:02:00.000Z', matches: 0 },
-            { period: '2026-12-01T10:01:00.000Z', matches: 40 },
-            { period: '2026-12-01T10:00:00.000Z', matches: 1 },
-          ],
-          buckets_omitted: 0,
+        },
+      });
+      // The model pays for each bucket on every later call, and the digest already states them.
+      expect(summary).not.toHaveProperty('series.buckets');
+    });
+
+    it('reads the series of a lines item planned with one, with the level before its split', async () => {
+      const { esClient, queries } = createEsqlClient((query) => {
+        if (query === SERIES_QUERY) return series;
+        return isNewest(query) ? NEWEST : PATTERNS;
+      });
+
+      const summary = await summarizeLogs({
+        scope: evidenceScope({
+          kind: 'lines',
+          seriesQuery: SERIES_QUERY,
+          seriesSplitAt: '2026-12-01T10:01:00.000Z',
+        }),
+        esClient,
+        logger,
+      });
+
+      expect(queries).toContain(SERIES_QUERY);
+      expect(summary).toMatchObject({
+        status: 'found',
+        series: {
+          digest: {
+            buckets: 4,
+            before: { buckets: 1, lowest: 1, highest: 1, median: 1 },
+            after: { buckets: 3, lowest: 0, highest: 40, median: 2 },
+          },
         },
       });
     });
 
     it('runs the series query as written', async () => {
       const seriesQuery =
-        'FROM logs-* | WHERE id == 9223372036854775807 | STATS errors = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)';
+        'FROM logs-* | WHERE id == 9223372036854775807 | WHERE @timestamp >= "2026-12-01T10:00:00.000Z" AND @timestamp < "2026-12-01T10:30:00.000Z" | STATS errors = COUNT(*) BY bucket = BUCKET(@timestamp, 1 minute)';
       const { esClient, queries } = createEsqlClient((query) =>
         isNewest(query) ? NEWEST : PATTERNS
       );
@@ -766,6 +795,111 @@ describe('summarizeLogs', () => {
       ).toMatchObject({ status: 'found', partial: true });
     });
 
+    it('keeps the series of a window with no line, where the level before is what is left', async () => {
+      const { esClient } = createEsqlClient((query) =>
+        query === SERIES_QUERY ? series : tableOf([])
+      );
+
+      expect(
+        await summarizeLogs({
+          scope: evidenceScope({
+            kind: 'lines',
+            seriesQuery: SERIES_QUERY,
+            seriesSplitAt: '2026-12-01T10:03:00.000Z',
+          }),
+          esClient,
+          logger,
+        })
+      ).toMatchObject({
+        status: 'empty',
+        series: {
+          digest: {
+            before: { buckets: 3, highest: 40 },
+            after: { buckets: 1, highest: 2 },
+          },
+        },
+      });
+    });
+
+    it.each([
+      {
+        name: 'the newest lines',
+        handle: (query: string) => (isNewest(query) ? new Error('shards failed') : tableOf([])),
+      },
+      {
+        name: 'the pattern read',
+        handle: (query: string) => {
+          if (isNewest(query)) return NEWEST;
+          if (query.endsWith('LIMIT 0')) return tableOf([['message', 'keyword']]);
+          return query.includes('CATEGORIZE') || query.includes('SAMPLE')
+            ? new Error('shards failed')
+            : PATTERNS;
+        },
+      },
+      {
+        name: 'the column read',
+        handle: (query: string) =>
+          isNewest(query)
+            ? tableOf([['host.name', 'keyword']], ['node-1'])
+            : new Error('shards failed'),
+      },
+    ])(
+      'marks a failed read of $name partial when the series read skipped a cluster',
+      async ({ handle }) => {
+        const { esClient } = createEsqlClient((query) =>
+          query === SERIES_QUERY ? { ...series, is_partial: true } : handle(query)
+        );
+
+        expect(
+          await summarizeLogs({
+            scope: evidenceScope({ kind: 'lines', seriesQuery: SERIES_QUERY }),
+            esClient,
+            logger,
+          })
+        ).toMatchObject({ status: 'error', partial: true, series: { digest: { buckets: 4 } } });
+      }
+    );
+
+    it.each([
+      {
+        name: 'the newest lines',
+        handle: (query: string) => (isNewest(query) ? new Error('shards failed') : tableOf([])),
+      },
+      {
+        name: 'the column names',
+        handle: (query: string) =>
+          isNewest(query)
+            ? tableOf([['host.name', 'keyword']], ['node-1'])
+            : new Error('shards failed'),
+      },
+      {
+        name: 'the patterns',
+        handle: (query: string) => {
+          if (isNewest(query)) return NEWEST;
+          if (query.endsWith('LIMIT 0')) return tableOf([['message', 'keyword']]);
+          return query.includes('CATEGORIZE') || query.includes('SAMPLE')
+            ? new Error('shards failed')
+            : PATTERNS;
+        },
+      },
+    ])('keeps the series when the read of $name fails first', async ({ handle }) => {
+      const { esClient } = createEsqlClient((query) =>
+        query === SERIES_QUERY ? series : handle(query)
+      );
+
+      expect(
+        await summarizeLogs({
+          scope: evidenceScope({ kind: 'lines', seriesQuery: SERIES_QUERY }),
+          esClient,
+          logger,
+        })
+      ).toMatchObject({
+        status: 'error',
+        reason: expect.stringContaining('shards failed'),
+        series: { digest: { buckets: 4 } },
+      });
+    });
+
     it('still returns the lines when the series query fails, and says why it has no digest', async () => {
       const { esClient } = createEsqlClient((query) => {
         if (query === SERIES_QUERY) return new Error('series failed');
@@ -782,6 +916,306 @@ describe('summarizeLogs', () => {
         status: 'found',
         total: 10,
         series_error: expect.stringContaining('series failed'),
+      });
+    });
+  });
+
+  describe('an item planned with a history', () => {
+    const HISTORY_QUERY = `${POPULATION} | STATS errors = COUNT(*) BY hour = BUCKET(@timestamp, 60 minutes)`;
+    const DATA_START_QUERY =
+      'FROM logs-* | WHERE @timestamp >= "2026-11-24T09:00:00.000Z" AND @timestamp < "2026-12-01T10:00:00.000Z" | LIMIT 1';
+    const series = tableOf(
+      [
+        ['errors', 'long'],
+        ['bucket', 'date'],
+      ],
+      [1, '2026-12-01T10:00:00.000Z'],
+      [40, '2026-12-01T10:01:00.000Z'],
+      [0, '2026-12-01T10:02:00.000Z'],
+      [2, '2026-12-01T10:03:00.000Z']
+    );
+    const hourly = (...counts: number[]) =>
+      tableOf(
+        [
+          ['errors', 'long'],
+          ['hour', 'date'],
+        ],
+        ...counts.map((count, index): [number, string] => [
+          count,
+          new Date(Date.parse('2026-12-01T01:00:00.000Z') + index * 3_600_000).toISOString(),
+        ])
+      );
+    const DATA_START = tableOf([['@timestamp', 'date']], ['2026-12-01T00:30:00.000Z']);
+
+    const summarize = ({
+      field,
+      ...answers
+    }: {
+      history?: unknown;
+      dataStart?: unknown;
+      field?: string;
+    }) => {
+      const { esClient, queries } = createEsqlClient((query) => {
+        if (query === SERIES_QUERY) return series;
+        if (query === HISTORY_QUERY) return (answers.history ?? hourly(40, 38, 42)) as never;
+        if (query === DATA_START_QUERY) return (answers.dataStart ?? DATA_START) as never;
+        return isNewest(query) ? NEWEST : PATTERNS;
+      });
+      return {
+        queries,
+        summary: summarizeLogs({
+          scope: evidenceScope({
+            seriesQuery: SERIES_QUERY,
+            seriesSplitAt: '2026-12-01T10:01:00.000Z',
+            history: { query: HISTORY_QUERY, dataStartQuery: DATA_START_QUERY },
+          }),
+          field,
+          esClient,
+          logger,
+        }),
+      };
+    };
+
+    it('returns the hourly level before the change, with the series window and the change size', async () => {
+      const { summary, queries } = summarize({});
+
+      expect(await summary).toMatchObject({
+        status: 'found',
+        history: {
+          digest: {
+            hours: 3,
+            hours_with_matches: 3,
+            level: { lowest: 38, highest: 42, median: 40 },
+            data_start: '2026-12-01T00:30:00.000Z',
+          },
+        },
+        series: {
+          window_end: '2026-12-01T10:04:00.000Z',
+          since_change: { matches: 42, minutes: 3, per_hour: 840 },
+        },
+      });
+      expect(queries).toEqual(expect.arrayContaining([HISTORY_QUERY, DATA_START_QUERY]));
+    });
+
+    it('does not read the series and the history again for a named field', async () => {
+      const { summary, queries } = summarize({ field: 'message' });
+
+      const result = await summary;
+      expect(result).toMatchObject({ status: 'found', total: 10 });
+      expect(result).not.toHaveProperty('series');
+      expect(result).not.toHaveProperty('history');
+      expect(queries).not.toContain(SERIES_QUERY);
+      expect(queries).not.toContain(HISTORY_QUERY);
+      expect(queries).not.toContain(DATA_START_QUERY);
+    });
+
+    it.each([
+      [
+        'the history read fails',
+        { history: new Error('history failed') },
+        { reason: 'read_failed', message: expect.stringContaining('history failed') },
+      ],
+      [
+        'the history read skipped a cluster',
+        { history: { ...hourly(40, 38), is_partial: true } },
+        { reason: 'read_failed', message: 'a cluster or project was skipped' },
+      ],
+      [
+        'the data start read fails',
+        { dataStart: new Error('start failed') },
+        { reason: 'data_start_unavailable', message: expect.stringContaining('start failed') },
+      ],
+      [
+        'the data start read skipped a cluster',
+        { dataStart: { ...DATA_START, is_partial: true } },
+        { reason: 'data_start_unavailable' },
+      ],
+      [
+        'the source has no line before the change',
+        { dataStart: tableOf([['@timestamp', 'date']]) },
+        { reason: 'not_enough_history' },
+      ],
+      [
+        'the source began less than a whole hour before the change',
+        { dataStart: tableOf([['@timestamp', 'date']], ['2026-12-01T09:30:00.000Z']) },
+        { reason: 'not_enough_history' },
+      ],
+    ])(
+      'states the history is not measured, and keeps the lines and series, when %s',
+      async (_name, answers, expected) => {
+        const summary = await summarize(answers).summary;
+
+        expect(summary).toMatchObject({
+          status: 'found',
+          total: 10,
+          series: { digest: { buckets: 4 } },
+          history: { not_measured: true, ...expected },
+        });
+        expect(summary).not.toHaveProperty('history.digest');
+      }
+    );
+
+    it.each([
+      ['the counts', { history: new errors.TimeoutError('too slow') }],
+      ['the data start', { dataStart: new errors.TimeoutError('too slow') }],
+    ])('says the history timed out when %s did, so it can be retried', async (_name, answers) => {
+      expect(await summarize(answers).summary).toMatchObject({
+        status: 'found',
+        history: { not_measured: true, reason: 'timed_out', message: 'too slow' },
+      });
+    });
+
+    it('keeps the lines when the batch history deadline expires', async () => {
+      const { esClient } = createEsqlClient((query) => (isNewest(query) ? NEWEST : PATTERNS));
+      const history = new AbortController();
+      history.abort();
+
+      const summary = await summarizeLogs({
+        scope: evidenceScope({
+          history: { query: HISTORY_QUERY, dataStartQuery: DATA_START_QUERY },
+        }),
+        esClient,
+        logger,
+        historyAbortSignal: history.signal,
+      });
+
+      expect(summary).toMatchObject({
+        status: 'found',
+        total: 10,
+        history: { not_measured: true, reason: 'timed_out' },
+      });
+    });
+
+    it('retries the history alone over fewer days', async () => {
+      const esql = 'FROM logs-* | WHERE level == "error"';
+      const to = Date.parse('2026-12-01T10:00:00.000Z');
+      const from = to - 7 * 24 * 3_600_000;
+      const { esClient, queries } = createEsqlClient((query) =>
+        query.includes('STATS') ? hourly(40, 38, 42) : DATA_START
+      );
+
+      const outcome = await readShorterHistory({
+        scope: evidenceScope({
+          history: {
+            query: compileCountEvidenceQuery({
+              esql,
+              from,
+              to,
+              bucketMinutes: 60,
+              cpsEnabled: false,
+            }),
+            dataStartQuery: compileDataStartQuery({
+              esql,
+              from: from - 3_600_000,
+              to,
+              cpsEnabled: false,
+            }),
+          },
+        }),
+        days: 1,
+        esClient,
+        logger,
+      });
+
+      expect(outcome).toMatchObject({ status: 'found', history: { digest: { hours: 3 } } });
+      // The same queries as a history planned over one day.
+      expect(queries).toEqual([
+        compileCountEvidenceQuery({
+          esql,
+          from: to - 24 * 3_600_000,
+          to,
+          bucketMinutes: 60,
+          cpsEnabled: false,
+        }),
+        compileDataStartQuery({ esql, from: to - 25 * 3_600_000, to, cpsEnabled: false }),
+      ]);
+    });
+
+    it('refuses to retry a history the item does not have, and reads nothing', async () => {
+      const { esClient, queries } = createEsqlClient(() => tableOf([]));
+
+      expect(
+        await readShorterHistory({ scope: evidenceScope(), days: 1, esClient, logger })
+      ).toMatchObject({ status: 'not_readable' });
+      expect(queries).toEqual([]);
+    });
+
+    it('says so when an item with a series was planned with no history', async () => {
+      const { esClient } = createEsqlClient((query) => {
+        if (query === SERIES_QUERY) return series;
+        return isNewest(query) ? NEWEST : PATTERNS;
+      });
+
+      expect(
+        await summarizeLogs({
+          scope: evidenceScope({ seriesQuery: SERIES_QUERY }),
+          esClient,
+          logger,
+        })
+      ).toMatchObject({ history: { not_measured: true, reason: 'no_plan' } });
+    });
+
+    it('says nothing of a history for an item with neither a series nor a history', async () => {
+      const { esClient } = createEsqlClient((query) => (isNewest(query) ? NEWEST : PATTERNS));
+
+      expect(await summarizeLogs({ scope: evidenceScope(), esClient, logger })).not.toHaveProperty(
+        'history'
+      );
+    });
+  });
+
+  describe('a source scope with failing pairs', () => {
+    const reachPopulation = {
+      source_id: 'source-2',
+      from: '2026-12-01T10:00:00.000Z',
+      to: '2026-12-01T10:30:00.000Z',
+      where: [{ field: 'product.id', value: 'sample-product', match: 'value' as const }],
+    };
+    const failingScope = (): ResolvedScope =>
+      evidenceScope({
+        origin: { type: 'source', source_id: 'source-2' },
+        failing: [{ field: 'http.status', value: 500, match: 'equals' }],
+        reachPopulation,
+      });
+    const counts = (rows: Array<[number, number]>) =>
+      tableOf(
+        [
+          ['count', 'long'],
+          ['failing', 'long'],
+          ['without_field', 'long'],
+        ],
+        ...rows.map(([count, failing]): [number, number, number] => [count, failing, 0])
+      );
+
+    it('returns the failing lines with the total, counted in the same read', async () => {
+      const { esClient, queries } = createEsqlClient((query) => {
+        if (isNewest(query)) return NEWEST;
+        return isPatterns(query) ? PATTERNS : counts([[1_500, 120]]);
+      });
+
+      const result = await summarizeLogs({ scope: failingScope(), esClient, logger });
+
+      const counted = queries.filter((query) => query.includes('failing = COUNT(*)'));
+      expect(counted).toHaveLength(1);
+      expect(result).toMatchObject({
+        total: 1_500,
+        failing: 120,
+        reach_ref: expect.stringMatching(/^logs-[0-9a-f]{6}#1$/),
+        reach_query: counted[0],
+        reach_population: reachPopulation,
+      });
+      // `query` stays the grouping read, so the counted one is the only place `failing` shows.
+      expect(result).toHaveProperty('query', expect.not.stringContaining('failing = COUNT(*)'));
+    });
+
+    it('leaves failing out when the scope has no lines to share it over', async () => {
+      const { esClient } = createEsqlClient((query) => {
+        if (isNewest(query)) return NEWEST;
+        return isPatterns(query) ? PATTERNS : counts([[0, 0]]);
+      });
+
+      expect(await summarizeLogs({ scope: failingScope(), esClient, logger })).toEqual({
+        status: 'empty',
       });
     });
   });
