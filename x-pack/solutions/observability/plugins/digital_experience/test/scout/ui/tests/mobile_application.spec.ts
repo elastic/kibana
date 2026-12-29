@@ -6,6 +6,13 @@
  */
 
 import { expect } from '@kbn/scout-oblt/ui';
+import {
+  MOBILE_SESSIONS_VERSION,
+  SESSIONS_DEFAULT_RETENTION_DAYS,
+  SESSIONS_VERSION,
+  type SessionsStatus,
+  type SessionsStatusResponse,
+} from '../../../../common/sessions';
 import { test } from '../fixtures';
 import {
   MOBILE_NETWORK_APPS,
@@ -23,6 +30,37 @@ import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
 
 const include = (...values: string[]) => values.map((value) => ({ value, exclude: false }));
+
+/** What a user who can't set sessions up is told: they aren't set up, and nothing will do it. */
+const NOT_SET_UP: SessionsStatus = {
+  installed: false,
+  disabled: false,
+  health: 'missing',
+  installedVersion: null,
+  currentVersion: SESSIONS_VERSION,
+  rebuilding: false,
+  apiKeyInvalid: false,
+  lagSeconds: null,
+  summarizedUntil: null,
+  lastRunAt: null,
+  lastSuccessAt: null,
+  lastWriteAt: null,
+  lastError: null,
+  retentionError: null,
+  enabledBy: null,
+  retentionDays: SESSIONS_DEFAULT_RETENTION_DAYS,
+  canEnable: false,
+  autoEnable: false,
+  canManage: false,
+  setUpBlocker: null,
+};
+
+// Answered without the server, which the suite has set the summaries up on, so the page's status
+// does not depend on how fast that answers.
+const NOT_SET_UP_STATUS: SessionsStatusResponse = {
+  ...NOT_SET_UP,
+  mobile: { ...NOT_SET_UP, currentVersion: MOBILE_SESSIONS_VERSION },
+};
 
 /** A range whose previous period is always older than the summaries, so it has no comparison. */
 const NO_COMPARISON_TIME_RANGE = { rangeFrom: 'now-20d', rangeTo: 'now' };
@@ -271,26 +309,9 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     page,
     pageObjects: { digitalExperience },
   }) => {
-    // The suite sets the summaries up, so the status says they aren't, as for a user who can't.
-    await page.route('**/internal/digital_experience/sessions/status', async (route) => {
-      const response = await route.fetch();
-      const status = await response.json();
-      await route.fulfill({
-        response,
-        json: {
-          ...status,
-          mobile: {
-            ...status.mobile,
-            installed: false,
-            rebuilding: false,
-            health: 'missing',
-            canEnable: false,
-            autoEnable: false,
-            setUpBlocker: null,
-          },
-        },
-      });
-    });
+    await page.route('**/internal/digital_experience/sessions/status', (route) =>
+      route.fulfill({ json: NOT_SET_UP_STATUS })
+    );
 
     await digitalExperience.gotoApplication(SUMMARIES_APP, {
       ...SUMMARIES_TIME_RANGE,
