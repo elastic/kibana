@@ -361,6 +361,30 @@ describe('getCompletionItemProvider', () => {
       expect(result?.suggestions?.[0].label).toBe('scheduled');
     });
 
+    it('should not suggest the legacy Slack notification channels', async () => {
+      (isDeprecatedStepType as jest.Mock).mockImplementation(
+        jest.requireActual('../../../../../common/schema').isDeprecatedStepType
+      );
+      monaco.languages.registerCompletionItemProvider(YAML_LANG_ID, {
+        provideCompletionItems: jest.fn().mockResolvedValue({
+          suggestions: ['email', 'slack', 'slack_api', 'slack2', 'teams'].map((channel) => ({
+            label: channel,
+            insertText: channel,
+          })),
+        }),
+      });
+
+      const provider = getCompletionItemProvider(emptyRegistry, getState);
+      const result = await provider.provideCompletionItems!(
+        mockModel,
+        mockPosition,
+        mockCompletionContext,
+        {} as monaco.CancellationToken
+      );
+
+      expect(result?.suggestions.map(({ label }) => label)).toEqual(['email', 'slack2', 'teams']);
+    });
+
     it('should mark unsupported actions as unavailable for the selected connector', async () => {
       (buildContext as jest.Mock).mockReturnValueOnce({
         path: ['steps', 0, 'type'],

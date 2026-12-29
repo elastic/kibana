@@ -48,6 +48,8 @@ export const DEPRECATED_STEP_METADATA: Record<string, StepDeprecationInfo> = {
     replacementStepType: 'cases.addComment',
   },
   slack: SLACK_V1_DEPRECATION,
+  // Not a step type. This hides the `slack_api` channel of `waitForInput` and `waitForApproval` in autocomplete.
+  slack_api: SLACK_V1_DEPRECATION,
 };
 
 /**
