@@ -27,7 +27,7 @@ const setup = ({
   uiSettings.isCustom.mockReturnValue(isCustom);
   uiSettings.get.mockReturnValue(isSetUp);
   const navigation = navigationPluginMock.createStartContract();
-  navigation.isItemHiddenByDefault.mockReturnValue(alreadyHandled);
+  navigation.hasHideItemByDefaultRun.mockReturnValue(alreadyHandled);
   return { uiSettings, navigation: withNavigation ? navigation : undefined };
 };
 
@@ -56,6 +56,6 @@ describe('shouldHideOverviewNavOnLoad', () => {
 
     shouldHideOverviewNavOnLoad({ uiSettings, navigation, isServerless });
 
-    expect(navigation?.isItemHiddenByDefault).toHaveBeenCalledWith(id);
+    expect(navigation?.hasHideItemByDefaultRun).toHaveBeenCalledWith(id);
   });
 });

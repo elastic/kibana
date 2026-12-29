@@ -39,7 +39,7 @@ interface NavigationPublicStart {
    */
   hideItemByDefault: (id: string) => Promise<'hidden' | 'skipped'>;
   /** Whether `hideItemByDefault` already ran for that item (synchronous, no request). */
-  isItemHiddenByDefault: (id: string) => boolean;
+  hasHideItemByDefaultRun: (id: string) => boolean;
   /** Open the "Customize navigation" modal, where users can show hidden items again. */
   openCustomizeNavigation: () => void;
 }

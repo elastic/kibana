@@ -42,7 +42,7 @@ const setup = ({
   (coreStart.pricing.isFeatureAvailable as jest.Mock).mockReturnValue(completeOverview);
 
   const navigation = navigationPluginMock.createStartContract();
-  navigation.isItemHiddenByDefault.mockReturnValue(alreadyHidden);
+  navigation.hasHideItemByDefaultRun.mockReturnValue(alreadyHidden);
   navigation.hideItemByDefault.mockResolvedValue(hideResult);
 
   const spaces = spacesPluginMock.createStartContract();

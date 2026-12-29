@@ -93,10 +93,11 @@ export interface NavigationPublicStart {
    */
   hideItemByDefault: (id: string) => Promise<HideItemByDefaultResult>;
   /**
-   * Whether `hideItemByDefault` already ran for this item in this space, for this user. Lets a
-   * caller skip its own costly checks before calling it again. Synchronous, no request.
+   * Whether `hideItemByDefault` already ran for this item in this space, for this user, whether
+   * it hid the item or left it where the user had it. Lets a caller skip its own checks before
+   * calling it again. Synchronous, no request.
    */
-  isItemHiddenByDefault: (id: string) => boolean;
+  hasHideItemByDefaultRun: (id: string) => boolean;
   /**
    * Opens the "Customize navigation" modal, where users can show hidden items again.
    * Does nothing when the active nav can't be customized.

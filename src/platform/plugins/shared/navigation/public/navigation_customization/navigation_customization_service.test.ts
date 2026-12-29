@@ -637,7 +637,7 @@ describe('NavigationCustomizationService', () => {
     });
   });
 
-  describe('isItemHiddenByDefault()', () => {
+  describe('hasHideItemByDefaultRun()', () => {
     it('reads the preloaded record of items it already ran for', () => {
       const { core, chrome, isUnauthenticated } = makeDeps();
       core.userStorage.peek.mockImplementation(((key: string, defaultValue?: unknown) =>
@@ -647,8 +647,8 @@ describe('NavigationCustomizationService', () => {
       const service = new NavigationCustomizationService();
       service.start({ core, chrome, isUnauthenticated });
 
-      expect(service.isItemHiddenByDefault('a')).toBe(true);
-      expect(service.isItemHiddenByDefault('b')).toBe(false);
+      expect(service.hasHideItemByDefaultRun('a')).toBe(true);
+      expect(service.hasHideItemByDefaultRun('b')).toBe(false);
     });
 
     it('is false for unauthenticated users', () => {
@@ -656,7 +656,7 @@ describe('NavigationCustomizationService', () => {
       const service = new NavigationCustomizationService();
       service.start({ core, chrome, isUnauthenticated: true });
 
-      expect(service.isItemHiddenByDefault('a')).toBe(false);
+      expect(service.hasHideItemByDefaultRun('a')).toBe(false);
     });
   });
 

@@ -214,7 +214,7 @@ export class NavigationCustomizationService {
    * Whether `hideItemByDefault` already ran for this item, so callers can skip their own checks.
    * Synchronous: the list is preloaded with the page.
    */
-  isItemHiddenByDefault(id: string): boolean {
+  hasHideItemByDefaultRun(id: string): boolean {
     const autoHidden = this.deps?.core.userStorage.peek<AutoHiddenItems>(
       NAV_AUTO_HIDDEN_STORAGE_KEY,
       {}

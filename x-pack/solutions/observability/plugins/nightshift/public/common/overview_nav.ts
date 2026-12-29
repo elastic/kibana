@@ -36,4 +36,4 @@ export const shouldHideOverviewNavOnLoad = ({
   uiSettings.isDeclared(OBSERVABILITY_NIGHTSHIFT_SET_UP) &&
   !uiSettings.isCustom(OBSERVABILITY_NIGHTSHIFT_SET_UP) &&
   uiSettings.get<boolean>(OBSERVABILITY_NIGHTSHIFT_SET_UP, false) &&
-  !navigation.isItemHiddenByDefault(getOverviewNavItemId(isServerless));
+  !navigation.hasHideItemByDefaultRun(getOverviewNavItemId(isServerless));

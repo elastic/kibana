@@ -176,7 +176,7 @@ export class NavigationPublicPlugin implements Plugin<
         chrome.project.registerNavigationLinks(links);
       },
       hideItemByDefault: (id) => this.customizationService.hideItemByDefault(id),
-      isItemHiddenByDefault: (id) => this.customizationService.isItemHiddenByDefault(id),
+      hasHideItemByDefaultRun: (id) => this.customizationService.hasHideItemByDefaultRun(id),
       openCustomizeNavigation: () => this.customizationService.openCustomizeNavigation(),
       isSolutionNavEnabled$: of(isUnauthenticated).pipe(
         switchMap((unauth) => {

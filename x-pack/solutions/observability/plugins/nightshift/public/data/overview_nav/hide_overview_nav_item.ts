@@ -33,7 +33,7 @@ export const hideOverviewNavItem = async ({
   if (!getNightshiftCapabilities(coreStart.application.capabilities.nightshift).canShow) return;
 
   const id = getOverviewNavItemId(isServerless);
-  if (navigation.isItemHiddenByDefault(id)) return;
+  if (navigation.hasHideItemByDefaultRun(id)) return;
 
   if (isServerless) {
     if (!coreStart.pricing.isFeatureAvailable(COMPLETE_OVERVIEW_FEATURE_ID)) return;
