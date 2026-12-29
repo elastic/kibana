@@ -18,8 +18,7 @@ import { getAffectedMoonJestTargets } from './query_projects';
 
 const moon = path.join(REPO_ROOT, 'node_modules/.bin/moon');
 
-// Failing: See https://github.com/elastic/kibana/issues/313047
-describe.skip('Moon Jest task inputs', () => {
+describe('Moon Jest task inputs', () => {
   let fixtureRoot: string;
   const originalMoonWorkspaceRoot = process.env.MOON_WORKSPACE_ROOT;
 
