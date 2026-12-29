@@ -6,8 +6,10 @@
  */
 
 export { AddIntegrationModalBody } from './add_integration_modal_body';
+export { navigateToSelection } from './navigate_to_selection';
 export type {
   AddIntegrationModalProps,
+  AddIntegrationModalReturnTo,
   AddIntegrationModalSelection,
   AddIntegrationModalStart,
 } from './types';
