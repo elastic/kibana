@@ -110,13 +110,20 @@ export const loadUpgradeRecord = <T extends UpgradeRecordData = UpgradeRecordDat
   return JSON.parse(Fs.readFileSync(recordPath, 'utf8'));
 };
 
-/** Stores the result of one test. A retry of the same test replaces the earlier result. */
+/**
+ * Stores the result of one test. A retry of the same test replaces the earlier result. The test id
+ * alone is not unique: Playwright builds it from the path below the config's test folder, so two
+ * plugins with the same scenario folder and test titles share it.
+ */
 export const saveUpgradeTestResult = (
   runDir: string,
   testId: string,
   result: UpgradeTestResult
 ): void => {
-  writeJson(Path.join(getResultsDir(runDir, result.phase), `${testId}.json`), result);
+  writeJson(
+    Path.join(getResultsDir(runDir, result.phase), `${result.scenario}-${testId}.json`),
+    result
+  );
 };
 
 export const readUpgradeTestResults = (

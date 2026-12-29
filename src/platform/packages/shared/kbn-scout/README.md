@@ -959,7 +959,20 @@ An upgrade test checks that state created on a released version still works afte
       verify.spec.ts    // runs after the upgrade and checks that state
 ```
 
-Both files use the `upgradeTest` test type. Its `upgrade` fixture gives every scenario its own Kibana space and a record, the only way to pass values from prepare to verify:
+What each step is for:
+
+| Step              | Runs on                                  | What you do there                                                                                                                                                                                 |
+| ----------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prepare.spec.ts` | The released version, before the upgrade | Create the state a user would have before they upgrade, for example a rule, a data view or documents. Assert that it was created. Store what verify needs to find it again, for example its id.    |
+| `verify.spec.ts`  | The current version, after the upgrade   | Load what prepare stored. Assert that the state is still there and still works: it can be read, it has the values prepare gave it and it still does its job. Verify does not create the state. |
+
+Both files use the `upgradeTest` test type. Its `upgrade` fixture gives every scenario:
+
+- `upgrade.spaceId`: a Kibana space for this scenario alone. It exists before the first prepare test runs.
+- `upgrade.saveRecord(data)`: prepare only. Stores values that exist only at runtime, for example the id of the rule it created. Several calls are merged.
+- `upgrade.loadRecord()`: verify only. Returns what prepare stored, so verify can find the same rule after the upgrade. It fails when prepare stored nothing.
+
+The record is the only way to pass values from prepare to verify:
 
 ```ts
 // prepare.spec.ts

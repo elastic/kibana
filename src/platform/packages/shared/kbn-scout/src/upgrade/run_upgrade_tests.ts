@@ -141,6 +141,9 @@ const runPhase = async ({
           `--grep=${getPlaywrightGrepTag(TEST_TARGET)}`,
           '--project=local',
           '--workers=1',
+          // A retry of prepare would run against state that the first attempt already changed.
+          // The flag also wins over a `retries` value set in the config itself.
+          ...(phase === 'prepare' ? ['--retries=0'] : []),
         ],
         cwd: REPO_ROOT,
         env: withKibanaSwcRegister({
@@ -150,8 +153,6 @@ const runPhase = async ({
           SCOUT_TARGET_LOCATION: TEST_TARGET.location,
           SCOUT_TARGET_ARCH: TEST_TARGET.arch,
           SCOUT_TARGET_DOMAIN: TEST_TARGET.domain,
-          // A retry of prepare would run against state that the first attempt already changed.
-          ...(phase === 'prepare' ? { SCOUT_TEST_RETRIES: '0' } : {}),
         }),
         wait: true,
       });

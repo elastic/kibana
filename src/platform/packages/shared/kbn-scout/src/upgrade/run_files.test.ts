@@ -164,6 +164,29 @@ describe('upgrade run files', () => {
       ]);
     });
 
+    it('keeps the results of two scenarios that share a test id apart', () => {
+      for (const scenario of ['data_view-aaaaaa', 'data_view-bbbbbb']) {
+        const result = { scenario, dir: `some/dir/${scenario}`, title: 'same title' } as const;
+        saveUpgradeTestResult(runDir, 'same-test', {
+          ...result,
+          phase: 'prepare',
+          status: 'passed',
+        });
+        saveUpgradeTestResult(runDir, 'same-test', {
+          ...result,
+          phase: 'verify',
+          status: 'passed',
+        });
+      }
+
+      expect(
+        summarizeUpgradeRun(runDir).map(({ scenario, outcome }) => [scenario, outcome])
+      ).toEqual([
+        ['data_view-aaaaaa', 'passed'],
+        ['data_view-bbbbbb', 'passed'],
+      ]);
+    });
+
     it('returns nothing when no test reported', () => {
       expect(summarizeUpgradeRun(runDir)).toEqual([]);
     });
