@@ -1761,6 +1761,145 @@ describe('observable write responses', () => {
     expect(result).toMatchObject({ totalComment: 2, totalAlerts: 3, totalEvents: 1 });
   });
 
+  it('addObservable reports the attachment totals of the case', async () => {
+    mockCaseService.getCase.mockResolvedValue(caseSOWithObservables);
+    mockClientArgs.services.attachmentService.getter.getCaseAttatchmentStats.mockResolvedValueOnce(
+      new Map([[caseSO.id, { userComments: 2, alerts: 3, events: 1 }]])
+    );
+
+    const result = await addObservable(
+      caseSO.id,
+      { observable: { typeKey: OBSERVABLE_TYPE_IPV4.key, value: '10.0.0.9', description: null } },
+      mockClientArgs,
+      mockCasesClient
+    );
+
+    expect(result).toMatchObject({ totalComment: 2, totalAlerts: 3, totalEvents: 1 });
+  });
+
+  const added = { typeKey: OBSERVABLE_TYPE_IPV4.key, value: '10.0.0.9', description: null };
+  const edited = { observable: { value: '10.0.0.9', description: null } };
+
+  it.each([
+    [
+      'addObservable',
+      () =>
+        addObservable(caseSO.id, { observable: added }, mockClientArgs, mockCasesClient),
+    ],
+    [
+      'bulkAddObservables',
+      () =>
+        bulkAddObservables(
+          { caseId: caseSO.id, observables: [added] },
+          mockClientArgs,
+          mockCasesClient
+        ),
+    ],
+    [
+      'updateObservable of the case field',
+      () =>
+        updateObservable(caseSO.id, mockObservable.id, edited, mockClientArgs, mockCasesClient),
+    ],
+    [
+      'updateObservable of the type',
+      () =>
+        updateObservable(caseSO.id, typeObservable.id, edited, mockClientArgs, mockCasesClient),
+    ],
+    [
+      'bulkDeleteObservables',
+      () =>
+        bulkDeleteObservables(
+          { caseId: caseSO.id, observableIds: [mockObservable.id] },
+          mockClientArgs
+        ),
+    ],
+    [
+      'bulkDeleteObservables with an object of the type',
+      () =>
+        bulkDeleteObservables(
+          { caseId: caseSO.id, observableIds: [mockObservable.id, typeObservable.id] },
+          mockClientArgs
+        ),
+    ],
+  ])('%s reads the totals again after a version conflict', async (_, write) => {
+    const { getter } = mockClientArgs.services.attachmentService;
+    let alerts = 3;
+    getter.getCaseAttatchmentStats.mockImplementation(
+      async () => new Map([[caseSO.id, { userComments: 2, alerts, events: 1 }]])
+    );
+    mockCaseService.getCase.mockResolvedValue(caseSOWithObservables);
+    mockObservableService.getter.getForCase.mockImplementation(async (_caseId, ids) => ({
+      found: ids.includes(typeObservable.id)
+        ? [
+            {
+              id: typeObservable.id,
+              type: 'cases-observables',
+              references: [],
+              version: 'v1',
+              attributes: {
+                type_key: typeObservable.typeKey,
+                value: typeObservable.value,
+                description: null,
+                created_at: typeObservable.createdAt,
+                updated_at: null,
+              },
+            } as never,
+          ]
+        : [],
+      missingIds: [],
+    }));
+    mockObservableService.bulkDelete.mockResolvedValue(1);
+    // An alert is attached between the first read and the write, which conflicts.
+    mockCaseService.patchCase.mockImplementationOnce(async () => {
+      alerts = 4;
+      throw SavedObjectsErrorHelpers.createConflictError('cases', caseSO.id);
+    });
+
+    try {
+      expect(await write()).toMatchObject({ totalAlerts: 4 });
+      expect(mockCaseService.patchCase).toHaveBeenCalledTimes(2);
+    } finally {
+      getter.getCaseAttatchmentStats.mockResolvedValue(new Map());
+    }
+  });
+
+  it('addObservable writes nothing when the totals cannot be read', async () => {
+    mockCaseService.getCase.mockResolvedValue(caseSOWithObservables);
+    mockClientArgs.services.attachmentService.getter.getCaseAttatchmentStats.mockRejectedValueOnce(
+      new Error('stats unavailable')
+    );
+
+    await expect(
+      addObservable(
+        caseSO.id,
+        { observable: { typeKey: OBSERVABLE_TYPE_IPV4.key, value: '10.0.0.9', description: null } },
+        mockClientArgs,
+        mockCasesClient
+      )
+    ).rejects.toThrow('stats unavailable');
+    expect(mockCaseService.patchCase).not.toHaveBeenCalled();
+  });
+
+  it('bulkDeleteObservables keeps the earlier totals when they cannot be read after objects are deleted', async () => {
+    mockCaseService.getCase.mockResolvedValue(caseSOWithObservables);
+    mockObservableService.getter.getForCase.mockResolvedValueOnce({
+      found: [{ id: typeObservable.id } as never],
+      missingIds: [],
+    });
+    mockObservableService.bulkDelete.mockResolvedValueOnce(1);
+    mockClientArgs.services.attachmentService.getter.getCaseAttatchmentStats
+      .mockResolvedValueOnce(new Map([[caseSO.id, { userComments: 2, alerts: 3, events: 1 }]]))
+      .mockRejectedValueOnce(new Error('stats unavailable'));
+
+    const result = await bulkDeleteObservables(
+      { caseId: caseSO.id, observableIds: [typeObservable.id] },
+      mockClientArgs
+    );
+
+    expect(result).toMatchObject({ totalComment: 2, totalAlerts: 3, totalEvents: 1 });
+    expect(mockCaseService.patchCase).toHaveBeenCalledTimes(1);
+  });
+
   /*
    * FAILURE SCENARIO: the preview search fails after an observable write is saved.
    * Symptom: the write succeeds and its response lists the case field's observables only.
