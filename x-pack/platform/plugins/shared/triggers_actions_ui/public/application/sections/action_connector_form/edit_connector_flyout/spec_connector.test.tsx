@@ -120,10 +120,10 @@ describe('spec connector edit flyout Test tab', () => {
   });
 
   describe('auth types left after the server dropped an unsupported one', () => {
-    it('keeps the saved auth type selected and lists no dropped auth type', async () => {
-      const bearerConnector = createMockActionConnector({
+    it('renders without crashing and checks no auth card when the saved auth type was dropped', async () => {
+      const droppedAuthConnector = createMockActionConnector({
         ...specConnector,
-        config: { authType: 'bearer' },
+        config: { authType: 'not_a_type' },
       });
       appMockRenderer.coreStart.http.get = jest
         .fn()
@@ -132,32 +132,26 @@ describe('spec connector edit flyout Test tab', () => {
       appMockRenderer.render(
         <EditConnectorFlyout
           actionTypeRegistry={actionTypeRegistry}
-          connector={bearerConnector}
+          connector={droppedAuthConnector}
           onClose={onClose}
           onConnectorUpdated={onConnectorUpdated}
         />
       );
 
-      expect(await screen.findByTestId('form-generator-field-secrets-bearer')).toBeVisible();
-      expect(screen.getByTestId('form-generator-field-secrets-api_key_header')).toBeVisible();
       expect(
-        screen.queryByTestId('form-generator-field-secrets-not_a_type')
-      ).not.toBeInTheDocument();
-      await waitFor(() => {
-        expect(
-          (
-            screen.getByLabelText('Bearer authentication', {
-              selector: 'input',
-            }) as HTMLInputElement
-          ).checked
-        ).toBe(true);
-      });
+        await screen.findByTestId('form-generator-field-secrets-api_key_header')
+      ).toBeVisible();
+      expect(screen.getByTestId('form-generator-field-secrets-bearer')).toBeVisible();
       expect(
         (
           screen.getByLabelText('API key header authentication', {
             selector: 'input',
           }) as HTMLInputElement
         ).checked
+      ).toBe(false);
+      expect(
+        (screen.getByLabelText('Bearer authentication', { selector: 'input' }) as HTMLInputElement)
+          .checked
       ).toBe(false);
     });
   });

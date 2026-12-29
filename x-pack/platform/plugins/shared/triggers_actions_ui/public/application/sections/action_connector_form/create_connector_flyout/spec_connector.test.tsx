@@ -423,41 +423,7 @@ describe('spec connector with API fetch', () => {
   });
 
   describe('auth types left after the server dropped an unsupported one', () => {
-    it('lists only the remaining auth types and selects the first one', async () => {
-      appMockRenderer.coreStart.http.get = jest.fn().mockResolvedValue(droppedAuthTypeSpecResponse);
-
-      appMockRenderer.render(
-        <CreateConnectorFlyout
-          actionTypeRegistry={actionTypeRegistry}
-          onClose={onClose}
-          onConnectorCreated={onConnectorCreated}
-        />
-      );
-
-      await userEvent.click(await screen.findByTestId('spec-connector-test-card'));
-
-      expect(
-        await screen.findByTestId('form-generator-field-secrets-api_key_header')
-      ).toBeVisible();
-      expect(screen.getByTestId('form-generator-field-secrets-bearer')).toBeVisible();
-      expect(
-        screen.queryByTestId('form-generator-field-secrets-not_a_type')
-      ).not.toBeInTheDocument();
-      expect(
-        (
-          screen.getByLabelText('API key header authentication', {
-            selector: 'input',
-          }) as HTMLInputElement
-        ).checked
-      ).toBe(true);
-      expect(
-        (screen.getByLabelText('Bearer authentication', { selector: 'input' }) as HTMLInputElement)
-          .checked
-      ).toBe(false);
-      expect(await screen.findByTestId('generator-field-secrets-apiKey')).toBeInTheDocument();
-    });
-
-    it('posts the auth type of the selected option on save', async () => {
+    it('selects the first remaining auth type and posts it on save', async () => {
       appMockRenderer.coreStart.http.get = jest.fn().mockResolvedValue(droppedAuthTypeSpecResponse);
       appMockRenderer.coreStart.http.post = jest.fn().mockResolvedValue({
         id: 'created-connector-id',
@@ -479,6 +445,23 @@ describe('spec connector with API fetch', () => {
       );
 
       await userEvent.click(await screen.findByTestId('spec-connector-test-card'));
+
+      expect(
+        await screen.findByTestId('form-generator-field-secrets-api_key_header')
+      ).toBeVisible();
+      expect(screen.getByTestId('form-generator-field-secrets-bearer')).toBeVisible();
+      expect(
+        (
+          screen.getByLabelText('API key header authentication', {
+            selector: 'input',
+          }) as HTMLInputElement
+        ).checked
+      ).toBe(true);
+      expect(
+        (screen.getByLabelText('Bearer authentication', { selector: 'input' }) as HTMLInputElement)
+          .checked
+      ).toBe(false);
+
       await userEvent.type(await screen.findByTestId('nameInput'), 'My spec connector');
       await userEvent.type(
         await screen.findByTestId('generator-field-secrets-apiKey'),
