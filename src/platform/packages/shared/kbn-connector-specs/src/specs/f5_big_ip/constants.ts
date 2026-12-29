@@ -11,7 +11,8 @@ export const F5_BIG_IP_CONNECTOR_TYPE_ID = '.f5_big_ip';
 
 export const DEFAULT_PARTITION = 'Common';
 
-/** Largest page size accepted for $top. */
+/** Page size sent as $top when the caller sets none, and the largest one accepted. */
+export const PAGE_SIZE_DEFAULT = 100;
 export const PAGE_SIZE_MAX = 1000;
 export const SKIP_MAX = 1_000_000;
 

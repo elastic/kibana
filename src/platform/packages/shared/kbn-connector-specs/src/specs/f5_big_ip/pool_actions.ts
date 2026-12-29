@@ -42,7 +42,7 @@ export const poolActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'List the LTM load-balancing pools with their load-balancing mode and monitor. Set expandSubcollections to include each pool members; each pool is then about 2 KB (measured), so on a large device pass top (for example 25) and skip to read one page at a time.',
+      'List the LTM load-balancing pools with their load-balancing mode and monitor. Set expandSubcollections to include the members of each pool; the result is then much larger, so pass a smaller top (for example 25) on a large device.',
     input: ListPoolsInputSchema,
     handler: async (ctx, input: ListPoolsInput) =>
       withBigIp(ctx, 'listPools', async (bigIp) =>

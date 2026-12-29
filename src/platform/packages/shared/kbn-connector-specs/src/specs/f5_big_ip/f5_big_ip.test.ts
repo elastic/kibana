@@ -58,6 +58,20 @@ describe('F5 BIG-IP connector', () => {
     expect(F5BigIp.metadata.supportedFeatureIds).toEqual(['agentBuilder', 'workflows']);
   });
 
+  it.each([
+    ['listAddressLists', {}],
+    ['listFirewallRules', { policy: 'edge' }],
+    ['listPools', {}],
+    ['listPoolMembers', { pool: 'web-pool' }],
+    ['listAsmPolicies', {}],
+    ['listAsmIpExceptions', { policyId: 'v5rFB_3hzD8yWTKNIPIT_g' }],
+  ])('%s asks for a page of 100 items by default', async (name, input) => {
+    signIn();
+    mockClient.get.mockResolvedValueOnce({ data: { items: [] } });
+    await run(name, input);
+    expect(mockClient.get.mock.calls[0][1].params).toMatchObject({ $top: 100 });
+  });
+
   it('accepts only an https management URL', () => {
     const schema = F5BigIp.schema;
     if (!schema) throw new Error('missing schema');
@@ -214,13 +228,37 @@ describe('F5 BIG-IP connector', () => {
 
     it('drops the rejected token on a 401 and throws it as is', async () => {
       sessionCache.get.mockResolvedValueOnce(TOKEN);
-      mockClient.get.mockRejectedValueOnce(httpError(401));
+      mockClient.get.mockRejectedValueOnce(httpError(401, '<html>401 Unauthorized</html>'));
       await expect(runCached('getDeviceInfo', {})).rejects.toThrow(
         /^getDeviceInfo failed: Request failed with status code 401$/
       );
       expect(sessionCache.delete).toHaveBeenCalledWith(TOKEN);
       expect(mockClient.post).not.toHaveBeenCalled();
       expect(mockClient.get).toHaveBeenCalledTimes(1);
+    });
+
+    it('drops the token on a 401 with another BIG-IP message', async () => {
+      sessionCache.get.mockResolvedValueOnce(TOKEN);
+      mockClient.get.mockRejectedValueOnce(
+        httpError(401, { code: 401, message: 'X-F5-Auth-Token does not exist.' })
+      );
+      await expect(runCached('getDeviceInfo', {})).rejects.toThrow(
+        'status code 401: X-F5-Auth-Token does not exist.'
+      );
+      expect(sessionCache.delete).toHaveBeenCalledWith(TOKEN);
+    });
+
+    it('keeps the token on a 401 for a role the account does not have', async () => {
+      const message =
+        'Authorization failed: user=https://localhost/mgmt/shared/authz/users/guest resource=/mgmt/tm/security/firewall/address-list/~Common~blocklist verb=PATCH';
+      sessionCache.get.mockResolvedValueOnce(TOKEN);
+      mockClient.patch.mockRejectedValueOnce(httpError(401, { code: 401, message }));
+      await expect(runCached('blockIp', { name: 'blocklist', ip: '198.51.100.7' })).rejects.toThrow(
+        `blockIp failed: Request failed with status code 401: ${message}`
+      );
+      expect(sessionCache.delete).not.toHaveBeenCalled();
+      expect(mockClient.post).not.toHaveBeenCalled();
+      expect(mockClient.patch).toHaveBeenCalledTimes(1);
     });
 
     it('keeps the token on other errors', async () => {

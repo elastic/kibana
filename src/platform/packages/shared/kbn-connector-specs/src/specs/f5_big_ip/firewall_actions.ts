@@ -49,7 +49,7 @@ export const firewallActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'List the AFM firewall address lists on the BIG-IP device with their addresses. Use it to find the block list for blockIp and getAddressList. Without top it returns the whole collection; with top it returns one page (items, totalItems, nextLink), and skip reads the next page.',
+      'List the AFM firewall address lists on the BIG-IP device with their addresses. Use it to find the block list for blockIp and getAddressList. Returns one page (items, totalItems, nextLink); skip reads the next page.',
     input: ListAddressListsInputSchema,
     handler: async (ctx, input: ListAddressListsInput) =>
       withBigIp(ctx, 'listAddressLists', async (bigIp) =>
@@ -61,7 +61,7 @@ export const firewallActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Get one AFM address list by name and partition, with its addresses. Use it to check whether an IP is on a block list. Every address of the list is returned (about 30 bytes each), so a list with thousands of addresses can be cut off in an agent tool result.',
+      'Get one AFM address list by name and partition, with its addresses. Use it to check whether an IP is on a block list. Every address of the list is returned, so a list with thousands of addresses can be cut off in an agent tool result.',
     input: GetAddressListInputSchema,
     handler: async (ctx, input: GetAddressListInput) =>
       withBigIp(ctx, 'getAddressList', (bigIp) =>
