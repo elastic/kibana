@@ -89,8 +89,8 @@ export interface PackageRegistryClient {
 
 export interface CreateClientOptions {
   /**
-   * Replaces the default reader, which applies `xpack.packageRegistry.proxyUrl`. For example,
-   * the connector catalog passes the actions reader, so its proxy, TLS and allowedHosts apply.
+   * Replaces the default reader, which applies `xpack.packageRegistry.proxyUrl`. For example, a
+   * consumer can pass a reader that applies its own network settings.
    */
   read?: RegistryReader;
 }

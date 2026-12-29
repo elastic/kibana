@@ -149,8 +149,19 @@ function getCompareVisualsState(compare: MetricApiCompareType) {
   return 'both';
 }
 
-const getComparePaletteId = (palette: string) =>
-  SECONDARY_COMPARE_PALETTES.find((name) => palette === name || palette === `${name}_reversed`);
+const REVERSED_SUFFIX = '_reversed';
+
+// Linear-time on purpose: the palette is an unbounded API string, so avoid a backtracking regex.
+function getComparePaletteId(palette: string | undefined) {
+  if (palette == null) return undefined;
+  // Earlier writes could append the suffix more than once.
+  let end = palette.length;
+  while (end >= REVERSED_SUFFIX.length && palette.endsWith(REVERSED_SUFFIX, end)) {
+    end -= REVERSED_SUFFIX.length;
+  }
+  const base = palette.slice(0, end);
+  return SECONDARY_COMPARE_PALETTES.find((name) => name === base);
+}
 
 function fromCompareAPIToLensState(compareToConfig: MetricApiCompareType): {
   secondaryTrend: Extract<MetricVisualizationState['secondaryTrend'], { type: 'dynamic' }>;
@@ -376,7 +387,7 @@ function fromCompareLensStateToAPI(
   // Older states may already include the suffix in the palette ID.
   const paletteId = getComparePaletteId(compare.paletteId) ?? DEFAULT_SECONDARY_COMPARE_TO_PALETTE;
   const sharedProps = {
-    palette: compare.reversed ? (`${paletteId}_reversed` as const) : paletteId,
+    palette: compare.reversed ? (`${paletteId}${REVERSED_SUFFIX}` as const) : paletteId,
     icon: compare.visuals === 'icon' || compare.visuals === 'both',
     value: compare.visuals === 'value' || compare.visuals === 'both',
   };

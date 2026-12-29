@@ -106,6 +106,7 @@ describe('Metric', () => {
 
     it.each([
       ['status_reversed', 'status_reversed'],
+      ['status_reversed_reversed', 'status_reversed'],
       ['reversed', 'compare_to_reversed'],
     ])('exports legacy palette ID %s with a single suffix', (paletteId, palette) => {
       const builder = new LensConfigBuilder();
@@ -171,6 +172,49 @@ describe('Metric', () => {
 
     it('should convert a metric with a terms agg ranked by secondary metric', () => {
       validator.metric.fromApi(metricAPIWithTermsRankedBySecondary);
+    });
+  });
+
+  describe('comparison palette backwards compatibility with unvalidated input', () => {
+    const getComparePalette = (palette: string) => {
+      const builder = new LensConfigBuilder(undefined, true);
+      const config = {
+        ...baseMetric,
+        metrics: [
+          ...baseMetric.metrics,
+          {
+            type: 'secondary',
+            operation: 'count',
+            compare: { to: 'baseline', baseline: 0, palette },
+          },
+        ],
+      } as MetricConfig;
+      const apiOutput = builder.toAPIFormat(builder.fromAPIFormat(config)) as MetricConfig;
+      const secondary = apiOutput.metrics.find(({ type }) => type === 'secondary');
+      return (secondary as { compare?: { palette?: string } }).compare?.palette;
+    };
+
+    it.each([
+      ['compare_to', 'compare_to'],
+      ['compare_to_reversed', 'compare_to_reversed'],
+      ['compare_to_reversed_reversed', 'compare_to_reversed'],
+    ])('should write %s back as %s', (palette, expected) => {
+      expect(getComparePalette(palette)).toBe(expected);
+    });
+
+    it('should normalise a very long run of _reversed suffixes quickly', () => {
+      const start = Date.now();
+      expect(getComparePalette('compare_to' + '_reversed'.repeat(10000))).toBe(
+        'compare_to_reversed'
+      );
+      expect(Date.now() - start).toBeLessThan(2000);
+    });
+
+    it('rejects a long run of non-trailing _reversed tokens', () => {
+      const palette = '_reversed'.repeat(10000) + 'x';
+      const start = Date.now();
+      expect(() => getComparePalette(palette)).toThrow('Unsupported metric comparison palette');
+      expect(Date.now() - start).toBeLessThan(2000);
     });
   });
 
