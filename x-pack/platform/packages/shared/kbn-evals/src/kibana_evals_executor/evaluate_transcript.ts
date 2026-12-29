@@ -31,6 +31,7 @@ import type {
   TaskOutput,
   TurnEvaluationResult,
 } from '../types';
+import { toMessages } from '../utils/transcript_messages';
 
 /** Turns of one example graded in parallel by one evaluator. */
 const TURN_CONCURRENCY = 4;
@@ -38,11 +39,19 @@ const TURN_CONCURRENCY = 4;
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const toMessages = (turns: TranscriptTurn[]) =>
-  turns.flatMap(({ message, reply }) => [
-    { role: 'user', message },
-    ...(reply !== undefined ? [{ role: 'assistant', message: reply }] : []),
-  ]);
+/** Rounds of a turn whose trace is unknown, so metrics read from its traces are incomplete. */
+const getMissingTraceRounds = ({ trace_ids: traceIds, metadata }: TranscriptTurn): number => {
+  if (traceIds.length === 0) return 1;
+  const missing = metadata?.missing_trace_rounds;
+  return typeof missing === 'number' ? missing : 0;
+};
+
+const isFixedHistory = ({ metadata }: TranscriptTurn) => metadata?.history_mode === 'fixed_history';
+
+const getEarlierTurns = (turn: TranscriptTurn, allTurns: TranscriptTurn[]): TranscriptTurn[] => {
+  const position = allTurns.findIndex(({ id }) => id === turn.id);
+  return allTurns.slice(0, Math.max(0, position));
+};
 
 /** What an evaluator sees as the task output for one turn. */
 export const toTurnOutput = (turn: TranscriptTurn): Record<string, unknown> => ({
@@ -50,6 +59,7 @@ export const toTurnOutput = (turn: TranscriptTurn): Record<string, unknown> => (
   messages: toMessages([turn]),
   traceId: turn.trace_ids.at(-1),
   traceIds: turn.trace_ids,
+  missingTraceRounds: getMissingTraceRounds(turn),
   multiTurn: true,
 });
 
@@ -62,6 +72,7 @@ export const toConversationOutput = (transcript: Transcript): Record<string, unk
     messages: toMessages(turns),
     traceId: traceIds.at(-1),
     traceIds,
+    missingTraceRounds: turns.reduce((total, turn) => total + getMissingTraceRounds(turn), 0),
     multiTurn: true,
   };
 };
@@ -107,11 +118,9 @@ export const toTurnInput = (
     seeding_data: seedingData,
     ...rest
   } = (input ?? {}) as MultiTurnExampleInput;
-  const turnPosition = allTurns.findIndex(({ id }) => id === turn.id);
-  const earlierTurns = allTurns.slice(0, Math.max(0, turnPosition));
+  const earlierTurns = getEarlierTurns(turn, allTurns);
   const seenIds = new Set([...earlierTurns, turn].map(({ id }) => id));
-  const referenceReplies =
-    turn.metadata?.history_mode === 'fixed_history' ? getReferenceReplies(input) : undefined;
+  const referenceReplies = isFixedHistory(turn) ? getReferenceReplies(input) : undefined;
 
   return {
     ...rest,
@@ -236,6 +245,7 @@ export const evaluateTranscript = async <TExample extends Example, TTaskOutput e
       output: toTurnOutput(turn) as TTaskOutput,
       expected: toEvaluatorExpected(example.output, scope, turn.id) as TExample['output'],
       metadata,
+      ...(isFixedHistory(turn) ? {} : { earlierTurns: getEarlierTurns(turn, allTurns) }),
     });
 
   // A failed run has no final turn or complete conversation to grade.

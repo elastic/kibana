@@ -8,6 +8,7 @@
 import { createConversationCoherenceEvaluator } from '.';
 import type { BoundInferenceClient } from '@kbn/inference-common';
 import type { ToolingLog } from '@kbn/tooling-log';
+import { toConversationOutput } from '../../kibana_evals_executor/evaluate_transcript';
 
 jest.mock('p-retry', () => {
   return jest.fn(async (fn: () => Promise<any>, opts?: any) => {
@@ -311,5 +312,47 @@ describe('createConversationCoherenceEvaluator', () => {
         }),
       })
     );
+  });
+
+  it('sends only the messages of a multi-turn transcript, by conversation', async () => {
+    const inferenceClient = createMockInferenceClient({
+      topic_consistency: 1,
+      context_retention: 1,
+      contradiction_score: 1,
+      resolution_quality: 1,
+      reasoning: 'ok',
+    });
+    const evaluator = createConversationCoherenceEvaluator({
+      inferenceClient,
+      log: createMockLog(),
+    });
+    const turn = {
+      id: 't1',
+      index: 0,
+      conversation_id: 'session-1',
+      message: 'hi',
+      reply: 'hello',
+      steps: [{ type: 'tool_call', result: 'a large tool result' }],
+      trace_ids: ['a'],
+      status: 'completed' as const,
+    };
+
+    await evaluator.evaluate({
+      input: {},
+      output: toConversationOutput({ conversations: [{ id: 'session-1', turns: [turn] }] }),
+      expected: undefined,
+      metadata: {},
+    });
+
+    const [{ input }] = (inferenceClient.prompt as jest.Mock).mock.calls[0];
+    expect(JSON.parse(input.conversation)).toEqual([
+      {
+        id: 'session-1',
+        messages: [
+          { role: 'user', message: 'hi' },
+          { role: 'assistant', message: 'hello' },
+        ],
+      },
+    ]);
   });
 });

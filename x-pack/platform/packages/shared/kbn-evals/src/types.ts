@@ -14,6 +14,7 @@ import type {
   EvaluatorScopeConfig,
   Model as ScoreModel,
   RunKey,
+  TranscriptTurn,
 } from '@kbn/evals-common';
 import type { EsClient, ScoutWorkerFixtures } from '@kbn/scout';
 import type { EvalConnector } from './utils/eval_connector';
@@ -72,6 +73,11 @@ export interface EvaluatorParams<TExample extends Example, TTaskOutput extends T
   output: TTaskOutput;
   expected: TExample['output'];
   metadata: TExample['metadata'];
+  /**
+   * Set when one turn of a multi-turn example is graded: the turns before it, with the steps the
+   * agent can still rely on. Left out in fixed-history mode, where the agent never saw them.
+   */
+  earlierTurns?: TranscriptTurn[];
 }
 
 /**

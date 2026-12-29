@@ -258,6 +258,8 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
                     repetition: rep,
                     runKey: {
                       execution_id: this.options.executionId ?? experimentId,
+                      experiment_id: experimentId,
+                      dataset_id: datasetId,
                       model: this.options.model.id ?? 'unknown',
                       example_id: example.id ?? String(exampleIndex),
                       repetition: rep,

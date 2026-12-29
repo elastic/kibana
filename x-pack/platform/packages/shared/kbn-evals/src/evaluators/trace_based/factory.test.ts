@@ -426,6 +426,41 @@ describe('createTraceBasedEvaluator', () => {
       expect(buildQuery).toHaveBeenCalledWith(SECOND_TRACE_ID, [VALID_TRACE_ID, SECOND_TRACE_ID]);
     });
 
+    it.each([
+      ['no sum over one trace', 'sum', [VALID_TRACE_ID], 1, null],
+      ['no sum over several traces', 'sum', [VALID_TRACE_ID, SECOND_TRACE_ID], 1, null],
+      ['a pass for a check that already passed', 'any', [VALID_TRACE_ID, SECOND_TRACE_ID], 1, 1],
+      ['no score for a check that has not passed', 'any', [VALID_TRACE_ID], 0, null],
+    ] as const)(
+      'returns %s when a round reported no trace',
+      async (_, combineTraces, traceIds, value, score) => {
+        const evaluator = createTraceBasedEvaluator({
+          traceEsClient: mockEsClient,
+          log: mockLog,
+          config: { ...mockConfig, combineTraces },
+        });
+        (mockEsClient.esql.query as jest.Mock).mockResolvedValue({
+          columns: [{ name: 'result', type: 'number' }],
+          values: [[value]],
+        });
+
+        const result = await evaluator.evaluate({
+          input: {},
+          output: { traceIds, missingTraceRounds: 1, multiTurn: true },
+          expected: {},
+          metadata: {},
+        });
+
+        expect(result.score).toBe(score);
+        if (score === null) {
+          expect(result).toMatchObject({
+            label: 'potentially_incomplete',
+            metadata: { incomplete: true, missingTraceRounds: 1 },
+          });
+        }
+      }
+    );
+
     it('returns the first unscored trace instead of a partial sum', async () => {
       const evaluator = createTraceBasedEvaluator({
         traceEsClient: mockEsClient,

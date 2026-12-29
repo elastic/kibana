@@ -16,6 +16,8 @@ import type {
 
 const RUN_KEY = {
   execution_id: 'exec-1',
+  experiment_id: 'experiment-1',
+  dataset_id: 'dataset-1',
   model: 'model-a',
   example_id: 'example-1',
   repetition: 1,
@@ -264,6 +266,23 @@ describe('createConversationTask', () => {
         conversations: [],
         failure: { phase: 'setup', message: 'A conversation id is empty or too long to store' },
       });
+
+      const laterTurn = await createConversationTask({ target })(
+        {
+          input: {
+            turns: [
+              { id: 't1', message: 'hi' },
+              { id: longId, message: 'bye' },
+            ],
+          },
+        },
+        CONTEXT
+      );
+      expect(requests).toEqual([]);
+      expect(laterTurn.failure).toEqual({
+        phase: 'setup',
+        message: 'A turn id is empty or too long to store',
+      });
     });
 
     it('records an afterExample failure when nothing else failed', async () => {
@@ -371,6 +390,24 @@ describe('createConversationTask', () => {
         { ...call, results: ['ok'] },
         { type: 'reasoning' },
       ]);
+    });
+
+    it('records an approval whose trace is unknown', async () => {
+      const { target, requests } = createTarget(() => {
+        if (requests.length > 1) throw new Error('HTTP 502');
+        return { reply: 'May I?', prompts: [{ id: 'p1', type: 'confirmation' }] };
+      });
+
+      const transcript = await createConversationTask({ target })(
+        { input: { turns: [{ id: 't1', message: 'hi' }] } },
+        CONTEXT
+      );
+
+      expect(transcript.conversations[0].turns[0]).toMatchObject({
+        status: 'failed',
+        trace_ids: ['trace-t1-1'],
+        metadata: { missing_trace_rounds: 1 },
+      });
     });
 
     it('fails a run whose confirmations outlast the automatic approvals', async () => {
@@ -699,7 +736,14 @@ describe('createConversationTask', () => {
 
     expect(startConversation).toHaveBeenCalledWith(
       expect.objectContaining({
-        runKey: { execution_id: 'unknown', model: 'fake', example_id: 'example-1', repetition: 0 },
+        runKey: {
+          execution_id: 'unknown',
+          experiment_id: 'unknown',
+          dataset_id: 'unknown',
+          model: 'fake',
+          example_id: 'example-1',
+          repetition: 0,
+        },
       })
     );
   });

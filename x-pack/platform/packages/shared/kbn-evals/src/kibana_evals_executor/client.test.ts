@@ -114,6 +114,8 @@ describe('KibanaEvalsClient', () => {
       repetition: 1,
       runKey: {
         execution_id: 'build-run-1',
+        experiment_id: expect.any(String),
+        dataset_id: expect.any(String),
         model: 'gpt-4',
         example_id: 'example-a',
         repetition: 1,
@@ -122,8 +124,30 @@ describe('KibanaEvalsClient', () => {
     expect(task).toHaveBeenCalledWith(expect.objectContaining({ input: { q: 2 } }), {
       exampleIndex: 1,
       repetition: 0,
-      runKey: { execution_id: 'build-run-1', model: 'gpt-4', example_id: '1', repetition: 0 },
+      runKey: {
+        execution_id: 'build-run-1',
+        experiment_id: expect.any(String),
+        dataset_id: expect.any(String),
+        model: 'gpt-4',
+        example_id: '1',
+        repetition: 0,
+      },
     });
+  });
+
+  it('gives runs of different experiments and datasets different run keys', async () => {
+    const client = createClient({ repetitions: 1 });
+    const task = jest.fn().mockResolvedValue({ ok: true });
+    const toDataset = (name: string) => ({ name, description: '', examples: [{ input: {} }] });
+
+    await client.runExperiment(
+      { name: 'first', datasets: [toDataset('ds-a'), toDataset('ds-b')], task },
+      []
+    );
+    await client.runExperiment({ name: 'second', datasets: [toDataset('ds-a')], task }, []);
+
+    const runKeys = task.mock.calls.map(([, { runKey }]) => JSON.stringify(runKey));
+    expect(new Set(runKeys).size).toBe(3);
   });
 
   describe('multi-turn transcripts', () => {

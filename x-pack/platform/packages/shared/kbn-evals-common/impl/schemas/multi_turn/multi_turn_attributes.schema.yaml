@@ -297,6 +297,12 @@ components:
         execution_id:
           type: string
           maxLength: 1024
+        experiment_id:
+          type: string
+          maxLength: 1024
+        dataset_id:
+          type: string
+          maxLength: 1024
         model:
           type: string
           maxLength: 256
@@ -308,6 +314,8 @@ components:
           minimum: 0
       required:
         - execution_id
+        - experiment_id
+        - dataset_id
         - model
         - example_id
         - repetition

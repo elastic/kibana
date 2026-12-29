@@ -390,11 +390,26 @@ export function createTraceBasedEvaluator(params: {
         multiTurn?: unknown;
         traceIds?: unknown;
       };
+      const { missingTraceRounds } = resolveTraceIds(evaluatorParams.output);
+      // What a round without a trace did is unknown, so only a check that already passed counts.
+      const withMissingRounds = (result: EvaluationResult): EvaluationResult =>
+        missingTraceRounds === 0 ||
+        typeof result.score !== 'number' ||
+        (combineTraces === 'any' && result.score === 1)
+          ? result
+          : withoutPartialScore({
+              ...result,
+              label: 'potentially_incomplete',
+              explanation: `${evaluator.name} leaves out ${missingTraceRounds} ${
+                missingTraceRounds === 1 ? 'round that' : 'rounds that'
+              } reported no trace`,
+              metadata: { ...result.metadata, incomplete: true, missingTraceRounds },
+            });
       if (multiTurn !== true) {
         return evaluator.evaluate(evaluatorParams);
       }
       if (requiresEveryTrace || !Array.isArray(traceIds) || traceIds.length <= 1) {
-        return withoutPartialScore(await evaluator.evaluate(evaluatorParams));
+        return withMissingRounds(withoutPartialScore(await evaluator.evaluate(evaluatorParams)));
       }
 
       const results = await mapWithConcurrency(
@@ -419,13 +434,13 @@ export function createTraceBasedEvaluator(params: {
       if (unscored) {
         return { ...unscored, score: null };
       }
-      return {
+      return withMissingRounds({
         score:
           combineTraces === 'any'
             ? 0
             : results.reduce((total, { score }) => total + (score ?? 0), 0),
         metadata,
-      };
+      });
     },
   };
 }

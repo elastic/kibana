@@ -14,7 +14,14 @@ import { agentBuilderTarget } from './agent_builder_target';
 
 type TargetClient = AgentBuilderClient & AgentBuilderExecutionsClient;
 
-const RUN_KEY = { execution_id: 'exec', model: 'model', example_id: 'example-1', repetition: 0 };
+const RUN_KEY = {
+  execution_id: 'exec',
+  experiment_id: 'experiment',
+  dataset_id: 'dataset',
+  model: 'model',
+  example_id: 'example-1',
+  repetition: 0,
+};
 const ALREADY_EXISTS_MESSAGE =
   '[POST http://localhost:5601/api/agent_builder/converse/async] 400 Bad Request -- {"statusCode":400,"error":"Bad Request","message":"Execution with id exec-1 already exists"}';
 

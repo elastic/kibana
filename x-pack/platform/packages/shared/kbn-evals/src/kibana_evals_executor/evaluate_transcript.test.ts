@@ -8,7 +8,13 @@
 import type { Transcript } from '@kbn/evals-common';
 import type { Evaluator, EvaluatorParams, Example } from '../types';
 import { withScope } from '../evaluators/with_scope';
-import { evaluateTranscript, toEvaluatorExpected, toTurnInput } from './evaluate_transcript';
+import {
+  evaluateTranscript,
+  toConversationOutput,
+  toEvaluatorExpected,
+  toTurnInput,
+  toTurnOutput,
+} from './evaluate_transcript';
 
 const turn = (
   id: string,
@@ -188,6 +194,38 @@ describe('evaluateTranscript', () => {
     expect(toTurnInput(input, fixedTurn, [first, fixedTurn]).history).toEqual([
       expect.objectContaining({ turn_id: 's1-t1', reply: 'ref s1-t1' }),
     ]);
+  });
+
+  it('passes the earlier turns with their steps, except in fixed-history mode', async () => {
+    const { calls } = await run(createEvaluator(() => 1));
+    expect(calls[0].earlierTurns?.map(({ id }) => id)).toEqual(['s1-t1', 'q1']);
+
+    const runEvaluate = jest.fn().mockResolvedValue({ result: { score: 1 } });
+    await evaluateTranscript({
+      evaluator: createEvaluator(() => 1),
+      example: { ...example, input: { turns: [{ id: 'q2', message: 'm' }] } },
+      transcript: {
+        conversations: transcript.conversations.map((conversation) => ({
+          ...conversation,
+          turns: conversation.turns.map((fixed) => ({
+            ...fixed,
+            metadata: { history_mode: 'fixed_history' },
+          })),
+        })),
+      },
+      runEvaluate,
+    });
+    expect(runEvaluate.mock.calls[0][0].earlierTurns).toBeUndefined();
+  });
+
+  it('counts the rounds whose trace is unknown', () => {
+    const partial = { ...turn('t1', 0, 'default', ['a']), metadata: { missing_trace_rounds: 2 } };
+    const untraced = turn('t2', 1, 'default', []);
+    expect(toTurnOutput(partial).missingTraceRounds).toBe(2);
+    expect(
+      toConversationOutput({ conversations: [{ id: 'default', turns: [partial, untraced] }] })
+        .missingTraceRounds
+    ).toBe(3);
   });
 
   it('leaves a turn that failed out of the per-turn score without judging it', async () => {

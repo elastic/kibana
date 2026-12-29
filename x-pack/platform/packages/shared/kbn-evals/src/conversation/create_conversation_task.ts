@@ -303,6 +303,7 @@ export const createConversationTask = ({
           let { steps } = result;
           const traceIds = [...result.traceIds];
           let usage = result.usage;
+          let missingTraceRounds = result.traceIds.length === 0 ? 1 : 0;
 
           for (
             let continuation = 0;
@@ -320,6 +321,7 @@ export const createConversationTask = ({
             steps = mergeSteps(steps, result.steps);
             traceIds.push(...result.traceIds);
             usage = addUsage(usage, result.usage);
+            missingTraceRounds += result.traceIds.length === 0 ? 1 : 0;
           }
           // A confirmation that outlasted the automatic approvals means the agent never finished the
           // turn, and the next message would approve it instead of being sent.
@@ -341,6 +343,10 @@ export const createConversationTask = ({
             ...(usage ? { usage: toStoredUsage(usage) } : {}),
             ...(target.mode === 'fixed_history' ? { history_mode: target.mode } : {}),
             ...(result.prompts.length > 0 ? { pending_prompts: result.prompts } : {}),
+            // With no trace at all, the empty `trace_ids` already says so.
+            ...(missingTraceRounds > 0 && traceIds.length > 0
+              ? { missing_trace_rounds: missingTraceRounds }
+              : {}),
             ...(result.error ? { error: result.error } : {}),
           };
           const transcriptTurn: TranscriptTurn = {
@@ -366,6 +372,8 @@ export const createConversationTask = ({
   return async (example: Example, context?: ExperimentTaskContext): Promise<Transcript> => {
     const runKey: RunKey = context?.runKey ?? {
       execution_id: 'unknown',
+      experiment_id: 'unknown',
+      dataset_id: 'unknown',
       model: target.name,
       example_id: example.id ?? 'unknown',
       repetition: context?.repetition ?? 0,
@@ -385,6 +393,9 @@ export const createConversationTask = ({
         // Results with an id over the limit can't be stored, so nothing is sent.
         if (resolved.some(({ id }) => !ConversationId.safeParse(id).success)) {
           throw new Error('A conversation id is empty or too long to store');
+        }
+        if (resolved.some(({ turns }) => turns.some(({ id }) => !TurnId.safeParse(id).success))) {
+          throw new Error('A turn id is empty or too long to store');
         }
         return resolved;
       });

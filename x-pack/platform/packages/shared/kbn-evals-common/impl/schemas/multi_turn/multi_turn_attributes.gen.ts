@@ -249,6 +249,8 @@ export type Transcript = z.infer<typeof Transcript>;
 export const RunKey = lazySchema(() =>
   z.object({
     execution_id: z.string().max(1024),
+    experiment_id: z.string().max(1024),
+    dataset_id: z.string().max(1024),
     model: z.string().max(256),
     example_id: z.string().max(1024),
     repetition: z.number().int().min(0),

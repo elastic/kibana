@@ -39,7 +39,7 @@ export function createGroundednessAnalysisEvaluator({
   log: ToolingLog;
 }): Evaluator {
   return {
-    evaluate: async ({ input, output }) => {
+    evaluate: async ({ input, output, earlierTurns = [] }) => {
       if (!shouldRunGroundednessAnalysis()) {
         return {};
       }
@@ -48,7 +48,11 @@ export function createGroundednessAnalysisEvaluator({
         const userQuery = (input as any)?.question;
         const messages = (output as any)?.messages ?? [];
         const latestMessage = messages[messages.length - 1]?.message;
-        const steps = (output as any)?.steps ?? [];
+        // A follow-up can repeat what a tool returned in an earlier turn.
+        const steps = [
+          ...earlierTurns.flatMap((turn) => turn.steps ?? []),
+          ...((output as any)?.steps ?? []),
+        ];
 
         const response = await inferenceClient.prompt({
           prompt: LlmGroundednessEvaluationPrompt,
