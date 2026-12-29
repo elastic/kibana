@@ -32,6 +32,8 @@ const WIDE_VIEWPORT = { width: 1800, height: 900 };
 // row of filters takes, but wide enough for the query bar and date picker together.
 const NARROW_CONTENT_WIDTH = 900;
 const NARROW_HEIGHT = 760;
+/** How long one attempt at a filter choice waits before it is made again. */
+const FILTER_CHOICE_ATTEMPT_MS = 2_000;
 
 // EDOT Browser applications need no ux plugin, so these run on serverless too.
 test.describe(
@@ -227,8 +229,16 @@ test.describe(
       await page.getByTestId('digitalExperienceErrorsFiltersFlyoutOverlay').click();
       const flyout = page.getByTestId('digitalExperienceErrorsFiltersFlyout');
       await flyout.getByRole('button', { name: 'Browser', exact: true, expanded: false }).click();
-      await page.getByTestId('digitalExperienceErrorsFiltersFlyout-browserOption-Firefox').click();
-      await page.getByTestId('digitalExperienceErrorsFiltersApply').click();
+      const firefox = page.getByTestId(
+        'digitalExperienceErrorsFiltersFlyout-browserOption-Firefox'
+      );
+      const apply = page.getByTestId('digitalExperienceErrorsFiltersApply');
+      // The panel's draft follows the applied filters, so a change to them while it is open clears
+      // the choice and leaves Apply disabled. The choice is made again until Apply takes it.
+      await expect(async () => {
+        await firefox.check({ timeout: FILTER_CHOICE_ATTEMPT_MS });
+        await apply.click({ timeout: FILTER_CHOICE_ATTEMPT_MS });
+      }).toPass();
       await expect(flyout).toBeHidden();
       await expect(timeline).toContainText('Peak · 1 error');
     });
