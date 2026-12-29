@@ -16,7 +16,11 @@ import type { ServerError } from '../types';
 import { useCasesContext } from '../components/cases_context/use_cases_context';
 import { useAvailableCasesOwners } from '../components/app/use_available_owners';
 import { getAllPermissionsExceptFrom } from '../utils/permissions';
-import { getIncrementalIdSearchOverrides, parseExtendedFieldSearch } from './utils';
+import {
+  getIncrementalIdSearchOverrides,
+  getObservableValueSearchOverrides,
+  parseExtendedFieldSearch,
+} from './utils';
 
 export const initialData: CasesFindResponseUI = {
   cases: [],
@@ -83,14 +87,16 @@ export const useGetCases = (
   return useQuery(
     casesQueriesKeys.cases(params),
     ({ signal }) => {
+      const filterOptions: FilterOptions = {
+        ...DEFAULT_FILTER_OPTIONS,
+        ...(params.filterOptions ?? {}),
+        ...ownerFilter,
+        ...overrides,
+        ...extendedFieldOverrides,
+      };
+
       return getCases({
-        filterOptions: {
-          ...DEFAULT_FILTER_OPTIONS,
-          ...(params.filterOptions ?? {}),
-          ...ownerFilter,
-          ...overrides,
-          ...extendedFieldOverrides,
-        },
+        filterOptions: { ...filterOptions, ...getObservableValueSearchOverrides(filterOptions) },
         queryParams: {
           ...DEFAULT_QUERY_PARAMS,
           ...(params.queryParams ?? {}),

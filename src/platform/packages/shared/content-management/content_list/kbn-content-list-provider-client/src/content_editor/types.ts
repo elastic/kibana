@@ -42,15 +42,13 @@ export interface ContentEditorConfig {
 
   /**
    * Called when the user saves metadata edits.
-   * Receives the updated metadata fields. The callback should persist changes
-   * and return a resolved promise on success.
+   * Receives the updated metadata fields and the item opened in the editor.
+   * The callback should persist changes and return a resolved promise on success.
    */
-  onSave?: (args: {
-    id: string;
-    title: string;
-    description?: string;
-    tags: string[];
-  }) => Promise<void>;
+  onSave?: (
+    args: { id: string; title: string; description?: string; tags: string[] },
+    item: ContentListItem
+  ) => Promise<void>;
 
   /**
    * Optional render prop for additional rows in the content editor flyout.

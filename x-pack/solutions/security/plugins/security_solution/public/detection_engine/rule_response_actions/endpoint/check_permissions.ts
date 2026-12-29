@@ -6,18 +6,23 @@
  */
 
 import { RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP } from '../../../../common/endpoint/service/response_actions/constants';
-import type { RuleResponseAction } from '../../../../common/api/detection_engine';
 import { getRbacControl } from '../../../../common/endpoint/service/response_actions/utils';
 import { useUserPrivileges } from '../../../common/components/user_privileges';
 
-// returns false if the user does have the required privileges to execute the action, returns true if the user does not have the required privileges
-export const useCheckEndpointPermissions = (action: RuleResponseAction) => {
+const isKnownCommand = (
+  command: string
+): command is keyof typeof RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP =>
+  Object.hasOwn(RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP, command);
+
+// returns true if the user does not have the required privileges to execute the endpoint command, false if they do or no command is selected yet. A command that is not known is treated as not permitted.
+export const useCheckEndpointPermissions = (command: string): boolean => {
   const endpointPrivileges = useUserPrivileges().endpointPrivileges;
 
-  if (action?.actionTypeId === '.endpoint' && action?.params?.command) {
-    return !getRbacControl({
-      commandName: RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP[action.params.command],
-      privileges: endpointPrivileges,
-    });
-  }
+  if (!command) return false;
+  if (!isKnownCommand(command)) return true;
+
+  return !getRbacControl({
+    commandName: RESPONSE_ACTION_API_COMMAND_TO_CONSOLE_COMMAND_MAP[command],
+    privileges: endpointPrivileges,
+  });
 };

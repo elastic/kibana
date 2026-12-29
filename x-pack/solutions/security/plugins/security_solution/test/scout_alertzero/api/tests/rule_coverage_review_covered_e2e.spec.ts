@@ -125,7 +125,11 @@ const CASES: readonly CoveredCase[] = [
     name: 'disabled-not-found-report',
     verdict: 'covered_disabled',
     action: 'approve',
-    expected: { proposal: { title: FOLLOW_UP_TITLE }, outcome: {}, gap: 'processed' },
+    expected: {
+      proposal: { title: FOLLOW_UP_TITLE },
+      outcome: { ruleEnabled: false, coverageConfirmed: false },
+      gap: 'processed',
+    },
   },
   {
     title: 'a covering rule edited while the proposal waits is not enabled',

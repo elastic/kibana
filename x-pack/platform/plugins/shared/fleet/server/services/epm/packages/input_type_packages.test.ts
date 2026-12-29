@@ -52,7 +52,6 @@ jest.mock('../../app_context', () => {
       getConfig: jest.fn(() => ({})),
       getSavedObjectsTagging: jest.fn(() => mockedSavedObjectTagging),
       getInternalUserSOClientForSpaceId: jest.fn(),
-      getExperimentalFeatures: jest.fn(),
     },
   };
 });
@@ -589,14 +588,7 @@ describe('installAssetsForInputPackagePolicy', () => {
   });
 
   describe('OTel es_index_patterns', () => {
-    afterEach(() => {
-      jest.mocked(appContextService.getExperimentalFeatures).mockReset();
-    });
-
     it('stores an .otel-suffixed es index pattern for an otelcol input package', async () => {
-      jest
-        .mocked(appContextService.getExperimentalFeatures)
-        .mockReturnValue({ enableOtelIntegrations: true } as any);
       const OTEL_PKG_INFO = {
         type: 'input',
         name: 'verifier_otel',

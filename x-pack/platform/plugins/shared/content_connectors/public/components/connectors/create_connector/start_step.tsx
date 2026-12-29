@@ -28,7 +28,7 @@ import {
 
 import { i18n } from '@kbn/i18n';
 import { AiButton } from '@kbn/shared-ux-ai-components';
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../../utils/use_kibana';
 import { useAppContext } from '../../../app_context';
 import { GeneratedConfigFields } from '../../connector_detail/components/generated_config_fields';
 
@@ -63,7 +63,7 @@ const StartStep: React.FC<StartStepProps> = ({
 
   const {
     services: { http, application },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { isAgentlessEnabled } = useAppContext();
   const {
     rawName,

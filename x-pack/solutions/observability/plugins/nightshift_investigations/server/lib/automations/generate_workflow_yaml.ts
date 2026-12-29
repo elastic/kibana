@@ -9,6 +9,7 @@ import { stringify } from 'yaml';
 import { IF_CONDITION_MAX_LENGTH } from '@kbn/workflows';
 import { SLACK_MESSAGE_EVENT_ID } from '@kbn/connector-specs';
 import { ELASTIC_APPS_SLACK_CONNECTOR_ID } from '@kbn/elastic-apps-common';
+import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
 import {
   CLASSIC_ALERT_SOURCE,
   EXTERNAL_ALERT_SOURCE,
@@ -20,6 +21,7 @@ import type { NightshiftAutomationAttributes, NightshiftTriggerRow, OverlapPolic
 import {
   getAlertSourceFiltersTooLongMessage,
   getNoAvailableAlertTriggerMessage,
+  getSignificantEventTriggerUnavailableMessage,
   getSlackFiltersTooLongMessage,
 } from '../../routes/error_messages';
 
@@ -54,7 +56,7 @@ export const SLACK_MESSAGE_TEXT_LIMIT = 4000;
 const SLACK_MESSAGE_PROMPT = `Slack message from {{ event.botName | default: event.sender | default: event.botId }} in channel {{ event.channel }}:\n\n{{ event.text | truncate: ${SLACK_MESSAGE_TEXT_LIMIT} }}`;
 
 type AlertRow = Extract<NightshiftTriggerRow, { kind: 'alert' }>;
-type SlackRow = Extract<NightshiftTriggerRow, { kind: 'slack' }>;
+export type SlackRow = Extract<NightshiftTriggerRow, { kind: 'slack' }>;
 
 // Maps our OverlapPolicy type to workflow engine concurrency strategy strings.
 const OVERLAP_POLICY_TO_STRATEGY: Record<OverlapPolicy, string> = {
@@ -76,7 +78,20 @@ export function generateWorkflowYaml({
   /** The account the automation runs as (`settings.run_as`); unbound when omitted. */
   serviceAccountId?: string;
 }): string {
-  const alertRows = automation.trigger.rows.filter((row): row is AlertRow => row.kind === 'alert');
+  const alertRows = automation.trigger.rows.flatMap((row): AlertRow[] => {
+    if (row.kind === 'alert') return [row];
+    if (row.kind === 'significant_event') {
+      if (!universalAlerts) throw new Error(getSignificantEventTriggerUnavailableMessage());
+      return [
+        {
+          kind: 'alert',
+          alertSources: [SIGNIFICANT_EVENTS_ALERT_SOURCE],
+          severities: row.severities,
+        },
+      ];
+    }
+    return [];
+  });
   const slackRows = automation.trigger.rows.filter(isSlackRow);
   const schedule = automation.trigger.rows.find((row) => row.kind === 'schedule');
   const classicRows = alertRows.filter(passesClassic);
@@ -450,7 +465,7 @@ function buildNotificationDestinations(
   return destinations.length > 0 ? destinations : undefined;
 }
 
-function isSlackRow(row: NightshiftTriggerRow): row is SlackRow {
+export function isSlackRow(row: NightshiftTriggerRow): row is SlackRow {
   return row.kind === 'slack';
 }
 
@@ -459,8 +474,9 @@ function isSlackRow(row: NightshiftTriggerRow): row is SlackRow {
  *
  * `channels` and `users` are matched against `event.channel` and `event.sender`, which are Slack
  * ids, so a channel name never matches. `bots` are matched by app id, bot id or bot name. The
- * message filter is a case sensitive contains check, see `buildMessageFilterTerms`. A row with no
- * filters matches every message the exclusions let through.
+ * message filter is a case sensitive contains check, see `buildMessageFilterTerms`. KQL cannot
+ * express a regex filter, so the trigger step checks it, see `matchesSlackMessageFilters`. A row
+ * with no filters matches every message the exclusions let through.
  */
 function buildSlackCondition(rows: SlackRow[]): string {
   const exclusions = SLACK_MESSAGE_EXCLUSIONS.join(' and ');
@@ -476,7 +492,7 @@ function buildSlackCondition(rows: SlackRow[]): string {
   return condition;
 }
 
-function buildSlackRowCondition(row: SlackRow): string {
+export function buildSlackRowCondition(row: SlackRow): string {
   const parts: string[] = [];
 
   const channels = cleanValues(row.channels);
@@ -495,7 +511,7 @@ function buildSlackRowCondition(row: SlackRow): string {
   }
 
   const messageFilter = row.messageFilter?.trim();
-  if (messageFilter) {
+  if (messageFilter && row.messageFilterMatchMode !== 'regex') {
     parts.push(buildMessageFilterTerms(messageFilter));
   }
 

@@ -1378,6 +1378,10 @@ export class ManagedWorkflowsService {
           }
         : {}),
     });
+    if (existing) {
+      document.run_as_owner = existing.run_as_owner;
+      document.run_as_activation_id = existing.run_as_activation_id;
+    }
     return applyWorkflowVersion(document, existing);
   }
 

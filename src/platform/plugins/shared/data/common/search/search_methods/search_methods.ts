@@ -195,7 +195,7 @@ export class SearchMethodsService implements ISearchMethods {
     const dslParams = params.kibanaQueryContext
       ? await this.applyDslKibanaQueryContext(params)
       : params;
-    const request = this.buildDslRequest(dslParams, options);
+    const request = this.buildDslRequest(dslParams);
     const searchOptions = this.mapDslOptions(options, params);
 
     const response = await this.executeDslSearch(
@@ -232,7 +232,7 @@ export class SearchMethodsService implements ISearchMethods {
       ? await this.applyDslKibanaQueryContext(params)
       : params;
     const paginatedParams = { ...contextParams, trackTotalHits: params.trackTotalHits ?? true };
-    const request = this.buildDslRequest(paginatedParams, options);
+    const request = this.buildDslRequest(paginatedParams);
     const response = await this.executeDslSearch(
       request,
       this.mapDslOptions(options, paginatedParams),
@@ -409,7 +409,7 @@ export class SearchMethodsService implements ISearchMethods {
     return { ...params, query: contextQuery };
   }
 
-  private buildDslRequest(params: IDslSearchParams, options?: IDslSearchOptions): IEsSearchRequest {
+  private buildDslRequest(params: IDslSearchParams): IEsSearchRequest {
     const {
       index: _,
       query,
@@ -520,7 +520,7 @@ export class SearchMethodsService implements ISearchMethods {
           ...originalParams,
         };
 
-        const request = self.buildDslRequest(nextParams, paginationOptions);
+        const request = self.buildDslRequest(nextParams);
         if (request.params && typeof request.params !== 'string') {
           (request.params as any).body.search_after = lastHit.sort;
         }

@@ -9,7 +9,6 @@ import { ToolResultType } from '@kbn/agent-builder-common';
 import type { ToolResult } from '@kbn/agent-builder-common';
 import { estimateTokens } from '@kbn/agent-builder-genai-utils/tools/utils/token_count';
 import {
-  getResultFileName,
   getToolCallDirPath,
   getToolCallEntryAbsolutePath,
 } from '../../runner/store/volumes/tool_results/utils';
@@ -22,19 +21,57 @@ const otherResult = (data: unknown): ToolResult => ({
 });
 
 describe('buildGuardedToolContent', () => {
-  it('returns the stringified results unchanged when under budget', () => {
+  it('counts only the JSON payload of a single other result against the budget', () => {
     const results = [otherResult({ hello: 'world' })];
     const content = buildGuardedToolContent({
       results,
       toolId: 'my_tool',
       toolCallId: 'call-1',
-      maxTokens: 20_000,
+      maxTokens: estimateTokens(JSON.stringify(results[0].data)),
     });
 
-    expect(content).toEqual(JSON.stringify({ results }));
+    expect(content).toBe('{"hello":"world"}');
   });
 
-  it('merges a single oversized result into one `other` result linking directly to the result file', () => {
+  it.each(['', 'line one\n"line two"\\'])('renders a single text result verbatim: %p', (text) => {
+    const content = buildGuardedToolContent({
+      results: [{ tool_result_id: 'r1', type: ToolResultType.text, data: { content: text } }],
+      toolId: 'my_tool',
+      toolCallId: 'call-1',
+      maxTokens: 20_000,
+    });
+    expect(content).toBe(text);
+  });
+
+  it('keeps the envelope for a specialized singleton and for mixed results', () => {
+    const error = { tool_result_id: 'r1', type: ToolResultType.error, data: { message: 'oops' } };
+    const text = { tool_result_id: 'r2', type: ToolResultType.text, data: { content: 'partial' } };
+    for (const results of [[error], [text, error]]) {
+      const content = buildGuardedToolContent({
+        results,
+        toolId: 'my_tool',
+        toolCallId: 'call-1',
+        maxTokens: 20_000,
+      });
+      expect(content).toBe(JSON.stringify({ results }));
+    }
+  });
+
+  it('links oversized text to the plain text file', () => {
+    const content = buildGuardedToolContent({
+      results: [
+        { tool_result_id: 'r1', type: ToolResultType.text, data: { content: 'a'.repeat(500) } },
+      ],
+      toolId: 'my_tool',
+      toolCallId: 'call-1',
+      maxTokens: 50,
+    });
+    expect(content).toContain('/tool_calls/my_tool_call-1/result.txt');
+    expect(content).toContain('a'.repeat(200));
+    expect(content).not.toContain('a'.repeat(201));
+  });
+
+  it('links a single oversized result directly to the result file', () => {
     const huge = 'x'.repeat(500 * 4); // ~500 tokens
     const results = [otherResult({ text: huge })];
 
@@ -45,17 +82,8 @@ describe('buildGuardedToolContent', () => {
       maxTokens: 100,
     });
 
-    const parsed = JSON.parse(content) as { results: ToolResult[] };
-    expect(parsed.results).toHaveLength(1);
-    expect(parsed.results[0].type).toBe(ToolResultType.other);
-
-    const message = (parsed.results[0].data as { content: string }).content;
-    const expectedFilePath = getToolCallEntryAbsolutePath(
-      `${getToolCallDirPath({ toolId: 'my_tool', toolCallId: 'call-1' })}/${getResultFileName(
-        0,
-        1
-      )}`
-    );
+    const { content: message } = JSON.parse(content);
+    const expectedFilePath = '/tool_calls/my_tool_call-1/result.json';
     expect(message).toContain('Output too large');
     expect(message).toContain('tokens');
     // The single-result case links directly to the result file, not the directory.
@@ -78,11 +106,7 @@ describe('buildGuardedToolContent', () => {
       maxTokens: 50,
     });
 
-    const parsed = JSON.parse(content) as { results: ToolResult[] };
-    expect(parsed.results).toHaveLength(1);
-    expect(parsed.results[0].type).toBe(ToolResultType.other);
-
-    const message = (parsed.results[0].data as { content: string }).content;
+    const { content: message } = JSON.parse(content);
     const expectedDirPath = getToolCallEntryAbsolutePath(
       getToolCallDirPath({ toolId: 'my_tool', toolCallId: 'call-1' })
     );
@@ -114,7 +138,7 @@ describe('buildGuardedToolContent', () => {
       maxTokens: Infinity,
     });
 
-    expect(content).toEqual(JSON.stringify({ results }));
+    expect(content).toEqual(JSON.stringify(results[0].data));
   });
 
   it('omits the recovery pointer and explains why for tools excluded from the filestore', () => {
@@ -128,8 +152,7 @@ describe('buildGuardedToolContent', () => {
       maxTokens: 100,
     });
 
-    const parsed = JSON.parse(content) as { results: ToolResult[] };
-    const message = (parsed.results[0].data as { content: string }).content;
+    const { content: message } = JSON.parse(content);
     expect(message).toContain('not recoverable');
     expect(message).not.toContain('list_files');
     expect(message).not.toContain('read_file');
@@ -146,8 +169,7 @@ describe('buildGuardedToolContent', () => {
       maxTokens: 50,
     });
 
-    const parsed = JSON.parse(content) as { results: ToolResult[] };
-    const message = (parsed.results[0].data as { content: string }).content;
+    const { content: message } = JSON.parse(content);
     // preview is the tail-end of the message; sanity-check total token estimate isn't
     // wildly larger than the budget (some wrapper text overhead is expected and acceptable).
     expect(estimateTokens(message)).toBeLessThan(200);

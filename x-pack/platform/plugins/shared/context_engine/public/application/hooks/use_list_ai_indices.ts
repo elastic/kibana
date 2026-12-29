@@ -11,6 +11,7 @@ import { useQuery } from '@kbn/react-query';
 import { useCallback } from 'react';
 import type { ListAiIndexResponse } from '../../../common/http_api/ai_indices';
 import { listAiIndices } from '../api/ai_indices';
+import type { AiIndexOwnerOptions } from '../utils/ai_index_content_list_utils';
 import { createFindAiIndices } from '../utils/ai_index_content_list_utils';
 import { contextEngineQueryKeys } from './query_keys';
 import { useKibana } from './use_kibana';
@@ -22,30 +23,26 @@ export const getAiIndexListQueryOptions = (http: HttpStart) => ({
 
 export interface ListAiIndicesResult {
   findItems: TableListViewFindItemsFn;
-  hasCustomAiIndices: boolean;
   isLoading: boolean;
 }
 
-export const useListAiIndices = (): ListAiIndicesResult => {
+export const useListAiIndices = ({ includeManaged }: AiIndexOwnerOptions): ListAiIndicesResult => {
   const {
     services: { http },
   } = useKibana();
 
-  const { data, isLoading } = useQuery<ListAiIndexResponse, Error>(
-    getAiIndexListQueryOptions(http)
-  );
+  const { isLoading } = useQuery<ListAiIndexResponse, Error>(getAiIndexListQueryOptions(http));
 
   const findItems = useCallback<TableListViewFindItemsFn>(
     async (searchQuery) => {
       const { ai_indices } = await listAiIndices(http);
-      return createFindAiIndices(ai_indices)(searchQuery);
+      return createFindAiIndices(ai_indices, { includeManaged })(searchQuery);
     },
-    [http]
+    [http, includeManaged]
   );
 
   return {
     findItems,
-    hasCustomAiIndices: (data?.ai_indices ?? []).some((aiIndex) => !aiIndex.managed),
     isLoading,
   };
 };

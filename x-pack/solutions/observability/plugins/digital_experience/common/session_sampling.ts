@@ -18,13 +18,25 @@ export const SOURCE_SESSION_SAMPLING_RATE_FIELD = attributeField(SESSION_SAMPLIN
 /** The column `sessionRateEval` defines, a rate from above 0 to 1. */
 export const SESSION_RATE_COLUMN = 'session_rate';
 
+/** The column `sessionWeightEval` defines, how many sessions each sampled document stands for. */
+export const SESSION_WEIGHT_COLUMN = 'session_weight';
+
 /**
  * The `EVAL` expression of a document's session rate: the one it reports, or 1 for a document
  * without one (an SDK that doesn't report it records every session) or with one outside of (0, 1].
  */
-export const sessionRateEval = (): string => {
-  const rate = `TO_DOUBLE(${SOURCE_SESSION_SAMPLING_RATE_FIELD})`;
+export const sessionRateEval = (field: string = SOURCE_SESSION_SAMPLING_RATE_FIELD): string => {
+  const rate = `TO_DOUBLE(${field})`;
   return `${SESSION_RATE_COLUMN} = CASE(${rate} > 0 AND ${rate} <= 1, ${rate}, 1.0)`;
+};
+
+/**
+ * The `EVAL` expression of how many documents each sampled one stands for (`1 / rate`, or 1 when
+ * missing or outside `(0, 1]`): the same rule as `sessionRateEval` and `sessionWeightRuntimeMappings`.
+ */
+export const sessionWeightEval = (field: string = SOURCE_SESSION_SAMPLING_RATE_FIELD): string => {
+  const rate = `TO_DOUBLE(${field})`;
+  return `${SESSION_WEIGHT_COLUMN} = CASE(${rate} > 0 AND ${rate} <= 1, 1.0 / ${rate}, 1.0)`;
 };
 
 /**

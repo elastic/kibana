@@ -40,6 +40,9 @@ export interface AlertZeroHuntReportCompletedPayload extends AlertZeroEnvelope {
   proposals_dispatch_failed: number;
   proposals_prepared: number;
   tier2_invoked?: boolean;
+  unlinked_matches: number;
+  unlinked_matches_check_failed: number;
+  unlinked_matches_suspected: number;
 }
 
 export interface ContinuousThreatHuntTelemetryEventPayloads {
@@ -52,13 +55,15 @@ export const ALERTZERO_HUNT_REPORT_COMPLETED_EVENT: EventTypeOpts<AlertZeroHuntR
     schema: {
       ...ENVELOPE_SCHEMA,
       closed_clean: flagField(
-        'Whether a run with no confirmed hit closed the Investigation: as benign, or as `other` for a `retired_incomplete` run, which is true too although part of the report was never searched'
+        'Whether a run with no confirmed hit closed the Investigation: as benign, or as `other` for a `retired_incomplete` run. That run is true too, although part of the report was never searched. False when a retired run flagged matches that nothing ties to the report for review (`unlinked_matches`): the Investigation stays open with an Analyst recommendation'
       ),
       coverage_kis_skipped: countField('Coverage knowledge items packaging did not write'),
       coverage_kis_written: countField(
         'Coverage knowledge items packaging wrote for Detection Watch'
       ),
-      has_confirmed_hit: flagField('Whether the hunt cleared the confirmed-hit bar'),
+      has_confirmed_hit: flagField(
+        'Whether the hunt cleared the confirmed-hit bar. A Behavior Hunt match that nothing ties to the report does not clear it and is counted in `unlinked_matches`'
+      ),
       hunt_status: vocabularyField(
         "The hunt child's result status (`unknown` is any other value)",
         HUNT_REPORT_HUNT_STATUSES
@@ -81,6 +86,15 @@ export const ALERTZERO_HUNT_REPORT_COMPLETED_EVENT: EventTypeOpts<AlertZeroHuntR
           optional: true,
         },
       },
+      unlinked_matches: countField(
+        'Behavior Hunt matches that nothing ties to the report. A packaged run counts only the matches packaging flagged for review (zero when a confirmed finding corroborates the technique), and the fallback when packaging fails counts the `unlinked_to_report` coverage gaps, one per technique, read from the first 100 gaps'
+      ),
+      unlinked_matches_check_failed: countField(
+        'Those of `unlinked_matches` whose model check returned no answer: its call failed or timed out, or the hunt ran out of time first. Zero when the core flag `alertzero.hunt.matchValidation.enabled` switches the check off, so read it with that flag'
+      ),
+      unlinked_matches_suspected: countField(
+        'Those of `unlinked_matches` that a model read as a Suspected hit. Zero when the core flag `alertzero.hunt.matchValidation.enabled` switches the check off, so read it with that flag'
+      ),
     },
   };
 

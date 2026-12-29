@@ -7,7 +7,14 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { AiIndexItem, KiTypeCount } from '../../common/http_api/ai_indices';
-import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX, RELATIONSHIP_KI_TYPE } from '../../common/dreaming';
+import {
+  ENTITY_TYPE_PREFIX,
+  FACT_TYPE_PREFIX,
+  RELATIONSHIP_FROM_ATTRIBUTE,
+  RELATIONSHIP_KI_TYPE,
+  RELATIONSHIP_RELATION_ATTRIBUTE,
+  RELATIONSHIP_TO_ATTRIBUTE,
+} from '../../common/dreaming';
 import { MEMORY_KI_TYPES, takesMemories } from '../../common/memory';
 import { describeAiIndexAggregations } from './describe_aggregations';
 import { describeAiIndexFields } from './describe_fields';
@@ -79,6 +86,8 @@ const memorySection = (aiIndex: AiIndexItem): string[] => {
     `Use platform.context_engine.remember to save a session memory, with \`${aiIndex.id}\` in aiIndexIds so dreaming can promote it into this AI index.`,
     'Use platform.context_engine.forget with the ids returned by remember to forget session memories. It does not change KIs stored in this AI index.',
     `Dreaming stores what it learns as ${FACT_TYPE_PREFIX}<type> and ${ENTITY_TYPE_PREFIX}<type> KIs, linked by ${RELATIONSHIP_KI_TYPE} KIs. Query them like any other KI.`,
+    `The attributes of a ${RELATIONSHIP_KI_TYPE} KI hold the ids of the KIs it links, "${RELATIONSHIP_FROM_ATTRIBUTE}" and "${RELATIONSHIP_TO_ATTRIBUTE}", and its type, "${RELATIONSHIP_RELATION_ATTRIBUTE}". Read them with FIELD_EXTRACT. For example, this keeps only the relationships that go from a KI (?id); use "${RELATIONSHIP_TO_ATTRIBUTE}" for the ones that go to it:`,
+    `| WHERE type == "${RELATIONSHIP_KI_TYPE}" AND FIELD_EXTRACT(attributes, "${RELATIONSHIP_FROM_ATTRIBUTE}") == ?id`,
     `Older ${MEMORY_KI_TYPES.join(' and ')} KIs may remain. Unless the task specifically calls for them, exclude them from ordinary KI retrieval:`,
     EXCLUDE_MEMORY_KI_TYPES_FILTER,
   ];
