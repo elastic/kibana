@@ -114,7 +114,7 @@ const { result } = await tool.execute({ toolParams: { someNumber: 9000 } });
 
 #### Pre-approving write APIs
 
-A tool run has no live user, so a write Elasticsearch or Kibana API the tool reaches
+A tool run has no live user, so an Elasticsearch or Kibana write API that the tool reaches
 through `execute_api` is refused rather than executed. Pass `approvals.autoApprovedApis` to
 grant specific APIs for the run:
 

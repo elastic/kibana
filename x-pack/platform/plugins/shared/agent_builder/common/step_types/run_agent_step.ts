@@ -160,7 +160,7 @@ export const InputSchema = lazySchema(() =>
           })
           .optional()
           .describe(
-            'Write APIs pre-approved for this step, keyed by backend, which the agent may then call without a user confirmation.'
+            'Elasticsearch and Kibana write APIs that the agent can call in this step without asking for confirmation. A write API creates, modifies, or deletes data.'
           ),
       })
       .optional()

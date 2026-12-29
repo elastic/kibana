@@ -271,7 +271,7 @@ const resolveSubagentApiGrant = async ({
           'xpack.agentBuilder.tools.runSubagent.destructiveApis.confirmation.message',
           {
             defaultMessage:
-              'The agent is attempting to delegate a task that can create, modify, or delete data to `{agentId}`. Approving allows the sub-agent to call these APIs.',
+              'The agent wants `{agentId}` to do a task that can create, modify, or delete data. If you approve, `{agentId}` can call these write APIs.',
             values: { agentId },
           }
         )
@@ -279,7 +279,7 @@ const resolveSubagentApiGrant = async ({
           'xpack.agentBuilder.tools.runSubagent.destructiveApis.confirmation.writeMessage',
           {
             defaultMessage:
-              'The agent is attempting to delegate a task that can create or modify data to `{agentId}`. Approving allows the sub-agent to call these APIs.',
+              'The agent wants `{agentId}` to do a task that can create or modify data. If you approve, `{agentId}` can call these write APIs.',
             values: { agentId },
           }
         );
