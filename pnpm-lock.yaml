@@ -4509,8 +4509,8 @@ importers:
         specifier: 4.5.2
         version: 4.5.2
       '@spotify-confidence/openfeature-server-provider-local':
-        specifier: 0.25.0
-        version: 0.25.0(@openfeature/core@1.12.0)(debug@4.4.3(supports-color@10.2.2))(react@18.2.0)
+        specifier: 0.25.1
+        version: 0.25.1(@openfeature/core@1.12.0)(debug@4.4.3(supports-color@10.2.2))(react@18.2.0)
       '@swc/helpers':
         specifier: 0.5.19
         version: 0.5.19
@@ -9691,7 +9691,6 @@ importers:
 
   x-pack/platform/plugins/shared/cloud_connect: {}
 
-
   x-pack/platform/plugins/shared/connector_events_bridge: {}
 
   x-pack/platform/plugins/shared/content_connectors: {}
@@ -14513,8 +14512,8 @@ packages:
   '@socket.io/component-emitter@3.1.2':
     resolution: {integrity: sha512-9BCxFwvbGg/RsZK9tjXd8s4UcwR0MWeFQ1XEKIQVVvAGJyINdrqKMcTRyLoK8Rse1GjzLV9cwjWV1olXRWEXVA==}
 
-  '@spotify-confidence/openfeature-server-provider-local@0.25.0':
-    resolution: {integrity: sha512-RDi2/HiBx3Vgi7ZaXlGXauO+gl+bEmK8Kw2pfDBRLGIHdlm+V35DsZVvkFdjWYLFmTUZEHuCPDZHdP8AjFHQcg==}
+  '@spotify-confidence/openfeature-server-provider-local@0.25.1':
+    resolution: {integrity: sha512-kVu0U4U2sNbDjZl7YtAVhrvDfkt4/cgP+s4k+FMh8kq5pjzANJmtbv/hBfBsprA2Ff+eaH/UaLCfgYNaOgq49w==}
     peerDependencies:
       '@openfeature/core': ^1.0.0
       debug: ^4.4.3
@@ -30446,7 +30445,7 @@ snapshots:
 
   '@socket.io/component-emitter@3.1.2': {}
 
-  '@spotify-confidence/openfeature-server-provider-local@0.25.0(@openfeature/core@1.12.0)(debug@4.4.3(supports-color@10.2.2))(react@18.2.0)':
+  '@spotify-confidence/openfeature-server-provider-local@0.25.1(@openfeature/core@1.12.0)(debug@4.4.3(supports-color@10.2.2))(react@18.2.0)':
     dependencies:
       '@bufbuild/protobuf': 2.5.2
     optionalDependencies:

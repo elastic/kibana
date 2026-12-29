@@ -1,0 +1,580 @@
+{
+  "components": {
+    "parameters": {
+      "jobid": {
+        "in": "path",
+        "name": "id",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "limit": {
+        "in": "query",
+        "name": "limit",
+        "required": false,
+        "schema": {
+          "default": 200,
+          "type": "integer"
+        }
+      },
+      "offset": {
+        "in": "query",
+        "name": "offset",
+        "required": false,
+        "schema": {
+          "default": 0,
+          "type": "integer"
+        }
+      }
+    },
+    "responses": {
+      "access_errors": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "auth_errors": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "bad_request_errors_basic": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "bad_request_errors_basic_with_body": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "conflict_errors": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "default_errors": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "http_created": {},
+      "not_found": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "config-version": {
+        "properties": {
+          "admin": {
+            "format": "email",
+            "type": "string"
+          },
+          "created": {
+            "type": "number"
+          },
+          "date": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deleted": {
+            "type": "number"
+          },
+          "description": {
+            "type": "string"
+          },
+          "edited_by": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "impacted_devices": {
+            "type": "string"
+          },
+          "ngfw_scope": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "swg_config": {
+            "type": "string"
+          },
+          "types": {
+            "type": "string"
+          },
+          "updated": {
+            "type": "number"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version",
+          "date",
+          "admin",
+          "scope",
+          "description",
+          "updated",
+          "created",
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "error_detail_cause_info": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "help": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "title": "Cause Info",
+        "type": "object"
+      },
+      "error_detail_cause_infos": {
+        "items": {
+          "$ref": "#/components/schemas/error_detail_cause_info"
+        },
+        "type": "array"
+      },
+      "generic_error": {
+        "properties": {
+          "_errors": {
+            "$ref": "#/components/schemas/error_detail_cause_infos"
+          },
+          "_request_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "jobs": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "details": {
+            "type": "string"
+          },
+          "device_name": {
+            "type": "string"
+          },
+          "end_ts": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "job_result": {
+            "type": "string"
+          },
+          "job_status": {
+            "type": "string"
+          },
+          "job_type": {
+            "type": "string"
+          },
+          "parent_id": {
+            "type": "string"
+          },
+          "percent": {
+            "type": "string"
+          },
+          "result_str": {
+            "enum": [
+              "OK",
+              "FAIL",
+              "PEND",
+              "WAIT",
+              "CANCELLED",
+              "TIMEOUT"
+            ],
+            "type": "string"
+          },
+          "start_ts": {
+            "type": "string"
+          },
+          "status_str": {
+            "enum": [
+              "ACT",
+              "FIN",
+              "PEND",
+              "PUSHSENT",
+              "PUSHFAIL",
+              "PUSHABORT",
+              "PUSHTIMEOUT"
+            ],
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "type_str": {
+            "enum": [
+              "CommitAll",
+              "CommitAndPush",
+              "NGFW-Bootstrap-Push",
+              "Validate"
+            ],
+            "type": "string"
+          },
+          "uname": {
+            "format": "email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "device_name",
+          "end_ts",
+          "id",
+          "job_result",
+          "job_status",
+          "job_type",
+          "parent_id",
+          "percent",
+          "result_str",
+          "start_ts",
+          "status_str",
+          "summary",
+          "type_str",
+          "uname"
+        ],
+        "type": "object"
+      },
+      "jobs-response": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/jobs"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "push-config-version-request": {
+        "properties": {
+          "containers": {
+            "items": {
+              "maxLength": 64,
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "devices": {
+            "items": {
+              "pattern": "^[0-9]{14,15}$",
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version"
+        ],
+        "type": "object"
+      },
+      "push-config-version-response": {
+        "properties": {
+          "job_id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "scmToken": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Config Operations"
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/config-versions": {
+      "get": {
+        "operationId": "ListConfigVersions",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/offset"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "items": {
+                        "$ref": "#/components/schemas/config-version"
+                      },
+                      "type": "array"
+                    },
+                    "limit": {
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    },
+    "/config-versions/candidate:push": {
+      "post": {
+        "operationId": "PushCandidateConfigVersions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "properties": {
+                      "folder": {
+                        "items": {
+                          "maxLength": 64,
+                          "pattern": "^[a-zA-Z\\d-_\\. ]+$",
+                          "type": "string"
+                        },
+                        "type": "array",
+                        "uniqueItems": true
+                      }
+                    },
+                    "required": [
+                      "folders"
+                    ],
+                    "title": "folders",
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "devices": {
+                        "items": {
+                          "maxLength": 16,
+                          "type": "number"
+                        },
+                        "type": "array",
+                        "uniqueItems": true
+                      }
+                    },
+                    "required": [
+                      "folders"
+                    ],
+                    "title": "devices",
+                    "type": "object"
+                  }
+                ],
+                "properties": {
+                  "admin": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "description": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "$ref": "#/components/responses/http_created"
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic_with_body"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    },
+    "/config-versions:push": {
+      "post": {
+        "operationId": "PushConfigVersions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/push-config-version-request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/push-config-version-response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic_with_body"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    },
+    "/jobs/{id}": {
+      "get": {
+        "operationId": "GetJobsByID",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/jobid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/jobs-response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "scmToken": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://api.strata.paloaltonetworks.com/config/operations/v1"
+    },
+    {
+      "url": "https://api.sase.paloaltonetworks.com/sse/config/v1"
+    }
+  ]
+}

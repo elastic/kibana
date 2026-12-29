@@ -89,7 +89,7 @@ describe('getTopTracesPrimaryStats with a selection wider than the table', () =>
   const group = (name: string, sum: number, inside = 1) => ({
     key: { 'service.name': 'cart', 'transaction.name': name },
     doc_count: inside || 1,
-    in_selection: { buckets: [{ doc_count: inside }] },
+    in_selection: { buckets: [{ key: 'selected', doc_count: inside }] },
     avg: { value: sum },
     sum: { value: sum },
     duration_ranks: { values: [] },

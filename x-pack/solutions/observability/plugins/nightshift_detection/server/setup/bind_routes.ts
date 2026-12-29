@@ -15,6 +15,7 @@ import { ReconcileRoute } from '../routes/reconcile/reconcile_route';
 import { EnableServiceAccountRoute } from '../routes/service_account/enable_service_account_route';
 import { GetServiceAccountStatusRoute } from '../routes/service_account/get_service_account_status_route';
 import { TickRoute } from '../routes/tick/tick_route';
+import { TriagerReplayRoute } from '../routes/triager_replay/triager_replay_route';
 
 /** Registers the engine's HTTP routes. A route is one `bind(Route).toConstantValue(...)` line. */
 export function bindRoutes({ bind }: ContainerModuleLoadOptions): void {
@@ -23,6 +24,7 @@ export function bindRoutes({ bind }: ContainerModuleLoadOptions): void {
   bind(Route).toConstantValue(TickRoute);
   bind(Route).toConstantValue(ReconcileRoute);
   bind(Route).toConstantValue(JudgeCaseReplayRoute);
+  bind(Route).toConstantValue(TriagerReplayRoute);
   bind(Route).toConstantValue(HealthRoute);
   bind(Route).toConstantValue(StrategiesRoute);
   bind(Route).toConstantValue(RunsRoute);
