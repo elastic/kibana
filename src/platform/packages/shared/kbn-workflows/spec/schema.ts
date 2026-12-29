@@ -13,9 +13,9 @@ import { convertLegacyFieldsToJsonSchema } from './lib/field_conversion';
 import { BaseEventSchema } from './schema/common/base_event';
 import { JsonModelSchema } from './schema/common/json_model_schema';
 import { isSchemaValuedAdditionalProperties } from './schema/common/json_model_shape_schema';
-import { TriggerSchema } from './schema/triggers';
+import { TriggerSchema, validateTriggers } from './schema/triggers';
 import { AlertEventSchema } from './schema/triggers/alert_trigger_schema';
-import { validateFormTriggers } from './schema/triggers/form_trigger_schema';
+import { FormUiSchema } from './schema/triggers/form_trigger_schema';
 import {
   isManualTrigger,
   LegacyWorkflowInputSchema,
@@ -635,19 +635,24 @@ export const WaitForApprovalChannelsSchema = z
   .optional()
   .describe(HITL_EXTERNAL_CHANNELS_DESCRIPTION);
 
-export const WaitForInputStepInputSchema = z
-  .object({
-    message: z
-      .string()
-      .max(MAX_HITL_MESSAGE_LENGTH)
-      .optional()
-      .describe('Message displayed to the user when waiting for input'),
-    schema: JsonModelSchema.optional().describe(
-      'JSON Schema describing the expected input payload. Used for validation, autocomplete, and default values in the resume UI'
-    ),
-    channels: WaitForInputChannelsSchema,
-  })
-  .optional();
+export const WaitForInputStepInputSchema = lazySchema(() =>
+  z
+    .object({
+      message: z
+        .string()
+        .max(MAX_HITL_MESSAGE_LENGTH)
+        .optional()
+        .describe('Message displayed to the user when waiting for input'),
+      schema: JsonModelSchema.optional().describe(
+        'JSON Schema describing the expected input payload. Used for validation, autocomplete, and default values in the resume UI'
+      ),
+      ui: FormUiSchema.optional().describe(
+        'Layout hints for the form drawn from `schema`: field order, widgets, placeholders, help text and the submit text'
+      ),
+      channels: WaitForInputChannelsSchema,
+    })
+    .optional()
+);
 export const WaitForInputStepSchema = BaseStepSchema.extend({
   type: z.literal('waitForInput').describe('Pause execution until external input is provided'),
   with: WaitForInputStepInputSchema,
@@ -1638,7 +1643,7 @@ function normalizeFieldsToJsonSchema(value: unknown): z.infer<typeof JsonModelSc
 
 export const WorkflowSchema = lazySchema(() =>
   WorkflowSchemaBase.extend({
-    triggers: z.array(TriggerSchema).min(1).superRefine(validateFormTriggers),
+    triggers: z.array(TriggerSchema).min(1).superRefine(validateTriggers),
   }).transform((data) => {
     const normalizedOutputs = normalizeFieldsToJsonSchema(data.outputs);
 
@@ -1753,12 +1758,13 @@ export const WorkflowStepTokenUsageSchema = WorkflowTokenUsageSchema.extend({
 export const WorkflowServiceAccountIdentitySchema = lazySchema(() =>
   z.object({
     type: z.literal('service_account'),
-    id: z.string().max(1024),
+    id: z.string().max(1024).describe('ID of the service account used by this run.'),
     inheritedFrom: z
       .object({
         workloadId: z.string().max(1024),
       })
-      .optional(),
+      .optional()
+      .describe('Parent workload that supplied the service account, if inherited.'),
   })
 );
 export type WorkflowServiceAccountIdentity = z.infer<typeof WorkflowServiceAccountIdentitySchema>;
@@ -1771,10 +1777,16 @@ export type WorkflowServiceAccountIdentity = z.infer<typeof WorkflowServiceAccou
 export const WorkflowUserIdentitySchema = lazySchema(() =>
   z.object({
     type: z.literal('user'),
-    mode: z.enum(['owner', 'initiator']),
-    username: z.string().max(1024),
-    realm: z.string().max(1024),
-    profileUid: z.string().max(1024).optional(),
+    mode: z
+      .enum(['owner', 'initiator'])
+      .describe("Whether the run used the owner's or the initiator's permissions."),
+    username: z.string().max(1024).describe('Username of the user whose permissions the run used.'),
+    realm: z.string().max(1024).describe('Authentication realm of the run identity.'),
+    profileUid: z
+      .string()
+      .max(1024)
+      .optional()
+      .describe('Profile UID of the run identity, if available.'),
     activationId: z.string().max(1024).optional(),
   })
 );
@@ -1795,16 +1807,28 @@ export const asServiceAccountIdentity = (
 ): WorkflowServiceAccountIdentity | undefined =>
   identity?.type === 'service_account' ? identity : undefined;
 
-export const WorkflowExecutionContextSchema = z.object({
-  id: z.string(),
-  isTestRun: z.boolean(),
-  startedAt: z.date(),
-  url: z.string(),
-  executedBy: z.string().optional(),
-  effectiveIdentity: WorkflowEffectiveIdentitySchema.optional(),
-  triggeredBy: z.string().optional(),
-  usage: WorkflowTokenUsageSchema.optional(),
-});
+export const WorkflowExecutionContextSchema = lazySchema(() =>
+  z.object({
+    id: z.string(),
+    isTestRun: z.boolean(),
+    startedAt: z.date(),
+    url: z.string(),
+    executedBy: z
+      .string()
+      .optional()
+      .describe(
+        'Who started the run. With no recorded starter, the value is `schedule` for scheduled runs and `unknown` for others.'
+      ),
+    effectiveIdentity: WorkflowEffectiveIdentitySchema.optional().describe(
+      "Identity the run used. It's set only with a `settings.run_as`, either the workflow's own or an inherited one. Check `type` (`user` or `service_account`) before you use other fields."
+    ),
+    triggeredBy: z
+      .string()
+      .optional()
+      .describe('Trigger that started the run, such as manual or scheduled.'),
+    usage: WorkflowTokenUsageSchema.optional(),
+  })
+);
 export type WorkflowExecutionContext = z.infer<typeof WorkflowExecutionContextSchema>;
 
 export const WorkflowDataContextSchema = z.object({

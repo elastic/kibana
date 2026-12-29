@@ -6,7 +6,7 @@
  */
 
 import { parseDocument } from 'yaml';
-import { writeFragmentValue } from './fragment_yaml';
+import { writeFragmentValue, writeFragmentValues } from './fragment_yaml';
 import type { StepFormField } from './step_form_schema';
 
 const field = (path: readonly string[], overrides: Partial<StepFormField> = {}): StepFormField => ({
@@ -295,5 +295,33 @@ branches:
       expect(writeFragmentValue(BROKEN, field(['name']), 'b', 2)).toBe(BROKEN);
       expect(writeFragmentValue(BROKEN, field(['timeout']), '30s', 2)).toBe(BROKEN);
     });
+  });
+});
+
+describe('writeFragmentValues', () => {
+  it('writes several keys in one pass, and clears the one that is empty', () => {
+    const out = writeFragmentValues(
+      STEP,
+      [
+        [field(['with', 'message']), 'bye'],
+        [field(['with', 'count']), undefined],
+        [field(['with', 'ui']), { 'ui:order': ['a'] }],
+      ],
+      2
+    );
+
+    expect(toJs(out)).toEqual({
+      name: 'notify',
+      type: 'slack',
+      'x-owner': 'team-a',
+      with: { message: 'bye', ui: { 'ui:order': ['a'] } },
+    });
+    expect(out).toContain('# keep me');
+  });
+
+  it('leaves the fragment as it was when it is not a mapping', () => {
+    expect(writeFragmentValues('- a\n- b\n', [[field(['with', 'message']), 'x']], 2)).toBe(
+      '- a\n- b\n'
+    );
   });
 });
