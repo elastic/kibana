@@ -439,6 +439,8 @@ describe('Execution Routes', () => {
       const request = {
         query: {
           kql: 'status: completed',
+          ranAsProfileUid: 'u_alice',
+          runAsMode: 'owner',
           sortField: 'startedAt',
           sortOrder: 'desc',
           page: 2,
@@ -452,6 +454,8 @@ describe('Execution Routes', () => {
       expect(mockApi.searchExecutionsView).toHaveBeenCalledWith(
         expect.objectContaining({
           query: expect.objectContaining({ bool: expect.any(Object) }),
+          ranAsProfileUid: 'u_alice',
+          runAsMode: 'owner',
           sortField: 'startedAt',
           sortOrder: 'desc',
           page: 2,
@@ -462,6 +466,61 @@ describe('Execution Routes', () => {
       );
       expect(mockResponse.ok).toHaveBeenCalledWith({
         body: { results: [], page: 1, size: 25, total: 0 },
+      });
+    });
+
+    it('returns stored executedByName without calling userProfile.bulkGet', async () => {
+      const responseBody = {
+        results: [{ id: 'ex-1', executedBy: 'u_1', executedByName: 'Jane Doe' }],
+        page: 1,
+        size: 25,
+        total: 1,
+      };
+      mockApi.searchExecutionsView.mockResolvedValue(responseBody);
+      const h = handler('GET', path)!;
+
+      const result = await h(mockContext, { query: {} } as any, mockResponse as any);
+
+      expect(mockBulkGetProfiles).not.toHaveBeenCalled();
+      expect(result).toEqual({ type: 'ok', body: responseBody });
+    });
+
+    it('resolves executedByProfile only for legacy rows missing executedByName', async () => {
+      const legacyProfile = {
+        uid: 'u_legacy',
+        enabled: true,
+        user: { username: 'legacy-user', full_name: 'Legacy User' },
+        data: {},
+      };
+      mockBulkGetProfiles.mockResolvedValueOnce([legacyProfile]);
+      mockApi.searchExecutionsView.mockResolvedValue({
+        results: [
+          { id: 'ex-new', executedBy: 'u_new', executedByName: 'New User' },
+          { id: 'ex-legacy', executedBy: 'u_legacy' },
+        ],
+        page: 1,
+        size: 25,
+        total: 2,
+      });
+      const h = handler('GET', path)!;
+
+      const result = await h(mockContext, { query: {} } as any, mockResponse as any);
+
+      expect(mockBulkGetProfiles).toHaveBeenCalledWith({
+        uids: new Set(['u_legacy']),
+        dataPath: 'avatar',
+      });
+      expect(result).toEqual({
+        type: 'ok',
+        body: {
+          results: [
+            { id: 'ex-new', executedBy: 'u_new', executedByName: 'New User' },
+            { id: 'ex-legacy', executedBy: 'u_legacy', executedByProfile: legacyProfile },
+          ],
+          page: 1,
+          size: 25,
+          total: 2,
+        },
       });
     });
 
@@ -622,6 +681,8 @@ describe('Execution Routes', () => {
         params: { workflowId: 'wf-1' },
         query: {
           statuses: 'running',
+          ranAsServiceAccountId: 'kibana/reader',
+          runAsMode: 'service_account',
           page: 2,
           size: 5,
           omitStepRuns: true,
@@ -645,6 +706,8 @@ describe('Execution Routes', () => {
           statuses: ['running'],
           executionTypes: undefined,
           executedBy: undefined,
+          ranAsServiceAccountId: 'kibana/reader',
+          runAsMode: 'service_account',
           runName: 'production',
           concurrencyGroupKey: 'streams-ki-onboarding-my-stream',
           page: 2,
