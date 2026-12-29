@@ -13,7 +13,6 @@ import { AvailabilityService } from '../lib/availability/availability_service';
 import { DependencyMapCache } from '../lib/dependency_map/dependency_map_cache';
 import { DetectionEngineSystemClient } from '../lib/engine/tokens';
 import { SpaceRunLock } from '../lib/engine/space_run_lock';
-import { EventStore } from '../lib/events/event_store';
 import { SpaceSetupLock } from '../lib/service_account/space_setup_lock';
 import { NightshiftSpaceGate } from '../lib/spaces/nightshift_space_gate';
 
@@ -31,7 +30,6 @@ export function bindServices({ bind }: ContainerModuleLoadOptions): void {
 
   // In memory on each node, so the maps outlive the per-tick scopes that read them.
   bind(DependencyMapCache).toSelf().inSingletonScope();
-  bind(EventStore).toSelf().inSingletonScope();
 
   bind(DetectionEngineSystemClient)
     .toResolvedValue(

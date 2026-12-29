@@ -226,22 +226,20 @@ describe(ReadingStateStore, () => {
     });
   });
 
-  it('refuses to prune while an accepted publication still needs recovery', async () => {
-    const { client, store } = setup();
+  it('counts each tick only once when an overflow deferral is retried', async () => {
+    const { now, store } = setup();
     const id = await store.enqueue(signal);
     await store.acquire(first, 10);
-    await store.accept(first, id, { type: 'decide', decision });
+    await store.accept(first, id, { type: 'defer' });
     await store.finishAccepted(first);
-    await store.accept(first, id, { type: 'publish' });
-
-    await expect(
-      store.prunePublished({
-        lease: first,
-        strategyId: 'test',
-        processedUntil: 120000,
-        replayFrom: 60000,
-      })
-    ).rejects.toMatchObject({ name: 'StateConflictError' });
-    expect(client.deleteByQuery).not.toHaveBeenCalled();
+    await store.accept(first, id, { type: 'defer' });
+    await store.finishAccepted(first);
+    now.mockReturnValue(10);
+    await store.acquire(second, 10);
+    await store.accept(second, id, { type: 'defer' });
+    await store.finishAccepted(second);
+    await expect(store.readReading('default', id)).resolves.toMatchObject({
+      status: { phase: 'pending', retries: 2, last_deferred_run_id: second.runId },
+    });
   });
 });

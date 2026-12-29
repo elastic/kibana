@@ -8,13 +8,13 @@
 import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { DetectionSignal } from '../../../common/detection_signal';
-import { DAY_MS, MINUTE_MS } from '../../../common/time';
+import { MINUTE_MS } from '../../../common/time';
 import { StateConflictError } from '../errors/state_conflict_error';
 
 type ReadingStatus<Decision extends object> =
   | { phase: 'pending'; retries: number; last_deferred_run_id?: string }
   | { phase: 'decided'; decision: Decision }
-  | { phase: 'published'; decision: Decision; published_at: number };
+  | { phase: 'published'; decision: Decision };
 
 type ReadingAction<Decision extends object> =
   | { type: 'defer' }
@@ -50,7 +50,6 @@ interface SpaceRecord<Decision extends object> {
   owner: string;
   expires_at: number;
   accepted?: AcceptedTransition<Decision>;
-  judge_reading_id?: string;
 }
 
 export interface ReadingLease {
@@ -60,7 +59,6 @@ export interface ReadingLease {
 }
 
 const STATE_INDEX = '.nightshift-detection_engine-state';
-const PRUNE_BATCH_SIZE = 500;
 const ACTIVE_LEASE_SCRIPT = `
   if (ctx._source.owner != params.owner || ctx._source.expires_at <= ctx._now) {
     ctx.op = 'noop';
@@ -86,7 +84,6 @@ function getNextStatus<Decision extends object>(
   id: string,
   status: ReadingStatus<Decision>,
   action: ReadingAction<Decision>,
-  now: number,
   runId: string
 ): ReadingStatus<Decision> {
   if (status.phase === 'pending') {
@@ -96,7 +93,7 @@ function getNextStatus<Decision extends object>(
     if (action.type === 'decide') return { phase: 'decided', decision: action.decision };
   }
   if (status.phase === 'decided' && action.type === 'publish') {
-    return { phase: 'published', decision: status.decision, published_at: now };
+    return { phase: 'published', decision: status.decision };
   }
   throw new StateConflictError(id);
 }
@@ -140,24 +137,6 @@ export class ReadingStateStore<Decision extends object> {
     }
   }
 
-  /** Renews the lease only while this tick still owns it. */
-  public async renew(lease: ReadingLease, ttlMs: number): Promise<void> {
-    const current = await this.getLease(lease);
-    await this.replaceLease(lease, current.version, {
-      ...current.document,
-      expires_at: this.now() + ttlMs,
-    });
-  }
-
-  /** Releases a live lease without discarding accepted work. */
-  public async release(lease: ReadingLease): Promise<void> {
-    const current = await this.getLease(lease);
-    await this.replaceLease(lease, current.version, {
-      ...current.document,
-      expires_at: this.now(),
-    });
-  }
-
   /** Queues a reading once. A regenerated window keeps the earliest durable copy and its outcome. */
   public async enqueue(signal: DetectionSignal): Promise<string> {
     await this.initialize();
@@ -188,12 +167,10 @@ export class ReadingStateStore<Decision extends object> {
     spaceId,
     limit,
     after,
-    phase,
   }: {
     spaceId: string;
     limit: number;
     after?: Array<string | number | boolean | null>;
-    phase?: 'pending' | 'decided';
   }): Promise<{
     readings: Array<{ id: string; reading: ReadingRecord<Decision> }>;
     after?: Array<string | number | boolean | null>;
@@ -215,7 +192,7 @@ export class ReadingStateStore<Decision extends object> {
         bool: {
           filter: [
             { term: { space_id: spaceId } },
-            { terms: { 'status.phase': phase ? [phase] : ['pending', 'decided'] } },
+            { terms: { 'status.phase': ['pending', 'decided'] } },
           ],
         },
       },
@@ -238,51 +215,11 @@ export class ReadingStateStore<Decision extends object> {
       if (!doc.found) return [];
       const { _source: reading } = doc;
       if (!reading) throw new Error(`Incomplete detection reading [${doc._id}]`);
-      const status = reading.status.phase;
-      return reading.space_id === spaceId && (phase ? status === phase : status !== 'published')
+      return reading.space_id === spaceId && reading.status.phase !== 'published'
         ? [{ id: doc._id, reading }]
         : [];
     });
     return { readings, after: ids.length === limit ? hits.hits.at(-1)?.sort : undefined };
-  }
-
-  /** Prunes day-old publications behind both the generator checkpoint and the replay window. */
-  public async prunePublished({
-    lease,
-    strategyId,
-    processedUntil,
-    replayFrom,
-  }: {
-    lease: ReadingLease;
-    strategyId: string;
-    processedUntil: number;
-    replayFrom: number;
-  }): Promise<number> {
-    const { spaceId } = lease;
-    const current = await this.getLease(lease);
-    if (current.document.accepted) throw new StateConflictError(spaceDocumentId(spaceId));
-
-    const result = await this.client.deleteByQuery({
-      index: STATE_INDEX,
-      ignore_unavailable: true,
-      conflicts: 'proceed',
-      max_docs: PRUNE_BATCH_SIZE,
-      query: {
-        bool: {
-          filter: [
-            { term: { space_id: spaceId } },
-            { term: { 'signal.data.strategy': strategyId } },
-            { term: { 'status.phase': 'published' } },
-            { range: { 'status.published_at': { lte: this.now() - DAY_MS } } },
-            { range: { 'signal.data.bucket_end': { lte: Math.min(processedUntil, replayFrom) } } },
-          ],
-        },
-      },
-    });
-    if (result.timed_out || result.failures?.length) {
-      throw new Error(`Could not finish pruning detection readings in space [${spaceId}]`);
-    }
-    return result.deleted ?? 0;
   }
 
   /** Reads one exact, space-scoped reading without relying on search visibility. */
@@ -292,19 +229,6 @@ export class ReadingStateStore<Decision extends object> {
   ): Promise<ReadingRecord<Decision> | undefined> {
     const reading = await this.get<ReadingRecord<Decision>>(id);
     return reading?.document.space_id === spaceId ? reading.document : undefined;
-  }
-
-  /** Reserves judge dispatch for a pending reading under the current space lease. */
-  public async reserveJudge(lease: ReadingLease, readingId: string): Promise<void> {
-    const current = await this.getLease(lease);
-    const reading = await this.readReading(lease.spaceId, readingId);
-    if (current.document.accepted || reading?.status.phase !== 'pending') {
-      throw new StateConflictError(readingId);
-    }
-    await this.replaceLease(lease, current.version, {
-      ...current.document,
-      judge_reading_id: readingId,
-    });
   }
 
   /** Accepts a single state transition with the same conditional write that guards lease ownership. */
@@ -328,13 +252,7 @@ export class ReadingStateStore<Decision extends object> {
     ) {
       return;
     }
-    const status = getNextStatus(
-      readingId,
-      reading.document.status,
-      action,
-      this.now(),
-      lease.runId
-    );
+    const status = getNextStatus(readingId, reading.document.status, action, lease.runId);
     await this.replaceLease(lease, current.version, {
       ...current.document,
       accepted: {
@@ -462,18 +380,14 @@ export class ReadingStateStore<Decision extends object> {
           properties: {
             space_id: { type: 'keyword' },
             bucket_minute: { type: 'long' },
-            status: {
-              properties: { phase: { type: 'keyword' }, published_at: { type: 'long' } },
-            },
+            status: { properties: { phase: { type: 'keyword' } } },
             signal: {
               properties: {
                 group_hash: { type: 'keyword' },
                 data: {
                   properties: {
                     bucket_start: { type: 'long' },
-                    bucket_end: { type: 'long' },
                     importance: { type: 'double' },
-                    strategy: { type: 'keyword' },
                   },
                 },
               },

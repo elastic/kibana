@@ -7,7 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { EventStore, getEventBaselineWindows, type EngineEvent } from './event_store';
+import { EventStore, type EngineEvent } from './event_store';
 
 const event: EngineEvent = {
   event_id: 'incident',
@@ -60,11 +60,19 @@ describe(EventStore, () => {
     expect(client.indices.create).toHaveBeenCalledTimes(1);
   });
 
-  it('returns inactive series owners alongside open events, scoped to the requested space', async () => {
+  it('loads episode history and inactive series owners scoped to the requested space', async () => {
     const inactiveEvent = {
       ...event,
       status: 'inactive' as const,
       episode: { ...event.episode, ended_at: 120000 },
+      previous_episodes: [
+        {
+          id: 'closed',
+          started_at: 0,
+          ended_at: 30000,
+          members: [{ group_hash: 'series', first_seen: 10000 }],
+        },
+      ],
     };
     client.search.mockResolvedValue({
       took: 0,
@@ -93,41 +101,5 @@ describe(EventStore, () => {
         },
       })
     );
-  });
-
-  it('excludes each episode for the series without excluding the quiet period', () => {
-    const series = 'series';
-    const reopened = {
-      ...event,
-      episode: { id: 'reopened', started_at: 400000 },
-      members: [
-        {
-          group_hash: series,
-          first_seen: 460000,
-          last_seen: 460000,
-          value: 5,
-          peak_value: 5,
-          threshold: null,
-          strategy: 'test',
-          fingerprint: 'checkout',
-          title: 'Errors',
-          entity: { type: 'service' as const, name: 'checkout' },
-          unit: 'count',
-          evidence_esql: 'FROM logs-*',
-        },
-      ],
-      previous_episodes: [
-        {
-          id: 'closed',
-          started_at: 60000,
-          ended_at: 180000,
-          members: [{ group_hash: series, first_seen: 120000 }],
-        },
-      ],
-    };
-    expect(getEventBaselineWindows(reopened, series)).toEqual([
-      { from: 120000, to: 180000 },
-      { from: 460000, to: undefined },
-    ]);
   });
 });

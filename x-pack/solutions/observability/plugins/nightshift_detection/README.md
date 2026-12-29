@@ -49,16 +49,6 @@ on the conversation, and its answer is one JSON object, `{ "answers": [...] }`, 
 case, each keyed by its `detection_id` and matching `common/detection_triager_answer.ts`. It writes
 nothing.
 
-The standalone `runTriage` step applies comparison, identity and join decisions in queue order. It
-records a decision before updating the event or publishing the complete signal, and resumes saved
-decisions before deciding new readings. The step takes judge and publisher implementations from its
-caller. The scheduled engine tick still uses the generator-only path while the live attachment and
-rollover-safe publisher are developed.
-
-When lifecycle is wired, it must share triage's per-space event-writer lease and run after triage
-recovers accepted decisions. If recovery fails, the tick must exit before lifecycle can update the
-event version required by the saved decision.
-
 ### The detection case attachment
 
 Inspector replay builds cases from stored signals in `.rule-events` and uses those signals to
@@ -238,11 +228,10 @@ Two clients, two identities:
 
 The mutable event and reading stores use `.nightshift-detection_engine-events` and
 `.nightshift-detection_engine-state`. Before wiring them into a tick, verify the deployed Kibana
-identity can create, read, and write those exact indices through the
-[Elasticsearch reserved-role grant](https://github.com/elastic/elasticsearch/pull/166272). The stores
-also call the refresh API at queue and working-set visibility boundaries. Verify the identity can
-refresh both indices and delete published reading documents through the state index's cleanup query.
-Keep deployment changes scoped to these engine-owned indices.
+identity can create, read, write, and refresh those exact indices. The upstream grant is tracked in
+[Elasticsearch #166272](https://github.com/elastic/elasticsearch/pull/166272). Tick integration must
+choose one authoritative space lease and set the retention window once the supported replay horizon
+is known.
 
 ## Activity log
 

@@ -9,11 +9,8 @@ import { errors } from '@elastic/elasticsearch';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { AlertEventSeverity } from '@kbn/alerting-v2-schemas';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { inject, injectable } from 'inversify';
-import type { BaselineExcludeWindow } from '../../../common/baseline_comparison';
 import type { DetectionSignal } from '../../../common/detection_signal';
 import type { IdentityEvent, IdentityMember } from '../../../common/identity';
-import { DetectionEngineSystemClient } from '../engine/tokens';
 import { StateConflictError } from '../errors/state_conflict_error';
 
 type EventMember = IdentityMember &
@@ -42,7 +39,6 @@ export interface EngineEvent extends IdentityEvent {
   episode: EventEpisode;
   /** Retains closed windows and their membership when the event reopens with a new episode. */
   previous_episodes?: ClosedEpisode[];
-  last_reading_id?: string;
   title: string;
   summary: string;
   severity: AlertEventSeverity;
@@ -64,46 +60,11 @@ const PAGE_SIZE = 200;
 const getDocumentId = (spaceId: string, eventId: string): string =>
   JSON.stringify([spaceId, eventId]);
 
-/** Returns the windows in which a series was a member, including before the event reopened. */
-export function getEventBaselineWindows(
-  event: EngineEvent,
-  groupHash: string
-): BaselineExcludeWindow[] {
-  return [...(event.previous_episodes ?? []), { ...event.episode, members: event.members }].flatMap(
-    ({ started_at: startedAt, ended_at: to, members }) => {
-      const member = members.find(({ group_hash: group }) => group === groupHash);
-      if (!member) return [];
-      const from = Math.max(startedAt, member.first_seen);
-      return to === undefined || from < to ? [{ from, to }] : [];
-    }
-  );
-}
-
 /** Stores the engine's working copy of events, independently of significant event publication. */
-@injectable()
 export class EventStore {
   private initialization?: Promise<void>;
 
-  constructor(@inject(DetectionEngineSystemClient) private readonly client: ElasticsearchClient) {}
-
-  /** Reads the exact event to check whether a saved mutation has already been applied. */
-  public async readById(spaceId: string, eventId: string): Promise<StoredEvent | undefined> {
-    const id = getDocumentId(spaceId, eventId);
-    try {
-      const {
-        _source: event,
-        _seq_no: seqNo,
-        _primary_term: primaryTerm,
-      } = await this.client.get<EngineEvent>({ index: EVENTS_INDEX, id });
-      if (!event || seqNo === undefined || primaryTerm === undefined) {
-        throw new Error(`Incomplete working event [${id}]`);
-      }
-      return { event, version: { seqNo, primaryTerm } };
-    } catch (error) {
-      if (error instanceof errors.ResponseError && error.statusCode === 404) return undefined;
-      throw error;
-    }
-  }
+  constructor(private readonly client: ElasticsearchClient) {}
 
   /** Loads the run's working set, including series history needed for baselines. */
   public async read({
