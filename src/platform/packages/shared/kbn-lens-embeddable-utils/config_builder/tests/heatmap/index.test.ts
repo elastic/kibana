@@ -35,7 +35,7 @@ describe('Heatmap', () => {
       });
 
       it('should convert a heatmap with x and y axes', () => {
-        expect(toAPI(dslMocks.withXAndYAxes).x).toHaveProperty('aggregate_first', true);
+        expect(toAPI(dslMocks.withXAndYAxes)).toHaveProperty('x_aggregate_first', true);
         validator.heatmap.fromState(dslMocks.withXAndYAxes);
       });
 
@@ -91,7 +91,7 @@ describe('Heatmap', () => {
       } satisfies HeatmapConfig;
 
       it('should aggregate the top two X values across all Y values when requested', () => {
-        const api = { ...config, x: { ...config.x, aggregate_first: true } };
+        const api = { ...config, x_aggregate_first: true };
         const parsed = heatmapConfigSchemaNoESQL.parse(api);
         const { state } = new LensConfigBuilder().fromAPIFormat(parsed);
         const { xAccessor, yAccessor, valueAccessor } =
@@ -105,10 +105,10 @@ describe('Heatmap', () => {
         validator.heatmap.fromApi(api);
       });
 
-      it.each([config.x, { ...config.x, aggregate_first: false }])(
+      it.each([config, { ...config, x_aggregate_first: false }])(
         'should keep Y first for %j',
-        (x) => {
-          const attributes = new LensConfigBuilder().fromAPIFormat({ ...config, x });
+        (api) => {
+          const attributes = new LensConfigBuilder().fromAPIFormat(api);
           const { datasourceStates, visualization } = attributes.state;
           const { xAccessor, yAccessor, valueAccessor } =
             visualization as HeatmapVisualizationState;
@@ -118,7 +118,7 @@ describe('Heatmap', () => {
             xAccessor,
             valueAccessor,
           ]);
-          expect(toAPI(attributes).x).not.toHaveProperty('aggregate_first');
+          expect(toAPI(attributes)).not.toHaveProperty('x_aggregate_first');
         }
       );
     });
@@ -163,7 +163,7 @@ describe('Heatmap', () => {
   describe('axis.y omission when no yAccessor', () => {
     it('should omit axis.y for a DSL heatmap without yAccessor', () => {
       const apiOutput = toAPI(dslMocks.simple);
-      expect(apiOutput.x).not.toHaveProperty('aggregate_first');
+      expect(apiOutput).not.toHaveProperty('x_aggregate_first');
       expect(apiOutput.axis).not.toHaveProperty('y');
     });
 

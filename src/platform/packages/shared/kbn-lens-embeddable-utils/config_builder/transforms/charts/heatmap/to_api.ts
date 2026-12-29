@@ -164,7 +164,8 @@ function reverseBuildVisualizationState(
       ...operationFromColumn(valueAccessor, layer),
       ...paletteProps,
     } as LensApiAllMetricOperations,
-    x: x && aggregateXFirst ? { ...x, aggregate_first: true } : x,
+    x,
+    ...(x && aggregateXFirst && { x_aggregate_first: true }),
     ...(yAccessor && {
       y: operationFromColumn(yAccessor, layer),
     }),

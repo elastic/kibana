@@ -112,7 +112,7 @@ function buildFormBasedLayer(layer: HeatmapConfigNoESQL): FormBasedPersistedStat
   addLayerColumn(defaultLayer, getAccessorName('value'), metricColumns);
 
   // addLayerColumn prepends buckets, so insert the inner dimension first.
-  const axes = layer.x?.aggregate_first ? (['y', 'x'] as const) : (['x', 'y'] as const);
+  const axes = layer.x_aggregate_first ? (['y', 'x'] as const) : (['x', 'y'] as const);
   for (const axis of axes) {
     const bucket = layer[axis];
     if (!bucket) continue;
