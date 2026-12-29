@@ -296,6 +296,15 @@ const workflowUpdatedSchema: RootSchema<ReportWorkflowUpdatedActionParams> = {
       optional: true,
     },
   },
+  triggerTypes: {
+    type: 'array',
+    items: { type: 'keyword', _meta: { description: 'Trigger type', optional: false } },
+    _meta: {
+      description:
+        'Trigger types in the saved workflow (e.g., ["manual", "form"]). Only present when the update carries the workflow definition.',
+      optional: true,
+    },
+  },
 };
 
 const workflowDeletedSchema: RootSchema<ReportWorkflowDeletedActionParams> = {

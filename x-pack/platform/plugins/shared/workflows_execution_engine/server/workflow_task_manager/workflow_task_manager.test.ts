@@ -1537,9 +1537,16 @@ describe('WorkflowTaskManager', () => {
 
   describe('forceRunIdleTasks', () => {
     const workflowExecutionId = 'test-execution-id';
+    const wakeTaskId = getWorkflowWakeTaskId(workflowExecutionId);
+    const wakeTaskNotFound = SavedObjectsErrorHelpers.createGenericNotFoundError(
+      'task',
+      wakeTaskId
+    );
+    const noTasks = { docs: [], versionMap: new Map() };
 
     it('should fetch idle tasks with correct query', async () => {
-      mockTaskManager.fetch.mockResolvedValue({ docs: [] } as any);
+      mockTaskManager.fetch.mockResolvedValue(noTasks);
+      mockTaskManager.runSoon.mockRejectedValueOnce(wakeTaskNotFound);
 
       await workflowTaskManager.forceRunIdleTasks(workflowExecutionId);
 
@@ -1572,9 +1579,7 @@ describe('WorkflowTaskManager', () => {
         .mockRejectedValueOnce(new TaskAlreadyRunningError('claimed-task'))
         .mockResolvedValueOnce({ id: 'idle-task' } as any);
 
-      await expect(
-        workflowTaskManager.forceRunIdleTasks(workflowExecutionId)
-      ).resolves.toBeUndefined();
+      await expect(workflowTaskManager.forceRunIdleTasks(workflowExecutionId)).resolves.toBe(false);
 
       expect(mockTaskManager.runSoon).toHaveBeenCalledWith('idle-task');
     });
@@ -1588,33 +1593,56 @@ describe('WorkflowTaskManager', () => {
       );
     });
 
-    it('should not schedule when no idle tasks and no spaceId options', async () => {
-      mockTaskManager.fetch.mockResolvedValue({ docs: [] } as any);
+    it('wakes the task by ID before it appears in search', async () => {
+      mockTaskManager.fetch.mockResolvedValue(noTasks);
 
-      await workflowTaskManager.forceRunIdleTasks(workflowExecutionId);
+      await expect(workflowTaskManager.forceRunIdleTasks(workflowExecutionId)).resolves.toBe(true);
+
+      expect(mockTaskManager.runSoon).toHaveBeenCalledWith(wakeTaskId);
+      expect(mockTaskManager.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns false when the wake task is already running', async () => {
+      mockTaskManager.fetch.mockResolvedValue(noTasks);
+      mockTaskManager.runSoon.mockRejectedValueOnce(new TaskAlreadyRunningError(wakeTaskId));
+
+      await expect(workflowTaskManager.forceRunIdleTasks(workflowExecutionId)).resolves.toBe(false);
+
+      expect(mockTaskManager.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not schedule when no idle tasks and no spaceId options', async () => {
+      mockTaskManager.fetch.mockResolvedValue(noTasks);
+      mockTaskManager.runSoon.mockRejectedValueOnce(wakeTaskNotFound);
+
+      await expect(workflowTaskManager.forceRunIdleTasks(workflowExecutionId)).resolves.toBe(false);
 
       expect(mockTaskManager.fetch).toHaveBeenCalledTimes(2);
       expect(mockTaskManager.schedule).not.toHaveBeenCalled();
-      expect(mockTaskManager.runSoon).not.toHaveBeenCalled();
+      expect(mockTaskManager.runSoon).toHaveBeenCalledWith(wakeTaskId);
     });
 
     it('should not schedule when a running task exists for the execution scope', async () => {
+      mockTaskManager.runSoon.mockRejectedValueOnce(wakeTaskNotFound);
       mockTaskManager.fetch
-        .mockResolvedValueOnce({ docs: [] } as any)
+        .mockResolvedValueOnce(noTasks)
         .mockResolvedValueOnce({ docs: [{ id: 'running-1', status: TaskStatus.Running }] } as any);
 
-      await workflowTaskManager.forceRunIdleTasks(workflowExecutionId, {
-        spaceId: 'default',
-        fakeRequest,
-      });
+      await expect(
+        workflowTaskManager.forceRunIdleTasks(workflowExecutionId, {
+          spaceId: 'default',
+          fakeRequest,
+        })
+      ).resolves.toBe(false);
 
       expect(mockTaskManager.fetch).toHaveBeenCalledTimes(2);
       expect(mockTaskManager.schedule).not.toHaveBeenCalled();
-      expect(mockTaskManager.runSoon).not.toHaveBeenCalled();
+      expect(mockTaskManager.runSoon).toHaveBeenCalledWith(wakeTaskId);
     });
 
     it('should schedule immediate resume and runSoon when no idle or active tasks and spaceId is set', async () => {
-      mockTaskManager.fetch.mockResolvedValue({ docs: [] } as any);
+      mockTaskManager.fetch.mockResolvedValue(noTasks);
+      mockTaskManager.runSoon.mockRejectedValueOnce(wakeTaskNotFound);
       mockTaskManager.schedule.mockResolvedValue({ id: 'new-resume-task' } as any);
 
       await workflowTaskManager.forceRunIdleTasks(workflowExecutionId, {
@@ -1651,7 +1679,7 @@ describe('WorkflowTaskManager', () => {
 
       mockTaskManager.fetch.mockResolvedValue({ docs: mockIdleTasks } as any);
 
-      await workflowTaskManager.forceRunIdleTasks(workflowExecutionId);
+      await expect(workflowTaskManager.forceRunIdleTasks(workflowExecutionId)).resolves.toBe(true);
 
       ['task-1', 'task-2'].forEach((taskId) => {
         expect(mockTaskManager.runSoon).toHaveBeenCalledWith(taskId);
@@ -1705,6 +1733,7 @@ describe('WorkflowTaskManager', () => {
 
     it('should schedule immediate resume when only workflow-global-timeout is idle', async () => {
       const globalTimeoutTaskId = getWorkflowGlobalTimeoutResumeTaskId(workflowExecutionId);
+      mockTaskManager.runSoon.mockRejectedValueOnce(wakeTaskNotFound);
       mockTaskManager.fetch
         .mockResolvedValueOnce({
           docs: [
