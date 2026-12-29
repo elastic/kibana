@@ -31,7 +31,7 @@ import type { SecurityServiceStart } from '@kbn/core-security-server';
 import type { UserProfileServiceStart } from '@kbn/core-user-profile-server';
 import type { ElasticsearchServiceStart } from '@kbn/core-elasticsearch-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { ExecutionConversationAccess, RunAgentFn } from '@kbn/agent-builder-server';
+import type { ExecutionConversationAccess } from '@kbn/agent-builder-server';
 import type { ConversationOperation } from '@kbn/agent-builder-server/execution';
 import type { ChatEvent, ConverseInput, ConversationRoundAuthor } from '@kbn/agent-builder-common';
 import {
@@ -56,6 +56,7 @@ import type {
 import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
 import { ElasticGenAIAttributes, UserAttributes } from '@kbn/inference-tracing';
 import type { Span } from '@opentelemetry/api';
+import type { InternalRunAgentFn } from './runner/types';
 import type { ConversationService, ConversationClient } from '../conversation';
 import type { AgentsServiceStart } from '../agents';
 import {
@@ -102,7 +103,7 @@ export interface AgentExecutionDeps {
   inference: InferenceServerStart;
   conversationService: ConversationService;
   agentService: AgentsServiceStart;
-  runAgent: RunAgentFn;
+  runAgent: InternalRunAgentFn;
   uiSettings: UiSettingsServiceStart;
   savedObjects: SavedObjectsServiceStart;
   spaces?: SpacesPluginStart;
@@ -322,6 +323,7 @@ const handleConversationExecution = async ({
       parentExecutionId: execution.parentExecutionId,
       projectRouting,
       workflowExecutionId,
+      rootExecutionId: execution.rootExecutionId,
       roundId,
       conversationAccess,
     });
@@ -763,6 +765,7 @@ const handleStandaloneExecution = async ({
     executionMode: AgentExecutionMode.standalone,
     interactivity,
     workflowExecutionId,
+    rootExecutionId: execution.rootExecutionId,
     parentExecutionId: execution.parentExecutionId,
   });
 

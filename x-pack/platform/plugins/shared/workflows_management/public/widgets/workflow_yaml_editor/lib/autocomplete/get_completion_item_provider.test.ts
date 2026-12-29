@@ -21,7 +21,15 @@ import { getSuggestions as mockGetSuggestions } from './suggestions/get_suggesti
 import { createMockWorkflowContextRegistry } from '../../../../../common/lib/create_workflow_context_registry.mock';
 
 import { getStepExposure, isDeprecatedStepType } from '../../../../../common/schema';
+import { createSecretMetadataMock } from '../../../../entities/secrets/model/secret_metadata.mock';
 import { createStepInfo } from '../../../../shared/test_utils/step_info_factory';
+import { setMockStabilityBadgeThemeForTests } from '../stability/set_mock_stability_badge_theme_for_tests';
+import {
+  createStepFragmentModelUri,
+  registerStepFragmentModel,
+  type StepFragmentTarget,
+} from '../step_fragment/step_fragment_models';
+import type { StepFragmentVirtualYaml } from '../step_fragment/step_fragment_virtual_yaml';
 
 const emptyRegistry = createMockWorkflowContextRegistry();
 
@@ -50,6 +58,10 @@ describe('getCompletionItemProvider', () => {
   let mockPosition: monaco.Position;
   let mockCompletionContext: monaco.languages.CompletionContext;
   let getState: jest.Mock;
+
+  beforeAll(() => {
+    setMockStabilityBadgeThemeForTests();
+  });
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -347,6 +359,95 @@ describe('getCompletionItemProvider', () => {
 
       expect(result?.suggestions).toHaveLength(1);
       expect(result?.suggestions?.[0].label).toBe('scheduled');
+    });
+
+    it('should mark unsupported actions as unavailable for the selected connector', async () => {
+      (buildContext as jest.Mock).mockReturnValueOnce({
+        path: ['steps', 0, 'type'],
+        yamlDocument: { getIn: jest.fn().mockReturnValue('slack-webhook') },
+        dynamicConnectorTypes: {
+          '.slack2': {
+            actionTypeId: '.slack2',
+            displayName: 'Slack',
+            enabled: true,
+            enabledInConfig: true,
+            enabledInLicense: true,
+            minimumLicenseRequired: 'enterprise',
+            subActions: [
+              { name: 'searchMessages', displayName: 'Search messages' },
+              { name: 'sendMessage', displayName: 'Send message' },
+            ],
+            instances: [
+              {
+                id: 'slack-webhook',
+                name: 'Slack webhook',
+                isPreconfigured: false,
+                isDeprecated: false,
+                supportedSubActions: ['sendMessage'],
+              },
+            ],
+          },
+        },
+        lineParseResult: { matchType: 'type' },
+        isInEsqlQueryField: false,
+      });
+      (mockGetSuggestions as jest.Mock).mockReturnValueOnce([
+        {
+          label: 'slack2.searchMessages',
+          insertText: 'slack2.searchMessages',
+          filterText: 'slack2.searchMessages',
+          documentation: 'Slack - Search Messages',
+        },
+        {
+          label: 'slack2.sendMessage',
+          insertText: 'slack2.sendMessage',
+          filterText: 'slack2.sendMessage',
+        },
+      ]);
+      monaco.languages.registerCompletionItemProvider(YAML_LANG_ID, {
+        provideCompletionItems: jest.fn().mockResolvedValue({
+          suggestions: [
+            {
+              label: 'slack2.searchMessages',
+              insertText: 'slack2.searchMessages',
+              filterText: 'slack2.searchMessages',
+            },
+          ],
+        }),
+      });
+
+      const provider = getCompletionItemProvider(emptyRegistry, getState);
+      const result = await provider.provideCompletionItems!(
+        mockModel,
+        mockPosition,
+        {} as monaco.languages.CompletionContext,
+        {} as monaco.CancellationToken
+      );
+
+      expect(result?.suggestions?.map((suggestion) => suggestion.filterText)).toEqual([
+        'slack2.searchMessages',
+        'slack2.sendMessage',
+      ]);
+      const unavailableSuggestion = result?.suggestions?.find(
+        ({ filterText }) => filterText === 'slack2.searchMessages'
+      );
+      expect(unavailableSuggestion).toMatchObject({
+        label: {
+          label: 'slack2.searchMessages',
+          description: 'Unavailable',
+        },
+        sortText: 'zzzz-slack2.searchMessages',
+        preselect: false,
+      });
+      expect(unavailableSuggestion?.documentation).toMatchObject({
+        supportHtml: true,
+        value: expect.stringContaining(
+          'This action is not available for connector "Slack webhook" with its current credentials.\n\nSlack - Search Messages'
+        ),
+      });
+      expect((unavailableSuggestion?.documentation as monaco.IMarkdownString).value).toContain(
+        'alt="Unavailable"'
+      );
     });
 
     it('should filter internal and managed-only step types from workflow and YAML suggestions', async () => {
@@ -813,6 +914,127 @@ describe('getCompletionItemProvider', () => {
 
       expect(result?.suggestions).toEqual([]);
       expect(result?.incomplete).toBe(false);
+    });
+  });
+
+  describe('step-fragment models', () => {
+    const buildTarget = (overrides: Partial<StepFragmentTarget> = {}): StepFragmentTarget => ({
+      model: {
+        uri: { toString: () => 'inmemory://model/shadow.yaml' },
+        getLineContent: jest.fn(() => ''),
+      } as unknown as monaco.editor.ITextModel,
+      virtual: {
+        yaml: 'name: demo\nsteps:\n  - name: first\n    type: console\n',
+        startLineNumber: 3,
+        columnOffset: 4,
+        lineCount: 2,
+      },
+      computed: {} as StepFragmentTarget['computed'],
+      ...overrides,
+    });
+
+    it('returns empty suggestions when the fragment model is unregistered', async () => {
+      const fragmentModel = {
+        uri: { toString: () => `inmemory://model/workflow-step-fragment-unregistered.yaml` },
+      } as unknown as monaco.editor.ITextModel;
+
+      const provider = getCompletionItemProvider(emptyRegistry, getState);
+      const result = await provider.provideCompletionItems!(
+        fragmentModel,
+        mockPosition,
+        mockCompletionContext,
+        {} as monaco.CancellationToken
+      );
+
+      expect(result).toEqual({ suggestions: [], incomplete: false });
+    });
+
+    it('resolves against the shadow model at the mapped position, with the target computed data and the secrets', async () => {
+      const fragmentUri = createStepFragmentModelUri();
+      const fragmentModel = { uri: fragmentUri } as unknown as monaco.editor.ITextModel;
+      const target = buildTarget();
+      const secrets = [createSecretMetadataMock('token')];
+      const registration = registerStepFragmentModel(fragmentModel, () => target);
+
+      jest.mocked(buildContext).mockReturnValueOnce({
+        path: [],
+        isInEsqlQueryField: false,
+      } as unknown as ExtendedAutocompleteContext);
+
+      try {
+        const provider = getCompletionItemProvider(
+          emptyRegistry,
+          getState,
+          undefined,
+          undefined,
+          undefined,
+          () => secrets
+        );
+        await provider.provideCompletionItems!(
+          fragmentModel,
+          new monaco.Position(1, 5),
+          mockCompletionContext,
+          {} as monaco.CancellationToken
+        );
+
+        expect(buildContext).toHaveBeenCalledWith(
+          expect.objectContaining({
+            model: target.model,
+            position: expect.objectContaining({ lineNumber: 3, column: 9 }),
+            editorState: expect.objectContaining({ computed: target.computed }),
+            secrets,
+          })
+        );
+      } finally {
+        registration.dispose();
+      }
+    });
+
+    it('maps suggestion ranges back to fragment coordinates and drops suggestions with a command', async () => {
+      const fragmentUri = createStepFragmentModelUri();
+      const fragmentModel = { uri: fragmentUri } as unknown as monaco.editor.ITextModel;
+      const virtual: StepFragmentVirtualYaml = {
+        yaml: 'name: demo\nsteps:\n  - name: first\n    type: console\n',
+        startLineNumber: 3,
+        columnOffset: 4,
+        lineCount: 2,
+      };
+      const registration = registerStepFragmentModel(fragmentModel, () => buildTarget({ virtual }));
+
+      jest.mocked(mockGetSuggestions).mockResolvedValueOnce([
+        {
+          label: 'type',
+          insertText: 'type: console',
+          range: { startLineNumber: 3, startColumn: 5, endLineNumber: 3, endColumn: 9 },
+        },
+        {
+          label: 'create-connector',
+          insertText: 'my-connector',
+          range: { startLineNumber: 3, startColumn: 5, endLineNumber: 3, endColumn: 9 },
+          command: { id: 'workflows.openConnectorFlyout', title: 'Create connector' },
+        },
+      ] as monaco.languages.CompletionItem[]);
+
+      try {
+        const provider = getCompletionItemProvider(emptyRegistry, getState);
+        const result = await provider.provideCompletionItems!(
+          fragmentModel,
+          mockPosition,
+          mockCompletionContext,
+          {} as monaco.CancellationToken
+        );
+
+        expect(result?.suggestions).toHaveLength(1);
+        expect(result?.suggestions?.[0].label).toBe('type');
+        expect(result?.suggestions?.[0].range).toEqual({
+          startLineNumber: 1,
+          startColumn: 1,
+          endLineNumber: 1,
+          endColumn: 5,
+        });
+      } finally {
+        registration.dispose();
+      }
     });
   });
 });

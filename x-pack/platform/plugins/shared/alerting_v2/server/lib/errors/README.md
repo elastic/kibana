@@ -70,7 +70,7 @@ Two helper sources of codes:
 
 - `server/lib/errors/error_codes.ts` — `ALERTING_ERROR_CODES`: the
   authoritative catalog of domain-specific codes.
-- `server/routes/derive_error_code.ts` — `deriveErrorCodeFromStatus(statusCode)`:
+- `server/lib/errors/derive_error_code.ts` — `deriveErrorCodeFromStatus(statusCode)`:
   the floor mapping from HTTP status to a generic code (`NOT_FOUND`,
   `CONFLICT`, …). Used only when a domain code is not attached.
 
@@ -155,6 +155,7 @@ backwards compatible. Renaming or removing a code is a breaking change.
 | Code                | Status | When                                                                                                                                                     | `details` |
 | ------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
 | `ALERTING_DISABLED` | 503    | `BaseAlertingRoute.handle` short-circuits when `alerting:v2:enabled` is off so every route refuses requests until the operator turns the engine back on. | _(none)_  |
+| `ALERTING_NOT_READY` | 503   | An Elasticsearch resource the request writes to (the `.rule-events` or `.alert-actions` data stream) is not initialized yet, typically while Kibana is starting. Raised by the alert action and alert event clients without waiting for initialization. A resource that failed to initialize answers with its error instead. Safe to retry. | _(none)_  |
 
 ### Generic fallback codes
 

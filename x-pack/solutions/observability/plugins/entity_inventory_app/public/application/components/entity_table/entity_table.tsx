@@ -12,6 +12,7 @@ import type { InventoryType } from '@kbn/entity-inventory-plugin/common';
 import { useEntityTablePreferences } from '../../context/entity_table_preferences_context';
 import type { EntityListResult } from '../../hooks/use_entity_list';
 import { getAlertCountsProblem } from '../../utils/alert_counts';
+import type { SourceProblem } from '../../utils/list_source_problems';
 import { listSourceProblems } from '../../utils/list_source_problems';
 import { TableSkeleton } from '../table_skeleton/table_skeleton';
 import { EntityDataGrid } from './entity_data_grid';
@@ -26,9 +27,14 @@ import {
 export interface EntityTableProps {
   entityType: InventoryType;
   listResult: EntityListResult;
+  onDetailsSourceProblemsChange: (problems: SourceProblem[]) => void;
 }
 
-export const EntityTable = ({ entityType, listResult }: EntityTableProps) => {
+export const EntityTable = ({
+  entityType,
+  listResult,
+  onDetailsSourceProblemsChange,
+}: EntityTableProps) => {
   const { type, name } = entityType;
   const { data: list, loading, error, refresh } = listResult;
   const { preferences, onPreferencesChange } = useEntityTablePreferences(type);
@@ -84,8 +90,10 @@ export const EntityTable = ({ entityType, listResult }: EntityTableProps) => {
           <EntityDataGrid
             entityType={entityType}
             list={list}
+            isListLoading={loading}
             preferences={preferences}
             onPreferencesChange={onPreferencesChange}
+            onDetailsSourceProblemsChange={onDetailsSourceProblemsChange}
           />
         )}
       </EuiFlexItem>

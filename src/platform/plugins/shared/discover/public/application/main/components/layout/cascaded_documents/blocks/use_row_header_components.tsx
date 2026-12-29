@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { isNil } from 'lodash';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import type {
   EuiContextMenuPanelDescriptor,
@@ -18,6 +19,7 @@ import {
   appendFilteringWhereClauseForCascadeLayout,
   constructCascadeQuery,
   GROUP_NOT_SET_VALUE,
+  isAggregateFilteringFunction,
 } from '@kbn/esql-utils';
 import { css } from '@emotion/react';
 import {
@@ -46,6 +48,7 @@ import type { DataTableRecord } from '@kbn/discover-utils';
 import { getFieldTerminals } from '@kbn/esql-utils/src/utils/esql_fields_utils';
 import { SparklineRenderer } from '../../../../../../context_awareness/profile_providers/common/sparkline_data_source_profile/sparkline_cell_renderer';
 import { type UpdateESQLQueryFn } from '../../../../../../context_awareness';
+import { MAX_AGGREGATE_FILTER_VALUES } from '../cascaded_documents_provider';
 import { getPatternCellRenderer } from '../../../../../../context_awareness/profile_providers/common/patterns_data_source_profile/pattern_cell_renderer';
 import type { ESQLDataGroupNode } from './types';
 import type { internalStateActions } from '../../../../state_management/redux';
@@ -54,6 +57,7 @@ import { useDiscoverServices } from '../../../../../../hooks/use_discover_servic
 interface RowContext {
   groupId: string;
   groupValue: string;
+  aggregatedValues: ESQLDataGroupNode['aggregatedValues'];
 }
 
 interface RowClickActionContext {
@@ -162,6 +166,10 @@ const contextRowActions: Array<
             nodeType: 'leaf',
             nodePath: [this.rowContext.groupId],
             nodePathMap: { [this.rowContext.groupId]: this.rowContext.groupValue },
+            nodeAggregatedValues: this.rowContext.aggregatedValues,
+            operationConfiguration: {
+              maxAggregateFilterValues: MAX_AGGREGATE_FILTER_VALUES,
+            },
           }),
         },
       });
@@ -448,13 +456,17 @@ export function useEsqlDataCascadeRowHeaderComponents(
           }
 
           const aggregatedValue = rowData.aggregatedValues[selectedColumn];
-          const isArrayType =
-            Array.isArray(aggregatedValue) ||
-            (aggregatedValue === undefined && columnTypes.get(selectedColumn) === 'array');
-
           const aggregation = editorQueryMeta.appliedFunctions.find(
             ({ identifier }) => identifier === selectedColumn
           )?.aggregation;
+
+          const isArrayType =
+            Array.isArray(aggregatedValue) ||
+            // a null is recorded for an aggregate every result row held null for, and displays
+            // exactly as an aggregate that never appeared does
+            (isNil(aggregatedValue) &&
+              (columnTypes.get(selectedColumn) === 'array' ||
+                isAggregateFilteringFunction(aggregation)));
 
           if (aggregation && /sparkline/i.test(aggregation) && isArrayType) {
             return (
@@ -483,7 +495,7 @@ export function useEsqlDataCascadeRowHeaderComponents(
                       return (
                         <EuiFlexItem grow={false}>
                           <EuiBadge color="hollow" css={textSlotStyles}>
-                            {Array.isArray(aggregatedValue)
+                            {Array.isArray(aggregatedValue) && aggregatedValue.length > 0
                               ? aggregatedValue.map(getArrayBadgeDisplayValue).join(', ')
                               : '-'}
                           </EuiBadge>
@@ -493,7 +505,10 @@ export function useEsqlDataCascadeRowHeaderComponents(
 
                     return (
                       <EuiFlexItem grow={false}>
-                        <NumberBadge value={Number(aggregatedValue)} shortenAtExpSize={3} />
+                        <NumberBadge
+                          value={isNil(aggregatedValue) ? NaN : Number(aggregatedValue)}
+                          shortenAtExpSize={3}
+                        />
                       </EuiFlexItem>
                     );
                   },
@@ -525,7 +540,11 @@ export function useEsqlDataCascadeRowHeaderComponents(
           iconType: 'boxesVertical',
           'aria-label': `${rowData.id}-cascade-row-actions`,
           'data-test-subj': `${rowData.id}-dscCascadeRowContextActionButton`,
-          onClick: togglePopover?.bind({ groupId, groupValue }),
+          onClick: togglePopover?.bind({
+            groupId,
+            groupValue,
+            aggregatedValues: rowData.aggregatedValues,
+          }),
         },
       ];
     },

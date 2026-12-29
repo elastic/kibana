@@ -22,9 +22,14 @@ import {
 class MyType extends Type<any> {
   constructor(
     opts: TypeOptions<any> = {},
-    schemaFactory: () => ReturnType<typeof internals.any> = () => internals.any()
+    schemaFactory: () => ReturnType<typeof internals.any> = () => internals.any(),
+    private readonly errorHandler?: (type: string) => string | void
   ) {
     super(schemaFactory, opts);
+  }
+
+  protected handleError(type: string): string | void {
+    return this.errorHandler?.(type);
   }
 }
 
@@ -152,5 +157,68 @@ describe('setLazyConfigSchemaDisabled', () => {
 
     setLazyConfigSchemaDisabled(true);
     expect(invalidIdSchema).toThrow('id cannot contain period character');
+  });
+});
+
+describe('validation errors', () => {
+  const type = schema.object({
+    value: schema.oneOf([schema.number(), schema.boolean()]),
+  });
+
+  test('the thrown error keeps the stack trace of the validate() call', () => {
+    const validateFromHere = () => type.validate({ value: 'foo' });
+    let error: Error | undefined;
+    try {
+      validateFromHere();
+    } catch (e) {
+      error = e;
+    }
+
+    expect(error?.message).toMatchInlineSnapshot(`
+      "[value]: types that failed validation:
+      - [value.0]: expected value of type [number] but got [string]
+      - [value.1]: expected value of type [boolean] but got [string]"
+    `);
+    expect(error?.stack).toContain('validateFromHere');
+  });
+
+  test('exceptions thrown while handling an error keep their stack trace', () => {
+    const throwFromHandleError = (): never => {
+      throw new TypeError('unexpected');
+    };
+    const throwingType = new MyType({}, () => internals.number(), throwFromHandleError);
+
+    let error: Error | undefined;
+    try {
+      throwingType.validate('foo');
+    } catch (e) {
+      error = e;
+    }
+
+    expect(error).toBeInstanceOf(TypeError);
+    expect(error?.stack).toContain('throwFromHandleError');
+  });
+
+  test('works when Error.stackTraceLimit is read-only', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(Error, 'stackTraceLimit') ?? {
+      value: Error.stackTraceLimit,
+      writable: true,
+      configurable: true,
+    };
+    Object.defineProperty(Error, 'stackTraceLimit', { ...descriptor, writable: false });
+    try {
+      expect(schema.nullable(schema.string()).validate(null)).toBeNull();
+      expect(() => type.validate({ value: 'foo' })).toThrow('types that failed validation');
+    } finally {
+      Object.defineProperty(Error, 'stackTraceLimit', descriptor);
+    }
+  });
+
+  test('restores Error.stackTraceLimit after validating', () => {
+    const { stackTraceLimit } = Error;
+
+    expect(() => type.validate({ value: 'foo' })).toThrow();
+    expect(type.validate({ value: true })).toEqual({ value: true });
+    expect(Error.stackTraceLimit).toBe(stackTraceLimit);
   });
 });

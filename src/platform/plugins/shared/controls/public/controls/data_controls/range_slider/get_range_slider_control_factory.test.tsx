@@ -338,6 +338,30 @@ describe('RangeSliderControlApi', () => {
     });
   });
 
+  describe('when the state has no title', () => {
+    const buildWithoutTitle = () =>
+      factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState: {
+          ...DEFAULT_RANGE_SLIDER_STATE,
+          data_view_id: 'myDataViewId',
+          field_name: 'myFieldName',
+        } as RangeSliderControlState,
+        finalizeApi,
+        uuid,
+        parentApi,
+      });
+
+    test('renders the control, titled with the field label', async () => {
+      const { api, Component } = await buildWithoutTitle();
+      const { findByTestId, findByText } = render(<Component />);
+
+      await findByTestId(`range-slider-control-${uuid}`);
+      expect(api.title$.value).toBeUndefined();
+      await findByText('My field name');
+    });
+  });
+
   describe('isAwaitingFilters', () => {
     const isAwaiting = (state: Partial<RangeSliderControlState>) =>
       factory.isAwaitingFilters?.({

@@ -7,15 +7,26 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { DiscoverSessionApiEmbeddableTab } from '@kbn/as-code-discover-schema';
 import type {
   DiscoverSessionEmbeddableByReferenceState,
   DiscoverSessionEmbeddableState,
   SearchEmbeddableByValueState,
   SearchEmbeddablePanelApiState,
   SearchEmbeddableState,
+  StoredClassicTab,
   StoredSearchEmbeddableByValueState,
   StoredSearchEmbeddableState,
 } from './types';
+
+export function hasStoredTabReferences(
+  tab: DiscoverSessionApiEmbeddableTab | StoredClassicTab
+): tab is StoredClassicTab {
+  return (
+    'ref_name' in tab.data_source ||
+    ('filters' in tab && tab.filters.some((filter) => 'data_view_ref_name' in filter))
+  );
+}
 
 export function isDiscoverSessionEmbeddableByReferenceState(
   state: DiscoverSessionEmbeddableState

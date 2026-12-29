@@ -44,6 +44,7 @@ import {
   DEFAULT_APP_TIME_RANGE,
   DEFAULT_DETECTIONS_CLOSE_REASONS_KEY,
   DEFAULT_DETECTIONS_CLOSE_REASONS_VALUE,
+  DEFAULT_FIELD_FORMATS_VERSION_KEY,
   DEFAULT_FROM,
   DEFAULT_INDEX_KEY,
   DEFAULT_INDEX_PATTERN,
@@ -597,6 +598,24 @@ export const initUiSettings = (
         ]),
         { maxSize: Object.values(gapReasonType).length }
       ),
+    },
+    [DEFAULT_FIELD_FORMATS_VERSION_KEY]: {
+      name: i18n.translate('xpack.securitySolution.uiSettings.defaultFieldFormatsVersionLabel', {
+        defaultMessage: 'Default field formats version',
+      }),
+      description: i18n.translate(
+        'xpack.securitySolution.uiSettings.defaultFieldFormatsVersionDescription',
+        {
+          defaultMessage:
+            'Latest version of default field formatters added to the Security solution default data view.',
+        }
+      ),
+      type: 'number',
+      value: 0,
+      requiresPageReload: false,
+      readonly: true,
+      readonlyMode: 'strict',
+      schema: schema.number({ min: 0 }),
     },
     ...(experimentalFeatures.automaticTroubleshootingUniversalSkill && {
       [DEFEND_CONFIGURATION_TROUBLESHOOTING_UNIVERSAL_SKILL_SETTING]: {

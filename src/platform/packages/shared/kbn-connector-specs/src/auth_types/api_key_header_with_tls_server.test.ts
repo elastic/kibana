@@ -10,6 +10,7 @@
 import axios from 'axios';
 import { loggerMock } from '@kbn/logging-mocks';
 import type { AuthContext } from '../connector_spec';
+import { getSchemaForAuthType } from '../lib/get_schema_for_auth_type';
 import { ApiKeyHeaderWithTlsAuth } from './api_key_header_with_tls_server';
 
 const mockAuthContext: AuthContext = {
@@ -34,5 +35,47 @@ describe('ApiKeyHeaderWithTlsAuth', () => {
     });
 
     expect(axiosInstance.defaults.headers.common.Authorization).toBe('misp-automation-key');
+  });
+
+  it('sends the raw API key in the header that headerField names, and no Authorization', async () => {
+    const axiosInstance = axios.create();
+
+    const { configure } = ApiKeyHeaderWithTlsAuth;
+    if (!configure) {
+      throw new Error('ApiKeyHeaderWithTlsAuth.configure is not defined');
+    }
+
+    await configure(mockAuthContext, axiosInstance, {
+      apiKey: 'pan-os-key',
+      headerField: 'X-PAN-KEY',
+      verificationMode: 'certificate',
+    });
+
+    expect(axiosInstance.defaults.headers.common['X-PAN-KEY']).toBe('pan-os-key');
+    expect(axiosInstance.defaults.headers.common.Authorization).toBeUndefined();
+  });
+
+  it("accepts only the spec's header when the spec sets one", () => {
+    const { schema } = getSchemaForAuthType({
+      type: 'api_key_header_with_tls',
+      defaults: { headerField: 'X-PAN-KEY' },
+    });
+    const secrets = { authType: 'api_key_header_with_tls', apiKey: 'k' };
+    expect(schema.parse(secrets).headerField).toBe('X-PAN-KEY');
+    expect(schema.safeParse({ ...secrets, headerField: 'X-PAN-KEY' }).success).toBe(true);
+    for (const headerField of ['Host', 'Cookie', 'Content-Length', 'Authorization', '']) {
+      expect(schema.safeParse({ ...secrets, headerField }).success).toBe(false);
+    }
+  });
+
+  it('has no header field when the spec sets none, so the key goes in Authorization', () => {
+    const { schema } = getSchemaForAuthType('api_key_header_with_tls');
+    const parsed = schema.parse({
+      authType: 'api_key_header_with_tls',
+      apiKey: 'k',
+      headerField: 'Host',
+    });
+    expect(parsed).not.toHaveProperty('headerField');
+    expect(parsed).toMatchObject({ apiKey: 'k' });
   });
 });

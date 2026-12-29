@@ -54,6 +54,8 @@ export interface OpenAPIConverter {
 export type CustomOperationObject = OpenAPIV3.OperationObject<{
   // Custom OpenAPI from ES API spec based on @availability
   'x-state'?: string;
+  // Whether the operation's resources are isolated to the current Kibana space
+  'x-space-isolated'?: boolean;
 }>;
 
 export type InternalRouterRoute = ReturnType<Router['getRoutes']>[0];

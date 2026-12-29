@@ -5,40 +5,31 @@
  * 2.0.
  */
 
-import { useMemo } from 'react';
-import { singleIncludedValue } from '../../common/filter_values';
-import { SESSIONS_LIST_MAX_FACET_LENGTHS } from '../../common/sessions';
+import { useCallback } from 'react';
+import { pick } from 'lodash';
+import { decodeSessionFacets, encodeSessionFacets } from '../../common/session_facets';
 import { SHARED_FILTER_NAMES } from '../utils/overview_filters_query';
-import type { SharedFilterName } from '../utils/overview_filters_query';
-import { filterValueRt } from '../utils/sessions_list_query';
-import type { SessionsListUrlQuery } from '../utils/sessions_list_query';
+import { sessionsListQueryRt, type SessionsListUrlQuery } from '../utils/sessions_list_query';
 import { useOverviewFilters } from './use_overview_filters';
 
-type SharedFilters = Pick<SessionsListUrlQuery, SharedFilterName>;
-
-/** What the Sessions list accepts of each shared filter. */
-export const SESSIONS_FILTER_RTS = {
-  browser: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.browser),
-  os: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.os),
-  country: filterValueRt(SESSIONS_LIST_MAX_FACET_LENGTHS.country),
-};
-
-/**
- * The filters of the Overview that the Sessions list has too (`browser`, `os` and `country`), for
- * links between the two tabs. The Sessions list takes one value, so a filter carries over only
- * when it is exactly one included value, and not when it has several values or an exclusion.
- */
-export const useSharedFilters = (): SharedFilters => {
+/** Carries the Overview's shared filters into a Sessions drilldown. */
+export const useSharedFilters = () => {
   const { filters } = useOverviewFilters();
 
-  return useMemo(() => {
-    const shared: SharedFilters = {};
-    for (const name of SHARED_FILTER_NAMES) {
-      const value = singleIncludedValue(filters[name]);
-      if (value !== undefined && SESSIONS_FILTER_RTS[name].is(value)) {
-        shared[name] = value;
+  return useCallback(
+    (query: SessionsListUrlQuery = {}): SessionsListUrlQuery => {
+      // A breakdown row replaces its facet, even if the original selection was encoded in `facets`.
+      const inherited = SHARED_FILTER_NAMES.filter((name) => filters[name] && !(name in query));
+      if (!inherited.length) {
+        return query;
       }
-    }
-    return shared;
-  }, [filters]);
+      const { facets, ...overrides } = query;
+      const shared = encodeSessionFacets({
+        ...pick(filters, inherited),
+        ...decodeSessionFacets({ facets }),
+      });
+      return sessionsListQueryRt.is(shared) ? { ...shared, ...overrides } : query;
+    },
+    [filters]
+  );
 };

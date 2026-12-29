@@ -659,6 +659,9 @@
               },
               "targetResourceKey": {
                 "type": "string"
+              },
+              "targetUrl": {
+                "type": "string"
               }
             },
             "type": "object"
@@ -972,7 +975,7 @@
         "parameters": [
           {
             "in": "query",
-            "name": "key",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -986,13 +989,10 @@
           },
           {
             "in": "query",
-            "name": "$.xgafv",
+            "name": "prettyPrint",
             "schema": {
-              "enum": [
-                "1",
-                "2"
-              ],
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           },
           {
@@ -1010,21 +1010,7 @@
           },
           {
             "in": "query",
-            "name": "callback",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
             }
@@ -1038,10 +1024,27 @@
           },
           {
             "in": "query",
-            "name": "prettyPrint",
+            "name": "fields",
             "schema": {
-              "default": "true",
-              "type": "boolean"
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "$.xgafv",
+            "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -1053,7 +1056,7 @@
           },
           {
             "in": "query",
-            "name": "upload_protocol",
+            "name": "key",
             "schema": {
               "type": "string"
             }
@@ -1123,7 +1126,7 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "callback",
             "schema": {
               "type": "string"
             }
@@ -1137,13 +1140,10 @@
           },
           {
             "in": "query",
-            "name": "$.xgafv",
+            "name": "prettyPrint",
             "schema": {
-              "enum": [
-                "1",
-                "2"
-              ],
-              "type": "string"
+              "default": "true",
+              "type": "boolean"
             }
           },
           {
@@ -1161,21 +1161,7 @@
           },
           {
             "in": "query",
-            "name": "callback",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
             }
@@ -1189,10 +1175,27 @@
           },
           {
             "in": "query",
-            "name": "prettyPrint",
+            "name": "fields",
             "schema": {
-              "default": "true",
-              "type": "boolean"
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "$.xgafv",
+            "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "access_token",
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -1204,7 +1207,21 @@
           },
           {
             "in": "query",
-            "name": "upload_protocol",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includePermissionsForView",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeLabels",
             "schema": {
               "type": "string"
             }
@@ -1221,14 +1238,6 @@
           },
           {
             "in": "query",
-            "name": "supportsAllDrives",
-            "schema": {
-              "default": "false",
-              "type": "boolean"
-            }
-          },
-          {
-            "in": "query",
             "name": "acknowledgeAbuse",
             "schema": {
               "default": "false",
@@ -1237,16 +1246,10 @@
           },
           {
             "in": "query",
-            "name": "includePermissionsForView",
+            "name": "supportsAllDrives",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "includeLabels",
-            "schema": {
-              "type": "string"
+              "default": "false",
+              "type": "boolean"
             }
           }
         ],

@@ -112,7 +112,7 @@ export async function fetchAndCalculateFieldStats({
   size?: number;
 }) {
   if (!field.aggregatable) {
-    return canProvideExamplesForField(field, false)
+    return canProvideExamplesForField(field)
       ? await getSimpleExamples(searchHandler, field, dataView)
       : {};
   }
@@ -121,7 +121,7 @@ export async function fetchAndCalculateFieldStats({
     return await getGeoExamples(searchHandler, field, dataView);
   }
 
-  if (!canProvideAggregatedStatsForField(field, false)) {
+  if (!canProvideAggregatedStatsForField(field)) {
     return {};
   }
 
@@ -129,7 +129,7 @@ export async function fetchAndCalculateFieldStats({
     return await getNumberHistogram(searchHandler, field, false);
   }
 
-  if (canProvideNumberSummaryForField(field, false)) {
+  if (canProvideNumberSummaryForField(field)) {
     return await getNumberSummary(searchHandler, field);
   }
 
@@ -414,7 +414,6 @@ export async function getSimpleExamples(
         values: getFieldValues(simpleExamplesResult.hits.hits, field, dataView),
         field,
         count: DEFAULT_SIMPLE_EXAMPLES_SIZE,
-        isEsqlQuery: false,
       },
       formatter
     );

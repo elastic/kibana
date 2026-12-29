@@ -1414,6 +1414,19 @@
       },
       "fobKeypadSettings": {
         "properties": {
+          "armIndicatorBrightness": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "armIndicatorEnabled": {
+            "type": "boolean"
+          },
+          "armIndicatorInterval": {
+            "maximum": 60,
+            "minimum": 1,
+            "type": "integer"
+          },
           "beepEnabled": {
             "type": "boolean"
           },
@@ -1421,11 +1434,30 @@
             "maximum": 100,
             "minimum": 0,
             "type": "integer"
+          },
+          "nightIndicatorBrightness": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "nightIndicatorEnabled": {
+            "type": "boolean"
+          },
+          "nightIndicatorInterval": {
+            "maximum": 60,
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [
           "beepEnabled",
-          "beepVolume"
+          "beepVolume",
+          "armIndicatorEnabled",
+          "armIndicatorInterval",
+          "armIndicatorBrightness",
+          "nightIndicatorEnabled",
+          "nightIndicatorInterval",
+          "nightIndicatorBrightness"
         ],
         "title": "fobKeypadSettings",
         "type": "object"

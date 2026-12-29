@@ -47,7 +47,11 @@ const SMALL_DOC_COUNT = 1500;
 const createSingleShardIndex = async (esClient: EsClient, index: string) => {
   await esClient.indices.create({
     index,
-    settings: { number_of_shards: 1, number_of_replicas: 0 },
+    settings: {
+      number_of_shards: 1,
+      number_of_replicas: 0,
+      'index.store.stats_refresh_interval': '0s',
+    },
     mappings: { properties: { payload: { type: 'binary' }, seq: { type: 'integer' } } },
   });
 };

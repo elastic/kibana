@@ -29,6 +29,15 @@ export const unitValidationError = (diagnostics: UnitDiagnostic[]): StatusError 
   return error;
 };
 
+/** The diagnostics of an error built by `unitValidationError`, or undefined for any other error. */
+export const getUnitValidationDiagnostics = (error: unknown): UnitDiagnostic[] | undefined => {
+  if (!(error instanceof StatusError) || !isRecord(error.data) || error.data.valid !== false) {
+    return undefined;
+  }
+  const { diagnostics } = error.data;
+  return Array.isArray(diagnostics) ? diagnostics : undefined;
+};
+
 /**
  * The `{ valid, diagnostics }` verdict of the config distributor's `POST /v1/units/validate` and
  * `POST /v1/components/validate`, and of the preview service's 400 for a draft that does not

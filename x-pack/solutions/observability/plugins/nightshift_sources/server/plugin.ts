@@ -15,13 +15,14 @@ import type {
 } from '@kbn/core/server';
 import { PROJECT_ROUTING_ALL } from '@kbn/cps-server-utils';
 import type { FeaturesPluginStart } from '@kbn/features-plugin/server';
-import { NIGHTSHIFT_FEATURE_ID } from '@kbn/nightshift-shared';
+import { NIGHTSHIFT_FEATURE_ID, NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG } from '@kbn/nightshift-shared';
 import { registerRoutes } from '@kbn/server-route-repository';
 import type {
   TaskManagerSetupContract,
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
 import { EsqlViewsClient } from './lib/esql_views_client';
+import { nightshiftSpaceGate } from './lib/nightshift_space_gate';
 import { createSourceChangeEmitter, type SourceChangeEmitter } from './lib/source_change_emitter';
 import { SourcesClient } from './lib/sources_client';
 import { registerSourceVolumeEvent } from './lib/telemetry/source_volume_event';
@@ -153,6 +154,9 @@ export class NightshiftSourcesPlugin implements Plugin<
   }
 
   public start(core: CoreStart, plugins: StartDeps): NightshiftSourcesServerStart {
+    nightshiftSpaceGate.followMultiSpaceFlag(
+      core.featureFlags.getBooleanValue$(NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG, false)
+    );
     if (plugins.features) {
       const hasFeature = plugins.features
         .getKibanaFeatures()

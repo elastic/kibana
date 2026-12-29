@@ -170,7 +170,7 @@ export interface ContextReferences {
   event: boolean;
   kibanaUrl: boolean;
   now: boolean;
-  page: { inputs: boolean };
+  form: { inputs: boolean };
   error: ErrorReference;
   workflow: WorkflowReference;
   parent: ParentReference;
@@ -296,7 +296,7 @@ const UNKNOWN_REFERENCES: ContextReferences = {
   event: true,
   kibanaUrl: true,
   now: true,
-  page: { inputs: true },
+  form: { inputs: true },
   error: filled<ErrorReference>(ERROR_FIELDS),
   workflow: filled<WorkflowReference>(WORKFLOW_FIELDS),
   parent: filled<ParentReference>(PARENT_FIELDS),
@@ -319,7 +319,7 @@ interface ScanState {
   foreach: ForeachReference;
   while: WhileReference;
   booleans: Record<BooleanRoot, boolean>;
-  pageInputs: boolean;
+  formInputs: boolean;
   error: ErrorReference;
   workflow: WorkflowReference;
   parent: ParentReference;
@@ -343,7 +343,7 @@ const blankScan = (): ScanState => ({
     kibanaUrl: false,
     now: false,
   },
-  pageInputs: false,
+  formInputs: false,
   error: blankError(),
   workflow: blankWorkflow(),
   parent: blankParent(),
@@ -565,8 +565,8 @@ function recordPath(state: ScanState, variable: string): void {
     state.booleans[root] = true;
     return;
   }
-  if (root === 'page') {
-    state.pageInputs = true;
+  if (root === 'form') {
+    state.formInputs = true;
     return;
   }
   if (root === 'error') {
@@ -606,7 +606,7 @@ function toContextReferences(state: ScanState): ContextReferences {
     event: state.booleans.event,
     kibanaUrl: state.booleans.kibanaUrl,
     now: state.booleans.now,
-    page: { inputs: state.pageInputs },
+    form: { inputs: state.formInputs },
     error: state.error,
     workflow: state.workflow,
     parent: state.parent,

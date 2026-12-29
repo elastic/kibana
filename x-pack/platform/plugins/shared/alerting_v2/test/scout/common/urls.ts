@@ -19,6 +19,7 @@ import {
   RULE_EXECUTIONS_API_PATH,
   RULE_TEMPLATE_API_PATH,
   INTERNAL_EXTERNAL_SOURCE_API_PATH,
+  INTERNAL_EXTERNAL_SOURCE_TYPES_API_PATH,
 } from './constants';
 
 const toQueryString = (query: Record<string, string | number | string[] | undefined>): string => {
@@ -181,3 +182,11 @@ export const getListExternalSourcesUrl = (
     spaceId
   );
 };
+
+export const getListExternalSourceTypesUrl = (spaceId?: string): string =>
+  withSpace(INTERNAL_EXTERNAL_SOURCE_TYPES_API_PATH, spaceId);
+
+export const getConnectorUrl = (id: string, spaceId?: string): string =>
+  withSpace(`/api/actions/connector/${encodeURIComponent(id)}`, spaceId);
+
+export const getConnectorsUrl = (): string => '/api/actions/connectors';
