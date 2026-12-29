@@ -127,43 +127,50 @@ describe('runReinstallPackagesForGlobalAssetUpdate', () => {
     );
   });
 
-  it('retries using the fresh saved object when only package metadata changed', async () => {
-    const logger = loggingSystemMock.createLogger();
-    const installation = createInstallationSO('endpoint', 'installed', new Date().toISOString());
-    const updatedInstallation = {
-      ...installation,
-      version: 'updated-so-version',
-      attributes: { ...installation.attributes, keep_policies_up_to_date: true },
-    };
-    mockedGetInstallations.mockResolvedValue({
-      saved_objects: [{ ...installation, score: 1 }],
-      total: 1,
-      per_page: 1,
-      page: 1,
-    });
-    mockedGetInstallationObject.mockResolvedValue(updatedInstallation);
-    mockedReinstallPackageForInstallation.mockResolvedValueOnce(concurrentInstallResult);
+  it.each(['returned', 'thrown'] as const)(
+    'retries a %s conflict using the fresh saved object when only package metadata changed',
+    async (conflict) => {
+      const logger = loggingSystemMock.createLogger();
+      const installation = createInstallationSO('endpoint', 'installed', new Date().toISOString());
+      const updatedInstallation = {
+        ...installation,
+        version: 'updated-so-version',
+        attributes: { ...installation.attributes, keep_policies_up_to_date: true },
+      };
+      mockedGetInstallations.mockResolvedValue({
+        saved_objects: [{ ...installation, score: 1 }],
+        total: 1,
+        per_page: 1,
+        page: 1,
+      });
+      mockedGetInstallationObject.mockResolvedValue(updatedInstallation);
+      if (conflict === 'returned') {
+        mockedReinstallPackageForInstallation.mockResolvedValueOnce(concurrentInstallResult);
+      } else {
+        mockedReinstallPackageForInstallation.mockRejectedValueOnce(concurrentInstallResult.error);
+      }
 
-    await runReinstallPackagesForGlobalAssetUpdate({
-      signal: new AbortController().signal,
-      logger,
-    });
+      await runReinstallPackagesForGlobalAssetUpdate({
+        signal: new AbortController().signal,
+        logger,
+      });
 
-    expect(mockedGetInstallationObject).toHaveBeenCalledWith(
-      expect.objectContaining({ pkgName: 'endpoint' })
-    );
-    expect(mockedReinstallPackageForInstallation).toHaveBeenCalledTimes(2);
-    expect(mockedReinstallPackageForInstallation).toHaveBeenNthCalledWith(
-      2,
-      expect.objectContaining({
-        installation: updatedInstallation.attributes,
-        expectedInstallationVersion: updatedInstallation.version,
-      })
-    );
-    expect(logger.info).toHaveBeenCalledWith(
-      'Completed package reinstallation after global asset update: 1 succeeded, 0 failed'
-    );
-  });
+      expect(mockedGetInstallationObject).toHaveBeenCalledWith(
+        expect.objectContaining({ pkgName: 'endpoint' })
+      );
+      expect(mockedReinstallPackageForInstallation).toHaveBeenCalledTimes(2);
+      expect(mockedReinstallPackageForInstallation).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          installation: updatedInstallation.attributes,
+          expectedInstallationVersion: updatedInstallation.version,
+        })
+      );
+      expect(logger.info).toHaveBeenCalledWith(
+        'Completed package reinstallation after global asset update: 1 succeeded, 0 failed'
+      );
+    }
+  );
 
   it.each(['installing', 'installed'] as const)(
     'skips an installation that changed to %s after the task read its package list',

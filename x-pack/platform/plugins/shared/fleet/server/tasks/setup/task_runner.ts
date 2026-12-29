@@ -28,7 +28,6 @@ export function registerSetupTasks(taskManager: TaskManagerSetupContract) {
       title: TASK_TITLE,
       timeout: TASK_TIMEOUT,
       maxAttempts: 3,
-      paramsSchema: setupTaskParamsSchema,
       createTaskRunner: ({
         taskInstance,
         signal,

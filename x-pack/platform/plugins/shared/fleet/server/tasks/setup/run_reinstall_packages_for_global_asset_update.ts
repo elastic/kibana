@@ -98,6 +98,11 @@ export async function runReinstallPackagesForGlobalAssetUpdate({
             esClient,
             installation,
             expectedInstallationVersion: version,
+          }).catch((reinstallError) => {
+            if (reinstallError instanceof ConcurrentInstallOperationError) {
+              return { error: reinstallError };
+            }
+            throw reinstallError;
           });
           if (!error) {
             successCount++;
