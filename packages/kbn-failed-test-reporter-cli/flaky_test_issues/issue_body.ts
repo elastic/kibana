@@ -74,6 +74,8 @@ const MAX_TEST_ROWS = 15;
 const HIGH_IMPACT_MARK = '🔴';
 /** Distinct errors shown; a suite with more gets a count of the rest. */
 const MAX_ERRORS = 4;
+/** Distinct PRs that must share a PR-only error to show it on a branch-only issue. */
+const MIN_PRS_PER_ERROR = 5;
 /** GitHub rejects longer issue titles with a 422. */
 const MAX_TITLE_LENGTH = 256;
 /** Report snapshots kept in the metadata, one a day: about a month. */
@@ -1148,7 +1150,6 @@ const suiteErrors = (
   );
 };
 
-/** The branch rule omits errors seen only on PRs. */
 const isPullRequestOnly = (error: SuiteError): boolean =>
   error.branches.size > 0 && [...error.branches].every(isPullRequestRef);
 
@@ -1171,20 +1172,23 @@ const errorText = (suite: FlakySuite, error: SuiteError, failedBuilds: number) =
   );
 };
 
-/** Lead with the most widespread qualifying PR error and show each message only once. */
-const errorsSection = (suite: FlakySuite, report: FlakyTestReport): string => {
+/** Lead with the errors that explain why the suite qualified. */
+const errorsSection = (suite: FlakySuite, report: FlakyTestReport): string | undefined => {
   const withPRs = suite.tests.some((test) => test.pullRequestFailures);
-  const prErrors = withPRs ? suiteErrors(suite, report, 'pr') : [];
   const all = suiteErrors(suite, report, 'branch');
   const branchErrors = all.filter((error) => !isPullRequestOnly(error));
+  const prErrors = withPRs
+    ? suiteErrors(suite, report, 'pr')
+    : all
+        .filter((error) => isPullRequestOnly(error) && error.branches.size >= MIN_PRS_PER_ERROR)
+        .map((error) => ({ ...error, source: 'pr' as const }))
+        .sort((a, b) => b.branches.size - a.branches.size);
   const prKeys = new Set(prErrors.map(({ key }) => key));
-  const errors = [...prErrors, ...branchErrors.filter(({ key }) => !prKeys.has(key))];
-  const leftOut =
-    !withPRs && branchErrors.length < all.length
-      ? '*Errors that only appeared in PR builds were excluded.*'
-      : undefined;
+  const errors = withPRs
+    ? [...prErrors, ...branchErrors.filter(({ key }) => !prKeys.has(key))]
+    : [...branchErrors, ...prErrors];
   if (errors.length === 0) {
-    return leftOut ?? 'No failure messages were recorded for this suite.';
+    return all.length ? undefined : 'No failure messages were recorded for this suite.';
   }
   // A build that hit two errors counts once, so the shares can add up to more than 100%
   const failedBuilds = new Set(
@@ -1205,7 +1209,6 @@ const errorsSection = (suite: FlakySuite, report: FlakyTestReport): string => {
           ),
         ]
       : []),
-    ...(leftOut ? [leftOut] : []),
   ].join('\n\n');
 };
 

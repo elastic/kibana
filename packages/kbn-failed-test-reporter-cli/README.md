@@ -262,7 +262,10 @@ come from the latest qualifying occurrence of that error.
 
 For suites that qualify on a branch, the section also shows errors seen outside PRs, with their
 share of failed runs and the latest build in the report scope when available. An error shared
-with the PR rule appears once.
+with the PR rule appears once. If only a branch rule qualified the suite, the section also
+lists PR-only errors seen in at least 5 distinct PRs each, after the branch errors. This display
+threshold does not affect filing. A suite that qualifies on PRs can show several different
+errors even when none occurred in 5 PRs on its own.
 
 Issues that mention the same file follow, as possibly related. The body ends with a tip saying
 that an AI agent reviews the failures (the `failed-test-investigator` workflow, started by the new

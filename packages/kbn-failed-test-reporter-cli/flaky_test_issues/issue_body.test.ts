@@ -186,7 +186,7 @@ const multiTestReport = () => {
       buildFailRate: 9 / 264,
       sampleFailures: [],
       errors: [
-        // seen on pull request builds only: someone's broken branch, not the suite's problem
+        // Only two distinct PRs hit this error.
         {
           key: 'TypeError: Cannot read properties of undefined',
           message: 'TypeError: Cannot read properties of undefined',
@@ -942,9 +942,8 @@ describe('renderFlakySuiteIssueBody', () => {
         'Hit by `reverts breakdown, interval, and visibility on a saved session`.\n\n' +
         '```text\nTimeoutError: page.waitForSelector: Timeout 10000ms exceeded.\n```\n\n</details>'
     );
-    // the pull-request-only error is counted, not shown
     expect(body).not.toContain('Cannot read properties of undefined');
-    expect(body).toContain('</details>\n\n*Errors that only appeared in PR builds were excluded.*');
+    expect(body).not.toContain('were excluded');
   });
 
   it('links the newest failure on a pipeline of the report scope rather than a newer pull request', () => {
@@ -1001,19 +1000,54 @@ describe('renderFlakySuiteIssueBody', () => {
     expect(body).not.toContain('were excluded');
   });
 
-  it('says so when every error was seen on pull request builds only', () => {
+  it('shows a PR-only error on a branch issue once five distinct PRs share it across tests', () => {
+    const [branchError] = flakyTest().errors;
+    const prError = (branches: string[], day: number) => ({
+      ...branchError,
+      key: 'timeout',
+      message: `Timeout on day ${day}`,
+      branches,
+      byPipeline: [
+        { pipeline: 'kibana-pull-request', buildsCount: 6, buildIds: buildIds(`pr-${day}`, 6) },
+      ],
+      buildsCount: 6,
+      lastFailedAt: new Date(`2026-09-0${day}T08:00:00Z`),
+      lastFailedBuildUrl: `https://buildkite.com/elastic/kibana-pull-request/builds/1000${day}`,
+      lastFailedJobId: 'pr-job',
+    });
     const report = flakyReport([
+      flakyTest({ testId: 'a', errors: [branchError, prError(['a:x', 'b:x', 'c:x'], 8)] }),
       flakyTest({
-        errors: [
-          { ...flakyTest().errors[0], branches: ['a:x'] },
-          { ...flakyTest().errors[0], key: 'other', branches: ['pull/7/head'] },
-        ],
+        testId: 'b',
+        title: 'another test',
+        errors: [prError(['c:x', 'd:x', 'e:x'], 9)],
       }),
     ]);
     const body = renderFlakySuiteIssueBody(groupIntoSuites(report.flaky)[0], { report });
+    expect(body).toContain('### Errors\n\n**100% of failed runs** (49 / 49)');
     expect(body).toContain(
-      '\n\n### Errors\n\n*Errors that only appeared in PR builds were excluded.*\n\n'
+      '<summary>1 more error</summary>\n\n**Seen in 5 different PRs** · Latest: ' +
+        '[kibana-pull-request #10009](https://buildkite.com/elastic/kibana-pull-request/builds/10009#pr-job), 9 Sep.'
     );
+    expect(body).toContain('Timeout on day 9');
+    expect(body).not.toContain('were excluded');
+    expect(body).not.toContain('Failed in **5 distinct PRs**');
+  });
+
+  it('omits the section when no PR-only error reaches five distinct PRs on a branch issue', () => {
+    const [error] = flakyTest().errors;
+    const report = flakyReport([
+      flakyTest({
+        errors: [
+          { ...error, branches: ['a:x', 'b:x', 'c:x', 'd:x'] },
+          { ...error, key: 'other', branches: ['pull/7/head'] },
+        ],
+      }),
+      flakyTest({ testId: 'b', errors: [{ ...error, branches: ['a:x', 'b:x'] }] }),
+    ]);
+    const body = renderFlakySuiteIssueBody(groupIntoSuites(report.flaky)[0], { report });
+    expect(body).not.toContain('### Errors');
+    expect(body).not.toContain('were excluded');
     expect(body).not.toContain('of failed runs');
   });
 
