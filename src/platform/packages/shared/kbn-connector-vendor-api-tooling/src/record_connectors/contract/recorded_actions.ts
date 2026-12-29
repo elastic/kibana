@@ -23,7 +23,7 @@ export const recordedActionsOf = ({
     ? {
         ...actions,
         [TEST_CONNECTOR_SUB_ACTION]: {
-          scope: test.scope ?? 'read',
+          scope: 'read',
           input: z.object({}),
           handler: (ctx) => test.handler(ctx),
         },
