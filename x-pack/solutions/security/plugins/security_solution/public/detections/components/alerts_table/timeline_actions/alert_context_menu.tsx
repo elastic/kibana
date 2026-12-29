@@ -28,6 +28,7 @@ import { DEFAULT_ACTION_BUTTON_WIDTH } from '../../../../common/components/heade
 import { isActiveTimeline } from '../../../../helpers';
 import { useOsqueryContextActionItem } from '../../osquery/use_osquery_context_action_item';
 import { OsqueryFlyout } from '../../osquery/osquery_flyout';
+import { getThirdPartyAgentTypeFromEventModules } from '../../../../common/lib/endpoint/utils/get_third_party_agent_type_from_event_modules';
 import { buildGetAlertByIdQuery } from '../../../../detection_engine/rule_exceptions/utils/helpers';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
 import { EventsTdContent } from '../../../../timelines/components/timeline/styles';
@@ -221,7 +222,14 @@ const AlertContextMenuComponent: React.FC<AlertContextMenuProps> = ({
     setPopover(false);
   }, []);
 
-  const { osqueryActionItems } = useOsqueryContextActionItem({ handleClick: handleOnOsqueryClick });
+  const isThirdPartyAgent = useMemo(
+    () => getThirdPartyAgentTypeFromEventModules(ecsRowData.event?.module) !== undefined,
+    [ecsRowData]
+  );
+  const { osqueryActionItems } = useOsqueryContextActionItem({
+    handleClick: handleOnOsqueryClick,
+    isThirdPartyAgent,
+  });
 
   const { alertTagsItems, alertTagsPanels } = useAlertTagsActions({
     closePopover,

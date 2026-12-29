@@ -35,6 +35,7 @@ import { AddExceptionFlyoutWrapper } from '../../../../detections/components/ale
 import { getOsqueryActionItem } from '../../../../detections/components/osquery/osquery_action_item';
 import { OsqueryFlyout } from '../../../../detections/components/osquery/osquery_flyout';
 import { getAlertDetailsFieldValue } from '../../../../common/lib/endpoint/utils/get_event_details_field_values';
+import { getThirdPartyAgentTypeFromEventModules } from '../../../../common/lib/endpoint/utils/get_third_party_agent_type_from_event_modules';
 import { useKibana } from '../../../../common/lib/kibana';
 import { getTimelineEventsDetailsFromRecord } from '../utils/get_timeline_events_details_from_record';
 import { useFlyoutTelemetry } from '../../../shared/hooks/use_flyout_telemetry';
@@ -274,7 +275,15 @@ export const TakeActionButton = memo(
       onAddExceptionTypeClick: handleOpenAddRuleException,
     });
 
-    const osqueryAvailableFlag = Boolean(osqueryAvailable);
+    const isThirdPartyAgent = useMemo(
+      () =>
+        getThirdPartyAgentTypeFromEventModules(
+          dataFormattedForFieldBrowser.find(({ field }) => field === 'event.module')?.values ??
+            undefined
+        ) !== undefined,
+      [dataFormattedForFieldBrowser]
+    );
+    const osqueryAvailableFlag = Boolean(osqueryAvailable) && !isThirdPartyAgent;
     const hasItems = useMemo(
       () =>
         getActionGroups({
@@ -375,7 +384,7 @@ export const TakeActionButton = memo(
             isInSecurityApp={isInSecurityApp}
             isRemoteDocument={isRemoteDocument}
             noteItems={noteItems}
-            osqueryAvailable={Boolean(osqueryAvailable)}
+            osqueryAvailable={osqueryAvailableFlag}
             osqueryItems={osqueryItemsArray}
             reportActionClicked={reportActionClicked}
             runAlertWorkflowItems={runWorkflowMenuItem}

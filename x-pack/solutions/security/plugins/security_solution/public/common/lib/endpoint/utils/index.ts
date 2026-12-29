@@ -11,3 +11,4 @@ export * from './parse_ecs_field_path';
 export * from './get_event_details_agent_id_field';
 export * from './get_event_details_field_values';
 export * from './get_host_platform';
+export * from './get_third_party_agent_type_from_event_modules';

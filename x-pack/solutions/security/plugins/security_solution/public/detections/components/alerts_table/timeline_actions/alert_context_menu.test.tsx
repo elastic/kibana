@@ -633,6 +633,55 @@ describe('Alert table context menu', () => {
     });
   });
 
+  describe('Osquery action', () => {
+    const osqueryActionButton = 'osquery-action-item';
+    const originalCapabilities = mockUseKibanaReturnValue.services.application.capabilities;
+
+    beforeEach(() => {
+      mockUseKibanaReturnValue.services.application.capabilities = {
+        ...originalCapabilities,
+        osquery: { writeLiveQueries: true, runSavedQueries: true },
+      } as typeof originalCapabilities;
+    });
+
+    afterEach(() => {
+      mockUseKibanaReturnValue.services.application.capabilities = originalCapabilities;
+    });
+
+    const renderWithEcs = (ecs: Ecs) =>
+      render(
+        <TestProviders>
+          <AlertContextMenu {...props} ecsRowData={ecs} scopeId={TimelineId.active} />
+        </TestProviders>
+      );
+
+    test('it renders the osquery action for alerts from an Elastic Agent host', () => {
+      const wrapper = renderWithEcs({
+        ...ecsRowData,
+        agent: { type: ['endpoint'], id: ['elastic-agent-id'] },
+      });
+
+      fireEvent.click(wrapper.getByTestId(actionMenuButton));
+
+      expect(wrapper.getByTestId(osqueryActionButton)).toBeInTheDocument();
+    });
+
+    test.each(['sentinel_one', 'crowdstrike', 'microsoft_defender_endpoint'])(
+      'it does not render the osquery action for third-party EDR (%s) alerts',
+      (eventModule) => {
+        const wrapper = renderWithEcs({
+          ...ecsRowData,
+          agent: { type: ['filebeat'], id: ['integration-agent-id'] },
+          event: { kind: ['signal'], module: [eventModule] },
+        });
+
+        fireEvent.click(wrapper.getByTestId(actionMenuButton));
+
+        expect(wrapper.queryByTestId(osqueryActionButton)).not.toBeInTheDocument();
+      }
+    );
+  });
+
   describe('more actions button', () => {
     const originalCanUseCases = mockUseKibanaReturnValue.services.cases.helpers.canUseCases;
 
