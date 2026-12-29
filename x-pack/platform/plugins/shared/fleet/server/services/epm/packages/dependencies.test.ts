@@ -15,7 +15,6 @@ describe('getPackageDependencies', () => {
   });
 
   it('returns null when package has no requires', () => {
-
     const packageInfo: InstallablePackage = {
       name: 'test-package',
       version: '1.0.0',
@@ -25,7 +24,6 @@ describe('getPackageDependencies', () => {
   });
 
   it('returns null when requires.content is undefined', () => {
-
     const packageInfo: InstallablePackage = {
       name: 'test-package',
       version: '1.0.0',
@@ -36,7 +34,6 @@ describe('getPackageDependencies', () => {
   });
 
   it('returns empty array when requires.content is empty', () => {
-
     const packageInfo: InstallablePackage = {
       name: 'test-package',
       version: '1.0.0',
@@ -47,7 +44,6 @@ describe('getPackageDependencies', () => {
   });
 
   it('returns mapped dependencies when package has requires.content', () => {
-
     const packageInfo: InstallablePackage = {
       name: 'test-package',
       version: '1.0.0',
@@ -66,7 +62,6 @@ describe('getPackageDependencies', () => {
   });
 
   it('maps package and version from each content item to name and version', () => {
-
     const packageInfo: InstallablePackage = {
       name: 'parent-package',
       version: '2.0.0',
@@ -82,7 +77,6 @@ describe('getPackageDependencies', () => {
   });
 
   it('returns null when package has only requires.input (required input packages are not installed)', () => {
-
     const packageInfo = {
       name: 'test-package',
       version: '1.0.0',
@@ -95,7 +89,6 @@ describe('getPackageDependencies', () => {
   });
 
   it('returns only requires.content dependencies and ignores requires.input', () => {
-
     const packageInfo = {
       name: 'test-package',
       version: '1.0.0',
