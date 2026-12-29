@@ -5,6 +5,7 @@ info:
 paths:
   /api/exception_lists/_duplicate:
     post:
+      x-space-isolated: false
       x-labels: [serverless, ess]
       operationId: DuplicateExceptionList
       x-codegen-enabled: true

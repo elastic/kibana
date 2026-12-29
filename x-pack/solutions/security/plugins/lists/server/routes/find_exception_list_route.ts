@@ -28,6 +28,7 @@ export const findExceptionListRoute = (router: ListsPluginRouter): void => {
           requiredPrivileges: [EXCEPTIONS_API_READ],
         },
       },
+      spaceIsolated: false,
     })
     .addVersion(
       {

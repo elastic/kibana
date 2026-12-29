@@ -163,7 +163,7 @@ const ToolbarIconButton = ({
       disabled={isDisabled}
       aria-label={label ?? rest['aria-label']}
       size={size}
-      iconSize={size}
+      iconSize={size === 'xs' ? 's' : size}
       css={cssProps}
       display={type === 'primary' ? 'fill' : 'base'}
       color={type === 'primary' ? 'primary' : 'text'}

@@ -141,7 +141,8 @@ const ComposedHeader = ({
   return (
     <div
       css={css`
-        width: ${width}px;
+        width: 100%;
+        max-width: ${width}px;
       `}
     >
       <AppHeaderView
@@ -186,7 +187,7 @@ const meta: Meta<ComposedHeaderStoryProps> = {
   component: ComposedHeader,
   decorators: [
     (Story) => (
-      <EuiPageTemplate>
+      <EuiPageTemplate minHeight={0}>
         <Story />
       </EuiPageTemplate>
     ),
@@ -233,7 +234,10 @@ export default meta;
 
 type Story = StoryObj<ComposedHeaderStoryProps>;
 
-export const FullHeader: Story = {};
+export const FullHeader: Story = {
+  tags: ['embeddable'],
+  parameters: { embeddable: { height: 140 } },
+};
 
 export const FullHeaderWithDescription: Story = {
   args: {
@@ -331,7 +335,8 @@ const LoadingHeader = ({
   return (
     <div
       css={css`
-        width: 900px;
+        width: 100%;
+        max-width: 900px;
       `}
     >
       <AppHeaderLoadingView menu={menuSkeleton} back={back} sticky={false} />
@@ -340,8 +345,10 @@ const LoadingHeader = ({
 };
 
 export const Loading: Story = {
+  tags: ['embeddable'],
   render: () => <LoadingHeader />,
   parameters: {
+    embeddable: { height: 64 },
     docs: {
       description: {
         story:

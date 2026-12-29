@@ -6,9 +6,10 @@
  */
 
 import type { Logger } from '@kbn/core/server';
-import type { ActionTypeRegistry } from '../../action_type_registry';
+import type { CatalogIconStore } from './catalog_icon_store';
 import { getErrorMessage } from './get_error_message';
 import { CATALOG_START_LOAD_TIMEOUT_MS } from './constants';
+import type { CatalogActionTypeRegistry } from './load_catalog_connector_types';
 import { loadCatalogConnectorTypes } from './load_catalog_connector_types';
 import type { CatalogActionType, ConnectorCatalogStorage, StoredCatalogDefinition } from './types';
 
@@ -22,8 +23,9 @@ export interface ConnectorCatalogHandle {
 interface StartConnectorCatalogDeps {
   /** The catalog config. With false, nothing is read or written. */
   isEnabled: boolean;
-  storage: Pick<ConnectorCatalogStorage, 'getManifest' | 'getDefinitions'>;
-  actionTypeRegistry: Pick<ActionTypeRegistry, 'has' | 'register'>;
+  storage: Pick<ConnectorCatalogStorage, 'getManifest' | 'getDefinitions' | 'getAssets'>;
+  actionTypeRegistry: CatalogActionTypeRegistry;
+  iconStore: CatalogIconStore;
   buildType: (definition: StoredCatalogDefinition) => CatalogActionType;
   logger: Logger;
   timeoutMs?: number;
@@ -33,6 +35,7 @@ export const startConnectorCatalog = ({
   isEnabled,
   storage,
   actionTypeRegistry,
+  iconStore,
   buildType,
   logger,
   timeoutMs = CATALOG_START_LOAD_TIMEOUT_MS,
@@ -54,6 +57,7 @@ export const startConnectorCatalog = ({
     const count = await loadCatalogConnectorTypes({
       storage,
       actionTypeRegistry,
+      iconStore,
       buildType,
       logger,
       signal,
@@ -81,7 +85,7 @@ export const startConnectorCatalog = ({
     }
     if (timedOut) {
       logger.warn(
-        `The first connector catalog load timed out after ${timeoutMs} ms. Only in-tree connector types are available.`
+        `The first connector catalog load timed out after ${timeoutMs} ms. Catalog connector types or their icons may be unavailable.`
       );
     }
   };

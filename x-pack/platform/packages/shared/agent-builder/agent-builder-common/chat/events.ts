@@ -160,6 +160,7 @@ export interface ToolResultEventData {
   tool_call_id: string;
   tool_id: string;
   results: ToolResult[];
+  intent?: string;
 }
 
 export type ToolResultEvent = ChatEventBase<ChatEventType.toolResult, ToolResultEventData>;

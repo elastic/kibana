@@ -430,6 +430,9 @@ apiTest.describe(
             // Each issue is on the page viewed last before it.
             js_error_pages: ['/cart', '/home'],
             failed_request_pages: ['/home'],
+            // The same pages named as Top pages names them: by their path, as the events report no route.
+            js_error_routes: ['/cart', '/home'],
+            failed_request_routes: ['/home'],
             http_request_count: 3,
             http_failed_request_count: 2,
             // All three requests report 10 ms, one with no response.
@@ -440,6 +443,9 @@ apiTest.describe(
             journey: ['/home', '/cart'],
             entry_page: '/home',
             exit_page: '/home',
+            journey_routes: ['/home', '/cart'],
+            entry_route: '/home',
+            exit_route: '/home',
             environment: ENVIRONMENT,
             user: { key: 'jane@example.com' },
             user_agent: { browser: 'Chrome', browser_version: '130', os: 'macOS', device: null },

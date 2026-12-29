@@ -7,6 +7,7 @@
 
 import {
   FILTER_VALUE_CAP,
+  includeFilterValue,
   partitionFilterValues,
   singleIncludedValue,
   toggleFilterValue,
@@ -38,6 +39,19 @@ describe('toggleFilterValue', () => {
 
     expect(toggleFilterValue(full, 'extra', false)).toEqual(full);
     expect(toggleFilterValue(full, 'v0', true)).toContainEqual({ value: 'v0', exclude: true });
+  });
+});
+
+describe('includeFilterValue', () => {
+  const chrome = { value: 'Chrome', exclude: false };
+
+  it('adds a value, and keeps one included already', () => {
+    expect(includeFilterValue([], 'Chrome')).toEqual([chrome]);
+    expect(includeFilterValue([chrome], 'Chrome')).toEqual([chrome]);
+  });
+
+  it('includes a value that is excluded', () => {
+    expect(includeFilterValue([{ value: 'Chrome', exclude: true }], 'Chrome')).toEqual([chrome]);
   });
 });
 

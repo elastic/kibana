@@ -7,6 +7,7 @@
 
 import {
   filterOptionsForInsertionContext,
+  getSearchTreeForInsertionContext,
   omitDisabledTriggers,
 } from './filter_options_for_insertion_context';
 import type { ActionOptionData } from '../types';
@@ -114,5 +115,44 @@ describe('filterOptionsForInsertionContext', () => {
       const result = filterOptionsForInsertionContext(withLoopActions, undefined);
       expect(result.map((o) => o.id)).toEqual(['triggers', 'elasticsearch', 'flowControl']);
     });
+  });
+});
+
+describe('getSearchTreeForInsertionContext', () => {
+  const manual: ActionOptionData = { id: 'manual', label: 'Manual', iconType: 'play' };
+  const casesGroup: ActionOptionData = {
+    id: 'triggers.cases',
+    label: 'Cases',
+    iconType: 'briefcase',
+    options: [{ id: 'cases.caseCreated', label: 'Case created', iconType: 'briefcase' }],
+  };
+  const triggers: ActionOptionData = {
+    id: 'triggers',
+    label: 'Triggers',
+    iconType: 'bolt',
+    options: [manual, casesGroup],
+  };
+  const http: ActionOptionData = { id: 'http', label: 'HTTP', iconType: 'globe' };
+  const options = [triggers, http];
+
+  it('groups the leaf triggers under Triggers and keeps trigger groups top-level', () => {
+    expect(getSearchTreeForInsertionContext(options, { mode: 'trigger' })).toEqual([
+      { ...triggers, options: [manual] },
+      casesGroup,
+    ]);
+  });
+
+  it('has no Triggers entry in trigger mode when there are only trigger groups', () => {
+    const onlyGroups = [{ ...triggers, options: [casesGroup] }, http];
+    expect(getSearchTreeForInsertionContext(onlyGroups, { mode: 'trigger' })).toEqual([casesGroup]);
+  });
+
+  it('is empty in trigger mode when there is no Triggers group', () => {
+    expect(getSearchTreeForInsertionContext([http], { mode: 'trigger' })).toEqual([]);
+  });
+
+  it('searches the same list it browses in the other modes', () => {
+    expect(getSearchTreeForInsertionContext(options, undefined)).toEqual(options);
+    expect(getSearchTreeForInsertionContext(options, { mode: 'step' })).toEqual([http]);
   });
 });

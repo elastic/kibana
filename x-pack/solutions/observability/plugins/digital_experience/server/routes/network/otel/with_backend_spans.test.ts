@@ -239,4 +239,15 @@ describe('onCluster', () => {
   it('reads nothing when only exclusions are left on the cluster', () => {
     expect(onCluster('us-east:traces-apm*,-traces-old', 'eu-west')).toBe('');
   });
+
+  it('keeps what names a cluster as it is when the cluster is every remote cluster', () => {
+    expect(
+      onCluster('traces-apm*,eu-west:custom-traces-*,-eu-west:traces-old,-us-east:*', '*')
+    ).toBe('*:traces-apm*,eu-west:custom-traces-*,eu-west:-traces-old,-us-east:*');
+  });
+
+  it('reads nothing on every remote cluster when they are all excluded', () => {
+    expect(onCluster('traces-apm*,-*:*', '*')).toBe('');
+    expect(onCluster('eu-west:traces-apm*,-us-east:*', '*')).toBe('eu-west:traces-apm*,-us-east:*');
+  });
 });

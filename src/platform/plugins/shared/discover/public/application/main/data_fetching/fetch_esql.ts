@@ -166,7 +166,7 @@ export async function fetchEsql({
   }
 }
 
-/** Copies table nullability onto the LIMIT 0 source. An empty table keeps the original source. */
+/** Copies table nullability onto the described source. An empty table keeps the original source. */
 function esqlSourceWithColumns(
   esqlSource: EsqlSource | undefined,
   columns: DatatableColumn[]

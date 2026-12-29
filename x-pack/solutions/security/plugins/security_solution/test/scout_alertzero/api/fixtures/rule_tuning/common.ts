@@ -7,6 +7,8 @@
 
 // Inlined: Playwright's esbuild cannot load the managed YAML behind @kbn/workflows/managed.
 export const RULE_TUNING_REVIEW_WORKFLOW_ID = 'system-security-rule-tuning-review';
+/** The sweep the worker starts, which finds what was seeded and starts the reviews. */
+export const RULE_TUNING_SWEEP_WORKFLOW_ID = 'system-security-rule-tuning-worker';
 /** The title `tuning_review.yaml` gives the entry proposal. */
 export const TUNING_ENTRY_PROPOSAL_TITLE = 'Review rule for tuning';
 export const APPLIED_TAG = 'detection-watch:tuning-applied';

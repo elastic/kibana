@@ -19,7 +19,6 @@ const KNOWLEDGE_INDICATOR: QueryLink = {
     description: 'Checkout calls time out',
     esql: { query: 'FROM logs | WHERE message : "timeout" | KEEP message' },
     severity_score: 70,
-    type: 'match',
     features: [{ id: 'checkout' }],
   },
   source_id: 'source-1',
@@ -29,6 +28,7 @@ const KNOWLEDGE_INDICATOR: QueryLink = {
 
 const CONTEXT = {
   knowledgeIndicator: KNOWLEDGE_INDICATOR,
+  series: 'series-1',
   ruleId: 'rule-1',
   entity: { type: 'service', name: 'checkout' } as const,
   sourceTitle: 'Checkout logs',
@@ -87,6 +87,7 @@ describe('toUnusualMinuteReading', () => {
         normal_level: 2,
         baseline: BASELINE,
         ki_id: 'ki-timeouts',
+        series: 'series-1',
         source_title: 'Checkout logs',
         linked_feature_ids: ['checkout'],
       },

@@ -27,10 +27,6 @@ import { useDashboardPreviewUnifiedSearch } from './use_dashboard_preview_unifie
 import { useRegisterCanvasActionButtons } from './use_register_canvas_action_buttons';
 
 const dashboardCanvasContentStyles = {
-  actions: ({ euiTheme }: UseEuiTheme) =>
-    css({
-      padding: euiTheme.size.m,
-    }),
   renderer: ({ euiTheme }: UseEuiTheme) =>
     css({
       flex: 1,

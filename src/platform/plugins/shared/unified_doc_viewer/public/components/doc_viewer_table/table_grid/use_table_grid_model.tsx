@@ -149,6 +149,7 @@ export const useTableGridModel = ({
           defaultMessage: 'Field',
         }),
         sizing: NAME_COLUMN_SIZING,
+        rowHeader: true,
         visibleCellActions: 3,
         actions: fieldCellActions,
         renderCell: (context) =>
