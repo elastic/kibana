@@ -18,6 +18,18 @@ const template = {
   variables: { report_text: 'report' },
 };
 
+const modelOn = (templateRequired: boolean, invoke = jest.fn(), chatComplete = jest.fn()) =>
+  ({
+    connector: templateRequired
+      ? {
+          connectorId: 'daybreak',
+          metadata: { capabilities: { templates: { policy: 'required' } } },
+        }
+      : { connectorId: 'frontier', metadata: {} },
+    chatModel: { withStructuredOutput: jest.fn().mockReturnValue({ invoke }) },
+    inferenceClient: { chatComplete },
+  }) as unknown as ScopedModel;
+
 describe('invokeHuntStructured', () => {
   it('sends the prompt on a connector that accepts messages', async () => {
     const invoke = jest.fn().mockResolvedValue({ dataset: 'okta.system' });
@@ -60,6 +72,45 @@ describe('invokeHuntStructured', () => {
       messages: [{ role: 'user', content: '' }],
       template,
     });
+  });
+
+  it('passes the abort signal to the template call', async () => {
+    const chatComplete = jest.fn().mockResolvedValue({ content: '{"dataset":"okta.system"}' });
+    const model = modelOn(true, jest.fn(), chatComplete);
+    const { signal } = new AbortController();
+
+    await expect(
+      invokeHuntStructured({ model, schema, prompt: 'pick a dataset', template, signal })
+    ).resolves.toEqual({ dataset: 'okta.system' });
+
+    expect(chatComplete).toHaveBeenCalledWith({
+      stream: false,
+      messages: [{ role: 'user', content: '' }],
+      template,
+      abortSignal: signal,
+    });
+  });
+
+  it('throws without calling the model when a template is required and none is given', async () => {
+    const invoke = jest.fn();
+    const chatComplete = jest.fn();
+    const model = modelOn(true, invoke, chatComplete);
+
+    await expect(invokeHuntStructured({ model, schema, prompt: 'pick a dataset' })).rejects.toThrow(
+      Error
+    );
+    expect(chatComplete).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('sends the prompt without a template on a connector that accepts messages', async () => {
+    const invoke = jest.fn().mockResolvedValue({ dataset: 'okta.system' });
+    const model = modelOn(false, invoke);
+
+    await expect(
+      invokeHuntStructured({ model, schema, prompt: 'pick a dataset' })
+    ).resolves.toEqual({ dataset: 'okta.system' });
+    expect(invoke).toHaveBeenCalledWith('pick a dataset');
   });
 
   it('uses the tier model when the gateway rejects the template', async () => {

@@ -188,9 +188,22 @@ describe('generateConfigSchema', () => {
         validatorServices
       );
 
-      expect(mockConfigUtils.ensureUriAllowed).toHaveBeenCalledWith(
-        'https://service.example.com/api'
+      expect(mockConfigUtils.ensureUriAllowed).toHaveBeenCalledWith('https://service.example.com');
+    });
+
+    it.each([
+      ['https://user:pass@example.com:8443/path?token=secret', 'https://example.com:8443'],
+      ['ldaps://user:pass@dc.example.com:636/dc=example', 'ldaps://dc.example.com:636'],
+      ['not a url', 'not a url'],
+    ])('checks %s as %s, so the error does not contain secrets', (serviceUrl, checkedUrl) => {
+      const validator = generateConfigSchema(
+        z.object({ serviceUrl: z.string().meta({ validate: { allowedHosts: true } }) })
       );
+
+      validator.customValidator!({ serviceUrl }, validatorServices);
+
+      expect(mockConfigUtils.ensureUriAllowed).toHaveBeenCalledTimes(1);
+      expect(mockConfigUtils.ensureUriAllowed).toHaveBeenCalledWith(checkedUrl);
     });
 
     it('throws when a config URL is not in allowedHosts', () => {
@@ -221,9 +234,9 @@ describe('generateConfigSchema', () => {
 
     it('supports opting out via meta validate.allowedHosts=false', () => {
       mockConfigUtils.ensureUriAllowed.mockImplementation((uri: string) => {
-        if (uri === 'https://not-allowed.example.com/webhook') {
+        if (uri === 'https://not-allowed.example.com') {
           throw new Error(
-            'target url "https://not-allowed.example.com/webhook" is not added to the Kibana config xpack.actions.allowedHosts'
+            'target url "https://not-allowed.example.com" is not added to the Kibana config xpack.actions.allowedHosts'
           );
         }
       });
@@ -247,9 +260,7 @@ describe('generateConfigSchema', () => {
       ).not.toThrow();
 
       expect(mockConfigUtils.ensureUriAllowed).toHaveBeenCalledWith('https://allowed.example.com');
-      expect(mockConfigUtils.ensureUriAllowed).not.toHaveBeenCalledWith(
-        'https://not-allowed.example.com/webhook'
-      );
+      expect(mockConfigUtils.ensureUriAllowed).toHaveBeenCalledTimes(1);
     });
   });
 
