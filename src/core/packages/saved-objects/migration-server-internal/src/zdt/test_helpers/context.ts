@@ -42,6 +42,7 @@ export const createMigrationConfigMock = (
   },
   useCumulativeLogger: false,
   cleanupOutdatedIndices: false,
+  cleanupOutdatedIndicesMinAgeDays: 30,
   ...parts,
 });
 

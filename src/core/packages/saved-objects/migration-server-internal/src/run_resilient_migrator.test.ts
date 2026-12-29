@@ -152,6 +152,7 @@ const mockOptions = (): RunResilientMigratorParams => {
       },
       useCumulativeLogger: false,
       cleanupOutdatedIndices: false,
+      cleanupOutdatedIndicesMinAgeDays: 30,
     },
     typeRegistry: savedObjectTypeRegistryMock,
     docLinks: docLinksServiceMock.createSetupContract(),
