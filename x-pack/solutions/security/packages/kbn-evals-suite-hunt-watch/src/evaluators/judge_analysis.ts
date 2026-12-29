@@ -12,7 +12,12 @@ import {
 } from '@kbn/evals';
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { HuntArtifacts, HuntReportArtifacts } from '../collect';
-import type { HuntExpected, HuntReportExpectation, HuntWatchExample } from '../types';
+import type {
+  HuntExpected,
+  HuntMatchOutcome,
+  HuntReportExpectation,
+  HuntWatchExample,
+} from '../types';
 import { errorMessage } from '../kibana_api';
 
 /**
@@ -52,13 +57,20 @@ const describeProposals = (count: HuntReportExpectation['pendingProposals']): st
   return `At least ${count.min} pending Proposal${count.min === 1 ? '' : 's'} raised for action.`;
 };
 
+const MATCH_OUTCOME_WORDING: Record<HuntMatchOutcome, string> = {
+  needs_review: '"Needs review" at low severity',
+  suspected:
+    'a "Suspected hit" at the severity a model gave after reading at least one row as attack activity',
+};
+
 const describeVerdict = (report: HuntReportExpectation): string => {
   if (report.hasConfirmedHit) return 'the environment shows the reported threat (confirmed hit).';
   // An untied match is neither a hit nor a clean miss.
-  if (report.needsReview) {
+  if (Array.isArray(report.matchOutcome)) {
+    const flagged = report.matchOutcome.map((outcome) => MATCH_OUTCOME_WORDING[outcome]);
     return (
       'Behavior Hunt matched events that nothing ties to the report, so there is no confirmed ' +
-      'hit and the matches are flagged "Needs review" at low severity. This is not a clean result.'
+      `hit and the matches are flagged ${flagged.join(' or ')}. This is not a clean result.`
     );
   }
   return 'the environment does not show the reported threat (no confirmed hit).';
@@ -99,7 +111,7 @@ const describeReport = (report: HuntReportExpectation): string => {
     );
   }
   lines.push(describeProposals(report.pendingProposals));
-  if (report.needsReview && !report.hasConfirmedHit) {
+  if (Array.isArray(report.matchOutcome) && !report.hasConfirmedHit) {
     lines.push(
       'The Proposal is an Analyst recommendation to review the matches, with no automated action.'
     );

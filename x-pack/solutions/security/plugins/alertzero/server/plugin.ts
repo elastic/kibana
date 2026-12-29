@@ -64,6 +64,7 @@ import { WatchWorkflowsManagementClientImpl } from './services/watches/watch_wor
 import { ScanFailuresService } from './services/scan_failures/scan_failures_service';
 import { ActionsService } from './services/actions/actions_service';
 import type { HuntServices } from './services/watches/hunt';
+import { MATCH_VALIDATION_FEATURE_FLAG } from './services/watches/hunt/validation/validate_unlinked_matches';
 import { listActionsTool } from './agent_builder_tools/list_actions_tool';
 import { isSpaceSupported } from './lib/is_space_supported';
 import { createAssertAlertZeroAccess } from './agent_builder_tools/assert_alertzero_access';
@@ -128,6 +129,8 @@ export class AlertZeroPlugin implements Plugin<
   private coreStart?: CoreStart;
   private triageGroupingEnabled = true;
   private triageGroupingFlagSubscription?: Subscription;
+  private matchValidationEnabled = MATCH_VALIDATION_FEATURE_FLAG.fallback;
+  private matchValidationFlagSubscription?: Subscription;
   private scanFailuresService?: ScanFailuresService;
   private threatIntelSupplyService?: ThreatIntelSupplyService;
 
@@ -364,6 +367,11 @@ export class AlertZeroPlugin implements Plugin<
       .subscribe((enabled) => {
         this.triageGroupingEnabled = enabled;
       });
+    this.matchValidationFlagSubscription = core.featureFlags
+      .getBooleanValue$(MATCH_VALIDATION_FEATURE_FLAG.key, MATCH_VALIDATION_FEATURE_FLAG.fallback)
+      .subscribe((enabled) => {
+        this.matchValidationEnabled = enabled;
+      });
     this.fleetAgentService = plugins.fleet?.agentService;
     this.proposals = plugins.proposals;
     this.agentBuilderConversations = plugins.agentBuilder?.conversations;
@@ -477,6 +485,7 @@ export class AlertZeroPlugin implements Plugin<
       getProposalPrivileges: () => this.requireProposals().getProposalPrivileges(),
       getInference: () => plugins.inference,
       getSearchInferenceEndpoints: () => plugins.searchInferenceEndpoints,
+      isMatchValidationEnabled: () => this.matchValidationEnabled,
       mitreDataClient,
     };
 
@@ -594,5 +603,6 @@ export class AlertZeroPlugin implements Plugin<
 
   stop() {
     this.triageGroupingFlagSubscription?.unsubscribe();
+    this.matchValidationFlagSubscription?.unsubscribe();
   }
 }
