@@ -9,7 +9,7 @@ description: "Page layout and no-data states with KibanaPageTemplate."
 
 Import it from `@kbn/shared-ux-page-kibana-template`. Use EUI's page-template props (`offset`, `restrictWidth`, `panelled`, sections) for the page body.
 
-For the **route header** (title, tabs, back, app menu), use [App Header](https://github.com/elastic/kibana/blob/main/src/core/packages/chrome/app-header/README.md). Do not add new `KibanaPageTemplate.Header` or `pageHeader` consumers for that slot.
+For the **route header** (title, tabs, back, app menu), use [App Header](https://github.com/elastic/kibana/blob/main/docs-dev/chrome/app-header.md). Do not add new `KibanaPageTemplate.Header` or `pageHeader` consumers for that slot.
 
 ## Empty content
 

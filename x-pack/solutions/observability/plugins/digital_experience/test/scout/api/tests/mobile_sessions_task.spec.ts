@@ -378,6 +378,7 @@ apiTest.describe(
           end_time: at(40 * SECOND_MS),
           duration_ms: 40 * SECOND_MS,
           event_count: 6,
+          has_replay: false,
           crash_count: 1,
           exception_count: 0,
           native_crash_count: 1,
