@@ -27,7 +27,7 @@ const meta: Meta<AppHeaderDescriptionStoryProps> = {
   component: HeaderWithDescription,
   decorators: [
     (Story) => (
-      <EuiPageTemplate>
+      <EuiPageTemplate minHeight={0}>
         <Story />
       </EuiPageTemplate>
     ),
@@ -47,6 +47,8 @@ export const Description: Story = {
 
 export const DescriptionWithLearnMore: Story = {
   name: 'Description with Learn more',
+  tags: ['embeddable'],
+  parameters: { embeddable: { height: 88 } },
   args: {
     title: 'Data federation',
     description: {

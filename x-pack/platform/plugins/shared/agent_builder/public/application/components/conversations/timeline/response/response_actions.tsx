@@ -28,6 +28,7 @@ import { ExecutionMetadataPopover } from './execution_metadata_popover';
 import { TraceButton } from './trace_button';
 import { FeedbackActions } from './feedback_actions';
 import { CreateThreadButton } from './create_thread_button';
+import { MessageTime } from '../author_header';
 
 const copyLabels = {
   response: {
@@ -54,9 +55,23 @@ const actionsStyles =
     css`
       opacity: ${isVisible ? 1 : 0};
       transition: opacity 0.2s ease;
-      .euiButtonIcon,
-      .euiButtonEmpty {
-        color: ${euiTheme.colors.textDisabled};
+      button:not([aria-pressed='true']) {
+        color: ${euiTheme.colors.textSubdued};
+      }
+      @media (hover: none) {
+        opacity: 1;
+      }
+    `;
+
+const timeStyles =
+  (isVisible: boolean) =>
+  ({ euiTheme }: UseEuiTheme) =>
+    css`
+      margin-inline-start: calc(${euiTheme.size.base} - ${euiTheme.size.xs});
+      opacity: ${isVisible ? 1 : 0};
+      transition: opacity 0.2s ease;
+      @media (hover: none) {
+        opacity: 1;
       }
     `;
 
@@ -70,6 +85,9 @@ interface ResponseActionsProps {
   copyTarget?: keyof typeof copyLabels;
   /** When set, renders the thumbs up/down feedback buttons. */
   executionId?: string;
+  /** When set, the time of the message is shown after the actions while `isTimeVisible`. */
+  startedAt?: string;
+  isTimeVisible?: boolean;
 }
 
 export const ResponseActions: React.FC<ResponseActionsProps> = ({
@@ -79,6 +97,8 @@ export const ResponseActions: React.FC<ResponseActionsProps> = ({
   steps,
   copyTarget = 'response',
   executionId,
+  startedAt,
+  isTimeVisible = false,
 }) => {
   const { addSuccessToast } = useToasts();
   const isTracingEnabled = useTracingEnabled();
@@ -115,6 +135,7 @@ export const ResponseActions: React.FC<ResponseActionsProps> = ({
       gutterSize="xs"
       alignItems="center"
       responsive={false}
+      wrap
       css={actionsStyles(isVisible || isOpeningThreadHere)}
     >
       <EuiFlexItem grow={false}>
@@ -124,6 +145,7 @@ export const ResponseActions: React.FC<ResponseActionsProps> = ({
             aria-label={copyLabel}
             onClick={handleCopy}
             color="text"
+            size="xs"
             data-test-subj="responseCopyButton"
             {...getEbtProps({
               element: AGENT_BUILDER_UI_EBT.element.pageContent,
@@ -156,6 +178,15 @@ export const ResponseActions: React.FC<ResponseActionsProps> = ({
       {executionId && (
         <EuiFlexItem grow={false}>
           <FeedbackActions executionId={executionId} />
+        </EuiFlexItem>
+      )}
+      {startedAt && (
+        <EuiFlexItem
+          grow={false}
+          css={timeStyles(isTimeVisible)}
+          data-test-subj="responseActionsTime"
+        >
+          <MessageTime startedAt={startedAt} />
         </EuiFlexItem>
       )}
     </EuiFlexGroup>

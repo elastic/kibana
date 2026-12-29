@@ -22,7 +22,7 @@ const createProvider = ({ flag = true, assistant = false } = {}) => {
 describe('createElasticAppsProvider', () => {
   it.each([true, false])('isEnabled follows the Nightshift flag (%p)', async (flag) => {
     const { provider, getBooleanValue$ } = createProvider({ flag });
-    await expect(provider.isEnabled()).resolves.toBe(flag);
+    await expect(provider.isEnabled?.()).resolves.toBe(flag);
     expect(getBooleanValue$).toHaveBeenCalledWith(NIGHTSHIFT_ENABLED_FLAG, false);
   });
 

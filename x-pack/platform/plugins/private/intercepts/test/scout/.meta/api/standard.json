@@ -1,5 +1,5 @@
 {
-  "sha1": "229a3e6cede02f955579f238bc295862b4e039f6",
+  "sha1": "12022c0ad6dafcf573593041495e1975bab09391",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -7,7 +7,7 @@
     {
       "id": "4396a82073ee9b0-047ec91879a4c12",
       "title": "Intercept User Interaction APIs returns an empty object when no interaction exists",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -21,13 +21,13 @@
       "location": {
         "file": "x-pack/platform/plugins/private/intercepts/test/scout/api/tests/interaction_apis.spec.ts",
         "line": 28,
-        "column": 68
+        "column": 7
       }
     },
     {
       "id": "4396a82073ee9b0-32cd5e568b1fcfc",
       "title": "Intercept User Interaction APIs records and returns the last interaction",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -40,14 +40,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/intercepts/test/scout/api/tests/interaction_apis.spec.ts",
-        "line": 39,
-        "column": 11
+        "line": 38,
+        "column": 74
       }
     },
     {
       "id": "5f0cc5bea9f776c-2df4fbb964ab8b9",
       "title": "Intercept Trigger APIs returns 204 when no trigger info exists",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -60,14 +60,14 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/intercepts/test/scout/api/tests/trigger_apis.spec.ts",
-        "line": 21,
+        "line": 20,
         "column": 6
       }
     },
     {
       "id": "5f0cc5bea9f776c-7ba29998e2367a6",
       "title": "Intercept Trigger APIs returns trigger info when it exists",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -80,7 +80,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/private/intercepts/test/scout/api/tests/trigger_apis.spec.ts",
-        "line": 32,
+        "line": 31,
         "column": 16
       }
     }

@@ -27,12 +27,16 @@ import {
   ATTR_ERROR_KIND,
   ATTR_ERROR_THRESHOLD,
   ATTR_ERROR_USER_PERCEIVED,
+  ATTR_FRAME_COUNT,
+  ATTR_FRAME_FROZEN_COUNT,
+  ATTR_FRAME_SLOW_COUNT,
   ATTR_SCREEN_NAME,
   ATTR_SESSION_PREVIOUS_ID,
   ATTR_START_TYPE,
   ERROR_KIND_ANR,
   EVENT_APP_START,
   EVENT_SCREEN_CLICK,
+  EVENT_SCREEN_RENDERING,
   EVENT_SESSION_END,
   EVENT_SESSION_START,
   SPAN_SCREEN_LOAD,
@@ -78,6 +82,12 @@ const SEVERITY_TEXT: Readonly<Record<number, string>> = {
   [SEVERITY_FATAL]: 'FATAL',
 };
 
+/** Shared RUM session replay data stream (`logs-rum.replay.otel-*`). */
+export const MOBILE_REPLAY_INDEX = 'logs-rum.replay.otel-default';
+export const MOBILE_REPLAY_FORMAT_MP4_H264 = 'mp4/h264';
+/** Video segment custom event type (`VIDEO_EVENT_TYPE = 5`, matches rrweb Custom). */
+export const MOBILE_REPLAY_VIDEO_EVENT_TYPE = 5;
+
 export type NetworkConnectionType = 'wifi' | 'cell' | 'unavailable' | 'unknown';
 
 export interface NetworkConnection {
@@ -108,6 +118,10 @@ export interface EdotReactNativeClientOptions {
   slowdown?: number;
   /** Multiplies how often the device freezes, with proposed signals. */
   freezeFactor?: number;
+  /** Whether the device reports frames, so that screen views write a rendering event. */
+  reportsFrames?: boolean;
+  /** Multiplies how often frames are slow or frozen. */
+  jankFactor?: number;
 }
 
 export interface HttpRequestOptions {
@@ -213,6 +227,9 @@ export abstract class EdotReactNativeClientBase {
   /** Whether the SDK adds the cellular details to every span, not only to HTTP spans. */
   protected abstract readonly cellularOnAllSpans: boolean;
 
+  /** Instrumentation scope name for session replay logs emitted by this platform SDK. */
+  protected abstract readonly replayScopeName: string;
+
   /** How the SDK writes the UUIDs it generates. */
   protected abstract formatUuid(uuid: string): string;
 
@@ -278,6 +295,14 @@ export abstract class EdotReactNativeClientBase {
   private get ecsGeoAttributes(): Record<string, unknown> {
     const { geo, geoFieldNames } = this.options;
     return geo && geoFieldNames !== 'otel' ? geoAttributes(geo, 'ecs') : {};
+  }
+
+  public get reportsFrames(): boolean {
+    return this.options.reportsFrames ?? false;
+  }
+
+  public get jankFactor(): number {
+    return this.options.jankFactor ?? 1;
   }
 
   protected get network(): NetworkConnection {
@@ -453,6 +478,26 @@ export abstract class EdotReactNativeClientBase {
     return this.event(this.interactionsScope, EVENT_SCREEN_CLICK);
   }
 
+  /** The frames of a screen view, written when the user leaves it. */
+  screenRendering({
+    screenName,
+    frames,
+    slow,
+    frozen,
+  }: {
+    screenName: string;
+    frames: number;
+    slow: number;
+    frozen: number;
+  }): EdotLog {
+    return this.event(SCREEN_SCOPE, EVENT_SCREEN_RENDERING, {
+      [ATTR_SCREEN_NAME]: screenName,
+      [ATTR_FRAME_COUNT]: frames,
+      [ATTR_FRAME_SLOW_COUNT]: slow,
+      [ATTR_FRAME_FROZEN_COUNT]: frozen,
+    });
+  }
+
   /** A screen loading, from the start of the view until it has appeared. */
   screenLoad({
     screenName,
@@ -568,6 +613,74 @@ export abstract class EdotReactNativeClientBase {
       'app.widget.id': id,
       ...(name ? { 'app.widget.name': name } : {}),
     });
+  }
+
+  private replayLog(eventName: string, attributes: Record<string, unknown>): EdotLog {
+    const distroVersion = this.resourceAttributes['telemetry.distro.version'];
+    return new EdotLog({ _index: MOBILE_REPLAY_INDEX })
+      .eventName(eventName)
+      .scope({
+        name: this.replayScopeName,
+        ...(typeof distroVersion === 'string' ? { version: distroVersion } : {}),
+      })
+      .addResourceAttributes(this.resourceAttributes)
+      .addAttributes({ ...this.logAttributes, ...attributes });
+  }
+
+  /** Emits `elastic.replay.start` when a mobile B2 (`mp4/h264`) replay segment begins. */
+  replayStart({
+    segmentId,
+    trigger,
+    format = MOBILE_REPLAY_FORMAT_MP4_H264,
+    screenName,
+  }: {
+    segmentId: string;
+    trigger: 'sampled' | 'error';
+    format?: string;
+    screenName?: string;
+  }): EdotLog {
+    return this.replayLog('elastic.replay.start', {
+      'elastic.replay.segment.id': this.formatUuid(segmentId),
+      'elastic.replay.trigger': trigger,
+      'elastic.replay.format': format,
+      ...(screenName ? { 'screen.name': screenName } : {}),
+    });
+  }
+
+  /** Emits one `elastic.replay.event` record (or one UTF-8 chunk of a large video envelope). */
+  replayEvent({
+    segmentId,
+    sequence,
+    eventType = MOBILE_REPLAY_VIDEO_EVENT_TYPE,
+    format = MOBILE_REPLAY_FORMAT_MP4_H264,
+    body,
+    screenName,
+    chunk,
+    packed = false,
+  }: {
+    segmentId: string;
+    sequence: number;
+    eventType?: number;
+    format?: string;
+    body: string;
+    screenName?: string;
+    chunk?: { index: number; count: number };
+    packed?: boolean;
+  }): EdotLog {
+    return this.replayLog('elastic.replay.event', {
+      'elastic.replay.segment.id': this.formatUuid(segmentId),
+      'elastic.replay.sequence': sequence,
+      'elastic.replay.event.type': eventType,
+      'elastic.replay.format': format,
+      ...(screenName ? { 'screen.name': screenName } : {}),
+      ...(chunk
+        ? {
+            'elastic.replay.chunk.index': chunk.index,
+            'elastic.replay.chunk.count': chunk.count,
+          }
+        : {}),
+      ...(packed ? { 'elastic.replay.packed': true } : {}),
+    }).message(body);
   }
 }
 

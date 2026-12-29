@@ -94,8 +94,8 @@ describe('getLifecycleTimelineLayout', () => {
     );
 
     expect(ticks).toEqual([
-      { id: 'recent', label: '0' },
-      { id: 'oldest', label: '1d' },
+      { id: 'recent', label: '0', gridColumn: '1 / span 1' },
+      { id: 'oldest', label: '1d', gridColumn: '2 / span 1' },
     ]);
     expect(endLabel).toEqual({ label: '30d' });
   });
@@ -116,8 +116,26 @@ describe('getLifecycleTimelineLayout', () => {
 
     expect(grid).toEqual({
       gridTemplateColumns: 'minmax(96px, 1fr) minmax(96px, 1fr) minmax(96px, 1fr)',
-      narrow: { maxWidthPx: 432, gridTemplateColumns: 'repeat(3, minmax(96px, 1fr))' },
+      narrow: {
+        maxWidthPx: 432,
+        gridTemplateColumns: 'minmax(96px, 1fr) minmax(96px, 1fr) minmax(96px, 1fr)',
+      },
       minWidth: '288px',
     });
+  });
+
+  it('keeps a column for each period passed, collapsing the ones left out', () => {
+    const { grid, periods, ticks } = getLifecycleTimelineLayout([
+      period('recent', 7),
+      period('older', 5),
+      period('oldest'),
+    ]);
+
+    expect(grid.gridTemplateColumns).toBe('minmax(96px, 1fr) minmax(0px, 0fr) minmax(96px, 1fr)');
+    expect(grid.narrow?.gridTemplateColumns).toBe(
+      'minmax(96px, 1fr) minmax(0px, 0fr) minmax(96px, 1fr)'
+    );
+    expect(periods.map(({ gridColumn }) => gridColumn)).toEqual(['1 / span 1', '3 / span 1']);
+    expect(ticks.map(({ gridColumn }) => gridColumn)).toEqual(['1 / span 1', '3 / span 1']);
   });
 });

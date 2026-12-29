@@ -43,7 +43,7 @@ import {
   mergeAlertQueryRuntimeMappings,
   validateRuntimeFieldsCount,
   type UpdateByQueryRequestWithRuntimeMappings,
-} from './alert_query_runtime_mappings';
+} from '../../../../utils/alert_query_runtime_mappings';
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
 import {
   prefetchAllPreviousStatusesByIds,

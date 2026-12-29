@@ -21,6 +21,11 @@
  *   `elastic.error.duration` and `elastic.error.threshold` in ms, `elastic.error.fatal`, and on
  *   Android `elastic.error.user_perceived`; their stack traces show where the app blocked the main
  *   thread
+ * - `elastic.app.screen.rendering` events, one per screen view when the user leaves it, with
+ *   `app.screen.name`, `elastic.app.screen.frame.count`, `.frame.slow.count` (over 16 ms) and
+ *   `.frame.frozen.count` (over 700 ms); only from Android API 24+ and iOS 18+ devices, and not for
+ *   a view cut by a crash. Slow and frozen frames don't overlap, and slower devices and the newest
+ *   version have more
  * - `traces-generic.otel-default`: `elastic.app.screen.load` spans with `app.screen.name`, which
  *   parent the HTTP CLIENT spans of the screen, and the SERVER spans of the backends that answer
  * - every span and log written while a screen is shown carries its `app.screen.name`

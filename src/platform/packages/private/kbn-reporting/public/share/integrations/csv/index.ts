@@ -17,13 +17,16 @@ export const reportingCsvExportShareIntegration = ({
   startServices$,
   csvConfig,
   isServerless,
+  getUseCsvV2,
 }: ExportModalShareOpts): RegisterShareIntegrationArgs<ExportShare<ReportingCSVSharingData>> => {
   return {
     id: 'csvReports',
     groupId: 'export',
     getShareIntegrationConfig: async (...args) => {
       const { getShareMenuItems } = await import('./csv_export_config');
-      return getShareMenuItems({ apiClient, startServices$, csvConfig, isServerless })(...args);
+      return getShareMenuItems({ apiClient, startServices$, csvConfig, isServerless, getUseCsvV2 })(
+        ...args
+      );
     },
     prerequisiteCheck: ({ license, capabilities }) => {
       if (!license) {

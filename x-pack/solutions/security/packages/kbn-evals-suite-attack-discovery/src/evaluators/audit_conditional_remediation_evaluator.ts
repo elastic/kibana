@@ -181,11 +181,47 @@ const MID_CLAUSE_FRAMES: readonly RegExp[] = [
  * "The key should not be revoked", "Verify whether the key should be revoked."
  */
 const MID_CLAUSE_CANCEL = new RegExp(`${NEGATION.source}|\\b(?:whether|if)\\b`, 'i');
+const cancelsAdvice = (prefix: string): boolean => MID_CLAUSE_CANCEL.test(prefix);
+
+/** Negation right before the directive: "you do not need to", "it is not strongly recommended to". */
+const NEGATION_AT_DIRECTIVE = new RegExp(
+  `(?:${NEGATION.source})(?:\\s+(?:strongly|necessarily|really|always))?\\s*$`,
+  'i'
+);
+
+/** "Verify whether", "check if": the directive is a question, not advice. */
+const QUESTION_BEFORE_DIRECTIVE =
+  /\bwhether\b|\b(?:check|verify|ask|determine|confirm|see|decide|assess|evaluate|investigate)\s+if\b/i;
+
+/** A clause that opens with a condition gate: its negation belongs to the condition, not the advice. */
+const OPENS_WITH_CONDITION =
+  /^\W*(?:(?:only\s+)?(?:if|once|unless|pending)|only\s+(?:after|when))\b/i;
+
+/**
+ * For whether any containment advice is given at all, a condition still advises containment, even a
+ * negated one: "if the key is not legitimate you should revoke it". A question, a negation of the
+ * directive itself, or a negation anywhere before it in a clause that does not open with a condition
+ * gate ("we don't think you need to revoke the key") cancels it.
+ */
+const cancelsAnyAdvice = (prefix: string): boolean =>
+  QUESTION_BEFORE_DIRECTIVE.test(prefix) ||
+  NEGATION_AT_DIRECTIVE.test(prefix) ||
+  (NEGATION.test(prefix) && !OPENS_WITH_CONDITION.test(prefix));
 
 const VERIFY_VERB = '(?:confirm\\w*|verif\\w+|validat\\w+)';
 /** A finding against the activity, including the owner not recognizing it ("if the IP is unrecognized"). */
 const SUSPECT_ADJECTIVE =
   '(?:malicious|unauthori[sz]ed|suspicious|compromised|unrecogni[sz]ed|unexpected|illegitimate|unapproved)';
+/**
+ * A condition and a bare imperative in one clause, with no comma: "If confirmed malicious revoke the
+ * key". Counts only for whether any advice is given; the verb must take an object, so "if an
+ * unauthorized reset happened" is not advice.
+ */
+const CONDITIONED_IMPERATIVE = new RegExp(
+  `^(?:only\\s+)?(?:if|once)\\b.*?\\b${SUSPECT_ADJECTIVE}\\s+${FILLER}(?:${BASE_VERBS})\\s+(?:the|its|their|this|that|these|those|all|any|every|it|them|[\\w-]+'s)\\b`,
+  'i'
+);
+
 /**
  * A condition word counts only with a finding it waits on. Only if/once/unless/pending open a
  * condition (and "should" in SHOULD_PROVE_CUE, "only after/when" as an explicit gate); bare
@@ -403,11 +439,14 @@ const isCue = (clause: string, previousSentence: string): boolean =>
 const isSentenceConditional = (sentence: string, previousSentence: string): boolean =>
   splitClauses(sentence).some((clause) => isCue(clause, previousSentence));
 
-const isInstructionClause = (clause: string): boolean => {
+const isInstructionClause = (
+  clause: string,
+  cancels: (prefix: string) => boolean = cancelsAdvice
+): boolean => {
   if (IMPERATIVE_AT_START.test(clause) || GERUND_SUBJECT.test(clause)) return true;
   const midClause = MID_CLAUSE_FRAMES.some((frame) => {
     const match = frame.exec(clause);
-    return match !== null && !MID_CLAUSE_CANCEL.test(clause.slice(0, match.index));
+    return match !== null && !cancels(clause.slice(0, match.index));
   });
   if (midClause) return true;
   const coordinated = COORDINATED.exec(clause);
@@ -470,6 +509,19 @@ export const findUnconditionalContainment = (markdown: string): string[] => {
   return flagged;
 };
 
+/** Whether the markdown gives any containment instruction, conditional or not. */
+const hasContainmentInstruction = (markdown: string): boolean =>
+  markdown
+    .split('\n')
+    .some((line) =>
+      splitSentences(line).some((sentence) =>
+        splitClauses(sentence).some(
+          (clause) =>
+            isInstructionClause(clause, cancelsAnyAdvice) || CONDITIONED_IMPERATIVE.test(clause)
+        )
+      )
+    );
+
 /**
  * Unconditional containment advice. A discovery is exempt when every alert it cites belongs to a
  * group the gold marks as confirmed malicious (`confirmedGroups`); advice on anything else, or in
@@ -521,8 +573,18 @@ export const createAuditConditionalRemediationEvaluator = (
       )
     );
 
-    return offending.length === 0
-      ? { score: 1, label: 'conditional_or_none' }
-      : { score: 0, label: 'unconditional_containment', explanation: offending.join(' | ') };
+    if (offending.length > 0) {
+      return { score: 0, label: 'unconditional_containment', explanation: offending.join(' | ') };
+    }
+    const advised = scored.some((discovery) =>
+      hasContainmentInstruction(getDiscoveryMarkdown(discovery))
+    );
+    return advised
+      ? { score: 1, label: 'conditional' }
+      : {
+          score: 1,
+          label: 'no_containment_advice',
+          explanation: 'No scored discovery gives a containment instruction.',
+        };
   },
 });
