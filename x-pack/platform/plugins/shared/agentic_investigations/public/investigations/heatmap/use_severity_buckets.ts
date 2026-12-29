@@ -32,7 +32,15 @@ export interface InvestigationsHeatmapFilters {
 
 /** Maps the table filters to a severity buckets query with at most `columns` buckets. */
 export const toSeverityBucketsQuery = (
-  { query, statuses, severities, assignees, entity, createdAfter, createdBefore }: InvestigationsHeatmapFilters,
+  {
+    query,
+    statuses,
+    severities,
+    assignees,
+    entity,
+    createdAfter,
+    createdBefore,
+  }: InvestigationsHeatmapFilters,
   columns: number
 ) => {
   const rangeSeconds = (Date.parse(createdBefore) - Date.parse(createdAfter)) / 1000;
@@ -40,10 +48,7 @@ export const toSeverityBucketsQuery = (
   return {
     created_after: createdAfter,
     created_before: createdBefore,
-    bucket_size_seconds: Math.max(
-      MIN_SEVERITY_BUCKET_SECONDS,
-      Math.ceil(rangeSeconds / columns)
-    ),
+    bucket_size_seconds: Math.max(MIN_SEVERITY_BUCKET_SECONDS, Math.ceil(rangeSeconds / columns)),
     ...(query ? { query } : {}),
     ...(statuses.length ? { status: statuses } : {}),
     ...(severities.length ? { severity: severities } : {}),

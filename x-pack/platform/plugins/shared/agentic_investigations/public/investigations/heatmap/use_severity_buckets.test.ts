@@ -59,7 +59,8 @@ describe('toSeverityBucketsQuery', () => {
     ['30 days', 30 * 86400],
   ])('builds a query the endpoint accepts for %s', (_label, rangeSeconds) => {
     expect(
-      severityBucketsQuerySchema.safeParse(toSeverityBucketsQuery(noFilters(rangeSeconds), 60)).success
+      severityBucketsQuerySchema.safeParse(toSeverityBucketsQuery(noFilters(rangeSeconds), 60))
+        .success
     ).toBe(true);
   });
 });

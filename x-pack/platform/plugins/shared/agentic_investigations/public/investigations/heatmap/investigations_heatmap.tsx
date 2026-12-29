@@ -237,14 +237,24 @@ export const InvestigationsHeatmap = ({ filters, onCellClick }: InvestigationsHe
     const renderCell = (severity: InvestigationSeverity, index: number) => {
       const count = counts[severity][index];
       if (isFilteredOut(severity)) {
-        return <div key={index} css={styles.cell} style={{ aspectRatio: '1', backgroundColor: emptyColor }} />;
+        return (
+          <div
+            key={index}
+            css={styles.cell}
+            style={{ aspectRatio: '1', backgroundColor: emptyColor }}
+          />
+        );
       }
       const ramp = ramps[severity];
       const color = count === 0 ? emptyColor : ramp[toShadeIndex(count, maxCount, ramp.length)];
       const tooltip = (
         <div style={{ minWidth: 140 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <span css={styles.swatch} style={{ backgroundColor: ramp[ramp.length - 1] }} aria-hidden />
+            <span
+              css={styles.swatch}
+              style={{ backgroundColor: ramp[ramp.length - 1] }}
+              aria-hidden
+            />
             <strong>{SEVERITY_LABELS[severity]}</strong>
           </div>
           <div>{cellCountLabel(count)}</div>

@@ -44,8 +44,7 @@ export const LEGEND_ARIA_LABEL = i18n.translate(
 
 export const heatmapAriaLabel = (total: number) =>
   i18n.translate('xpack.agenticInvestigations.investigationsHeatmap.ariaLabel', {
-    defaultMessage:
-      '{total} investigations opened, by severity over the selected time range',
+    defaultMessage: '{total} investigations opened, by severity over the selected time range',
     values: { total },
   });
 
