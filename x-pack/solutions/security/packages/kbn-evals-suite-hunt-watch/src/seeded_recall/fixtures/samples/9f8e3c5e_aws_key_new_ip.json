@@ -51,6 +51,51 @@
             }
           }
         }
+      },
+      {
+        "stream": "logs-aws.cloudtrail",
+        "at": -119.8,
+        "doc": {
+          "event": {
+            "category": [
+              "web"
+            ],
+            "type": [
+              "info"
+            ],
+            "action": "GetCallerIdentity",
+            "provider": "sts.amazonaws.com",
+            "outcome": "success",
+            "kind": "event"
+          },
+          "cloud": {
+            "provider": "aws",
+            "account": {
+              "id": "123456789012"
+            },
+            "region": "us-east-1"
+          },
+          "user": {
+            "name": "alice.chen",
+            "id": "AIDAQAZQAALICE0001"
+          },
+          "source": {
+            "ip": "198.51.100.214"
+          },
+          "user_agent": {
+            "original": "aws-cli/2.15.0"
+          },
+          "aws": {
+            "cloudtrail": {
+              "user_identity": {
+                "type": "IAMUser",
+                "access_key_id": "AKIAQAZQAALICEKEY01",
+                "arn": "arn:aws:iam::123456789012:user/alice.chen"
+              },
+              "event_version": "1.08"
+            }
+          }
+        }
       }
     ]
   },

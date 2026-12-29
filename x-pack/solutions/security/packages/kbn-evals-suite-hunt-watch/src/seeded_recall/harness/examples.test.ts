@@ -33,7 +33,7 @@ import {
 } from './examples';
 import { wireToCoordinatorRun } from './wire_adapter';
 import type { ReportSpec } from '../fixtures/report_documents';
-import { PHASES } from './phases';
+import { HUNT_REPORTS_PER_PHASE, PHASES } from './phases';
 
 const labels = buildLabels({ manifest: loadManifest(), samples: loadSamples() });
 interface Buckets {
@@ -63,10 +63,10 @@ const spec = (runKey: string, reportClass: ReportSpec['reportClass'] = 'R-ioc') 
   sampleBase: '00140285',
 });
 
-/** 14 reports x 3 phases, every cell with a valid E0-clean-looking run. */
+/** 19 reports x 3 phases, every cell with a valid E0-clean-looking run. */
 const fullRecords = (): HuntRunRecord[] =>
   PHASES.flatMap((phase) =>
-    Array.from({ length: 14 }, (_, i) =>
+    Array.from({ length: HUNT_REPORTS_PER_PHASE }, (_, i) =>
       toRunRecord(spec(`R-ioc[${i}]`), phase, `id-${phase}-${i}`, cleanRun)
     )
   );
@@ -80,16 +80,16 @@ const evaluators = () => [
 
 describe('buildExamples', () => {
   it('emits exactly METRICS_EXAMPLE_COUNT examples for a full run', () => {
-    expect(METRICS_EXAMPLE_COUNT).toBe(42);
+    expect(METRICS_EXAMPLE_COUNT).toBe(57);
     expect(
       buildExamples({ records: fullRecords(), labels, buckets, failures: [], c3b: true })
-    ).toHaveLength(42);
+    ).toHaveLength(57);
   });
 
   it('throws instead of shrinking the denominator when a cell is missing', () => {
     expect(() =>
       buildExamples({ records: fullRecords().slice(1), labels, buckets, failures: [], c3b: true })
-    ).toThrow(/expected 42 examples, got 41/);
+    ).toThrow(/expected 57 examples, got 56/);
   });
 
   it('holds a limited sweep to its own count', () => {
@@ -282,6 +282,27 @@ describe('controls', () => {
     expect(failures.map((f) => f.control)).toEqual(['C2']);
     expect(failures[0].detail).toContain('R-beh[leaky]');
     expect(failures[0].cells).toHaveLength(3);
+  });
+
+  it('C2 leak audit lets an R-confirm report name its own indicator and nothing else', () => {
+    const positives = [
+      { host: { name: 'victim-host-01' }, destination: { domain: 'own.example' } },
+    ];
+    const report = (runKey: string, text: string) => ({
+      runKey,
+      reportClass: 'R-confirm' as const,
+      document: { text, 'extracted.iocs': [{ type: 'domain', value: 'own.example' }] },
+    });
+    const failures = leakAuditFailures(
+      [
+        report('R-confirm[own]', 'beacon to own.example'),
+        report('R-confirm[leaky]', 'seen on victim-host-01'),
+      ],
+      positives,
+      PHASES
+    );
+    expect(failures).toHaveLength(1);
+    expect(failures[0].detail).toContain('R-confirm[leaky]');
   });
 });
 

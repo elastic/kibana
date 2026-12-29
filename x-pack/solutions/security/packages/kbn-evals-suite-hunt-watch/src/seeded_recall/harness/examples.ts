@@ -116,7 +116,10 @@ export const flattenDocText = (doc: unknown, prefix = ''): string => {
   return `${prefix}: ${String(doc)}`;
 };
 
-/** C2: an R-beh report must carry no host/user token that appears in the E+ positive docs. */
+/**
+ * C2: a behaviour report must carry no host/user token that appears in the E+ positive docs.
+ * An `R-confirm` report may name its own indicator and nothing else.
+ */
 export const leakAuditFailures = (
   specs: Array<Pick<ReportSpec, 'runKey' | 'reportClass' | 'document' | 'namedIndicators'>>,
   positiveDocs: Array<Record<string, unknown>>,
@@ -128,10 +131,18 @@ export const leakAuditFailures = (
     extraTokens
   );
   const failures: ControlFailure[] = [];
-  for (const spec of specs.filter((s) => s.reportClass.startsWith('R-beh'))) {
+  const audited = specs.filter(
+    (s) => s.reportClass.startsWith('R-beh') || s.reportClass === 'R-confirm'
+  );
+  for (const spec of audited) {
+    const own =
+      spec.reportClass === 'R-confirm'
+        ? (spec.document['extracted.iocs'] as Array<{ value: string }>).map((i) => i.value)
+        : [];
+    const allowed = new Set([...(spec.namedIndicators ?? []), ...own]);
     const failure = leakAuditHolds(
       JSON.stringify(spec.document),
-      tokens.filter((t) => !spec.namedIndicators?.includes(t))
+      tokens.filter((t) => !allowed.has(t))
     );
     if (failure) {
       failures.push({

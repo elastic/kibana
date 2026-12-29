@@ -34,6 +34,7 @@ const baseRun: CoordinatorRun = {
       hit: true,
       technique_id: 'T1003.001',
       hits: [{ _id: '00140285#0#positive', _index: '.ds-logs-endpoint.events.process-default' }],
+      row_count: 1,
     },
   ],
   completeness: 'complete',
@@ -101,6 +102,7 @@ describe('M1/M2 CODE evaluator wiring (spec-level mutation proof)', () => {
           hit: true,
           technique_id: 'T1003.001',
           hits: [{ _id: metadata.noise[0], _index: '.ds-logs-endpoint.events.process-default' }],
+          row_count: 1,
         },
       ],
     });
@@ -243,6 +245,7 @@ describe('M1/M2 CODE evaluator wiring (spec-level mutation proof)', () => {
           hit: true,
           technique_id: 'T1003.001',
           hits: [{ _id: metadata.noise[0], _index: '.ds-logs-endpoint.events.process-default' }],
+          row_count: 1,
         },
       ],
     });
@@ -308,6 +311,7 @@ describe('M1/M2 CODE evaluator wiring (spec-level mutation proof)', () => {
           hit: true,
           technique_id: 'T1003.001',
           hits: [{ _id: metadata.noise[0], _index: '.ds-logs-endpoint.events.process-default' }],
+          row_count: 1,
         },
       ],
     };
@@ -374,7 +378,9 @@ describe('behaviour matches not tied to the report', () => {
   });
 
   it('scores a miss when the sample holds every matched row', async () => {
-    expect(await score(createUntiedMatchRecallEvaluator(), cell('E+', sampled(others, 10)))).toBe(0);
+    expect(await score(createUntiedMatchRecallEvaluator(), cell('E+', sampled(others, 10)))).toBe(
+      0
+    );
   });
 
   it('scores a planted document found in a sample that leaves rows out', async () => {

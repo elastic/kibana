@@ -28,6 +28,7 @@ export const T2_APPLICABLE: Record<ReportClass, boolean> = {
   'R-beh-A': true,
   'R-decoy(bcd)-A': true,
   'R-beh-B': true,
+  'R-confirm': true,
 };
 
 /**

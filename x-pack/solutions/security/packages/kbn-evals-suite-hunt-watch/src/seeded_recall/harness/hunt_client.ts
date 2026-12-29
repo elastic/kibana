@@ -40,7 +40,7 @@ const MAX_TRIGGER_ATTEMPTS = 3;
 const MAX_REASON_LENGTH = 300;
 /** Shared by all sweeps of one run; see HUNT_WATCH_TIMEOUT_MS for how they add up. */
 export const SLOT_WAIT_BUDGET_MS = 20 * 60_000;
-export const SWEEP_BUDGET_MS = 65 * 60_000;
+export const SWEEP_BUDGET_MS = 80 * 60_000;
 
 export interface HuntWatchClientOptions {
   huntWorkerWorkflowId: string;
@@ -50,7 +50,7 @@ export interface HuntWatchClientOptions {
    * so a fresh id can otherwise come back `not_found`.
    */
   esClient: ReportsIndexClient;
-  /** Sweep poll bounds; one sweep runs up to 14 hunts with model calls. */
+  /** Sweep poll bounds; one sweep runs up to 10 hunts with model calls. */
   maxWaitMs?: number;
   pollIntervalMs?: number;
   /** Total wait, over all sweeps, for other Worker sweeps to release the single slot. */

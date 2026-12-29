@@ -99,6 +99,7 @@ export const T1_APPLICABLE: Record<ReportClass, boolean> = {
   'R-beh-A': false,
   'R-decoy(bcd)-A': false,
   'R-beh-B': true,
+  'R-confirm': true,
 };
 
 /** Tier 1 gaps that mean "never searched" (hunt_for_threat.ts at the pin). */

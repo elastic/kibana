@@ -6,7 +6,8 @@
  */
 
 import type { Ad2Manifest, CorpusSample } from './load_corpus';
-import { sampleBase } from '../datasets/labels';
+import { CONFIRM_INDICATORS, sampleBase } from '../datasets/labels';
+import type { ReportClass } from '../types';
 
 /**
  * Builds the ingest documents for the report plan (design v1 §1 Reports,
@@ -24,7 +25,7 @@ export type ReportArm = 'A' | 'B';
 export interface ReportSpec {
   /** Stable run key, e.g. R-beh[bits-mshta]. */
   runKey: string;
-  reportClass: 'R-ioc' | 'R-beh-A' | 'R-beh-B' | 'R-decoy(a)' | 'R-decoy(bcd)-A';
+  reportClass: ReportClass;
   chain?: string;
   /** sample base this report's tier-2 label derives from (R-beh/R-decoy(bcd)). */
   sampleBase?: string;
@@ -183,7 +184,7 @@ export const buildReportSpecs = (
       Object.values(samples).map((s) => flattenLeaves(s)),
       [...zones, PAYLOAD_HASHES.md5, PAYLOAD_HASHES.sha256]
     );
-    specs.push({
+    const behaviour: ReportSpec = {
       runKey: `R-beh[${chain.key}]`,
       reportClass: behClass,
       chain: chain.key,
@@ -201,6 +202,19 @@ export const buildReportSpecs = (
         ...(arm === 'B' && firstBase
           ? { 'extracted.ttps.techniques': stepTechniques(chain.key, 0) }
           : {}),
+      },
+    };
+    specs.push(behaviour);
+
+    // R-confirm[c]: the same narrative plus one indicator, so a match can be a confirmed hit.
+    specs.push({
+      ...behaviour,
+      runKey: `R-confirm[${chain.key}]`,
+      reportClass: 'R-confirm',
+      document: {
+        ...behaviour.document,
+        'content.title': `Behaviour and indicator report: ${titleCase(chain.key)} campaign`,
+        'extracted.iocs': [CONFIRM_INDICATORS[chain.key]],
       },
     });
   }

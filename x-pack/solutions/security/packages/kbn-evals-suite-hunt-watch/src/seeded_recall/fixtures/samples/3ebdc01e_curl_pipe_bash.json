@@ -112,6 +112,96 @@
             }
           }
         }
+      },
+      {
+        "stream": "logs-endpoint.events.network",
+        "at": -119.8,
+        "doc": {
+          "event": {
+            "category": [
+              "network"
+            ],
+            "type": [
+              "start"
+            ],
+            "action": "connection_attempted",
+            "kind": "event"
+          },
+          "host": {
+            "name": "web-prod-07",
+            "id": "azqa-web-prod-07",
+            "os": {
+              "type": "linux",
+              "family": "debian"
+            },
+            "hostname": "web-prod-07"
+          },
+          "user": {
+            "name": "www-data",
+            "id": "33"
+          },
+          "process": {
+            "name": "curl",
+            "executable": "/usr/bin/curl",
+            "entity_id": "azqa-curl-001"
+          },
+          "destination": {
+            "domain": "drops.example.io",
+            "port": 443
+          },
+          "network": {
+            "transport": "tcp",
+            "protocol": "tls"
+          }
+        }
+      },
+      {
+        "stream": "logs-endpoint.events.network",
+        "at": -119.9,
+        "doc": {
+          "event": {
+            "category": [
+              "network"
+            ],
+            "type": [
+              "connection",
+              "protocol"
+            ],
+            "action": "lookup_requested",
+            "kind": "event"
+          },
+          "host": {
+            "name": "web-prod-07",
+            "id": "azqa-web-prod-07",
+            "os": {
+              "type": "linux",
+              "family": "debian"
+            },
+            "hostname": "web-prod-07"
+          },
+          "user": {
+            "name": "www-data"
+          },
+          "process": {
+            "name": "curl",
+            "executable": "/usr/bin/curl",
+            "entity_id": "azqa-curl-001"
+          },
+          "dns": {
+            "question": {
+              "name": "drops.example.io",
+              "type": "A"
+            }
+          },
+          "source": {
+            "ip": "10.20.0.27",
+            "port": 41877
+          },
+          "destination": {
+            "ip": "10.20.0.5",
+            "port": 53
+          }
+        }
       }
     ]
   },

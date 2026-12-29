@@ -25,13 +25,14 @@ describe('selectChains', () => {
     expect(selected.specs.map(({ runKey }) => runKey)).toEqual([
       'R-ioc[linux-curl]',
       'R-beh[linux-curl]',
+      'R-confirm[linux-curl]',
     ]);
   });
 
   it('accepts several chains and ignores spaces and repeats', () => {
     const selected = selectChains(specs, ' linux-curl, bits-mshta,linux-curl ');
     expect(selected.chains).toEqual(['linux-curl', 'bits-mshta']);
-    expect(selected.specs).toHaveLength(4);
+    expect(selected.specs).toHaveLength(6);
   });
 
   it('throws on an unknown chain, even next to a known one', () => {

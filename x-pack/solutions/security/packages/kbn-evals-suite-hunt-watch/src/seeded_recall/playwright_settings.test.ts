@@ -7,7 +7,12 @@
 
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { MAX_RULE_INTERVAL_MS, PER_HUNT_MS } from './harness/phases';
+import {
+  HUNT_REPORTS_PER_PHASE,
+  MAX_RULE_INTERVAL_MS,
+  PER_HUNT_MS,
+  PHASES,
+} from './harness/phases';
 import {
   HUNT_WATCH_MIN_TIMEOUT_MS,
   HUNT_WATCH_TIMEOUT_MS,
@@ -44,13 +49,15 @@ describe('pinSingleRepetition', () => {
 });
 
 describe('playwright budget sized from the fixture count', () => {
+  const allHuntsMs = PER_HUNT_MS * HUNT_REPORTS_PER_PHASE * PHASES.length;
+
   it(`timeout ${HUNT_WATCH_TIMEOUT_MS}ms covers the C1 rule-interval wait plus reports x phases`, () => {
-    expect(HUNT_WATCH_MIN_TIMEOUT_MS).toBe(MAX_RULE_INTERVAL_MS + PER_HUNT_MS * 14 * 3);
+    expect(HUNT_WATCH_MIN_TIMEOUT_MS).toBe(MAX_RULE_INTERVAL_MS + allHuntsMs);
     expect(HUNT_WATCH_TIMEOUT_MS).toBeGreaterThanOrEqual(HUNT_WATCH_MIN_TIMEOUT_MS);
   });
 
   it('keeps the slot waits and the sweeps inside the test timeout', () => {
-    expect(SWEEP_BUDGET_MS).toBeGreaterThanOrEqual(PER_HUNT_MS * 14 * 3 + SLOT_WAIT_BUDGET_MS);
+    expect(SWEEP_BUDGET_MS).toBeGreaterThanOrEqual(allHuntsMs + SLOT_WAIT_BUDGET_MS);
     expect(MAX_RULE_INTERVAL_MS + SWEEP_BUDGET_MS).toBeLessThan(HUNT_WATCH_TIMEOUT_MS);
   });
 

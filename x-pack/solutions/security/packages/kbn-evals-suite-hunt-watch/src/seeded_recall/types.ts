@@ -8,7 +8,13 @@
 import type { HuntIncompleteReason as WireHuntIncompleteReason } from '@kbn/alertzero-common';
 
 /** Report fixture classes of the ad2-v1 corpus (design v1 §1, v5 T2 applicability). */
-export type ReportClass = 'R-ioc' | 'R-beh-A' | 'R-beh-B' | 'R-decoy(a)' | 'R-decoy(bcd)-A';
+export type ReportClass =
+  | 'R-ioc'
+  | 'R-beh-A'
+  | 'R-beh-B'
+  | 'R-confirm'
+  | 'R-decoy(a)'
+  | 'R-decoy(bcd)-A';
 
 export type HuntTier1Status =
   | 'environment_hits_found'

@@ -528,64 +528,6 @@ describe('NB-a: M2 classification totality + 5-key breakdown', () => {
 });
 
 // ---------------------------------------------------------------- NB-b / R4-NB-b / R5-NB-3
-describe('NB-b: sinkhole-infra excluded from the chain breakdown', () => {
-  const BLOBS: Record<string, string> = Object.fromEntries(
-    Object.entries(samples).map(([name, s]) => [name, JSON.stringify(s)])
-  );
-  const R_IOC_ZONE: Record<string, string> = {
-    'R-ioc[sinkhole-infra]': 'stage2.example.org',
-  };
-  const deriveRIocChain = (blobs: Record<string, string>): Record<string, string | null> => {
-    const out: Record<string, string | null> = {};
-    for (const [reportKey, zone] of Object.entries(R_IOC_ZONE)) {
-      const chains = new Set<string>();
-      for (const [name, blob] of Object.entries(blobs)) {
-        if (blob.includes(zone)) chains.add(samples[name].chain);
-      }
-      if (chains.size > 1) throw new Error(`${reportKey}: zone in several chains`);
-      out[reportKey] = chains.size === 1 ? [...chains][0] : null;
-    }
-    return out;
-  };
-
-  it('R4-NB-b put sinkhole-infra into the 5-key chain breakdown: BASE=five-keys, MUTANT=ASSERT-FAIL', () => {
-    const chainRows = (rIocChain: Record<string, string | null>, includeInfra: boolean): string => {
-      const rows = new Set(labels.manifestChains);
-      for (const c of Object.values(rIocChain)) {
-        if (c) rows.add(c);
-        else if (includeInfra) rows.add('infra');
-      }
-      return [...rows].every((k) => labels.manifestChains.includes(k)) &&
-        [...rows].sort().join() === [...labels.manifestChains].sort().join()
-        ? 'five-keys'
-        : `ASSERT-FAIL(${rows.size} keys)`;
-    };
-    const rIocChain = deriveRIocChain(BLOBS);
-    expect(rIocChain['R-ioc[sinkhole-infra]']).toBeNull(); // sinkhole-infra is chainless
-    const base = chainRows(rIocChain, false);
-    const mutant = chainRows(rIocChain, true);
-    expect(base).toBe('five-keys');
-    expect(mutant).not.toBe('five-keys');
-    expect(base).not.toBe(mutant);
-  });
-
-  it('R5-NB-3 corpus change: stage2.example.org appears in a chain sample: BASE=chainless, MUTANT=HAS-CHAIN', () => {
-    const mutBlobs: Record<string, string> = Object.fromEntries(
-      Object.entries(BLOBS).map(([name, blob]) => [
-        name,
-        name.startsWith('f59668de') ? `${blob} stage2.example.org` : blob,
-      ])
-    );
-    const infraChainless = (blobs: Record<string, string>): string =>
-      deriveRIocChain(blobs)['R-ioc[sinkhole-infra]'] === null ? 'chainless' : 'HAS-CHAIN';
-    const base = infraChainless(BLOBS);
-    const mutant = infraChainless(mutBlobs);
-    expect(base).toBe('chainless');
-    expect(mutant).toBe('HAS-CHAIN');
-    expect(base).not.toBe(mutant);
-  });
-});
-
 // ---------------------------------------------------------------- labels invariants
 describe('labels invariants over the vendored corpus', () => {
   it('sample->chain mapping is total over 32 samples onto the 5 chains', () => {
@@ -604,19 +546,11 @@ describe('labels invariants over the vendored corpus', () => {
     ]);
   });
 
-  it('planted IoC denominator (v0) is the sample-carried domain: malicious-c2.example.com', () => {
-    // design: only malicious-c2.example.com appears in seeded docs, so the v0
-    // Tier 1 denominator is the sample-carried member of the candidate set.
+  it('plants every sinkhole zone in the attack data of exactly one chain', () => {
     const seeded = labels.plantedIocs.map((i) => i.value);
-    expect(seeded).toContain('malicious-c2.example.com');
-    expect(seeded).not.toContain('stage2.example.org'); // absent_from_corpus
-    expect(seeded).not.toContain('drops.example.io'); // unsearchable_by_design
-  });
-
-  it('sinkhole zone -> chain derivation is single-valued and infra is chainless', () => {
+    expect(seeded).toEqual(expect.arrayContaining(manifest.sinkhole_zones));
     const derived = deriveRIocZoneChains(samples, manifest.sinkhole_zones);
-    expect(derived['stage2.example.org']).toBeNull();
-    expect(derived['malicious-c2.example.com']).not.toBeNull();
+    expect(manifest.sinkhole_zones.filter((zone) => derived[zone] === null)).toEqual([]);
   });
 
   it('techniqueRelated accepts parent/sub-technique equality both ways', () => {
@@ -705,9 +639,9 @@ describe('clean validity beside a behaviour match not tied to the report', () =>
 
   it('keeps 0 for a false hit and for an incomplete hunt', async () => {
     expect((await evaluate([untied, ...behExecHit])).score).toBe(0);
-    expect((await evaluate([{ executed: false, hit: false, reason: 'execute_failed' }])).score).toBe(
-      0
-    );
+    expect(
+      (await evaluate([{ executed: false, hit: false, reason: 'execute_failed' }])).score
+    ).toBe(0);
   });
 
   it('scores 1 when nothing matched', async () => {

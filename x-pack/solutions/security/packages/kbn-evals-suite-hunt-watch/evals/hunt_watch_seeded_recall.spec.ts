@@ -150,7 +150,7 @@ evaluate(
     }
 
     // Everything this run seeds or ingests is removed in `finally`, so a reused
-    // stack is not left with seeded docs, TI indicator fixtures or 42 reports
+    // stack is not left with seeded docs, TI indicator fixtures or 57 reports
     // (reset() otherwise only runs at the start of the next seed()).
     const ingestedReportIds: string[] = [];
     try {

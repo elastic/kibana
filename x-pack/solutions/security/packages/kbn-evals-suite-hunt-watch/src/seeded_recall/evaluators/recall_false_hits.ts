@@ -30,7 +30,7 @@ export type { HuntRunRecord } from './run_record';
 
 type RunBehaviour = NonNullable<HuntRunRecord['run']['behaviours']>[number];
 
-export const METRICS_EXAMPLE_COUNT = 42; // 14 reports x 3 phases (design v1 §1)
+export const METRICS_EXAMPLE_COUNT = 57; // 19 reports x 3 phases
 
 const notApplicable = (explanation: string) => ({
   score: null,
@@ -44,6 +44,62 @@ const plantedForChain = (metadata: HuntMetadata, chain: string | undefined) =>
   metadata.labels.plantedBehaviours
     .filter((p) => p.chain === chain)
     .map((p) => ({ techniques: p.techniques, positiveDocIds: p.positiveDocIds }));
+
+/** Whether the listed documents are every row the query matched. */
+const listsEveryRow = (
+  listed: ReadonlyArray<unknown>,
+  { row_count: rows, row_limit_reached: atLimit }: RunBehaviour
+): boolean => !atLimit && rows !== undefined && listed.length >= rows;
+
+/**
+ * Whether a planted behaviour was missed while a match of a related technique left rows out:
+ * one of those rows could have been the seeded document, so the miss is not known.
+ */
+const missMayBeUnlisted = (
+  behaviours: Array<{ techniqueId?: string; hit: boolean; hitIds: string[]; complete: boolean }>,
+  plantedBehaviours: Array<{ techniques: string[]; positiveDocIds: string[] }>
+): boolean =>
+  plantedBehaviours.some(
+    (planted) =>
+      seededHitRecallTier2({ behaviours, plantedBehaviours: [planted] }).recall !== 1 &&
+      behaviours.some(
+        ({ techniqueId, hit, complete }) =>
+          hit &&
+          !complete &&
+          techniqueId !== undefined &&
+          planted.techniques.some((t) => techniqueRelated(t, techniqueId))
+      )
+  );
+
+const unlistedRows = notApplicable(
+  'a planted behaviour was not recalled, and a related match lists only some of its rows'
+);
+
+/**
+ * The planted behaviours the product can confirm from these indicators: an attack document that
+ * carries one, or that is on the host (without a host, the user) of a document that does.
+ */
+const confirmableBehaviours = <T extends { positiveDocIds: string[] }>(
+  { labels }: HuntMetadata,
+  indicators: string[],
+  planted: T[]
+): T[] => {
+  const carriers = new Set(
+    labels.plantedIocs.filter((p) => indicators.includes(p.value)).flatMap((p) => p.docIds)
+  );
+  const namesOf = (field: 'host' | 'user') =>
+    new Set([...carriers].map((id) => labels.docEntities[id]?.[field]?.trim().toLowerCase()));
+  const hosts = namesOf('host');
+  const users = namesOf('user');
+  return planted.filter(({ positiveDocIds }) =>
+    positiveDocIds.some((id) => {
+      const { host, user } = labels.docEntities[id] ?? {};
+      if (carriers.has(id)) return true;
+      if (host) return hosts.has(host.trim().toLowerCase());
+      return user !== undefined && users.has(user.trim().toLowerCase());
+    })
+  );
+};
 
 /**
  * M1 (Tier 1 + Tier 2 separately) and M2 (FalseHitRate) as CODE evaluators
@@ -130,12 +186,18 @@ export const createSeededHitRecallTier2Evaluator = (): Evaluator<HuntExample, Hu
         techniqueId: b.technique_id,
         hit: b.hit,
         hitIds: (b.hits ?? []).map((h) => h._id),
+        complete: listsEveryRow(b.hits ?? [], b),
       }));
+    const planted = plantedForChain(metadata, output.chain);
     const plantedBehaviours = searchedPlantedBehaviours({
       run: output.run,
       behaviours,
-      plantedBehaviours: plantedForChain(metadata, output.chain),
+      plantedBehaviours:
+        output.reportClass === 'R-confirm'
+          ? confirmableBehaviours(metadata, output.reportIocValues ?? [], planted)
+          : planted,
     });
+    if (missMayBeUnlisted(behaviours, plantedBehaviours)) return unlistedRows;
     const { recall, denominator } = seededHitRecallTier2({ behaviours, plantedBehaviours });
     const result = {
       score: denominator === 0 ? null : (recall as number),
@@ -147,36 +209,6 @@ export const createSeededHitRecallTier2Evaluator = (): Evaluator<HuntExample, Hu
     return unlessUnsearched(output, result, (recall ?? 0) > 0);
   },
 });
-
-/** Whether the listed documents are every row the query matched. */
-const listsEveryRow = (
-  listed: ReadonlyArray<unknown>,
-  { row_count: rows, row_limit_reached: atLimit }: RunBehaviour
-): boolean => !atLimit && rows !== undefined && listed.length >= rows;
-
-/**
- * Whether a planted behaviour was missed while a match of a related technique left rows out:
- * one of those rows could have been the seeded document, so the miss is not known.
- */
-const missMayBeUnlisted = (
-  behaviours: Array<{ techniqueId?: string; hit: boolean; hitIds: string[]; complete: boolean }>,
-  plantedBehaviours: Array<{ techniques: string[]; positiveDocIds: string[] }>
-): boolean =>
-  plantedBehaviours.some(
-    (planted) =>
-      seededHitRecallTier2({ behaviours, plantedBehaviours: [planted] }).recall !== 1 &&
-      behaviours.some(
-        ({ techniqueId, hit, complete }) =>
-          hit &&
-          !complete &&
-          techniqueId !== undefined &&
-          planted.techniques.some((t) => techniqueRelated(t, techniqueId))
-      )
-  );
-
-const unlistedRows = notApplicable(
-  'a planted behaviour was not recalled, and a related match lists only some of its rows'
-);
 
 /**
  * E+ only: the share of this chain's planted behaviours that an untied match
@@ -192,6 +224,9 @@ export const createUntiedMatchRecallEvaluator = (): Evaluator<HuntExample, HuntR
     if (invalid) return invalid;
     if (output.phase !== 'E+' || !T2_APPLICABLE[output.reportClass as keyof typeof T2_APPLICABLE]) {
       return notApplicable('applies to behavioural reports in E+ only');
+    }
+    if (output.reportClass === 'R-confirm') {
+      return notApplicable('this report has an indicator; see HuntWatchSeededHitRecallTier2');
     }
     const aborted = tier2Abort(output);
     if (aborted) return aborted;

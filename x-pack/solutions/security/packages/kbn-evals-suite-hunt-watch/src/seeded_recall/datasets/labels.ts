@@ -31,7 +31,21 @@ export interface PlantedBehaviour {
   positiveDocIds: SeededDocId[];
 }
 
+/**
+ * The one indicator each chain's `R-confirm` report names. Each sits in attack data only, in a
+ * field Tier 1 searches, so the product can confirm a behaviour match against it.
+ */
+export const CONFIRM_INDICATORS: Record<string, { type: 'domain' | 'ip'; value: string }> = {
+  'bits-mshta': { type: 'domain', value: 'payload-cdn.example.net' },
+  'cloud-identity': { type: 'ip', value: '198.51.100.214' },
+  'linux-curl': { type: 'domain', value: 'drops.example.io' },
+  'encoded-powershell': { type: 'domain', value: 'malicious-c2.example.com' },
+  'wmi-lateral': { type: 'domain', value: 'stage2.example.org' },
+};
+
 export interface CorpusLabels {
+  /** host and user of every attack document */
+  docEntities: Record<SeededDocId, { host?: string; user?: string }>;
   /** manifest chains[].key in manifest order */
   manifestChains: string[];
   /** sample file base (8 hex chars) -> manifest chain key; total and injective by construction */
@@ -125,9 +139,20 @@ const getIn = (doc: Record<string, unknown>, path: string): unknown => {
   return cur;
 };
 
-const domainIocValuesIn = (doc: Record<string, unknown>): Set<string> => {
+/** `IOC_FIELDS_BY_TYPE.ip` in the same file. */
+const IP_IOC_FIELDS = [
+  'source.ip',
+  'destination.ip',
+  'host.ip',
+  'client.ip',
+  'server.ip',
+  'related.ip',
+  'kubernetes.audit.sourceIPs',
+];
+
+const iocValuesIn = (doc: Record<string, unknown>, fields: string[]): Set<string> => {
   const out = new Set<string>();
-  for (const field of DOMAIN_IOC_FIELDS) {
+  for (const field of fields) {
     const v = getIn(doc, field);
     if (typeof v === 'string' && v.length > 0) out.add(v.toLowerCase());
     else if (Array.isArray(v))
@@ -150,6 +175,11 @@ export const buildLabels = ({
   const docId = seededDocId;
   const plantedBehaviours: PlantedBehaviour[] = [];
   const plantedIocValues = new Map<string, PlantedIoc>();
+  const docEntities: CorpusLabels['docEntities'] = {};
+  const searched = [
+    ...manifest.sinkhole_zones.map((value) => ({ type: 'domain', value })),
+    ...Object.values(CONFIRM_INDICATORS).filter(({ type }) => type === 'ip'),
+  ];
 
   for (const chain of manifest.chains) {
     for (const step of chain.steps) {
@@ -170,22 +200,24 @@ export const buildLabels = ({
             techniques: techOf[base],
             positiveDocIds: (sample.positive?.docs ?? []).map((_, i) => docId(base, i, 'positive')),
           });
-          for (const d of sample.positive?.docs ?? []) {
-            const values = domainIocValuesIn(d.doc);
-            for (const zone of manifest.sinkhole_zones) {
-              if (values.has(zone.toLowerCase())) {
-                const entry = plantedIocValues.get(zone) ?? {
-                  value: zone,
-                  type: 'domain',
-                  docIds: [],
-                };
-                entry.docIds.push(
-                  docId(base, (sample.positive?.docs ?? []).indexOf(d), 'positive')
-                );
-                plantedIocValues.set(zone, entry);
+          (sample.positive?.docs ?? []).forEach(({ doc }, index) => {
+            const id = docId(base, index, 'positive');
+            const host = getIn(doc, 'host.name');
+            const user = getIn(doc, 'user.name');
+            docEntities[id] = {
+              ...(typeof host === 'string' && { host }),
+              ...(typeof user === 'string' && { user }),
+            };
+            const domains = iocValuesIn(doc, DOMAIN_IOC_FIELDS);
+            const ips = iocValuesIn(doc, IP_IOC_FIELDS);
+            for (const { type, value } of searched) {
+              if ((type === 'ip' ? ips : domains).has(value.toLowerCase())) {
+                const entry = plantedIocValues.get(value) ?? { value, type, docIds: [] };
+                entry.docIds.push(id);
+                plantedIocValues.set(value, entry);
               }
             }
-          }
+          });
         }
       }
     }
@@ -201,6 +233,7 @@ export const buildLabels = ({
   const { seeded, fixtures } = collectSeededStreams(samples);
 
   return {
+    docEntities,
     manifestChains,
     chainOf,
     techOf,

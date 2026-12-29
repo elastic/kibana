@@ -16,17 +16,17 @@ const PHASES = 3;
 
 /**
  * The C1 wait (up to one rule interval, so the detection-engine alerts the
- * corpus count needs have landed) plus 3 phases x 14 reports x PER_HUNT_MS
+ * corpus count needs have landed) plus 3 phases x 19 reports x PER_HUNT_MS
  * (60s per hunt, incl. Tier 2 model calls).
  */
 export const HUNT_WATCH_MIN_TIMEOUT_MS =
   MAX_RULE_INTERVAL_MS + PER_HUNT_MS * HUNT_REPORTS_PER_PHASE * PHASES;
 
 /**
- * The seeded sweep: the minimum (57 min), the shared slot-wait budget (20 min)
+ * The seeded sweep: the minimum (72 min), the shared slot-wait budget (20 min)
  * and headroom for seeding, ingest, scoring and cleanup.
  */
-export const HUNT_WATCH_TIMEOUT_MS = 90 * 60_000;
+export const HUNT_WATCH_TIMEOUT_MS = 100 * 60_000;
 
 /** Per-test timeout of the other Hunt Watch specs. */
 export const HUNT_WATCH_SPECS_TIMEOUT_MS = 75 * 60_000;

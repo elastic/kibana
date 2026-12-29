@@ -8,8 +8,8 @@
 import type { Phase, ReportClass } from '../types';
 
 /**
- * The report plan for one stack (design v1 §1): 5 R-ioc, 5 R-beh, 4 R-decoy —
- * 14 reports per phase. Arm A/B of R-beh and the decoy (bcd) split follow v5.
+ * The report plan for one stack (design v1 §1): 5 R-ioc, 5 R-beh, 5 R-confirm,
+ * 4 R-decoy — 19 reports per phase. Arm A/B of R-beh and the decoy (bcd) split follow v5.
  */
 export interface ReportPlanEntry {
   runKey: string;
@@ -33,7 +33,7 @@ export const PHASES: Phase[] = ['E0', 'E+', 'E-'];
  * count without importing playwright.config.ts (which requires live env).
  */
 export const PER_HUNT_MS = 60_000;
-export const HUNT_REPORTS_PER_PHASE = 14;
+export const HUNT_REPORTS_PER_PHASE = 19;
 
 /**
  * Phases run in a fixed order on one stack per (model, rep): E0, then E+,
