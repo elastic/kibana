@@ -155,15 +155,15 @@ Quality is weighted by dataset size over golden, hard cases and hunt gaps (39 ga
 | Model | Mode | Drafts with a rule | Executable | MITRE | Gap Addressed | Calls | Cost | No data: no draft, calls, cost |
 |---|---|---|---|---|---|---|---|---|
 | GPT-6 Sol | agent | 35/39 | 0.87 | 0.75 | 0.88 | 13.1 | $0.185 | 1.00, 7.0, $0.114 |
-| GPT-6 Sol | direct | 39/39 | 1.00 | 0.78 | 0.95 | 4.0 | $0.039 | 1.00, 1.0, $0.004 |
+| GPT-6 Sol | direct | 39/39 | 0.95 | 0.79 | 0.92 | 4.0 | $0.041 | 1.00, 2.0, $0.008 |
 | GPT-5.6 Sol | agent | 39/39 | 0.92 | 0.76 | 0.92 | 13.0 | $0.485 | 1.00, 7.0, $0.297 |
-| GPT-5.6 Sol | direct | 39/39 | 0.95 | 0.80 | 0.97 | 4.0 | $0.112 | 1.00, 1.0, $0.009 |
+| GPT-5.6 Sol | direct | 39/39 | 0.97 | 0.80 | 0.97 | 4.0 | $0.108 | 1.00, 2.0, $0.025 |
 | Claude Opus 5 | agent | 39/39 | 0.97 | 0.51 | 0.87 | 12.3 | $0.924 | 1.00, 6.0, $0.482 |
-| Claude Opus 5 | direct | 39/39 | 0.95 | 0.59 | 0.95 | 4.1 | $0.406 | 1.00, 1.0, $0.024 |
+| Claude Opus 5 | direct | 39/39 | 0.95 | 0.61 | 0.97 | 4.1 | $0.407 | 1.00, 2.0, $0.104 |
 
 The canary tripped 3/3 for every model and mode. Opus 5 caches none of its input in direct mode, which is why it saves the least.
 
-The first direct runs found one regression: Opus 5 ended with NO_DATA on at most 1 of 9 no data gaps (No Draft 0.00 to 0.11, about $0.83 per gap) and drafted a rule on most of the others. For the Okta, GitHub and Office 365 gaps it picked the seeded `logs-aws.cloudtrail-default` and wrote an AWS stand-in rule. The Hunt hint said to pick another index when Hunt's data sources don't hold the events, and Opus followed it. The agent never passed that sentence to the tool, so it refused. The hint now allows another index only for the same system's activity. The ES|QL node also picks the index itself and ends the draft with NO_DATA when the pick, or the generated query's `FROM`, matches no index, so a refusal costs one call.
+The first direct runs found one regression: Opus 5 ended with NO_DATA on at most 1 of 9 no data gaps (No Draft 0.00 to 0.11, about $0.83 per gap) and drafted a rule on most of the others. For the Okta, GitHub and Office 365 gaps it picked the seeded `logs-aws.cloudtrail-default` and wrote an AWS stand-in rule. The Hunt hint said to pick another index when Hunt's data sources don't hold the events, and Opus followed it. The agent never passed that sentence to the tool, so it refused. The hint now allows another index only for the same system's activity, and Opus 5 refuses all 9. An earlier fix also picked the index in the ES|QL node and checked it existed: it made a refusal one call instead of two, but the checks never fired, so it was dropped.
 
 Every `preview_creation` backtest fails in this suite with "Service account inheritance requires a parent executing as a service account", because the suite runs the workflow as a user, not a service account. No score reads the backtest, so the results hold, but the suite does not cover that step.
 
