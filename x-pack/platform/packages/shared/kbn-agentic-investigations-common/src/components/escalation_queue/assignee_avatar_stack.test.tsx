@@ -54,6 +54,13 @@ describe('AssigneeAvatarStack', () => {
     expect(screen.getByText('+3')).toBeInTheDocument();
   });
 
+  it('caps the avatars at maxVisible and counts the rest in the badge', () => {
+    const profiles = Array.from({ length: 3 }, (_, i) => makeProfile(`user-${i}`));
+    renderWithKibanaRenderContext(<AssigneeAvatarStack profiles={profiles} maxVisible={1} />);
+    expect(screen.getAllByRole('img')).toHaveLength(1);
+    expect(screen.getByText('+2')).toBeInTheDocument();
+  });
+
   it('overflow badge is keyboard-focusable', () => {
     const profiles = Array.from({ length: 5 }, (_, i) => makeProfile(`user-${i}`));
     const { container } = renderWithKibanaRenderContext(

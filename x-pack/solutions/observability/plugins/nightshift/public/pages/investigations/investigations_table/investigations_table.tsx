@@ -55,6 +55,7 @@ import { TABLE_TRANSLATIONS as t } from './translations';
 
 const CONTENT_LIST_ID = 'nightshiftInvestigations';
 const PAGE_QUERY_PARAM = 'page';
+const MAX_VISIBLE_ASSIGNEES = 1;
 
 const LABELS = {
   entity: t.entity,
@@ -169,7 +170,10 @@ const TableBody = ({
   useEffect(() => {
     setSelected((prev) => investigations.filter(({ id }) => prev.some((item) => item.id === id)));
   }, [investigations]);
-  const renderAssignees = useInvestigationAssignees(investigations, { buttonIconSize: 'xs' });
+  const renderAssignees = useInvestigationAssignees(investigations, {
+    buttonIconSize: 'xs',
+    maxVisibleAvatars: MAX_VISIBLE_ASSIGNEES,
+  });
   const toggleSeverity = useFilterToggle(SEVERITY_FILTER_ID);
   const columns = getInvestigationsTableColumns({
     onInvestigationClick,

@@ -33,7 +33,10 @@ const ASSIGNEES_LABELS = {
  */
 export const useInvestigationAssignees = (
   investigations: InvestigationSummary[],
-  { buttonIconSize = 's' }: { buttonIconSize?: 'xs' | 's' } = {}
+  {
+    buttonIconSize = 's',
+    maxVisibleAvatars,
+  }: { buttonIconSize?: 'xs' | 's'; maxVisibleAvatars?: number } = {}
 ): ((investigation: InvestigationSummary) => React.ReactNode) => {
   const queryClient = useQueryClient();
   const canManage = useCanManageInvestigations();
@@ -62,8 +65,12 @@ export const useInvestigationAssignees = (
   return useCallback(
     (investigation: InvestigationSummary): React.ReactNode => (
       // Match the card's chat / overflow icons (`color="text"`), not the default primary `+`.
-      <AssignToUsers {...getPickerProps(investigation)} buttonIconColor="text" />
+      <AssignToUsers
+        {...getPickerProps(investigation)}
+        buttonIconColor="text"
+        maxVisibleAvatars={maxVisibleAvatars}
+      />
     ),
-    [getPickerProps]
+    [getPickerProps, maxVisibleAvatars]
   );
 };
