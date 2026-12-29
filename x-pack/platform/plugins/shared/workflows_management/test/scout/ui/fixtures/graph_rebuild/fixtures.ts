@@ -89,9 +89,12 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
       {
         placeholder: '__SLACK_CONNECTOR_ID__',
         name: 'scout-rebuild-slack',
-        connectorTypeId: '.slack',
+        connectorTypeId: '.slack2',
         // Creating a connector does not call out, so the URL is never reached.
-        secrets: { webhookUrl: 'https://hooks.slack.com/services/T000/B000/scout' },
+        secrets: {
+          authType: 'webhook',
+          webhookUrl: 'https://hooks.slack.com/services/T000/B000/scout',
+        },
       },
       {
         placeholder: '__MIMECAST_CONNECTOR_ID__',
