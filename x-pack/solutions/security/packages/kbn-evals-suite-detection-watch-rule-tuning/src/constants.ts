@@ -92,8 +92,8 @@ export const EXCEPTION_OPERATOR_PAYLOAD = {
  * `exception` and are no longer disputed. What remains is the low-value family (labeled
  * `risk_score`): its alerts share no entity beyond a process name, and exception still
  * outranks `risk_score` in the prompt's preference order (tuning_review.yaml:538), so
- * these labels await the same sign-off. `ChangeTypeAccuracyUncontested` leaves these
- * and the defensible-answer fixtures below out; the coverage-characterization test asserts this list stays well-formed.
+ * these labels await the same sign-off. Both lists predate the current alert data.
+ * `ChangeTypeAccuracyUncontested` leaves these and the defensible-answer fixtures below out; the coverage-characterization test asserts this list stays well-formed.
  */
 export const CONTESTED_FIXTURE_IDS = [
   'fp-low-value-risk',
@@ -113,7 +113,8 @@ export const CONTESTED_FIXTURE_IDS = [
  * risk_score and manual. `ChangeTypeAccuracyDefensible` scores `exception` as correct here;
  * `ChangeTypeAccuracy` keeps the strict label so history stays comparable.
  *
- * The list comes from observed model answers, not from an independent label review, so
+ * The list comes from observed model answers, not from an independent label review, and those
+ * answers were given on earlier alert data (notably for threshold and schedule), so
  * `ChangeTypeAccuracyDefensible` is diagnostic only: never a gate or a headline number. On
  * `fp-unfixable-noise` and `fp-unfixable-telemetry` (golden `manual`) it credits `exception`
  * where declining to automate is the intended answer, which hides a miss on the manual path.

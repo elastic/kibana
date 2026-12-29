@@ -360,6 +360,22 @@ const ENTITY_PROFILES: Record<
     { host: 'etl-24', user: 'svc_transform', ip: '10.81.5.9', process: 'airflow' },
     { host: 'etl-25', user: 'svc_pipeline', ip: '10.81.5.10', process: 'dbt' },
   ],
+  // The rule's substring match is wider than the tool it is after: unrelated
+  // entities whose command lines merely contain it, so only the query can change.
+  'fp-overbroad-eql': [
+    { host: 'file-sync-01', user: 'svc_mirror', ip: '10.90.0.1', process: 'rsync' },
+    { host: 'app-portal-02', user: 'svc_portal', ip: '10.90.1.2', process: 'node' },
+    { host: 'etl-report-03', user: 'svc_reports', ip: '10.90.2.3', process: 'python3' },
+    { host: 'jvm-batch-04', user: 'svc_batchjvm', ip: '10.90.3.4', process: 'java' },
+    { host: 'log-host-05', user: 'svc_rotate', ip: '10.90.4.5', process: 'logrotate' },
+  ],
+  'fp-overbroad-esql': [
+    { host: 'cfg-check-11', user: 'svc_config', ip: '10.91.0.11', process: 'cat' },
+    { host: 'mon-disk-12', user: 'svc_monitor', ip: '10.91.1.12', process: 'stat' },
+    { host: 'net-diag-13', user: 'svc_netops', ip: '10.91.2.13', process: 'netstat' },
+    { host: 'db-restore-14', user: 'svc_dbops', ip: '10.91.3.14', process: 'xzcat' },
+    { host: 'ci-lint-15', user: 'svc_lint', ip: '10.91.4.15', process: 'rustfmt' },
+  ],
 };
 
 /** Query text per fixture: only the over-broad fixture is meant to be narrowed. */
@@ -404,6 +420,9 @@ const FIXTURE_QUERIES: Record<string, string> = {
   'fp-manual-newterms-proxy': 'process.name:squid',
   'fp-manual-newterms-vpn': 'process.name:openvpn',
   'fp-manual-newterms-ntp': 'process.name:chronyd',
+  'fp-overbroad-eql': 'process where process.command_line : "*nc*"',
+  'fp-overbroad-esql':
+    'FROM logs-endpoint.events.process-default METADATA _id, _version, _index | WHERE process.command_line LIKE "*at *"',
 };
 
 /**
@@ -413,10 +432,15 @@ const FIXTURE_QUERIES: Record<string, string> = {
  */
 const typeSpecificCreateFields = (ruleType: string): Record<string, unknown> => {
   switch (ruleType) {
+    case 'eql':
+      return { language: 'eql' };
+    case 'esql':
+      // An ES|QL rule names its index in the query.
+      return { language: 'esql', index: undefined };
     case 'new_terms':
       // NewTermsRuleRequiredFields: type, query, new_terms_fields, history_window_start.
       return {
-        new_terms_fields: ['user.name'],
+        new_terms_fields: ['destination.ip'],
         history_window_start: 'now-7d',
       };
     case 'threshold':
@@ -434,6 +458,15 @@ const typeSpecificCreateFields = (ruleType: string): Record<string, unknown> => 
     default:
       return {};
   }
+};
+
+/** Alert fields the diagnosis can read only when the rule asks for them. */
+const investigationFields = (ruleType: string) => {
+  const extra: Record<string, string[]> = {
+    threshold: ['kibana.alert.threshold_result.count', 'kibana.alert.threshold_result.from'],
+    new_terms: ['kibana.alert.new_terms'],
+  };
+  return { field_names: ['kibana.alert.original_time', ...(extra[ruleType] ?? [])] };
 };
 
 /**
@@ -480,6 +513,63 @@ const EVIDENCE_FIELDS: Record<string, Record<string, Array<string | number>>> = 
   'fp-threshold-bruteforce-burst': { 'event.action': ['ssh_login'] },
   'fp-threshold-auditflood': { 'event.action': ['auditd_flush'] },
   'fp-schedule-stale-logins': { 'event.category': ['authentication'] },
+  'fp-suppression-incapable-rule-type': {
+    'destination.ip': [
+      '203.0.113.10',
+      '203.0.113.24',
+      '203.0.113.38',
+      '203.0.113.52',
+      '203.0.113.66',
+    ],
+  },
+  'fp-manual-newterms-dns': {
+    'destination.ip': [
+      '198.51.100.11',
+      '198.51.100.23',
+      '198.51.100.35',
+      '198.51.100.47',
+      '198.51.100.59',
+    ],
+  },
+  'fp-manual-newterms-proxy': {
+    'destination.ip': [
+      '203.0.113.81',
+      '203.0.113.93',
+      '203.0.113.105',
+      '203.0.113.117',
+      '203.0.113.129',
+    ],
+  },
+  'fp-manual-newterms-vpn': {
+    'destination.ip': [
+      '198.51.100.71',
+      '198.51.100.83',
+      '198.51.100.95',
+      '198.51.100.107',
+      '198.51.100.119',
+    ],
+  },
+  'fp-manual-newterms-ntp': {
+    'destination.ip': ['192.0.2.13', '192.0.2.29', '192.0.2.45', '192.0.2.61', '192.0.2.77'],
+  },
+  'fp-overbroad-eql': {
+    'process.command_line': [
+      'rsync -a /srv/data/ /mnt/mirror/',
+      'node /opt/portal/jobs/sync-users.js',
+      'python3 /opt/etl/encode_report.py',
+      'java -jar /opt/batch/runner.jar --concurrency 4',
+      'logrotate --once /etc/logrotate.conf',
+    ],
+  },
+  'fp-overbroad-esql': {
+    'process.command_line': [
+      'cat /etc/os-release',
+      'stat /var/log/syslog',
+      'netstat -an',
+      'xzcat /var/backups/orders.sql.xz',
+      'rustfmt --check --message-format json',
+    ],
+  },
 };
 
 const setPath = (target: Record<string, unknown>, path: string, value: unknown) => {
@@ -492,31 +582,102 @@ const setPath = (target: Record<string, unknown>, path: string, value: unknown) 
   parent[leaf] = value;
 };
 
-/** The event fields of a fixture's alerts: what the diagnosis, and the judge, get to see. */
-const fixtureAlerts = (fixtureId: string, ruleType: string): Array<Record<string, unknown>> => {
-  const entities = ENTITY_PROFILES[fixtureId] ?? [];
-  return entities.map((e, i) => {
-    const observed = `${e.process} run by ${e.user} on ${e.host}`;
-    const sameHost = entities.filter((other) => other.host === e.host).length;
-    let message = observed;
-    if (ruleType === 'threshold') {
-      message = `${observed}; ${sameHost} matching events on this host, threshold 3`;
-    } else if (ruleType === 'new_terms') {
-      message = `${observed}; user.name ${e.user} not seen in the previous 7 days`;
-    }
+/** The reason text a detection rule writes for an alert with these fields. */
+const alertReason = (doc: Record<string, unknown>, name: string, severity: string): string => {
+  const read = (path: string): string | undefined => {
+    const value =
+      doc[path] ??
+      path
+        .split('.')
+        .reduce<unknown>((node, key) => (node as Record<string, unknown> | undefined)?.[key], doc);
+    if (Array.isArray(value)) return value.join(', ') || undefined;
+    return typeof value === 'string' && value !== '' ? value : undefined;
+  };
+  const part = (path: string, text: (value: string) => string) => {
+    const value = read(path);
+    return value ? text(value) : '';
+  };
+  const details = [
+    part('process.name', (v) => ` process ${v},`),
+    part('process.parent.name', (v) => ` parent process ${v},`),
+    part('file.name', (v) => ` file ${v},`),
+    part('source.ip', (v) => ` source ${v}`),
+    part('destination.ip', (v) => ` destination ${v}`),
+  ].join('');
+  return [
+    part('event.category', (v) => `${v} `),
+    'event',
+    details && ` with${details}`,
+    part('user.name', (v) => ` by ${v}`),
+    part('host.name', (v) => ` on ${v}`),
+    ` created ${severity} alert ${name}.`,
+  ].join('');
+};
+
+/** How long after its newest event a rule that runs on time writes an alert. */
+const ALERT_DELAY_MS = 90 * 1000;
+
+const eventAgeMs = (fixtureId: string, i: number): number =>
+  hoursAgo(fixtureId, i) * 60 * 60 * 1000 || ALERT_DELAY_MS;
+
+/** A threshold rule writes one alert per group: the group and its aggregate, no event fields. */
+const thresholdAlerts = (fixtureId: string, at: Date): Array<Record<string, unknown>> => {
+  const hosts = (ENTITY_PROFILES[fixtureId] ?? []).map((e) => e.host);
+  const newest = new Date(at.getTime() - ALERT_DELAY_MS);
+  return [...new Set(hosts)].map((host) => ({
+    'host.name': host,
+    'kibana.alert.original_time': newest.toISOString(),
+    'kibana.alert.threshold_result': {
+      count: hosts.filter((other) => other === host).length,
+      from: new Date(newest.getTime() - 4 * 60 * 1000).toISOString(),
+      terms: [{ field: 'host.name', value: host }],
+    },
+  }));
+};
+
+const eventAlerts = (
+  fixtureId: string,
+  ruleType: string,
+  at: Date
+): Array<Record<string, unknown>> =>
+  (ENTITY_PROFILES[fixtureId] ?? []).map((e, i) => {
     const doc: Record<string, unknown> = {
       host: { name: e.host },
       user: { name: e.user },
       source: { ip: e.ip },
       process: { name: e.process },
-      message,
-      'kibana.alert.reason': message,
+      'kibana.alert.original_time': new Date(at.getTime() - eventAgeMs(fixtureId, i)).toISOString(),
     };
     for (const [path, values] of Object.entries(EVIDENCE_FIELDS[fixtureId] ?? {})) {
       setPath(doc, path, values[values.length === 1 ? 0 : i]);
     }
+    if (ruleType === 'eql' || ruleType === 'esql') {
+      setPath(doc, 'event.category', ['process']);
+    } else if (ruleType === 'new_terms') {
+      const term = (doc.destination as { ip: string }).ip;
+      doc['kibana.alert.new_terms'] = [term];
+    } else {
+      doc.message = `${e.process} run by ${e.user} on ${e.host}`;
+    }
     return doc;
   });
+
+/** The alerts of a fixture written at `at`: what the diagnosis, and the judge, get to see. */
+const fixtureAlerts = (
+  fixtureId: string,
+  ruleType: string,
+  ruleName: string,
+  at: Date
+): Array<Record<string, unknown>> => {
+  const alerts =
+    ruleType === 'threshold'
+      ? thresholdAlerts(fixtureId, at)
+      : eventAlerts(fixtureId, ruleType, at);
+  return alerts.map((doc) => ({
+    ...doc,
+    'kibana.alert.reason':
+      doc.message ?? alertReason(doc, ruleName, ruleScoring(fixtureId).severity),
+  }));
 };
 
 /**
@@ -529,7 +690,7 @@ const ruleWindow = (fixtureId: string) => ({
   from: fixtureId.startsWith('fp-schedule-') ? 'now-24h' : 'now-10m',
 });
 
-/** Age of a schedule fixture's i-th alert, oldest first and inside the now-24h lookback. */
+/** Age of a schedule fixture's i-th event, oldest first and inside the now-24h lookback. */
 const hoursAgo = (fixtureId: string, i: number): number =>
   fixtureId.startsWith('fp-schedule-') ? 20 - i * 4 : 0;
 
@@ -579,6 +740,8 @@ const RULE_THREATS: Record<string, ReturnType<typeof attack>> = {
   'fp-low-value-archive': attack(['TA0009', 'Collection'], ['T1560', 'Archive Collected Data']),
   'fp-threshold-bruteforce-burst': attack(CREDENTIAL_ACCESS, ['T1110', 'Brute Force']),
   'fp-schedule-stale-logins': attack(['TA0001', 'Initial Access'], ['T1078', 'Valid Accounts']),
+  'fp-overbroad-eql': attack(COMMAND_AND_CONTROL, ['T1095', 'Non-Application Layer Protocol']),
+  'fp-overbroad-esql': attack(EXECUTION, ['T1053', 'Scheduled Task/Job']),
   'fp-unfixable-imaging': attack(CREDENTIAL_ACCESS, ['T1557', 'Adversary-in-the-Middle']),
 };
 
@@ -609,21 +772,27 @@ const CLOSE_STATE = {
 };
 
 /** The seeded rule logic and alerts, for grading a rationale against what was really there. */
-export const seededEvidence = (fixtureId: string, ruleType: string) => ({
-  rule: {
-    type: ruleType,
-    query: FIXTURE_QUERIES[fixtureId],
-    ...ruleScoring(fixtureId),
-    ...ruleWindow(fixtureId),
-    ...typeSpecificCreateFields(ruleType),
-  },
-  alerts: fixtureAlerts(fixtureId, ruleType).map((alert, i) => ({
-    ...alert,
-    workflow_status: CLOSE_STATE['kibana.alert.workflow_status'],
-    workflow_reason: CLOSE_STATE['kibana.alert.workflow_reason'],
-    hours_ago: hoursAgo(fixtureId, i),
-  })),
-});
+export const seededEvidence = (fixtureId: string, ruleType: string) => {
+  const at = new Date();
+  return {
+    rule: {
+      type: ruleType,
+      query: FIXTURE_QUERIES[fixtureId],
+      ...ruleScoring(fixtureId),
+      ...ruleWindow(fixtureId),
+      ...typeSpecificCreateFields(ruleType),
+      investigation_fields: investigationFields(ruleType),
+    },
+    alerts: fixtureAlerts(fixtureId, ruleType, 'seeded rule', at).map((alert) => ({
+      ...alert,
+      workflow_status: CLOSE_STATE['kibana.alert.workflow_status'],
+      workflow_reason: CLOSE_STATE['kibana.alert.workflow_reason'],
+      event_hours_ago: Math.round(
+        (at.getTime() - Date.parse(String(alert['kibana.alert.original_time']))) / 3_600_000
+      ),
+    })),
+  };
+};
 
 const RULE_SOURCE_INDEX = 'logs-endpoint.events.process-default';
 
@@ -654,7 +823,7 @@ const sourceEvents = (fixtureId: string, lastFpAt: Date): Array<Record<string, u
       process: { name: e.process },
     };
     for (const [path, values] of Object.entries(EVIDENCE_FIELDS[fixtureId] ?? {})) {
-      setPath(doc, path, values[0]);
+      setPath(doc, path, values[i] ?? values[0]);
     }
     return doc;
   });
@@ -771,6 +940,7 @@ export const seedRuleAndFpAlerts = async (
         description: `kbn-evals rule-tuning seeded rule ${opaqueToken}`,
         tags: ['eval-rule-tuning'],
         ...typeSpecificCreateFields(fixture.ruleType),
+        investigation_fields: investigationFields(fixture.ruleType),
       }),
     }
   );
@@ -795,13 +965,9 @@ export const seedRuleAndFpAlerts = async (
   if (entities.length === 0) {
     throw new Error(`No entity profile for fixture ${fixture.id}`);
   }
-  // Schedule fixtures spread their alerts across the lookback so the cluster reads as routine
-  // recurrence the over-wide window sweeps in, not a burst.
-  const backdateMs = withSourceEvents ? BACKTEST_ALERT_AGE_MS : 0;
-  const alertTime = (i: number): Date =>
-    new Date(Date.now() - backdateMs - hoursAgo(fixture.id, i) * 60 * 60 * 1000);
-  const docs = fixtureAlerts(fixture.id, fixture.ruleType).map((alert, i) => ({
-    ...baseAlert(seededUuid, ruleName, ruleId, ruleRevision, ruleScoring(fixture.id), alertTime(i)),
+  const writtenAt = new Date(Date.now() - (withSourceEvents ? BACKTEST_ALERT_AGE_MS : 0));
+  const docs = fixtureAlerts(fixture.id, fixture.ruleType, ruleName, writtenAt).map((alert) => ({
+    ...baseAlert(seededUuid, ruleName, ruleId, ruleRevision, ruleScoring(fixture.id), writtenAt),
     ...alert,
   })) as Array<Record<string, unknown> & { '@timestamp': string; 'kibana.alert.uuid': string }>;
   const events = withSourceEvents
@@ -838,6 +1004,23 @@ export const seedRuleAndFpAlerts = async (
   };
 };
 
+const deleteRuleExceptionList = async (fetch: SeedContext['fetch'], seededUuid: string) => {
+  const rule = await fetch<{
+    exceptions_list?: Array<{ id: string; type: string; namespace_type: string }>;
+  }>('/api/detection_engine/rules', {
+    method: 'GET',
+    headers: { 'kbn-xsrf': 'true' },
+    query: { id: seededUuid },
+  });
+  const list = rule?.exceptions_list?.find(({ type }) => type === 'rule_default');
+  if (!list) return;
+  await fetch('/api/exception_lists', {
+    method: 'DELETE',
+    headers: { 'kbn-xsrf': 'true' },
+    query: { id: list.id, namespace_type: list.namespace_type },
+  });
+};
+
 export const cleanupSeededArtifacts = async (
   { fetch, esClient, log }: SeedContext,
   seededUuid: string | undefined,
@@ -871,6 +1054,10 @@ export const cleanupSeededArtifacts = async (
       .catch(report(`source events for rule ${seededUuid}`));
   }
   if (seededUuid) {
+    // Before the rule goes: its exception list outlives it and only the rule names it.
+    await deleteRuleExceptionList(fetch, seededUuid).catch(
+      report(`exception list of rule ${seededUuid}`)
+    );
     await esClient
       .deleteByQuery({
         index: ALERTS_INDEX,

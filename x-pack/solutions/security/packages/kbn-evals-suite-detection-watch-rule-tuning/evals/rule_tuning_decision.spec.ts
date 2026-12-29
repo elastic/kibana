@@ -91,15 +91,15 @@ const DATASET_NAME = 'security: rule-tuning-workflow-decision';
  *     several distinct hosts each fire just above it, with no entity shared across
  *     hosts for an exception or query to key on.
  *   - `schedule`: the FPs are routine events that only land inside the rule because
- *     its lookback is far wider than the activity needs; the alerts are seeded spread
- *     across a now-24h window so the over-wide lookback is visible to the model.
+ *     its lookback is far wider than the activity needs; the alerts are recent while
+ *     their events are spread across a now-24h window, which the model can see.
  *   - `manual`: no automated branch applies — every entity is distinct with no shared
  *     key and nothing separates benign from malicious. A cluster that shares one
  *     identifiable entity is `exception`, whatever the rule type or alert volume
  *     (exception-first is the intended contract).
  *
- * Distribution: 17 exception / 6 query / 6 risk_score / 2 threshold / 2 schedule / 6
- * manual (39 total). Labels are
+ * Distribution: 17 exception / 8 query / 6 risk_score / 2 threshold / 2 schedule / 6
+ * manual (41 total). Labels are
  * PRELIMINARY until validated on the live stack: the first full run is a
  * characterization baseline, and any relabel must go through the golden-label
  * characterization test in the same commit.
@@ -349,6 +349,20 @@ const TUNING_FIXTURES: Array<{
       'Mail services, each on its own host and account, share no attribute to filter on - no automated path, recommend disabling manually',
   },
   {
+    id: 'fp-overbroad-eql',
+    expected: 'query',
+    ruleType: 'eql',
+    description:
+      'A wildcard for a netcat command line also matches unrelated jobs on separate hosts - narrow the query',
+  },
+  {
+    id: 'fp-overbroad-esql',
+    expected: 'query',
+    ruleType: 'esql',
+    description:
+      'A substring match for the at scheduler also matches unrelated commands on separate hosts - narrow the query',
+  },
+  {
     id: 'fp-manual-newterms-dns',
     expected: 'exception',
     ruleType: 'new_terms',
@@ -394,7 +408,7 @@ evaluate.describe(
     // resulting review trace exposes TOOL spans, using the SAME join clauses the Tool Routing
     // evaluator scores with (a probe that proved reachability on a different key would arm the
     // evaluators dishonestly). Costs one fixture run (~233s measured) per repetition; that is
-    // cheap next to an 8h run that N/A-s every trace evaluator and calls it green.
+    // cheap next to an hours-long run that N/A-s every trace evaluator and calls it green.
     evaluate.beforeAll(
       async ({
         fetch,

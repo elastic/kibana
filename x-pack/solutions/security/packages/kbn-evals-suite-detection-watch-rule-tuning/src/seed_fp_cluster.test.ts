@@ -36,7 +36,7 @@ const setup = (createResponse: { id?: string; revision?: number } = {}) => {
     throw new Error(`400 Bad Request: unexpected ${String(options?.method ?? 'GET')} ${path}`);
   });
   const bulk = jest.fn(async (_params: BulkParams) => ({ errors: false, items: [] }));
-  const log = { info: jest.fn() };
+  const log = { info: jest.fn(), warning: jest.fn() };
   const ctx = { fetch, esClient: { bulk }, log } as unknown as Parameters<
     typeof seedRuleAndFpAlerts
   >[0];

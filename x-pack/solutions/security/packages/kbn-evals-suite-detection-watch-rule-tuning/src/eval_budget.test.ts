@@ -74,10 +74,11 @@ describe('rule-tuning eval budget', () => {
     const requiredMs = fixtures * repetitions * SECONDS_PER_FIXTURE * 1000;
 
     expect(fixtures).toBeGreaterThan(0);
-    expect(configuredTimeoutMs()).toBeGreaterThanOrEqual(requiredMs);
+    // Headroom for diagnoses that run into their step timeout.
+    expect(configuredTimeoutMs() - requiredMs).toBeGreaterThanOrEqual(20 * 60_000);
   });
 
-  it('does not let Playwright repeat the 8h test on CI', () => {
+  it('does not let Playwright repeat the hours-long test on CI', () => {
     // The config builds one project per connector, so it needs one to resolve.
     const connectors = { c1: { name: 'C1', actionTypeId: '.gen-ai', config: {}, secrets: {} } };
     const env = {
@@ -149,9 +150,8 @@ describe('rule-tuning eval budget', () => {
   });
 
   it('keeps the majority class small enough that a constant answer cannot look competent', () => {
-    // `exception` holds 17/39 = 0.436 — one fixture under the 0.5 guard, so the next fixture
-    // added must not be exception. If a live-stack run shows the true
-    // distribution skews further, the fix is rebalancing fixtures, not raising the guard.
+    // `exception` holds 17/41 = 0.415, under the 0.5 guard. If a live-stack run
+    // shows the true distribution skews further, rebalance the fixtures; do not raise the guard.
     const counts = labelCounts();
     const total = [...counts.values()].reduce((sum, n) => sum + n, 0);
     const majority = Math.max(...counts.values());

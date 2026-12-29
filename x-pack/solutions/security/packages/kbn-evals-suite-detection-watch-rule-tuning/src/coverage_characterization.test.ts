@@ -211,7 +211,7 @@ describe('rule-tuning coverage characterization', () => {
     const uncontested = [...goldenLabels()].filter(
       ([id]) => !UNCONTESTED_EXCLUDED_FIXTURE_IDS.includes(id)
     );
-    expect(uncontested).toHaveLength(27);
+    expect(uncontested).toHaveLength(29);
     expect(uncontested.filter(([, label]) => label === 'exception')).toHaveLength(17);
     expect(uncontested.filter(([, label]) => label === 'risk_score')).toHaveLength(0);
   });
@@ -219,15 +219,15 @@ describe('rule-tuning coverage characterization', () => {
   it('characterizes the golden label contract of all fixtures', () => {
     // Labels are PRELIMINARY until validated on the live stack; pin the mapping so any
     // further relabel is a deliberate, reviewed decision. `exception` is the majority class
-    // at 17/39 — comfortably below the 0.5 guard in eval_budget.test.ts.
+    // at 17/41 — comfortably below the 0.5 guard in eval_budget.test.ts.
     const labels = goldenLabels();
-    expect(labels.size).toBe(39);
+    expect(labels.size).toBe(41);
 
     const counts = new Map<string, number>();
     for (const label of labels.values()) counts.set(label, (counts.get(label) ?? 0) + 1);
     expect(Object.fromEntries(counts)).toEqual({
       exception: 17,
-      query: 6,
+      query: 8,
       risk_score: 6,
       threshold: 2,
       schedule: 2,
@@ -290,7 +290,7 @@ describe('rule-tuning coverage characterization', () => {
     const excluded = new Set<string>([...contested, ...DEFENSIBLE_EXCEPTION_FIXTURE_IDS]);
     expect([...UNCONTESTED_EXCLUDED_FIXTURE_IDS].sort()).toEqual([...excluded].sort());
     // ...and stays the majority of the dataset.
-    expect(labels.size - excluded.size).toBe(27);
+    expect(labels.size - excluded.size).toBe(29);
     expect(excluded.size).toBe(12);
     // No agreed fixture reaches the threshold or schedule path, so this subset cannot measure them.
     const agreed = [...labels].filter(([id]) => !excluded.has(id)).map(([, label]) => label);

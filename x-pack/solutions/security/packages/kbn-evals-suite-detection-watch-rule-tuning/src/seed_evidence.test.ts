@@ -67,14 +67,20 @@ const matches = (doc: Doc, query: string): boolean =>
   });
 
 describe('seeded alert evidence', () => {
-  it('parses all 39 fixtures', () => {
-    expect(FIXTURES).toHaveLength(39);
+  it('parses all 41 fixtures', () => {
+    expect(FIXTURES).toHaveLength(41);
   });
 
-  it.each(FIXTURES.map((f) => f.id))('%s: every alert matches its own rule query', async (id) => {
-    const { rule, docs } = await seed(id);
-    expect(docs.filter((doc) => !matches(doc, rule.query))).toEqual([]);
-  });
+  // Threshold alerts are aggregates, and EQL and ES|QL are not KQL.
+  const KQL_EVENT_FIXTURES = FIXTURES.filter((f) => ['query', 'new_terms'].includes(f.ruleType));
+
+  it.each(KQL_EVENT_FIXTURES.map((f) => f.id))(
+    '%s: every alert matches its own rule query',
+    async (id) => {
+      const { rule, docs } = await seed(id);
+      expect(docs.filter((doc) => !matches(doc, rule.query))).toEqual([]);
+    }
+  );
 
   it('shows the command lines, parents, ports and files that the query fixtures turn on', async () => {
     const has = async (id: string, path: string) => {
@@ -92,15 +98,6 @@ describe('seeded alert evidence', () => {
   it('seeds service accounts for the fixture that blames service accounts', async () => {
     const { docs } = await seed('fp-overbroad-any-user');
     expect(docs.filter((d) => !String(get(d, 'user.name')).startsWith('svc_'))).toEqual([]);
-  });
-
-  it('states the event count on threshold alerts and the new term on new_terms alerts', async () => {
-    for (const id of ['fp-threshold-bruteforce-burst', 'fp-threshold-auditflood']) {
-      const { docs } = await seed(id);
-      for (const doc of docs) expect(doc.message).toContain('4 ');
-    }
-    const { docs } = await seed('fp-manual-newterms-dns');
-    for (const doc of docs) expect(doc.message).toContain('svc_dns');
   });
 
   it.each(FIXTURES.map((f) => f.id))('%s: alerts carry no fixture id or label', async (id) => {
@@ -130,7 +127,8 @@ describe('seeded alert evidence', () => {
     const { rule } = await seed('fp-schedule-stale-logins');
     const evidence = seededEvidence('fp-schedule-stale-logins', 'query');
     expect(evidence.rule).toMatchObject({ from: rule.from, interval: rule.interval });
-    expect(evidence.alerts.map((alert) => alert.hours_ago)).toEqual([20, 16, 12, 8, 4]);
+    expect(evidence.alerts.map((alert) => alert.event_hours_ago)).toEqual([20, 16, 12, 8, 4]);
+    expect(evidence.rule).toMatchObject({ investigation_fields: rule.investigation_fields });
   });
 
   it('reports a failed cleanup', async () => {

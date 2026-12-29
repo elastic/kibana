@@ -122,17 +122,6 @@ const readRuleExceptionItems = async (
   return data;
 };
 
-/** Deleting a rule leaves its exception list behind, so it is deleted on its own. */
-const deleteRuleExceptionList = async (fetch: HttpHandler, savedObjectId: string) => {
-  const list = ruleDefaultList(await readRule(fetch, savedObjectId));
-  if (!list) return;
-  await fetch('/api/exception_lists', {
-    method: 'DELETE',
-    headers: { 'kbn-xsrf': 'true' },
-    query: { id: list.id, namespace_type: list.namespace_type },
-  });
-};
-
 /** The harvested alerts' `kibana.alert.workflow_tags`, one entry per seeded alert. */
 const readWorkflowTags = async (esClient: EsClient, ruleUuid: string): Promise<string[][]> => {
   const response = await esClient.search<{ 'kibana.alert.workflow_tags'?: string[] }>({
@@ -270,9 +259,6 @@ evaluate.describe(
       if (seeded) {
         const { seededUuid, ruleId, sourceEventIds } = seeded;
         seeded = undefined;
-        await deleteRuleExceptionList(fetch, seededUuid).catch((error: unknown) => {
-          log.warning(`Exception list of rule ${seededUuid} was not deleted: ${String(error)}`);
-        });
         await cleanupSeededArtifacts({ fetch, esClient, log }, seededUuid, ruleId, sourceEventIds);
         log.info(`Swept seeded rule ${ruleId} (${seededUuid}), its alerts and source events`);
       }
