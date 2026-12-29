@@ -226,8 +226,8 @@ behind them. A fixture with no scored repetition counts as N/A.
   when it should.
 - No fixture covers `threat_match` rules.
 - No evaluator checks that the proposed change would remove the seeded false positives. `ValidProposal`
-  checks the shape of the payload and the query language (EQL, ES|QL, otherwise KQL), so a query
-  identical to the current one still scores 1.
+  checks the shape of the payload and the query language (EQL, ES|QL, otherwise KQL; Lucene syntax that
+  also parses as KQL is not detected), so a query identical to the current one still scores 1.
 - Every seeded alert is closed by an analyst as a false positive. No fixture covers open alerts that
   triage tagged `az:model_fp`, which the sweep also reads.
 - A diagnosis that hits its 10-minute step timeout takes about 6 minutes longer than the average

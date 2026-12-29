@@ -252,15 +252,21 @@ const isKql = (query: string): boolean => {
   }
 };
 
-/** Whether the rule got a query in its own language: EQL, ES|QL, or KQL for every other type. */
+const isEsql = (query: string): boolean => Parser.parse(query).errors.length === 0;
+
+/**
+ * Whether the rule got a query in its own language: EQL, ES|QL, or KQL for every other type.
+ * KQL reads bare words as free text, so text that passes the EQL or ES|QL check is refused too.
+ * Lucene syntax that also parses as KQL is not detected.
+ */
 const isInRuleLanguage = (query: string, ruleType: string | undefined): boolean => {
   if (ruleType === 'eql') {
     return isEql(query);
   }
   if (ruleType === 'esql') {
-    return Parser.parse(query).errors.length === 0;
+    return isEsql(query);
   }
-  return isKql(query);
+  return isKql(query) && !isEql(query) && !isEsql(query);
 };
 
 const nonEmptyString = (v: unknown): boolean => typeof v === 'string' && v.trim() !== '';

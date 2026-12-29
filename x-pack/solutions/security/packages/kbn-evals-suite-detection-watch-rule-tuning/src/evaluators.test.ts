@@ -472,6 +472,23 @@ describe('rule-tuning evaluators', () => {
     });
 
     it.each([
+      'process where process.name : "nc"',
+      'process where process.name : "nc" and not host.name : "build-01"',
+      'any where true',
+      'FROM logs-*',
+      'FROM logs-* | WHERE process.pid > 4',
+    ])('rejects EQL or ES|QL text that also parses as KQL: %s', async (proposedQuery) => {
+      for (const ruleType of ['query', 'threshold', 'new_terms']) {
+        expect(await scoreQuery(proposedQuery, ruleType)).toBe(0);
+      }
+    });
+
+    it.each([
+      'java',
+      '"encoded powershell command"',
+      'not process.name: "java"',
+      'not (user.name: "svc_app" or host.name: web-*)',
+      'destination.port >= 1024 and destination.port < 2048',
       'process.name: "java" and not host.name: "build-agent-01"',
       'host.name: ("a" or "b")',
       'process.command_line: *scan* and event.risk_score >= 10',

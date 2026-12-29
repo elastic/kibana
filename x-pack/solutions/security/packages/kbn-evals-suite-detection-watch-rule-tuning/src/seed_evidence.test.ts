@@ -8,6 +8,7 @@
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { cleanupSeededArtifacts, seedRuleAndFpAlerts } from '../evals/seed_fp_cluster';
+import { validProposal } from './evaluators';
 
 const spec = readFileSync(join(__dirname, '../evals/rule_tuning_decision.spec.ts'), 'utf8');
 const FIXTURES = [
@@ -96,6 +97,20 @@ describe('seeded alert evidence', () => {
     const { docs } = await seed('fp-overbroad-any-user');
     expect(docs.filter((d) => !String(get(d, 'user.name')).startsWith('svc_'))).toEqual([]);
   });
+
+  const KQL_RULE_FIXTURES = FIXTURES.filter((f) => !['eql', 'esql'].includes(f.ruleType));
+
+  it.each(KQL_RULE_FIXTURES.map((f) => f.id))(
+    '%s: its own rule query is a valid query proposal',
+    async (id) => {
+      const { rule } = await seed(id);
+      const { metadata } = await validProposal.evaluate!({
+        output: { change_type: 'query', proposed_query: rule.query },
+        metadata: { ruleType: rule.type },
+      } as never);
+      expect(metadata).toMatchObject({ payloadValid: rule.type !== 'machine_learning' });
+    }
+  );
 
   it.each(FIXTURES.map((f) => f.id))('%s: alerts carry no fixture id or label', async (id) => {
     const { docs } = await seed(id);
