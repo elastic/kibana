@@ -963,6 +963,27 @@ describe('step_form_schema', () => {
       expect(byKey.mode.kind).toBe('select');
     });
 
+    it('keeps the optional channel of slack2.sendMessage in Configuration', () => {
+      const slackConnectors = [
+        {
+          type: 'slack2.sendMessage',
+          hasConnectorId: 'required',
+          paramsSchema: z.object({
+            channel: z.string().optional(),
+            text: z.string(),
+            threadTs: z.string().optional(),
+          }),
+          outputSchema: z.unknown(),
+          summary: null,
+          description: null,
+        } as unknown as ConnectorContractUnion,
+      ];
+      const { fields } = getStepFormSchema('slack2.sendMessage', slackConnectors)!;
+      const byKey = Object.fromEntries(fields.map((f) => [f.key, f]));
+      expect(byKey.channel).toMatchObject({ required: false, advanced: false });
+      expect(byKey.threadTs).toMatchObject({ advanced: true });
+    });
+
     it('treats non-primary elasticsearch.search keys as advanced', () => {
       const esConnectors: ConnectorContractUnion[] = [
         {
@@ -987,6 +1008,28 @@ describe('step_form_schema', () => {
       expect(byKey.size).toMatchObject({ advanced: false });
       expect(byKey.timeout).toMatchObject({ advanced: true });
       expect(byKey.preference).toMatchObject({ advanced: true });
+    });
+  });
+
+  describe('waitForInput form', () => {
+    it('reads the schema as the questions of a form, in Configuration, and does not list the layout hints', () => {
+      const fields = getStepFormSchema('waitForInput', [])?.fields ?? [];
+
+      expect(fields.find((field) => field.key === 'schema')).toMatchObject({
+        kind: 'form',
+        path: ['with', 'schema'],
+        advanced: false,
+      });
+      expect(fields.some((field) => field.key === 'ui')).toBe(false);
+    });
+
+    it('takes a mapping, or nothing, as a value of the questions', () => {
+      const schemaField = getStepFormSchema('waitForInput', [])?.fields.find(
+        (field) => field.key === 'schema'
+      ) as StepFormField;
+
+      expect(isFieldValueRepresentable(schemaField, { type: 'object' })).toBe(true);
+      expect(isFieldValueRepresentable(schemaField, undefined)).toBe(true);
     });
   });
 
@@ -1196,6 +1239,13 @@ describe('step_form_schema', () => {
       expect(isFieldValueRepresentable(text, 'x')).toBe(true);
       expect(isFieldValueRepresentable(text, { a: 1 })).toBe(false);
       expect(isFieldValueRepresentable({ ...text, kind: 'code' }, { a: 1 })).toBe(true);
+    });
+
+    it('takes a mapping in a form control, but not a list or a string', () => {
+      const form = { ...text, kind: 'form' as const };
+      expect(isFieldValueRepresentable(form, { type: 'object' })).toBe(true);
+      expect(isFieldValueRepresentable(form, [])).toBe(false);
+      expect(isFieldValueRepresentable(form, '{{ inputs.schema }}')).toBe(false);
     });
 
     it('takes a string or a list in a list control, but not a map or a number', () => {

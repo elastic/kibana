@@ -22,15 +22,20 @@ import {
   HUNT_INTERNAL_ROUTE_BASE,
   buildHuntCoordinatorResultAttachmentId,
 } from '../../../common/constants';
-import type { HuntCoordinatorResultTerminalAttachment } from '../../../common/hunt_coordinator_result_attachment_schema';
+import type { HuntCoordinatorResultTerminalAttachment } from '../../../common/workers/continuous_threat_hunt/hunt_coordinator_result_attachment_schema';
 import { InvalidHuntWindowError } from '../../services/watches/hunt/common/assert_hunt_window';
 import type {
   HuntCoordinatorClients,
   HuntCoordinatorParams,
+  HuntCoordinatorCoreResult,
 } from '../../services/watches/hunt/hunt_coordinator';
 import { huntCoordinator } from '../../services/watches/hunt/hunt_coordinator';
 import type { HuntModels } from '../../services/watches/hunt/types';
-import { buildSseData } from '../../services/watches/hunt/common/sse_mapper';
+import type { SseEntry } from '../../services/watches/hunt/common/sse_mapper';
+import {
+  buildSseData,
+  buildUnconfirmedSseData,
+} from '../../services/watches/hunt/common/sse_mapper';
 import { buildImpactEntities } from '../../services/watches/hunt/common/build_impact_entities';
 import { describeError, describeErrorKind } from '../../lib/describe_error';
 import { resolveHuntModels } from './lib/hunt_models';
@@ -44,6 +49,52 @@ export const HUNT_COORDINATOR_URL = `${HUNT_INTERNAL_ROUTE_BASE}/hunt_coordinato
 
 /** Prefix of failed envelopes; the kind of error follows, and the message is logged only. */
 const FAILED_MESSAGE = 'Hunt coordinator failed';
+
+/** The "Needs review" findings, built apart from `sse` so a failure here costs only them. */
+const buildUnconfirmedSse = ({
+  result,
+  reportId,
+  spaceId,
+  logger,
+  logMeta,
+}: {
+  result: HuntCoordinatorCoreResult;
+  reportId: string;
+  spaceId: string;
+  logger: Logger;
+  logMeta: string;
+}): SseEntry[] => {
+  try {
+    return buildUnconfirmedSseData(result, reportId, { spaceId });
+  } catch (err) {
+    logger.warn(
+      `hunt_coordinator: could not build the "Needs review" findings (${logMeta}): ${
+        (err as Error).message
+      }`
+    );
+    return [];
+  }
+};
+
+// The model's reason stays on the Suspected hit finding only, out of the behaviors the hunt child hands on.
+const withoutMatchReasons = (result: HuntCoordinatorResult): HuntCoordinatorResult =>
+  result.tier2
+    ? {
+        ...result,
+        tier2: {
+          ...result.tier2,
+          behaviors: result.tier2.behaviors.map((behavior) => {
+            const validation = behavior.unlinked_match?.validation;
+            if (!validation?.reason) return behavior;
+            const { reason: _reason, ...kept } = validation;
+            return {
+              ...behavior,
+              unlinked_match: { ...behavior.unlinked_match, validation: kept },
+            };
+          }),
+        },
+      }
+    : result;
 
 const MAX_LOGGED_NON_ERROR = 500;
 
@@ -120,7 +171,23 @@ const runHuntCoordinatorJob = async ({
       const sse = buildSseData(result, reportId, { spaceId });
       body = { ...result, sse, impacted_entities: buildImpactEntities(sse) };
     }
-    envelope = { ...envelopeBase(runId, reportId), state: 'completed', result: body };
+    if (reportId) {
+      const unconfirmedSse = buildUnconfirmedSse({
+        result,
+        reportId,
+        spaceId,
+        logger,
+        logMeta: logMeta('completed'),
+      });
+      if (unconfirmedSse.length > 0) {
+        body = { ...body, unconfirmed_sse: unconfirmedSse };
+      }
+    }
+    envelope = {
+      ...envelopeBase(runId, reportId),
+      state: 'completed',
+      result: withoutMatchReasons(body),
+    };
   } catch (err) {
     // InvalidHuntWindowError is safe to surface; everything else names its kind only.
     const message = isInvalidHuntWindow(err)
@@ -236,7 +303,12 @@ export const registerHuntCoordinatorRoute = ({
           // scoped by the explicit space filter.
           const esClient = huntEsClient({ getClusterClient, request });
           const reportsEsClient = core.elasticsearch.client.asInternalUser;
-          const { getInference, getSearchInferenceEndpoints, mitreDataClient } = getHuntServices();
+          const {
+            getInference,
+            getSearchInferenceEndpoints,
+            isMatchValidationEnabled,
+            mitreDataClient,
+          } = getHuntServices();
 
           const { patterns: indexPatterns, policySkipped } = await resolveHuntUniverse(
             context,
@@ -325,6 +397,7 @@ export const registerHuntCoordinatorRoute = ({
               policySkippedPatterns: policySkipped,
               crossProjectSearch: isCpsEnabled(),
               run_id: runId,
+              validateMatches: isMatchValidationEnabled(),
             },
             attachmentsClient,
             conversationId,

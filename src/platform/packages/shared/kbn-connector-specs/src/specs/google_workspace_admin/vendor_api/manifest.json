@@ -246,13 +246,13 @@
   "sources": {
     "directory": {
       "apiVersion": "directory_v1",
-      "fetchedAt": "2026-12-14T11:18:07.898Z",
+      "fetchedAt": "2026-12-21T11:22:31.217Z",
       "format": "discovery",
       "url": "https://admin.googleapis.com/$discovery/rest?version=directory_v1"
     },
     "reports": {
       "apiVersion": "reports_v1",
-      "fetchedAt": "2026-12-14T11:18:08.000Z",
+      "fetchedAt": "2026-12-21T11:22:31.316Z",
       "format": "discovery",
       "url": "https://admin.googleapis.com/$discovery/rest?version=reports_v1"
     }

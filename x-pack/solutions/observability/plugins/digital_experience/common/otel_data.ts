@@ -65,6 +65,8 @@ export const CRASH_EVENTS = ['app.crash', 'crash'] as const;
 export const EVENT_WIDGET_CLICK = 'app.widget.click';
 /** Taps outside any widget, as EDOT Android records them. */
 export const EVENT_SCREEN_CLICK = 'app.screen.click';
+/** The event the mobile SDKs send as the app changes state, with its `app.state` attribute. */
+export const EVENT_DEVICE_APP_LIFECYCLE = 'device.app.lifecycle';
 /** The span of a screen shown, proposed to EDOT Android and EDOT iOS. */
 export const SCREEN_LOAD_SPAN = 'elastic.app.screen.load';
 /** One per screen view, when the user leaves it, with its frame counts; see `MOBILE_FIELDS`. */
@@ -160,6 +162,9 @@ export const REPLAY_SEQUENCE = 'elastic.replay.sequence';
 export const REPLAY_CHUNK_INDEX = 'elastic.replay.chunk.index';
 export const REPLAY_CHUNK_COUNT = 'elastic.replay.chunk.count';
 export const REPLAY_PACKED = 'elastic.replay.packed';
+export const REPLAY_FORMAT = 'elastic.replay.format';
+export const REPLAY_EVENT_TYPE = 'elastic.replay.event.type';
+export const REPLAY_FORMAT_MP4_H264 = 'mp4/h264';
 export const BROWSER_TAB_ID = 'browser.tab.id';
 
 /**

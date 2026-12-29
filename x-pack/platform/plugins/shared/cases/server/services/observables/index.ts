@@ -32,6 +32,7 @@ export type {
   ObservablesPreview,
   ObservableToCreate,
 } from './types';
+export { caseFieldKeysQuery } from './utils';
 
 /** Objects one bulk create request to Elasticsearch writes. */
 const BULK_CREATE_CHUNK_SIZE = 1_000;

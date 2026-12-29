@@ -6,10 +6,12 @@
  */
 
 import { EuiFlexGroup, EuiFlexItem, EuiTitle, type UseEuiTheme } from '@elastic/eui';
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { css, keyframes } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
+import type { ConversationStarter } from '@kbn/agent-builder-common';
 import { ConversationInput } from './conversation_input/conversation_input';
+import type { MessageEditorController } from './conversation_input/message_editor';
 import { ConversationStartersList, useConversationStarters } from './conversation_starters';
 import {
   conversationElementPaddingStyles,
@@ -176,9 +178,14 @@ export const NewConversationPrompt: React.FC<{}> = () => {
   const [sizerEl, setSizerEl] = useState<HTMLSpanElement | null>(null);
   const fitsOnOneLine = useNowrapFitsContainer(headingEl, sizerEl);
   const wrapAndCenter = !fitsOnOneLine;
-  const { starters, source, onSelect, isDisabled } = useConversationStarters({
+  const { starters, source, isDisabled } = useConversationStarters({
     solution: spaceSolution,
   });
+  const editorControllerRef = useRef<MessageEditorController | null>(null);
+  const onSelect = useCallback(({ label, prompt }: ConversationStarter) => {
+    editorControllerRef.current?.replaceText(prompt ?? label);
+    editorControllerRef.current?.focus();
+  }, []);
   const hasStarters = starters.length > 0;
 
   const greeting = greetingMessage ?? (
@@ -225,7 +232,7 @@ export const NewConversationPrompt: React.FC<{}> = () => {
           !hasStarters && inputPaddingStyles,
         ]}
       >
-        <ConversationInput />
+        <ConversationInput editorControllerRef={editorControllerRef} />
       </EuiFlexItem>
       {hasStarters && (
         <EuiFlexItem

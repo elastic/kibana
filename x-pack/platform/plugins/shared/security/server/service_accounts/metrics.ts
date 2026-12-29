@@ -15,6 +15,7 @@ import {
   ValueType,
 } from '@opentelemetry/api';
 
+import type { CoreSecurityDelegateServiceAccounts } from '@kbn/core-security-server';
 import { UIAM_ERROR_CODES } from '@kbn/core-security-server';
 
 import type { ServiceAccountExchangeRefusal } from './exchange_refused_error';
@@ -41,18 +42,83 @@ export type ServiceAccountOperation = 'create' | 'delete' | 'workload_bind' | 'w
  */
 export type ServiceAccountTokenExchangeTrigger = 'initial' | 'reauthenticate' | 'self_call';
 
+/** Why a bound request's credential is renewed. The initial mint is counted by the assume metrics. */
+export type ServiceAccountCredentialRefreshTrigger = Exclude<
+  ServiceAccountTokenExchangeTrigger,
+  'initial'
+>;
+
+/**
+ * How one call to renew a bound request's credential ended. Only the caller that started a renewal
+ * records `minted`, `failed` or `refused`, once Kibana's immediate retry is done:
+ *
+ * - `minted`: the replacement was installed on the request.
+ * - `failed`: the renewal failed for now, and further renewals are backed off.
+ * - `refused`: the renewal failed for good. The request will never get a replacement.
+ * - `joined`: the caller waited on a renewal another caller had started.
+ * - `reused`: the current token was fresh enough, so nothing was minted.
+ * - `backoff`: the caller tried while renewals were backed off.
+ * - `latched`: the caller hit the saved refusal of an earlier renewal.
+ */
+export type ServiceAccountCredentialRefreshResult =
+  | 'minted'
+  | 'failed'
+  | 'refused'
+  | 'joined'
+  | 'reused'
+  | 'backoff'
+  | 'latched';
+
+/**
+ * Why a workload binding check refused or failed a mint, as decided where the check ran. A
+ * transient failure to read the binding is `binding_unavailable`.
+ */
+export type ServiceAccountBindingFailureType =
+  | 'binding_unavailable'
+  | 'binding_not_found'
+  | 'binding_integrity'
+  | 'account_mismatch';
+
+/** Why a renewal ended in `failed` or `refused`. */
+export type ServiceAccountCredentialRefreshErrorType =
+  | ServiceAccountBindingFailureType
+  | ServiceAccountTokenExchangeErrorType;
+
+/** Why a stored workload binding failed integrity verification. */
+export type ServiceAccountBindingIntegrityReason =
+  | 'decryption_failed'
+  | 'canary_missing'
+  | 'coordinates_mismatch';
+
+/**
+ * Which caller read the binding that failed integrity verification:
+ *
+ * - `assume`: the binding lookup and any recheck before a workload's scoped request exists.
+ * - `remint`: the recheck before a renewal of a scoped request's credential.
+ * - `get`: a plugin reading its workload's binding, or the summary of its account.
+ * - `prior_binding`: the read of the binding a bind or an unbind replaces or removes.
+ * - `bound_workloads`: the reads that list an account's workloads, or check them before a delete.
+ * - `reaper`: the stale binding cleanup, just before it removes a binding.
+ */
+export type ServiceAccountBindingReader =
+  | 'assume'
+  | 'remint'
+  | 'get'
+  | 'prior_binding'
+  | 'bound_workloads'
+  | 'reaper';
+
 /** Which resource a failed create could not roll back, and so left behind. */
 export type ServiceAccountRollbackResource = 'token' | 'account' | 'credential';
 
 /**
- * Why a workload could not assume its service account. The binding reasons are decided before any
- * credential is minted. The rest come from the first mint, see {@link getTokenExchangeErrorType}.
+ * Why a workload could not assume its service account. The binding reasons are decided by a
+ * binding check, before the first mint or before its retry. The rest come from the first mint, see
+ * {@link getTokenExchangeErrorType}.
  */
 export type ServiceAccountAssumeErrorType =
   | 'unavailable'
-  | 'binding_not_found'
-  | 'binding_integrity'
-  | 'account_mismatch'
+  | ServiceAccountBindingFailureType
   | ServiceAccountTokenExchangeErrorType;
 
 /** UIAM's answers about the account itself, keyed by its error code in `UIAM_ACCOUNT_ERROR_TYPES`. */
@@ -91,6 +157,19 @@ const DURATION_BUCKET_BOUNDARIES = [
   0.01, 0.025, 0.05, 0.075, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.65, 0.8, 1, 1.5, 2, 3, 5, 7.5,
   10, 20,
 ];
+
+/**
+ * Token exchanges one scoped request made, from its initial mint until its release. Most make one,
+ * so the boundaries tell one from two and from a few.
+ */
+const EXCHANGE_ATTEMPTS_BUCKET_BOUNDARIES = [1, 2, 3, 4, 5, 10, 20, 50, 100];
+
+/**
+ * Changes in one bulk binding update, which Core caps at
+ * `SERVICE_ACCOUNT_WORKLOAD_BINDING_CHANGES_MAX`. The boundaries tell an empty batch, a batch of one
+ * and a full batch of 1,000 from the rest.
+ */
+const BULK_SIZE_BUCKET_BOUNDARIES = [0, 1, 2, 5, 10, 25, 50, 100, 250, 500, 999, 1000];
 
 const UIAM_ACCOUNT_ERROR_TYPES: Readonly<Record<string, UiamAccountErrorType>> = {
   [UIAM_ERROR_CODES.ORGANIZATION_SERVICE_ACCOUNT_NOT_FOUND]: 'account_not_found',
@@ -154,11 +233,89 @@ interface OperationParams {
   errorType?: string;
   /** Set for the workload operations only. */
   workload?: WorkloadAttributes;
+  /** Set for a successful `workload_unbind` only: whether there was no binding to remove. */
+  noop?: boolean;
 }
 
-interface WorkloadAttributes {
+/** The workload type a metric is recorded for, as the plugin that owns it registered it. */
+export interface ServiceAccountMetricsWorkload {
   pluginId: string;
   workloadType: string;
+}
+
+type WorkloadAttributes = ServiceAccountMetricsWorkload;
+
+/**
+ * The workload attributes of a binding read from an unverified search hit. A pair this node has not
+ * registered is recorded as `_OTHER`, so stored values cannot grow the attributes' cardinality. A
+ * local miss says nothing about whether the binding is stale: another node may register the type.
+ */
+export const toRegisteredWorkload = (
+  workloadTypes: Pick<CoreSecurityDelegateServiceAccounts, 'getWorkloadTypeName'>,
+  { pluginId, workloadType }: ServiceAccountMetricsWorkload
+): ServiceAccountMetricsWorkload =>
+  workloadTypes.getWorkloadTypeName(pluginId, workloadType) !== undefined
+    ? { pluginId, workloadType }
+    : { pluginId: '_OTHER', workloadType: '_OTHER' };
+
+/**
+ * The reasons binding checks gave for the errors they threw, keyed by the error. Two of them share
+ * a 403, so the reason cannot be read off the error afterwards.
+ */
+const bindingFailureTypes = new WeakMap<object, ServiceAccountBindingFailureType>();
+
+/** Records why a binding check threw `error`, for the renewal and assume metrics. */
+export const markBindingFailure = <E extends Error>(
+  error: E,
+  type: ServiceAccountBindingFailureType
+): E => {
+  bindingFailureTypes.set(error, type);
+  return error;
+};
+
+/** Why a binding check threw `error`, when the check recorded it. */
+export const getBindingFailureType = (
+  error: unknown
+): ServiceAccountBindingFailureType | undefined =>
+  typeof error === 'object' && error !== null ? bindingFailureTypes.get(error) : undefined;
+
+/**
+ * Classifies an error a binding check threw: by the reason the check marked it with, else as
+ * `binding_unavailable` when it failed for now, else as `_OTHER`. `terminal` is whether the error
+ * ends renewal, see `isTerminalMintFailure`. An unmarked 403 or 404 is not taken for a reason.
+ */
+export const getBindingCheckErrorType = (
+  error: unknown,
+  { terminal }: { terminal: boolean }
+): ServiceAccountBindingFailureType | '_OTHER' =>
+  getBindingFailureType(error) ?? (terminal ? '_OTHER' : 'binding_unavailable');
+
+interface CredentialRefreshParams {
+  backend: ServiceAccountsBackendType;
+  /** Absent for a request that was not created for a workload. */
+  workload?: WorkloadAttributes;
+  trigger: ServiceAccountCredentialRefreshTrigger;
+  result: ServiceAccountCredentialRefreshResult;
+  /** Set for `failed` and `refused` only. */
+  errorType?: ServiceAccountCredentialRefreshErrorType;
+}
+
+interface BindingIntegrityFailureParams {
+  workload: WorkloadAttributes;
+  reason: ServiceAccountBindingIntegrityReason;
+  reader: ServiceAccountBindingReader;
+}
+
+interface ExchangeAttemptsParams {
+  backend: ServiceAccountsBackendType;
+  /** Absent for a request that was not created for a workload. */
+  workload?: WorkloadAttributes;
+  attempts: number;
+}
+
+interface BindingBulkSizeParams {
+  pluginId: string;
+  size: number;
 }
 
 interface TokenExchangeParams {
@@ -181,7 +338,11 @@ export interface ServiceAccountAssumeAttempt {
   failed(errorType: ServiceAccountAssumeErrorType): void;
 }
 
-const toWorkloadAttributes = ({ pluginId, workloadType }: WorkloadAttributes): Attributes => ({
+/** The attributes that name a workload type on every service account metric. */
+export const toWorkloadAttributes = ({
+  pluginId,
+  workloadType,
+}: WorkloadAttributes): Attributes => ({
   'kibana.plugin.id': pluginId,
   'kibana.service_account.workload.type': workloadType,
 });
@@ -208,6 +369,10 @@ export class ServiceAccountsMetrics {
   private readonly tokenExchangeDuration: Histogram<Attributes>;
   private readonly assumeCount: Counter<Attributes>;
   private readonly assumeDuration: Histogram<Attributes>;
+  private readonly credentialRefreshCount: Counter<Attributes>;
+  private readonly bindingIntegrityFailureCount: Counter<Attributes>;
+  private readonly exchangeAttempts: Histogram<Attributes>;
+  private readonly bindingBulkSize: Histogram<Attributes>;
 
   constructor(meter: Meter = metrics.getMeter(SERVICE_ACCOUNTS_METER_NAME)) {
     this.operationCount = meter.createCounter('kibana.security.service_accounts.operation.count', {
@@ -270,15 +435,99 @@ export class ServiceAccountsMetrics {
         advice: { explicitBucketBoundaries: DURATION_BUCKET_BOUNDARIES },
       }
     );
+
+    this.credentialRefreshCount = meter.createCounter(
+      'kibana.security.service_accounts.credential_refresh.count',
+      {
+        description:
+          'Number of calls that needed a renewed credential for a service account bound request, ' +
+          'partitioned by backend, workload type, trigger and result. A renewal is counted once, ' +
+          'after any immediate retry.',
+        unit: '{refresh}',
+        valueType: ValueType.INT,
+      }
+    );
+
+    this.bindingIntegrityFailureCount = meter.createCounter(
+      'kibana.security.service_accounts.workload_bindings.integrity.failure.count',
+      {
+        description:
+          'Number of workload binding reads that failed integrity verification, partitioned by ' +
+          'workload type, reason and reader. Counts reads, not bindings.',
+        unit: '{read}',
+        valueType: ValueType.INT,
+      }
+    );
+
+    this.exchangeAttempts = meter.createHistogram(
+      'kibana.security.service_accounts.execution.exchange_attempts',
+      {
+        description:
+          'Token exchanges Kibana started for one service account bound request, from its ' +
+          'initial mint until its release, including failures and immediate retries. A ' +
+          'connection failure counts even though the exchange never reached upstream.',
+        unit: '{exchange}',
+        valueType: ValueType.INT,
+        advice: { explicitBucketBoundaries: EXCHANGE_ATTEMPTS_BUCKET_BOUNDARIES },
+      }
+    );
+
+    this.bindingBulkSize = meter.createHistogram(
+      'kibana.security.service_accounts.workload_bindings.bulk.size',
+      {
+        description: 'Number of changes in one bulk update of workload bindings.',
+        unit: '{change}',
+        valueType: ValueType.INT,
+        advice: { explicitBucketBoundaries: BULK_SIZE_BUCKET_BOUNDARIES },
+      }
+    );
   }
 
-  recordOperation({ operation, backend, errorType, workload }: OperationParams): void {
+  recordOperation({ operation, backend, errorType, workload, noop }: OperationParams): void {
     this.operationCount.add(1, {
       'kibana.service_account.operation': operation,
       'kibana.service_account.backend': backend,
       ...(workload ? toWorkloadAttributes(workload) : {}),
+      ...(noop !== undefined ? { 'kibana.service_account.operation.noop': noop } : {}),
       ...toOutcomeAttributes(errorType),
     });
+  }
+
+  recordCredentialRefresh({
+    backend,
+    workload,
+    trigger,
+    result,
+    errorType,
+  }: CredentialRefreshParams): void {
+    this.credentialRefreshCount.add(1, {
+      'kibana.service_account.backend': backend,
+      ...(workload ? toWorkloadAttributes(workload) : {}),
+      'kibana.service_account.credential_refresh.trigger': trigger,
+      'kibana.service_account.credential_refresh.result': result,
+      ...((result === 'failed' || result === 'refused') && errorType !== undefined
+        ? { 'error.type': errorType }
+        : {}),
+    });
+  }
+
+  recordBindingIntegrityFailure({ workload, reason, reader }: BindingIntegrityFailureParams): void {
+    this.bindingIntegrityFailureCount.add(1, {
+      ...toWorkloadAttributes(workload),
+      'kibana.service_account.binding.integrity.reason': reason,
+      'kibana.service_account.binding.integrity.reader': reader,
+    });
+  }
+
+  recordExchangeAttempts({ backend, workload, attempts }: ExchangeAttemptsParams): void {
+    this.exchangeAttempts.record(attempts, {
+      'kibana.service_account.backend': backend,
+      ...(workload ? toWorkloadAttributes(workload) : {}),
+    });
+  }
+
+  recordBindingBulkSize({ pluginId, size }: BindingBulkSizeParams): void {
+    this.bindingBulkSize.record(size, { 'kibana.plugin.id': pluginId });
   }
 
   recordRollbackFailure(resource: ServiceAccountRollbackResource): void {

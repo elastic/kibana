@@ -33,6 +33,23 @@ const skip = (skipReason: SkipReason) => ({
 const getErrorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
+/** Wider than a workflow execution id (a UUID), and every character is safe in a header value. */
+const EXECUTION_ID_PATTERN = /^[\w.:-]+$/;
+
+/**
+ * The interaction id judge calls send. The investigation's main agent calls carry its run as
+ * theirs, so judge charges join them directly in metering. A run started without a usable one
+ * falls back to this scoring run, which its score event maps to the investigation; a value that
+ * can't go in a header would fail every judge call rather than only lose the join.
+ */
+const getJudgeInteractionId = (
+  investigationExecutionId: string | undefined,
+  scoringExecutionId: string
+): string =>
+  investigationExecutionId && EXECUTION_ID_PATTERN.test(investigationExecutionId)
+    ? investigationExecutionId
+    : scoringExecutionId;
+
 /**
  * The round the judges grade. `first_round` is the investigation's first round, whatever round is
  * being scored, and a recovery round graded that way is the ground truth, never graded itself;
@@ -137,6 +154,7 @@ const runJudges = async ({
   evaluate,
   request,
   spaceId,
+  interactionId,
   logger,
 }: {
   input: ScoreInput;
@@ -145,6 +163,8 @@ const runJudges = async ({
   evaluate: EvaluateFn;
   request: KibanaRequest;
   spaceId: string;
+  /** Sent on every judge call, so its EIS charge can be attributed. */
+  interactionId: string;
   logger: { warn(message: string): void };
 }): Promise<{ results: EvaluateResult[]; failedEvaluators: ScoreInput['evaluators'] }> => {
   try {
@@ -156,6 +176,7 @@ const runJudges = async ({
         ...evaluator,
         connector_id: judgeConnectorId,
       })),
+      interactionId,
     });
     return { results, failedEvaluators: [] };
   } catch (error) {
@@ -257,6 +278,7 @@ export const scoreOnlineEvalsRoundStepDefinition = ({
               evaluate,
               request,
               spaceId: workflow.spaceId,
+              interactionId: getJudgeInteractionId(input.investigation_execution_id, execution.id),
               logger: context.logger,
             })
         );

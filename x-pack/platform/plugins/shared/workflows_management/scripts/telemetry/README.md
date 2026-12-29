@@ -9,7 +9,7 @@ The script only adds fields. A field that the data view already has is left as i
 The script reads the events from the code, and keeps the `workflows_*` ones:
 
 - Browser events: `workflowsTelemetryEvents` from `public/common/lib/telemetry/events/workflows`, and `runWorkflowExecutedEventType` and `libraryTelemetryEventTypes` from `@kbn/workflows-ui`.
-- Server events: `registerLibraryEventTypes` from `server/library/telemetry/events`, and `workflowExecutionEventSchemas` from `@kbn/workflows-execution-engine`.
+- Server events: `registerLibraryEventTypes` from `server/library/telemetry/events`, `registerFormEventTypes` from `server/forms/form_events`, and `workflowExecutionEventSchemas` from `@kbn/workflows-execution-engine`.
 
 If you register Workflows events somewhere else, add them to `getWorkflowsEvents` in the script.
 

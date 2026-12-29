@@ -621,6 +621,18 @@ describe('WorkflowSearchService', () => {
       expect(storageClient.search.mock.calls[0][0].query.bool).toEqual(expectedDefaultFilter);
     });
 
+    it('requests more buckets for tags than for other fields', async () => {
+      const { deps, storageClient } = makeDeps();
+      storageClient.search.mockResolvedValue({ aggregations: {} });
+
+      const service = new WorkflowSearchService(deps);
+      await service.getWorkflowAggs(['tags', 'enabled'], 'default');
+
+      const requestedAggs = storageClient.search.mock.calls[0][0].aggs;
+      expect(requestedAggs.tags.terms.size).toBe(1000);
+      expect(requestedAggs.enabled.terms.size).toBe(100);
+    });
+
     it('requests the owner of each creator and labels createdBy buckets with their name', async () => {
       const { deps, storageClient, userProfile } = makeDeps();
       storageClient.search.mockResolvedValue({
