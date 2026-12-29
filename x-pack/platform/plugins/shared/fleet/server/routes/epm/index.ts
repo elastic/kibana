@@ -1948,10 +1948,6 @@ If any required privilege is missing, the request returns 403, the response list
       description: `Returns the list of user-created ILM policies and whether the current user has the \`manage_ilm\` cluster privilege.`,
       options: {
         tags: ['internal', 'oas-tag:Elastic Package Manager (EPM)'],
-        availability: {
-          since: '9.5.0',
-          stability: 'experimental',
-        },
       },
       access: 'internal',
     })
