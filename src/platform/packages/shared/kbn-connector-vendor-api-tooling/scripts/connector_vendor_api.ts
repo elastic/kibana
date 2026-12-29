@@ -43,25 +43,6 @@ import { HttpStatusError } from '../src/shared/spec/http_status_error';
 
 const SPEC_CACHE = path.join(REPO_ROOT, 'data', 'connector_vendor_api');
 const DRIFT_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift.json');
-const PORTABILITY_REPORT = path.join(
-  REPO_ROOT,
-  'target',
-  'connector_vendor_api',
-  'portability.ndjson'
-);
-const PORTABILITY_JSON_REPORT = path.join(
-  REPO_ROOT,
-  'target',
-  'connector_vendor_api',
-  'portability.json'
-);
-const COVERAGE_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'coverage.ndjson');
-const COVERAGE_JSON_REPORT = path.join(
-  REPO_ROOT,
-  'target',
-  'connector_vendor_api',
-  'coverage.json'
-);
 const DRIFT_SUMMARY = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift_summary.json');
 // A vendor that doesn't answer fails its own fetch, not the whole run.
 const FETCH_TIMEOUT_MS = 120_000;
@@ -69,6 +50,21 @@ const FETCH_TIMEOUT_MS = 120_000;
 const writeJson = async (file: string, value: unknown): Promise<void> => {
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, `${JSON.stringify(value, null, 2)}\n`);
+};
+
+/** Writes `--coverage`'s or `--portability`'s documents, by default to `name` in `target`. */
+const writeDocuments = async (
+  name: string,
+  documents: readonly object[],
+  { report, asJson }: { readonly report: string | undefined; readonly asJson: boolean }
+): Promise<string> => {
+  const file = path.resolve(
+    report ??
+      path.join(REPO_ROOT, 'target/connector_vendor_api', `${name}.${asJson ? 'json' : 'ndjson'}`)
+  );
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.writeFile(file, serializeDocuments(documents, { asJson }));
+  return file;
 };
 
 // Microsoft Graph's spec, the largest, is about 46 MB.
@@ -152,6 +148,10 @@ run(
       throw createFlagError('--portability and --coverage each write their own report');
     }
 
+    const documentOptions = {
+      report: flagsReader.string('report'),
+      asJson: flagsReader.boolean('json'),
+    };
     if (flagsReader.boolean('portability')) {
       if (
         check ||
@@ -164,14 +164,9 @@ run(
           '--portability reads the connectors and their committed artifacts and writes only the report'
         );
       }
-      const asJson = flagsReader.boolean('json');
       const documents = await collectPortability();
-      const reportPath = path.resolve(
-        flagsReader.string('report') ?? (asJson ? PORTABILITY_JSON_REPORT : PORTABILITY_REPORT)
-      );
-      await fs.mkdir(path.dirname(reportPath), { recursive: true });
-      await fs.writeFile(reportPath, serializeDocuments(documents, { asJson }));
-      log.success(`Wrote the portability of ${documents.length} action(s) to ${reportPath}`);
+      const written = await writeDocuments('portability', documents, documentOptions);
+      log.success(`Wrote the portability of ${documents.length} action(s) to ${written}`);
       return;
     }
 
@@ -189,14 +184,9 @@ run(
           '--coverage reads the committed artifacts and writes only the report'
         );
       }
-      const asJson = flagsReader.boolean('json');
       const documents = await collectCoverage(REPO_ROOT);
-      const reportPath = path.resolve(
-        flagsReader.string('report') ?? (asJson ? COVERAGE_JSON_REPORT : COVERAGE_REPORT)
-      );
-      await fs.mkdir(path.dirname(reportPath), { recursive: true });
-      await fs.writeFile(reportPath, serializeDocuments(documents, { asJson }));
-      log.success(`Wrote the coverage of ${documents.length} connector(s) to ${reportPath}`);
+      const written = await writeDocuments('coverage', documents, documentOptions);
+      log.success(`Wrote the coverage of ${documents.length} connector(s) to ${written}`);
       return;
     }
 
