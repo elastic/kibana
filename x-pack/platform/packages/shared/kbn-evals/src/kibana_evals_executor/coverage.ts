@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { isTranscript } from '@kbn/evals-runner';
+import { getTranscriptTurns, isTranscript, ranToCompletion } from '@kbn/evals-runner';
 import type { DatasetRunResult } from '../types';
 
 export interface CoverageGap {
@@ -15,10 +15,10 @@ export interface CoverageGap {
 }
 
 /**
- * Finds runs that produced no result or that no evaluator scored. Multi-turn runs whose
- * transcript records a failure are reported apart: the failure is their result. A run that only
- * failed to clean up still finished its conversation, so it needs a score. `allFailed` is set when
- * no run finished, such as when the agent was down.
+ * Finds runs that produced no result or that no evaluator scored. Multi-turn runs that recorded a
+ * failure, or whose last turn didn't complete, are reported apart: that is their result. A run
+ * that only failed to clean up still finished its conversation, so it needs a score. `allFailed`
+ * is set when no run finished, such as when the agent was down.
  */
 export const findUncoveredRuns = ({
   runs,
@@ -43,9 +43,13 @@ export const findUncoveredRuns = ({
   for (const [runKey, { exampleIndex, repetition, output }] of runEntries) {
     const label = `example ${exampleIndex} repetition ${repetition}`;
     const multiTurn = isTranscript(output);
-    if (multiTurn && output.failure) {
-      failedTranscripts.push(`${label} (${output.failure.phase})`);
-      if (output.failure.phase !== 'teardown') {
+    if (multiTurn) {
+      const finished = ranToCompletion(output);
+      if (output.failure || !finished) {
+        const lastStatus = getTranscriptTurns(output).at(-1)?.status ?? 'missing';
+        failedTranscripts.push(`${label} (${output.failure?.phase ?? `last turn ${lastStatus}`})`);
+      }
+      if (!finished) {
         unfinishedCount += 1;
         continue;
       }

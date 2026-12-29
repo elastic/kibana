@@ -78,6 +78,8 @@ export interface ConversationTaskOptions {
 }
 
 const DEFAULT_MAX_TURNS = 50;
+/** Most conversations a stored transcript holds. */
+const MAX_EXAMPLE_CONVERSATIONS = 50;
 const DEFAULT_MAX_PROMPT_CONTINUATIONS = 3;
 const DEFAULT_TURN_TIMEOUT_MS = 10 * 60 * 1000;
 const DEFAULT_EXAMPLE_TIMEOUT_MS = 60 * 60 * 1000;
@@ -317,7 +319,15 @@ export const createConversationTask = ({
             log?.debug(
               `[conversation] Approving ${result.prompts.length} prompt(s) in turn ${turn.id}`
             );
-            result = await send(answer(result.prompts, undefined));
+            let promptResponses: Record<string, unknown>;
+            try {
+              promptResponses = answer(result.prompts, undefined);
+            } catch (error) {
+              // Nothing was sent, so the turn keeps what the agent did before it asked.
+              result = { ...result, status: 'failed', error: getErrorMessage(error) };
+              break;
+            }
+            result = await send(promptResponses);
             steps = mergeSteps(steps, result.steps);
             traceIds.push(...result.traceIds);
             usage = addUsage(usage, result.usage);
@@ -390,6 +400,11 @@ export const createConversationTask = ({
       const input = (example.input ?? {}) as MultiTurnExampleInput;
       const exampleConversations = await runPhase('setup', {}, () => {
         const resolved = getExampleConversations(input);
+        if (resolved.length > MAX_EXAMPLE_CONVERSATIONS) {
+          throw new Error(
+            `A multi-turn example has ${resolved.length} conversations, more than the ${MAX_EXAMPLE_CONVERSATIONS} allowed`
+          );
+        }
         // Results with an id over the limit can't be stored, so nothing is sent.
         if (resolved.some(({ id }) => !ConversationId.safeParse(id).success)) {
           throw new Error('A conversation id is empty or too long to store');

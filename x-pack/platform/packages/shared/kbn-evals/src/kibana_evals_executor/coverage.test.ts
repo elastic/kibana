@@ -17,7 +17,17 @@ const taskRun = (exampleIndex: number, output: unknown): TaskRun => ({
   output,
 });
 
-const transcript = { conversations: [{ id: 'default', turns: [] }] };
+const createTranscript = (status: 'completed' | 'failed' | 'aborted') => ({
+  conversations: [
+    {
+      id: 'default',
+      turns: [
+        { id: 't1', index: 0, conversation_id: 'default', message: 'hi', trace_ids: [], status },
+      ],
+    },
+  ],
+});
+const transcript = createTranscript('completed');
 
 const evaluationRun = (experimentRunId: string, score: number | null) => ({
   name: 'correctness',
@@ -69,6 +79,21 @@ describe('findUncoveredRuns', () => {
     });
     expect(allFailed).toBe(false);
   });
+
+  it.each(['failed', 'aborted'] as const)(
+    'counts a run whose last turn %s as unfinished without a recorded failure',
+    (status) => {
+      const { missingScores, failedTranscripts, allFailed } = findUncoveredRuns({
+        runs: { a: taskRun(0, createTranscript(status)) },
+        evaluationRuns: [evaluationRun('a', 12)],
+        expectedRunCount: 1,
+      });
+
+      expect(missingScores).toEqual([]);
+      expect(failedTranscripts).toEqual([`example 0 repetition 0 (last turn ${status})`]);
+      expect(allFailed).toBe(true);
+    }
+  );
 
   it('still needs a score for a run that only failed to clean up', () => {
     const { missingScores, failedTranscripts, allFailed } = findUncoveredRuns({

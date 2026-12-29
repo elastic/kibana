@@ -285,6 +285,28 @@ describe('createConversationTask', () => {
       });
     });
 
+    it('rejects more conversations than a transcript holds before sending anything', async () => {
+      const { target, requests } = createTarget();
+      const conversations = Array.from({ length: 51 }, (_, index) => ({
+        id: `c${index}`,
+        turns: [{ id: `t${index}`, message: 'hi' }],
+      }));
+
+      const transcript = await createConversationTask({ target })(
+        { input: { conversations } },
+        CONTEXT
+      );
+
+      expect(requests).toEqual([]);
+      expect(transcript).toEqual({
+        conversations: [],
+        failure: {
+          phase: 'setup',
+          message: 'A multi-turn example has 51 conversations, more than the 50 allowed',
+        },
+      });
+    });
+
     it('records an afterExample failure when nothing else failed', async () => {
       const { target } = createTarget();
 
@@ -408,6 +430,39 @@ describe('createConversationTask', () => {
         trace_ids: ['trace-t1-1'],
         metadata: { missing_trace_rounds: 1 },
       });
+    });
+
+    it('keeps the work of a turn whose prompt answer throws', async () => {
+      const { target, requests } = createTarget(() => ({
+        reply: 'May I?',
+        steps: [{ type: 'tool_call', tool_call_id: 'c1' }],
+        usage: { inputTokens: 10, outputTokens: 2 },
+        prompts: [{ id: 'p1', type: 'confirmation' }],
+      }));
+
+      const transcript = await createConversationTask({
+        target,
+        prompts: {
+          answer: () => {
+            throw new Error('No answer for p1');
+          },
+        },
+      })({ input: { turns: [{ id: 't1', message: 'hi' }] } }, CONTEXT);
+
+      expect(requests).toHaveLength(1);
+      expect(transcript.failure).toMatchObject({
+        phase: 'agent_call',
+        message: 'No answer for p1',
+        turn_id: 't1',
+      });
+      const [turn] = transcript.conversations[0].turns;
+      expect(turn).toMatchObject({
+        status: 'failed',
+        steps: [{ type: 'tool_call', tool_call_id: 'c1' }],
+        trace_ids: ['trace-t1-1'],
+        metadata: { usage: { input_tokens: 10, output_tokens: 2 }, error: 'No answer for p1' },
+      });
+      expect(turn.metadata).not.toHaveProperty('missing_trace_rounds');
     });
 
     it('fails a run whose confirmations outlast the automatic approvals', async () => {
