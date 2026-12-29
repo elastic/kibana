@@ -963,6 +963,27 @@ describe('step_form_schema', () => {
       expect(byKey.mode.kind).toBe('select');
     });
 
+    it('keeps the optional channel of slack2.sendMessage in Configuration', () => {
+      const slackConnectors = [
+        {
+          type: 'slack2.sendMessage',
+          hasConnectorId: 'required',
+          paramsSchema: z.object({
+            channel: z.string().optional(),
+            text: z.string(),
+            threadTs: z.string().optional(),
+          }),
+          outputSchema: z.unknown(),
+          summary: null,
+          description: null,
+        } as unknown as ConnectorContractUnion,
+      ];
+      const { fields } = getStepFormSchema('slack2.sendMessage', slackConnectors)!;
+      const byKey = Object.fromEntries(fields.map((f) => [f.key, f]));
+      expect(byKey.channel).toMatchObject({ required: false, advanced: false });
+      expect(byKey.threadTs).toMatchObject({ advanced: true });
+    });
+
     it('treats non-primary elasticsearch.search keys as advanced', () => {
       const esConnectors: ConnectorContractUnion[] = [
         {
