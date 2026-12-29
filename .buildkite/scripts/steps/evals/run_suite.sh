@@ -288,6 +288,12 @@ EOF
       eval_pin_baseline_reason_yaml="$(printf '%s' "${EVAL_PIN_BASELINE_REASON:-}" | tr '\r\n' '  ' | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/\$/$$/g')"
 
       fanout_step_keys=()
+
+      # `models:<role>:<model>` labels reach the suite as EVAL_MODEL_<ROLE>; child steps need them too.
+      model_role_env=""
+      while IFS='=' read -r role_var role_value; do
+        model_role_env+="          ${role_var}: \"${role_value}\""$'\n'
+      done < <(env | grep -E '^EVAL_MODEL_[A-Z0-9_]+=' | grep -v '^EVAL_MODEL_GROUPS=' || true)
       fanout_connector_ids=()
       # Each matrix row is one step, a JSON object { connectorId, shardId, specFiles }. shardId is ""
       # for an unsharded whole-suite step; specFiles is the (possibly empty) space-joined spec list.
@@ -343,6 +349,7 @@ EOF
           FTR_EIS_CCM: "${FTR_EIS_CCM:-}"
           EVAL_INCLUDE_EIS_MODELS: "${EVAL_INCLUDE_EIS_MODELS:-}"
           EVAL_MODEL_GROUPS: "${EVAL_MODEL_GROUPS:-}"
+${model_role_env}
           EVAL_CONNECTOR_ID: "${step_judge_connector}"
           EVAL_SUITE_ID: "${EVAL_SUITE_ID}"
           EVAL_SUITE_NAME: "${EVAL_SUITE_NAME:-}"
@@ -521,6 +528,7 @@ EOF
         EVAL_CONNECTOR_ID: "${EVAL_CONNECTOR_ID:-}"
         EVAL_INCLUDE_EIS_MODELS: "${EVAL_INCLUDE_EIS_MODELS:-}"
         EVAL_MODEL_GROUPS: "${EVAL_MODEL_GROUPS:-}"
+${model_role_env}
         EVAL_SERVER_CONFIG_SET: "${EVAL_SERVER_CONFIG_SET:-}"
         EVAL_SCOUT_ARCH: "${EVAL_SCOUT_ARCH:-}"
         EVAL_SCOUT_DOMAIN: "${EVAL_SCOUT_DOMAIN:-}"

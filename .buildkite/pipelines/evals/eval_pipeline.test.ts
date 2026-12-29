@@ -151,6 +151,61 @@ describe('eval_pipeline', () => {
       expect(yaml).toContain('EVAL_CONNECTOR_ID: "llm-gateway-anthropic-claude-sonnet-4-6"');
     });
 
+    describe('`models:<role>:<model>` labels', () => {
+      const BASE = 'evals:agent-builder,models:eis/openai-gpt-5.4';
+
+      const agentBuilderEnv = (labels: string): Record<string, string> =>
+        Object.fromEntries(
+          (parseStep(getEvalPipeline(labels) as string).steps as Array<Record<string, any>>).map(
+            (step) => [step.key, step.env]
+          )
+        )['kbn-evals-agent-builder'];
+
+      it('sets EVAL_MODEL_<ROLE> to the connector id and includes EIS models', () => {
+        const env = agentBuilderEnv(
+          'evals:agent-builder,models:llm-gateway/openai-gpt-5.4,models:dreaming:eis/anthropic-claude-4.5-haiku'
+        );
+
+        expect(env.EVAL_MODEL_DREAMING).toBe('eis-anthropic-claude-4-5-haiku');
+        expect(env.EVAL_INCLUDE_EIS_MODELS).toBe('1');
+      });
+
+      it('maps dashes in the role to underscores', () => {
+        const env = agentBuilderEnv(`${BASE},models:query-rewrite:llm-gateway/openai-gpt-5.4`);
+
+        expect(env.EVAL_MODEL_QUERY_REWRITE).toBe('llm-gateway-openai-gpt-5-4');
+      });
+
+      it('does not treat a role label as a model group', () => {
+        const env = agentBuilderEnv(`${BASE},models:dreaming:eis/anthropic-claude-4.5-haiku`);
+
+        expect(env.EVAL_MODEL_GROUPS).toBe('eis/openai-gpt-5.4');
+      });
+
+      it('does not run evals on a role label alone', () => {
+        expect(shouldRunEvals('evals:agent-builder,models:dreaming:eis/openai-gpt-5.4')).toBe(
+          false
+        );
+      });
+
+      it('leaves the judge alone', () => {
+        const env = agentBuilderEnv(
+          `${BASE},models:judge:eis/openai-gpt-5.4,models:dreaming:eis/openai-gpt-5.4-mini`
+        );
+
+        expect(env.EVAL_CONNECTOR_ID).toBe('eis-openai-gpt-5-4');
+        expect(env).not.toHaveProperty('EVAL_MODEL_JUDGE');
+      });
+
+      it('ignores role labels on a gated suite', () => {
+        const yaml = getEvalPipeline(
+          'evals:gated,models:eis/openai-gpt-5.4,models:dreaming:eis/openai-gpt-5.4-mini'
+        ) as string;
+
+        expect(yaml).not.toContain('EVAL_MODEL_DREAMING');
+      });
+    });
+
     describe('the suite `defaultJudge`', () => {
       const LABELS = 'evals:pinned-judge,models:llm-gateway/openai-gpt-5.4';
 
