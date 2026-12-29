@@ -780,6 +780,8 @@ const compareConversations =
     return Date.parse(b.updated_at) - Date.parse(a.updated_at) || a.id.localeCompare(b.id);
   };
 
+const titleCollator = new Intl.Collator('en', { sensitivity: 'accent' });
+
 const comparePrimary = (
   field: ListInvestigationsQuery['sort_field'],
   a: ConversationSummary,
@@ -789,7 +791,7 @@ const comparePrimary = (
     case 'severity':
       return severityRank(a) - severityRank(b);
     case 'title':
-      return a.title.localeCompare(b.title, 'en', { sensitivity: 'accent' });
+      return titleCollator.compare(a.title, b.title);
     case 'created_at':
     case 'updated_at':
       return Date.parse(a[field]) - Date.parse(b[field]);
