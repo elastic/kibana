@@ -27,6 +27,7 @@ import {
   createInternalError,
   createNonInteractiveConfig,
   isAgentBuilderError,
+  isThread,
   normalizeInteractive,
 } from '@kbn/agent-builder-common';
 import type { InteractivityConfig } from '@kbn/agent-builder-common';
@@ -157,6 +158,8 @@ export interface CreateScopedRunnerDeps {
   interactivity: InteractivityConfig;
   /** Id of the parent execution that spawned this one, if any. */
   parentExecutionId?: string;
+  /** The conversation this one is a thread of, when it is a thread and its parent could be read. */
+  parentConversation?: Conversation;
   /** How this run relates to its conversation. */
   conversationAccess: ExecutionConversationAccess;
   /** Sub-agent executor for spawning child executions. */
@@ -207,6 +210,7 @@ export type CreateRunnerDeps = Omit<
   | 'executionMode'
   | 'interactivity'
   | 'parentExecutionId'
+  | 'parentConversation'
   | 'conversationAccess'
   | 'experimentalFeatures'
 > & {
@@ -344,8 +348,27 @@ export const createRunner = (deps: CreateRunnerDeps): InternalRunner => {
     const skillsStore = createSkillsStore({ skills: [] });
     const skillLoads = createSkillLoadLog();
 
+    let parentConversation: Conversation | undefined;
+
+    if (isThread(conversation)) {
+      const conversationClient = await runnerDeps.conversationService.getScopedClientAsUser({
+        request,
+        user: owner && { ...owner, isAdmin: false },
+        runAs: runAs?.serviceAccountId,
+      });
+
+      try {
+        parentConversation = await conversationClient.get(conversation.parent_conversation.id);
+      } catch (error) {
+        runnerDeps.logger.warn(
+          `Could not read the parent of thread ${conversation.id}: ${error.message}`
+        );
+      }
+    }
+
     const attachmentStateManager = createAttachmentStateManager(conversation?.attachments ?? [], {
       getTypeDefinition: runnerDeps.attachmentsService.getTypeDefinition,
+      parentConversationAttachments: parentConversation?.attachments,
     });
 
     const stateManager = createConversationStateManager(conversation);
@@ -431,6 +454,7 @@ export const createRunner = (deps: CreateRunnerDeps): InternalRunner => {
       executionMode,
       interactivity,
       parentExecutionId,
+      parentConversation,
       conversationAccess,
       subAgentExecutor,
       workflowExecutionId,

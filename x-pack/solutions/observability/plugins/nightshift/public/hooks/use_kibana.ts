@@ -6,6 +6,7 @@
  */
 
 import type { CoreStart, ScopedHistory } from '@kbn/core/public';
+import type { BehaviorSubject } from 'rxjs';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { FocusedSignificantEventService } from '../chat/focused_significant_event_service';
 import type { NightshiftStartDependencies } from '../types';
@@ -23,6 +24,7 @@ export type StartServices = CoreStart &
       history: ScopedHistory;
     };
     focusedSignificantEventService: FocusedSignificantEventService;
+    hidesSectionLinks$: BehaviorSubject<boolean>;
   };
 
 const useTypedKibana = () => useKibana<StartServices>();

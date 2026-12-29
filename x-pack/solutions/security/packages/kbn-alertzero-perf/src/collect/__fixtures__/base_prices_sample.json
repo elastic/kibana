@@ -1,0 +1,542 @@
+[
+  {
+    "id": "global.inference-chat-cache-read_anthropic-claude-4-5-sonnet_200k-inf",
+    "name": "Anthropic Claude 4.5 Sonnet - Chat Completion - Cache Read (Prompts >200K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-08-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.9,
+    "token_tier": ">200k"
+  },
+  {
+    "id": "global.inference-chat-cache-write-1h_anthropic-claude-4-5-haiku",
+    "name": "Anthropic Claude 4.5 Haiku - Chat Completion - Cache Write (1h)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-08-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 3.0,
+    "token_tier": null
+  },
+  {
+    "id": "global.inference-chat-input_openai-gpt-6-luna-pro-cyber_272k-inf",
+    "name": "OpenAI GPT-6 Luna Pro Cyber - Chat Completion - Input (Prompts >272K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-11-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.3,
+    "token_tier": ">272k"
+  },
+  {
+    "id": "global.inference-chat-input_openai-gpt-6-luna-cyber_272k-inf",
+    "name": "OpenAI GPT-6 Luna Cyber - Chat Completion - Input (Prompts >272K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-11-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.3,
+    "token_tier": ">272k"
+  },
+  {
+    "id": "global.inference-chat-cache-write-5m_anthropic-claude-4-5-haiku",
+    "name": "Anthropic Claude 4.5 Haiku - Chat Completion - Cache Write (5m)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-08-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 1.875,
+    "token_tier": null
+  },
+  {
+    "id": "global.inference-chat-input_google-gemini-2-5-flash-lite",
+    "name": "Google Gemini 2.5 Flash Lite - Chat Completion - Input",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-03-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.15,
+    "token_tier": null
+  },
+  {
+    "id": "global.inference-chat-input_openai-gpt-6-luna-pro-cyber_0-272k",
+    "name": "OpenAI GPT-6 Luna Pro Cyber - Chat Completion - Input (Prompts <=272K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-11-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.15,
+    "token_tier": "<=272k"
+  },
+  {
+    "id": "global.inference-chat-output_google-gemini-2-5-flash",
+    "name": "Google Gemini 2.5 Flash - Chat Completion - Output",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-02-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 3.5,
+    "token_tier": null
+  },
+  {
+    "id": "global.inference-chat-output_anthropic-claude-4-5-haiku",
+    "name": "Anthropic Claude 4.5 Haiku - Chat Completion - Output",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-03-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 7.0,
+    "token_tier": null
+  },
+  {
+    "id": "global.inference-chat-input_anthropic-claude-4-5-sonnet_0-200k",
+    "name": "Anthropic Claude 4.5 Sonnet - Chat Completion - Input (Prompts <=200K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-03-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 4.5,
+    "token_tier": "<=200K"
+  },
+  {
+    "id": "global.inference-chat-input_openai-gpt-6-luna-cyber_0-272k",
+    "name": "OpenAI GPT-6 Luna Cyber - Chat Completion - Input (Prompts <=272K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-11-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.15,
+    "token_tier": "<=272k"
+  },
+  {
+    "id": "global.inference-chat-cache-write_openai-gpt-6-luna-cyber_272k-inf",
+    "name": "OpenAI GPT-6 Luna Cyber - Chat Completion - Cache Write (Prompts >272K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-11-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.375,
+    "token_tier": ">272k"
+  },
+  {
+    "id": "global.inference-chat-cache-write_openai-gpt-6-luna-pro-cyber_272k-inf",
+    "name": "OpenAI GPT-6 Luna Pro Cyber - Chat Completion - Cache Write (Prompts >272K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-11-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.375,
+    "token_tier": ">272k"
+  },
+  {
+    "id": "global.inference-chat-cache-write-1h_anthropic-claude-4-5-sonnet_0-200k",
+    "name": "Anthropic Claude 4.5 Sonnet - Chat Completion - Cache Write (1h) (Prompts <=200K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-08-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 9.0,
+    "token_tier": "<=200k"
+  },
+  {
+    "id": "global.inference-chat-output_anthropic-claude-4-5-sonnet_200k-inf",
+    "name": "Anthropic Claude 4.5 Sonnet - Chat Completion - Output (Prompts >200K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-03-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 31.5,
+    "token_tier": ">200K"
+  },
+  {
+    "id": "global.inference-chat-cache-write-5m_anthropic-claude-4-5-sonnet_0-200k",
+    "name": "Anthropic Claude 4.5 Sonnet - Chat Completion - Cache Write (5m) (Prompts <=200K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-08-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 5.625,
+    "token_tier": "<=200k"
+  },
+  {
+    "id": "global.inference-chat-cache-write_openai-gpt-6-luna-pro-cyber_0-272k",
+    "name": "OpenAI GPT-6 Luna Pro Cyber - Chat Completion - Cache Write (Prompts <=272K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-11-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.1875,
+    "token_tier": "<=272k"
+  },
+  {
+    "id": "global.inference-chat-input_anthropic-claude-4-5-haiku",
+    "name": "Anthropic Claude 4.5 Haiku - Chat Completion - Input",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-03-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 1.5,
+    "token_tier": null
+  },
+  {
+    "id": "global.inference-chat-cache-write_openai-gpt-6-luna-cyber_0-272k",
+    "name": "OpenAI GPT-6 Luna Cyber - Chat Completion - Cache Write (Prompts <=272K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-11-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.1875,
+    "token_tier": "<=272k"
+  },
+  {
+    "id": "global.inference-chat-cache-write-1h_anthropic-claude-4-5-sonnet_200k-inf",
+    "name": "Anthropic Claude 4.5 Sonnet - Chat Completion - Cache Write (1h) (Prompts >200K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-08-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 18.0,
+    "token_tier": ">200k"
+  },
+  {
+    "id": "global.inference-chat-cache-write-5m_anthropic-claude-4-5-sonnet_200k-inf",
+    "name": "Anthropic Claude 4.5 Sonnet - Chat Completion - Cache Write (5m) (Prompts >200K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-08-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 11.25,
+    "token_tier": ">200k"
+  },
+  {
+    "id": "global.inference-chat-cache-read_openai-gpt-6-luna-cyber_272k-inf",
+    "name": "OpenAI GPT-6 Luna Cyber - Chat Completion - Cache Read (Prompts >272K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-11-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.03,
+    "token_tier": ">272k"
+  },
+  {
+    "id": "global.inference-chat-cache-read_openai-gpt-6-luna-pro-cyber_272k-inf",
+    "name": "OpenAI GPT-6 Luna Pro Cyber - Chat Completion - Cache Read (Prompts >272K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-11-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.03,
+    "token_tier": ">272k"
+  },
+  {
+    "id": "global.inference-chat-cache-read_openai-gpt-6-luna-pro-cyber_0-272k",
+    "name": "OpenAI GPT-6 Luna Pro Cyber - Chat Completion - Cache Read (Prompts <=272K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-11-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.015,
+    "token_tier": "<=272k"
+  },
+  {
+    "id": "global.inference-chat-cache-read_anthropic-claude-4-5-haiku",
+    "name": "Anthropic Claude 4.5 Haiku - Chat Completion - Cache Read",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-08-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.15,
+    "token_tier": null
+  },
+  {
+    "id": "global.inference-chat-cache-read_openai-gpt-6-luna-cyber_0-272k",
+    "name": "OpenAI GPT-6 Luna Cyber - Chat Completion - Cache Read (Prompts <=272K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-11-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.015,
+    "token_tier": "<=272k"
+  },
+  {
+    "id": "global.inference-chat-output_anthropic-claude-4-5-sonnet_0-200k",
+    "name": "Anthropic Claude 4.5 Sonnet - Chat Completion - Output (Prompts <=200K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-03-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 21.0,
+    "token_tier": "<=200K"
+  },
+  {
+    "id": "global.inference-chat-cache-read_google-gemini-2-5-flash",
+    "name": "Google Gemini 2.5 Flash - Chat Completion - Cache Read",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-08-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.045,
+    "token_tier": null
+  },
+  {
+    "id": "global.inference-chat-output_openai-gpt-6-luna-cyber_272k-inf",
+    "name": "OpenAI GPT-6 Luna Cyber - Chat Completion - Output (Prompts >272K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-11-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 1.05,
+    "token_tier": ">272k"
+  },
+  {
+    "id": "global.inference-chat-output_openai-gpt-6-luna-pro-cyber_272k-inf",
+    "name": "OpenAI GPT-6 Luna Pro Cyber - Chat Completion - Output (Prompts >272K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-11-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 1.05,
+    "token_tier": ">272k"
+  },
+  {
+    "id": "global.inference-chat-input_anthropic-claude-4-5-sonnet_200k-inf",
+    "name": "Anthropic Claude 4.5 Sonnet - Chat Completion - Input (Prompts >200K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-03-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 9.0,
+    "token_tier": ">200K"
+  },
+  {
+    "id": "global.inference-chat-cache-read_google-gemini-2-5-flash-lite",
+    "name": "Google Gemini 2.5 Flash Lite - Chat Completion - Cache Read",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-08-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.015,
+    "token_tier": null
+  },
+  {
+    "id": "global.inference-chat-output_openai-gpt-6-luna-cyber_0-272k",
+    "name": "OpenAI GPT-6 Luna Cyber - Chat Completion - Output (Prompts <=272K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-11-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.7,
+    "token_tier": "<=272k"
+  },
+  {
+    "id": "global.inference-chat-cache-read_anthropic-claude-4-5-sonnet_0-200k",
+    "name": "Anthropic Claude 4.5 Sonnet - Chat Completion - Cache Read (Prompts <=200K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-08-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.45,
+    "token_tier": "<=200k"
+  },
+  {
+    "id": "global.inference-chat-output_openai-gpt-6-luna-pro-cyber_0-272k",
+    "name": "OpenAI GPT-6 Luna Pro Cyber - Chat Completion - Output (Prompts <=272K tokens)",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-11-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.7,
+    "token_tier": "<=272k"
+  },
+  {
+    "id": "global.inference-chat-output_google-gemini-2-5-flash-lite",
+    "name": "Google Gemini 2.5 Flash Lite - Chat Completion - Output",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-03-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.56,
+    "token_tier": null
+  },
+  {
+    "id": "global.inference-chat-input_google-gemini-2-5-flash",
+    "name": "Google Gemini 2.5 Flash - Chat Completion - Input",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-02-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.45,
+    "token_tier": null
+  },
+  {
+    "id": "global.inference-chat-output_openai-gpt-6-luna-pro_0-272k",
+    "name": "OpenAI GPT-6 Luna Pro - Chat Completion - Output",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-10-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.7,
+    "token_tier": "<=272k"
+  },
+  {
+    "id": "global.inference-chat-output_openai-gpt-6-luna-pro_272k-inf",
+    "name": "OpenAI GPT-6 Luna Pro - Chat Completion - Output",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-10-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 1.05,
+    "token_tier": ">272k"
+  },
+  {
+    "id": "global.inference-chat-cache-write_openai-gpt-6-luna-pro_0-272k",
+    "name": "OpenAI GPT-6 Luna Pro - Chat Completion - Cache Write",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-10-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.1875,
+    "token_tier": "<=272k"
+  },
+  {
+    "id": "global.inference-chat-output_openai-gpt-6-luna_0-272k",
+    "name": "OpenAI GPT-6 Luna - Chat Completion - Output",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-10-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.7,
+    "token_tier": "<=272k"
+  },
+  {
+    "id": "global.inference-chat-input_openai-gpt-6-luna_0-272k",
+    "name": "OpenAI GPT-6 Luna - Chat Completion - Input",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-10-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.15,
+    "token_tier": "<=272k"
+  },
+  {
+    "id": "global.inference-chat-input_openai-gpt-6-luna-pro_0-272k",
+    "name": "OpenAI GPT-6 Luna Pro - Chat Completion - Input",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-10-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.15,
+    "token_tier": "<=272k"
+  },
+  {
+    "id": "global.inference-chat-cache-write_openai-gpt-6-luna-pro_272k-inf",
+    "name": "OpenAI GPT-6 Luna Pro - Chat Completion - Cache Write",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-10-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.375,
+    "token_tier": ">272k"
+  },
+  {
+    "id": "global.inference-chat-output_openai-gpt-6-luna_272k-inf",
+    "name": "OpenAI GPT-6 Luna - Chat Completion - Output",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-10-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 1.05,
+    "token_tier": ">272k"
+  },
+  {
+    "id": "global.inference-chat-input_openai-gpt-6-luna_272k-inf",
+    "name": "OpenAI GPT-6 Luna - Chat Completion - Input",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-10-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.3,
+    "token_tier": ">272k"
+  },
+  {
+    "id": "global.inference-chat-input_openai-gpt-6-luna-pro_272k-inf",
+    "name": "OpenAI GPT-6 Luna Pro - Chat Completion - Input",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-10-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.3,
+    "token_tier": ">272k"
+  },
+  {
+    "id": "global.inference-chat-cache-write_openai-gpt-6-luna_0-272k",
+    "name": "OpenAI GPT-6 Luna - Chat Completion - Cache Write",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-10-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.1875,
+    "token_tier": "<=272k"
+  },
+  {
+    "id": "global.inference-chat-cache-read_openai-gpt-6-luna_0-272k",
+    "name": "OpenAI GPT-6 Luna - Chat Completion - Cache Read",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-10-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.015,
+    "token_tier": "<=272k"
+  },
+  {
+    "id": "global.inference-chat-cache-read_openai-gpt-6-luna-pro_0-272k",
+    "name": "OpenAI GPT-6 Luna Pro - Chat Completion - Cache Read",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-10-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.015,
+    "token_tier": "<=272k"
+  },
+  {
+    "id": "global.inference-chat-cache-write_openai-gpt-6-luna_272k-inf",
+    "name": "OpenAI GPT-6 Luna - Chat Completion - Cache Write",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-10-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.375,
+    "token_tier": ">272k"
+  },
+  {
+    "id": "global.inference-chat-cache-read_openai-gpt-6-luna_272k-inf",
+    "name": "OpenAI GPT-6 Luna - Chat Completion - Cache Read",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-10-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.03,
+    "token_tier": ">272k"
+  },
+  {
+    "id": "global.inference-chat-cache-read_openai-gpt-6-luna-pro_272k-inf",
+    "name": "OpenAI GPT-6 Luna Pro - Chat Completion - Cache Read",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-10-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 0.03,
+    "token_tier": ">272k"
+  },
+  {
+    "id": "global.inference-embed-dense-audio_google-gemini-embedding-2",
+    "name": "Google Gemini Embedding 2 - Dense Embeddings - Audio",
+    "product_type": "inference",
+    "unit": "1M Token",
+    "start": "2026-06-01T00:00:00Z",
+    "end": null,
+    "unit_amount": 9.75,
+    "token_tier": null
+  }
+]

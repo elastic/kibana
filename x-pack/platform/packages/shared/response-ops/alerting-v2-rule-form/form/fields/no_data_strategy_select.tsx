@@ -47,7 +47,7 @@ const RESOLVE_TITLE = i18n.translate(
 const RESOLVE_DESCRIPTION = i18n.translate(
   'xpack.alertingV2.ruleForm.noDataStrategyField.recover.description',
   {
-    defaultMessage: 'Resolve the alert episode on the first no-data run.',
+    defaultMessage: 'Resolve the alert on the first no-data run.',
   }
 );
 

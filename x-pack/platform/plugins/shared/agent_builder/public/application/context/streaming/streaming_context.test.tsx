@@ -64,6 +64,26 @@ describe('StreamingProvider', () => {
     });
   });
 
+  it('mutateSendMessage keeps the attachments the send carried on its stream', () => {
+    const { result } = setup();
+    const attachments = [{ id: 'a1', type: 'text' as const, data: { content: 'x' } }];
+
+    act(() =>
+      result.current.mutateSendMessage({
+        message: 'hi',
+        conversationId: 'conv-1',
+        agentId: 'agent-1',
+        attachments,
+      })
+    );
+
+    expect(result.current.activeStreams.get('conv-1')).toEqual({
+      type: 'send',
+      streamId: expect.any(String),
+      attachments,
+    });
+  });
+
   it('cancelStream asks every mutation to stop and remembers the stopped execution', () => {
     const { send, resume, attach, result } = setup();
     attach.cancel.mockReturnValue('exec-1');

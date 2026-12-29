@@ -1937,6 +1937,7 @@ _alertzero_rule_tuning:
     - names:
         - ".internal.alerts-security.alerts-*"
       privileges:
+        - "read"
         - "index"
         - "maintenance"
       allow_restricted_indices: false

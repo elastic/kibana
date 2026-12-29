@@ -440,7 +440,7 @@ describe('Bitdefender GravityZone actions', () => {
     expect(result).toEqual([TASK_ID]);
     const call = client.request.mock.calls[0][0];
     expect(call.data.method).toBe('createIsolateEndpointTask');
-    expect(call.url).toContain('/v1.1/jsonrpc/incidents');
+    expect(call.url).toContain('/v1.2/jsonrpc/incidents');
     expect(call.data.params.endpointIds).toEqual([ENDPOINT_ID]);
   });
 

@@ -9,12 +9,12 @@
 
 import type { AxiosError } from 'axios';
 import type { ActionContext } from '../../connector_spec';
+import { isRecord } from '../../lib/is_record';
 import { VENDOR } from './constants';
 
 type JsonObject = Record<string, unknown>;
 
-export const objectOrEmpty = (value: unknown): JsonObject =>
-  value && typeof value === 'object' && !Array.isArray(value) ? (value as JsonObject) : {};
+export const objectOrEmpty = (value: unknown): JsonObject => (isRecord(value) ? value : {});
 
 /** The tenant origin of the configured tenant URL (the config schema accepts only an https goskope.com host). */
 const tenantOrigin = (ctx: ActionContext): string => new URL(String(ctx.config?.tenantUrl)).origin;

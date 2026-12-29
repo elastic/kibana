@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import http from 'node:http';
 import type { MockLlmServer, MockLlmServerOptions } from './server';
 import { createMockLlmServer } from './server';
 import type { ChatCompletionRequest } from './types';
@@ -37,9 +38,11 @@ const forcedToolRequest: ChatCompletionRequest = {
                         enum: ['false_positive', 'true_positive', 'inconclusive'],
                       },
                     },
+                    required: ['id', 'classification'],
                   },
                 },
               },
+              required: ['verdicts'],
             },
           },
         },
@@ -196,6 +199,29 @@ describe('createMockLlmServer', () => {
     expect(stats.status).toBe(200);
   });
 
+  it('gives a request the same answer under one seed, whatever came before it', async () => {
+    const answer = async (mock: MockLlmServer) =>
+      (await (await post(mock, forcedToolRequest)).json()).choices[0].message.tool_calls[0].function
+        .arguments;
+    const otherRequest: ChatCompletionRequest = {
+      ...forcedToolRequest,
+      messages: [{ role: 'user', content: '<alert id="b1">\n...\n</alert>' }],
+    };
+
+    const fresh = await start({ seed: 7 });
+    const busy = await start({ seed: 7 });
+    for (let i = 0; i < 5; i++) {
+      await post(busy, otherRequest);
+    }
+    const answers = new Set<string>();
+    for (let seed = 0; seed < 10; seed++) {
+      answers.add(await answer(await start({ seed })));
+    }
+
+    expect(await answer(busy)).toBe(await answer(fresh));
+    expect(answers.size).toBeGreaterThan(1);
+  });
+
   it('injects errors at the configured rate', async () => {
     const mock = await start({ errorRate: 1, errorStatuses: [429] });
 
@@ -279,6 +305,43 @@ describe('createMockLlmServer', () => {
     });
 
     expect(response.status).toBe(413);
+  });
+
+  it('keeps the connection usable after answering a 413', async () => {
+    const mock = await start({ maxBodyBytes: 1024 });
+    const { port } = new URL(mock.url);
+    const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+
+    const send = (contentLength: number) =>
+      new Promise<number | string>((resolve) => {
+        const body = JSON.stringify({
+          messages: [{ role: 'user', content: 'x'.repeat(contentLength) }],
+        });
+        const req = http.request(
+          {
+            agent,
+            host: '127.0.0.1',
+            port,
+            method: 'POST',
+            path: '/v1/chat/completions',
+            headers: {
+              'content-type': 'application/json',
+              'content-length': Buffer.byteLength(body),
+            },
+          },
+          (res) => {
+            res.resume();
+            res.on('end', () => resolve(res.statusCode ?? 0));
+          }
+        );
+        req.on('error', (error: NodeJS.ErrnoException) => resolve(error.code ?? error.message));
+        req.end(body);
+      });
+
+    const statuses = [await send(1024 * 1024), await send(20 * 1024 * 1024)];
+    agent.destroy();
+
+    expect(statuses).toEqual([413, 413]);
   });
 
   it('keeps recent requests within the size budget, always keeping the newest', async () => {

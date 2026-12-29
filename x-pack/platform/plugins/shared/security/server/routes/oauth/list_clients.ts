@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import { OAUTH_MAX_STRING_FIELD_LENGTH } from '../../../common/oauth/constants';
@@ -28,11 +28,11 @@ export function defineListOAuthClientsRoute({
         },
       },
       validate: {
-        query: schema.object({
-          client_id: schema.maybe(
-            schema.string({ minLength: 1, maxLength: OAUTH_MAX_STRING_FIELD_LENGTH })
-          ),
-        }),
+        query: z
+          .strictObject({
+            client_id: z.string().min(1).max(OAUTH_MAX_STRING_FIELD_LENGTH).optional(),
+          })
+          .default({}),
       },
       options: {
         access: 'internal',
