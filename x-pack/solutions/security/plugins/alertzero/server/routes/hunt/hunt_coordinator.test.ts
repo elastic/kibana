@@ -27,7 +27,7 @@ import type {
 } from '@kbn/alertzero-common';
 import { SECURITY_SOLUTION_DEFAULT_INDEX_ID } from '@kbn/management-settings-ids';
 import type { RouteDependencies } from '../register_routes';
-import type { HuntCoordinatorResultAttachment } from '../../../common/hunt_coordinator_result_attachment_schema';
+import type { HuntCoordinatorResultAttachment } from '../../../common/workers/continuous_threat_hunt/hunt_coordinator_result_attachment_schema';
 import {
   buildSseAttachmentId,
   buildUnconfirmedSseData,
