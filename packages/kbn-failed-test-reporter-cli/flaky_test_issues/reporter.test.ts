@@ -1096,6 +1096,49 @@ describe('reportFlakySuiteIssues', () => {
         byBranch: [{ ...flakyTest().byBranch[0], skipped: true }],
       });
 
+    const skippedOnMain = (ids: number[], prsSkipped = false) =>
+      skippedTest({
+        pullRequestFailures: {
+          ...prTest('a', ids, prsSkipped).pullRequestFailures,
+          targetBranches: ['9.5'],
+        },
+      });
+
+    it('keeps five active PRs targeting 9.5 when the same test is skipped on main', async () => {
+      const github = createGithubApi();
+      const report = prReport(skippedOnMain([1, 2, 3, 4, 5]));
+      const summary = await run(github, { report });
+
+      expect(summary.omittedTests).toBe(0);
+      expect(github.createIssue).toHaveBeenCalledTimes(1);
+      const [, body, labels] = github.createIssue.mock.calls[0];
+      expect(body).toContain('**5 distinct PRs**');
+      expect(readFlakySuiteIssueMetadata(body)?.['suite.branches']).toEqual(['9.5']);
+      expect(labels).not.toContain('impact:high');
+    });
+
+    it('does not fall back to skipped main when the fifth PR was also skipped', async () => {
+      const github = createGithubApi();
+      const report = prReport(skippedOnMain([1, 2, 3, 4]), prTest('b', [5], true));
+      const summary = await run(github, { report });
+
+      expect(summary.actions).toMatchObject([{ action: 'skipped', reason: 'below-pr-threshold' }]);
+      expectNoWrites(github);
+    });
+
+    it('omits a test skipped on both main and its PR targets unless skips are disabled', async () => {
+      const github = createGithubApi();
+      const report = prReport(skippedOnMain([1, 2, 3, 4, 5], true));
+      const summary = await run(github, { report });
+      expect(summary.actions).toMatchObject([{ action: 'skipped', reason: 'all-tests-skipped' }]);
+      expectNoWrites(github);
+
+      await run(github, { report, omitSkippedTests: false });
+      expect(
+        readFlakySuiteIssueMetadata(github.createIssue.mock.calls[0][1])?.['suite.branches']
+      ).toEqual(['main', '9.5']);
+    });
+
     it('files no issue for a suite whose every flaky test was skipped, without spending a slot on it', async () => {
       const github = createGithubApi();
       const report = flakyReport([

@@ -519,7 +519,13 @@ const eligibleTests = (
   const qualified = qualifiesOnPullRequests(failures, report);
   return tests.flatMap((test) => {
     const { pullRequestFailures: prs, ...branch } = test;
-    if (!prs || (qualified && failures.includes(prs))) return [test];
+    if (!prs) return [test];
+    const keepPRs = qualified && failures.includes(prs);
+    if (omitSkipped && branch.flakiestBranch && isSkippedTest(branch)) {
+      // The branch stats and targets describe the skipped runs, not the active PRs.
+      return keepPRs ? [{ ...test, flakiestBranch: undefined, byBranch: [], byTarget: [] }] : [];
+    }
+    if (keepPRs) return [test];
     return branch.flakiestBranch ? [branch] : [];
   });
 };

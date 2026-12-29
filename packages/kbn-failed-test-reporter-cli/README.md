@@ -177,9 +177,11 @@ may have changed to end it. For a test failing 8% of its builds, that's 19 build
 the pipelines, configs and targets where the test failed are counted, so a test can only look less
 fixed for it.
 
-Tests that have been skipped since are left out (`--no-omit-skipped-tests` keeps them): on every
-branch the test failed on, its latest run in every pipeline, config and target was a skip. A suite
-left with no test gets no issue (`all-tests-skipped`).
+The reporter checks skips for branch builds and PR builds independently. It drops a branch
+qualification when the latest run in every pipeline, config and target was a skip on every branch
+the test failed on. Five active PRs targeting `9.5` can still qualify the suite after a skip on
+`main`. If every test is skipped, the suite gets no issue (`all-tests-skipped`).
+Use `--no-omit-skipped-tests` to keep skipped tests.
 
 ### What gets an issue
 
