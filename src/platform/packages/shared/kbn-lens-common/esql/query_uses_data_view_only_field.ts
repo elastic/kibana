@@ -45,6 +45,20 @@ const isMatchAll = (node: KueryNode): boolean =>
   node.arguments.length === 2 &&
   node.arguments.every((argument) => isLoneWildcard(argument as KueryNode));
 
+/** A term with no field searches every field, runtime fields included. */
+const isFreeTextTerm = (node: KueryNode): boolean =>
+  nodeTypes.function.isNode(node) &&
+  node.function === 'is' &&
+  nodeTypes.literal.isNode(node.arguments[0] as KueryNode) &&
+  (node.arguments[0] as { value: unknown }).value === null &&
+  !isLoneWildcard(node.arguments[1] as KueryNode);
+
+const hasFreeTextTerm = (node: KueryNode): boolean =>
+  isFreeTextTerm(node) ||
+  (nodeTypes.function.isNode(node) &&
+    ['and', 'or', 'not'].includes(node.function) &&
+    node.arguments.some((argument) => hasFreeTextTerm(argument as KueryNode)));
+
 const getKqlFieldSelectors = (node: KueryNode): string[] => {
   if (isMatchAll(node)) {
     return [];
@@ -55,10 +69,11 @@ const getKqlFieldSelectors = (node: KueryNode): string[] => {
   return getKqlFieldNames(node);
 };
 
-/** Unparseable KQL yields undefined, which callers treat as "cannot verify". */
+/** Unparseable KQL or a field-less term yields undefined, which callers treat as "cannot verify". */
 const getKqlFieldNamesOrUndefined = (queryText: string): string[] | undefined => {
   try {
-    return getKqlFieldSelectors(fromKueryExpression(queryText));
+    const ast = fromKueryExpression(queryText);
+    return hasFreeTextTerm(ast) ? undefined : getKqlFieldSelectors(ast);
   } catch {
     return undefined;
   }

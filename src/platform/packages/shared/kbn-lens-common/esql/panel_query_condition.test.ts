@@ -104,6 +104,48 @@ describe('getPanelQueryCondition', () => {
     }
   );
 
+  it.each<[string, string]>([
+    ['a term', 'css'],
+    ['a quoted phrase', '"css"'],
+    ['a wildcard term', 'css*'],
+    ['a term next to a field', 'extension : "css" or css'],
+    ['a negated term', 'not css'],
+  ])(
+    'rejects a KQL panel query with free text (%s) when the data view has a runtime field',
+    (_, query) => {
+      expect(
+        getPanelQueryCondition({
+          panelQuery: { query, language: 'kuery' },
+          indexPattern: createIndexPattern({ fields: [runtimeField] }),
+        })
+      ).toEqual({ success: false, reason: 'panel_query_data_view_only_field_not_supported' });
+    }
+  );
+
+  it.each<[string, string]>([
+    ['a lone wildcard', '*'],
+    ['a negated lone wildcard', 'not *'],
+  ])(
+    'accepts a KQL panel query with %s even when the data view has a runtime field',
+    (_, query) => {
+      expect(
+        getPanelQueryCondition({
+          panelQuery: { query, language: 'kuery' },
+          indexPattern: createIndexPattern({ fields: [runtimeField] }),
+        })
+      ).toEqual({ success: true, condition: expect.stringContaining('KQL(') });
+    }
+  );
+
+  it('accepts KQL free text when the data view has no data view only fields', () => {
+    expect(
+      getPanelQueryCondition({
+        panelQuery: { query: 'css', language: 'kuery' },
+        indexPattern: createIndexPattern(),
+      })
+    ).toEqual({ success: true, condition: expect.stringContaining('KQL(') });
+  });
+
   it('rejects a data view only field combined with match-all', () => {
     expect(
       getPanelQueryCondition({
