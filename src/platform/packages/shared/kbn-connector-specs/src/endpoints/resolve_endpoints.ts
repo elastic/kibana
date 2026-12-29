@@ -32,7 +32,7 @@ const usedVariables = (server: Server): string[] => {
 };
 
 const globToRegExp = (glob: string): string =>
-  `([a-z0-9-]+\\.)+${glob.slice(2).replace(/[.]/g, '\\.')}`;
+  `([a-z0-9-]+\\.)+${glob.slice(2).replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}`;
 
 /** A regular expression source for a host that matches any of the globs (`*.vendor.com`). */
 export const hostPatternSource = (patterns: readonly string[]): string =>
@@ -308,9 +308,9 @@ export const addOption = (
     ])
   );
   // The file is already merged: its included servers and variables are in it, so `include` goes.
-  const { include: _merged, ...merged } = file;
   return defineEndpoints({
-    ...merged,
+    ...file,
+    include: undefined,
     ...(file.variables ? { variables } : {}),
     combinations: {
       ...combinations,

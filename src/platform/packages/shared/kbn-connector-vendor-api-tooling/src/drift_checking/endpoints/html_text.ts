@@ -8,15 +8,13 @@
  */
 
 const ENTITIES: Readonly<Record<string, string>> = {
-  '&lt;': '<',
-  '&gt;': '>',
   '&nbsp;': ' ',
   '&amp;': '&',
 };
 
 /** Decodes each entity once, so `&amp;lt;` stays `&lt;`. */
 const decodeEntities = (text: string): string =>
-  text.replace(/&(?:lt|gt|nbsp|amp);/g, (entity) => ENTITIES[entity]);
+  text.replace(/&(?:nbsp|amp);/g, (entity) => ENTITIES[entity]);
 
 export const textOf = (html: string): string => decodeEntities(html.replace(/<[^>]*>/g, '')).trim();
 
