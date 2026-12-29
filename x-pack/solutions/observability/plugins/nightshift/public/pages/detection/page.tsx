@@ -39,6 +39,8 @@ import {
   NIGHTSHIFT_EVENT_ID_QUERY_PARAM,
   NIGHTSHIFT_RULE_ID_QUERY_PARAM,
   NIGHTSHIFT_SIGNAL_ID_QUERY_PARAM,
+  RANGE_FROM_QUERY_PARAM,
+  RANGE_TO_QUERY_PARAM,
 } from '../../common/url_params';
 import { useDetectionOverview } from '../../data/detection_overview/use_detection_overview';
 import { useMaintenanceStatus } from '../../data/maintenance/use_significant_events_maintenance';
@@ -58,11 +60,7 @@ import {
   HISTORY_LOOKUP_ERROR_TITLE,
   HISTORY_LOOKUP_RETRY_LABEL,
 } from './onboarding/translations';
-import {
-  RANGE_FROM_QUERY_PARAM,
-  RANGE_TO_QUERY_PARAM,
-  useDetectionTimeRange,
-} from './use_detection_time_range';
+import { useDetectionTimeRange } from './use_detection_time_range';
 import { DetectionOnboarding } from './onboarding/detection_onboarding';
 import { NoSourcesCallout } from './onboarding/no_sources_callout';
 import { useDetectionOnboardingState } from './use_detection_onboarding_state';

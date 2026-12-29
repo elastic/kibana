@@ -32,7 +32,8 @@ const ASSIGNEES_LABELS = {
  * investigations. Profiles for every card in the list are resolved in one request.
  */
 export const useInvestigationAssignees = (
-  investigations: InvestigationSummary[]
+  investigations: InvestigationSummary[],
+  { buttonIconSize = 's' }: { buttonIconSize?: 'xs' | 's' } = {}
 ): ((investigation: InvestigationSummary) => React.ReactNode) => {
   const queryClient = useQueryClient();
   const canManage = useCanManageInvestigations();
@@ -55,7 +56,7 @@ export const useInvestigationAssignees = (
     canManage,
     isReadOnly: (investigation) => investigation.metadata.status === 'closed',
     labels: ASSIGNEES_LABELS,
-    buttonIconSize: 's',
+    buttonIconSize,
   });
 
   return useCallback(

@@ -7,12 +7,14 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import type { ContentListItem, DataSourceConfig, FindItemsParams } from '@kbn/content-list';
+import type { ActiveFilters } from '@kbn/content-list-provider';
 import type {
   InvestigationSummary,
   InvestigationsSortField,
   ListInvestigationsResponse,
 } from '@kbn/agentic-investigations-plugin/common';
 import { useQuery } from '@kbn/react-query';
+import useLatest from 'react-use/lib/useLatest';
 import { useKibana } from '../../hooks/use_kibana';
 import {
   SHARED_INVESTIGATIONS_API_VERSION,
@@ -42,11 +44,35 @@ export type InvestigationTableItem = ContentListItem<{ investigation: Investigat
 export const isInvestigationTableItem = (item: ContentListItem): item is InvestigationTableItem =>
   'investigation' in item;
 
-export const toListInvestigationsQuery = ({
-  searchQuery,
-  sort,
-  page,
-}: Omit<FindItemsParams, 'signal'>) => {
+export const STATUS_FILTER_ID = 'status';
+export const ENTITY_FILTER_ID = 'entity';
+export const SEVERITY_FILTER_ID = 'severity';
+export const ASSIGNEE_FILTER_ID = 'assignee';
+export const UNASSIGNED_FILTER_VALUE = 'none';
+
+export const getIncludedValues = (filters: ActiveFilters, filterId: string): string[] => {
+  const value = filters[filterId];
+  return value != null && typeof value === 'object' && 'include' in value
+    ? (value.include ?? [])
+    : [];
+};
+
+const toFilterParams = (filters: ActiveFilters) =>
+  Object.fromEntries(
+    [STATUS_FILTER_ID, ENTITY_FILTER_ID, SEVERITY_FILTER_ID, ASSIGNEE_FILTER_ID]
+      .map((filterId) => [filterId, getIncludedValues(filters, filterId)] as const)
+      .filter(([, values]) => values.length > 0)
+  );
+
+export interface CreatedWindow {
+  createdAfter?: string;
+  createdBefore?: string;
+}
+
+export const toListInvestigationsQuery = (
+  { searchQuery, filters, sort, page }: Omit<FindItemsParams, 'signal'>,
+  { createdAfter, createdBefore }: CreatedWindow
+) => {
   const sortField = sort && SORT_FIELDS[sort.field];
   return {
     page: page.index + 1,
@@ -54,6 +80,9 @@ export const toListInvestigationsQuery = ({
     sort_field: sortField ?? INVESTIGATIONS_TABLE_DEFAULT_SORT.field,
     sort_order: sortField ? sort.direction : INVESTIGATIONS_TABLE_DEFAULT_SORT.direction,
     ...(searchQuery.trim() ? { query: searchQuery.trim() } : {}),
+    ...toFilterParams(filters),
+    ...(createdAfter ? { created_after: createdAfter } : {}),
+    ...(createdBefore ? { created_before: createdBefore } : {}),
   };
 };
 
@@ -65,15 +94,20 @@ const toTableItem = (investigation: InvestigationSummary): InvestigationTableIte
   investigation,
 });
 
-export const useInvestigationsTableDataSource = (): DataSourceConfig => {
+export const useInvestigationsTableDataSource = (
+  createdWindow: CreatedWindow
+): DataSourceConfig => {
   const { http } = useKibana().services;
+  // Content List applies a new `findItems` in an effect that runs after the table refetches on a
+  // window change, so `findItems` reads the window from a ref.
+  const latestWindow = useLatest(createdWindow);
 
   return useMemo(
     () => ({
       findItems: async ({ signal, ...params }) => {
         const response = await http.get<ListInvestigationsResponse>(SHARED_INVESTIGATIONS_URL, {
           version: SHARED_INVESTIGATIONS_API_VERSION,
-          query: toListInvestigationsQuery(params),
+          query: toListInvestigationsQuery(params, latestWindow.current),
           signal,
         });
         return {
@@ -82,7 +116,7 @@ export const useInvestigationsTableDataSource = (): DataSourceConfig => {
         };
       },
     }),
-    [http]
+    [http, latestWindow]
   );
 };
 

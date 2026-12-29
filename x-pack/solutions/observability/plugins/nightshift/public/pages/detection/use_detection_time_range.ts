@@ -8,10 +8,8 @@
 import dateMath from '@kbn/datemath';
 import { useCallback, useEffect, useMemo } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
+import { RANGE_FROM_QUERY_PARAM, RANGE_TO_QUERY_PARAM } from '../../common/url_params';
 import { DEFAULT_DETECTION_TIME_RANGE, PAGE_QUERY_PARAM } from './constants';
-
-export const RANGE_FROM_QUERY_PARAM = 'rangeFrom';
-export const RANGE_TO_QUERY_PARAM = 'rangeTo';
 
 export interface DetectionTimeRange {
   from: string;

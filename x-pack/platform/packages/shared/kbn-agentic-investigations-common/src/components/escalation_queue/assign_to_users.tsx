@@ -108,9 +108,11 @@ export const AssignToUsers = memo<AssignToUsersProps>(
 
     return (
       <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <AssigneeAvatarStack profiles={selected} />
-        </EuiFlexItem>
+        {selected.length > 0 && (
+          <EuiFlexItem grow={false}>
+            <AssigneeAvatarStack profiles={selected} />
+          </EuiFlexItem>
+        )}
         <EuiFlexItem grow={false}>
           <UserProfilesPopover
             isOpen={isPopoverOpen}

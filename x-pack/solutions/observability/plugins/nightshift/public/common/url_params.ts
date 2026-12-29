@@ -20,6 +20,9 @@ export {
 };
 
 /** Query param that restores the open event flyout on load or from a shared link. */
+export const RANGE_FROM_QUERY_PARAM = 'rangeFrom';
+export const RANGE_TO_QUERY_PARAM = 'rangeTo';
+
 export const NIGHTSHIFT_EVENT_ID_QUERY_PARAM = 'eventId';
 
 export const getNightshiftEventIdFromSearch = (search: string): string | undefined =>
