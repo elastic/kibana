@@ -10,10 +10,10 @@ import { EuiSpacer, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { AlertZeroPageHeader } from '../../components/alertzero_page_header';
 import { AlertZeroPageSection } from '../../components/layout/alertzero_page_section';
+import { IntegrationsPanel } from '../../components/add_data';
 import { ONBOARDING_CONTENT_MAX_WIDTH } from './constants';
 import { OnboardingContinueFooter } from './onboarding_continue_footer';
 import { OnboardingIntroPromo } from './onboarding_intro_promo';
-import { OnboardingSetUpDataPanel } from './onboarding_set_up_data_panel';
 import { OnboardingUiPreview } from './onboarding_ui_preview';
 import * as i18n from './translations';
 
@@ -61,7 +61,7 @@ export const OnboardingIntro: React.FC<Props> = ({ onContinue, continueDisabledR
 
         <EuiSpacer size="l" />
 
-        <OnboardingSetUpDataPanel />
+        <IntegrationsPanel />
       </div>
 
       <OnboardingContinueFooter onContinue={onContinue} disabledReason={continueDisabledReason} />

@@ -21,6 +21,7 @@ import {
   type AlertZeroDocumentationPage,
 } from '../../hooks/use_alertzero_documentation_link';
 import { AppHeadingDocLinkContext } from './app_heading_doc_link';
+import { AppHeadingHiddenContext } from './app_heading_hidden';
 import { AppHeadingTitleContext } from './app_heading_title';
 import { BRAND_TITLE, NAV_ESCALATIONS, NAV_WATCHES, SECURITY_BREADCRUMB } from './translations';
 
@@ -94,11 +95,13 @@ export const AppChromeLayout: React.FC<AppChromeLayoutProps> = ({ children }) =>
   // so only the page knows which documentation applies. Falls back to the AlertZero overview.
   const [docLinkPage, setDocLinkPage] = useState<AlertZeroDocumentationPage | undefined>();
   const docLink = useAlertZeroDocumentationLink(docLinkPage ?? 'overview');
+  // Set by a page through `useHideAppHeading`, when it renders its own header.
+  const [isHeadingHiddenByPage, setIsHeadingHiddenByPage] = useState(false);
 
   const isWatchesShell = matchesRoute(pathname, CHROME_SCROLLED_ROUTES);
   const isChromeScrolled = isWatchesShell || CHROME_SCROLLED_EXACT_ROUTES.includes(pathname);
   const overflow = isChromeScrolled ? 'visible' : 'auto';
-  const hideAppHeading = isWatchesShell;
+  const hideAppHeading = isWatchesShell || isHeadingHiddenByPage;
   const appHeadingTitle = pageTitle ?? getSectionTitle(pathname) ?? BRAND_TITLE;
 
   // Core leaves out the apps the user can't access.
@@ -112,31 +115,33 @@ export const AppChromeLayout: React.FC<AppChromeLayoutProps> = ({ children }) =>
   return (
     <AppHeadingTitleContext.Provider value={setPageTitle}>
       <AppHeadingDocLinkContext.Provider value={setDocLinkPage}>
-        {hideAppHeading ? null : (
-          <AppHeaderView title={appHeadingTitle} spacing="compact" docLink={docLink} />
-        )}
-        <div
-          css={css`
-            display: flex;
-            flex-direction: column;
-            flex: 1;
-            min-height: 0;
-            overflow: ${overflow};
-            background: ${euiTheme.colors.emptyShade};
-            background:
-              linear-gradient(
-                180deg,
-                ${euiTheme.colors.emptyShade} 0%,
-                ${euiTheme.colors.backgroundBaseSubdued} 50%,
-                ${euiTheme.colors.emptyShade} 100%
-              ),
-              ${euiTheme.colors.emptyShade};
-            box-shadow: 0 1px 2px ${transparentize(euiTheme.colors.shadow, 0.04)};
-          `}
-          data-test-subj="alertZeroAppChromeLayout"
-        >
-          {children}
-        </div>
+        <AppHeadingHiddenContext.Provider value={setIsHeadingHiddenByPage}>
+          {hideAppHeading ? null : (
+            <AppHeaderView title={appHeadingTitle} spacing="compact" docLink={docLink} />
+          )}
+          <div
+            css={css`
+              display: flex;
+              flex-direction: column;
+              flex: 1;
+              min-height: 0;
+              overflow: ${overflow};
+              background: ${euiTheme.colors.emptyShade};
+              background:
+                linear-gradient(
+                  180deg,
+                  ${euiTheme.colors.emptyShade} 0%,
+                  ${euiTheme.colors.backgroundBaseSubdued} 50%,
+                  ${euiTheme.colors.emptyShade} 100%
+                ),
+                ${euiTheme.colors.emptyShade};
+              box-shadow: 0 1px 2px ${transparentize(euiTheme.colors.shadow, 0.04)};
+            `}
+            data-test-subj="alertZeroAppChromeLayout"
+          >
+            {children}
+          </div>
+        </AppHeadingHiddenContext.Provider>
       </AppHeadingDocLinkContext.Provider>
     </AppHeadingTitleContext.Provider>
   );

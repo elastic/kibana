@@ -18,7 +18,6 @@ import {
   toAssigneeSelection,
   toPendingProposalFilters,
 } from './filter_options';
-import { toQueueMetrics } from './metrics_strip';
 
 const FACETS: InvestigationFacets = {
   total: 46,
@@ -31,10 +30,9 @@ const FACETS: InvestigationFacets = {
 };
 
 describe('getStatusOptions', () => {
-  it('lists the three statuses with their counts', () => {
+  it('lists Open and Closed with their counts, counting running investigations as open', () => {
     expect(getStatusOptions(FACETS)).toEqual([
-      { key: 'open', label: 'Open', count: 20 },
-      { key: 'in_progress', label: 'In progress', count: 6 },
+      { key: 'open', label: 'Open', count: 26 },
       { key: 'closed', label: 'Closed', count: 20 },
     ]);
   });
@@ -150,23 +148,6 @@ describe('assignee filter', () => {
   it("reads the viewing user's own uid as me", () => {
     expect(toAssigneeSelection(['u_1', 'me', 'u_2'], 'u_1')).toEqual(['me', 'u_2']);
     expect(toAssigneeSelection(['u_1'], undefined)).toEqual(['u_1']);
-  });
-});
-
-describe('toQueueMetrics', () => {
-  it('reads the four tiles from the facets', () => {
-    expect(toQueueMetrics(FACETS).map(({ id, value }) => [id, value])).toEqual([
-      ['open', 26],
-      ['unassigned', 9],
-      ['highAndCritical', 16],
-      ['pendingProposals', 7],
-    ]);
-  });
-
-  it('counts no unassigned investigations when the facet has none', () => {
-    const metrics = toQueueMetrics({ ...FACETS, assignee: {} });
-
-    expect(metrics.find(({ id }) => id === 'unassigned')?.value).toBe(0);
   });
 });
 

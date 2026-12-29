@@ -88,18 +88,26 @@ export const useInvestigationFacets = (
 /** Investigations per creation-time bucket and severity for the given filters. */
 export const useInvestigationsHistogram = (
   filters: QueueFilters,
-  { currentUserUid, enabled = true }: QueueQueryOptions = {}
+  {
+    currentUserUid,
+    enabled = true,
+    buckets,
+  }: QueueQueryOptions & {
+    /** How many columns the chart has room for. Defaults to one per hour, up to 48. */
+    buckets?: number;
+  } = {}
 ): UseQueryResult<InvestigationsHistogram> => {
   const { services } = useKibana<CoreStart>();
+  const bucketCount = buckets ?? getHistogramBucketCount(filters.createdFrom, filters.createdTo);
 
   return useQuery({
-    queryKey: queryKeys.investigationsQueue.histogram(filters, currentUserUid),
+    queryKey: queryKeys.investigationsQueue.histogram(filters, currentUserUid, bucketCount),
     queryFn: () =>
       services.http.get<InvestigationsHistogram>(INVESTIGATIONS_HISTOGRAM_URL, {
         version: AGENTIC_INVESTIGATIONS_API_VERSION,
         query: {
           ...toFiltersQuery(filters, { currentUserUid }),
-          buckets: getHistogramBucketCount(filters.createdFrom, filters.createdTo),
+          buckets: bucketCount,
         },
       }),
     enabled,

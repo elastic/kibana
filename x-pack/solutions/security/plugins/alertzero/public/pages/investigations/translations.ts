@@ -12,11 +12,14 @@ export const PAGE_TITLE = i18n.translate('xpack.alertzero.investigations.pageTit
   defaultMessage: 'Investigations',
 });
 
+export const PAGE = Object.freeze({
+  addData: i18n.translate('xpack.alertzero.investigations.page.addData', {
+    defaultMessage: 'Add data',
+  }),
+});
+
 export const STATUS_LABELS: Readonly<Record<QueueStatus, string>> = Object.freeze({
   open: i18n.translate('xpack.alertzero.investigations.status.open', { defaultMessage: 'Open' }),
-  in_progress: i18n.translate('xpack.alertzero.investigations.status.inProgress', {
-    defaultMessage: 'In progress',
-  }),
   closed: i18n.translate('xpack.alertzero.investigations.status.closed', {
     defaultMessage: 'Closed',
   }),
@@ -28,7 +31,7 @@ export const SEVERITY_NOT_SET = i18n.translate('xpack.alertzero.investigations.s
 
 export const FILTERS = Object.freeze({
   searchPlaceholder: i18n.translate('xpack.alertzero.investigations.filters.searchPlaceholder', {
-    defaultMessage: 'Search investigations, description, or impacted entities',
+    defaultMessage: 'Search investigations, description, or entities',
   }),
   status: i18n.translate('xpack.alertzero.investigations.filters.status', {
     defaultMessage: 'Status',
@@ -77,37 +80,9 @@ export const FILTERS = Object.freeze({
   saveView: i18n.translate('xpack.alertzero.investigations.filters.saveView', {
     defaultMessage: 'Save view',
   }),
-  previousRange: i18n.translate('xpack.alertzero.investigations.filters.previousRange', {
-    defaultMessage: 'Previous time window',
-  }),
-  nextRange: i18n.translate('xpack.alertzero.investigations.filters.nextRange', {
-    defaultMessage: 'Next time window',
-  }),
-  zoomOut: i18n.translate('xpack.alertzero.investigations.filters.zoomOut', {
-    defaultMessage: 'Zoom out',
-  }),
-  timeControls: i18n.translate('xpack.alertzero.investigations.filters.timeControls', {
-    defaultMessage: 'Time window controls',
-  }),
   noProfileForMe: i18n.translate('xpack.alertzero.investigations.filters.noProfileForMe', {
     defaultMessage:
       'Your account has no user profile, so the "Assigned to me" filter is not applied.',
-  }),
-});
-
-export const METRICS = Object.freeze({
-  ariaLabel: i18n.translate('xpack.alertzero.investigations.metrics.ariaLabel', {
-    defaultMessage: 'Queue summary',
-  }),
-  open: i18n.translate('xpack.alertzero.investigations.metrics.open', { defaultMessage: 'Open' }),
-  unassigned: i18n.translate('xpack.alertzero.investigations.metrics.unassigned', {
-    defaultMessage: 'Unassigned',
-  }),
-  highAndCritical: i18n.translate('xpack.alertzero.investigations.metrics.highAndCritical', {
-    defaultMessage: 'High and critical',
-  }),
-  pendingProposals: i18n.translate('xpack.alertzero.investigations.metrics.pendingProposals', {
-    defaultMessage: 'With pending proposals',
   }),
 });
 
@@ -224,9 +199,6 @@ export const TABLE = Object.freeze({
   investigation: i18n.translate('xpack.alertzero.investigations.table.investigation', {
     defaultMessage: 'Investigation',
   }),
-  status: i18n.translate('xpack.alertzero.investigations.table.status', {
-    defaultMessage: 'Status',
-  }),
   severity: i18n.translate('xpack.alertzero.investigations.table.severity', {
     defaultMessage: 'Severity',
   }),
@@ -265,11 +237,9 @@ export const TABLE = Object.freeze({
   pendingProposals: i18n.translate('xpack.alertzero.investigations.table.pendingProposals', {
     defaultMessage: 'Pending proposals',
   }),
-  pendingProposal: (label: string, count: number) =>
-    i18n.translate('xpack.alertzero.investigations.table.pendingProposal', {
-      defaultMessage: '{label}: {count}',
-      values: { label, count },
-    }),
+  justNow: i18n.translate('xpack.alertzero.investigations.table.justNow', {
+    defaultMessage: 'Just now',
+  }),
   created: i18n.translate('xpack.alertzero.investigations.table.created', {
     defaultMessage: 'Created',
   }),
@@ -288,9 +258,6 @@ export const TABLE = Object.freeze({
   loadError: i18n.translate('xpack.alertzero.investigations.table.loadError', {
     defaultMessage: 'Could not load investigations',
   }),
-  changeStatus: i18n.translate('xpack.alertzero.investigations.table.changeStatus', {
-    defaultMessage: 'Change status',
-  }),
   retry: (title: string) =>
     i18n.translate('xpack.alertzero.investigations.table.retry', {
       defaultMessage: 'Retry: {title}',
@@ -304,22 +271,15 @@ export const TABLE = Object.freeze({
       defaultMessage: 'More actions for {title}',
       values: { title },
     }),
-  openDetails: i18n.translate('xpack.alertzero.investigations.table.openDetails', {
-    defaultMessage: 'Open details',
-  }),
   copyLink: i18n.translate('xpack.alertzero.investigations.table.copyLink', {
     defaultMessage: 'Copy link',
+  }),
+  addToCase: i18n.translate('xpack.alertzero.investigations.table.addToCase', {
+    defaultMessage: 'Add to case',
   }),
   investigating: i18n.translate('xpack.alertzero.investigations.table.investigating', {
     defaultMessage: 'Investigating',
   }),
-  severityPending: i18n.translate('xpack.alertzero.investigations.table.severityPending', {
-    defaultMessage: 'Pending',
-  }),
-  severityPendingTooltip: i18n.translate(
-    'xpack.alertzero.investigations.table.severityPendingTooltip',
-    { defaultMessage: 'The investigation has not set a severity yet' }
-  ),
   filterBySeverity: (severity: string) =>
     i18n.translate('xpack.alertzero.investigations.table.filterBySeverity', {
       defaultMessage: 'Filter by severity: {severity}',
@@ -330,16 +290,34 @@ export const TABLE = Object.freeze({
       defaultMessage: 'Filter by assignee: {name}',
       values: { name },
     }),
-  filterByCategory: (category: string) =>
-    i18n.translate('xpack.alertzero.investigations.table.filterByCategory', {
-      defaultMessage: 'Filter by pending proposals: {category}',
-      values: { category },
+  moreActionsTooltip: i18n.translate('xpack.alertzero.investigations.table.moreActionsTooltip', {
+    defaultMessage: 'More actions',
+  }),
+  openTitleInChat: (title: string) =>
+    i18n.translate('xpack.alertzero.investigations.table.openTitleInChat', {
+      defaultMessage: 'Open {title} in chat',
+      values: { title },
+    }),
+  investigationFailed: i18n.translate('xpack.alertzero.investigations.table.investigationFailed', {
+    defaultMessage: 'Investigation failed',
+  }),
+  investigationIncomplete: i18n.translate(
+    'xpack.alertzero.investigations.table.investigationIncomplete',
+    { defaultMessage: 'Investigation incomplete' }
+  ),
+  retryLabel: i18n.translate('xpack.alertzero.investigations.table.retryLabel', {
+    defaultMessage: 'Retry',
+  }),
+  noPendingProposals: i18n.translate('xpack.alertzero.investigations.table.noPendingProposals', {
+    defaultMessage: 'No pending proposals',
+  }),
+  pendingProposalLabel: (label: string) =>
+    i18n.translate('xpack.alertzero.investigations.table.pendingProposalLabel', {
+      defaultMessage: '{label}: ',
+      values: { label },
     }),
   close: i18n.translate('xpack.alertzero.investigations.table.close', {
     defaultMessage: 'Close investigation',
-  }),
-  reopen: i18n.translate('xpack.alertzero.investigations.table.reopen', {
-    defaultMessage: 'Reopen investigation',
   }),
 });
 
@@ -350,17 +328,11 @@ export const TOASTS = Object.freeze({
   assignError: i18n.translate('xpack.alertzero.investigations.toasts.assignError', {
     defaultMessage: 'Could not update assignees',
   }),
-  reopenSuccess: i18n.translate('xpack.alertzero.investigations.toasts.reopenSuccess', {
-    defaultMessage: 'Investigation reopened',
-  }),
   retrySuccess: i18n.translate('xpack.alertzero.investigations.toasts.retrySuccess', {
     defaultMessage: 'Retrying the investigation',
   }),
   retryError: i18n.translate('xpack.alertzero.investigations.toasts.retryError', {
     defaultMessage: 'Could not retry the investigation',
-  }),
-  reopenError: i18n.translate('xpack.alertzero.investigations.toasts.reopenError', {
-    defaultMessage: 'Could not reopen the investigation',
   }),
   closed: (title: string) =>
     i18n.translate('xpack.alertzero.investigations.toasts.closed', {
@@ -386,27 +358,21 @@ export const TOASTS = Object.freeze({
         'Could not reopen {count, plural, one {the investigation} other {# investigations}}',
       values: { count },
     }),
-  severitySuccess: i18n.translate('xpack.alertzero.investigations.toasts.severitySuccess', {
-    defaultMessage: 'Severity updated',
-  }),
-  severityError: i18n.translate('xpack.alertzero.investigations.toasts.severityError', {
-    defaultMessage: 'Could not change the severity',
-  }),
   viewSaved: i18n.translate('xpack.alertzero.investigations.toasts.viewSaved', {
     defaultMessage: 'View saved',
   }),
   viewSaveError: i18n.translate('xpack.alertzero.investigations.toasts.viewSaveError', {
     defaultMessage: 'Could not save the view',
   }),
-  viewDeleted: i18n.translate('xpack.alertzero.investigations.toasts.viewDeleted', {
-    defaultMessage: 'View deleted',
-  }),
-  viewDeleteError: i18n.translate('xpack.alertzero.investigations.toasts.viewDeleteError', {
-    defaultMessage: 'Could not delete the view',
-  }),
   linkCopied: i18n.translate('xpack.alertzero.investigations.toasts.linkCopied', {
     defaultMessage: 'Link copied',
   }),
+  addToCaseUnavailable: i18n.translate(
+    'xpack.alertzero.investigations.toasts.addToCaseUnavailable',
+    {
+      defaultMessage: "Adding investigations to cases isn't available yet",
+    }
+  ),
   agentBuilderRequired: i18n.translate(
     'xpack.alertzero.investigations.toasts.agentBuilderRequired',
     {
@@ -420,25 +386,9 @@ export const VIEWS = Object.freeze({
   title: i18n.translate('xpack.alertzero.investigations.views.title', {
     defaultMessage: 'Saved views',
   }),
-  manage: i18n.translate('xpack.alertzero.investigations.views.manage', {
-    defaultMessage: 'Rename or delete saved views',
-  }),
-  saveCurrent: i18n.translate('xpack.alertzero.investigations.views.saveCurrent', {
-    defaultMessage: 'Save the current search and filters as a view',
-  }),
   loadError: i18n.translate('xpack.alertzero.investigations.views.loadError', {
     defaultMessage: 'Could not load your saved views.',
   }),
-  edit: (name: string) =>
-    i18n.translate('xpack.alertzero.investigations.views.edit', {
-      defaultMessage: 'Edit view {name}',
-      values: { name },
-    }),
-  delete: (name: string) =>
-    i18n.translate('xpack.alertzero.investigations.views.delete', {
-      defaultMessage: 'Delete view {name}',
-      values: { name },
-    }),
   saveModalTitle: i18n.translate('xpack.alertzero.investigations.views.saveModalTitle', {
     defaultMessage: 'Save view',
   }),
@@ -460,17 +410,6 @@ export const VIEWS = Object.freeze({
   save: i18n.translate('xpack.alertzero.investigations.views.save', { defaultMessage: 'Save' }),
   cancel: i18n.translate('xpack.alertzero.investigations.views.cancel', {
     defaultMessage: 'Cancel',
-  }),
-  deleteModalTitle: (name: string) =>
-    i18n.translate('xpack.alertzero.investigations.views.deleteModalTitle', {
-      defaultMessage: 'Delete view "{name}"?',
-      values: { name },
-    }),
-  deleteModalBody: i18n.translate('xpack.alertzero.investigations.views.deleteModalBody', {
-    defaultMessage: 'Only the view is deleted. Its investigations are not affected.',
-  }),
-  deleteConfirm: i18n.translate('xpack.alertzero.investigations.views.deleteConfirm', {
-    defaultMessage: 'Delete',
   }),
 });
 

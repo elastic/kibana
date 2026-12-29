@@ -94,7 +94,7 @@ describe('CountHeatmap', () => {
 
     expect(
       screen.getAllByTestId('alertzeroInvestigationsHeatmapTick').map((tick) => tick.textContent)
-    ).toEqual(['00:00', '01:00', '02:00']);
+    ).toEqual(['00:00', '00:45', '01:30', '02:15', '03:00']);
     expect(screen.getByText('Less')).toBeInTheDocument();
     expect(screen.getByText('More')).toBeInTheDocument();
   });

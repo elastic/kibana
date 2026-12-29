@@ -32,7 +32,7 @@ describe('parseQueueState', () => {
 
   it('defaults to open investigations of the last 7 days, last updated first', () => {
     expect(parseQueueState('')).toMatchObject({
-      status: ['open', 'in_progress'],
+      status: ['open'],
       createdFrom: 'now-7d',
       createdTo: 'now',
       sortField: 'updated_at',
@@ -44,7 +44,7 @@ describe('parseQueueState', () => {
 
   it('reads every parameter', () => {
     const search =
-      '?query=phish&status=open&status=in_progress&severity=high&severity=none' +
+      '?query=phish&status=open&status=closed&severity=high&severity=none' +
       '&assignee=me&assignee=none&assignee=u_1&has_pending_proposal=true' +
       '&proposal_category=respond&proposal_category=configure' +
       '&entity=host-7&entity=jdoe%40example.com' +
@@ -53,7 +53,7 @@ describe('parseQueueState', () => {
 
     expect(parseQueueState(search)).toEqual({
       query: 'phish',
-      status: ['open', 'in_progress'],
+      status: ['open', 'closed'],
       severity: ['high', 'none'],
       assignee: ['me', 'none', 'u_1'],
       hasPendingProposal: true,
@@ -85,7 +85,11 @@ describe('parseQueueState', () => {
   });
 
   it('reads a status parameter that names no known status as the default filter', () => {
-    expect(parseQueueState('?status=bogus').status).toEqual(['open', 'in_progress']);
+    expect(parseQueueState('?status=bogus').status).toEqual(['open']);
+  });
+
+  it('reads the retired in_progress status as the default filter', () => {
+    expect(parseQueueState('?status=in_progress').status).toEqual(['open']);
   });
 
   it('reads the statuses a URL names instead of the default ones', () => {
@@ -153,8 +157,8 @@ describe('serializeQueueState', () => {
     expect(parseQueueState(serializeQueueState(state))).toEqual(state);
   });
 
-  it('leaves the default status filter out, in any order', () => {
-    expect(serializeQueueState(stateWith({ status: ['in_progress', 'open'] }))).toBe('');
+  it('leaves the default status filter out', () => {
+    expect(serializeQueueState(stateWith({ status: ['open'] }))).toBe('');
   });
 
   it('writes status=all for no status filter, and reads it back', () => {
@@ -164,16 +168,14 @@ describe('serializeQueueState', () => {
     expect(parseQueueState(serializeQueueState(state))).toEqual(state);
   });
 
-  it.each([
-    [['closed']],
-    [['open']],
-    [['open', 'closed']],
-    [['open', 'in_progress', 'closed']],
-  ] as const)('round-trips the status filter %j', (status) => {
-    const state = stateWith({ status: [...status] });
+  it.each([[['closed']], [['open']], [['open', 'closed']]] as const)(
+    'round-trips the status filter %j',
+    (status) => {
+      const state = stateWith({ status: [...status] });
 
-    expect(parseQueueState(serializeQueueState(state))).toEqual(state);
-  });
+      expect(parseQueueState(serializeQueueState(state))).toEqual(state);
+    }
+  );
 
   it('writes the sort only when it is not last updated, newest first', () => {
     expect(serializeQueueState(stateWith({ sortField: 'updated_at', sortOrder: 'desc' }))).toBe('');
@@ -206,14 +208,9 @@ describe('serializeQueueState', () => {
 describe('toStatusFilters', () => {
   it.each([
     [[], {}],
-    [['open', 'in_progress', 'closed'], {}],
-    [['open'], { status: ['open'], in_progress: false }],
-    [['in_progress'], { status: ['open'], in_progress: true }],
+    [['open', 'closed'], {}],
+    [['open'], { status: ['open'] }],
     [['closed'], { status: ['closed'] }],
-    [['open', 'in_progress'], { status: ['open'] }],
-    [['open', 'closed'], { status: ['open', 'closed'], in_progress: false }],
-    // Not expressible exactly: sent as the open-or-closed superset.
-    [['in_progress', 'closed'], { status: ['open', 'closed'] }],
   ] as const)('maps %j to %j', (statuses, expected) => {
     expect(toStatusFilters(statuses)).toEqual(expected);
   });
@@ -276,7 +273,7 @@ describe('toFiltersQuery', () => {
       pickFilters(
         stateWith({
           query: ' phish ',
-          status: ['in_progress'],
+          status: ['closed'],
           severity: ['high', 'critical'],
           hasPendingProposal: true,
           proposalCategory: ['respond'],
@@ -288,8 +285,7 @@ describe('toFiltersQuery', () => {
 
     expect(query).toMatchObject({
       query: 'phish',
-      status: ['open'],
-      in_progress: true,
+      status: ['closed'],
       severity: ['high', 'critical'],
       has_pending_proposal: true,
       proposal_category: ['respond'],

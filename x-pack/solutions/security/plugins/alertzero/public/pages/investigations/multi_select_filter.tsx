@@ -17,7 +17,7 @@ export interface FilterOption {
   count?: number;
 }
 
-export interface MultiSelectFilterProps {
+export interface FilterOptionsListProps {
   label: string;
   options: readonly FilterOption[];
   selected: readonly string[];
@@ -27,10 +27,12 @@ export interface MultiSelectFilterProps {
   'data-test-subj': string;
 }
 
-const POPOVER_WIDTH = 280;
+export type MultiSelectFilterProps = FilterOptionsListProps;
 
-/** A filter button with a selected-count badge, opening a checklist of options with counts. */
-export const MultiSelectFilter: React.FC<MultiSelectFilterProps> = ({
+const LIST_WIDTH = 280;
+
+/** A checklist of a filter's options with their counts. Every filter is multi-select. */
+const FilterOptionsList: React.FC<FilterOptionsListProps> = ({
   label,
   options,
   selected,
@@ -38,10 +40,6 @@ export const MultiSelectFilter: React.FC<MultiSelectFilterProps> = ({
   searchPlaceholder,
   'data-test-subj': dataTestSubj,
 }) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const toggle = useCallback(() => setIsOpen((open) => !open), []);
-  const close = useCallback(() => setIsOpen(false), []);
-
   const selectableOptions = useMemo(
     (): EuiSelectableOption[] =>
       options.map(({ key, label: optionLabel, count }) => ({
@@ -71,6 +69,35 @@ export const MultiSelectFilter: React.FC<MultiSelectFilterProps> = ({
   );
 
   return (
+    <EuiSelectable
+      aria-label={label}
+      options={selectableOptions}
+      onChange={handleChange}
+      {...searchProps}
+      emptyMessage={FILTERS.noOptions}
+      listProps={{ bordered: false }}
+    >
+      {(list, search) => (
+        <div css={{ width: LIST_WIDTH }}>
+          {search}
+          {list}
+        </div>
+      )}
+    </EuiSelectable>
+  );
+};
+
+/**
+ * A filter button opening its checklist. With nothing selected it counts the choices; with a
+ * selection it counts what is selected, in the accent color.
+ */
+export const MultiSelectFilter: React.FC<MultiSelectFilterProps> = (props) => {
+  const { label, options, selected, 'data-test-subj': dataTestSubj } = props;
+  const [isOpen, setIsOpen] = useState(false);
+  const toggle = useCallback(() => setIsOpen((open) => !open), []);
+  const close = useCallback(() => setIsOpen(false), []);
+
+  return (
     <EuiPopover
       isOpen={isOpen}
       closePopover={close}
@@ -82,6 +109,9 @@ export const MultiSelectFilter: React.FC<MultiSelectFilterProps> = ({
           iconSide="right"
           onClick={toggle}
           isSelected={isOpen}
+          grow={false}
+          badgeColor="accent"
+          numFilters={options.length}
           hasActiveFilters={selected.length > 0}
           numActiveFilters={selected.length}
           data-test-subj={dataTestSubj}
@@ -90,21 +120,7 @@ export const MultiSelectFilter: React.FC<MultiSelectFilterProps> = ({
         </EuiFilterButton>
       }
     >
-      <EuiSelectable
-        aria-label={label}
-        options={selectableOptions}
-        onChange={handleChange}
-        {...searchProps}
-        emptyMessage={FILTERS.noOptions}
-        listProps={{ bordered: false }}
-      >
-        {(list, search) => (
-          <div css={{ width: POPOVER_WIDTH }}>
-            {search}
-            {list}
-          </div>
-        )}
-      </EuiSelectable>
+      <FilterOptionsList {...props} />
     </EuiPopover>
   );
 };

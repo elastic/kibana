@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { of } from 'rxjs';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import { Router } from '@kbn/shared-ux-router';
@@ -28,6 +29,43 @@ const mockSetStatus = jest.fn();
 const mockAssign = jest.fn();
 const mockCanManage = jest.fn(() => true);
 
+/**
+ * Chrome `AppHeader` reads Kibana chrome hooks. The stub renders the title and the primary action
+ * (Add data) so the page can be tested without that tree.
+ */
+jest.mock('@kbn/app-header', () => ({
+  AppHeader: ({
+    title,
+    menu,
+  }: {
+    title: string;
+    menu?: { primaryActionItem?: { label: string; run?: () => void; testId?: string } };
+  }) => (
+    <header data-test-subj="appHeader">
+      <h1>{title}</h1>
+      {menu?.primaryActionItem && (
+        <button
+          type="button"
+          onClick={() => menu.primaryActionItem?.run?.()}
+          data-test-subj={menu.primaryActionItem.testId}
+        >
+          {menu.primaryActionItem.label}
+        </button>
+      )}
+    </header>
+  ),
+}));
+
+jest.mock('@elastic/eui', () => {
+  const actual = jest.requireActual('@elastic/eui');
+  // jsdom lays nothing out, so the observer reports no size, as on a first render.
+  const MockResizeObserver = ({
+    children,
+  }: {
+    children: (ref: (element: HTMLElement | null) => void) => React.ReactNode;
+  }) => <>{children(() => {})}</>;
+  return { ...actual, EuiResizeObserver: MockResizeObserver };
+});
 jest.mock('@kbn/agentic-investigations-plugin/public', () => ({
   EscalationModalBoundary: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   // Stands in for the shared modal: confirming reports the close, then dismisses the modal.
@@ -153,7 +191,7 @@ const LIST: ListInvestigationsResponse = {
 
 const FACETS: InvestigationFacets = {
   total: 46,
-  status: { open: 20, in_progress: 6, closed: 20 },
+  status: { open: 26, in_progress: 0, closed: 20 },
   severity: { low: 5, medium: 10, high: 12, critical: 4, none: 15 },
   assignee: { none: 9, u_1: 7, u_2: 3 },
   proposal_category: { respond: 5 },
@@ -179,11 +217,38 @@ const HISTOGRAM: InvestigationsHistogram = {
   max: 3,
 };
 
+/** The settings the date range picker reads. */
+const UI_SETTINGS: Record<string, unknown> = {
+  dateFormat: 'MMM D, YYYY @ HH:mm:ss.SSS',
+  'dateFormat:tz': 'UTC',
+};
+
+const PRESETS = [
+  { start: 'now-7d', end: 'now', label: 'Last 7 days', isEditable: false },
+  { start: 'now-30d', end: 'now', label: 'Last 30 days', isEditable: false },
+];
+
+/** The data plugin parts the date range picker reads: presets and recently used ranges. */
+const createDataStart = () => ({
+  dateRangePickerPresets: {
+    getDefaultPresets: () => PRESETS,
+    getPresets$: () => of(PRESETS),
+    canPersist: () => false,
+    savePreset: jest.fn(),
+    deletePreset: jest.fn(),
+  },
+  query: { timefilter: { history: { get: () => [], get$: () => of([]), add: jest.fn() } } },
+});
+
 const setup = ({
   initialEntry = '/',
   withInvestigationsPlugin = true,
 }: { initialEntry?: string; withInvestigationsPlugin?: boolean } = {}) => {
   const core = coreMock.createStart();
+  core.uiSettings.get.mockImplementation(((key: string, defaultValue?: unknown) =>
+    Object.hasOwn(UI_SETTINGS, key)
+      ? UI_SETTINGS[key]
+      : defaultValue) as typeof core.uiSettings.get);
   const openConversationDetails = jest.fn().mockResolvedValue(jest.fn());
   core.http.get.mockImplementation(((path: string) => {
     if (path === LIST_URL) return Promise.resolve(LIST);
@@ -220,6 +285,7 @@ const setup = ({
       <KibanaContextProvider
         services={{
           ...core,
+          data: createDataStart(),
           agentBuilder: { openConversationDetails },
           agenticInvestigations: withInvestigationsPlugin ? {} : undefined,
         }}
@@ -240,6 +306,14 @@ const listQueries = (core: ReturnType<typeof coreMock.createStart>) =>
   (core.http.get.mock.calls as unknown as Array<[string, { query: Record<string, unknown> }]>)
     .filter(([path]) => path === LIST_URL)
     .map(([, options]) => options.query);
+
+const FILTER_TEST_SUBJECTS = [
+  'alertzeroInvestigationsStatusFilter',
+  'alertzeroInvestigationsEntityFilter',
+  'alertzeroInvestigationsSeverityFilter',
+  'alertzeroInvestigationsPendingProposalsFilter',
+  'alertzeroInvestigationsAssigneeFilter',
+] as const;
 
 describe('InvestigationsPage', () => {
   beforeEach(() => {
@@ -281,16 +355,32 @@ describe('InvestigationsPage', () => {
     const title = await screen.findByTestId('alertzeroInvestigationTitle-conv-1');
     expect(title).toHaveTextContent('Suspicious PowerShell on host-7');
     expect(screen.getByText('Encoded command ran')).toBeInTheDocument();
+    expect(screen.getByTestId('alertzeroInvestigationSeverity-conv-1')).toHaveTextContent('High');
     expect(screen.getByTestId('alertzeroInvestigationPending-conv-1-respond')).toHaveTextContent(
       'Respond: 1'
     );
     expect(screen.getByTestId('alertzeroInvestigationPending-conv-1-configure')).toHaveTextContent(
       'Configure: 1'
     );
-    expect(screen.getByTestId('alertzeroInvestigationStatus-conv-2')).toHaveTextContent('Closed');
     expect(screen.getByTestId('alertzeroInvestigationsShowing')).toHaveTextContent(
       'Showing 1-3 of 46 investigations'
     );
+  });
+
+  it('has no Status column and no per-row status control', async () => {
+    setup();
+
+    await screen.findByTestId('alertzeroInvestigationTitle-conv-1');
+    expect(screen.queryByRole('columnheader', { name: 'Status' })).toBeNull();
+    expect(screen.queryByTestId('alertzeroInvestigationStatus-conv-1')).toBeNull();
+    expect(screen.queryByTestId('alertzeroInvestigationStatus-conv-2')).toBeNull();
+  });
+
+  it('does not open the Add data modal on its own', async () => {
+    setup();
+
+    await screen.findByTestId('alertzeroInvestigationTitle-conv-1');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('requests open investigations, last updated first, by default', async () => {
@@ -303,7 +393,25 @@ describe('InvestigationsPage', () => {
       sort_order: 'desc',
     });
     expect(listQueries(core)[0]).not.toHaveProperty('in_progress');
-    expect(screen.getByTestId('alertzeroInvestigationsStatusFilter')).toHaveTextContent('2');
+    expect(listQueries(core).flatMap(({ status }) => status ?? [])).not.toContain('in_progress');
+  });
+
+  it('offers only Open and Closed in the Status filter, with Open selected', async () => {
+    setup();
+    await screen.findByTestId('alertzeroInvestigationTitle-conv-1');
+
+    fireEvent.click(screen.getByTestId('alertzeroInvestigationsStatusFilter'));
+
+    const open = await screen.findByTestId('alertzeroInvestigationsStatusFilterOption-open');
+    expect(open).toHaveAttribute('aria-checked', 'true');
+    expect(open).toHaveTextContent('Open');
+    expect(screen.getByTestId('alertzeroInvestigationsStatusFilterOption-closed')).toHaveAttribute(
+      'aria-checked',
+      'false'
+    );
+    expect(
+      screen.queryByTestId('alertzeroInvestigationsStatusFilterOption-in_progress')
+    ).toBeNull();
   });
 
   it('requests every status for status=all', async () => {
@@ -314,11 +422,16 @@ describe('InvestigationsPage', () => {
   });
 
   it('searches investigations, descriptions and impacted entities', async () => {
-    setup();
+    const { core, history } = setup({ initialEntry: '/?page=2' });
 
-    expect(
-      await screen.findByPlaceholderText('Search investigations, description, or impacted entities')
-    ).toBeInTheDocument();
+    const search = await screen.findByPlaceholderText(
+      'Search investigations, description, or entities'
+    );
+    fireEvent.change(search, { target: { value: '  host-7 ' } });
+    fireEvent.keyUp(search, { key: 'Enter' });
+
+    expect(history.location.search).toBe('?query=host-7');
+    await waitFor(() => expect(listQueries(core).at(-1)).toMatchObject({ query: 'host-7' }));
   });
 
   it('requests the queue the URL describes', async () => {
@@ -337,174 +450,201 @@ describe('InvestigationsPage', () => {
     });
   });
 
-  it('shows the metrics from the facets', async () => {
-    setup();
+  describe('views', () => {
+    it('opens a built-in view by writing its filters to the URL, and refetches', async () => {
+      const { core, history } = setup();
+      await screen.findByTestId('alertzeroInvestigationTitle-conv-1');
 
-    const open = await screen.findByTestId('alertzeroInvestigationsMetric-open');
-    expect(open).toHaveTextContent('26');
-    expect(screen.getByTestId('alertzeroInvestigationsMetric-unassigned')).toHaveTextContent('9');
-    expect(screen.getByTestId('alertzeroInvestigationsMetric-highAndCritical')).toHaveTextContent(
-      '16'
-    );
-    expect(screen.getByTestId('alertzeroInvestigationsMetric-pendingProposals')).toHaveTextContent(
-      '7'
-    );
-  });
+      fireEvent.click(screen.getByTestId('alertzeroInvestigationView-needs_review'));
 
-  it('opens a built-in view by writing its filters to the URL, and refetches', async () => {
-    const { core, history } = setup();
-    await screen.findByTestId('alertzeroInvestigationTitle-conv-1');
-
-    fireEvent.click(screen.getByTestId('alertzeroInvestigationView-needs_review'));
-
-    expect(history.location.search).toBe('?status=open&has_pending_proposal=true');
-    await waitFor(() =>
-      expect(listQueries(core).at(-1)).toMatchObject({
-        status: ['open'],
-        in_progress: false,
-        has_pending_proposal: true,
-      })
-    );
-    expect(screen.getByTestId('alertzeroInvestigationView-needs_review')).toHaveAttribute(
-      'aria-current',
-      'true'
-    );
-  });
-
-  it('lists saved views with edit and delete, and presets without', async () => {
-    setup();
-
-    const saved = await screen.findByTestId('alertzeroInvestigationView-saved-1');
-    expect(saved).toHaveTextContent('My criticals');
-    // Rename and delete show only while the pencil in the section header is on.
-    expect(screen.queryByTestId('alertzeroInvestigationViewEdit-saved-1')).toBeNull();
-    fireEvent.click(screen.getByTestId('alertzeroInvestigationViewsManage'));
-    expect(screen.getByTestId('alertzeroInvestigationViewEdit-saved-1')).toBeInTheDocument();
-    expect(screen.getByTestId('alertzeroInvestigationViewDelete-saved-1')).toBeInTheDocument();
-    expect(screen.queryByTestId('alertzeroInvestigationViewEdit-unassigned')).toBeNull();
-  });
-
-  it('saves the current queue as a view', async () => {
-    const { core } = setup({ initialEntry: '/?severity=high' });
-    core.http.post.mockResolvedValue({});
-    await screen.findByTestId('alertzeroInvestigationTitle-conv-1');
-
-    fireEvent.click(screen.getByTestId('alertzeroInvestigationsSaveView'));
-    const modal = await screen.findByTestId('alertzeroViewModal');
-    fireEvent.change(within(modal).getByTestId('alertzeroViewModalName'), {
-      target: { value: ' High ones ' },
+      // Open is the default status, so the URL leaves it out.
+      expect(history.location.search).toBe('?has_pending_proposal=true');
+      await waitFor(() =>
+        expect(listQueries(core).at(-1)).toMatchObject({
+          status: ['open'],
+          has_pending_proposal: true,
+        })
+      );
+      expect(screen.getByTestId('alertzeroInvestigationView-needs_review')).toHaveAttribute(
+        'aria-current',
+        'true'
+      );
     });
-    fireEvent.click(within(modal).getByTestId('alertzeroViewModalSave'));
 
-    await waitFor(() => expect(core.http.post).toHaveBeenCalledTimes(1));
-    const [url, options] = core.http.post.mock.calls[0] as unknown as [string, { body: string }];
-    expect(url).toBe(VIEWS_URL);
-    expect(JSON.parse(options.body)).toEqual({
-      name: 'High ones',
-      state: {
-        status: ['open', 'in_progress'],
-        severity: ['high'],
-        created_range: 'now-7d',
-        sort_field: 'updated_at',
-        sort_order: 'desc',
-      },
+    it('opens a saved view', async () => {
+      const { history } = setup();
+
+      fireEvent.click(await screen.findByTestId('alertzeroInvestigationView-saved-1'));
+
+      const params = new URLSearchParams(history.location.search);
+      expect(params.getAll('severity')).toEqual(['critical']);
+      expect(params.get('created_from')).toBe('now-30d');
     });
-    await waitFor(() => expect(screen.queryByTestId('alertzeroViewModal')).toBeNull());
+
+    it('lists the presets then the saved views, with no controls to manage them', async () => {
+      setup();
+
+      const saved = await screen.findByTestId('alertzeroInvestigationView-saved-1');
+      expect(saved).toHaveTextContent('My criticals');
+      const viewIds = within(screen.getByTestId('alertzeroInvestigationViews'))
+        .getAllByRole('link')
+        .map((link) => link.getAttribute('data-test-subj'));
+      expect(viewIds).toEqual([
+        'alertzeroInvestigationView-needs_review',
+        'alertzeroInvestigationView-high_and_critical',
+        'alertzeroInvestigationView-assigned_to_me',
+        'alertzeroInvestigationView-unassigned',
+        'alertzeroInvestigationView-saved-1',
+      ]);
+      // Renaming and deleting views is left to the platform's saved views management.
+      expect(screen.queryByTestId('alertzeroInvestigationViewsManage')).toBeNull();
+      expect(screen.queryByTestId('alertzeroInvestigationViewsAdd')).toBeNull();
+      expect(screen.queryByTestId('alertzeroInvestigationViewEdit-saved-1')).toBeNull();
+      expect(screen.queryByTestId('alertzeroInvestigationViewDelete-saved-1')).toBeNull();
+      expect(
+        within(screen.getByTestId('alertzeroInvestigationViews')).queryAllByRole('button')
+      ).toHaveLength(0);
+    });
+
+    it('saves the current queue as a view from the toolbar', async () => {
+      const { core } = setup({ initialEntry: '/?severity=high' });
+      core.http.post.mockResolvedValue({});
+      await screen.findByTestId('alertzeroInvestigationTitle-conv-1');
+      expect(screen.queryByTestId('alertzeroViewModal')).toBeNull();
+
+      fireEvent.click(screen.getByTestId('alertzeroInvestigationsSaveView'));
+      const modal = await screen.findByTestId('alertzeroViewModal');
+      fireEvent.change(within(modal).getByTestId('alertzeroViewModalName'), {
+        target: { value: ' High ones ' },
+      });
+      fireEvent.click(within(modal).getByTestId('alertzeroViewModalSave'));
+
+      await waitFor(() => expect(core.http.post).toHaveBeenCalledTimes(1));
+      const [url, options] = core.http.post.mock.calls[0] as unknown as [string, { body: string }];
+      expect(url).toBe(VIEWS_URL);
+      expect(JSON.parse(options.body)).toEqual({
+        name: 'High ones',
+        state: {
+          status: ['open'],
+          severity: ['high'],
+          created_range: 'now-7d',
+          sort_field: 'updated_at',
+          sort_order: 'desc',
+        },
+      });
+      await waitFor(() => expect(screen.queryByTestId('alertzeroViewModal')).toBeNull());
+    });
   });
 
-  it('opens the details flyout for the clicked row through the URL', async () => {
-    const { history, openConversationDetails } = setup({ initialEntry: '/?severity=high' });
+  describe('opening the details', () => {
+    it('opens the details flyout for the clicked title through the URL', async () => {
+      const { history, openConversationDetails } = setup({ initialEntry: '/?severity=high' });
 
-    fireEvent.click(await screen.findByTestId('alertzeroInvestigationTitle-conv-1'));
+      fireEvent.click(await screen.findByTestId('alertzeroInvestigationTitle-conv-1'));
 
-    expect(history.location.search).toBe('?severity=high&selectedConversationId=conv-1');
-    await waitFor(() =>
-      expect(openConversationDetails).toHaveBeenCalledWith(
-        expect.objectContaining({ conversationId: 'conv-1' })
-      )
-    );
+      expect(history.location.search).toBe('?severity=high&selectedConversationId=conv-1');
+      await waitFor(() =>
+        expect(openConversationDetails).toHaveBeenCalledWith(
+          expect.objectContaining({ conversationId: 'conv-1' })
+        )
+      );
+    });
+
+    it('opens the details flyout for a click anywhere on the row', async () => {
+      const { history, openConversationDetails } = setup();
+
+      // The Created cell holds no control of its own.
+      fireEvent.click(await screen.findByTestId('alertzeroInvestigationCreated-conv-2'));
+
+      expect(history.location.search).toBe('?selectedConversationId=conv-2');
+      await waitFor(() =>
+        expect(openConversationDetails).toHaveBeenCalledWith(
+          expect.objectContaining({ conversationId: 'conv-2' })
+        )
+      );
+    });
+
+    it('does not open the details for a click on a control in the row', async () => {
+      const { history } = setup();
+
+      fireEvent.click(await screen.findByTestId('alertzeroInvestigationMenu-conv-1'));
+
+      expect(history.location.search).toBe('');
+    });
   });
 
-  it('asks for confirmation through the shared modal before closing', async () => {
-    setup();
+  describe('row menu', () => {
+    it('copies the link to the investigation', async () => {
+      const { core } = setup();
 
-    fireEvent.click(await screen.findByTestId('alertzeroInvestigationStatus-conv-1'));
-    fireEvent.click(await screen.findByTestId('alertzeroInvestigationStatus-conv-1-closed'));
+      fireEvent.click(await screen.findByTestId('alertzeroInvestigationMenu-conv-1'));
+      fireEvent.click(await screen.findByTestId('alertzeroInvestigationCopyLink-conv-1'));
 
-    expect(await screen.findByTestId('closeModal')).toHaveTextContent('conv-1');
-    expect(mockSetStatus).not.toHaveBeenCalled();
-  });
+      expect(core.notifications.toasts.addSuccess).toHaveBeenCalledTimes(1);
+    });
 
-  it('reports a close from the row in one toast that can undo it', async () => {
-    mockSetStatus.mockResolvedValue({});
-    const { core } = setup();
+    it('says Add to case is not available yet', async () => {
+      const { core } = setup();
 
-    fireEvent.click(await screen.findByTestId('alertzeroInvestigationStatus-conv-1'));
-    fireEvent.click(await screen.findByTestId('alertzeroInvestigationStatus-conv-1-closed'));
-    fireEvent.click(await screen.findByTestId('closeModalConfirm'));
+      fireEvent.click(await screen.findByTestId('alertzeroInvestigationMenu-conv-1'));
+      fireEvent.click(await screen.findByTestId('alertzeroInvestigationAddToCase-conv-1'));
 
-    expect(core.notifications.toasts.addSuccess).toHaveBeenCalledTimes(1);
-    expect(core.notifications.toasts.addSuccess).toHaveBeenCalledWith(
-      expect.objectContaining({
-        title: 'Investigation closed: Suspicious PowerShell on host-7',
-        toastLifeTimeMs: 6000,
-      })
-    );
-    await waitFor(() => expect(screen.queryByTestId('closeModal')).toBeNull());
-  });
+      expect(core.notifications.toasts.addInfo).toHaveBeenCalledTimes(1);
+    });
 
-  it('reports a close from the row menu the same way', async () => {
-    const { core } = setup();
+    it('offers neither Open details nor Reopen', async () => {
+      setup();
 
-    fireEvent.click(await screen.findByTestId('alertzeroInvestigationMenu-conv-3'));
-    fireEvent.click(await screen.findByTestId('alertzeroInvestigationToggleStatus-conv-3'));
-    fireEvent.click(await screen.findByTestId('closeModalConfirm'));
+      fireEvent.click(await screen.findByTestId('alertzeroInvestigationMenu-conv-2'));
+      const copyLink = await screen.findByTestId('alertzeroInvestigationCopyLink-conv-2');
 
-    expect(core.notifications.toasts.addSuccess).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Investigation closed: Still running' })
-    );
-  });
+      // Copy link and Add to case only: a closed row is reopened from the bulk Change status menu.
+      expect(copyLink.parentElement?.children).toHaveLength(2);
+      expect(screen.getByTestId('alertzeroInvestigationAddToCase-conv-2')).toBeInTheDocument();
+      expect(screen.queryByTestId('alertzeroInvestigationClose-conv-2')).toBeNull();
+      expect(screen.queryByTestId('alertzeroInvestigationToggleStatus-conv-2')).toBeNull();
+      expect(screen.queryByTestId('alertzeroInvestigationOpenDetails-conv-2')).toBeNull();
+    });
 
-  it('reopens a closed investigation straight away and refreshes the queue', async () => {
-    mockSetStatus.mockResolvedValue({});
-    const { core } = setup();
+    it('asks for confirmation through the shared modal before closing', async () => {
+      setup();
 
-    fireEvent.click(await screen.findByTestId('alertzeroInvestigationStatus-conv-2'));
-    fireEvent.click(await screen.findByTestId('alertzeroInvestigationStatus-conv-2-open'));
+      fireEvent.click(await screen.findByTestId('alertzeroInvestigationMenu-conv-1'));
+      fireEvent.click(await screen.findByTestId('alertzeroInvestigationClose-conv-1'));
 
-    await waitFor(() =>
-      expect(mockSetStatus).toHaveBeenCalledWith({
-        investigationId: 'conv-2',
-        body: { status: 'open' },
-      })
-    );
-    await waitFor(() => expect(listQueries(core).length).toBeGreaterThan(1));
-  });
+      expect(await screen.findByTestId('closeModal')).toHaveTextContent('conv-1');
+      expect(mockSetStatus).not.toHaveBeenCalled();
+    });
 
-  it('sets a severity picked in the row', async () => {
-    const { core } = setup();
-    core.http.put.mockResolvedValue({});
+    it('reports a close in one toast that can undo it', async () => {
+      const { core } = setup();
 
-    fireEvent.click(await screen.findByTestId('alertzeroInvestigationSeverity-conv-1'));
-    fireEvent.click(await screen.findByTestId('severityPickerOption-critical'));
+      fireEvent.click(await screen.findByTestId('alertzeroInvestigationMenu-conv-3'));
+      fireEvent.click(await screen.findByTestId('alertzeroInvestigationClose-conv-3'));
+      fireEvent.click(await screen.findByTestId('closeModalConfirm'));
 
-    await waitFor(() =>
-      expect(core.http.put).toHaveBeenCalledWith(`${LIST_URL}/conv-1/severity`, {
-        version: '1',
-        body: JSON.stringify({ severity: 'critical' }),
-      })
-    );
-  });
+      expect(core.notifications.toasts.addSuccess).toHaveBeenCalledTimes(1);
+      expect(core.notifications.toasts.addSuccess).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Investigation closed: Still running',
+          toastLifeTimeMs: 6000,
+        })
+      );
+      await waitFor(() => expect(screen.queryByTestId('closeModal')).toBeNull());
+    });
 
-  it('shows status and severity read-only to a user who cannot manage investigations', async () => {
-    mockCanManage.mockReturnValue(false);
-    setup();
+    it('offers only Copy link to a user who cannot manage investigations', async () => {
+      mockCanManage.mockReturnValue(false);
+      setup();
 
-    fireEvent.click(await screen.findByTestId('alertzeroInvestigationStatus-conv-1'));
+      fireEvent.click(await screen.findByTestId('alertzeroInvestigationMenu-conv-1'));
 
-    expect(screen.queryByTestId('alertzeroInvestigationStatus-conv-1-closed')).toBeNull();
-    expect(screen.queryByTestId('alertzeroInvestigationSeverity-conv-1')).toBeNull();
-    expect(screen.queryByRole('checkbox')).toBeNull();
+      expect(
+        await screen.findByTestId('alertzeroInvestigationCopyLink-conv-1')
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId('alertzeroInvestigationClose-conv-1')).toBeNull();
+      expect(screen.queryByRole('checkbox')).toBeNull();
+    });
   });
 
   describe('investigating rows', () => {
@@ -520,10 +660,8 @@ describe('InvestigationsPage', () => {
       expect(screen.getByTestId('alertzeroInvestigationRunStatus-conv-3')).toHaveTextContent(
         'Investigating'
       );
-      expect(screen.getByTestId('alertzeroInvestigationSeverity-conv-3-pending')).toHaveTextContent(
-        'Pending'
-      );
-      expect(screen.queryByTestId('alertzeroInvestigationSeverity-conv-3')).toBeNull();
+      // Not yet rated, so it has no severity to filter by.
+      expect(screen.getByTestId('alertzeroInvestigationSeverity-conv-3')).toHaveTextContent('—');
     });
 
     it('leaves the other rows as they are', async () => {
@@ -539,44 +677,45 @@ describe('InvestigationsPage', () => {
   });
 
   describe('filtering by what a row shows', () => {
-    it('filters by the severity of a row, replacing the selected ones', async () => {
+    it('adds the severity of a row to the selected ones', async () => {
       const { core, history } = setup({ initialEntry: '/?severity=low&severity=medium&page=2' });
 
-      const button = await screen.findByTestId('alertzeroInvestigationSeverityFilter-conv-1');
-      expect(button).toHaveAccessibleName('Filter by severity: High');
-      fireEvent.click(button);
+      const badge = await screen.findByTestId('alertzeroInvestigationSeverity-conv-1');
+      expect(badge).toHaveAccessibleName('Filter by severity: High');
+      fireEvent.click(badge);
 
-      expect(history.location.search).toBe('?severity=high');
-      await waitFor(() => expect(listQueries(core).at(-1)).toMatchObject({ severity: ['high'] }));
+      expect(history.location.search).toBe('?severity=low&severity=medium&severity=high');
+      await waitFor(() =>
+        expect(listQueries(core).at(-1)).toMatchObject({ severity: ['low', 'medium', 'high'] })
+      );
     });
 
     it('removes the severity filter on a second click, keeping the other severities', async () => {
       const { history } = setup({ initialEntry: '/?severity=low&severity=high' });
 
-      const button = await screen.findByTestId('alertzeroInvestigationSeverityFilter-conv-1');
-      expect(button).toHaveAccessibleName('Remove filter: High');
-      fireEvent.click(button);
+      const badge = await screen.findByTestId('alertzeroInvestigationSeverity-conv-1');
+      expect(badge).toHaveAccessibleName('Remove filter: High');
+      fireEvent.click(badge);
 
       expect(history.location.search).toBe('?severity=low');
     });
 
-    it('makes the severity badge itself the filter for a user who cannot change it', async () => {
+    it('filters by severity for a user who cannot manage investigations too', async () => {
       mockCanManage.mockReturnValue(false);
       const { history } = setup();
 
-      fireEvent.click(await screen.findByTestId('alertzeroInvestigationSeverityFilter-conv-1'));
+      fireEvent.click(await screen.findByTestId('alertzeroInvestigationSeverity-conv-1'));
 
       expect(history.location.search).toBe('?severity=high');
     });
 
-    it('filters by the category of a pending-proposals badge', async () => {
-      const { history } = setup({ initialEntry: '/?has_pending_proposal=false' });
+    it('shows pending proposals as plain text, not as filters', async () => {
+      setup({ initialEntry: '/?has_pending_proposal=false' });
 
-      const badge = await screen.findByTestId('alertzeroInvestigationPending-conv-1-respond');
-      expect(badge).toHaveAccessibleName('Filter by pending proposals: Respond');
-      fireEvent.click(badge);
-
-      expect(history.location.search).toBe('?proposal_category=respond');
+      const line = await screen.findByTestId('alertzeroInvestigationPending-conv-1-respond');
+      expect(line).toHaveTextContent('Respond: 1');
+      expect(line.closest('button')).toBeNull();
+      expect(screen.queryByRole('button', { name: /pending proposals: respond/i })).toBeNull();
     });
 
     it('filters by a clicked assignee', async () => {
@@ -619,6 +758,24 @@ describe('InvestigationsPage', () => {
       fireEvent.click(screen.getByTestId('alertzeroInvestigationScope-conv-2-0'));
       expect(history.location.search).toBe('?entity=jdoe');
     });
+  });
+
+  describe('toolbar filters', () => {
+    const toolbarFilterIds = () =>
+      within(screen.getByTestId('alertzeroInvestigationsToolbar'))
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('data-test-subj'))
+        .filter((id): id is (typeof FILTER_TEST_SUBJECTS)[number] =>
+          FILTER_TEST_SUBJECTS.some((filter) => filter === id)
+        );
+
+    it('shows every filter, in order', async () => {
+      setup();
+      await screen.findByTestId('alertzeroInvestigationTitle-conv-1');
+
+      expect(toolbarFilterIds()).toEqual(FILTER_TEST_SUBJECTS);
+      expect(screen.getByTestId('alertzeroInvestigationsSaveView')).toHaveTextContent('Save view');
+    });
 
     it('filters by the entities picked in the Scope filter, with their counts', async () => {
       const { core, history } = setup();
@@ -631,19 +788,31 @@ describe('InvestigationsPage', () => {
       fireEvent.click(option);
 
       expect(history.location.search).toBe('?entity=host-7');
+      await waitFor(() => expect(listQueries(core).at(-1)).toMatchObject({ entity: ['host-7'] }));
       const facetsQueries = (
         core.http.get.mock.calls as unknown as Array<[string, { query: Record<string, unknown> }]>
       ).filter(([path]) => path === FACETS_URL);
-      await waitFor(() => expect(listQueries(core).at(-1)).toMatchObject({ entity: ['host-7'] }));
-      expect(facetsQueries.length).toBeGreaterThan(0);
+      expect(facetsQueries.at(-1)?.[1].query).toMatchObject({ entity: ['host-7'] });
     });
 
-    it('still opens the details from the title', async () => {
-      const { history } = setup();
+    describe('on a small screen', () => {
+      const { innerWidth } = window;
+      beforeEach(() => {
+        window.innerWidth = 500;
+      });
+      afterEach(() => {
+        window.innerWidth = innerWidth;
+      });
 
-      fireEvent.click(await screen.findByTestId('alertzeroInvestigationTitle-conv-1'));
+      it('keeps every filter and shows Save view as an icon, like the search bar', async () => {
+        setup();
+        await screen.findByTestId('alertzeroInvestigationTitle-conv-1');
 
-      expect(history.location.search).toBe('?selectedConversationId=conv-1');
+        expect(toolbarFilterIds()).toEqual(FILTER_TEST_SUBJECTS);
+        const saveView = screen.getByTestId('alertzeroInvestigationsSaveView');
+        expect(saveView).toHaveAccessibleName('Save view');
+        expect(saveView).not.toHaveTextContent('Save view');
+      });
     });
   });
 
@@ -684,47 +853,67 @@ describe('InvestigationsPage', () => {
       return [params.get('created_from'), params.get('created_to'), params.get('page')];
     };
 
+    it('offers Previous, Zoom out and Next, but no Zoom in', async () => {
+      setup({ initialEntry: DAY });
+
+      const group = await screen.findByTestId('dateRangePickerTimeWindowButtons');
+      expect(
+        within(group)
+          .getAllByRole('button')
+          .map((button) => button.getAttribute('data-test-subj'))
+      ).toEqual([
+        'dateRangePickerPreviousButton',
+        'dateRangePickerZoomOutButton',
+        'dateRangePickerNextButton',
+      ]);
+      expect(screen.queryByTestId('dateRangePickerZoomInButton')).toBeNull();
+    });
+
     it('moves to the previous window', async () => {
       const { history } = setup({ initialEntry: DAY });
 
-      fireEvent.click(await screen.findByTestId('alertzeroInvestigationsTimeRange-previous'));
+      fireEvent.click(await screen.findByTestId('dateRangePickerPreviousButton'));
 
-      expect(rangeOf(history.location.search)).toEqual([
-        '2026-06-09T00:00:00.000Z',
-        '2026-06-10T00:00:00.000Z',
-        null,
-      ]);
+      await waitFor(() =>
+        expect(rangeOf(history.location.search)).toEqual([
+          '2026-06-08T23:59:59.999Z',
+          '2026-06-09T23:59:59.999Z',
+          null,
+        ])
+      );
     });
 
     it('moves to the next window', async () => {
       const { history } = setup({ initialEntry: DAY });
 
-      fireEvent.click(await screen.findByTestId('alertzeroInvestigationsTimeRange-next'));
+      fireEvent.click(await screen.findByTestId('dateRangePickerNextButton'));
 
-      expect(rangeOf(history.location.search)).toEqual([
-        '2026-06-11T00:00:00.000Z',
-        '2026-06-12T00:00:00.000Z',
-        null,
-      ]);
+      await waitFor(() =>
+        expect(rangeOf(history.location.search)).toEqual([
+          '2026-06-11T00:00:00.001Z',
+          '2026-06-12T00:00:00.001Z',
+          null,
+        ])
+      );
     });
 
-    it('zooms out to twice the window', async () => {
-      const { history } = setup({ initialEntry: DAY });
+    it('zooms out by a quarter of the window on each side', async () => {
+      const { core, history } = setup({ initialEntry: DAY });
 
-      fireEvent.click(await screen.findByTestId('alertzeroInvestigationsTimeRange-zoomOut'));
+      fireEvent.click(await screen.findByTestId('dateRangePickerZoomOutButton'));
 
-      expect(rangeOf(history.location.search)).toEqual([
-        '2026-06-09T12:00:00.000Z',
-        '2026-06-11T12:00:00.000Z',
-        null,
-      ]);
-    });
-
-    it('has no next window for a range that ends now', async () => {
-      setup();
-
-      expect(await screen.findByTestId('alertzeroInvestigationsTimeRange-next')).toBeDisabled();
-      expect(screen.getByTestId('alertzeroInvestigationsTimeRange-previous')).toBeEnabled();
+      await waitFor(() =>
+        expect(rangeOf(history.location.search)).toEqual([
+          '2026-06-09T18:00:00.000Z',
+          '2026-06-11T06:00:00.000Z',
+          null,
+        ])
+      );
+      await waitFor(() =>
+        expect(listQueries(core).at(-1)).toMatchObject({
+          created_after: '2026-06-09T18:00:00.000Z',
+        })
+      );
     });
   });
 
@@ -737,33 +926,71 @@ describe('InvestigationsPage', () => {
       await screen.findByTestId('alertzeroInvestigationTitle-conv-1');
       fireEvent.click(screen.getByTestId('checkboxSelectAll'));
     };
+    const openBulkMenu = async (item: string) => {
+      fireEvent.click(screen.getByTestId('alertzeroInvestigationsBulkActions'));
+      fireEvent.click(await screen.findByTestId(item));
+    };
 
-    it('shows the bulk bar only while rows are selected', async () => {
+    it('shows the selection beside the count line only while rows are selected', async () => {
       setup();
       await screen.findByTestId('alertzeroInvestigationTitle-conv-1');
-      expect(screen.queryByTestId('alertzeroInvestigationsBulkBar')).toBeNull();
+      expect(screen.queryByTestId('alertzeroInvestigationsBulkActions')).toBeNull();
 
       await selectRow('conv-1');
-      expect(screen.getByTestId('alertzeroInvestigationsBulkCount')).toHaveTextContent(
+      expect(screen.getByTestId('alertzeroInvestigationsBulkActions')).toHaveTextContent(
         '1 selected'
       );
+      expect(
+        screen.getByTestId('alertzeroInvestigationsShowing').parentElement?.parentElement
+      ).toContainElement(screen.getByTestId('alertzeroInvestigationsBulkActions'));
 
       fireEvent.click(screen.getByTestId('alertzeroInvestigationsBulkClear'));
-      expect(screen.queryByTestId('alertzeroInvestigationsBulkBar')).toBeNull();
+      expect(screen.queryByTestId('alertzeroInvestigationsBulkActions')).toBeNull();
+      expect(screen.getByTestId('checkboxSelectRow-conv-1')).not.toBeChecked();
     });
 
     it('selects the whole page and clears the selection when a filter changes', async () => {
       setup();
 
       await selectPage();
-      expect(screen.getByTestId('alertzeroInvestigationsBulkCount')).toHaveTextContent(
+      expect(screen.getByTestId('alertzeroInvestigationsBulkActions')).toHaveTextContent(
         '3 selected'
       );
 
-      fireEvent.click(screen.getByTestId('alertzeroInvestigationSeverityFilter-conv-1'));
+      fireEvent.click(screen.getByTestId('alertzeroInvestigationSeverity-conv-1'));
       await waitFor(() =>
-        expect(screen.queryByTestId('alertzeroInvestigationsBulkBar')).toBeNull()
+        expect(screen.queryByTestId('alertzeroInvestigationsBulkActions')).toBeNull()
       );
+    });
+
+    it('names the bulk menus Change status, Change severity and Assign', async () => {
+      setup();
+
+      await selectRow('conv-1');
+      fireEvent.click(screen.getByTestId('alertzeroInvestigationsBulkActions'));
+
+      expect(await screen.findByTestId('alertzeroInvestigationsBulkStatus')).toHaveTextContent(
+        'Change status'
+      );
+      expect(screen.getByTestId('alertzeroInvestigationsBulkSeverity')).toHaveTextContent(
+        'Change severity'
+      );
+      expect(screen.getByTestId('alertzeroInvestigationsBulkAssign')).toHaveTextContent('Assign');
+    });
+
+    it('offers Open and Closed as the statuses to change to', async () => {
+      setup();
+
+      await selectRow('conv-1');
+      await openBulkMenu('alertzeroInvestigationsBulkStatus');
+
+      expect(await screen.findByTestId('alertzeroInvestigationsBulkStatus-open')).toHaveTextContent(
+        'Open'
+      );
+      expect(screen.getByTestId('alertzeroInvestigationsBulkStatus-closed')).toHaveTextContent(
+        'Closed'
+      );
+      expect(screen.queryByTestId('alertzeroInvestigationsBulkStatus-in_progress')).toBeNull();
     });
 
     it('sets a severity on every selected row and reports the failures, keeping them selected', async () => {
@@ -774,7 +1001,7 @@ describe('InvestigationsPage', () => {
           : Promise.resolve({})) as typeof core.http.put);
 
       await selectPage();
-      fireEvent.click(screen.getByTestId('alertzeroInvestigationsBulkSeverity'));
+      await openBulkMenu('alertzeroInvestigationsBulkSeverity');
       fireEvent.click(await screen.findByTestId('alertzeroInvestigationsBulkSeverity-high'));
 
       await waitFor(() =>
@@ -788,7 +1015,7 @@ describe('InvestigationsPage', () => {
         `${LIST_URL}/conv-3/severity`,
       ]);
       await waitFor(() =>
-        expect(screen.getByTestId('alertzeroInvestigationsBulkCount')).toHaveTextContent(
+        expect(screen.getByTestId('alertzeroInvestigationsBulkActions')).toHaveTextContent(
           '1 selected'
         )
       );
@@ -800,7 +1027,7 @@ describe('InvestigationsPage', () => {
       core.http.put.mockResolvedValue({});
 
       await selectPage();
-      fireEvent.click(screen.getByTestId('alertzeroInvestigationsBulkSeverity'));
+      await openBulkMenu('alertzeroInvestigationsBulkSeverity');
       fireEvent.click(await screen.findByTestId('alertzeroInvestigationsBulkSeverity-critical'));
 
       await waitFor(() =>
@@ -809,8 +1036,12 @@ describe('InvestigationsPage', () => {
         )
       );
       expect(core.notifications.toasts.addSuccess).toHaveBeenCalledTimes(1);
+      expect(core.http.put).toHaveBeenCalledWith(`${LIST_URL}/conv-1/severity`, {
+        version: '1',
+        body: JSON.stringify({ severity: 'critical' }),
+      });
       await waitFor(() =>
-        expect(screen.queryByTestId('alertzeroInvestigationsBulkBar')).toBeNull()
+        expect(screen.queryByTestId('alertzeroInvestigationsBulkActions')).toBeNull()
       );
     });
 
@@ -819,7 +1050,7 @@ describe('InvestigationsPage', () => {
       const { core } = setup();
 
       await selectPage();
-      fireEvent.click(screen.getByTestId('alertzeroInvestigationsBulkStatus'));
+      await openBulkMenu('alertzeroInvestigationsBulkStatus');
       fireEvent.click(await screen.findByTestId('alertzeroInvestigationsBulkStatus-closed'));
 
       await waitFor(() =>
@@ -865,7 +1096,7 @@ describe('InvestigationsPage', () => {
 
       await selectRow('conv-1');
       fireEvent.click(screen.getByTestId('checkboxSelectRow-conv-3'));
-      fireEvent.click(screen.getByTestId('alertzeroInvestigationsBulkStatus'));
+      await openBulkMenu('alertzeroInvestigationsBulkStatus');
       fireEvent.click(await screen.findByTestId('alertzeroInvestigationsBulkStatus-closed'));
 
       await waitFor(() =>
@@ -877,25 +1108,12 @@ describe('InvestigationsPage', () => {
       expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
     });
 
-    it('names the bulk menus Change status, Change severity and Assign', async () => {
-      setup();
-
-      await selectRow('conv-1');
-      expect(screen.getByTestId('alertzeroInvestigationsBulkStatus')).toHaveTextContent(
-        'Change status'
-      );
-      expect(screen.getByTestId('alertzeroInvestigationsBulkSeverity')).toHaveTextContent(
-        'Change severity'
-      );
-      expect(screen.getByTestId('alertzeroInvestigationsBulkAssign')).toHaveTextContent('Assign');
-    });
-
     it('reopens the selected closed rows', async () => {
       mockSetStatus.mockResolvedValue({});
-      setup();
+      const { core } = setup();
 
       await selectRow('conv-2');
-      fireEvent.click(screen.getByTestId('alertzeroInvestigationsBulkStatus'));
+      await openBulkMenu('alertzeroInvestigationsBulkStatus');
       fireEvent.click(await screen.findByTestId('alertzeroInvestigationsBulkStatus-open'));
 
       await waitFor(() =>
@@ -904,6 +1122,8 @@ describe('InvestigationsPage', () => {
           body: { status: 'open' },
         })
       );
+      expect(mockSetStatus).toHaveBeenCalledTimes(1);
+      await waitFor(() => expect(listQueries(core).length).toBeGreaterThan(1));
     });
 
     it('sets the chosen users as the assignees of every selected row', async () => {
@@ -912,8 +1132,8 @@ describe('InvestigationsPage', () => {
 
       await selectRow('conv-1');
       fireEvent.click(screen.getByTestId('checkboxSelectRow-conv-3'));
-      fireEvent.click(screen.getByTestId('alertzeroInvestigationsBulkAssign'));
-      expect(screen.getByTestId('alertzeroInvestigationsBulkAssignApply')).toBeDisabled();
+      await openBulkMenu('alertzeroInvestigationsBulkAssign');
+      expect(await screen.findByTestId('alertzeroInvestigationsBulkAssignApply')).toBeDisabled();
       fireEvent.click(await screen.findByText('grace'));
       fireEvent.click(screen.getByTestId('alertzeroInvestigationsBulkAssignApply'));
 
@@ -925,6 +1145,15 @@ describe('InvestigationsPage', () => {
           expect.objectContaining({ title: '2 succeeded, 0 failed' })
         )
       );
+    });
+
+    it('offers no selection to a user who cannot manage investigations', async () => {
+      mockCanManage.mockReturnValue(false);
+      setup();
+
+      await screen.findByTestId('alertzeroInvestigationTitle-conv-1');
+      expect(screen.queryByTestId('checkboxSelectAll')).toBeNull();
+      expect(screen.queryByTestId('checkboxSelectRow-conv-1')).toBeNull();
     });
   });
 });

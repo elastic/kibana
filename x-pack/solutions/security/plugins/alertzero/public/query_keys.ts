@@ -97,8 +97,14 @@ export const queryKeys = {
       [...queryKeys.investigationsQueue.all, 'list', state, currentUserUid ?? null] as const,
     facets: (filters: QueueFilters, currentUserUid?: string) =>
       [...queryKeys.investigationsQueue.all, 'facets', filters, currentUserUid ?? null] as const,
-    histogram: (filters: QueueFilters, currentUserUid?: string) =>
-      [...queryKeys.investigationsQueue.all, 'histogram', filters, currentUserUid ?? null] as const,
+    histogram: (filters: QueueFilters, currentUserUid?: string, buckets?: number) =>
+      [
+        ...queryKeys.investigationsQueue.all,
+        'histogram',
+        filters,
+        currentUserUid ?? null,
+        buckets ?? null,
+      ] as const,
   },
   /** The viewing user's saved views of the investigations work queue. */
   investigationViews: {
@@ -108,5 +114,13 @@ export const queryKeys = {
   currentUser: {
     all: ['alertzero', 'current-user'] as const,
     get: () => [...queryKeys.currentUser.all, 'get'] as const,
+  },
+  /** Fleet's integration package catalog behind "Add data". Not space-scoped. */
+  fleetPackages: {
+    all: ['alertzero', 'fleet-packages'] as const,
+    list: () => [...queryKeys.fleetPackages.all, 'list'] as const,
+  },
+  elasticsearchConfig: {
+    all: ['alertzero', 'elasticsearch-config'] as const,
   },
 };

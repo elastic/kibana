@@ -5,16 +5,15 @@
  * 2.0.
  */
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
+import type { EuiContextMenuPanelDescriptor } from '@elastic/eui';
 import {
+  EuiBadge,
   EuiButton,
   EuiButtonEmpty,
-  EuiContextMenuItem,
-  EuiContextMenuPanel,
+  EuiContextMenu,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiHealth,
-  EuiPanel,
   EuiPopover,
   EuiPopoverFooter,
   EuiText,
@@ -26,17 +25,19 @@ import type { InvestigationSeverity } from '@kbn/agentic-investigations-plugin/c
 import { useSuggestUserProfiles } from '@kbn/agentic-investigations-plugin/public';
 import { MAX_BULK_SELECTION } from './bulk_actions';
 import { HEATMAP_SEVERITIES } from './count_heatmap_scale';
+import { STATUS_COLORS } from './status_badge';
+import { QUEUE_STATUSES } from './queue_state';
 import { BULK, STATUS_LABELS } from './translations';
 
-const SETTABLE_STATUSES = ['open', 'closed'] as const;
-const ASSIGN_POPOVER_WIDTH = 280;
+const ASSIGN_PANEL_WIDTH = 280;
+const MENU_PANEL_WIDTH = 240;
 const SUGGESTION_COUNT = 20;
 
-type OpenMenu = 'assign' | 'status' | 'severity' | null;
+const PANEL_ID = { root: 0, status: 1, severity: 2, assign: 3 } as const;
 
 export interface BulkActionsBarProps {
   selectedCount: number;
-  /** True while a bulk action is being applied, which disables the bar. */
+  /** True while a bulk action is being applied, which disables the controls. */
   isRunning: boolean;
   /** Called with the user profile uids to set as the assignees of every selected row. */
   onAssign: (assignees: string[]) => void;
@@ -45,7 +46,10 @@ export interface BulkActionsBarProps {
   onClear: () => void;
 }
 
-/** The actions on the selected rows, shown above the table while any row is selected. */
+/**
+ * The selection's controls, beside the Showing count: an "N selected" menu with Change status,
+ * Change severity and Assign, then Clear selection.
+ */
 export const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
   selectedCount,
   isRunning,
@@ -54,141 +58,88 @@ export const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
   onSetSeverity,
   onClear,
 }) => {
-  const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
-  const close = useCallback(() => setOpenMenu(null), []);
-  const toggle = (menu: Exclude<OpenMenu, null>) => () =>
-    setOpenMenu((current) => (current === menu ? null : menu));
-  const run = (action: () => void) => () => {
-    close();
-    action();
-  };
+  const [isOpen, setIsOpen] = useState(false);
+  const close = useCallback(() => setIsOpen(false), []);
+  const run = useCallback(
+    (action: () => void) => () => {
+      close();
+      action();
+    },
+    [close]
+  );
 
   const [searchTerm, setSearchTerm] = useState('');
   const [assignees, setAssignees] = useState<UserProfileWithAvatar[]>([]);
   const suggestions = useSuggestUserProfiles(searchTerm, {
     size: SUGGESTION_COUNT,
-    enabled: openMenu === 'assign',
+    enabled: isOpen,
   });
 
-  const applyAssignees = () => {
-    close();
-    onAssign(assignees.map(({ uid }) => uid));
-    setAssignees([]);
-  };
+  const panels = useMemo((): EuiContextMenuPanelDescriptor[] => {
+    const applyAssignees = () => {
+      close();
+      onAssign(assignees.map(({ uid }) => uid));
+      setAssignees([]);
+    };
 
-  return (
-    <EuiPanel
-      color="subdued"
-      paddingSize="s"
-      hasBorder
-      role="region"
-      aria-label={BULK.ariaLabel}
-      data-test-subj="alertzeroInvestigationsBulkBar"
-    >
-      <EuiFlexGroup gutterSize="s" alignItems="center" wrap responsive={false}>
-        <EuiFlexItem grow={false}>
-          <EuiText size="s" aria-live="polite" data-test-subj="alertzeroInvestigationsBulkCount">
-            <strong>{BULK.selected(selectedCount)}</strong>
-            {selectedCount >= MAX_BULK_SELECTION && ` ${BULK.limitReached(MAX_BULK_SELECTION)}`}
-          </EuiText>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiPopover
-            isOpen={openMenu === 'status'}
-            closePopover={close}
-            panelPaddingSize="none"
-            aria-label={BULK.setStatus}
-            button={
-              <EuiButtonEmpty
-                size="s"
-                iconType="chevronSingleDown"
-                iconSide="right"
-                onClick={toggle('status')}
-                isDisabled={isRunning}
-                data-test-subj="alertzeroInvestigationsBulkStatus"
-              >
-                {BULK.setStatus}
-              </EuiButtonEmpty>
-            }
-          >
-            <EuiContextMenuPanel
-              items={SETTABLE_STATUSES.map((status) => (
-                <EuiContextMenuItem
-                  key={status}
-                  onClick={run(() => onSetStatus(status))}
-                  data-test-subj={`alertzeroInvestigationsBulkStatus-${status}`}
-                >
-                  {STATUS_LABELS[status]}
-                </EuiContextMenuItem>
-              ))}
+    return [
+      {
+        id: PANEL_ID.root,
+        items: [
+          {
+            name: BULK.setStatus,
+            panel: PANEL_ID.status,
+            'data-test-subj': 'alertzeroInvestigationsBulkStatus',
+          },
+          {
+            name: BULK.setSeverity,
+            panel: PANEL_ID.severity,
+            'data-test-subj': 'alertzeroInvestigationsBulkSeverity',
+          },
+          {
+            name: BULK.assign,
+            panel: PANEL_ID.assign,
+            'data-test-subj': 'alertzeroInvestigationsBulkAssign',
+          },
+        ],
+      },
+      {
+        id: PANEL_ID.status,
+        title: BULK.setStatus,
+        width: MENU_PANEL_WIDTH,
+        items: QUEUE_STATUSES.map((status) => ({
+          name: <EuiBadge color={STATUS_COLORS[status]}>{STATUS_LABELS[status]}</EuiBadge>,
+          onClick: run(() => onSetStatus(status)),
+          'data-test-subj': `alertzeroInvestigationsBulkStatus-${status}`,
+        })),
+      },
+      {
+        id: PANEL_ID.severity,
+        title: BULK.setSeverity,
+        width: MENU_PANEL_WIDTH,
+        items: HEATMAP_SEVERITIES.map((severity) => ({
+          name: <EuiBadge color={SEVERITY_COLORS[severity]}>{SEVERITY_LABELS[severity]}</EuiBadge>,
+          onClick: run(() => onSetSeverity(severity)),
+          'data-test-subj': `alertzeroInvestigationsBulkSeverity-${severity}`,
+        })),
+      },
+      {
+        id: PANEL_ID.assign,
+        title: BULK.assign,
+        width: ASSIGN_PANEL_WIDTH,
+        content: (
+          <>
+            <UserProfilesSelectable
+              selectedOptions={assignees}
+              options={suggestions.data ?? []}
+              onChange={(next) =>
+                setAssignees(next.flatMap((profile) => (profile ? [profile] : [])))
+              }
+              onSearchChange={setSearchTerm}
+              isLoading={suggestions.isFetching}
+              searchPlaceholder={BULK.searchUsers}
+              data-test-subj="alertzeroInvestigationsBulkAssignSelectable"
             />
-          </EuiPopover>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiPopover
-            isOpen={openMenu === 'severity'}
-            closePopover={close}
-            panelPaddingSize="none"
-            aria-label={BULK.setSeverity}
-            button={
-              <EuiButtonEmpty
-                size="s"
-                iconType="chevronSingleDown"
-                iconSide="right"
-                onClick={toggle('severity')}
-                isDisabled={isRunning}
-                data-test-subj="alertzeroInvestigationsBulkSeverity"
-              >
-                {BULK.setSeverity}
-              </EuiButtonEmpty>
-            }
-          >
-            <EuiContextMenuPanel
-              items={HEATMAP_SEVERITIES.map((severity) => (
-                <EuiContextMenuItem
-                  key={severity}
-                  onClick={run(() => onSetSeverity(severity))}
-                  data-test-subj={`alertzeroInvestigationsBulkSeverity-${severity}`}
-                >
-                  <EuiHealth color={SEVERITY_COLORS[severity]}>
-                    {SEVERITY_LABELS[severity]}
-                  </EuiHealth>
-                </EuiContextMenuItem>
-              ))}
-            />
-          </EuiPopover>
-        </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiPopover
-            isOpen={openMenu === 'assign'}
-            closePopover={close}
-            panelPaddingSize="s"
-            aria-label={BULK.assign}
-            button={
-              <EuiButtonEmpty
-                size="s"
-                iconType="user"
-                onClick={toggle('assign')}
-                isDisabled={isRunning}
-                data-test-subj="alertzeroInvestigationsBulkAssign"
-              >
-                {BULK.assign}
-              </EuiButtonEmpty>
-            }
-          >
-            <div css={{ width: ASSIGN_POPOVER_WIDTH }}>
-              <UserProfilesSelectable
-                selectedOptions={assignees}
-                options={suggestions.data ?? []}
-                onChange={(next) =>
-                  setAssignees(next.flatMap((profile) => (profile ? [profile] : [])))
-                }
-                onSearchChange={setSearchTerm}
-                isLoading={suggestions.isFetching}
-                searchPlaceholder={BULK.searchUsers}
-                data-test-subj="alertzeroInvestigationsBulkAssignSelectable"
-              />
-            </div>
             <EuiPopoverFooter paddingSize="s">
               <EuiText size="xs" color="subdued">
                 <p>{BULK.assignHelp}</p>
@@ -203,22 +154,73 @@ export const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
                 {BULK.assignApply(selectedCount)}
               </EuiButton>
             </EuiPopoverFooter>
-          </EuiPopover>
-        </EuiFlexItem>
+          </>
+        ),
+      },
+    ];
+  }, [
+    assignees,
+    close,
+    onAssign,
+    onSetSeverity,
+    onSetStatus,
+    run,
+    selectedCount,
+    suggestions.data,
+    suggestions.isFetching,
+  ]);
+
+  return (
+    <EuiFlexGroup
+      gutterSize="s"
+      alignItems="center"
+      responsive={false}
+      role="group"
+      aria-label={BULK.ariaLabel}
+      data-test-subj="alertzeroInvestigationsBulkBar"
+    >
+      <EuiFlexItem grow={false}>
+        <EuiPopover
+          isOpen={isOpen}
+          closePopover={close}
+          panelPaddingSize="none"
+          aria-label={BULK.selected(selectedCount)}
+          button={
+            <EuiButtonEmpty
+              size="xs"
+              iconType="chevronSingleDown"
+              iconSide="right"
+              onClick={() => setIsOpen((open) => !open)}
+              isDisabled={isRunning}
+              isLoading={isRunning}
+              data-test-subj="alertzeroInvestigationsBulkActions"
+            >
+              {BULK.selected(selectedCount)}
+            </EuiButtonEmpty>
+          }
+        >
+          <EuiContextMenu initialPanelId={PANEL_ID.root} panels={panels} />
+        </EuiPopover>
+      </EuiFlexItem>
+      {selectedCount >= MAX_BULK_SELECTION && (
         <EuiFlexItem grow={false}>
-          <EuiButtonEmpty
-            size="s"
-            color="text"
-            iconType="cross"
-            onClick={onClear}
-            isDisabled={isRunning}
-            isLoading={isRunning}
-            data-test-subj="alertzeroInvestigationsBulkClear"
-          >
-            {BULK.clear}
-          </EuiButtonEmpty>
+          <EuiText size="xs" color="subdued" data-test-subj="alertzeroInvestigationsBulkLimit">
+            {BULK.limitReached(MAX_BULK_SELECTION)}
+          </EuiText>
         </EuiFlexItem>
-      </EuiFlexGroup>
-    </EuiPanel>
+      )}
+      <EuiFlexItem grow={false}>
+        <EuiButtonEmpty
+          size="xs"
+          color="danger"
+          iconType="cross"
+          onClick={onClear}
+          isDisabled={isRunning}
+          data-test-subj="alertzeroInvestigationsBulkClear"
+        >
+          {BULK.clear}
+        </EuiButtonEmpty>
+      </EuiFlexItem>
+    </EuiFlexGroup>
   );
 };

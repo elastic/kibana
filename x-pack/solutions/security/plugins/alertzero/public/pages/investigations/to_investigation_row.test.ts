@@ -30,16 +30,9 @@ const createInvestigation = (
 });
 
 describe('toQueueStatus', () => {
-  it('reads an open investigation a worker is running as in progress', () => {
-    expect(toQueueStatus({ metadata: { status: 'open' }, in_progress: true })).toBe('in_progress');
-  });
-
-  it('reads an open investigation nobody is running as open', () => {
-    expect(toQueueStatus({ metadata: { status: 'open' }, in_progress: false })).toBe('open');
-  });
-
-  it('reads closed as closed whatever the in-progress flag says', () => {
-    expect(toQueueStatus({ metadata: { status: 'closed' }, in_progress: true })).toBe('closed');
+  it('reads the stored status', () => {
+    expect(toQueueStatus({ metadata: { status: 'open' } })).toBe('open');
+    expect(toQueueStatus({ metadata: { status: 'closed' } })).toBe('closed');
   });
 });
 
@@ -94,7 +87,6 @@ describe('toInvestigationRow', () => {
       title: 'Suspicious PowerShell on host-7',
       description: 'Encoded command ran on host-7',
       status: 'open',
-      metadataStatus: 'open',
       severity: 'high',
       pendingProposals: [
         { category: 'respond', label: 'Respond', count: 1 },
@@ -195,11 +187,11 @@ describe('toInvestigationRow', () => {
     expect(toInvestigationRow(createInvestigation(overrides)).isAwaitingFirstResult).toBe(expected);
   });
 
-  it('keeps the stored status open for an in-progress investigation', () => {
+  it('keeps the status open for an in-progress investigation, and says it is running', () => {
     const row = toInvestigationRow(createInvestigation({ in_progress: true }));
 
-    expect(row.status).toBe('in_progress');
-    expect(row.metadataStatus).toBe('open');
+    expect(row.status).toBe('open');
+    expect(row.runStatus).toBe('investigating');
   });
 
   it('has no description, severity, assignees or proposals when the API sends none', () => {

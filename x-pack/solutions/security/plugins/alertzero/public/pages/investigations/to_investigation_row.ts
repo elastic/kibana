@@ -43,9 +43,8 @@ export interface InvestigationRow {
   title: string;
   /** One line of plain text under the title. */
   description?: string;
-  status: QueueStatus;
   /** The stored status, which is what a status change sets. */
-  metadataStatus: 'open' | 'closed';
+  status: QueueStatus;
   severity?: InvestigationSeverity;
   pendingProposals: PendingProposalCategory[];
   /** Absent when the caller may not read proposals. */
@@ -90,15 +89,8 @@ export const toPendingProposals = (
     .sort(([left], [right]) => compareProposalCategories(left, right))
     .map(([category, count]) => ({ category, label: getProposalCategoryLabel(category), count }));
 
-export const toQueueStatus = ({
-  metadata,
-  in_progress: inProgress,
-}: Pick<InvestigationSummary, 'metadata' | 'in_progress'>): QueueStatus => {
-  if (metadata.status === 'closed') {
-    return 'closed';
-  }
-  return inProgress ? 'in_progress' : 'open';
-};
+export const toQueueStatus = ({ metadata }: Pick<InvestigationSummary, 'metadata'>): QueueStatus =>
+  metadata.status === 'closed' ? 'closed' : 'open';
 
 /**
  * "No first result yet": the worker is still running and has neither proposed an action nor
@@ -157,7 +149,6 @@ export const toInvestigationRow = (investigation: InvestigationSummary): Investi
     title: getTitle(investigation),
     description: description || undefined,
     status: toQueueStatus(investigation),
-    metadataStatus: metadata.status === 'closed' ? 'closed' : 'open',
     severity: metadata.severity,
     pendingProposals: toPendingProposals(investigation.pending_proposals_by_category),
     pendingProposalCount: investigation.pending_proposal_count,
@@ -183,7 +174,7 @@ export const toCloseModalInvestigation = (row: InvestigationRow): Investigation 
   worker_execution_ids: [],
   severity: row.severity,
   assignees: row.assignees,
-  conversationStatus: row.metadataStatus,
+  conversationStatus: row.status,
   pendingProposalCount: row.pendingProposalCount ?? 0,
   events: [],
 });

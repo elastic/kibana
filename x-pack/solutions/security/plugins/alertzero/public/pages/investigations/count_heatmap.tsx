@@ -11,11 +11,15 @@ import {
   EuiFlexItem,
   EuiHealth,
   EuiPanel,
+  EuiResizeObserver,
   EuiSkeletonRectangle,
   EuiText,
-  EuiTitle,
   EuiToolTip,
   euiFocusRing,
+  useEuiPaletteOrange,
+  useEuiPaletteRed,
+  useEuiPaletteSkyBlue,
+  useEuiPaletteYellow,
   useEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
@@ -27,14 +31,33 @@ import { useKibanaTimeZone } from '../../hooks/use_kibana_time_zone';
 import {
   HEATMAP_SEVERITIES,
   formatBucketRange,
-  getAxisTicks,
-  getCellColor,
-  getLegendColors,
+  getAxisLabels,
+  getCellStep,
+  HEATMAP_STEPS,
   getSeverityTotals,
 } from './count_heatmap_scale';
 import { HEATMAP } from './translations';
 
-const CELL_HEIGHT = 28;
+/** Nightshift's chart geometry: square cells, a fixed label column, as many columns as fit. */
+const CELL_SIZE = 22;
+const CELL_GAP = 3;
+const CELL_RADIUS = 3;
+const LABEL_COLUMN_WIDTH = 64;
+const MIN_COLUMNS = 6;
+const MAX_COLUMNS = 60;
+const SWATCH_SIZE = 10;
+const SWATCH_RADIUS = 2;
+const SWATCH_GAP = 2;
+const PANEL_RADIUS = 12;
+const TITLE_LINE_HEIGHT = 20;
+const ROW_LABEL_FONT_SIZE = 11;
+
+/** How many square columns fit beside the label column in `width` pixels. */
+export const getHeatmapColumns = (width: number): number =>
+  Math.min(
+    MAX_COLUMNS,
+    Math.max(MIN_COLUMNS, Math.floor((width - LABEL_COLUMN_WIDTH) / (CELL_SIZE + CELL_GAP)))
+  );
 
 export interface CountHeatmapProps {
   histogram?: InvestigationsHistogram;
@@ -42,6 +65,8 @@ export interface CountHeatmapProps {
   isError: boolean;
   /** Called with a clicked cell's bucket, to narrow the queue to it. */
   onSelectRange: (from: string, to: string) => void;
+  /** Called with how many columns fit the chart's width, which is how many buckets to request. */
+  onColumnsChange?: (columns: number) => void;
 }
 
 interface CellPosition {
@@ -58,19 +83,13 @@ const ARROW_MOVES: Readonly<Record<string, CellPosition>> = {
 
 const clamp = (value: number, max: number): number => Math.min(Math.max(value, 0), max);
 
-/** Each severity's full-intensity color: its shade-60 visualization color. */
-const useSeverityColors = (): Record<InvestigationSeverity, string> => {
-  const { euiTheme } = useEuiTheme();
-  const { vis } = euiTheme.colors;
-  return useMemo(
-    () => ({
-      critical: vis.euiColorVisDanger0,
-      high: vis.euiColorVisRisk0,
-      medium: vis.euiColorVisWarning0,
-      low: vis.euiColorVisNeutral0,
-    }),
-    [vis]
-  );
+/** Each severity's quantitative palette, lightest first: Red, Orange, Yellow and Sky blue. */
+const useSeverityPalettes = (): Record<InvestigationSeverity, string[]> => {
+  const critical = useEuiPaletteRed(HEATMAP_STEPS);
+  const high = useEuiPaletteOrange(HEATMAP_STEPS);
+  const medium = useEuiPaletteYellow(HEATMAP_STEPS);
+  const low = useEuiPaletteSkyBlue(HEATMAP_STEPS);
+  return useMemo(() => ({ critical, high, medium, low }), [critical, high, medium, low]);
 };
 
 /**
@@ -86,23 +105,28 @@ export const CountHeatmap: React.FC<CountHeatmapProps> = ({
   isLoading,
   isError,
   onSelectRange,
+  onColumnsChange,
 }) => {
   const euiThemeContext = useEuiTheme();
   const { euiTheme } = euiThemeContext;
   const timeZone = useKibanaTimeZone();
-  const severityColors = useSeverityColors();
+  const palettes = useSeverityPalettes();
   const gridRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState<CellPosition>({ row: 0, column: 0 });
 
   const timeFormat = useMemo(() => ({ timeZone, locale: i18n.getLocale() }), [timeZone]);
   const buckets = useMemo(() => histogram?.buckets ?? [], [histogram]);
-  const ticks = useMemo(() => getAxisTicks(buckets, timeFormat), [buckets, timeFormat]);
-  const backgroundColor = euiTheme.colors.backgroundBasePlain;
-  const emptyColor = euiTheme.colors.backgroundBaseSubdued;
-  const legendColors = useMemo(
-    () => getLegendColors(backgroundColor, euiTheme.colors.vis.euiColorVisGrey2),
-    [backgroundColor, euiTheme.colors.vis.euiColorVisGrey2]
+  const axisLabels = useMemo(
+    () => (histogram ? getAxisLabels(histogram.from, histogram.to, timeFormat) : []),
+    [histogram, timeFormat]
   );
+  const emptyColor = euiTheme.colors.backgroundBaseHighlighted;
+  const getCellFill = (palette: string[], count: number, max: number): string => {
+    const step = getCellStep(count, max);
+    return step < 0 ? emptyColor : palette[step];
+  };
+  // The legend shows the most severe row's palette.
+  const legendColors = palettes.critical;
   const summary = useMemo(() => {
     const totals = getSeverityTotals(buckets);
     return HEATMAP.summary(
@@ -131,11 +155,21 @@ export const CountHeatmap: React.FC<CountHeatmapProps> = ({
     [active, buckets.length]
   );
 
+  const onResize = useCallback(
+    ({ width }: { width: number }) => {
+      if (width > 0) {
+        onColumnsChange?.(getHeatmapColumns(width));
+      }
+    },
+    [onColumnsChange]
+  );
+
   const cellCss = css`
     display: block;
+    /* Columns share the width; each cell is as tall as it is wide. */
     width: 100%;
-    height: ${CELL_HEIGHT}px;
-    border-radius: ${euiTheme.border.radius.small};
+    aspect-ratio: 1;
+    border-radius: ${CELL_RADIUS}px;
     cursor: pointer;
     &:hover {
       outline: ${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBasePlain};
@@ -146,142 +180,170 @@ export const CountHeatmap: React.FC<CountHeatmapProps> = ({
   `;
   const gridCss = css`
     display: grid;
-    grid-template-columns: max-content repeat(${Math.max(buckets.length, 1)}, minmax(0, 1fr));
-    gap: ${euiTheme.size.xxs};
+    grid-template-columns: ${LABEL_COLUMN_WIDTH - CELL_GAP}px repeat(
+        ${Math.max(buckets.length, 1)},
+        minmax(0, 1fr)
+      );
+    gap: ${CELL_GAP}px;
     align-items: center;
   `;
   const swatchCss = css`
-    width: ${euiTheme.size.base};
-    height: ${euiTheme.size.base};
-    border-radius: ${euiTheme.border.radius.small};
-    border: ${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBaseSubdued};
+    width: ${SWATCH_SIZE}px;
+    height: ${SWATCH_SIZE}px;
+    border-radius: ${SWATCH_RADIUS}px;
   `;
 
   // The grid's rows and gaps, plus the axis under them.
-  const skeletonHeight = `calc(${HEATMAP_SEVERITIES.length} * (${CELL_HEIGHT}px + ${euiTheme.size.xxs}) + ${euiTheme.size.l})`;
+  const skeletonHeight = `calc(${HEATMAP_SEVERITIES.length} * ${CELL_SIZE + CELL_GAP}px + ${euiTheme.size.l})`;
 
   const hasBuckets = buckets.length > 0;
   const activeColumn = clamp(active.column, Math.max(buckets.length - 1, 0));
 
   return (
-    <EuiPanel hasBorder paddingSize="m" data-test-subj="alertzeroInvestigationsHeatmap">
+    <EuiPanel
+      hasBorder
+      paddingSize="m"
+      css={{ borderRadius: PANEL_RADIUS }}
+      data-test-subj="alertzeroInvestigationsHeatmap"
+    >
       <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" responsive={false}>
         <EuiFlexItem grow={false}>
-          <EuiTitle size="xxs">
-            <h2>{HEATMAP.title}</h2>
-          </EuiTitle>
+          {/* The design sets the chart's name in bold body text, not the heading style. */}
+          <h2
+            css={css`
+              margin: 0;
+              font-size: ${euiTheme.font.scale.s * euiTheme.base}px;
+              line-height: ${TITLE_LINE_HEIGHT}px;
+              font-weight: ${euiTheme.font.weight.bold};
+              color: ${euiTheme.colors.text};
+            `}
+          >
+            {HEATMAP.title}
+          </h2>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false} aria-hidden="true">
-            <EuiFlexItem grow={false}>
-              <EuiText size="xs" color="subdued">
-                {HEATMAP.less}
-              </EuiText>
-            </EuiFlexItem>
+          <EuiText
+            size="xs"
+            color="subdued"
+            aria-hidden="true"
+            css={css`
+              display: flex;
+              align-items: center;
+              gap: ${SWATCH_GAP}px;
+            `}
+          >
+            <span css={{ marginInlineEnd: euiTheme.size.xs }}>{HEATMAP.less}</span>
             {legendColors.map((color) => (
-              <EuiFlexItem key={color} grow={false}>
-                <div css={swatchCss} style={{ backgroundColor: color }} />
-              </EuiFlexItem>
+              <span key={color} css={swatchCss} style={{ backgroundColor: color }} />
             ))}
-            <EuiFlexItem grow={false}>
-              <EuiText size="xs" color="subdued">
-                {HEATMAP.more}
-              </EuiText>
-            </EuiFlexItem>
-          </EuiFlexGroup>
+            <span css={{ marginInlineStart: euiTheme.size.xs }}>{HEATMAP.more}</span>
+          </EuiText>
         </EuiFlexItem>
       </EuiFlexGroup>
 
-      {!hasBuckets && (histogram || isError || !isLoading) && (
-        <EuiText size="s" color="subdued" data-test-subj="alertzeroInvestigationsHeatmapMessage">
-          <p>{isError && !histogram ? HEATMAP.loadError : HEATMAP.noData}</p>
-        </EuiText>
-      )}
-      {!histogram && isLoading && !isError && (
-        <EuiSkeletonRectangle width="100%" height={skeletonHeight} />
-      )}
-      {histogram && hasBuckets && (
-        <div
-          ref={gridRef}
-          role="group"
-          aria-label={summary}
-          css={gridCss}
-          data-test-subj="alertzeroInvestigationsHeatmapGrid"
-        >
-          {HEATMAP_SEVERITIES.map((severity, row) => (
-            <React.Fragment key={severity}>
+      <EuiResizeObserver onResize={onResize}>
+        {(resizeRef) => (
+          <div ref={resizeRef} css={{ marginBlockStart: euiTheme.size.m }}>
+            {!hasBuckets && (histogram || isError || !isLoading) && (
               <EuiText
-                size="xs"
+                size="s"
                 color="subdued"
-                css={{ paddingRight: euiTheme.size.s }}
-                aria-hidden="true"
+                data-test-subj="alertzeroInvestigationsHeatmapMessage"
               >
-                {SEVERITY_LABELS[severity]}
+                <p>{isError && !histogram ? HEATMAP.loadError : HEATMAP.noData}</p>
               </EuiText>
-              {buckets.map(({ from, to, counts }, column) => {
-                const count = counts[severity];
-                const range = formatBucketRange(from, to, timeFormat);
-                const countLabel = HEATMAP.count(count);
-                return (
-                  <EuiToolTip
-                    key={from}
-                    display="block"
-                    disableScreenReaderOutput
-                    content={
-                      <>
-                        <EuiHealth color={severityColors[severity]} textSize="xs">
-                          {SEVERITY_LABELS[severity]}
-                        </EuiHealth>
-                        <div>{countLabel}</div>
-                        <div>{range}</div>
-                      </>
-                    }
-                  >
-                    <button
-                      type="button"
-                      css={cellCss}
-                      // The fill is computed per cell from its count.
-                      style={{
-                        backgroundColor: getCellColor({
-                          count,
-                          max: histogram.max,
-                          severityColor: severityColors[severity],
-                          backgroundColor,
-                          emptyColor,
-                        }),
-                      }}
-                      tabIndex={row === active.row && column === activeColumn ? 0 : -1}
-                      aria-label={HEATMAP.cell(SEVERITY_LABELS[severity], countLabel, range)}
-                      data-cell={`${row}-${column}`}
-                      data-test-subj={`alertzeroInvestigationsHeatmapCell-${severity}-${column}`}
-                      onFocus={() => setActive({ row, column })}
-                      onKeyDown={onKeyDown}
-                      onClick={() => onSelectRange(from, to)}
-                    />
-                  </EuiToolTip>
-                );
-              })}
-            </React.Fragment>
-          ))}
-          <span aria-hidden="true" />
-          {ticks.map(({ index, label }, tickIndex) => {
-            const nextIndex = ticks[tickIndex + 1]?.index ?? buckets.length;
-            return (
-              <EuiText
-                key={index}
-                size="xs"
-                color="subdued"
-                aria-hidden="true"
-                className="eui-textTruncate"
-                css={{ gridColumn: `${index + 2} / span ${nextIndex - index}` }}
-                data-test-subj="alertzeroInvestigationsHeatmapTick"
+            )}
+            {!histogram && isLoading && !isError && (
+              <EuiSkeletonRectangle width="100%" height={skeletonHeight} />
+            )}
+            {histogram && hasBuckets && (
+              <div
+                ref={gridRef}
+                role="group"
+                aria-label={summary}
+                css={gridCss}
+                data-test-subj="alertzeroInvestigationsHeatmapGrid"
               >
-                {label}
-              </EuiText>
-            );
-          })}
-        </div>
-      )}
+                {HEATMAP_SEVERITIES.map((severity, row) => (
+                  <React.Fragment key={severity}>
+                    <EuiText
+                      size="xs"
+                      color="subdued"
+                      css={{ fontSize: ROW_LABEL_FONT_SIZE }}
+                      aria-hidden="true"
+                    >
+                      {SEVERITY_LABELS[severity]}
+                    </EuiText>
+                    {buckets.map(({ from, to, counts }, column) => {
+                      const count = counts[severity];
+                      const range = formatBucketRange(from, to, timeFormat);
+                      const countLabel = HEATMAP.count(count);
+                      return (
+                        <EuiToolTip
+                          key={from}
+                          display="block"
+                          disableScreenReaderOutput
+                          content={
+                            <>
+                              <EuiHealth
+                                color={palettes[severity][HEATMAP_STEPS - 1]}
+                                textSize="xs"
+                              >
+                                {SEVERITY_LABELS[severity]}
+                              </EuiHealth>
+                              <div>{countLabel}</div>
+                              <div>{range}</div>
+                            </>
+                          }
+                        >
+                          <button
+                            type="button"
+                            css={cellCss}
+                            // The fill is computed per cell from its count.
+                            style={{
+                              backgroundColor: getCellFill(
+                                palettes[severity],
+                                count,
+                                histogram.max
+                              ),
+                            }}
+                            tabIndex={row === active.row && column === activeColumn ? 0 : -1}
+                            aria-label={HEATMAP.cell(SEVERITY_LABELS[severity], countLabel, range)}
+                            data-cell={`${row}-${column}`}
+                            data-test-subj={`alertzeroInvestigationsHeatmapCell-${severity}-${column}`}
+                            onFocus={() => setActive({ row, column })}
+                            onKeyDown={onKeyDown}
+                            onClick={() => onSelectRange(from, to)}
+                          />
+                        </EuiToolTip>
+                      );
+                    })}
+                  </React.Fragment>
+                ))}
+                <span aria-hidden="true" />
+                <EuiText
+                  size="xs"
+                  color="subdued"
+                  aria-hidden="true"
+                  css={css`
+                    grid-column: 2 / -1;
+                    display: flex;
+                    justify-content: space-between;
+                    font-size: ${ROW_LABEL_FONT_SIZE}px;
+                  `}
+                  data-test-subj="alertzeroInvestigationsHeatmapAxis"
+                >
+                  {axisLabels.map((label, index) => (
+                    <span key={index} data-test-subj="alertzeroInvestigationsHeatmapTick">
+                      {label}
+                    </span>
+                  ))}
+                </EuiText>
+              </div>
+            )}
+          </div>
+        )}
+      </EuiResizeObserver>
     </EuiPanel>
   );
 };

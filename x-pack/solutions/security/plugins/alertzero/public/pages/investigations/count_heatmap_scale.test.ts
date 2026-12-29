@@ -8,19 +8,13 @@
 import type { InvestigationsHistogram } from '@kbn/agentic-investigations-plugin/common/investigations/investigation';
 import {
   HEATMAP_SEVERITIES,
-  MIN_INTENSITY,
+  HEATMAP_STEPS,
   formatBucketRange,
-  getAxisTicks,
-  getCellColor,
-  getCellIntensity,
-  getLegendColors,
+  getAxisLabels,
+  getCellStep,
   getSeverityTotals,
 } from './count_heatmap_scale';
 
-const WHITE = '#ffffff';
-const RED = '#c61e25';
-const BLUE = '#37b8dc';
-const EMPTY = '#f6f9fc';
 const UTC = { timeZone: 'UTC', locale: 'en-US' };
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -44,77 +38,31 @@ describe('HEATMAP_SEVERITIES', () => {
   });
 });
 
-describe('getCellIntensity', () => {
-  it('is zero for no investigations, or a chart with none', () => {
-    expect(getCellIntensity(0, 10)).toBe(0);
-    expect(getCellIntensity(3, 0)).toBe(0);
+describe('getCellStep', () => {
+  it('is -1 for no investigations, or a chart with none', () => {
+    expect(getCellStep(0, 10)).toBe(-1);
+    expect(getCellStep(3, 0)).toBe(-1);
   });
 
-  it('is one for the highest count in the chart', () => {
-    expect(getCellIntensity(10, 10)).toBe(1);
-    expect(getCellIntensity(12, 10)).toBe(1);
+  it('is the darkest shade for the highest count in the chart', () => {
+    expect(getCellStep(10, 10)).toBe(HEATMAP_STEPS - 1);
+    expect(getCellStep(12, 10)).toBe(HEATMAP_STEPS - 1);
   });
 
-  it('grows with the count, starting above the empty cell', () => {
-    const one = getCellIntensity(1, 100);
-    const half = getCellIntensity(50, 100);
-
-    expect(one).toBeGreaterThan(MIN_INTENSITY);
-    expect(half).toBeGreaterThan(one);
-    expect(half).toBeLessThan(1);
-    expect(half).toBeCloseTo(MIN_INTENSITY + (1 - MIN_INTENSITY) / 2);
-  });
-});
-
-describe('getCellColor', () => {
-  const colorOf = (count: number, max: number, severityColor: string = RED) =>
-    getCellColor({ count, max, severityColor, backgroundColor: WHITE, emptyColor: EMPTY });
-
-  it('is the neutral empty color for no investigations', () => {
-    expect(colorOf(0, 10)).toBe(EMPTY);
-    expect(colorOf(0, 10, BLUE)).toBe(EMPTY);
+  it('is the lightest shade for one investigation among many', () => {
+    expect(getCellStep(1, 100)).toBe(0);
   });
 
-  it('is the severity color at the highest count in the chart', () => {
-    expect(colorOf(10, 10)).toBe(RED);
-    expect(colorOf(10, 10, BLUE)).toBe(BLUE);
-  });
-
-  it('sits between the background and the severity color for a count in between', () => {
-    const color = colorOf(5, 10);
-
-    expect(color).not.toBe(WHITE);
-    expect(color).not.toBe(RED);
-    expect(color).toMatch(/^#[0-9a-f]{6}$/);
+  it('steps up with the count, in quarters of the maximum', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8].map((count) => getCellStep(count, 8))).toEqual([
+      0, 0, 1, 1, 2, 2, 3, 3,
+    ]);
   });
 
   it('uses one scale for every severity: the chart maximum, not the row maximum', () => {
     // 4 is the most the "low" row has, but the chart's maximum is 40.
-    expect(colorOf(4, 40, BLUE)).not.toBe(BLUE);
-    expect(colorOf(4, 40, BLUE)).not.toBe(colorOf(40, 40, BLUE));
-    expect(getCellIntensity(4, 40)).toBeLessThan(getCellIntensity(4, 4));
-  });
-
-  it('starts the ramp from the background it is given, for dark mode', () => {
-    const onDark = getCellColor({
-      count: 1,
-      max: 10,
-      severityColor: RED,
-      backgroundColor: '#0b1628',
-      emptyColor: EMPTY,
-    });
-
-    expect(onDark).not.toBe(colorOf(1, 10));
-  });
-});
-
-describe('getLegendColors', () => {
-  it('steps from light to the full color', () => {
-    const colors = getLegendColors(WHITE, RED);
-
-    expect(colors).toHaveLength(4);
-    expect(colors[3]).toBe(RED);
-    expect(new Set(colors).size).toBe(4);
+    expect(getCellStep(4, 40)).toBe(0);
+    expect(getCellStep(4, 4)).toBe(HEATMAP_STEPS - 1);
   });
 });
 
@@ -135,38 +83,31 @@ describe('formatBucketRange', () => {
   });
 });
 
-describe('getAxisTicks', () => {
-  it('has no ticks without buckets', () => {
-    expect(getAxisTicks([], UTC)).toEqual([]);
-  });
-
-  it('labels a range of up to two days with the time of day', () => {
-    expect(getAxisTicks(bucketsOf(24, HOUR_MS), UTC)).toEqual([
-      { index: 0, label: '00:00' },
-      { index: 4, label: '04:00' },
-      { index: 8, label: '08:00' },
-      { index: 12, label: '12:00' },
-      { index: 16, label: '16:00' },
-      { index: 20, label: '20:00' },
-    ]);
-  });
-
-  it('labels a longer range with the date', () => {
-    const ticks = getAxisTicks(bucketsOf(48, 3.5 * HOUR_MS), UTC);
-
-    expect(ticks.map(({ index }) => index)).toEqual([0, 8, 16, 24, 32, 40]);
-    expect(ticks.map(({ label }) => label)).toEqual([
+describe('getAxisLabels', () => {
+  it('labels five evenly spaced dates from the start to the end of the range', () => {
+    expect(getAxisLabels('2026-12-10T00:00:00.000Z', '2026-12-17T00:00:00.000Z', UTC)).toEqual([
       'Dec 10',
       'Dec 11',
-      'Dec 12',
       'Dec 13',
-      'Dec 14',
       'Dec 15',
+      'Dec 17',
     ]);
   });
 
-  it('gives every bucket a tick when there are few', () => {
-    expect(getAxisTicks(bucketsOf(3, HOUR_MS), UTC).map(({ index }) => index)).toEqual([0, 1, 2]);
+  it('labels times of day for a range of up to two days', () => {
+    expect(getAxisLabels('2026-12-10T00:00:00.000Z', '2026-12-11T00:00:00.000Z', UTC)).toEqual([
+      '00:00',
+      '06:00',
+      '12:00',
+      '18:00',
+      '00:00',
+    ]);
+  });
+
+  it('labels months for a range longer than 60 days', () => {
+    expect(getAxisLabels('2026-01-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', UTC)[4]).toBe(
+      'Dec 2026'
+    );
   });
 });
 

@@ -21,8 +21,11 @@ import type {
   InvestigationsSortField,
 } from '@kbn/agentic-investigations-plugin/common';
 
-/** The statuses the queue shows. `in_progress` is derived: an open investigation a worker is running. */
-export const QUEUE_STATUSES = ['open', 'in_progress', 'closed'] as const;
+/** The statuses the queue filters by. A running worker is shown in Last updated, not as a status. */
+export const QUEUE_STATUSES = [
+  'open',
+  'closed',
+] as const satisfies readonly InvestigationMetadataStatus[];
 export type QueueStatus = (typeof QUEUE_STATUSES)[number];
 
 /** `assignee` value that stands for the viewing user, so a link or view works for whoever opens it. */
@@ -33,7 +36,7 @@ export const SEVERITY_FILTER_VALUES: readonly InvestigationSeverityFilterValue[]
   INVESTIGATION_SEVERITY_NONE,
 ];
 
-export const PAGE_SIZE_OPTIONS = [10, 25, 50, 100] as const;
+export const PAGE_SIZE_OPTIONS = [10, 25, 50] as const;
 
 export type SortOrder = 'asc' | 'desc';
 
@@ -59,14 +62,8 @@ export interface QueueState {
 
 export type QueueFilters = Omit<QueueState, 'sortField' | 'sortOrder' | 'page' | 'perPage'>;
 
-/**
- * The statuses the queue filters to by default: everything not closed. "In progress" is open work
- * too, so it is not hidden with the closed ones.
- */
-export const DEFAULT_QUEUE_STATUSES: readonly QueueStatus[] = Object.freeze([
-  'open',
-  'in_progress',
-] as const);
+/** The statuses the queue filters to by default: everything not closed. */
+export const DEFAULT_QUEUE_STATUSES: readonly QueueStatus[] = Object.freeze(['open'] as const);
 
 /**
  * `status` URL value for "no status filter". An absent `status` reads as the default filter, so
@@ -258,35 +255,13 @@ export const serializeQueueState = (state: QueueState, current: string = ''): st
   return next ? `?${next}` : '';
 };
 
-/**
- * The API's `status` and `in_progress` filters for the queue's three statuses. "In progress" is an
- * open investigation with `in_progress: true`, so "Open" alone excludes those.
- *
- * In progress together with Closed (and without Open) has no exact form in the API, which can only
- * apply `in_progress` to every status it returns. It is sent as open or closed, a superset.
- */
+/** The API's `status` filter. Every status, or none, is no filter. */
 export const toStatusFilters = (
   statuses: readonly QueueStatus[]
-): { status?: InvestigationMetadataStatus[]; in_progress?: boolean } => {
-  const open = statuses.includes('open');
-  const inProgress = statuses.includes('in_progress');
-  const closed = statuses.includes('closed');
-
-  if (statuses.length === 0 || (open && inProgress && closed)) {
-    return {};
-  }
-  if (closed) {
-    return open
-      ? { status: ['open', 'closed'], in_progress: false }
-      : inProgress
-        ? { status: ['open', 'closed'] }
-        : { status: ['closed'] };
-  }
-  if (open && inProgress) {
-    return { status: ['open'] };
-  }
-  return { status: ['open'], in_progress: inProgress };
-};
+): { status?: InvestigationMetadataStatus[] } =>
+  statuses.length === 0 || statuses.length === QUEUE_STATUSES.length
+    ? {}
+    : { status: [...statuses] };
 
 export interface QueueQueryContext {
   /** The viewing user's profile uid, which `me` resolves to. Absent when they have no profile. */

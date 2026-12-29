@@ -23,11 +23,19 @@ export const PENDING_NONE = '__none__';
 /** Most severe first, the order a user scans for. */
 const SEVERITY_ORDER = ['critical', 'high', 'medium', 'low'] as const;
 
+/** The facets count running investigations apart; they are open. */
+const toStatusCount = (status: QueueStatus, facets?: InvestigationFacets): number | undefined => {
+  if (!facets) {
+    return undefined;
+  }
+  return status === 'open' ? facets.status.open + facets.status.in_progress : facets.status.closed;
+};
+
 export const getStatusOptions = (facets?: InvestigationFacets): FilterOption[] =>
   QUEUE_STATUSES.map((status: QueueStatus) => ({
     key: status,
     label: STATUS_LABELS[status],
-    count: facets?.status[status],
+    count: toStatusCount(status, facets),
   }));
 
 export const getSeverityOptions = (facets?: InvestigationFacets): FilterOption[] => [

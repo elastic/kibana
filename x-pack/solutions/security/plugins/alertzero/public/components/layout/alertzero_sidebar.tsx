@@ -6,24 +6,20 @@
  */
 
 import { css } from '@emotion/react';
-import { ALERTZERO_WATCHES_SUBNAV_WIDTH } from './constants';
+import { ALERTZERO_APPLICATION_HEIGHT, ALERTZERO_WATCHES_SUBNAV_WIDTH } from './constants';
 
 /**
  * Props for the sticky `EuiPageTemplate.Sidebar` of an AlertZero page. They are spread onto the
  * slot rather than wrapped in a component, because `EuiPageTemplate` finds its sidebar by the
- * type of its direct children. The max height follows the application scroll container, not the
- * viewport (see `WatchesSectionLayout`), so the nav stays pinned to the last scroll pixel. Nothing
- * between the sidebar and the chrome may set `overflow`.
+ * type of its direct children. The max height is the application scroll container's, not the
+ * viewport's, so the nav card stays pinned and ends level with the page card. Nothing between the
+ * sidebar and the chrome may set `overflow`.
  */
 export const alertZeroSidebarProps = {
   paddingSize: 'none',
   minWidth: ALERTZERO_WATCHES_SUBNAV_WIDTH,
   sticky: true,
   css: css`
-    max-block-size: calc(
-      var(--kbn-layout--application-height, 100vh) -
-        var(--kbn-layout--application-margin-top, 0px) -
-        var(--kbn-layout--application-margin-bottom, 0px)
-    ) !important;
+    max-block-size: ${ALERTZERO_APPLICATION_HEIGHT} !important;
   `,
 } as const;

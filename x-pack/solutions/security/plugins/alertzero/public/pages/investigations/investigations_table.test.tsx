@@ -18,7 +18,6 @@ const row = (overrides: Partial<InvestigationRow>): InvestigationRow => ({
   title: 'Suspicious PowerShell on host-7',
   description: 'Encoded command ran',
   status: 'open',
-  metadataStatus: 'open',
   severity: 'high',
   pendingProposals: [],
   pendingProposalCount: 0,
@@ -34,7 +33,11 @@ const row = (overrides: Partial<InvestigationRow>): InvestigationRow => ({
 const setup = (rows: InvestigationRow[], props: Partial<InvestigationsTableProps> = {}) => {
   const onToggleEntity = jest.fn();
   const onRetry = jest.fn();
-  const onFilterBySeverity = jest.fn();
+  const onToggleSeverity = jest.fn();
+  const onOpenDetails = jest.fn();
+  const onClose = jest.fn();
+  const onCopyLink = jest.fn();
+  const onAddToCase = jest.fn();
 
   render(
     <I18nProvider>
@@ -49,19 +52,18 @@ const setup = (rows: InvestigationRow[], props: Partial<InvestigationsTableProps
           pendingRowIds={new Set()}
           onSortChange={jest.fn()}
           onPagingChange={jest.fn()}
-          onOpenDetails={jest.fn()}
+          onOpenDetails={onOpenDetails}
           getDetailsHref={({ id }) => `/details/${id}`}
-          onStatusChange={jest.fn()}
-          onSeverityChange={jest.fn()}
-          onCopyLink={jest.fn()}
+          onClose={onClose}
+          onCopyLink={onCopyLink}
+          onAddToCase={onAddToCase}
           onRetry={onRetry}
           getChatHref={() => undefined}
           renderAssignees={() => null}
           selectedSeverities={[]}
-          onFilterBySeverity={onFilterBySeverity}
+          onToggleSeverity={onToggleSeverity}
           selectedEntities={[]}
           onToggleEntity={onToggleEntity}
-          onFilterByCategory={jest.fn()}
           selectedRows={[]}
           onSelectionChange={jest.fn()}
           {...props}
@@ -70,20 +72,27 @@ const setup = (rows: InvestigationRow[], props: Partial<InvestigationsTableProps
     </I18nProvider>
   );
 
-  return { onToggleEntity, onFilterBySeverity, onRetry };
+  return {
+    onToggleEntity,
+    onToggleSeverity,
+    onRetry,
+    onOpenDetails,
+    onClose,
+    onCopyLink,
+    onAddToCase,
+  };
 };
 
 const columnHeaders = () =>
   screen.getAllByRole('columnheader').map(({ textContent }) => textContent?.trim());
 
 describe('InvestigationsTable', () => {
-  it('orders the columns: Scope after Investigation, Created next to Last updated', () => {
+  it('orders the columns: Scope after Investigation, Created next to Last updated, no Status', () => {
     setup([row({})]);
 
     expect(columnHeaders()).toEqual([
       'Investigation',
       'Scope',
-      'Status',
       'Severity',
       'Pending proposals',
       'Created',
@@ -120,7 +129,7 @@ describe('InvestigationsTable', () => {
 
       const description = screen.getByTestId('alertzeroInvestigationDescription-conv-1');
       expect(description).toHaveTextContent('Encoded command ran');
-      expect(description).toHaveClass('eui-textTruncate');
+      expect(description).toHaveAttribute('title', 'Encoded command ran');
     });
 
     it('shows only the title for a row without a summary', () => {
@@ -241,30 +250,116 @@ describe('InvestigationsTable', () => {
 
   describe('severity', () => {
     it('filters by the severity of a row', () => {
-      const { onFilterBySeverity } = setup([row({})]);
+      const { onToggleSeverity } = setup([row({})]);
 
-      const badge = screen.getByTestId('alertzeroInvestigationSeverityFilter-conv-1');
+      const badge = screen.getByTestId('alertzeroInvestigationSeverity-conv-1');
       expect(badge).toHaveAccessibleName('Filter by severity: High');
       fireEvent.click(badge);
 
-      expect(onFilterBySeverity).toHaveBeenCalledWith('high');
+      expect(onToggleSeverity).toHaveBeenCalledWith('high');
     });
 
     it('offers to remove the filter for a severity the queue is filtered to', () => {
       setup([row({})], { selectedSeverities: ['high'] });
 
-      expect(
-        screen.getByTestId('alertzeroInvestigationSeverityFilter-conv-1')
-      ).toHaveAccessibleName('Remove filter: High');
+      expect(screen.getByTestId('alertzeroInvestigationSeverity-conv-1')).toHaveAccessibleName(
+        'Remove filter: High'
+      );
     });
 
-    it('keeps the filter icon beside the picker for a user who can change the severity', () => {
-      setup([row({})], { canManage: true, selectedSeverities: ['high'] });
+    it('shows a dash for a row without a severity', () => {
+      setup([row({ severity: undefined })]);
 
-      expect(screen.getByTestId('alertzeroInvestigationSeverity-conv-1')).toBeInTheDocument();
+      expect(screen.getByTestId('alertzeroInvestigationSeverity-conv-1')).toHaveTextContent('—');
+    });
+  });
+
+  describe('pending proposals', () => {
+    it('lists one line per category, the label then the count', () => {
+      setup([
+        row({
+          pendingProposals: [
+            { category: 'respond', label: 'Respond', count: 2 },
+            { category: 'configure', label: 'Configure', count: 1 },
+          ],
+          pendingProposalCount: 3,
+        }),
+      ]);
+
+      expect(screen.getByTestId('alertzeroInvestigationPending-conv-1-respond')).toHaveTextContent(
+        'Respond: 2'
+      );
       expect(
-        screen.getByTestId('alertzeroInvestigationSeverityFilter-conv-1')
-      ).toHaveAccessibleName('Remove filter: High');
+        screen.getByTestId('alertzeroInvestigationPending-conv-1-configure')
+      ).toHaveTextContent('Configure: 1');
+    });
+
+    it('shows a dash and says there are none for a row without pending proposals', () => {
+      setup([row({})]);
+
+      expect(screen.getByTestId('alertzeroInvestigationPending-conv-1')).toHaveTextContent(
+        /—\s*No pending proposals/
+      );
+    });
+  });
+
+  describe('opening a row', () => {
+    it('opens the details when the row is clicked', () => {
+      const target = row({});
+      const { onOpenDetails } = setup([target]);
+
+      fireEvent.click(
+        screen.getByTestId('alertzeroInvestigationRow-conv-1').querySelectorAll('td')[1]
+      );
+
+      expect(onOpenDetails).toHaveBeenCalledWith(target);
+    });
+
+    it('does not open the details for a click on a control in the row', () => {
+      const { onOpenDetails } = setup([row({ entities: ['host-7'] })]);
+
+      fireEvent.click(screen.getByTestId('alertzeroInvestigationScope-conv-1-0'));
+
+      expect(onOpenDetails).not.toHaveBeenCalled();
+    });
+
+    it('does not open the details without the Agent Builder privilege', () => {
+      const { onOpenDetails } = setup([row({})], { canOpenDetails: false });
+
+      fireEvent.click(
+        screen.getByTestId('alertzeroInvestigationRow-conv-1').querySelectorAll('td')[1]
+      );
+
+      expect(onOpenDetails).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('row menu', () => {
+    it('offers Copy link, Add to case and Close investigation on an open row for a manager', async () => {
+      const target = row({});
+      const { onClose } = setup([target], { canManage: true });
+
+      fireEvent.click(screen.getByTestId('alertzeroInvestigationMenu-conv-1'));
+      expect(
+        await screen.findByTestId('alertzeroInvestigationCopyLink-conv-1')
+      ).toBeInTheDocument();
+      fireEvent.click(screen.getByTestId('alertzeroInvestigationClose-conv-1'));
+
+      expect(onClose).toHaveBeenCalledWith(target);
+    });
+
+    it('keeps Copy link and Add to case on a closed row, without Close investigation', async () => {
+      const target = row({ status: 'closed' });
+      const { onAddToCase } = setup([target], { canManage: true });
+
+      fireEvent.click(screen.getByTestId('alertzeroInvestigationMenu-conv-1'));
+      expect(
+        await screen.findByTestId('alertzeroInvestigationCopyLink-conv-1')
+      ).toBeInTheDocument();
+      expect(screen.queryByTestId('alertzeroInvestigationClose-conv-1')).toBeNull();
+      fireEvent.click(screen.getByTestId('alertzeroInvestigationAddToCase-conv-1'));
+
+      expect(onAddToCase).toHaveBeenCalledWith(target);
     });
   });
 });

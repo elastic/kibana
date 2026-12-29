@@ -105,7 +105,7 @@ describe('useListInvestigations', () => {
 
     const state = stateWith({
       query: 'phish',
-      status: ['in_progress'],
+      status: ['closed'],
       severity: ['high'],
       assignee: ['me', 'none'],
       hasPendingProposal: true,
@@ -124,8 +124,7 @@ describe('useListInvestigations', () => {
       expect.objectContaining({
         query: expect.objectContaining({
           query: 'phish',
-          status: ['open'],
-          in_progress: true,
+          status: ['closed'],
           severity: ['high'],
           assignee: ['u_1', 'none'],
           has_pending_proposal: true,

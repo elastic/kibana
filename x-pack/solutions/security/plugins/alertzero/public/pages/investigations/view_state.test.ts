@@ -68,7 +68,7 @@ describe('toViewState', () => {
   });
 
   it('stores the default status filter, so the view keeps hiding closed investigations', () => {
-    expect(toViewState({ ...DEFAULT_QUEUE_STATE }).status).toEqual(['open', 'in_progress']);
+    expect(toViewState({ ...DEFAULT_QUEUE_STATE }).status).toEqual(['open']);
   });
 
   it('opens a view without a status with no status filter', () => {
@@ -86,7 +86,7 @@ describe('applyViewState', () => {
   it('round-trips a saved state onto the first page, keeping the page size', () => {
     const saved = stateWith({
       query: 'phish',
-      status: ['in_progress', 'closed'],
+      status: ['closed'],
       severity: ['critical'],
       assignee: ['u_1'],
       hasPendingProposal: false,
@@ -166,7 +166,7 @@ describe('built-in views', () => {
 
   it('define what each preset shows', () => {
     expect(builtIn('needs_review').state).toEqual({ status: ['open'], has_pending_proposal: true });
-    const status = ['open', 'in_progress'];
+    const status = ['open'];
     expect(builtIn('high_and_critical').state).toEqual({ status, severity: ['high', 'critical'] });
     expect(builtIn('assigned_to_me').state).toEqual({ status, assignee: ['me'] });
     expect(builtIn('unassigned').state).toEqual({ status, assignee: ['none'] });

@@ -16,6 +16,7 @@ import {
 } from '@elastic/eui';
 import { useHistory, useLocation } from 'react-router-dom';
 import { useQueryClient } from '@kbn/react-query';
+import { AppHeader, type AppHeaderMenu } from '@kbn/app-header';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
@@ -41,9 +42,11 @@ import {
   useUserProfiles,
 } from '@kbn/agentic-investigations-plugin/public';
 import { AgentBuilderPrivilegeCallout } from '../../components/agent_builder_privilege_callout/agent_builder_privilege_callout';
-import { useAppHeadingTitle } from '../../components/app_chrome';
+import { useAppHeadingTitle, useHideAppHeading } from '../../components/app_chrome';
+import { useAlertZeroFrameCss } from '../../components/layout/alertzero_frame';
+import { useAlertZeroDocumentationLink } from '../../hooks/use_alertzero_documentation_link';
+import { AddDataModal } from '../../components/add_data';
 import { useQueueAssignees } from '../../components/connected_assignees/use_queue_assignees';
-import { AlertZeroPageSection } from '../../components/layout/alertzero_page_section';
 import { alertZeroSidebarProps } from '../../components/layout/alertzero_sidebar';
 import {
   AlertZeroWatchesNav,
@@ -78,7 +81,6 @@ import { BulkActionsBar } from './bulk_actions_bar';
 import { CountHeatmap } from './count_heatmap';
 import type { AssigneeProfile } from './filter_options';
 import { InvestigationsTable } from './investigations_table';
-import { MetricsStrip } from './metrics_strip';
 import { ASSIGNEE_ME, isAssigneeUnresolvable, pickFilters, toggleValue } from './queue_state';
 import { QueueToolbar } from './queue_toolbar';
 import {
@@ -86,7 +88,7 @@ import {
   toInvestigationRow,
   type InvestigationRow,
 } from './to_investigation_row';
-import { BULK, FILTERS, GATES, PAGE_TITLE, TABLE, TOASTS } from './translations';
+import { BULK, FILTERS, GATES, PAGE, PAGE_TITLE, TABLE, TOASTS } from './translations';
 import { useCloseUndoToast } from './use_close_undo_toast';
 import { useQueueUrlState } from './use_queue_url_state';
 import { ViewsPanel } from './views_panel';
@@ -169,7 +171,12 @@ const InvestigationsQueue: React.FC = () => {
   const queryOptions = { currentUserUid: currentUser?.uid, enabled: !isWaitingForMe };
   const list = useListInvestigations(state, queryOptions);
   const { data: facets } = useInvestigationFacets(filters, queryOptions);
-  const histogram = useInvestigationsHistogram(filters, queryOptions);
+  // The chart asks for as many buckets as it has room for, so its cells stay square.
+  const [heatmapColumns, setHeatmapColumns] = useState<number>();
+  const histogram = useInvestigationsHistogram(filters, {
+    ...queryOptions,
+    buckets: heatmapColumns,
+  });
   useQueuePolling(POLLED_QUERY_KEYS);
 
   const refreshQueue = useCallback(
@@ -235,6 +242,11 @@ const InvestigationsQueue: React.FC = () => {
     },
     [copyLinkFromQueue, notifications]
   );
+  // Placeholder until cases can hold an investigation attachment.
+  const onAddToCase = useCallback(
+    () => notifications.toasts.addInfo(TOASTS.addToCaseUnavailable),
+    [notifications]
+  );
   const { getChatHref } = useOpenInChat();
   const getRowChatHref = useCallback(
     (row: InvestigationRow) => getChatHref(row.id, row.agentId),
@@ -279,26 +291,8 @@ const InvestigationsQueue: React.FC = () => {
 
   const [closingRow, setClosingRow] = useState<InvestigationRow | null>(null);
 
-  const onStatusChange = useCallback(
-    async (row: InvestigationRow, status: 'open' | 'closed') => {
-      if (status === 'closed') {
-        // Closing may dismiss pending proposals, so the shared modal previews and confirms it.
-        setClosingRow(row);
-        return;
-      }
-      markPending(row.id, true);
-      try {
-        await setStatus({ investigationId: row.id, body: { status: 'open' } });
-        notifications.toasts.addSuccess(TOASTS.reopenSuccess);
-        await refreshQueue();
-      } catch {
-        notifications.toasts.addDanger(TOASTS.reopenError);
-      } finally {
-        markPending(row.id, false);
-      }
-    },
-    [markPending, notifications, refreshQueue, setStatus]
-  );
+  // Closing may dismiss pending proposals, so the shared modal previews and confirms it.
+  const onCloseRow = useCallback((row: InvestigationRow) => setClosingRow(row), []);
 
   const onCloseModalDone = useCallback(() => {
     setClosingRow(null);
@@ -312,48 +306,19 @@ const InvestigationsQueue: React.FC = () => {
     }
   }, [closingRow, showClosedToast]);
 
-  const onSeverityChange = useCallback(
-    async (row: InvestigationRow, severity: InvestigationSeverity) => {
-      markPending(row.id, true);
-      try {
-        await setSeverity({ investigationId: row.id, severity });
-        notifications.toasts.addSuccess(TOASTS.severitySuccess);
-        await refreshQueue();
-      } catch {
-        notifications.toasts.addDanger(TOASTS.severityError);
-      } finally {
-        markPending(row.id, false);
-      }
-    },
-    [markPending, notifications, refreshQueue, setSeverity]
-  );
-
   // ---------------------------------------------------------------------------
   // Filtering by what a row shows
   // ---------------------------------------------------------------------------
 
   // A click on a value the queue is already filtered to takes that filter away.
-  const onFilterBySeverity = useCallback(
+  const onToggleSeverity = useCallback(
     (severity: InvestigationSeverity) =>
-      setFilters({
-        severity: filters.severity.includes(severity)
-          ? filters.severity.filter((selected) => selected !== severity)
-          : [severity],
-      }),
+      setFilters({ severity: toggleValue(filters.severity, severity) }),
     [filters.severity, setFilters]
   );
   const onToggleEntity = useCallback(
     (entity: string) => setFilters({ entity: toggleValue(filters.entity, entity) }),
     [filters.entity, setFilters]
-  );
-  const onFilterByCategory = useCallback(
-    // A category is a pending proposal, which "no pending proposals" would contradict.
-    (category: string) =>
-      setFilters({
-        proposalCategory: [category],
-        ...(filters.hasPendingProposal === false ? { hasPendingProposal: undefined } : {}),
-      }),
-    [filters.hasPendingProposal, setFilters]
   );
   const assigneeClick = useMemo(() => {
     // `me` names the viewing user, so their own avatar is selected by either.
@@ -515,7 +480,7 @@ const InvestigationsQueue: React.FC = () => {
       const closedRows: InvestigationRow[] = [];
       void runBulk(
         async (row) => {
-          if (row.metadataStatus === status) {
+          if (row.status === status) {
             return 'succeeded';
           }
           if (status === 'closed') {
@@ -544,6 +509,26 @@ const InvestigationsQueue: React.FC = () => {
   // Render
   // ---------------------------------------------------------------------------
 
+  const [isAddDataOpen, setIsAddDataOpen] = useState(false);
+  const headingMenu = useMemo(
+    (): AppHeaderMenu => ({
+      primaryActionItem: {
+        id: 'addData',
+        label: PAGE.addData,
+        iconType: 'plus',
+        run: () => setIsAddDataOpen(true),
+        testId: 'alertzeroInvestigationsAddData',
+      },
+    }),
+    []
+  );
+  // The page has its own header, over the main card only, so the nav card keeps its own top.
+  useHideAppHeading();
+  const docLink = useAlertZeroDocumentationLink('overview');
+  const frame = useAlertZeroFrameCss({
+    joinsFlyout: canAccessAgentBuilder && Boolean(selectedConversationId),
+  });
+
   const [isSaveViewRequested, setIsSaveViewRequested] = useState(false);
   const requestSaveView = useCallback(() => setIsSaveViewRequested(true), []);
   const handleSaveViewRequest = useCallback(() => setIsSaveViewRequested(false), []);
@@ -558,6 +543,12 @@ const InvestigationsQueue: React.FC = () => {
     <EuiPageTemplate
       offset={0}
       restrictWidth={false}
+      contentBorder={false}
+      // Without grow the template takes this height as is, not max(it, 100vh).
+      grow={false}
+      minHeight={frame.minHeight}
+      css={frame.outer}
+      mainProps={{ css: frame.main }}
       data-test-subj="alertzeroInvestigationsLayout"
     >
       <EuiPageTemplate.Sidebar {...alertZeroSidebarProps}>
@@ -567,13 +558,14 @@ const InvestigationsQueue: React.FC = () => {
             onOpenState={openState}
             getStateHref={getStateHref}
             isSaveRequested={isSaveViewRequested}
-            onRequestSave={requestSaveView}
             onSaveRequestHandled={handleSaveViewRequest}
             hasCurrentUserProfile={currentUser !== undefined}
           />
         </AlertZeroWatchesNav>
       </EuiPageTemplate.Sidebar>
-      <AlertZeroPageSection>
+      <AppHeader title={PAGE_TITLE} spacing="compact" docLink={docLink} menu={headingMenu} />
+      <EuiPageTemplate.Section paddingSize="none" grow contentProps={{ css: frame.content }}>
+        {isAddDataOpen && <AddDataModal onClose={() => setIsAddDataOpen(false)} />}
         {closingRow && (
           <EscalationModalBoundary>
             <LazyConnectedCloseInvestigationModal
@@ -615,32 +607,47 @@ const InvestigationsQueue: React.FC = () => {
                 </EuiFlexItem>
               )}
               <EuiFlexItem grow={false}>
-                <MetricsStrip facets={facets} />
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
                 <CountHeatmap
                   histogram={histogram.data}
                   isLoading={histogram.isLoading}
                   isError={histogram.isError}
                   onSelectRange={onSelectHeatmapRange}
+                  onColumnsChange={setHeatmapColumns}
                 />
               </EuiFlexItem>
-              {selectedRows.length > 0 && (
-                <EuiFlexItem grow={false}>
-                  <BulkActionsBar
-                    selectedCount={selectedRows.length}
-                    isRunning={isBulkRunning}
-                    onAssign={onBulkAssign}
-                    onSetStatus={onBulkStatus}
-                    onSetSeverity={onBulkSeverity}
-                    onClear={clearSelection}
-                  />
-                </EuiFlexItem>
-              )}
               <EuiFlexItem grow={false}>
-                <EuiText size="xs" color="subdued" data-test-subj="alertzeroInvestigationsShowing">
-                  {total === 0 ? TABLE.showingNone : TABLE.showing(firstShown, lastShown, total)}
-                </EuiText>
+                <EuiFlexGroup
+                  gutterSize="s"
+                  alignItems="center"
+                  responsive={false}
+                  css={{ minBlockSize: 24 }}
+                >
+                  <EuiFlexItem grow={false}>
+                    <EuiText
+                      size="xs"
+                      color="subdued"
+                      aria-live="polite"
+                      aria-atomic="true"
+                      data-test-subj="alertzeroInvestigationsShowing"
+                    >
+                      {total === 0
+                        ? TABLE.showingNone
+                        : TABLE.showing(firstShown, lastShown, total)}
+                    </EuiText>
+                  </EuiFlexItem>
+                  {selectedRows.length > 0 && (
+                    <EuiFlexItem grow={false}>
+                      <BulkActionsBar
+                        selectedCount={selectedRows.length}
+                        isRunning={isBulkRunning}
+                        onAssign={onBulkAssign}
+                        onSetStatus={onBulkStatus}
+                        onSetSeverity={onBulkSeverity}
+                        onClear={clearSelection}
+                      />
+                    </EuiFlexItem>
+                  )}
+                </EuiFlexGroup>
                 <EuiSpacer size="s" />
                 <InvestigationsTable
                   rows={rows}
@@ -650,22 +657,22 @@ const InvestigationsQueue: React.FC = () => {
                   errorMessage={hasLoadError ? TABLE.loadError : undefined}
                   canManage={canManage}
                   canOpenDetails={canAccessAgentBuilder}
+                  openRowId={canAccessAgentBuilder ? selectedConversationId : undefined}
                   pendingRowIds={pendingRowIds}
                   onSortChange={setSort}
                   onPagingChange={setPaging}
                   onOpenDetails={onOpenDetails}
                   getDetailsHref={getDetailsHref}
-                  onStatusChange={onStatusChange}
-                  onSeverityChange={onSeverityChange}
+                  onClose={onCloseRow}
                   onCopyLink={onCopyLink}
+                  onAddToCase={onAddToCase}
                   onRetry={onRetry}
                   getChatHref={getRowChatHref}
                   renderAssignees={renderAssignees}
                   selectedSeverities={filters.severity}
-                  onFilterBySeverity={onFilterBySeverity}
+                  onToggleSeverity={onToggleSeverity}
                   selectedEntities={filters.entity}
                   onToggleEntity={onToggleEntity}
-                  onFilterByCategory={onFilterByCategory}
                   selectedRows={selectedRows}
                   onSelectionChange={onSelectionChange}
                 />
@@ -673,7 +680,7 @@ const InvestigationsQueue: React.FC = () => {
             </EuiFlexGroup>
           </EuiFlexItem>
         </EuiFlexGroup>
-      </AlertZeroPageSection>
+      </EuiPageTemplate.Section>
     </EuiPageTemplate>
   );
 };

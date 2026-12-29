@@ -6,9 +6,9 @@
  */
 
 import React from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiToolTip, useEuiTheme } from '@elastic/eui';
-import { FormattedRelative } from '@kbn/i18n-react';
+import { EuiFlexGroup, EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import { InvestigatingBadge } from './investigating_badge';
+import { RelativeTime } from './relative_time';
 import type { InvestigationRow } from './to_investigation_row';
 import { TABLE } from './translations';
 
@@ -51,11 +51,7 @@ export const LastUpdatedCell: React.FC<LastUpdatedCellProps> = ({
     >
       {showsTime && (
         <EuiFlexItem grow={false}>
-          <EuiToolTip content={new Date(updatedAt).toLocaleString()}>
-            <span tabIndex={0}>
-              <FormattedRelative value={new Date(updatedAt)} />
-            </span>
-          </EuiToolTip>
+          <RelativeTime value={updatedAt} />
         </EuiFlexItem>
       )}
       {showsTime && label && (

@@ -31,10 +31,10 @@ describe('useQueueUrlState', () => {
   it('writes a filter to the URL and returns to the first page, without a history entry', () => {
     const { result, history } = setup('/?page=3');
 
-    act(() => result.current.setFilters({ status: ['open'] }));
+    act(() => result.current.setFilters({ status: ['closed'] }));
 
-    expect(history.location.search).toBe('?status=open');
-    expect(result.current.state).toMatchObject({ status: ['open'], page: 1 });
+    expect(history.location.search).toBe('?status=closed');
+    expect(result.current.state).toMatchObject({ status: ['closed'], page: 1 });
     expect(entryCount(history)).toBe(1);
   });
 

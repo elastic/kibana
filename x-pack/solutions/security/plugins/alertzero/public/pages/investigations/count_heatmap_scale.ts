@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import chroma from 'chroma-js';
 import type { InvestigationSeverity } from '@kbn/agentic-investigations-plugin/common';
 import type { InvestigationsHistogram } from '@kbn/agentic-investigations-plugin/common/investigations/investigation';
 
@@ -17,71 +16,28 @@ export const HEATMAP_SEVERITIES = [
   'low',
 ] as const satisfies readonly InvestigationSeverity[];
 
-/**
- * How far along the ramp a count of one sits when the maximum is large, so the smallest non-zero
- * cell still reads as different from an empty one.
- */
-export const MIN_INTENSITY = 0.15;
+/** Each row's palette has this many shades, from "less" to "more". */
+export const HEATMAP_STEPS = 4;
 
 const HOUR_MS = 60 * 60 * 1000;
-/** Ranges up to this long label their ticks with the time of day, longer ones with the date. */
-const TIME_OF_DAY_TICKS_MAX_SPAN_MS = 48 * HOUR_MS;
-const DEFAULT_MAX_TICKS = 6;
+const DAY_MS = 24 * HOUR_MS;
+/** Ranges up to this long label the axis with times of day. */
+const TIME_OF_DAY_MAX_SPAN_MS = 2 * DAY_MS;
+/** Ranges up to this long label it with dates, longer ones with months. */
+const DAY_MAX_SPAN_MS = 60 * DAY_MS;
+const AXIS_LABEL_COUNT = 5;
 
 /**
- * Where a count sits on the chart's one scale, from 0 (none) to 1 (`max`). Every row shares the
- * scale, so the same count has the same intensity whatever its severity.
+ * The shade a cell takes, 0 (lightest) to `steps - 1`, or -1 for an empty cell. Every row shares
+ * the chart's maximum, so the same count has the same shade whatever its severity.
  */
-export const getCellIntensity = (count: number, max: number): number => {
+export const getCellStep = (count: number, max: number, steps: number = HEATMAP_STEPS): number => {
   if (count <= 0 || max <= 0) {
-    return 0;
+    return -1;
   }
   const share = Math.min(count, max) / max;
-  return MIN_INTENSITY + (1 - MIN_INTENSITY) * share;
+  return Math.min(steps - 1, Math.max(0, Math.ceil(share * steps) - 1));
 };
-
-export interface CellColorInput {
-  count: number;
-  /** The highest count in any cell of the chart. */
-  max: number;
-  /** The severity's full-intensity color. */
-  severityColor: string;
-  /** The page background, which the ramp starts from so it works in light and dark mode. */
-  backgroundColor: string;
-  /** The neutral color of a cell that counted nothing. */
-  emptyColor: string;
-}
-
-/** A cell's fill: the background blended towards the severity's color by the cell's intensity. */
-export const getCellColor = ({
-  count,
-  max,
-  severityColor,
-  backgroundColor,
-  emptyColor,
-}: CellColorInput): string => {
-  const intensity = getCellIntensity(count, max);
-  if (intensity === 0) {
-    return emptyColor;
-  }
-  return chroma.mix(backgroundColor, severityColor, intensity, 'lab').hex();
-};
-
-/** The legend's swatches, from "less" to "more": evenly spaced steps of the same ramp. */
-export const getLegendColors = (
-  backgroundColor: string,
-  fullColor: string,
-  steps: number = 4
-): string[] =>
-  Array.from({ length: steps }, (_, index) =>
-    getCellColor({
-      count: index + 1,
-      max: steps,
-      severityColor: fullColor,
-      backgroundColor,
-      emptyColor: backgroundColor,
-    })
-  );
 
 export interface TimeFormatOptions {
   /** Kibana's `dateFormat:tz`, or undefined for the browser's. */
@@ -108,6 +64,7 @@ const TIME_OF_DAY: Intl.DateTimeFormatOptions = {
   hourCycle: 'h23',
 };
 const DAY: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
+const MONTH: Intl.DateTimeFormatOptions = { month: 'short', year: 'numeric' };
 
 /** A bucket's time span, as in "Dec 10, 01:44 – Dec 10, 04:32". */
 export const formatBucketRange = (
@@ -116,31 +73,23 @@ export const formatBucketRange = (
   options: TimeFormatOptions = {}
 ): string => `${format(from, DATE_AND_TIME, options)} – ${format(to, DATE_AND_TIME, options)}`;
 
-export interface AxisTick {
-  /** Index of the bucket the tick sits under. */
-  index: number;
-  label: string;
-}
-
 /**
- * Evenly spaced ticks under the chart, each labelled with its bucket's start: the time of day for
- * ranges of up to two days, the date for longer ones.
+ * The labels under the chart: `count` times evenly spaced from the range's start to its end, so the
+ * first sits under the first column and the last under the last. Times of day for ranges of up to
+ * two days, dates up to 60 days, then months.
  */
-export const getAxisTicks = (
-  buckets: InvestigationsHistogram['buckets'],
+export const getAxisLabels = (
+  from: string,
+  to: string,
   options: TimeFormatOptions = {},
-  maxTicks: number = DEFAULT_MAX_TICKS
-): AxisTick[] => {
-  if (buckets.length === 0) {
-    return [];
-  }
-  const span =
-    new Date(buckets[buckets.length - 1].to).getTime() - new Date(buckets[0].from).getTime();
-  const labelFormat = span <= TIME_OF_DAY_TICKS_MAX_SPAN_MS ? TIME_OF_DAY : DAY;
-  const step = Math.max(1, Math.ceil(buckets.length / maxTicks));
-
-  return buckets.flatMap((bucket, index) =>
-    index % step === 0 ? [{ index, label: format(bucket.from, labelFormat, options) }] : []
+  count: number = AXIS_LABEL_COUNT
+): string[] => {
+  const start = new Date(from).getTime();
+  const span = new Date(to).getTime() - start;
+  const labelFormat =
+    span <= TIME_OF_DAY_MAX_SPAN_MS ? TIME_OF_DAY : span <= DAY_MAX_SPAN_MS ? DAY : MONTH;
+  return Array.from({ length: count }, (_, index) =>
+    format(start + (span * index) / Math.max(count - 1, 1), labelFormat, options)
   );
 };
 
