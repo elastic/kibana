@@ -399,6 +399,39 @@ describe('InvestigationsQueryService', () => {
       expect(filter).toContain('created_at >= 2026-01-01T00\\:00\\:00.000Z');
     });
 
+    it('keeps only investigations assigned to any of the assignee filter uids', async () => {
+      const { service, client } = setup({
+        searchResults: [
+          conversation('mine', { metadata: { assignees: ['u1'] } }),
+          conversation('theirs', { metadata: { assignees: ['u2'] } }),
+          conversation('nobody', {}),
+        ],
+      });
+
+      const response = await service.list(request, parseQuery({ assignee: ['u1', 'u3'] }));
+
+      expect(response.results.map(({ id }) => id)).toEqual(['mine']);
+      expect(searchFilter(client)).toContain('(metadata.assignees: u1 OR metadata.assignees: u3)');
+    });
+
+    it('matches unassigned investigations for assignee=none, including cleared assignees', async () => {
+      const { service, client } = setup({
+        searchResults: [
+          conversation('mine', { metadata: { assignees: ['u1'] } }),
+          conversation('theirs', { metadata: { assignees: ['u2'] } }),
+          conversation('cleared', { metadata: { assignees: [] } }),
+          conversation('nobody', {}),
+        ],
+      });
+
+      const response = await service.list(request, parseQuery({ assignee: ['none', 'u1'] }));
+
+      expect(response.results.map(({ id }) => id).sort()).toEqual(['cleared', 'mine', 'nobody']);
+      expect(searchFilter(client)).toContain(
+        '(NOT metadata.assignees: * OR metadata.assignees: u1)'
+      );
+    });
+
     it('pushes the last-modified window into the search filter', async () => {
       const { service, client } = setup({ searchResults: [] });
 
@@ -469,6 +502,30 @@ describe('InvestigationsQueryService', () => {
       );
     });
 
+    it.each([
+      ['asc', ['a', 'b-new', 'b-old', 'c']],
+      ['desc', ['c', 'b-new', 'b-old', 'a']],
+    ] as const)('sorts by title case-insensitively, %s', async (sortOrder, expected) => {
+      const { service, client } = setup({
+        searchResults: [
+          conversation('b-old', { title: 'beta', updated_at: '2026-01-01T00:00:00.000Z' }),
+          conversation('c', { title: 'Charlie' }),
+          conversation('b-new', { title: 'Beta', updated_at: '2026-01-02T00:00:00.000Z' }),
+          conversation('a', { title: 'alpha' }),
+        ],
+      });
+
+      const { results } = await service.list(
+        request,
+        parseQuery({ sort_field: 'title', sort_order: sortOrder })
+      );
+
+      expect(results.map(({ id }) => id)).toEqual(expected);
+      expect(client.search).toHaveBeenCalledWith(
+        expect.objectContaining({ sort: { field: 'title', order: sortOrder } })
+      );
+    });
+
     it('starts from the subject index for subject filters and reads the candidates as the caller', async () => {
       const { service, client, subjectSearch } = setup({
         bulkGetResults: [conversation('conv-1'), conversation('other', { template_id: 'x' })],
@@ -500,7 +557,10 @@ describe('InvestigationsQueryService', () => {
       subjectSearch.mockResolvedValue(['conv-1', 'conv-2']);
       impactSearch.mockResolvedValue(['conv-2', 'conv-3']);
 
-      await service.list(request, parseQuery({ subject_id: 'alert-1', entity: 'checkout' }));
+      await service.list(
+        request,
+        parseQuery({ subject_id: 'alert-1', entity: ['checkout', 'cart'] })
+      );
 
       expect(impactSearch).toHaveBeenCalledWith({
         spaceId: SPACE_ID,
@@ -512,8 +572,8 @@ describe('InvestigationsQueryService', () => {
               query: {
                 bool: {
                   should: [
-                    { term: { 'entities.id': 'checkout' } },
-                    { term: { 'entities.name': 'checkout' } },
+                    { terms: { 'entities.id': ['checkout', 'cart'] } },
+                    { terms: { 'entities.name': ['checkout', 'cart'] } },
                   ],
                   minimum_should_match: 1,
                 },

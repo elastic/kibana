@@ -41,6 +41,8 @@ export const createMigrationConfigMock = (
     runOnRoles: ['migrator'],
   },
   useCumulativeLogger: false,
+  cleanupOutdatedIndices: false,
+  cleanupOutdatedIndicesMinAgeDays: 30,
   ...parts,
 });
 

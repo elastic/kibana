@@ -421,4 +421,23 @@ describe('TaskManagerPlugin', () => {
       expect(deleteCurrentNodeSpy).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('registerCredentialOwner', () => {
+    test('rejects empty and duplicate credential owner registrations and returns a scoped client', async () => {
+      const pluginInitializerContext = coreMock.createPluginInitializerContext<TaskManagerConfig>(
+        pluginInitializerContextParams
+      );
+      const taskManagerPlugin = new TaskManagerPlugin(pluginInitializerContext);
+      const setup = taskManagerPlugin.setup(coreMock.createSetup(), { usageCollection: undefined });
+
+      expect(() => setup.registerCredentialOwner('   ')).toThrow(/non-empty/);
+      const client = setup.registerCredentialOwner('workflow:owner-identity');
+      expect(() => setup.registerCredentialOwner('workflow:owner-identity')).toThrow(
+        /already registered/
+      );
+
+      // Calling the scoped client before TaskManager starts rejects cleanly
+      await expect(client.removeIfExists('cred-1')).rejects.toThrow(/must be started/);
+    });
+  });
 });

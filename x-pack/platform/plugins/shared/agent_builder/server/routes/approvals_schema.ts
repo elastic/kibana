@@ -58,7 +58,7 @@ const apiSelectorArraySchema = ({
 };
 
 /**
- * Builds the request schema for destructive API selectors keyed by backend.
+ * Builds the request schema for write API selectors keyed by backend.
  *
  * @param scope - What the selectors are pre-approved for, completing "APIs pre-approved for …"
  * in each backend's description (for example `this run`).

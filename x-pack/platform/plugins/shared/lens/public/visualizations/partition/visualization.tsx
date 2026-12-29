@@ -10,7 +10,7 @@ import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { ColorMapping, PaletteRegistry } from '@kbn/coloring';
-import { DEFAULT_COLOR_MAPPING_CONFIG, getColorsFromMapping } from '@kbn/coloring';
+import { DEFAULT_COLOR_MAPPING_CONFIG } from '@kbn/coloring';
 import type { ThemeServiceStart } from '@kbn/core/public';
 import { VIS_EVENT_TO_TRIGGER } from '@kbn/visualizations-plugin/public';
 import { EuiSpacer } from '@elastic/eui';
@@ -59,6 +59,10 @@ import {
 } from '../../user_messages_ids';
 import { convertToRuntimeState } from './runtime_state';
 import { FlyoutToolbar } from '../../shared_components/flyout_toolbar';
+import {
+  getPaletteColorCount,
+  getPaletteDisplayColors,
+} from '../../shared_components/coloring/utils';
 import { PartitionStyleSettings, PartitionLegendSettings } from './toolbar';
 
 const metricLabel = i18n.translate('xpack.lens.pie.groupMetricLabelSingular', {
@@ -214,20 +218,14 @@ export const getPieVisualization = ({
 
     const datasource = frame.datasourceLayers[layer.layerId];
 
-    let colors: string[] = [];
-    kibanaTheme.theme$
-      .subscribe({
-        next(theme) {
-          const palettes = getKbnPalettes(theme);
-
-          colors = state.layers[0]?.colorMapping
-            ? getColorsFromMapping(palettes, theme.darkMode, state.layers[0].colorMapping)
-            : paletteService
-                .get(state.palette?.name || 'default')
-                .getCategoricalColors(10, state.palette?.params);
-        },
-      })
-      .unsubscribe();
+    const theme = kibanaTheme.getTheme();
+    const colors = getPaletteDisplayColors(
+      paletteService,
+      getKbnPalettes(theme),
+      theme.darkMode,
+      state.palette,
+      state.layers[0]?.colorMapping
+    );
 
     const getPrimaryGroupConfig = (): VisualizationDimensionGroupConfig => {
       const originalOrder = getSortedAccessorsForGroup(datasource, layer, 'primaryGroups');
@@ -794,10 +792,14 @@ export const getPieVisualization = ({
       });
 
       if (hasNonCollapsedSliceBy(layer)) {
+        const paletteName = state.palette?.name || 'default';
         palette.push(
           ...paletteService
-            .get(state.palette?.name || 'default')
-            .getCategoricalColors(10, state.palette?.params)
+            .get(paletteName)
+            .getCategoricalColors(
+              getPaletteColorCount(getKbnPalettes(kibanaTheme.getTheme()), paletteName),
+              state.palette?.params
+            )
         );
       }
     }

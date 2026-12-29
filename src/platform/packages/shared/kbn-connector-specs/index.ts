@@ -58,7 +58,14 @@ export {
 export { SLACK_MESSAGE_EVENT_ID } from './src/specs/slack/constants';
 export { toSlackPlainText } from './src/specs/slack/message_text';
 export { buildSlackThreadUrl } from './src/specs/slack/thread_url';
-export { isToolAction, TEST_CONNECTOR_SUB_ACTION, buildSkill } from './src/connector_spec';
+export {
+  buildSkill,
+  getConnectorAuthType,
+  getSupportedActionNames,
+  isActionSupportedForAuthType,
+  isToolAction,
+  TEST_CONNECTOR_SUB_ACTION,
+} from './src/connector_spec';
 export type {
   ConnectorIngressContext,
   EventDefinition,
