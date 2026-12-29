@@ -14,6 +14,7 @@
  * deployments do not serve, so the suite is local-only until the flag is on by default.
  */
 
+import type { EsClient } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
 import { enableTracesLatencyMap, removeTracesLatencyMapOverride } from '../../shared';
 import { test, testData } from '../fixtures';
@@ -30,12 +31,22 @@ import { tracesLatencyMap } from '../fixtures/synthtrace/traces_latency_map';
 /** The slow traces are at the top of the map, the fast ones in its bottom row. */
 const SLOW_BAND = { from: { x: 0.2, y: 0.05 }, to: { x: 0.8, y: 0.5 } };
 
+const deleteSuiteDocuments = (esClient: EsClient) =>
+  esClient.deleteByQuery({
+    index: 'traces-apm*,metrics-apm*,logs-apm*',
+    query: { term: { 'service.name': LATENCY_MAP_SERVICE } },
+    refresh: true,
+    conflicts: 'proceed',
+  });
+
 test.describe(
   'Traces - latency map',
   // Local servers only: the flag can only be overridden there (see `enableTracesLatencyMap`)
   { tag: ['@local-stateful-classic', '@local-serverless-observability_complete'] },
   () => {
     test.beforeAll(async ({ apmSynthtraceEsClient, esClient }) => {
+      // What an interrupted run or a failed cleanup left behind would add to the 20.0 tpm.
+      await deleteSuiteDocuments(esClient);
       await apmSynthtraceEsClient.index(
         tracesLatencyMap({
           from: new Date(testData.START_DATE).getTime(),
@@ -68,12 +79,7 @@ test.describe(
       // Targeted cleanup so suite-owned docs do not linger for later sequential suites.
       // Do not call apmSynthtraceEsClient.clean() — that would wipe shared opbeans fixtures.
       try {
-        await esClient.deleteByQuery({
-          index: 'traces-apm*,metrics-apm*,logs-apm*',
-          query: { term: { 'service.name': LATENCY_MAP_SERVICE } },
-          refresh: true,
-          conflicts: 'proceed',
-        });
+        await deleteSuiteDocuments(esClient);
       } catch {
         // Continue teardown even if cleanup fails
       }

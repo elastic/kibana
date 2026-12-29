@@ -88,6 +88,17 @@ describe('useLatencyMapState', () => {
     });
   });
 
+  it('drops the table page when the selection or the errors filter changes', () => {
+    const { result, history } = renderState({ search: `${PAGE_SEARCH}&page=2` });
+
+    act(() => result.current.setSelection(selection));
+    expect(getParams(history).page).toBeUndefined();
+
+    history.push({ ...history.location, search: `${history.location.search}&page=2` });
+    act(() => result.current.setFailedOnly(true));
+    expect(getParams(history).page).toBeUndefined();
+  });
+
   it('adds a history entry for a selection: back takes it away', () => {
     const { result, history } = renderState();
 
@@ -157,7 +168,7 @@ describe('useLatencyMapState', () => {
     expect(history.length).toBe(1);
   });
 
-  it('keeps a selection the time range still covers in part', () => {
+  it('cuts a selection the time range covers in part to that part', () => {
     const { result, rerender } = renderState({ search: `${PAGE_SEARCH}&${SELECTION_SEARCH}` });
 
     rerender({
@@ -166,7 +177,8 @@ describe('useLatencyMapState', () => {
       end: '2026-01-01T10:23:00.000Z',
     });
 
-    expect(result.current.selection).toEqual(selection);
+    // Cut to what the range covers: the window the table counts and the links open.
+    expect(result.current.selection).toEqual({ ...selection, from: '2026-01-01T10:08:00.000Z' });
   });
 
   it('reads nothing and leaves the URL alone while the map is not enabled', () => {

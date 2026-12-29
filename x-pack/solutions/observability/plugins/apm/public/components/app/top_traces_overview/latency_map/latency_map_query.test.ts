@@ -8,6 +8,7 @@
 import type { LatencyMapSelection } from '@kbn/trace-latency-map';
 import {
   getDrilldownKuery,
+  clipSelectionToRange,
   getSelectionDrilldown,
   getTraceSelectionParams,
   isFailedOnly,
@@ -146,11 +147,9 @@ describe('isSelectionInRange', () => {
     expect(inRange('2026-01-01T09:50:00.000Z', '2026-01-01T10:06:00.000Z')).toBe(true);
   });
 
-  it('keeps a selection a relative range has only just moved past', () => {
-    expect(inRange('2026-01-01T10:10:30.000Z', '2026-01-01T10:25:30.000Z')).toBe(true);
-  });
-
-  it('drops a selection the range has left behind', () => {
+  it('drops a selection the range has left behind, even by a moment', () => {
+    expect(inRange('2026-01-01T10:10:00.000Z', '2026-01-01T10:25:00.000Z')).toBe(false);
+    expect(inRange('2026-01-01T10:10:30.000Z', '2026-01-01T10:25:30.000Z')).toBe(false);
     expect(inRange('2026-01-01T10:11:00.000Z', '2026-01-01T10:26:00.000Z')).toBe(false);
     expect(inRange('2026-01-01T09:00:00.000Z', '2026-01-01T10:04:00.000Z')).toBe(false);
   });
@@ -183,11 +182,37 @@ describe('getTraceSelectionParams', () => {
   });
 });
 
+describe('clipSelectionToRange', () => {
+  it('keeps a selection the range covers whole', () => {
+    expect(
+      clipSelectionToRange(selection, {
+        start: '2026-01-01T10:00:00.000Z',
+        end: '2026-01-01T10:15:00.000Z',
+      })
+    ).toEqual(selection);
+  });
+
+  it('cuts a selection to the part the range covers', () => {
+    expect(
+      clipSelectionToRange(selection, {
+        start: '2026-01-01T10:08:00.000Z',
+        end: '2026-01-01T10:23:00.000Z',
+      })
+    ).toEqual({ ...selection, from: '2026-01-01T10:08:00.000Z' });
+    expect(
+      clipSelectionToRange(selection, {
+        start: '2026-01-01T09:50:00.000Z',
+        end: '2026-01-01T10:06:00.000Z',
+      })
+    ).toEqual({ ...selection, to: '2026-01-01T10:06:00.000Z' });
+  });
+});
+
 describe('getSelectionDrilldown', () => {
-  it('gives the window as the time range and whole microseconds around the durations', () => {
+  it('gives the window, its end exclusive, as the time range and whole microseconds around the durations', () => {
     expect(getSelectionDrilldown(selection)).toEqual({
       rangeFrom: selection.from,
-      rangeTo: selection.to,
+      rangeTo: '2026-01-01T10:09:59.999Z',
       sampleRangeFrom: 1_000_000,
       sampleRangeTo: 3_162_278,
     });

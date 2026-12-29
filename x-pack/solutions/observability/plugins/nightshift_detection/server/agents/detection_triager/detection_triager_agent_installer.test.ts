@@ -6,7 +6,14 @@
  */
 
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
+import {
+  AgentAccessControlMode,
+  createAgentNotFoundError,
+  SYSTEM_USER_ID,
+} from '@kbn/agent-builder-common';
+import { httpServerMock } from '@kbn/core/server/mocks';
 import { createNightshiftSpaceGate } from '@kbn/nightshift-shared';
+import { NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID } from '../../../common/constants';
 import { DetectionTriagerAgentInstaller } from './detection_triager_agent_installer';
 
 const createInstaller = (ensure: jest.Mock) => {
@@ -19,6 +26,107 @@ const createInstaller = (ensure: jest.Mock) => {
 };
 
 describe('DetectionTriagerAgentInstaller', () => {
+  const profileNotFound = createAgentNotFoundError({ agentId: 'nightshift.detection-triager' });
+
+  it.each([
+    {
+      name: 'binds a stock shared profile',
+      mode: AgentAccessControlMode.Shared,
+      editor: SYSTEM_USER_ID,
+      expectedStatus: undefined,
+    },
+    {
+      name: 'refuses a public profile',
+      mode: AgentAccessControlMode.Public,
+      editor: 'agent-editor',
+      expectedStatus: 409,
+    },
+    {
+      name: 'refuses a customized unbound profile',
+      mode: AgentAccessControlMode.Shared,
+      editor: 'agent-editor',
+      expectedStatus: 409,
+    },
+    {
+      name: 'refuses explicit grants on an unbound profile',
+      mode: AgentAccessControlMode.Shared,
+      editor: SYSTEM_USER_ID,
+      entries: [{ type: 'user', name: 'agent-editor', role: 'editor' }],
+      expectedStatus: 409,
+    },
+    {
+      name: 'reports missing write access as a permission error',
+      mode: AgentAccessControlMode.Shared,
+      editor: SYSTEM_USER_ID,
+      bindingError: profileNotFound,
+      expectedStatus: 403,
+    },
+    {
+      name: 'accepts an existing binding',
+      mode: AgentAccessControlMode.Public,
+      editor: 'admin',
+      existingAccount: 'detection-account',
+      expectedStatus: undefined,
+    },
+    {
+      name: 'repairs a partial binding write even when the profile names the correct account',
+      mode: AgentAccessControlMode.Shared,
+      editor: 'admin',
+      existingAccount: 'detection-account',
+      workloadAccount: 'stale-account',
+      expectedStatus: undefined,
+    },
+  ])(
+    '$name',
+    async ({
+      mode,
+      editor,
+      existingAccount,
+      workloadAccount,
+      entries,
+      bindingError,
+      expectedStatus,
+    }) => {
+      let binding = workloadAccount ?? existingAccount;
+      const installer = new DetectionTriagerAgentInstaller(createNightshiftSpaceGate());
+      installer.set({
+        agentBuilder: {
+          agents: {
+            ensure: async () => {},
+            getRegistry: async () => ({
+              get: async () => ({
+                type: NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID,
+                service_account_id: existingAccount,
+                created_by: { username: SYSTEM_USER_ID },
+                updated_by: { username: editor },
+                access_control: { access_mode: mode, entries: entries ?? [] },
+              }),
+              setServiceAccount: async (_id: string, serviceAccountId: string) => {
+                if (bindingError) throw bindingError;
+                binding = serviceAccountId;
+              },
+            }),
+          },
+        } as unknown as AgentBuilderPluginStart,
+        availability: { cacheMode: 'space', handler: jest.fn() },
+      });
+
+      const result = installer.bind({
+        request: httpServerMock.createKibanaRequest(),
+        spaceId: 'default',
+        serviceAccountId: 'detection-account',
+      });
+
+      if (expectedStatus === undefined) {
+        await result;
+        expect(binding).toBe('detection-account');
+      } else {
+        await expect(result).rejects.toMatchObject({ statusCode: expectedStatus });
+        expect(binding).toBeUndefined();
+      }
+    }
+  );
+
   it('shares one install among the runs that ask at the same time', async () => {
     const ensure = jest.fn().mockResolvedValue(undefined);
     const installer = createInstaller(ensure);

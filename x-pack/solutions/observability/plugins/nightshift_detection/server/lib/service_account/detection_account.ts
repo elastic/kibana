@@ -158,7 +158,7 @@ export class DetectionAccountService {
   }: {
     request: KibanaRequest;
     spaceId: string;
-    fn: (accountRequest: KibanaRequest) => Promise<T>;
+    fn: (accountRequest: KibanaRequest, accountId: string) => Promise<T>;
   }): Promise<T> {
     const accountId = await this.getDetectionEngineAccountId({ spaceId });
 
@@ -169,12 +169,16 @@ export class DetectionAccountService {
     const principal = this.security.authc.getPrincipal(request);
 
     if (principal?.type !== 'service_account') {
-      return this.withDetectionEngineAccount({ spaceId, expectedAccountId: accountId, fn });
+      return this.withDetectionEngineAccount({
+        spaceId,
+        expectedAccountId: accountId,
+        fn: (accountRequest) => fn(accountRequest, accountId),
+      });
     }
 
     this.assertIsSpaceAccount({ serviceAccountId: principal.serviceAccountId, accountId });
 
-    return fn(request);
+    return fn(request, accountId);
   }
 
   /**
