@@ -29,7 +29,7 @@ import {
   WriteHuntEvidenceRequestBody,
   WriteHuntEvidenceResponse,
 } from '@kbn/alertzero-common';
-import { MAX_HUNT_TECHNIQUE_IDS } from '../../../common/hunt_technique_limit';
+import { MAX_HUNT_TECHNIQUE_IDS } from '../../../common/workers/continuous_threat_hunt/hunt_technique_limit';
 import { MAX_HUNT_RETRY_ATTEMPTS } from '../../services/watches/hunt/common/write_hunt_evidence';
 
 interface NestedStep {
@@ -212,6 +212,7 @@ describe('system-security-hunt-execute', () => {
       expect(withFallback.map((step) => step.name)).toEqual([
         'run_hunt_coordinator',
         'add_sse_attachment',
+        'add_unconfirmed_sse_attachment',
       ]);
       for (const step of withFallback) {
         for (const fallback of step['on-failure']?.fallback ?? []) {

@@ -39,7 +39,6 @@ import {
   useAlertingRuleHrefOf,
 } from '../../hooks/use_alerting_rule_href';
 import { useKibanaServices } from '../../hooks/use_kibana_services';
-import { CREATE_ALERT_LABEL } from '../../labels';
 import { ALERT_TEMPLATE_LABELS, formatAlertValue } from './alert_template_meta';
 import { useCreateAlert } from './create_alert_context';
 import { IncompleteRuleList, RecommendedAlerts } from './recommended_alerts';
@@ -74,15 +73,8 @@ export function AlertsTab({
   const { http, notifications } = useKibanaServices();
   const { environment } = useEnvironment();
   const { formatDate } = useFormatters();
-  const {
-    available,
-    canReadRules,
-    canManageRules,
-    canReadAlerts,
-    isStatusLoading,
-    openCreateAlert,
-    rulesRevision,
-  } = useCreateAlert();
+  const { available, canReadRules, canManageRules, canReadAlerts, isStatusLoading, rulesRevision } =
+    useCreateAlert();
 
   const [rules, setRules] = useState<AlertRuleSummary[]>([]);
   const [rulesTruncated, setRulesTruncated] = useState(false);
@@ -425,25 +417,6 @@ export function AlertsTab({
             </EuiFlexItem>
             {rules.length > 0 && recommendations && (
               <EuiFlexItem grow={false}>{recommendations}</EuiFlexItem>
-            )}
-            {canManageRules && (
-              <EuiFlexItem grow={false}>
-                <EuiButton
-                  size="s"
-                  fill
-                  iconType="bell"
-                  onClick={() =>
-                    openCreateAlert({
-                      serviceName,
-                      isMobile,
-                      environment,
-                    })
-                  }
-                  data-test-subj="digitalExperienceAlertsCreateButton"
-                >
-                  {CREATE_ALERT_LABEL}
-                </EuiButton>
-              </EuiFlexItem>
             )}
           </EuiFlexGroup>
         </EuiFlexItem>

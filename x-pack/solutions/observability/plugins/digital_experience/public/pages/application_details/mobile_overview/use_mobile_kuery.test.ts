@@ -23,7 +23,15 @@ beforeEach(() => {
   jest
     .mocked(useOverviewKuery)
     .mockReturnValue({ kuery: 'os.name : "iOS"', setKuery: setOverviewKuery });
-  jest.mocked(useQueryParam).mockReturnValue({ value: 'kind : "crash"', setValue: jest.fn() });
+  const values: Record<string, string> = {
+    sessionsKuery: 'maya',
+    crashesKuery: 'kind : "crash"',
+    networkKuery: 'host : "api.example.com"',
+  };
+  jest.mocked(useQueryParam).mockImplementation((key) => ({
+    value: values[key],
+    setValue: jest.fn(),
+  }));
   jest.mocked(useUpdateUrlQuery).mockReturnValue(updateUrlQuery);
 });
 
@@ -32,6 +40,20 @@ describe('useMobileKuery', () => {
     const { result } = renderHook(() => useMobileKuery(tab));
 
     expect(result.current).toEqual({ kuery: 'os.name : "iOS"', setKuery: setOverviewKuery });
+  });
+
+  it('reads the Sessions tab its own sessionsKuery, apart from the Overview whole-value terms', () => {
+    const { result } = renderHook(() => useMobileKuery('sessions'));
+
+    expect(result.current.kuery).toBe('maya');
+    expect(useQueryParam).toHaveBeenCalledWith('sessionsKuery');
+    result.current.setKuery('  iphone and crash_count >= 1 ');
+    expect(updateUrlQuery).toHaveBeenLastCalledWith({
+      sessionsKuery: 'iphone and crash_count >= 1',
+    });
+    result.current.setKuery('  ');
+    expect(updateUrlQuery).toHaveBeenLastCalledWith({ sessionsKuery: undefined });
+    expect(setOverviewKuery).not.toHaveBeenCalled();
   });
 
   it('reads the Crashes tab its own crashesKuery, set trimmed and removed when empty', () => {
@@ -43,6 +65,18 @@ describe('useMobileKuery', () => {
     expect(updateUrlQuery).toHaveBeenLastCalledWith({ crashesKuery: 'release : "1.0.0"' });
     result.current.setKuery('  ');
     expect(updateUrlQuery).toHaveBeenLastCalledWith({ crashesKuery: undefined });
+    expect(setOverviewKuery).not.toHaveBeenCalled();
+  });
+
+  it('reads the Network tab its own networkKuery, set trimmed and removed when empty', () => {
+    const { result } = renderHook(() => useMobileKuery('network'));
+
+    expect(result.current.kuery).toBe('host : "api.example.com"');
+    expect(useQueryParam).toHaveBeenCalledWith('networkKuery');
+    result.current.setKuery('  host : "cdn.example.com" ');
+    expect(updateUrlQuery).toHaveBeenLastCalledWith({ networkKuery: 'host : "cdn.example.com"' });
+    result.current.setKuery('  ');
+    expect(updateUrlQuery).toHaveBeenLastCalledWith({ networkKuery: undefined });
     expect(setOverviewKuery).not.toHaveBeenCalled();
   });
 });

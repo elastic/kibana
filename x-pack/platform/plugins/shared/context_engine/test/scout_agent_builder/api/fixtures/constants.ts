@@ -43,6 +43,9 @@ export const AI_INDEX_INTERNAL_PATH = 'internal/context_engine/ai_index';
 export const aiIndexDreamingPath = (aiIndexId: string) =>
   `${AI_INDEX_INTERNAL_PATH}/${aiIndexId}/dreaming`;
 
+export const aiIndexRunSettingsPath = (aiIndexId: string) =>
+  `${AI_INDEX_INTERNAL_PATH}/${aiIndexId}/run_settings`;
+
 /** The internal API that returns one AI Index, whole, as a gzip file. */
 export const aiIndexExportPath = (aiIndexId: string) =>
   `${AI_INDEX_INTERNAL_PATH}/${aiIndexId}/_export`;

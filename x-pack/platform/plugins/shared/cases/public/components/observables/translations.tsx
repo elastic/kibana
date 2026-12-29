@@ -121,9 +121,11 @@ export const REQUIRED_VALUE = i18n.translate('xpack.cases.caseView.observables.r
   defaultMessage: 'Value is required',
 });
 
-export const INVALID_VALUE = i18n.translate('xpack.cases.caseView.observables.invalidValue', {
-  defaultMessage: 'Value is invalid',
-});
+export const INVALID_VALUE = (typeLabel: string) =>
+  i18n.translate('xpack.cases.caseView.observables.invalidValue', {
+    values: { typeLabel },
+    defaultMessage: "This value doesn't match the expected format for {typeLabel}.",
+  });
 
 export const INVALID_EMAIL = i18n.translate('xpack.cases.caseView.observables.invalidEmail', {
   defaultMessage: 'Value should be a valid email',
@@ -151,30 +153,6 @@ export const EXTRACT_OBSERVABLES_LABEL = i18n.translate(
   }
 );
 
-export const AGENT_ID = i18n.translate('xpack.cases.caseView.observables.agentId', {
-  defaultMessage: 'Agent id',
-});
-
-export const HOST_NAME = i18n.translate('xpack.cases.caseView.observables.hostName', {
-  defaultMessage: 'Host name',
-});
-
-export const IP = i18n.translate('xpack.cases.caseView.observables.ip', {
-  defaultMessage: 'IP',
-});
-
-export const FILE_PATH = i18n.translate('xpack.cases.caseView.observables.filePath', {
-  defaultMessage: 'File path',
-});
-
-export const FILE_HASH = i18n.translate('xpack.cases.caseView.observables.fileHash', {
-  defaultMessage: 'File hash',
-});
-
-export const DOMAIN = i18n.translate('xpack.cases.caseView.observables.domain', {
-  defaultMessage: 'Domain',
-});
-
 export const DEFAULT_OBSERVABLE_TYPES_MODAL_BUTTON_ARIA_LABEL = i18n.translate(
   'xpack.cases.caseView.observables.defaultObservableTypesModalButtonAriaLabel',
   {
@@ -186,7 +164,7 @@ export const DEFAULT_OBSERVABLE_TYPES_MODAL_DESCRIPTION = i18n.translate(
   'xpack.cases.caseView.observables.defaultObservableTypesModalDescription',
   {
     defaultMessage:
-      'When auto-extract observables is on, available values from the following ECS fields are added as observables.',
+      'When auto-extract observables is on, values from the following fields are added as observables. Excluded values and match patterns still apply.',
   }
 );
 
@@ -219,3 +197,139 @@ export const BULK_DELETE_MESSAGE = (count: number) =>
     defaultMessage:
       'Are you sure you want to delete {count, plural, one {this observable} other {these observables}}?',
   });
+
+export const DELETED_OBSERVABLE_TYPE = i18n.translate(
+  'xpack.cases.caseView.observables.deletedObservableType',
+  {
+    defaultMessage: 'Deleted type',
+  }
+);
+
+export const FILTER_OBSERVABLES_BY_TYPE = i18n.translate(
+  'xpack.cases.caseView.observables.filterByType',
+  {
+    defaultMessage: 'Observable type',
+  }
+);
+
+export const OBSERVABLE_TYPE_FILTER_BUTTON = (selection: string) =>
+  i18n.translate('xpack.cases.caseView.observables.typeFilter.button', {
+    values: { selection },
+    defaultMessage: 'Type: {selection}',
+  });
+
+export const OBSERVABLE_TYPE_FILTER_ALL = i18n.translate(
+  'xpack.cases.caseView.observables.typeFilter.all',
+  {
+    defaultMessage: 'All',
+  }
+);
+
+export const OBSERVABLE_TYPE_FILTER_MORE = (labels: string, count: number) =>
+  i18n.translate('xpack.cases.caseView.observables.typeFilter.more', {
+    values: { labels, count },
+    defaultMessage: '{labels} +{count}',
+  });
+
+export const OBSERVABLE_TYPE_FILTER_SEARCH = i18n.translate(
+  'xpack.cases.caseView.observables.typeFilter.search',
+  {
+    defaultMessage: 'Search types',
+  }
+);
+
+export const OBSERVABLE_TYPE_FILTER_BUILT_IN_GROUP = i18n.translate(
+  'xpack.cases.caseView.observables.typeFilter.builtInGroup',
+  {
+    defaultMessage: 'Built-in',
+  }
+);
+
+export const OBSERVABLE_TYPE_FILTER_CUSTOM_GROUP = i18n.translate(
+  'xpack.cases.caseView.observables.typeFilter.customGroup',
+  {
+    defaultMessage: 'Custom',
+  }
+);
+
+export const OBSERVABLE_TYPE_FILTER_CLEAR = i18n.translate(
+  'xpack.cases.caseView.observables.typeFilter.clear',
+  {
+    defaultMessage: 'Clear',
+  }
+);
+
+export const NO_MATCHING_OBSERVABLES = i18n.translate(
+  'xpack.cases.caseView.observables.noMatchingObservables',
+  {
+    defaultMessage: 'No observables match the selected types',
+  }
+);
+
+export const OBSERVABLES_LOAD_ERROR = i18n.translate('xpack.cases.caseView.observables.loadError', {
+  defaultMessage: "We couldn't load the observables. Select Refresh to try again.",
+});
+
+export const OBSERVABLES_PAGINATION = i18n.translate(
+  'xpack.cases.caseView.observables.pagination',
+  {
+    defaultMessage: 'Observables pages',
+  }
+);
+
+export const OBSERVABLES_ROWS_PER_PAGE = (rowsPerPage: number) =>
+  i18n.translate('xpack.cases.caseView.observables.rowsPerPage', {
+    values: { rowsPerPage },
+    defaultMessage: 'Rows per page: {rowsPerPage}',
+  });
+
+export const OBSERVABLES_ROWS_PER_PAGE_MENU = i18n.translate(
+  'xpack.cases.caseView.observables.rowsPerPageMenu',
+  {
+    defaultMessage: 'Rows per page',
+  }
+);
+
+export const OBSERVABLES_ROWS_PER_PAGE_OPTION = (rowsPerPage: number) =>
+  i18n.translate('xpack.cases.caseView.observables.rowsPerPageOption', {
+    values: { rowsPerPage },
+    defaultMessage: '{rowsPerPage} rows',
+  });
+
+export const OBSERVABLES_PAGE_RANGE = (first: number, last: number, total: number) =>
+  i18n.translate('xpack.cases.caseView.observables.pageRange', {
+    values: { first, last, total },
+    defaultMessage: '{first}–{last} of {total}',
+  });
+
+export const OBSERVABLES_PREVIOUS_PAGE = i18n.translate(
+  'xpack.cases.caseView.observables.previousPage',
+  {
+    defaultMessage: 'Previous page',
+  }
+);
+
+export const OBSERVABLES_NEXT_PAGE = i18n.translate('xpack.cases.caseView.observables.nextPage', {
+  defaultMessage: 'Next page',
+});
+
+export const NOT_AUTO_EXTRACTED = i18n.translate(
+  'xpack.cases.caseView.observables.notAutoExtracted',
+  {
+    defaultMessage: 'Not auto-extracted',
+  }
+);
+
+export const MANAGE_IN_CASE_SETTINGS = i18n.translate(
+  'xpack.cases.caseView.observables.manageInCaseSettings',
+  {
+    defaultMessage: 'Manage in Case settings',
+  }
+);
+
+export const GENERIC_OBSERVABLE_TYPE = i18n.translate(
+  'xpack.cases.caseView.observables.genericObservableType',
+  {
+    defaultMessage: 'the selected observable type',
+  }
+);

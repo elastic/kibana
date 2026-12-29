@@ -16,16 +16,20 @@ import {
   EuiHighlight,
   EuiInMemoryTable,
   EuiLink,
+  EuiText,
   EuiToolTip,
 } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EmptyCellValue } from '@kbn/shared-ux-column-presets';
 import { EBT_CLICK_ACTIONS, getEbtProps } from '@kbn/ebt-click';
+import { formatApdexThreshold } from '../../../../common/apdex';
 import type { VitalRatings } from '../../../../common/types/applications';
 import type { CoreWebVital } from '../../../../common/core_web_vitals';
 import { CORE_WEB_VITAL } from '../../../../common/core_web_vitals';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../../../common/feature';
+import { ExperienceScoreExplanation } from '../../../components/experience_info';
+import { ExperienceScore } from '../../../components/apdex_score';
 import { WebVitalValue } from '../../../components/web_vital_badges';
 import { VitalRatingShares } from '../../../components/vital_rating_shares';
 import {
@@ -43,7 +47,7 @@ import type { ApplicationRow } from '../utils/filter_applications';
 import { ApplicationAlerts } from '../components/application_alerts';
 import type { IngestColumnState } from '../components/ingest_column';
 import { SORT_BY_INGEST, ingestColumn } from '../components/ingest_column';
-import { renderLastSeen } from '../components/render_last_seen';
+import { renderLastSeen } from '../../../utils/render_last_seen';
 import {
   applicationColumnPreset,
   metricColumnPreset,
@@ -135,6 +139,11 @@ const APPLICATION_COLUMN = i18n.translate(
 const PAGE_LOADS_COLUMN = i18n.translate('xpack.digitalExperience.applications.pageLoadsColumn', {
   defaultMessage: 'Page loads',
 });
+
+const SESSION_APDEX_COLUMN = i18n.translate(
+  'xpack.digitalExperience.applications.sessionApdexColumn',
+  { defaultMessage: 'Session Apdex' }
+);
 
 const LCP_COLUMN = i18n.translate('xpack.digitalExperience.applications.lcpColumn', {
   defaultMessage: 'LCP (p75)',
@@ -318,6 +327,49 @@ export function WebApplicationsTable({
       render: renderCount(formatters),
     };
 
+    // Nulls sort last in either direction: EUI's default comparator pushes them to the end.
+    const experienceScoreColumn: EuiBasicTableColumn<ApplicationRow> = {
+      field: 'experience.score',
+      name: SESSION_APDEX_COLUMN,
+      // Each application rates its sessions with its own T, which its row shows under the score.
+      nameTooltip: { content: <ExperienceScoreExplanation applicationType="web" /> },
+      dataType: 'number',
+      sortable: true,
+      ...metricColumnPreset<ApplicationRow>(),
+      render: (score: number | null, { experience }: ApplicationRow) =>
+        score === null || !experience ? (
+          <EmptyCellValue />
+        ) : (
+          <EuiFlexGroup
+            direction="column"
+            gutterSize="none"
+            alignItems="flexEnd"
+            data-test-subj="digitalExperienceExperienceScore"
+          >
+            <EuiFlexItem grow={false}>
+              <ExperienceScore
+                score={score}
+                samples={experience.samples}
+                data-test-subj="digitalExperienceExperienceScoreValue"
+              />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiText size="xs" color="subdued">
+                {experience.isDefault
+                  ? i18n.translate('xpack.digitalExperience.applications.apdexThresholdDefault', {
+                      defaultMessage: 'T = {threshold} (default)',
+                      values: { threshold: formatApdexThreshold(experience.thresholdMs) },
+                    })
+                  : i18n.translate('xpack.digitalExperience.applications.apdexThreshold', {
+                      defaultMessage: 'T = {threshold}',
+                      values: { threshold: formatApdexThreshold(experience.thresholdMs) },
+                    })}
+              </EuiText>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        ),
+    };
+
     const optionalColumns: Record<OptionalColumnId, EuiBasicTableColumn<ApplicationRow>> = {
       errorRate: {
         field: 'jsErrors.perPageLoad',
@@ -390,6 +442,7 @@ export function WebApplicationsTable({
       applicationColumn,
       ingestColumn<ApplicationRow>(ingest),
       pageLoadsColumn,
+      experienceScoreColumn,
       ...OPTIONAL_COLUMN_IDS.filter((id) => visibleColumns.has(id)).map(
         (id) => optionalColumns[id]
       ),

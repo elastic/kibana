@@ -977,6 +977,17 @@ describe('Trusted devices form', () => {
   });
 
   describe('Suggestions API gating', () => {
+    let user: ReturnType<typeof userEvent.setup>;
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
     it('should call suggestions hook with enabled=true when index has fields', async () => {
       (useFetchIndex as jest.Mock).mockReturnValue([
         false,
@@ -1035,19 +1046,24 @@ describe('Trusted devices form', () => {
       await render();
       (useGetTrustedDeviceSuggestions as jest.Mock).mockClear();
 
-      await userEvent.type(getEntryValueField(), 'abc');
+      await user.type(getEntryValueField(), 'abc');
+      act(() => {
+        jest.advanceTimersByTime(499);
+      });
 
       expect(useGetTrustedDeviceSuggestions).not.toHaveBeenCalledWith(
         expect.objectContaining({ query: 'abc' })
       );
 
-      await waitFor(() =>
-        expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
-          expect.objectContaining({
-            field: TrustedDeviceConditionEntryField.DEVICE_ID,
-            query: 'abc',
-          })
-        )
+      act(() => {
+        jest.advanceTimersByTime(1);
+      });
+
+      expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          field: TrustedDeviceConditionEntryField.DEVICE_ID,
+          query: 'abc',
+        })
       );
     });
 
@@ -1066,7 +1082,7 @@ describe('Trusted devices form', () => {
           .mockClear();
 
         await render();
-        await userEvent.type(getEntryValueField(), 'abc');
+        await user.type(getEntryValueField(), 'abc');
 
         await waitFor(() =>
           expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
@@ -1081,21 +1097,22 @@ describe('Trusted devices form', () => {
 
     it('should start from an empty search when switching back to a previously searched field', async () => {
       const hookMock = useGetTrustedDeviceSuggestions as jest.Mock;
-      const selectField = async (field: TrustedDeviceConditionEntryField) => {
-        await userEvent.click(getEntryFieldSelect());
-        await userEvent.click(screen.getByRole('option', { name: CONDITION_FIELD_TITLE[field] }));
-        rerenderWithLatestProps();
+      const selectField = (field: TrustedDeviceConditionEntryField) => {
+        formProps.item = createItem({ entries: [createEntry(field, 'match', '')] });
+        rerender();
       };
 
       await render();
-      await userEvent.type(getEntryValueField(), 'abc');
-      await waitFor(() =>
-        expect(hookMock).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'abc' }))
-      );
+      await user.type(getEntryValueField(), 'abc');
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      expect(hookMock).toHaveBeenLastCalledWith(expect.objectContaining({ query: 'abc' }));
 
-      await selectField(TrustedDeviceConditionEntryField.HOST);
+      await user.tab();
+      selectField(TrustedDeviceConditionEntryField.HOST);
       const callsBeforeSwitchingBack = hookMock.mock.calls.length;
-      await selectField(TrustedDeviceConditionEntryField.DEVICE_ID);
+      selectField(TrustedDeviceConditionEntryField.DEVICE_ID);
 
       expect(hookMock).toHaveBeenLastCalledWith(
         expect.objectContaining({ field: TrustedDeviceConditionEntryField.DEVICE_ID, query: '' })
@@ -1126,7 +1143,7 @@ describe('Trusted devices form', () => {
       it('should offer values returned by the server for the typed text', async () => {
         await render();
 
-        await userEvent.type(getEntryValueField(), 'Host-Z');
+        await user.type(getEntryValueField(), 'Host-Z');
 
         expect(await screen.findByRole('option', { name: 'Host-Zulu' })).toBeInTheDocument();
       });
@@ -1134,7 +1151,7 @@ describe('Trusted devices form', () => {
       it('should keep matching default suggestions case-insensitively when the server returns none', async () => {
         await render();
 
-        await userEvent.type(getEntryValueField(), 'host-a');
+        await user.type(getEntryValueField(), 'host-a');
         await waitFor(() =>
           expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
             expect.objectContaining({ query: 'host-a' })
@@ -1148,7 +1165,7 @@ describe('Trusted devices form', () => {
       it('should keep the options on screen while the typed search is loading', async () => {
         await render();
 
-        await userEvent.type(getEntryValueField(), 'Host');
+        await user.type(getEntryValueField(), 'Host');
         await waitFor(() =>
           expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
             expect.objectContaining({ query: 'Host' })
@@ -1163,10 +1180,10 @@ describe('Trusted devices form', () => {
       it('should keep the previous typed results while a refined search is loading', async () => {
         await render();
 
-        await userEvent.type(getEntryValueField(), 'Host-Z');
+        await user.type(getEntryValueField(), 'Host-Z');
         expect(await screen.findByRole('option', { name: 'Host-Zulu' })).toBeInTheDocument();
 
-        await userEvent.type(getEntryValueField(), 'u');
+        await user.type(getEntryValueField(), 'u');
         await waitFor(() =>
           expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
             expect.objectContaining({ query: 'Host-Zu' })
@@ -1179,11 +1196,11 @@ describe('Trusted devices form', () => {
       it('should not keep typed results for an unrelated search', async () => {
         await render();
 
-        await userEvent.type(getEntryValueField(), 'Host-Z');
+        await user.type(getEntryValueField(), 'Host-Z');
         expect(await screen.findByRole('option', { name: 'Host-Zulu' })).toBeInTheDocument();
 
-        await userEvent.clear(getEntryValueField());
-        await userEvent.type(getEntryValueField(), 'zu');
+        await user.clear(getEntryValueField());
+        await user.type(getEntryValueField(), 'zu');
         await waitFor(() =>
           expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
             expect.objectContaining({ query: 'zu' })

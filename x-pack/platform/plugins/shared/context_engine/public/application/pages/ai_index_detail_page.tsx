@@ -50,7 +50,6 @@ import { useKnowledgeDocumentsCount } from '../hooks/use_knowledge_documents_cou
 import { useMemoryEnabled } from '../hooks/use_memory_enabled';
 import { useNavigation } from '../hooks/use_navigation';
 import { useSetupWizard } from '../hooks/use_setup_wizard';
-import { useSetupWizardEnabled } from '../hooks/use_setup_wizard_enabled';
 import { useSetupWizardProgress } from '../hooks/use_setup_wizard_progress';
 import { getVisibleAutomations, getVisibleWorkflowIds } from '../utils/visible_automations';
 import {
@@ -115,13 +114,7 @@ export const AiIndexDetailPage = () => {
   const isSourcesTab =
     useRouteMatch({ path: CONTEXT_ENGINE_PATHS.detailSources, exact: true }) !== null;
   const isKnowledgeIndicatorsTab =
-    useRouteMatch({
-      path: [
-        CONTEXT_ENGINE_PATHS.detailKnowledgeDocuments,
-        CONTEXT_ENGINE_PATHS.detailKnowledgeDocument,
-      ],
-      exact: true,
-    }) !== null;
+    useRouteMatch({ path: CONTEXT_ENGINE_PATHS.detailKnowledgeDocuments, exact: true }) !== null;
   const isSettingsTab =
     useRouteMatch({
       path: CONTEXT_ENGINE_PATHS.detailSettings,
@@ -224,11 +217,9 @@ export const AiIndexDetailPage = () => {
     [automations, isMemoryEnabled]
   );
   const isManaged = aiIndex?.managed === true;
-  const isSetupWizardEnabled = useSetupWizardEnabled();
   const setupWizardProgress = useSetupWizardProgress({
     aiIndex,
     isMemoryEnabled,
-    isSetupWizardEnabled,
   });
   const setupWizard = useSetupWizard({
     aiIndexId: id,
@@ -237,7 +228,6 @@ export const AiIndexDetailPage = () => {
     isProgressLoading: setupWizardProgress.isLoading,
     isProgressError: setupWizardProgress.isError,
     isActive: isOverviewTab,
-    isEnabled: isSetupWizardEnabled,
   });
   // The setup wizard replaces the "AI index created" callout.
   const isSetupWizardShown = setupWizard.status === 'shown';
@@ -502,13 +492,7 @@ export const AiIndexDetailPage = () => {
       <Route path={CONTEXT_ENGINE_PATHS.detailSources} exact>
         {sourcesPanel}
       </Route>
-      <Route
-        path={[
-          CONTEXT_ENGINE_PATHS.detailKnowledgeDocuments,
-          CONTEXT_ENGINE_PATHS.detailKnowledgeDocument,
-        ]}
-        exact
-      >
+      <Route path={CONTEXT_ENGINE_PATHS.detailKnowledgeDocuments} exact>
         {aiIndex ? <KnowledgeDocumentsPanel aiIndex={aiIndex} discoverHref={discoverHref} /> : null}
       </Route>
       <Route path={CONTEXT_ENGINE_PATHS.detailSettings} exact>

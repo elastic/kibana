@@ -31,9 +31,8 @@ export interface RecordingProxy {
   requests: string[];
 }
 
-/** An HTTP proxy that records each request it forwards. */
-export const createRecordingProxy = (): RecordingProxy => {
-  const server = createServer();
+/** An HTTP proxy that records each request it forwards. Pass an https server for an https proxy. */
+export const createRecordingProxy = (server: Server = createServer()): RecordingProxy => {
   proxy.createProxy(server);
   const requests: string[] = [];
   server.prependListener('request', (request) => {

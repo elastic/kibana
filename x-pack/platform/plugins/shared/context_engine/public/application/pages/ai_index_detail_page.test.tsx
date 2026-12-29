@@ -49,7 +49,6 @@ import { SETUP_WIZARD_STORAGE_KEY } from '../utils/setup_wizard_storage';
 import { SETUP_WIZARD_STEPS } from '../components/ai_index_detail/setup_wizard';
 import { RECENT_KNOWLEDGE_DOCUMENTS_QUERY } from '../components/ai_index_detail';
 import { useMemoryEnabled } from '../hooks/use_memory_enabled';
-import { useSetupWizardEnabled } from '../hooks/use_setup_wizard_enabled';
 import { useAiIndexDreaming } from '../hooks/use_ai_index_dreaming';
 import type { LatestWorkflowExecution } from '../hooks/use_latest_workflow_execution';
 
@@ -170,12 +169,20 @@ jest.mock('../hooks/use_setup_poll', () => ({
   useSetupPoll: (...args: unknown[]) => mockUseSetupPoll(...args),
 }));
 
-jest.mock('../hooks/use_setup_wizard_enabled', () => ({
-  useSetupWizardEnabled: jest.fn(() => true),
-}));
-
 jest.mock('../hooks/use_ai_index_dreaming', () => ({
   useAiIndexDreaming: jest.fn(),
+}));
+
+jest.mock('../hooks/use_dreaming_templates', () => ({
+  useDreamingTemplates: jest.fn(() => ({ templates: [], isLoading: false, error: undefined })),
+}));
+
+jest.mock('../hooks/use_ki_type_counts', () => ({
+  useKiTypeCounts: jest.fn(() => ({ data: undefined })),
+}));
+
+jest.mock('../hooks/use_run_settings', () => ({
+  useRunSettings: jest.fn(() => ({ runSettings: undefined, isLoading: false, isError: false })),
 }));
 
 const mockDefaultLatestWorkflowExecution = (): LatestWorkflowExecution => ({
@@ -183,6 +190,7 @@ const mockDefaultLatestWorkflowExecution = (): LatestWorkflowExecution => ({
   unavailableWorkflowIds: [],
   isRunning: false,
   activeExecutionId: undefined,
+  activeWorkflowId: undefined,
   isError: false,
   isLoading: false,
 });
@@ -201,7 +209,6 @@ jest.mock('../hooks/use_agent_builder_agents', () => ({
 }));
 
 const mockUseMemoryEnabled = jest.mocked(useMemoryEnabled);
-const mockUseSetupWizardEnabled = jest.mocked(useSetupWizardEnabled);
 const mockUseAiIndexDreaming = jest.mocked(useAiIndexDreaming);
 const preferenceDreaming = { enabled: true, facts: [{ type: 'preference' }] };
 
@@ -391,7 +398,6 @@ describe('AiIndexDetailPage', () => {
     mockUseListKi.mockImplementation(() => defaultListKiMock);
     mockUseSessionMemoryExists.mockImplementation(() => sessionMemoryResult());
     mockUseMemoryEnabled.mockReturnValue(true);
-    mockUseSetupWizardEnabled.mockReturnValue(true);
     mockUseAiIndexDreaming.mockReturnValue({
       dreaming: undefined,
       workflowIds: [],
@@ -594,18 +600,6 @@ describe('AiIndexDetailPage', () => {
       await waitFor(() =>
         expect(screen.queryByTestId('contextAiIndexOverviewLoading')).not.toBeInTheDocument()
       );
-      expect(screen.queryByTestId('contextSetupWizard')).not.toBeInTheDocument();
-    });
-
-    it('shows the normal Overview while the setup wizard setting is off', async () => {
-      mockUseSetupWizardEnabled.mockReturnValue(false);
-      const services = createServices();
-      services.http.get.mockResolvedValue({ ...aiIndex, sources: [] });
-
-      renderWithProviders(services);
-      await waitForAiIndexDetailLoaded();
-
-      expect(screen.queryByTestId('contextAiIndexOverviewLoading')).not.toBeInTheDocument();
       expect(screen.queryByTestId('contextSetupWizard')).not.toBeInTheDocument();
     });
 

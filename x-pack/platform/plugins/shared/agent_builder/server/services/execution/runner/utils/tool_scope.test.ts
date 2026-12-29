@@ -27,14 +27,16 @@ describe('createToolScope', () => {
       origin: ToolOrigin.registry,
       type: ToolType.builtin,
     });
-    toolManager.getToolIdMapping.mockReturnValue(new Map([['platform_search', tool.id]]));
+    toolManager.resolveToolId.mockImplementation((toolName) =>
+      toolName === 'platform_search' ? tool.id : toolName
+    );
     return { toolManager, tool, schema, toolScope: createToolScope({ toolManager }) };
   };
 
-  it('resolves model-facing tool names to internal ids', () => {
-    const { toolScope } = setup();
+  it('resolves model-facing tool names through the tool manager', () => {
+    const { toolScope, toolManager } = setup();
     expect(toolScope.resolveToolId('platform_search')).toBe('platform.search');
-    expect(toolScope.resolveToolId('platform.search')).toBe('platform.search');
+    expect(toolManager.resolveToolId).toHaveBeenCalledWith('platform_search');
   });
 
   it('returns the schema of a tool of the run', async () => {

@@ -83,7 +83,10 @@ const buildChangedOnlyQuery = (
 export const prefetchChangedListFieldIdsByQuery = async (
   esClient: ElasticsearchClient,
   index: string | string[],
-  query: estypes.QueryDslQueryContainer,
+  {
+    query,
+    runtimeMappings,
+  }: { query: estypes.QueryDslQueryContainer; runtimeMappings?: estypes.MappingRuntimeFields },
   field: string,
   rawToAdd: string[],
   rawToRemove: string[],
@@ -106,6 +109,8 @@ export const prefetchChangedListFieldIdsByQuery = async (
   if (!changedOnlyQuery) {
     return { changedIds: [], actualAdded: [], actualRemoved: [], truncated: false };
   }
+  // The search must read the same fields as the update. If the fields are different, the
+  // two requests match different alerts. The event then reports an alert that did not change.
   const searchResponse = await esClient.search({
     index: resolveIndex(index),
     query: changedOnlyQuery,
@@ -113,6 +118,7 @@ export const prefetchChangedListFieldIdsByQuery = async (
     size: MAX_ALERTS_PER_TRIGGER,
     track_total_hits: MAX_ALERTS_PER_TRIGGER + 1,
     ignore_unavailable: true,
+    ...(runtimeMappings ? { runtime_mappings: runtimeMappings } : {}),
   });
   if (searchResponse.timed_out || (searchResponse._shards.failed ?? 0) > 0) {
     throw new Error('Incomplete prefetch response; suppressing event to avoid an incomplete delta');

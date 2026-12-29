@@ -29,6 +29,11 @@ export interface CreateProvisioningCallbackRequest {
     provider: CloudProvider;
     /** Telemetry only: the UI surface the launch came from. */
     surface?: IacCallbackLaunchSurface;
+    /**
+     * For a stack update: the cloud connector whose stack is being updated. The report then
+     * records the template details on that connector instead of creating one.
+     */
+    cloud_connector_id?: string;
   };
 }
 

@@ -15,4 +15,7 @@ import type { ScorecardReport } from '../../../common/types/scorecard';
  */
 export const hasRegression = ({ coreWebVitals, sections }: ScorecardReport): boolean =>
   sections.some(({ measures }) => measures.some(({ direction }) => direction === 'worse')) ||
-  (coreWebVitals.current.status === 'failed' && coreWebVitals.previous.status !== 'failed');
+  (coreWebVitals.current.status === 'failed' &&
+    (coreWebVitals.previous.status === 'passed' ||
+      (coreWebVitals.previous.status === 'notAssessed' &&
+        sections.some(({ measures }) => measures.some(({ previous }) => previous !== null)))));

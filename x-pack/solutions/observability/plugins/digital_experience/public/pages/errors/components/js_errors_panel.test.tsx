@@ -17,6 +17,11 @@ import { JsErrorsPanel } from './js_errors_panel';
 
 jest.mock('../../../hooks/use_kibana_services');
 
+const mockOpenCreateAlert = jest.fn();
+jest.mock('../../alerts/create_alert_context', () => ({
+  useCreateAlert: () => ({ canManageRules: true, openCreateAlert: mockOpenCreateAlert }),
+}));
+
 // The chart draws on a canvas, which jsdom has none of: its data is what the panel decides.
 jest.mock('./error_histogram', () => ({
   ErrorHistogram: jest.fn(({ histogram }: { histogram: number[] }) => (
@@ -63,7 +68,12 @@ const Wrapper = ({ children }: { children: React.ReactNode }) => {
 const renderPanel = (
   errors = ERRORS,
   isLoading = false,
-  compact: { maxRows?: number; viewAllHref?: string; histogramRange?: typeof HISTOGRAM_RANGE } = {}
+  compact: {
+    maxRows?: number;
+    viewAllHref?: string;
+    histogramRange?: typeof HISTOGRAM_RANGE;
+    sessionJsErrors?: number;
+  } = {}
 ) => {
   return render(<JsErrorsPanel errors={errors} isLoading={isLoading} {...compact} />, {
     wrapper: Wrapper,
@@ -75,12 +85,41 @@ const openError = (message: string) => {
 };
 
 beforeEach(() => {
+  mockOpenCreateAlert.mockClear();
   jest.mocked(useKibanaServices).mockReturnValue({
     uiSettings: createUiSettingsMock(),
   } as unknown as ReturnType<typeof useKibanaServices>);
 });
 
 describe('JsErrorsPanel', () => {
+  it("starts the alert of a group from the view's filters and KQL query", () => {
+    const filters = { browser: [{ value: 'Chrome', exclude: false }] };
+    const kuery = 'user_agent.name : "Chrome"';
+    render(
+      <JsErrorsPanel
+        errors={ERRORS}
+        isLoading={false}
+        serviceName="shop"
+        environment="production"
+        filters={filters}
+        kuery={kuery}
+      />,
+      { wrapper: Wrapper }
+    );
+
+    fireEvent.click(screen.getAllByTestId('digitalExperienceErrorCreateAlert')[0]);
+
+    expect(mockOpenCreateAlert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        serviceName: 'shop',
+        environment: 'production',
+        filters,
+        kuery,
+        templateId: 'error_group_spike',
+      })
+    );
+  });
+
   it('shows a row per error group with its type, message and occurrences', () => {
     renderPanel();
 
@@ -232,7 +271,41 @@ describe('JsErrorsPanel', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Top JS errors' })).toBeInTheDocument();
     expect(screen.getAllByTestId('digitalExperienceError')).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'TypeError' })).toBeInTheDocument();
-    expect(screen.getByTestId('digitalExperienceErrorsViewAll')).toHaveAttribute('href', '/errors');
+    expect(screen.getByText(/Grouped by type and stack trace/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View all errors' })).toHaveAttribute(
+      'href',
+      '/errors'
+    );
+  });
+
+  it('keeps the default compact empty state without a session total', () => {
+    renderPanel([], false, { maxRows: 5 });
+
+    expect(screen.getByTestId('digitalExperienceErrorsPanelEmpty')).toHaveTextContent(
+      'No JS errors in this time range.'
+    );
+  });
+
+  it('distinguishes recorded exceptions from the groups and link based on events', () => {
+    renderPanel(ERRORS, false, { maxRows: 1, viewAllHref: '/errors', sessionJsErrors: 42 });
+
+    expect(screen.getByText(/42 exceptions in session summaries/)).toHaveTextContent(
+      /available events/
+    );
+    expect(screen.getByTestId('digitalExperienceErrorsViewAll')).toHaveTextContent(
+      'View error groups'
+    );
+    expect(screen.getAllByTestId('digitalExperienceError')).toHaveLength(1);
+    expect(screen.getByText('2')).toBeInTheDocument();
+  });
+
+  it('shows the exception total when there are no error events to group', () => {
+    renderPanel([], false, { maxRows: 5, sessionJsErrors: 1 });
+
+    expect(screen.getByText(/1 exception in session summaries/)).toBeInTheDocument();
+    expect(screen.getByTestId('digitalExperienceErrorsPanelEmpty')).toHaveTextContent(
+      'No JS error groups in the available events.'
+    );
   });
 
   it('shows a spinner while loading', () => {

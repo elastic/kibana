@@ -101,6 +101,9 @@ export const useFetchAlertingEpisodesQuery = ({
     enabled: dataView != null,
     queryKey,
     queryFn: async ({ signal: abortSignal }) => {
+      if (filterState?.ruleIds != null && filterState.ruleIds.every((id) => !id.trim())) {
+        return { episodes: [], sourceErrors: EMPTY_SOURCE_ERRORS };
+      }
       const sourceQueries = resolveEpisodeSourceQueries({
         sources: filterState?.sources,
         queryV2Source,

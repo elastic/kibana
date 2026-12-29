@@ -179,7 +179,7 @@ describe('getEventDrivenWorkflowTriggerEvidence', () => {
 describe('evaluatesProvidedInputExpressions', () => {
   it.each([
     ['manual', true],
-    ['page', false],
+    ['form', false],
     ['workflow-step', false],
     ['scheduled', false],
     ['alert', false],

@@ -20,7 +20,6 @@ import {
 
 const {
   UI_COUNTERS_APP_NAME: domainId,
-  UI_METRIC_SAVED_OBJECT_TYPE,
   USAGE_COUNTER_SAVED_OBJECT_TYPE,
   USAGE_COUNTER_STORED_TIMEOUT,
 } = testData;
@@ -34,11 +33,7 @@ apiTest.describe('UI counters API', { tag: ['@local-stateful-classic'] }, () => 
   });
 
   apiTest.afterAll(async ({ apiServices, kbnClient }) => {
-    // The report endpoint also writes a legacy `ui-metric` object per event.
-    const objects = reportedEventNames.map((eventName) => ({
-      type: UI_METRIC_SAVED_OBJECT_TYPE,
-      id: `${domainId}:${eventName}`,
-    }));
+    const objects: Array<{ type: string; id: string }> = [];
     for (const eventName of reportedEventNames) {
       const counters = await apiServices.usageCounters.find({ domainId, counterName: eventName });
       for (const { id } of counters) {

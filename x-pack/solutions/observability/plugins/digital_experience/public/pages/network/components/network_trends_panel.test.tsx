@@ -11,16 +11,19 @@ import { EuiProvider } from '@elastic/eui';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
 import { useEnvironment } from '../../../hooks/use_environment';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
+import { useProjectRouting } from '../../../hooks/use_project_routing';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { NetworkTrendsPanel } from './network_trends_panel';
 
 jest.mock('../../../hooks/use_environment');
 jest.mock('../../../hooks/use_kibana_services');
+jest.mock('../../../hooks/use_project_routing');
 jest.mock('../../../hooks/use_time_range');
 
 interface EmbeddableProps {
   attributes: LensAttributes;
   timeRange: { from: string; to: string };
+  projectRouting?: unknown;
   query: { language: string; query: string };
   lastReloadRequestTime?: number;
   withDefaultActions?: boolean;
@@ -59,6 +62,7 @@ beforeEach(() => {
   jest
     .mocked(useEnvironment)
     .mockReturnValue({ environment: 'production', setEnvironment: jest.fn() });
+  jest.mocked(useProjectRouting).mockReturnValue(undefined);
   jest.mocked(useTimeRange).mockReturnValue({
     timeRange: { rangeFrom: 'now-24h', rangeTo: 'now' },
     isTimeRangeInUrl: true,
@@ -156,6 +160,40 @@ describe('NetworkTrendsPanel', () => {
     renderPanel(1234);
 
     expect(lastProps().lastReloadRequestTime).toBe(1234);
+  });
+
+  it('charts the queries it is given instead of the browser ones', () => {
+    render(
+      <EuiProvider>
+        <NetworkTrendsPanel
+          serviceName="shop"
+          queries={{
+            latency: 'FROM mobile-latency',
+            failureRate: 'FROM mobile-rate',
+            status: 'FROM mobile-status',
+          }}
+        />
+      </EuiProvider>
+    );
+
+    expect(stateOf(lastProps())).toContain('FROM mobile-latency');
+    expect(stateOf(lastProps())).not.toContain('PERCENTILE(duration, 95)');
+    fireEvent.click(screen.getByTestId('digitalExperienceNetworkTrend-failureRate'));
+    expect(stateOf(lastProps())).toContain('FROM mobile-rate');
+    fireEvent.click(screen.getByTestId('digitalExperienceNetworkTrend-status'));
+    expect(stateOf(lastProps())).toContain('FROM mobile-status');
+  });
+
+  it("routes the chart's query to the space's projects, as the tables are", () => {
+    jest.mocked(useProjectRouting).mockReturnValue('_alias:*' as never);
+    renderPanel();
+
+    expect(lastProps().projectRouting).toBe('_alias:*');
+  });
+
+  it('gives Lens no KQL query, as the charts carry theirs in their ES|QL', () => {
+    renderPanel();
+    expect(lastProps().query).toEqual({ language: 'kuery', query: '' });
   });
 
   it('is left out where Lens is disabled', () => {

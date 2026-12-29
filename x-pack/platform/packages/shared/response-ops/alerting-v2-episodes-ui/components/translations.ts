@@ -84,6 +84,13 @@ export const RULE_CELL_RULE_ID_COPIED = i18n.translate(
   }
 );
 
+export const RULE_CELL_DETAILS_QUERY_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.ruleCell.detailsQueryLabel',
+  {
+    defaultMessage: 'Query',
+  }
+);
+
 export const SUPPRESSED_BY_MAINTENANCE_WINDOW = i18n.translate(
   'xpack.alertingV2EpisodesUi.suppressedCell.suppressedByMWBadge',
   {
@@ -318,6 +325,13 @@ export const EPISODES_LIST_COLUMN_REASON = i18n.translate(
   }
 );
 
+export const EPISODES_LIST_COLUMN_GROUPING = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.columns.grouping',
+  {
+    defaultMessage: 'Grouping',
+  }
+);
+
 export const EPISODES_LIST_ITEM_COUNT = (count: number) =>
   i18n.translate('xpack.alertingV2EpisodesUi.episodes.itemCount', {
     defaultMessage: 'Showing {count, plural, one {# alert} other {# alerts}}',
@@ -336,3 +350,32 @@ export const EPISODES_LIST_ITEM_COUNT_CAPPED_TOOLTIP = (count: number) =>
       'The table loads at most {count} alerts. Narrow the time range or filters to find others.',
     values: { count },
   });
+
+/** --- Alerts grouping --- */
+export const ALERTS_GROUP_BY_OPTION_RULE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.ruleDropDownOptionLabel',
+  {
+    defaultMessage: 'Rule',
+  }
+);
+
+export const ALERTS_GROUP_BY_OPTION_GROUP = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.groupDropDownOptionLabel',
+  {
+    defaultMessage: 'Group',
+  }
+);
+
+export const ALERTS_GROUP_BY_OPTION_SOURCE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.sourceDropDownOptionLabel',
+  {
+    defaultMessage: 'Source',
+  }
+);
+
+export const ALERTS_GROUP_BY_UNGROUPED_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.alerts.grouping.ungroupedLabel',
+  {
+    defaultMessage: 'Ungrouped',
+  }
+);

@@ -1,5 +1,5 @@
 {
-  "sha1": "199e9f49d89b37b2f1f425620ec258163acc987f",
+  "sha1": "a8baf3aebcf33b58d27805747aba1e52452cd4ea",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -44,6 +44,34 @@
       }
     },
     {
+      "id": "a432cd58307a10e-8d25558a19b6b43",
+      "title": "Policy details on Security Essentials with Endpoint Essentials shows the protection updates upsell instead of the tab content",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_details_endpoint_essentials.spec.ts",
+        "line": 28,
+        "column": 7
+      }
+    },
+    {
+      "id": "a432cd58307a10e-77b69d3e3aaeed3",
+      "title": "Policy details on Security Essentials with Endpoint Essentials shows the custom notification upsell instead of the message input",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_essentials",
+        "@cloud-serverless-security_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_details_endpoint_essentials.spec.ts",
+        "line": 34,
+        "column": 22
+      }
+    },
+    {
       "id": "b443cc660f320b8-22faa57973c5d12",
       "title": "Policy details - OS settings persists Windows Detect across save and reload without changing other OSs",
       "expectedStatus": "passed",
@@ -73,6 +101,20 @@
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_details_os_settings.spec.ts",
         "line": 50,
         "column": 15
+      }
+    },
+    {
+      "id": "53ef2b52316a0fb-44e16946664ab94",
+      "title": "Policy settings on Security Complete with Endpoint Complete as t3_analyst opens the policy settings without a save button",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_policy/ui/parallel_tests/policy_settings_read_only_t3_analyst.spec.ts",
+        "line": 15,
+        "column": 35
       }
     },
     {

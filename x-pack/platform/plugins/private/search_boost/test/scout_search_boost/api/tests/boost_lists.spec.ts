@@ -14,6 +14,8 @@ import type {
   GetBoostTargetsResponse,
 } from '../../../../common/types';
 import { getBoostTestData } from '../../common/boost_test_data';
+import type { ValidBoosts } from '../../common/elasticsearch';
+import { getEsBoostLimits, getValidBoosts } from '../../common/elasticsearch';
 import {
   ONLY_READ_BOOST_PROFILES_ROLE,
   ONLY_READ_BOOST_RULES_ROLE,
@@ -40,9 +42,11 @@ const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompar
 
 apiTest.describe('Search boost list API', { tag: ['@local-serverless-vectordb'] }, () => {
   let readHeaders: Record<string, string>;
+  let indicesBoosts: ValidBoosts;
 
   apiTest.beforeAll(async ({ esClient, requestAuth }) => {
     await testData.setUp(esClient);
+    indicesBoosts = getValidBoosts((await getEsBoostLimits(esClient)).indices);
     const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(SEARCH_BOOST_READ_ROLE);
     readHeaders = { ...COMMON_HEADERS, ...apiKeyHeader };
   });
@@ -63,8 +67,8 @@ apiTest.describe('Search boost list API', { tag: ['@local-serverless-vectordb'] 
       name: testData.indicesProfile,
       type: 'indices',
       is_builtin: false,
-      min_boost: 1,
-      max_boost: 2,
+      min_boost: indicesBoosts.minBoost,
+      max_boost: indicesBoosts.maxBoost,
       prewarm: true,
       pinned: false,
     });

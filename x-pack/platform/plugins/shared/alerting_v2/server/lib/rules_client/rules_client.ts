@@ -47,6 +47,7 @@ import {
   getInvalidRuleDataMessage,
   getRuleAlreadyExistsMessage,
   getRuleNotFoundMessage,
+  getRuleReadFailedMessage,
   getRuleVersionConflictMessage,
   type RuleValidationContext,
 } from '../errors/rule_error_messages';
@@ -953,14 +954,14 @@ export class RulesClient {
         errors.push(
           doc.error.statusCode === 404
             ? toRuleNotFoundError(doc.id)
-            : {
-                id: doc.id,
-                error: {
-                  code: bulkErrorCodeForStatus(doc.error.statusCode),
-                  message: doc.error.message,
-                  details: { statusCode: doc.error.statusCode },
-                },
-              }
+            : toBulkError(doc.id, {
+                statusCode: doc.error.statusCode,
+                // Like single routes, 5xx items hide the underlying error message.
+                message:
+                  doc.error.statusCode >= 500
+                    ? getRuleReadFailedMessage(doc.id)
+                    : doc.error.message,
+              })
         );
         continue;
       }

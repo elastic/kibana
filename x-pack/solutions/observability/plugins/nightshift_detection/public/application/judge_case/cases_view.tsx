@@ -30,8 +30,7 @@ import type {
   JudgeCaseReplayEntry,
   JudgeCaseReplayResponse,
 } from '../../../common/judge_case_replay';
-
-const STATUSES = ['found', 'empty', 'error', 'skipped'] as const;
+import { JoinsView, formatJoinsSummary } from './joins_view';
 
 interface FactItem {
   label: string;
@@ -214,19 +213,30 @@ const formatIdentityOutcome = (identity: IdentityReplay | undefined): string | u
   return result.outcome === 'none' ? `none (${result.reason})` : result.outcome;
 };
 
-const formatEvidenceStatus = (counts: Record<(typeof STATUSES)[number], number>): string => {
-  const parts = STATUSES.filter((status) => counts[status] > 0).map(
-    (status) => `${counts[status]} ${status}`
-  );
-  return parts.length > 0 ? parts.join(', ') : 'none';
-};
-
 const formatDependencies = (dependencies?: DependencyGraph): string =>
   dependencies
     ? `${dependencies.coverage}${dependencies.reason ? ` (${dependencies.reason})` : ''} · ${
         dependencies.edges.length
       } edges`
     : '-';
+
+type CaseSignal = Extract<JudgeCaseReplayEntry, { case: unknown }>['case']['signal'];
+
+/** What tells two cases of one title apart: the check, what it measured and its minute. */
+const formatCheckLine = ({ details, measure, window }: CaseSignal): string | undefined => {
+  const { check } = details;
+  const { value, meaning } = measure;
+  const measured =
+    value === undefined
+      ? undefined
+      : [value.toLocaleString('en-US'), meaning].filter(Boolean).join(' ');
+  const parts = [
+    typeof check === 'string' ? check.replace(/_/g, ' ') : undefined,
+    measured,
+    `until ${window.to.slice(11, 19)}Z`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' · ') : undefined;
+};
 
 interface CaseDetailsProps {
   entry: JudgeCaseReplayEntry;
@@ -242,10 +252,9 @@ function CaseDetails({ entry }: CaseDetailsProps) {
   }
 
   const {
-    diagnostics: { budget, omitted, skipped_evidence: skippedEvidence },
+    diagnostics: { omitted },
   } = entry;
   const omittedTotal = Object.values(omitted).reduce((sum, count) => sum + count, 0);
-  const skippedTotal = Object.values(skippedEvidence).reduce((sum, count) => sum + count, 0);
 
   return (
     <div style={{ width: '100%' }}>
@@ -272,9 +281,7 @@ function CaseDetails({ entry }: CaseDetailsProps) {
             : []),
           {
             label: 'Evidence',
-            value: `${formatEvidenceStatus(entry.evidence_status)} · ${budget.evidence_chars}/${
-              budget.max_evidence_chars
-            } chars${budget.over_budget ? ' · over budget' : ''} · omitted ${omittedTotal} · evidence skipped ${skippedTotal}`,
+            value: `${entry.case.evidence.length} planned · ${entry.size_chars} chars · omitted ${omittedTotal}`,
             'data-test-subj': 'nightshiftDetectionInspectorCaseSize',
           },
         ]}
@@ -300,6 +307,16 @@ function CaseDetails({ entry }: CaseDetailsProps) {
           </EuiCodeBlock>
         </>
       )}
+      {entry.joins && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiText size="xs">
+            <strong>Joins</strong> <EuiBadge color="hollow">what-if</EuiBadge>
+          </EuiText>
+          <EuiSpacer size="xs" />
+          <JoinsView joins={entry.joins} signalTitle={entry.title} />
+        </>
+      )}
       <EuiSpacer size="s" />
       <EuiText size="xs">
         <strong>Case</strong>
@@ -316,7 +333,7 @@ interface CasesViewProps {
 }
 
 export function CasesView({ result }: CasesViewProps) {
-  const { cases, reader } = result;
+  const { cases } = result;
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
 
   const items: CaseItem[] = cases.map((entry, index) => ({
@@ -336,10 +353,25 @@ export function CasesView({ result }: CasesViewProps) {
   const columns: Array<EuiBasicTableColumn<CaseItem>> = [
     {
       name: 'Case',
-      render: ({ entry }: CaseItem) =>
-        !('error' in entry) && entry.case.signal.status === 'no_data'
-          ? `${entry.title} · no_data`
-          : entry.title,
+      render: ({ entry }: CaseItem) => {
+        const title =
+          !('error' in entry) && entry.case.signal.status === 'no_data'
+            ? `${entry.title} · no_data`
+            : entry.title;
+        const checkLine = 'error' in entry ? undefined : formatCheckLine(entry.case.signal);
+        return (
+          <EuiFlexGroup direction="column" gutterSize="none" responsive={false}>
+            <EuiFlexItem grow={false}>{title}</EuiFlexItem>
+            {checkLine && (
+              <EuiFlexItem grow={false}>
+                <EuiText size="xs" color="subdued" data-test-subj="nightshiftDetectionCaseCheck">
+                  {checkLine}
+                </EuiText>
+              </EuiFlexItem>
+            )}
+          </EuiFlexGroup>
+        );
+      },
     },
     {
       name: 'Kind',
@@ -361,12 +393,17 @@ export function CasesView({ result }: CasesViewProps) {
       name: 'Evidence',
       width: '14em',
       render: ({ entry }: CaseItem) =>
-        'error' in entry ? entry.error : formatEvidenceStatus(entry.evidence_status),
+        'error' in entry ? entry.error : `${entry.case.evidence.length} planned`,
     },
     {
       name: 'Dependencies',
       width: '14em',
       render: ({ entry }: CaseItem) => formatDependencies(entry.dependencies),
+    },
+    {
+      name: 'Joins',
+      width: '12em',
+      render: ({ entry }: CaseItem) => formatJoinsSummary(entry.joins),
     },
     {
       name: 'Size',
@@ -402,13 +439,8 @@ export function CasesView({ result }: CasesViewProps) {
     <div data-test-subj="nightshiftDetectionInspectorCases">
       <KbnInfoCallout
         size="s"
-        title="Evidence is read with your own access: indices you can't read come back as errors or empty."
+        title="A case plans its evidence queries and runs none: the triager reads their data with its own access."
       />
-      <EuiSpacer size="s" />
-      <EuiText size="xs" color="subdued">
-        Evidence queries started {reader.started} of {reader.max_queries}, {reader.skipped} skipped
-        for the cap
-      </EuiText>
       <EuiSpacer size="s" />
       <EuiBasicTable
         tableCaption="Cases replayed from the newest signals, newest first"
