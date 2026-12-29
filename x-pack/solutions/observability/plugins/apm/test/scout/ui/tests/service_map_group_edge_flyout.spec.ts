@@ -17,9 +17,12 @@ import {
   SERVICE_MAP_GROUPING_END_DATE,
   SERVICE_MAP_GROUPING_ENVIRONMENT,
   SERVICE_MAP_GROUPING_START_DATE,
-  serviceMapGrouping,
 } from '../../api/fixtures';
-import { enableServiceMapGrouping, removeServiceMapGroupingOverride } from '../../shared';
+import {
+  enableServiceMapGrouping,
+  removeServiceMapGroupingOverride,
+  serviceMapGrouping,
+} from '../../shared';
 import { test } from '../fixtures';
 
 /** This run's services. The API suite ingests the same scenario under `grouping-` and leaves it. */

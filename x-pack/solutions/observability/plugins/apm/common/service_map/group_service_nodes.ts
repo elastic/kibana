@@ -96,7 +96,7 @@ export function groupServiceNodes(
     if (openGroupIds?.has(group.id)) {
       // A parent must come before its children in the node list
       groupNodes.push(
-        createServiceGroupBoxNode(group, memberNodes),
+        createServiceGroupBoxNode(group, memberNodes, strategySource),
         // `extent` keeps a dragged member inside its box
         ...memberNodes.map((member) => ({
           ...member,
@@ -112,7 +112,7 @@ export function groupServiceNodes(
       return;
     }
 
-    const groupNode = createServiceGroupNode(group, memberNodes);
+    const groupNode = createServiceGroupNode(group, memberNodes, strategySource);
     groupNodes.push(groupNode);
 
     for (const member of memberNodes) {
@@ -148,7 +148,8 @@ export function groupServiceNodes(
 
 function createServiceGroupBoxNode(
   group: ServiceMapGroup,
-  memberNodes: ServiceMapNode[]
+  memberNodes: ServiceMapNode[],
+  groupingSource: ServiceGroupingSource
 ): ServiceMapNode {
   const label = formatServiceGroupName(group);
   return {
@@ -171,6 +172,7 @@ function createServiceGroupBoxNode(
       isService: false,
       isServiceGroupBox: true,
       groupKind: group.kind,
+      groupingSource,
       memberServiceIds: memberNodes.map((node) => node.data.id),
       memberCount: memberNodes.length,
     },
@@ -179,7 +181,8 @@ function createServiceGroupBoxNode(
 
 function createServiceGroupNode(
   group: ServiceMapGroup,
-  memberNodes: ServiceMapNode[]
+  memberNodes: ServiceMapNode[],
+  groupingSource: ServiceGroupingSource
 ): ServiceMapNode {
   const members = memberNodes.map((node) => node.data as ServiceNodeData);
   const label = formatServiceGroupName(group);
@@ -196,6 +199,7 @@ function createServiceGroupNode(
       isService: false,
       isServiceGroup: true,
       groupKind: group.kind,
+      groupingSource,
       memberServiceIds: members.map((m) => m.id),
       memberCount: members.length,
       ...rollupMemberFields(members),
