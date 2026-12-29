@@ -686,9 +686,7 @@ describe('useSingleAgentMenuItems', () => {
   });
 
   describe('Privilege level change action', () => {
-    it('should include privilege change when feature flag is enabled and agent is eligible', () => {
-      mockedExperimentalFeaturesService.get.mockReturnValue({} as any);
-
+    it('should include privilege change when agent is eligible', () => {
       const { result } = renderer.renderHook(() =>
         useSingleAgentMenuItems({
           agent: createMockAgent({
