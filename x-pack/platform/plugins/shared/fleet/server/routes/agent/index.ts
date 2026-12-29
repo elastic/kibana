@@ -1520,7 +1520,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
           tags: ['oas-tag:Elastic Agent actions'],
           availability: {
             since: '9.4.0',
-            stability: 'experimental',
+            stability: 'stable',
           },
         },
       })
@@ -1591,7 +1591,7 @@ export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigT
           tags: ['oas-tag:Elastic Agent actions'],
           availability: {
             since: '9.4.0',
-            stability: 'experimental',
+            stability: 'stable',
           },
         },
       })
