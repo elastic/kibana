@@ -5,6 +5,7 @@
  * 2.0.
  */
 import type { estypes } from '@elastic/elasticsearch';
+import { buildAgentBuilderTracesIndexPattern } from '@kbn/agent-builder-common/traces';
 import { getKqlFieldNamesFromExpression } from '@kbn/es-query';
 import { ProcessorEvent } from '@kbn/observability-plugin/common';
 import { createHash } from 'crypto';
@@ -645,9 +646,10 @@ export const tasks: TelemetryTask[] = [
   {
     name: 'services',
     executor: async ({ indices, telemetryClient }) => {
+      const agentBuilderTraces = buildAgentBuilderTracesIndexPattern('*');
       const agentBuilderTraceExclusions = [
-        { wildcard: { _index: 'traces-agent_builder.otel-*' } },
-        { wildcard: { _index: '.ds-traces-agent_builder.otel-*' } },
+        { wildcard: { _index: agentBuilderTraces } },
+        { wildcard: { _index: `.ds-${agentBuilderTraces}` } },
       ];
 
       const servicesPerAgentExcludingOtel = await AGENT_NAMES_WITHOUT_OTEL.reduce(

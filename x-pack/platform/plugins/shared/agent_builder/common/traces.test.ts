@@ -19,4 +19,8 @@ describe('buildAgentBuilderTracesIndexPattern', () => {
       'traces-agent_builder.otel-default'
     );
   });
+
+  it('returns an index pattern covering all spaces for telemetry', () => {
+    expect(buildAgentBuilderTracesIndexPattern('*')).toBe('traces-agent_builder.otel-*');
+  });
 });
