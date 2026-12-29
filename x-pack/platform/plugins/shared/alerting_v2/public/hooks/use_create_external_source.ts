@@ -38,8 +38,19 @@ const FORBIDDEN_ERROR_MESSAGE = i18n.translate(
   }
 );
 
+const TYPE_UNAVAILABLE_ERROR_CODE = 'EXTERNAL_SOURCE_TYPE_UNAVAILABLE';
+
+const isTypeUnavailableBody = (body: unknown): boolean =>
+  typeof body === 'object' &&
+  body !== null &&
+  'code' in body &&
+  body.code === TYPE_UNAVAILABLE_ERROR_CODE;
+
+const isMissingPrivilegesError = (error: Error): boolean =>
+  isHttpFetchError(error) && error.response?.status === 403 && !isTypeUnavailableBody(error.body);
+
 const getErrorToastOptions = (error: Error) =>
-  isHttpFetchError(error) && error.response?.status === 403
+  isMissingPrivilegesError(error)
     ? { title: FORBIDDEN_ERROR_TITLE, toastMessage: FORBIDDEN_ERROR_MESSAGE }
     : { title: CREATE_ERROR_TITLE };
 
