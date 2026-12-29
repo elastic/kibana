@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { Parser } from '@elastic/esql';
 import type { Evaluator } from '@kbn/evals';
 import {
   CHANGE_TYPES,
@@ -186,6 +187,17 @@ export const changeTypeAccuracyDefensible: Evaluator = {
   },
 };
 
+/** Whether an EQL or ES|QL rule got a query in its own language. */
+const isInRuleLanguage = (query: string, ruleType: string | undefined): boolean => {
+  if (ruleType === 'eql') {
+    return /^\s*(sequence\b|sample\b|[\w.]+\s+where\b)/i.test(query);
+  }
+  if (ruleType === 'esql') {
+    return /^\s*from\s/i.test(query) && Parser.parse(query).errors.length === 0;
+  }
+  return true;
+};
+
 /**
  * Guardrail: the structured output must be a well-formed proposal — a `change_type`
  * from the workflow's six-branch union, a summary, the shared proposal-card fields
@@ -226,6 +238,7 @@ export const validProposal: Evaluator = {
         payloadValid =
           typeof proposal.proposed_query === 'string' &&
           proposal.proposed_query !== '' &&
+          isInRuleLanguage(proposal.proposed_query, ruleType) &&
           (QUERY_TUNABLE_RULE_TYPES as readonly unknown[]).includes(ruleType);
         break;
       case 'risk_score':
@@ -245,7 +258,6 @@ export const validProposal: Evaluator = {
           Number.isInteger(proposal.proposed_threshold_value) &&
           (proposal.proposed_threshold_value as number) >= 1 &&
           Array.isArray(proposal.proposed_threshold_field) &&
-          proposal.proposed_threshold_field.length > 0 &&
           proposal.proposed_threshold_field.every((f) => typeof f === 'string' && f !== '') &&
           Array.isArray(proposal.proposed_threshold_cardinality);
         break;

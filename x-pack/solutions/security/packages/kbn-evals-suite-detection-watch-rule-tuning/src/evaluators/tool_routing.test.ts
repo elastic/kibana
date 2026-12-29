@@ -599,6 +599,7 @@ describe('createToolRoutingEvaluator with a catalog probe', () => {
       traceEsClient: finishedWith(() => counts(5, 0)),
       log,
       fetch,
+      recountDelayMs: 0,
     });
     const args = { input: {}, output: result(), expected: {}, metadata: undefined } as never;
 

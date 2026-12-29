@@ -115,6 +115,24 @@ describe('soleReviewChild', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    [1, /requested but never started/],
+    [0, /was not harvested/],
+  ])('explains a missing child after %p requested reviews', async (requested, message) => {
+    jest.useFakeTimers();
+    const result = soleReviewChild({
+      fetch: listFetch([[]]),
+      workflowExecutionId: 'worker-1',
+      workerStatus: ExecutionStatus.COMPLETED,
+      workerOutput: { reviews_requested: requested },
+      startedAt: RUN_STARTED_AT,
+    });
+    const assertion = expect(result).rejects.toThrow(message);
+    await jest.runAllTimersAsync();
+    await assertion;
+    jest.useRealTimers();
+  });
+
   it('returns undefined while the worker is still running', async () => {
     const fetch = listFetch([[]]);
 

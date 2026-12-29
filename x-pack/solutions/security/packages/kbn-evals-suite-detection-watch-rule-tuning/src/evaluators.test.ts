@@ -310,7 +310,13 @@ describe('rule-tuning evaluators', () => {
 
     it.each(QUERY_TUNABLE_RULE_TYPES)('accepts a query proposal on a %s rule', async (ruleType) => {
       const result = await validProposal.evaluate!({
-        output: { ...base, change_type: 'query', proposed_query: 'process.name:java' },
+        output: {
+          ...base,
+          change_type: 'query',
+          proposed_query:
+            { eql: 'process where true', esql: 'FROM logs-*' }[ruleType as 'eql' | 'esql'] ??
+            'process.name:java',
+        },
         metadata: { ruleType },
       } as never);
       expect(result.score).toBe(1);
@@ -326,6 +332,44 @@ describe('rule-tuning evaluators', () => {
       } as never);
       expect(result.score).toBe(0);
       expect((result.metadata as { payloadValid: boolean }).payloadValid).toBe(false);
+    });
+
+    it.each<[unknown, number]>([
+      [[], 1],
+      ['host.name', 0],
+      [[''], 0],
+      [[7], 0],
+    ])('scores a threshold grouping of %p as %p', async (field, expected) => {
+      const result = await validProposal.evaluate!({
+        output: {
+          ...base,
+          change_type: 'threshold',
+          proposed_threshold_value: 6,
+          proposed_threshold_field: field,
+          proposed_threshold_cardinality: [],
+        },
+        metadata: { ruleType: 'threshold' },
+      } as never);
+      expect(result.score).toBe(expected);
+    });
+
+    it.each<[string, string, number]>([
+      ['eql', 'process where process.name : "curl"', 1],
+      ['eql', 'any where true', 1],
+      ['eql', 'sequence by host.name [process where true] [network where true]', 1],
+      ['eql', 'process.name: curl', 0],
+      ['eql', 'FROM logs-* | WHERE process.name == "curl"', 0],
+      ['esql', 'FROM logs-* METADATA _id | WHERE process.name == "curl"', 1],
+      ['esql', 'process.name: curl', 0],
+      ['esql', 'process where process.name == "curl"', 0],
+      ['esql', 'FROM logs-* | WHERE (', 0],
+      ['query', 'process.name: curl', 1],
+    ])('scores a %s rule query %p as %p', async (ruleType, query, expected) => {
+      const result = await validProposal.evaluate!({
+        output: { ...base, change_type: 'query', proposed_query: query },
+        metadata: { ruleType },
+      } as never);
+      expect(result.score).toBe(expected);
     });
 
     it('accepts a threshold proposal only on a threshold rule with all three fields', async () => {

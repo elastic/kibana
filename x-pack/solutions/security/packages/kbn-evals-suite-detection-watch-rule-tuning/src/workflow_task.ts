@@ -113,7 +113,6 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 export interface WorkerOutput {
   reviews_requested?: number;
   reviews_approved?: number;
-  reviews_failed?: number;
   rules_applied?: number;
   harvest_failed?: boolean;
   /** Why the read failed; only on `emit_failed_result`. */
@@ -809,19 +808,23 @@ const noReviewChildError = (
   workflowExecutionId: string,
   workerStatus: ExecutionStatus,
   workerOutput?: WorkerOutput
-): Error =>
-  new Error(
+): Error => {
+  const requested = workerOutput?.reviews_requested ?? 0;
+  const cause =
+    requested > 0
+      ? 'the review was requested but never started.'
+      : 'the seeded rule was not harvested. Check seed_fp_cluster tags/index and that the rule is ' +
+        'enabled.';
+  const counters = workerOutput
+    ? ` Worker emitted: harvest_failed=${String(
+        workerOutput.harvest_failed
+      )}, reviews_requested=${requested}.`
+    : ' The worker never reached its output step, so it emitted no counters at all.';
+  return new Error(
     `Worker execution ${workflowExecutionId} settled (status: ${workerStatus}) but opened no ` +
-      `review children — the seeded rule was not harvested. Check seed_fp_cluster tags/index and ` +
-      `that the rule is enabled.${
-        workerOutput
-          ? ` Worker emitted: harvest_failed=${String(
-              workerOutput.harvest_failed
-            )}, reviews_requested=${workerOutput.reviews_requested ?? 0}, ` +
-            `reviews_failed=${workerOutput.reviews_failed ?? 0}.`
-          : ' The worker never reached its output step, so it emitted no counters at all.'
-      }`
+      `review children: ${cause}${counters}`
   );
+};
 
 /**
  * The sweep's review child, or `undefined` while the sweep is still coming up.
