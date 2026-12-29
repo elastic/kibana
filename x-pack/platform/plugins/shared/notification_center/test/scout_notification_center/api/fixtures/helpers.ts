@@ -115,8 +115,12 @@ export const createHelpers = (authHeaderGetter: () => Record<string, string>) =>
         responseType: 'json',
       }),
 
-    markRead: (apiClient: ApiClientFixture, body: unknown) =>
-      apiClient.post(MARK_READ_PATH, { headers: headers(), body, responseType: 'json' }),
+    markRead: (apiClient: ApiClientFixture, body: unknown, spaceId?: string) =>
+      apiClient.post(inSpace(MARK_READ_PATH, spaceId), {
+        headers: headers(),
+        body,
+        responseType: 'json',
+      }),
 
     markSeen: (apiClient: ApiClientFixture, spaceId?: string) =>
       apiClient.post(inSpace(MARK_SEEN_PATH, spaceId), {
@@ -124,7 +128,10 @@ export const createHelpers = (authHeaderGetter: () => Record<string, string>) =>
         responseType: 'json',
       }),
 
-    markAllRead: (apiClient: ApiClientFixture) =>
-      apiClient.post(MARK_ALL_READ_PATH, { headers: headers(), responseType: 'json' }),
+    markAllRead: (apiClient: ApiClientFixture, spaceId?: string) =>
+      apiClient.post(inSpace(MARK_ALL_READ_PATH, spaceId), {
+        headers: headers(),
+        responseType: 'json',
+      }),
   };
 };

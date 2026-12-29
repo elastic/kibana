@@ -45,7 +45,11 @@ export const buildCleanupQuery = (): QueryDslQueryContainer => ({
   },
 });
 
-/** Delete a group's expired history without touching copies written after the aggregation. */
+/**
+ * Delete a group's expired history without touching copies written after the aggregation. Each
+ * copy must also be expired under its own severity, so a copy addressed to another space or
+ * recipient that has not reached its retention window is never removed with the group.
+ */
 export const buildGroupCleanupQuery = (
   groups: readonly ExpiredNotificationGroup[]
 ): QueryDslQueryContainer => ({
@@ -55,6 +59,7 @@ export const buildGroupCleanupQuery = (
         filter: [
           { term: { notification_id: notificationId } },
           { range: { '@timestamp': { lte: newestExpiredAt } } },
+          buildCleanupQuery(),
         ],
       },
     })),

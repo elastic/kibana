@@ -5,13 +5,15 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 import { apiTest } from '../fixtures';
 import { clearNotifications, createHelpers, makeDoc, seedNotifications } from '../fixtures/helpers';
 
 const NAMESPACE = 'nc_api_seen_per_space_test';
-const OTHER_SPACE = 'nc-seen-space';
+// Run-unique, so a parallel run on a shared deployment never creates or deletes this space.
+const OTHER_SPACE = `nc-seen-space-${randomUUID().slice(0, 8)}`;
 
 // `editor` holds Notification Center All, so it reads system notifications in every space, and no
 // other spec uses it, so its user storage is not shared with a spec asserting exact unread counts.
@@ -23,16 +25,7 @@ apiTest.describe(
     const h = createHelpers(() => cookieHeader);
 
     apiTest.beforeAll(async ({ samlAuth, apiClient, kbnClient, systemEsClient }) => {
-      await kbnClient.spaces
-        .create({ id: OTHER_SPACE, name: OTHER_SPACE, disabledFeatures: [] })
-        .catch(async () => {
-          await kbnClient.spaces.delete(OTHER_SPACE);
-          await kbnClient.spaces.create({
-            id: OTHER_SPACE,
-            name: OTHER_SPACE,
-            disabledFeatures: [],
-          });
-        });
+      await kbnClient.spaces.create({ id: OTHER_SPACE, name: OTHER_SPACE, disabledFeatures: [] });
 
       ({ cookieHeader } = await samlAuth.asInteractiveUser('editor'));
       const markAll = await h.markAllRead(apiClient);

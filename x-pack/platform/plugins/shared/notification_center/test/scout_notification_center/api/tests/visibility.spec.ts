@@ -27,7 +27,8 @@ const NAMESPACE = 'nc_api_visibility_test';
 const RUN_ID = randomUUID().slice(0, 8);
 const MODEL_PREFIX = `vis-${RUN_ID}-`;
 const MODEL_SPACE_ID = `nc-visibility-models-${RUN_ID}`;
-const SPACE_ID = 'nc-visibility-space';
+// Run-unique, so a parallel run on a shared deployment never creates, deletes or reads this space.
+const SPACE_ID = `nc-visibility-space-${RUN_ID}`;
 // A new role and space can take a moment to take effect. Poll until the space user can call the
 // route in the space, so the first test does not race the setup.
 const SPACE_USER_READY_TIMEOUT_MS = 30_000;
@@ -85,12 +86,7 @@ apiTest.describe(
         name: MODEL_SPACE_ID,
         disabledFeatures: [],
       });
-      await kbnClient.spaces
-        .create({ id: SPACE_ID, name: SPACE_ID, disabledFeatures: [] })
-        .catch(async () => {
-          await kbnClient.spaces.delete(SPACE_ID);
-          await kbnClient.spaces.create({ id: SPACE_ID, name: SPACE_ID, disabledFeatures: [] });
-        });
+      await kbnClient.spaces.create({ id: SPACE_ID, name: SPACE_ID, disabledFeatures: [] });
 
       ({ cookieHeader: viewerHeader } = await samlAuth.asInteractiveUser('viewer'));
       ({ cookieHeader: spaceUserHeader } = await samlAuth.asInteractiveUser(SPACE_USER_ROLE));
@@ -165,7 +161,9 @@ apiTest.describe(
         MODEL_SPACE_ID
       );
       expect(response).toHaveStatusCode(200);
-      return ids(response.body);
+      // The space also receives every `space_ids: ['*']` notification, including unrelated
+      // `inference/modelStatus` ones on a shared deployment, so keep only this run's documents.
+      return ids(response.body).filter((id) => id.startsWith(MODEL_PREFIX));
     };
 
     apiTest(

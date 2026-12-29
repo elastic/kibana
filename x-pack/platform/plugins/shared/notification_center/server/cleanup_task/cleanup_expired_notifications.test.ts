@@ -69,7 +69,7 @@ describe('NotificationCleanupService.cleanupExpiredNotifications', () => {
     ]);
   });
 
-  it('anchors each group deletion to its newest expired copy', () => {
+  it("anchors each group deletion to its newest expired copy and to each copy's own retention", () => {
     expect(
       buildGroupCleanupQuery([
         { notificationId: 'one', newestExpiredAt: 1_786_000_000_000 },
@@ -83,6 +83,7 @@ describe('NotificationCleanupService.cleanupExpiredNotifications', () => {
               filter: [
                 { term: { notification_id: 'one' } },
                 { range: { '@timestamp': { lte: 1_786_000_000_000 } } },
+                buildCleanupQuery(),
               ],
             },
           },
@@ -91,6 +92,7 @@ describe('NotificationCleanupService.cleanupExpiredNotifications', () => {
               filter: [
                 { term: { notification_id: 'two' } },
                 { range: { '@timestamp': { lte: 1_787_000_000_000 } } },
+                buildCleanupQuery(),
               ],
             },
           },
