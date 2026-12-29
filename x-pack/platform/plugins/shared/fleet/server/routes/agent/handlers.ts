@@ -501,9 +501,7 @@ export const getAgentDataHandler: FleetRequestHandler<
         .join(',') || undefined;
 
     const isOtelInputPackage =
-      packageInfo.type === 'input' &&
-      !!appContextService.getExperimentalFeatures()?.enableOtelIntegrations &&
-      packageInfoHasOtelInputs(packageInfo);
+      packageInfo.type === 'input' && packageInfoHasOtelInputs(packageInfo);
 
     // Native OTel data has no queryable agent identity, so only a single-agent, namespace-scoped
     // lookup can answer for it.
