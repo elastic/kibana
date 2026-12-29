@@ -9,5 +9,6 @@ export { parseDeclarativeConnectorSpec } from './parse_declarative_connector_spe
 export { materializeDeclarativeConnectorSpec } from './materialize_declarative_connector_spec';
 export { executeDeclarativeRequest } from './execute_declarative_request';
 export { TemplateRenderError } from './render_template';
+export { TEMPLATE_FILTERS_FEATURE, usesTemplateFilters } from './template_filters';
 export { DeclarativeConnectorSpecError } from './types';
 export type { DeclarativeAction, DeclarativeConnectorSpec, DeclarativeRequest } from './types';

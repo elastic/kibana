@@ -12,6 +12,7 @@ import { getAuthModeForAuthTypeId } from '@kbn/connector-specs';
 import { authTypeSpecs } from '@kbn/connector-specs/server';
 import { z, ZodError, lazySchema } from '@kbn/zod/v4';
 import { isExactSpecVersion } from '../resolve_connector_spec_version';
+import { tokenizeTemplate, TemplateFilterError } from './template_filters';
 import type {
   DeclarativeConnectorSpec,
   DeclarativeJsonSchema,
@@ -20,7 +21,6 @@ import type {
 } from './types';
 import { declarativeFieldMetaSchema, DeclarativeConnectorSpecError } from './types';
 
-const TEMPLATE_PATTERN = /\{\{\s*([a-zA-Z0-9_.]+)\??\s*\}\}/g;
 const UNSAFE_PATH_SEGMENTS = new Set(['__proto__', 'prototype', 'constructor']);
 const TEMPLATE_ROOTS = new Set<DeclarativeTemplateRoot>(['input', 'config']);
 const VERSION_FORMAT_MESSAGE = 'Expected a "major.minor" version such as "1.1".';
@@ -275,8 +275,10 @@ const normalizeAuth = (auth: { types: Array<string | ParsedAuthTypeDef> }): Auth
 
 const collectTemplatePaths = (value: unknown, found: string[] = []): string[] => {
   if (typeof value === 'string') {
-    for (const match of value.matchAll(TEMPLATE_PATTERN)) {
-      found.push(match[1]);
+    for (const token of tokenizeTemplate(value)) {
+      if (token.kind === 'ref') {
+        found.push(token.path);
+      }
     }
     return found;
   }
@@ -310,17 +312,15 @@ const collectTemplateRoots = (request: DeclarativeRequest): string[] =>
 
 const assertTemplateMarkersAreValid = (actionName: string, value: unknown): void => {
   if (typeof value === 'string') {
-    let malformedPlaceholder = false;
-    const remaining = value.replace(TEMPLATE_PATTERN, (match, _path: string, offset: number) => {
-      if (value[offset - 1] === '{' || value[offset + match.length] === '}') {
-        malformedPlaceholder = true;
+    try {
+      tokenizeTemplate(value);
+    } catch (error) {
+      if (error instanceof TemplateFilterError && error.phase === 'syntax') {
+        throw new DeclarativeConnectorSpecError(
+          `Action "${actionName}" contains a malformed template placeholder. ${error.message}`
+        );
       }
-      return '';
-    });
-    if (malformedPlaceholder || remaining.includes('{{') || remaining.includes('}}')) {
-      throw new DeclarativeConnectorSpecError(
-        `Action "${actionName}" contains a malformed template placeholder.`
-      );
+      throw error;
     }
     return;
   }

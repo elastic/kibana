@@ -7,6 +7,7 @@
 
 import type { ActionContext } from '@kbn/connector-specs';
 import type { DeclarativeRequest, DeclarativeResponseMapping } from './types';
+import { tokenizeTemplate } from './template_filters';
 import { renderTemplateValue, renderUrlTemplate, type TemplateContext } from './render_template';
 
 export interface ExecuteDeclarativeRequestOptions {
@@ -87,10 +88,12 @@ const getUrlOrigin = (value: string): string => {
 
 const assertTemplateDoesNotControlOrigin = (value: string): string => {
   const marker = 'declarative-template-marker';
-  const templatePattern = /\{\{\s*[^{}]+\s*\}\}/g;
-  const urlWithMarkers = value.replace(templatePattern, marker);
-  if (urlWithMarkers === value) {
-    return getUrlOrigin(value);
+  const tokens = tokenizeTemplate(value);
+  const urlWithMarkers = tokens
+    .map((token) => (token.kind === 'ref' ? marker : token.text))
+    .join('');
+  if (!tokens.some((token) => token.kind === 'ref')) {
+    return getUrlOrigin(urlWithMarkers);
   }
 
   let url: URL;
