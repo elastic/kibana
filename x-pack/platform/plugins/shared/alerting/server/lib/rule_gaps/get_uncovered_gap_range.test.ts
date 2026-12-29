@@ -31,7 +31,7 @@ const mockNewestGaps = (
       kibana: { alert: { rule: { gap: { range: gapRange } } } },
     })),
     page: 1,
-    per_page: 10,
+    per_page: 1,
   });
 
 describe('getUncoveredGapRange', () => {
@@ -43,7 +43,7 @@ describe('getUncoveredGapRange', () => {
     eventLogClient = eventLogClientMock.create();
   });
 
-  it('searches the 10 newest overlapping gaps of the rule in its space', async () => {
+  it('searches the newest overlapping gap of the rule in its space', async () => {
     mockNewestGaps(eventLogClient, []);
 
     await getUncoveredGapRange({ eventLogClient, logger, ruleId, spaceId, range });
@@ -56,7 +56,7 @@ describe('getUncoveredGapRange', () => {
       {
         filter: buildGapsFilter({ start: range.gte, end: range.lte }),
         sort: [{ sort_field: '@timestamp', sort_order: 'desc' }],
-        per_page: 10,
+        per_page: 1,
       }
     );
   });
@@ -80,20 +80,7 @@ describe('getUncoveredGapRange', () => {
     });
   });
 
-  it('returns the range after the latest end when it is not in the newest gap', async () => {
-    mockNewestGaps(eventLogClient, [
-      { gte: '2024-01-01T00:00:00.000Z', lte: '2024-01-01T00:04:00.000Z' },
-      { gte: '2024-01-01T00:00:00.000Z', lte: '2024-01-01T00:06:00.000Z' },
-      { gte: '2024-01-01T00:00:00.000Z', lte: '2024-01-01T00:05:00.000Z' },
-    ]);
-
-    expect(await getUncoveredGapRange({ eventLogClient, logger, ruleId, spaceId, range })).toEqual({
-      gte: '2024-01-01T00:06:00.000Z',
-      lte: range.lte,
-    });
-  });
-
-  it('returns null when the latest end is after the new end', async () => {
+  it('returns null when the newest gap ends after the new end', async () => {
     mockNewestGaps(eventLogClient, [
       { gte: '2024-01-01T00:00:00.000Z', lte: '2024-01-01T00:11:00.000Z' },
     ]);

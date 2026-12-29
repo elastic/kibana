@@ -13,11 +13,8 @@ import { RULE_SAVED_OBJECT_TYPE } from '../../saved_objects';
 import { buildGapsFilter } from './build_gaps_filter';
 import { transformToGap } from './transforms/transform_to_gap';
 
-// More than 1, so that a newer gap with an earlier end (Kibana nodes with different clocks) does not hide the latest end.
-const NEWEST_GAPS_TO_READ = 10;
-
 /**
- * Returns the part of a new gap range after the latest end of the newest overlapping gaps of the rule.
+ * Returns the part of a new gap range after the end of the newest overlapping gap of the rule.
  */
 export const getUncoveredGapRange = async ({
   eventLogClient,
@@ -41,14 +38,12 @@ export const getUncoveredGapRange = async ({
       {
         filter: buildGapsFilter({ start: range.gte, end: range.lte }),
         sort: [{ sort_field: '@timestamp', sort_order: 'desc' }],
-        per_page: NEWEST_GAPS_TO_READ,
+        per_page: 1,
       }
     );
 
-    const start = Math.max(
-      Date.parse(range.gte),
-      ...transformToGap(newestGaps).map((gap) => gap.range.lte.getTime())
-    );
+    const [newestGap] = transformToGap(newestGaps);
+    const start = Math.max(Date.parse(range.gte), newestGap?.range.lte.getTime() ?? 0);
 
     return start < Date.parse(range.lte)
       ? { gte: new Date(start).toISOString(), lte: range.lte }

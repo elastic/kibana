@@ -3733,7 +3733,7 @@ describe('Task Runner', () => {
         kibana: { alert: { rule: { gap: { range } } } },
       })),
       page: 1,
-      per_page: 10,
+      per_page: 1,
     });
     taskRunnerFactoryInitializerParams.getEventLogClient.mockReturnValue(eventLogClient);
     return eventLogClient;
