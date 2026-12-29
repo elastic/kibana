@@ -48084,7 +48084,7 @@ paths:
       tags:
         - Elastic Agent actions
       x-space-isolated: false
-      x-state: Experimental
+      x-state: Generally available
   /api/fleet/agents/{agentId}/unenroll:
     post:
       description: |-
@@ -49599,7 +49599,7 @@ paths:
       tags:
         - Elastic Agent actions
       x-space-isolated: false
-      x-state: Experimental
+      x-state: Generally available
   /api/fleet/agents/bulk_unenroll:
     post:
       description: |-
