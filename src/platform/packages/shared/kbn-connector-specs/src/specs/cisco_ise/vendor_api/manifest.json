@@ -190,12 +190,22 @@
         "method": "get",
         "path": "/CoA/Reauth/{node}/{mac}/{type}",
         "source": "mnt"
+      },
+      {
+        "method": "get",
+        "path": "/Session/MACAddress/{mac}",
+        "source": "mnt"
       }
     ],
     "terminateSession": [
       {
         "method": "get",
         "path": "/CoA/Disconnect/{node}/{mac}/{option}/{nasIp}/{destinationIp}",
+        "source": "mnt"
+      },
+      {
+        "method": "get",
+        "path": "/Session/MACAddress/{mac}",
         "source": "mnt"
       }
     ],
