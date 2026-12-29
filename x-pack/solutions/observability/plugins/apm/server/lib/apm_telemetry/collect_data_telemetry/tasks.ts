@@ -645,6 +645,11 @@ export const tasks: TelemetryTask[] = [
   {
     name: 'services',
     executor: async ({ indices, telemetryClient }) => {
+      const agentBuilderTraceExclusions = [
+        { wildcard: { _index: 'traces-agent_builder.otel-*' } },
+        { wildcard: { _index: '.ds-traces-agent_builder.otel-*' } },
+      ];
+
       const servicesPerAgentExcludingOtel = await AGENT_NAMES_WITHOUT_OTEL.reduce(
         (prevJob, agentName) => {
           return prevJob.then(async (data) => {
@@ -655,6 +660,7 @@ export const tasks: TelemetryTask[] = [
               timeout,
               query: {
                 bool: {
+                  must_not: agentBuilderTraceExclusions,
                   filter: [
                     {
                       term: {
@@ -691,6 +697,7 @@ export const tasks: TelemetryTask[] = [
               timeout,
               query: {
                 bool: {
+                  must_not: agentBuilderTraceExclusions,
                   filter: [{ prefix: { [AGENT_NAME]: baseAgentName } }, range1d],
                 },
               },
@@ -731,7 +738,7 @@ export const tasks: TelemetryTask[] = [
         terminate_after: 1,
         query: {
           bool: {
-            must_not: [{ wildcard: { _index: 'traces-agent_builder.otel-*' } }],
+            must_not: agentBuilderTraceExclusions,
             filter: [
               {
                 exists: {

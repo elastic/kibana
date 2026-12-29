@@ -879,17 +879,28 @@ describe('data telemetry collection tasks', () => {
     const task = tasks.find((t) => t.name === 'services');
 
     const agentBuilder = 'traces-agent_builder.otel-default';
+    const backing = '.ds-traces-agent_builder.otel-default-2026.01.01-000001';
     const ordinary = 'traces-apm-default';
 
     it.each([
       { scenario: 'Agent Builder only', streams: [agentBuilder], expected: false },
+      { scenario: 'Agent Builder backing index', streams: [backing], expected: false },
+      { scenario: 'unrelated prefix', streams: [`other-${agentBuilder}`], expected: true },
+      {
+        scenario: 'similar dataset',
+        streams: ['traces-agent_builder.otelx-default'],
+        expected: true,
+      },
       { scenario: 'ordinary services only', streams: [ordinary], expected: true },
-      { scenario: 'mixed services', streams: [agentBuilder, ordinary], expected: true },
+      { scenario: 'mixed services', streams: [agentBuilder, backing, ordinary], expected: true },
       { scenario: 'no services', streams: [], expected: false },
     ])('reports has_any_services for $scenario', async ({ streams, expected }) => {
       const search = jest.fn().mockImplementation(({ query, aggs }) => {
+        expect(query.bool.must_not).toEqual([
+          { wildcard: { _index: 'traces-agent_builder.otel-*' } },
+          { wildcard: { _index: '.ds-traces-agent_builder.otel-*' } },
+        ]);
         if (aggs) {
-          expect(query.bool.must_not).toBeUndefined();
           return {};
         }
 
@@ -897,8 +908,12 @@ describe('data telemetry collection tasks', () => {
           { exists: { field: SERVICE_NAME } },
           { range: { [AT_TIMESTAMP]: { gte: 'now-1d' } } },
         ]);
-        const excluded = query.bool.must_not?.[0].wildcard._index;
-        const matches = streams.filter((stream) => !excluded || !matchesGlob(stream, excluded));
+        const matches = streams.filter(
+          (stream) =>
+            !query.bool.must_not.some(({ wildcard }: { wildcard: { _index: string } }) =>
+              matchesGlob(stream, wildcard._index)
+            )
+        );
         return { hits: { total: { value: matches.length } } };
       });
 
