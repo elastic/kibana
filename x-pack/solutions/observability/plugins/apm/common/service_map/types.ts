@@ -36,6 +36,7 @@ export type {
   GroupedConnectionInfo,
   GroupInfo,
   GroupedNodeData,
+  ServiceGroupMemberFilterData,
   ServiceGroupNodeData,
   ServiceGroupBoxNodeData,
   ServiceMapNodeData,

@@ -98,6 +98,51 @@ describe('computeServiceMapFilterOptionCounts', () => {
     expect(totalServiceNodes).toBe(2);
   });
 
+  describe('with a closed group', () => {
+    const closedGroup = (
+      members: Array<{ isConnected: boolean }>,
+      id = 'namePrefix:opbeans'
+    ): ServiceMapNode => ({
+      id,
+      type: 'serviceGroup',
+      position: { x: 0, y: 0 },
+      data: {
+        id,
+        label: 'opbeans',
+        isService: false,
+        isServiceGroup: true,
+        groupKind: 'notConnected',
+        memberServiceIds: members.map((_, index) => `${id}-${index}`),
+        memberCount: members.length,
+        memberFilterData: members,
+      },
+    });
+
+    it('counts a group in both when some of its members have calls and some have none', () => {
+      const nodes = [closedGroup([{ isConnected: true }, { isConnected: false }])];
+
+      const { connection } = computeServiceMapFilterOptionCounts(nodes, []);
+
+      expect(connection).toEqual({ connected: 1, orphaned: 1 });
+    });
+
+    it('counts a group with calls on all its members as connected only', () => {
+      const nodes = [closedGroup([{ isConnected: true }, { isConnected: true }])];
+
+      const { connection } = computeServiceMapFilterOptionCounts(nodes, []);
+
+      expect(connection).toEqual({ connected: 1, orphaned: 0 });
+    });
+
+    it('counts a group with no calls on any member as orphaned only', () => {
+      const nodes = [closedGroup([{ isConnected: false }, { isConnected: false }])];
+
+      const { connection } = computeServiceMapFilterOptionCounts(nodes, []);
+
+      expect(connection).toEqual({ connected: 0, orphaned: 1 });
+    });
+  });
+
   describe('with an open group', () => {
     const box: ServiceMapNode = {
       id: 'namePrefix:opbeans',
@@ -133,21 +178,18 @@ describe('computeServiceMapFilterOptionCounts', () => {
       expect(connection).toEqual({ connected: 2, orphaned: 0 });
     });
 
-    it('does not count a call between two members of the group as a connection', () => {
+    it('counts a call between two members of the group as a connection', () => {
       const nodes = [box, member('opbeans-java'), member('opbeans-node')];
       const edges = [mkIntraGroupEdge('e1', 'opbeans-java', 'opbeans-node')];
 
       const { connection } = computeServiceMapFilterOptionCounts(nodes, edges);
 
-      expect(connection).toEqual({ connected: 0, orphaned: 2 });
+      expect(connection).toEqual({ connected: 2, orphaned: 0 });
     });
 
-    it('counts a member with a call out of the group as connected', () => {
+    it('counts each member by its own calls', () => {
       const nodes = [box, member('opbeans-java'), member('opbeans-node'), mkService('frontend')];
-      const edges = [
-        mkIntraGroupEdge('e1', 'opbeans-java', 'opbeans-node'),
-        mkEdge('e2', 'frontend', 'opbeans-java'),
-      ];
+      const edges = [mkEdge('e1', 'frontend', 'opbeans-java')];
 
       const { connection } = computeServiceMapFilterOptionCounts(nodes, edges);
 

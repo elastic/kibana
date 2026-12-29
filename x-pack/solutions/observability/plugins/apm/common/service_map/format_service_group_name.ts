@@ -24,8 +24,9 @@ export function formatServiceGroupName(group: ServiceMapGroup): string {
         defaultMessage: 'Shared',
       });
     case 'notConnected':
+      // Not "Not connected": these services can call the shared ones, and then the map draws it.
       return i18n.translate('xpack.apm.serviceMap.serviceGroup.notConnected', {
-        defaultMessage: 'Not connected',
+        defaultMessage: 'Other services',
       });
     case 'noValue':
       return formatNoValueGroupName(group.attribute);
