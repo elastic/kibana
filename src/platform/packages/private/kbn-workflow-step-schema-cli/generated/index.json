@@ -2267,11 +2267,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "db609c655ab8d24882d6383c9726c2c7ecc4b74f113484a6675b6e0efb2b4656"
+      "sha256": "9ec02c65097f441d4508dec749f12a5c88f68e54ed1a3ab4a281266f768b4cab"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "4243ee62b2f6411c9edd46daffdd53c46e1016163be79e610070bc76c08d23af"
+      "sha256": "30ce8cce236fdd0ed1b0e7381397890c84588e3191e167867f093c00eb4991fb"
     }
   }
 }
