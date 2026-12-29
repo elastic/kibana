@@ -33,7 +33,6 @@ dependsOn:
   - '@kbn/core-plugins-server'
   - '@kbn/task-manager-plugin'
   - '@kbn/screenshotting-server'
-  - '@kbn/actions-utils'
   - '@kbn/handlebars'
   - '@kbn/setup-node-env'
 tags:
