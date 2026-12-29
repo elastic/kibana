@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { ConversationId, TurnId } from '@kbn/evals-common';
 import type {
   MultiTurnExampleInput,
   RunKey,
@@ -47,7 +48,10 @@ export interface ConversationHooks {
       seeding?: SeedingTurn;
     }
   ) => unknown;
-  /** After the example, whether or not it failed. Always runs. */
+  /**
+   * After the example, whether or not it failed. Always runs, even past the example's time limit,
+   * and has 5 minutes to finish.
+   */
   afterExample?: (context: HookContext & { transcript: Transcript }) => unknown;
 }
 
@@ -68,7 +72,7 @@ export interface ConversationTaskOptions {
   maxPromptContinuations?: number;
   /** Time limit of one turn, including automatic confirmations. Defaults to 10 minutes. */
   turnTimeoutMs?: number;
-  /** Time limit of the whole example. Defaults to 60 minutes. */
+  /** Time limit of the whole example, including the hooks before it. Defaults to 60 minutes. */
   exampleTimeoutMs?: number;
   log?: ToolingLog;
 }
@@ -79,6 +83,8 @@ const DEFAULT_TURN_TIMEOUT_MS = 10 * 60 * 1000;
 const DEFAULT_EXAMPLE_TIMEOUT_MS = 60 * 60 * 1000;
 /** How long a target has to stop and report what it did once its turn passes the time limit. */
 const ABORT_GRACE_MS = 30 * 1000;
+/** How long `afterExample` has to clean up. */
+const CLEANUP_TIMEOUT_MS = 5 * 60 * 1000;
 /** The longest delay a timer accepts; anything above fires immediately. */
 const MAX_TIMER_MS = 2 ** 31 - 1;
 
@@ -125,6 +131,19 @@ const runPhase = async <T>(
       : new ConversationFailure(phase, getErrorMessage(error), location);
   }
 };
+
+/** Runs a phase that has to finish before the example's deadline. */
+const runPhaseBefore = async <T>(
+  deadline: number,
+  phase: TranscriptFailurePhase,
+  location: { conversationId?: string; turnId?: string },
+  fn: () => T | Promise<T>
+): Promise<T> =>
+  runPhase(phase, location, () =>
+    settleWithin(fn, deadline - Date.now(), () => {
+      throw new Error('The example passed its deadline');
+    })
+  );
 
 /**
  * Adds the steps of an approved prompt's continuation. The target reports a tool call again once
@@ -302,6 +321,20 @@ export const createConversationTask = ({
             traceIds.push(...result.traceIds);
             usage = addUsage(usage, result.usage);
           }
+          // A confirmation that outlasted the automatic approvals means the agent never finished the
+          // turn, and the next message would approve it instead of being sent.
+          if (
+            autoConfirm &&
+            result.status === 'completed' &&
+            result.prompts.length > 0 &&
+            !needsUserMessage(result.prompts)
+          ) {
+            result = {
+              ...result,
+              status: 'failed',
+              error: `The agent still asked for confirmation after ${maxPromptContinuations} automatic approvals`,
+            };
+          }
 
           const metadata = {
             ...result.metadata,
@@ -347,9 +380,14 @@ export const createConversationTask = ({
 
     try {
       const input = (example.input ?? {}) as MultiTurnExampleInput;
-      const exampleConversations = await runPhase('setup', {}, () =>
-        getExampleConversations(input)
-      );
+      const exampleConversations = await runPhase('setup', {}, () => {
+        const resolved = getExampleConversations(input);
+        // Results with an id over the limit can't be stored, so nothing is sent.
+        if (resolved.some(({ id }) => !ConversationId.safeParse(id).success)) {
+          throw new Error('A conversation id is empty or too long to store');
+        }
+        return resolved;
+      });
       const scriptedTurnCount = exampleConversations.reduce(
         (total, { turns }) => total + turns.length,
         0
@@ -359,17 +397,19 @@ export const createConversationTask = ({
         MAX_EXAMPLE_TURNS
       );
       const { seeding_data: seedingData } = input;
-      await runPhase('setup', {}, () => hooks.beforeExample?.({ ...hookContext, seedingData }));
+      await runPhaseBefore(deadline, 'setup', {}, () =>
+        hooks.beforeExample?.({ ...hookContext, seedingData })
+      );
 
       for (const exampleConversation of exampleConversations) {
         const conversationId = exampleConversation.id;
         const transcriptConversation: TranscriptConversation = { id: conversationId, turns: [] };
         conversations.push(transcriptConversation);
 
-        await runPhase('setup', { conversationId }, () =>
+        await runPhaseBefore(deadline, 'setup', { conversationId }, () =>
           hooks.beforeConversation?.({ ...hookContext, conversationId })
         );
-        const session = await runPhase('agent_call', { conversationId }, () =>
+        const session = await runPhaseBefore(deadline, 'agent_call', { conversationId }, () =>
           target.startConversation({ runKey, conversationId })
         );
         const scriptedTurns = exampleConversation.turns.map(({ id, message }) => ({ id, message }));
@@ -387,28 +427,30 @@ export const createConversationTask = ({
               conversationId,
             });
           }
-          const nextTurn = await runPhase('next_message', { conversationId }, async () => {
-            const turn = await settleWithin(
-              () =>
-                userPolicy.nextTurn({
-                  runKey,
-                  conversationId,
-                  history: transcriptConversation.turns,
-                  pendingPrompts,
-                  scriptedTurns,
-                }),
-              deadline - Date.now(),
-              () => {
-                throw new Error('The example passed its deadline');
+          const nextTurn = await runPhaseBefore(
+            deadline,
+            'next_message',
+            { conversationId },
+            async () => {
+              const turn = await userPolicy.nextTurn({
+                runKey,
+                conversationId,
+                history: transcriptConversation.turns,
+                pendingPrompts,
+                scriptedTurns,
+              });
+              if (turn && (!turn.id || usedTurnIds.has(turn.id))) {
+                throw new Error(
+                  `The user policy returned a missing or repeated turn id "${turn.id}"`
+                );
               }
-            );
-            if (turn && (!turn.id || usedTurnIds.has(turn.id))) {
-              throw new Error(
-                `The user policy returned a missing or repeated turn id "${turn.id}"`
-              );
+              // Results with an id over the limit can't be stored, so the turn isn't sent.
+              if (turn && !TurnId.safeParse(turn.id).success) {
+                throw new Error(`The turn id "${turn.id.slice(0, 64)}…" is too long to store`);
+              }
+              return turn;
             }
-            return turn;
-          });
+          );
           if (!nextTurn) break;
           if (turnCount >= maxTurns) {
             throw new ConversationFailure(
@@ -419,7 +461,7 @@ export const createConversationTask = ({
           }
           usedTurnIds.add(nextTurn.id);
 
-          await runPhase('setup', { conversationId, turnId: nextTurn.id }, () =>
+          await runPhaseBefore(deadline, 'setup', { conversationId, turnId: nextTurn.id }, () =>
             hooks.beforeTurn?.({
               ...hookContext,
               conversationId,
@@ -452,15 +494,6 @@ export const createConversationTask = ({
               { conversationId, turnId: nextTurn.id }
             );
           }
-          // Only a confirmation that outlasted the automatic approvals is left here. The agent never
-          // finished the turn, and the next message would approve it instead of being sent.
-          if (autoConfirm && prompts.length > 0 && !needsUserMessage(prompts)) {
-            throw new ConversationFailure(
-              'agent_call',
-              `The agent still asked for confirmation after ${maxPromptContinuations} automatic approvals`,
-              { conversationId, turnId: nextTurn.id }
-            );
-          }
         }
       }
     } catch (error) {
@@ -483,7 +516,13 @@ export const createConversationTask = ({
       );
     } finally {
       try {
-        await hooks.afterExample?.({ ...hookContext, transcript: transcript() });
+        await settleWithin(
+          () => hooks.afterExample?.({ ...hookContext, transcript: transcript() }),
+          CLEANUP_TIMEOUT_MS,
+          () => {
+            throw new Error('afterExample passed its time limit');
+          }
+        );
       } catch (error) {
         const message = getErrorMessage(error);
         log?.warning(`[conversation] afterExample failed for ${runKey.example_id}: ${message}`);

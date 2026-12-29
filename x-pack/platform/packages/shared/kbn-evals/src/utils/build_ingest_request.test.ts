@@ -604,7 +604,7 @@ describe('buildIngestRequest', () => {
         experimentName: 'test-experiment',
         datasetId: 'dataset-1',
         datasetName: 'Dataset 1',
-        runs: { 'run-1': multiTurnEvent.taskRun },
+        runs: { 'run-1': { ...multiTurnEvent.taskRun, exampleId: 'example-1' } },
         evaluationRuns: [multiTurnEvent.evaluationRun],
       };
 
@@ -618,6 +618,28 @@ describe('buildIngestRequest', () => {
       expect(request.transcripts).toEqual([
         expect.objectContaining({ example: expect.objectContaining({ id: 'example-1' }) }),
       ]);
+
+      const [withoutScores] = buildIngestRequest({
+        ...baseArgs,
+        source: { kind: 'experiments', experiments: [{ ...experiment, evaluationRuns: [] }] },
+      });
+      expect(withoutScores.transcripts?.[0].example.id).toBe('example-1');
+    });
+
+    it('sends no more trace ids per turn score than the route accepts', () => {
+      const { evaluationRun } = multiTurnEvent;
+      const traceIds = Array.from({ length: 51 }, (_, index) => `trace-${index}`);
+      const turnResults = (evaluationRun.turnResults ?? []).map((turn) => ({ ...turn, traceIds }));
+
+      const [request] = buildIngestRequest({
+        ...baseArgs,
+        source: {
+          kind: 'event',
+          event: { ...multiTurnEvent, evaluationRun: { ...evaluationRun, turnResults } },
+        },
+      });
+
+      expect(request.turn_scores?.[0].turn.trace_ids).toEqual(traceIds.slice(0, 50));
     });
   });
 });

@@ -29,6 +29,7 @@ export {
   combineTurnValues,
   limitTranscriptSize,
   MAX_TRANSCRIPT_BYTES,
+  MAX_TURN_TRACE_IDS,
 } from './src/multi_turn';
 export type {
   LimitTranscriptResult,

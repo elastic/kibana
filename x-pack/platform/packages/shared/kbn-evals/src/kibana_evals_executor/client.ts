@@ -281,6 +281,7 @@ export class KibanaEvalsClient implements EvalsExecutorClient {
 
               runs[runKey] = {
                 exampleIndex,
+                ...(example.id !== undefined && { exampleId: example.id }),
                 repetition: rep,
                 input: example.input,
                 expected: example.output ?? null,

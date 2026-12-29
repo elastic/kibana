@@ -7,7 +7,7 @@
 
 import type { Model as InferenceModel } from '@kbn/inference-common';
 import type { IngestScoresRequestBodyInput } from '@kbn/evals-common';
-import { isTranscript, limitTranscriptSize } from '@kbn/evals-runner';
+import { isTranscript, limitTranscriptSize, MAX_TURN_TRACE_IDS } from '@kbn/evals-runner';
 import type { SomeDevLog } from '@kbn/some-dev-log';
 import type { BuildkiteCiMetadata } from './ci_metadata';
 import type { GitMetadata } from './git_metadata';
@@ -135,7 +135,7 @@ function buildTurnScorePayloads(event: EvaluationCompleteEvent): IngestTurnScore
       example: toExampleRef(event),
       task: { repetition_index: taskRun.repetition },
       conversation: { key: conversationId },
-      turn: { id: turnId, index: turnIndex, trace_ids: traceIds },
+      turn: { id: turnId, index: turnIndex, trace_ids: traceIds.slice(0, MAX_TURN_TRACE_IDS) },
       evaluator: {
         name: evaluationRun.name,
         ...(evaluationRun.version !== undefined && { version: evaluationRun.version }),
@@ -204,17 +204,14 @@ const toBuildableScore = (event: EvaluationCompleteEvent): BuildableScore => ({
 });
 
 const getTranscriptsFromExperiment = (experiment: DatasetRunResult): BuildableScore[] =>
-  Object.entries(experiment.runs ?? {}).flatMap(([runKey, taskRun]) => {
-    const exampleId = (experiment.evaluationRuns ?? []).find(
-      ({ experimentRunId }) => experimentRunId === runKey
-    )?.exampleId;
+  Object.values(experiment.runs ?? {}).flatMap((taskRun) => {
     const transcript = buildTranscriptPayload({
       experimentId: experiment.id,
       experimentName: experiment.experimentName,
       datasetId: experiment.datasetId,
       datasetName: experiment.datasetName ?? experiment.datasetId,
       taskRun,
-      exampleId: exampleId ?? String(taskRun.exampleIndex),
+      exampleId: taskRun.exampleId ?? String(taskRun.exampleIndex),
     });
     return transcript
       ? [{ experimentId: experiment.id, experimentName: experiment.experimentName, transcript }]

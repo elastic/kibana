@@ -242,6 +242,30 @@ describe('createConversationTask', () => {
       });
     });
 
+    it('rejects ids too long to store before sending anything', async () => {
+      const longId = 'x'.repeat(257);
+      const { target, requests } = createTarget();
+
+      const longTurn = await createConversationTask({
+        target,
+        userPolicy: reactive(() => ({ id: longId, message: 'hi' })),
+      })(sessionsThenQuestion, CONTEXT);
+      const longConversation = await createConversationTask({ target })(
+        { input: { conversations: [{ id: longId, turns: [{ id: 't1', message: 'hi' }] }] } },
+        CONTEXT
+      );
+
+      expect(requests).toEqual([]);
+      expect(longTurn.failure).toMatchObject({
+        phase: 'next_message',
+        message: expect.stringContaining('too long to store'),
+      });
+      expect(longConversation).toEqual({
+        conversations: [],
+        failure: { phase: 'setup', message: 'A conversation id is empty or too long to store' },
+      });
+    });
+
     it('records an afterExample failure when nothing else failed', async () => {
       const { target } = createTarget();
 
@@ -367,6 +391,10 @@ describe('createConversationTask', () => {
         message: 'The agent still asked for confirmation after 2 automatic approvals',
         conversation_id: 'default',
         turn_id: 't1',
+      });
+      expect(transcript.conversations[0].turns[0]).toMatchObject({
+        status: 'failed',
+        trace_ids: ['trace-t1-1', 'trace-t1-2', 'trace-t1-3'],
       });
     });
 
@@ -506,6 +534,49 @@ describe('createConversationTask', () => {
         expect(transcript.failure).toMatchObject({
           phase: 'agent_call',
           message: 'The turn passed its time limit and the target did not stop',
+        });
+      });
+
+      it.each([
+        ['beforeExample', 'setup'],
+        ['beforeConversation', 'setup'],
+        ['beforeTurn', 'setup'],
+        ['startConversation', 'agent_call'],
+      ])('gives up on %s at the example deadline and still cleans up', async (step, phase) => {
+        const { target, requests } = createTarget();
+        const never = () => new Promise<never>(() => {});
+        const afterExample = jest.fn();
+
+        const run = createConversationTask({
+          target: step === 'startConversation' ? { ...target, startConversation: never } : target,
+          hooks: { afterExample, ...(step === 'startConversation' ? {} : { [step]: never }) },
+          exampleTimeoutMs: 1000,
+        })(example, CONTEXT);
+        await jest.advanceTimersByTimeAsync(1000);
+
+        expect((await run).failure).toMatchObject({
+          phase,
+          message: 'The example passed its deadline',
+        });
+        expect(requests).toEqual([]);
+        expect(afterExample).toHaveBeenCalledTimes(1);
+      });
+
+      it('gives cleanup its own time limit', async () => {
+        const { target } = createTarget();
+
+        const run = createConversationTask({
+          target,
+          hooks: { afterExample: () => new Promise(() => {}) },
+          exampleTimeoutMs: 1000,
+        })(example, CONTEXT);
+        await jest.advanceTimersByTimeAsync(5 * 60 * 1000);
+        const transcript = await run;
+
+        expect(transcript.conversations[0].turns[0].status).toBe('completed');
+        expect(transcript.failure).toEqual({
+          phase: 'teardown',
+          message: 'afterExample passed its time limit',
         });
       });
 

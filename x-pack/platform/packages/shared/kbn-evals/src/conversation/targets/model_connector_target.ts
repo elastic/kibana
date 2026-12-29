@@ -55,19 +55,29 @@ export const modelConnectorTarget = ({
       { role: MessageRole.User, content: message },
     ];
 
-    const response = await inferenceClient.chatComplete({
-      ...(system ? { system } : {}),
-      messages,
-      abortSignal: signal,
-    });
     const traceId = getCurrentTraceId();
+    const turn = { steps: [], traceIds: traceId ? [traceId] : [], prompts: [] };
+
+    let response;
+    try {
+      response = await inferenceClient.chatComplete({
+        ...(system ? { system } : {}),
+        messages,
+        abortSignal: signal,
+      });
+    } catch (error) {
+      // Returned rather than thrown, so the turn keeps the trace of the failed call.
+      return {
+        ...turn,
+        status: signal.aborted ? 'aborted' : 'failed',
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
 
     return {
+      ...turn,
       status: 'completed',
       reply: response.content,
-      steps: [],
-      traceIds: traceId ? [traceId] : [],
-      prompts: [],
       ...(response.tokens
         ? {
             usage: {

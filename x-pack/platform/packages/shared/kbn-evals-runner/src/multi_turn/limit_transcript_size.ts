@@ -14,8 +14,16 @@ export const MAX_TRANSCRIPT_BYTES = 1024 * 1024;
 const STEP_VALUE_LIMITS = [4096, 512] as const;
 const MESSAGE_LIMIT = 8192;
 
+/** The most trace ids stored for one turn, in its transcript and in its scores. */
+export const MAX_TURN_TRACE_IDS = 50;
+
 /** The most a `TranscriptTurn` accepts per field. A turn over any of them fails validation. */
-const FIELD_LIMITS = { message: 65536, reply: 262144, steps: 500, traceIds: 50 } as const;
+const FIELD_LIMITS = {
+  message: 65536,
+  reply: 262144,
+  steps: 500,
+  traceIds: MAX_TURN_TRACE_IDS,
+} as const;
 /** Room for the note `shorten` adds, so a shortened value stays within its field limit. */
 const TRUNCATION_NOTE_LENGTH = 64;
 

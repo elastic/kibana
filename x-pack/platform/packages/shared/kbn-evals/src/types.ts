@@ -210,6 +210,8 @@ export interface ExampleWithId extends Example {
 
 export interface TaskRun {
   exampleIndex: number;
+  /** The dataset's id for the example, when it has one. */
+  exampleId?: string;
   repetition: number;
   input: Example['input'];
   expected: Example['output'];
