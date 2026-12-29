@@ -126,7 +126,6 @@ describe('allowedExperimentalValues', () => {
     'enableVersionSpecificPolicies',
     'enableIntegrationInactivityAlerting',
     'enableOpAMP',
-    'enableOTelVerifier',
     'enableResolveDependencies',
     'enableOtelUI',
     'enableIncludeTagsInEvents',
