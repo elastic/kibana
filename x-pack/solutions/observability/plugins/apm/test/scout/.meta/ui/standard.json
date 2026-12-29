@@ -1,5 +1,5 @@
 {
-  "sha1": "56d125abc184c95010f93829122a36379f33c0ee",
+  "sha1": "31706e1785cc9d06dda83f39fbece1d4cb23fbf2",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -179,8 +179,8 @@
       }
     },
     {
-      "id": "f7648c452693488-a2e6b84c74cd876",
-      "title": "APM no data screen bypasses the no data screen on settings pages",
+      "id": "f7648c452693488-e9a2928f8ce2400",
+      "title": "APM no data screen keeps Settings and Add data available on the no data screen",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -192,6 +192,22 @@
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/tests/03_no_data_screen.spec.ts",
         "line": 50,
         "column": 7
+      }
+    },
+    {
+      "id": "f7648c452693488-a2e6b84c74cd876",
+      "title": "APM no data screen bypasses the no data screen on settings pages",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/tests/03_no_data_screen.spec.ts",
+        "line": 66,
+        "column": 13
       }
     },
     {

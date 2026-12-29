@@ -21,7 +21,7 @@ import type {
   PackageReportBehavior,
   PackageReportCoverageGap,
   PackageReportInput,
-} from '../../../../../common/step_types/package_report';
+} from '../../../../../common/workers/continuous_threat_hunt/package_report';
 import type { HuntCoordinatorCoreResult } from '../hunt_coordinator';
 import {
   MATCH_HOST,
