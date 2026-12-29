@@ -35,8 +35,6 @@ export const PolySwarm: ConnectorSpec = {
       defaultMessage:
         'Look up PolySwarm file and URL verdicts, scan and detonate samples, search indicators, and run YARA hunts.',
     }),
-    // New third party connectors default to an enterprise license by policy. The floor
-    // the actions plugin enforces is gold; raise this only, never lower it below gold.
     minimumLicense: 'enterprise',
     supportedFeatureIds: ['agentBuilder', 'workflows'],
     isTechnicalPreview: true,
