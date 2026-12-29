@@ -16,9 +16,15 @@ export const ES_FEATURES = [
   'watcher',
 ];
 
-/** The catalogue the API is expected to return: the entries it returned, each with its expectation. */
+/**
+ * The catalogue the API is expected to return: the entries it returned, each with its expectation.
+ * `foo` is expected even if the response omits it, because `foo_plugin` registers it in every
+ * scenario, so a response without it fails instead of passing vacuously.
+ */
 export const getExpectedCatalogue = (
   catalogue: Record<string, boolean>,
   expectation: (catalogueId: string) => boolean
 ): Record<string, boolean> =>
-  Object.fromEntries(Object.keys(catalogue).map((id) => [id, expectation(id)]));
+  Object.fromEntries(
+    Array.from(new Set(['foo', ...Object.keys(catalogue)]), (id) => [id, expectation(id)])
+  );
