@@ -73,7 +73,11 @@ describe('buildTemplate', () => {
             id: 'event-1',
             title: 'Checkout errors',
             members: [
-              memberOf('Database saturated', 'db', 90),
+              {
+                ...memberOf('Database saturated', 'db', 90),
+                measure: { value: 12, unit: 'errors' },
+                baseline: baseline(),
+              },
               memberOf('Slow checkout', 'web', 20),
             ],
           },
@@ -84,7 +88,10 @@ describe('buildTemplate', () => {
     const { title, summary } = buildTemplate({ judgeCase });
 
     expect(title).toBe('Database saturated (db)');
-    expect(summary).toContain('whose members are Database saturated (db); Slow checkout (web)');
+    expect(summary).toContain(
+      'Database saturated (db): 12 errors (above normal, normal is about 2 errors and up to 6)'
+    );
+    expect(summary).toContain('Slow checkout (web): measurement not available');
     expect(summary).toContain('The join was not confirmed.');
   });
 

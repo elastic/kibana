@@ -41,7 +41,6 @@ export class EnableServiceAccountRoute extends BaseEngineRoute<DetectionEngineEn
     request: {
       body: schema.object({
         serviceAccountId: schema.string({ minLength: 1, maxLength: SERVICE_ACCOUNT_ID_MAX_LENGTH }),
-        bindReviewedTriagerProfile: schema.maybe(schema.boolean()),
       }),
     },
   };

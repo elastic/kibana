@@ -37,12 +37,6 @@ export interface RunTriagerDeps {
   now: () => number;
 }
 
-/** A strategy's daily limit of new events, and how many it has opened today. */
-export interface StrategyNewEventCap {
-  cap: number;
-  openedToday: number;
-}
-
 export interface RunTriagerParams {
   spaceId: string;
   /** The batches `planBatches` chose, in order; calls run one after another. */
@@ -51,8 +45,6 @@ export interface RunTriagerParams {
   templated: readonly TriageCandidate[];
   /** The case behind each candidate of `batches` and `templated`, by `caseId`. */
   cases: ReadonlyMap<string, TriageCase>;
-  /** Keyed by strategy id. The runner counts the new events it decides on top of `openedToday`. */
-  strategyCaps: ReadonlyMap<string, StrategyNewEventCap>;
   /** When the run must be done, in epoch milliseconds; absent means no time limit. */
   deadline?: number;
   /** A caller without a deadline can wait for Agent Builder to finish under its own limits. */
@@ -63,7 +55,6 @@ const ANSWER_ARRAY_KEY = 'answers';
 
 interface RunState {
   readonly results: Map<string, TriagerResult>;
-  readonly opened: Map<string, number>;
 }
 
 const getStopReason = ({
@@ -91,19 +82,6 @@ const runSafely = async (run: () => Promise<AgentRunOutput>): Promise<AgentRunOu
   } catch (error) {
     return { status: 'error', message: error instanceof Error ? error.message : String(error) };
   }
-};
-
-/** Only an answer that opens a new event counts toward the cap; a template never does. */
-const isStrategyCapped = (
-  strategyId: string,
-  strategyCaps: ReadonlyMap<string, StrategyNewEventCap>,
-  { opened }: RunState
-): boolean => {
-  const strategyCap = strategyCaps.get(strategyId);
-  return (
-    strategyCap !== undefined &&
-    strategyCap.openedToday + (opened.get(strategyId) ?? 0) >= strategyCap.cap
-  );
 };
 
 const collect = (candidates: readonly TriageCandidate[], { results }: RunState): TriagerResult[] =>
@@ -183,14 +161,13 @@ const getCitations = (
  * ends in a template result. It throws only on a caller bug, a candidate with no case. The results
  * are in the order of the batches, then the templated candidates.
  *
- * The strategy cap applies to answers only: a template never joins, so under load a strategy may
- * pass its cap with templated new events, and the triage step enforces the cap on any new event it
- * opens. A superseded candidate has no result: the caller leaves it untriaged.
+ * The triage step enforces the strategy cap after deciding whether an event opens.
+ * A superseded candidate has no result: the caller leaves it untriaged.
  *
  * A custom workflow step may take over this orchestration.
  */
 export const runTriager = async (
-  { spaceId, batches, templated, cases, strategyCaps, deadline, timeoutPolicy }: RunTriagerParams,
+  { spaceId, batches, templated, cases, deadline, timeoutPolicy }: RunTriagerParams,
   deps: RunTriagerDeps
 ): Promise<TriagerResult[]> => {
   const { judge, budget, breaker, activity, now } = deps;
@@ -201,7 +178,7 @@ export const runTriager = async (
     throw new Error(`runTriager has no case for candidate ${missing.caseId}`);
   }
 
-  const state: RunState = { results: new Map(), opened: new Map() };
+  const state: RunState = { results: new Map() };
   const getCase = (caseId: string): TriageCase => {
     const found = cases.get(caseId);
     if (!found) {
@@ -371,13 +348,6 @@ export const runTriager = async (
           `it joins ${target}, which got the template`
         );
         return;
-      }
-      if (target === undefined && isStrategyCapped(candidate.strategyId, strategyCaps, state)) {
-        useTemplate(candidate.caseId, 'daily_cap');
-        return;
-      }
-      if (target === undefined) {
-        state.opened.set(candidate.strategyId, (state.opened.get(candidate.strategyId) ?? 0) + 1);
       }
       state.results.set(candidate.caseId, {
         caseId: candidate.caseId,

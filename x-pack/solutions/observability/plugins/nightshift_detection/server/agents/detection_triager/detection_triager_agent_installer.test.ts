@@ -36,24 +36,23 @@ describe('DetectionTriagerAgentInstaller', () => {
       expectedStatus: undefined,
     },
     {
-      name: 'binds a public profile',
+      name: 'refuses a public profile',
       mode: AgentAccessControlMode.Public,
       editor: 'agent-editor',
-      reviewed: true,
-      expectedStatus: undefined,
+      expectedStatus: 409,
     },
     {
-      name: 'binds a customized profile',
+      name: 'refuses a customized unbound profile',
       mode: AgentAccessControlMode.Shared,
       editor: 'agent-editor',
-      expectedStatus: undefined,
+      expectedStatus: 409,
     },
     {
-      name: 'binds a reviewed shared profile',
+      name: 'refuses explicit grants on an unbound profile',
       mode: AgentAccessControlMode.Shared,
-      editor: 'agent-editor',
-      reviewed: true,
-      expectedStatus: undefined,
+      editor: SYSTEM_USER_ID,
+      entries: [{ type: 'user', name: 'agent-editor', role: 'editor' }],
+      expectedStatus: 409,
     },
     {
       name: 'reports missing write access as a permission error',
@@ -75,12 +74,19 @@ describe('DetectionTriagerAgentInstaller', () => {
       editor: 'admin',
       existingAccount: 'detection-account',
       workloadAccount: 'stale-account',
-      reviewed: true,
       expectedStatus: undefined,
     },
   ])(
     '$name',
-    async ({ mode, editor, existingAccount, workloadAccount, bindingError, expectedStatus }) => {
+    async ({
+      mode,
+      editor,
+      existingAccount,
+      workloadAccount,
+      entries,
+      bindingError,
+      expectedStatus,
+    }) => {
       let binding = workloadAccount ?? existingAccount;
       const installer = new DetectionTriagerAgentInstaller(createNightshiftSpaceGate());
       installer.set({
@@ -93,7 +99,7 @@ describe('DetectionTriagerAgentInstaller', () => {
                 service_account_id: existingAccount,
                 created_by: { username: SYSTEM_USER_ID },
                 updated_by: { username: editor },
-                access_control: { access_mode: mode, entries: [] },
+                access_control: { access_mode: mode, entries: entries ?? [] },
               }),
               setServiceAccount: async (_id: string, serviceAccountId: string) => {
                 if (bindingError) throw bindingError;

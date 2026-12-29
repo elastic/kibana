@@ -174,6 +174,9 @@ medium-severity template when the judge cannot answer or exceeds its budget.
 Setup returns `triagerBindingWarning` if judge binding fails. The engine stays enabled and replay
 uses the template until the judge is bound. An Agent Builder admin with `manage_security` and
 profile write access can rerun setup to bind the judge.
+An unbound profile must be system-owned, unmodified and Shared without explicit grants.
+For an edited unbound profile, save any changes, delete it in Agent Builder, and rerun setup to
+reinstall and bind it. Deleting the profile removes its saved configuration.
 
 ```yaml
 xpack.nightshiftDetection.triager:

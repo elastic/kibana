@@ -7,7 +7,12 @@
 
 import { inject, injectable } from 'inversify';
 import pRetry, { AbortError } from 'p-retry';
-import { isAgentNotFoundError, isForbiddenError } from '@kbn/agent-builder-common';
+import {
+  AgentAccessControlMode,
+  isAgentNotFoundError,
+  isForbiddenError,
+  SYSTEM_USER_ID,
+} from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import type { KibanaRequest } from '@kbn/core/server';
@@ -22,6 +27,9 @@ import {
 } from '../../../common/constants';
 
 const VISIBILITY_RETRY_OPTIONS = { retries: 9, factor: 1, minTimeout: 300 } as const;
+
+const isSystemUser = (user: { username?: string; id?: string } | undefined): boolean =>
+  user?.username === SYSTEM_USER_ID && user.id === undefined;
 
 interface InstallerStart {
   agentBuilder: AgentBuilderPluginStart;
@@ -71,6 +79,19 @@ export class DetectionTriagerAgentInstaller {
 
     if (agent.type !== NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID) {
       throw new EngineHttpError('The detection triager profile has the wrong agent type.', 409);
+    }
+    if (!agent.service_account_id) {
+      const trusted =
+        isSystemUser(agent.created_by) &&
+        isSystemUser(agent.updated_by) &&
+        agent.access_control?.access_mode === AgentAccessControlMode.Shared &&
+        agent.access_control.entries.length === 0;
+      if (!trusted) {
+        throw new EngineHttpError(
+          'Cannot bind an untrusted detection triager profile. Save any edits, delete the profile in Agent Builder, and rerun setup to reinstall it.',
+          409
+        );
+      }
     }
     try {
       await registry.setServiceAccount(NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID, serviceAccountId);

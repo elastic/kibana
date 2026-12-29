@@ -100,7 +100,6 @@ const params = (
     batches,
     templated,
     cases,
-    strategyCaps: new Map(),
     ...overrides,
   };
 };
@@ -264,38 +263,47 @@ describe('runTriager', () => {
     expect(results[1].answer?.join_event_id).toBe('a');
   });
 
-  it('caps new events while allowing joins to an accepted case', async () => {
+  it('preserves a refutation and answers that join earlier cases', async () => {
     const { deps, activity } = setup({
       outputs: [
-        completed([
-          answerFor('a'),
-          answerFor('b'),
-          answerFor('c', { join_event_id: 'a' }),
-          answerFor('d', { join_event_id: 'b' }),
-        ]),
+        completed(
+          [
+            answerFor('a'),
+            answerFor('b', {
+              verdicts: [
+                {
+                  evidence_id: 'E1',
+                  verdict: 'refutes',
+                  note: 'no failure',
+                  row_refs: ['E1-pattern#1'],
+                },
+              ],
+            }),
+            answerFor('c', { join_event_id: 'a' }),
+            answerFor('d', { join_event_id: 'b' }),
+          ],
+          { toolSteps: [{ toolId: 't', caseId: 'b', refs: ['E1-pattern#1'] }] }
+        ),
       ],
     });
     const c = triageCandidate('c', { at: 3 });
     const d = triageCandidate('d', { at: 4 });
 
-    const results = await runTriager(
-      params([[a, b, c, d]], {
-        strategyCaps: new Map([['strategy-1', { cap: 2, openedToday: 1 }]]),
-      }),
-      deps
-    );
+    const base = params([[a, b, c, d]]);
+    const cases = new Map(base.cases);
+    cases.set('b', triageCase(b, { evidence: [{ id: 'E1' }] }));
+    const results = await runTriager({ ...base, cases }, deps);
 
     expect(
       results.map(({ caseId, reason, answer }) => [caseId, reason, answer?.join_event_id])
     ).toEqual([
       ['a', undefined, undefined],
-      ['b', 'daily_cap', undefined],
+      ['b', undefined, undefined],
       ['c', undefined, 'a'],
-      ['d', 'invalid_answer', undefined],
+      ['d', undefined, 'b'],
     ]);
-    expect(activity.recorded.filter(({ step }) => step === 'cap')).toMatchObject([
-      { action: 'new_event_cap', strategy: 'strategy-1', signal_group_hash: b.groupHash },
-    ]);
+    expect(results[1].answer?.verdicts[0].verdict).toBe('refutes');
+    expect(activity.recorded.filter(({ step }) => step === 'cap')).toEqual([]);
   });
 
   it('records both the attempted call and the template fallback when it times out', async () => {

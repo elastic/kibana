@@ -31,7 +31,7 @@ const BASELINE_WORDS: Record<BaselineComparisonResult['comparison'], string> = {
 };
 
 const describeMeasure = (
-  { measure }: JudgeCase['signal'],
+  { measure }: Pick<JudgeCase['signal'], 'measure'>,
   baseline: BaselineComparisonResult | undefined
 ): string => {
   const value =
@@ -84,7 +84,11 @@ export const buildTemplate = ({
   const serviceSuffix = ` (${worst.entity.name.slice(0, suffixLimit - 3)})`;
   const listed = relatedMembers
     .slice(0, MAX_LISTED_MEMBERS)
-    .map(({ title, entity }) => `${title} (${entity.name})`);
+    .map(({ title, entity, measure, baseline: memberBaseline }) =>
+      measure
+        ? `${title} (${entity.name}): ${describeMeasure({ measure }, memberBaseline)}`
+        : `${title} (${entity.name}): measurement not available`
+    );
   const omitted = relatedMembers.length - listed.length;
 
   const lines = [

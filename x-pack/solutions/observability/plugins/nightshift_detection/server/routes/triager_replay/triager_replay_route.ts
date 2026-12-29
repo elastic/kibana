@@ -202,7 +202,6 @@ export class TriagerReplayRoute extends BaseEngineRoute {
                 batches: plan.batches,
                 templated: plan.templated,
                 cases,
-                strategyCaps: new Map(),
                 timeoutPolicy: 'agent',
               },
               {
