@@ -13,9 +13,7 @@ The CrowdSec CTI connector checks the reputation of IP addresses in CrowdSec cyb
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
-::::{note}
-This connector only reads the CrowdSec cloud service. It doesn't connect to a CrowdSec Security Engine that you host yourself, so it can't show which addresses your Security Engine blocks, and it can't block an address.
-::::
+This connector only reads data from the CrowdSec cloud. It doesn't connect to a CrowdSec Security Engine that you host yourself, and it can't block an address or show what your Security Engine blocks.
 
 ## Prerequisites [crowdsec-cti-prerequisites]
 
@@ -23,8 +21,7 @@ Before you create a connector:
 
 * On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
 * On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
-* You need an account in the [CrowdSec Console](https://app.crowdsec.net/) and a CTI API key.
-* To use `getFireList` or `batchLookupIps`, you need a paid CrowdSec plan. To use `searchCti`, you need an Advanced CTI plan. Refer to [Required permissions](#crowdsec-cti-required-permissions).
+* You need an account in the [CrowdSec Console](https://app.crowdsec.net/) and a CTI API key. With the free key of the Community plan, only `getIpReputation` works. For the other actions, refer to [Required permissions](#crowdsec-cti-required-permissions).
 
 ## Create connectors in {{kib}} [define-crowdsec-cti-ui]
 
@@ -40,7 +37,7 @@ A CTI API key can only read. The CrowdSec plan behind the key decides which acti
 | Paid plan | `getFireList` and `batchLookupIps` |
 | Advanced CTI plan | `searchCti` |
 
-The Advanced Search of the CrowdSec Console doesn't give access to `searchCti`. For an Advanced CTI plan, contact CrowdSec. Refer to [CTI API Keys](https://docs.crowdsec.net/u/console/ip_reputation/api_keys/) in the CrowdSec documentation.
+To use `searchCti`, contact CrowdSec about an Advanced CTI plan. Access to Advanced Search in the CrowdSec Console doesn't mean that your API key can run this action. Refer to [CTI API Keys](https://docs.crowdsec.net/u/console/ip_reputation/api_keys/) in the CrowdSec documentation.
 
 ::::{important}
 Each key has a monthly quota: 120 lookups for the free key of the Community plan, and 1,500 for the free key of the Premium plan. An agent, or a workflow that checks many addresses, can use up the quota quickly. For larger quotas, refer to [CTI API Keys](https://docs.crowdsec.net/u/console/ip_reputation/api_keys/) in the CrowdSec documentation.
@@ -81,7 +78,7 @@ The connector has the following actions. They only read, and agents can use ever
     * `reputation`: `malicious`, `suspicious`, `known`, `safe`, `benign`, or `unknown`, with its `confidence`.
     * `behaviors` and `attack_details`: The types of attack and the CrowdSec scenarios that the address was reported for.
     * `cves`: The vulnerabilities that the address was reported for.
-    * `background_noise` and `background_noise_score`: The background noise of the address, as a level and as a score from 0 to 10 (very noisy).
+    * `background_noise` and `background_noise_score`: How noisy the address is, as a level and as a score from 0 to 10. A high value points to untargeted, low-threat mass attacks.
     * `history`: When the address was reported for the first and the last time.
     * `scores`: [Scores](https://docs.crowdsec.net/u/cti_api/taxonomy/scores/) from 0 to 5 for the last day, week, and month, and overall. A high `trust` score means that the reports are reliable, not that the address is safe.
     * `classifications`: The categories of the address, and its `false_positives` tags.
@@ -110,7 +107,7 @@ The connector has the following actions. They only read, and agents can use ever
 
 ## Workflow example [crowdsec-cti-workflow-example]
 
-This workflow checks an address and reports whether CrowdSec knows it as malicious. It leaves out the addresses that CrowdSec marks as false positives.
+This workflow checks an address and reports whether CrowdSec knows it as malicious. An address with a false positive tag isn't reported as malicious.
 
 ```yaml
 name: Check an IP address with CrowdSec
@@ -154,7 +151,9 @@ For a text input such as `ip`, `query`, or `since`, use `{{ }}`. If the template
 * **Unknown addresses.** `found: false` means that CrowdSec has no information on the address. The reputation `unknown` means that CrowdSec doesn't know the address, or that its last report is more than three months old. Neither means that the address is safe.
 * **False positives.** Don't treat an address as malicious when `classifications.false_positives` has a tag, for example the tag of a search engine crawler.
 * **Blocking the addresses of the community blocklist.** Block only the items whose `state` is `validated`, and end each block at `expiration`, which is in UTC. The state `refused` means that CrowdSec removed the address from the list, for example because it was a false positive.
-* **Large responses.** With more than about 500 addresses per page, the response of `getFireList` can exceed the default limit of 1 MB for the response of a connector. Lower `limit`, or raise the limit of the workflow step with `max-step-size`, for example `10mb`.
+* **Large responses.** With more than about 500 addresses per page, a `getFireList` response can exceed 1 MB, and {{kib}} refuses larger responses by default. Lower `limit`, or raise the limit of the workflow step with `max-step-size`, for example `10mb`.
+
+  {applies_to}`stack: preview 9.7` To raise the limit for every connector, set [`xpack.actions.maxResponseContentLength`](/reference/configuration-reference/alerting-settings.md#action-settings).
 
 ## Troubleshooting [crowdsec-cti-troubleshooting]
 
