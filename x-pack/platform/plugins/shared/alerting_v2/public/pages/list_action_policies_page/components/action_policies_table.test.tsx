@@ -35,6 +35,8 @@ let mockAgentBuilderShow = true;
 let mockExperimentalFeaturesEnabled = true;
 let mockAlertingV2ExperimentalFeaturesEnabled = true;
 let mockIsLicenseValid = true;
+let mockHasAgentBuilderChat = true;
+const mockOpenChat = jest.fn();
 
 jest.mock('../../../hooks/use_is_action_policies_license_valid', () => ({
   useIsActionPoliciesLicenseValid: () => mockIsLicenseValid,
@@ -58,6 +60,9 @@ jest.mock('@kbn/core-di-browser', () => {
             agentBuilder: { show: mockAgentBuilderShow },
           },
         };
+      }
+      if (token === Symbol.for('plugin.start.agentBuilder')) {
+        return mockHasAgentBuilderChat ? { openChat: mockOpenChat } : {};
       }
       if (token === 'chrome') {
         return { docTitle: { change: jest.fn() } };
@@ -209,6 +214,7 @@ describe('ActionPoliciesTable', () => {
     mockExperimentalFeaturesEnabled = true;
     mockAlertingV2ExperimentalFeaturesEnabled = true;
     mockIsLicenseValid = true;
+    mockHasAgentBuilderChat = true;
 
     mockBulkGet.mockResolvedValue([]);
     mockSettingsClientGet.mockReturnValue('[mock formatted date]');
@@ -277,9 +283,10 @@ describe('ActionPoliciesTable', () => {
     );
     await user.click(screen.getByTestId('createActionPolicyWithAgentButton'));
 
-    expect(mockNavigateToApp).toHaveBeenCalledWith('agent_builder', {
-      path: '/agents/elastic-ai-agent/conversations/new',
-      state: { initialMessage: CREATE_ACTION_POLICY_WITH_AGENT_INITIAL_PROMPT },
+    expect(mockOpenChat).toHaveBeenCalledWith({
+      newConversation: true,
+      initialMessage: CREATE_ACTION_POLICY_WITH_AGENT_INITIAL_PROMPT,
+      autoSendInitialMessage: true,
     });
   });
 
@@ -617,6 +624,24 @@ describe('ActionPoliciesTable', () => {
       );
       await user.click(screen.getByTestId('createActionPolicyWithAgentCard'));
 
+      expect(mockOpenChat).toHaveBeenCalledWith({
+        newConversation: true,
+        initialMessage: CREATE_ACTION_POLICY_WITH_AGENT_INITIAL_PROMPT,
+        autoSendInitialMessage: true,
+      });
+    });
+
+    it('falls back to the Agent Builder page when the side chat is not available', async () => {
+      mockHasAgentBuilderChat = false;
+      const user = userEvent.setup();
+      renderTable();
+
+      await waitFor(() =>
+        expect(screen.getByTestId('createActionPolicyWithAgentCard')).toBeInTheDocument()
+      );
+      await user.click(screen.getByTestId('createActionPolicyWithAgentCard'));
+
+      expect(mockOpenChat).not.toHaveBeenCalled();
       expect(mockNavigateToApp).toHaveBeenCalledWith('agent_builder', {
         path: '/agents/elastic-ai-agent/conversations/new',
         state: { initialMessage: CREATE_ACTION_POLICY_WITH_AGENT_INITIAL_PROMPT },

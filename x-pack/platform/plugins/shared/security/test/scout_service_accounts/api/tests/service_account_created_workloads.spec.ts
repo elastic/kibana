@@ -8,6 +8,7 @@
 import { apiTest, type EsClient, type KbnClient } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
+import { RULE_RUN_TEST_TIMEOUT_MS, runRule } from '../fixtures/rule_runs';
 import {
   deleteServiceAccounts,
   type ServiceAccountPrincipal,
@@ -26,10 +27,6 @@ interface RuleResponse {
   api_key_owner: string | null;
 }
 
-interface ExecutionLog {
-  data: Array<{ status: string; num_active_alerts: number }>;
-}
-
 apiTest.describe(
   'Workloads created by an Elasticsearch service account',
   { tag: ['@local-stateful-classic'] },
@@ -40,6 +37,9 @@ apiTest.describe(
     const workloadIds: string[] = [];
     const builtInTokenNames: string[] = [];
     const roleName = uniqueName();
+    // The ES query rule skips indices its API key can't read instead of failing, so tests check a
+    // run's `num_active_alerts`: each index holds one document, so a run that could read it reports
+    // one active alert.
     // An index the account's role can read.
     const grantedIndexName = uniqueName();
     // An index the account's role does not cover, to show its keys are limited to that role.
@@ -82,36 +82,6 @@ apiTest.describe(
         name: DIRECT_TOKEN_NAME,
       });
       return { name, accountId: `kibana/${name}`, token: token.value };
-    };
-
-    /**
-     * Runs the rule now and returns its first successful run. The ES query rule skips indices its
-     * API key can't read instead of failing, so callers check `num_active_alerts`: each index
-     * holds one document, so a run that could read it reports one active alert.
-     */
-    const runRule = async (
-      kbnClient: KbnClient,
-      runSoon: (ruleId: string) => Promise<void>,
-      ruleId: string
-    ) => {
-      const dateStart = new Date().toISOString();
-      await runSoon(ruleId);
-      let runs: ExecutionLog['data'] = [];
-      await expect
-        .poll(
-          async () => {
-            const { data } = await kbnClient.request<ExecutionLog>({
-              method: 'GET',
-              path: `/internal/alerting/rule/${ruleId}/_execution_log`,
-              query: { date_start: dateStart, per_page: 10 },
-            });
-            runs = data.data;
-            return runs.map(({ status }) => status);
-          },
-          { timeout: 120_000, intervals: [2_000], message: `Rule ${ruleId} did not run` }
-        )
-        .toContain('success');
-      return runs.find(({ status }) => status === 'success');
     };
 
     apiTest.beforeAll(async ({ esClient, kbnClient }) => {
@@ -164,7 +134,9 @@ apiTest.describe(
 
     apiTest(
       'a direct caller creates a rule whose API key outlives the account',
-      async ({ apiClient, apiServices, esClient, kbnClient, config }) => {
+      async ({ apiClient, esClient, kbnClient, config }) => {
+        // Waits for two runs.
+        apiTest.setTimeout(2 * RULE_RUN_TEST_TIMEOUT_MS);
         const { name, accountId, token } = await createAccount(kbnClient, esClient);
 
         const created = await apiClient.post('api/alerting/rule', {
@@ -177,27 +149,20 @@ apiTest.describe(
         ruleIds.push(rule.id);
         expect(rule.api_key_owner).toBe(accountId);
 
-        expect(await runRule(kbnClient, apiServices.alerting.rules.runSoon, rule.id)).toMatchObject(
-          {
-            num_active_alerts: 1,
-          }
-        );
+        expect(await runRule(kbnClient, rule.id)).toMatchObject({ num_active_alerts: 1 });
 
         // The rule keeps its own key after the account that created it is gone.
         await deleteServiceAccounts(esClient, config, [{ namespace: 'kibana', name }], {
           tokenNames: [DIRECT_TOKEN_NAME],
         });
-        expect(await runRule(kbnClient, apiServices.alerting.rules.runSoon, rule.id)).toMatchObject(
-          {
-            num_active_alerts: 1,
-          }
-        );
+        expect(await runRule(kbnClient, rule.id)).toMatchObject({ num_active_alerts: 1 });
       }
     );
 
     apiTest(
       "a direct caller's rule can only read what the account's role can read",
-      async ({ apiClient, apiServices, esClient, kbnClient }) => {
+      async ({ apiClient, esClient, kbnClient }) => {
+        apiTest.setTimeout(RULE_RUN_TEST_TIMEOUT_MS);
         const { name, token } = await createAccount(kbnClient, esClient);
 
         const created = await apiClient.post('api/alerting/rule', {
@@ -209,11 +174,7 @@ apiTest.describe(
         const rule = created.body as RuleResponse;
         ruleIds.push(rule.id);
 
-        expect(await runRule(kbnClient, apiServices.alerting.rules.runSoon, rule.id)).toMatchObject(
-          {
-            num_active_alerts: 0,
-          }
-        );
+        expect(await runRule(kbnClient, rule.id)).toMatchObject({ num_active_alerts: 0 });
       }
     );
 
@@ -249,7 +210,8 @@ apiTest.describe(
 
     apiTest(
       'a workload running as the account creates a rule through the self client',
-      async ({ apiClient, apiServices, esClient, kbnClient, samlAuth }) => {
+      async ({ apiClient, esClient, kbnClient, samlAuth }) => {
+        apiTest.setTimeout(RULE_RUN_TEST_TIMEOUT_MS);
         const { name, accountId } = await createAccount(kbnClient, esClient);
         workloadIds.push(name);
         await bindWorkload(kbnClient, name, accountId);
@@ -271,11 +233,7 @@ apiTest.describe(
         ruleIds.push(body.id);
         expect(body.api_key_owner).toBe(accountId);
 
-        expect(await runRule(kbnClient, apiServices.alerting.rules.runSoon, body.id)).toMatchObject(
-          {
-            num_active_alerts: 1,
-          }
-        );
+        expect(await runRule(kbnClient, body.id)).toMatchObject({ num_active_alerts: 1 });
       }
     );
 

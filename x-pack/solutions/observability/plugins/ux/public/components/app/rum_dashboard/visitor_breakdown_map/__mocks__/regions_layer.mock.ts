@@ -9,7 +9,7 @@ export const mockLayerList = [
   {
     joins: [
       {
-        leftField: 'iso2',
+        left_field: 'iso2',
         right: {
           apply_force_refresh: true,
           apply_global_query: true,
@@ -76,8 +76,8 @@ export const mockLayerList = [
       is_time_aware: true,
     },
     id: 'e8d1d974-eed8-462f-be2c-f0004b7619b2',
-    minZoom: 0,
-    maxZoom: 24,
+    min_zoom: 0,
+    max_zoom: 24,
     alpha: 0.75,
     visible: true,
     type: 'GEOJSON_VECTOR',
@@ -85,7 +85,7 @@ export const mockLayerList = [
   {
     joins: [
       {
-        leftField: 'region_iso_code',
+        left_field: 'region_iso_code',
         right: {
           apply_force_refresh: true,
           apply_global_query: true,
@@ -146,8 +146,8 @@ export const mockLayerList = [
       is_time_aware: true,
     },
     id: '0e936d41-8765-41c9-97f0-05e166391366',
-    minZoom: 3,
-    maxZoom: 24,
+    min_zoom: 3,
+    max_zoom: 24,
     alpha: 0.75,
     visible: true,
     type: 'GEOJSON_VECTOR',

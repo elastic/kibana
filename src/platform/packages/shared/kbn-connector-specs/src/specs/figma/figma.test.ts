@@ -145,7 +145,30 @@ describe('FigmaConnector', () => {
       expect(mockClient.get).toHaveBeenCalledWith('https://api.figma.com/v1/images/abc123', {
         params: { ids: '1:2' },
       });
-      expect(result).toEqual(mockResponse.data);
+      expect(result).toEqual({ found: true, ...mockResponse.data });
+    });
+
+    it('should return found: false when no file has that key', async () => {
+      mockClient.get.mockRejectedValue({ response: { status: 404, data: { status: 404 } } });
+
+      await expect(
+        FigmaConnector.actions.renderNodes.handler(mockContext, {
+          fileKey: 'missing',
+          nodeIds: '1:2',
+        })
+      ).resolves.toEqual({ found: false, fileKey: 'missing' });
+    });
+
+    it('should throw other errors', async () => {
+      const error = { response: { status: 403, data: { status: 403, err: 'Invalid token' } } };
+      mockClient.get.mockRejectedValue(error);
+
+      await expect(
+        FigmaConnector.actions.renderNodes.handler(mockContext, {
+          fileKey: 'abc123',
+          nodeIds: '1:2',
+        })
+      ).rejects.toBe(error);
     });
 
     it('should render nodes with custom format and scale', async () => {

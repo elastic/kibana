@@ -63,6 +63,7 @@ import { wrapErrorIfNeeded } from '../../../utils';
 import { EndpointError } from '../../../../../common/endpoint/errors';
 import type { SavedObjectsClientFactory } from '../../saved_objects';
 import { getIsEndpointExceptionsPerPolicyEnabled } from '../../../lib/reference_data';
+import { EndpointIntegrationFleetError } from '../../../../fleet_integration/handlers/errors';
 
 interface ArtifactsBuildResult {
   defaultArtifacts: InternalArtifactCompleteSchema[];
@@ -911,11 +912,16 @@ export class ManifestManager {
               (bulkUpdateResponse.updatedPolicies ?? []).forEach(logPolicyUpdateSuccess);
 
               for (const failedPolicy of bulkUpdateResponse.failedPolicies) {
-                // We retry the update 1 more time for SO conflict. It's possible that a policy could have
-                // been updated while manifest manager was in progress. In these cases, we try the update
-                // again to ensure that the policy receives the updated manifest.
+                // We retry the update 1 more time when the policy changed meanwhile. It's possible that
+                // a policy could have been updated while manifest manager was in progress. In these
+                // cases, we try the update again to ensure that the policy receives the updated manifest.
+                // Changed meanwhile: a Saved Objects version conflict, or the Elastic Defend update
+                // callback rejecting (409) an export provider key reference that changed after the
+                // policy was read.
                 if (
-                  SavedObjectsErrorHelpers.isConflictError(failedPolicy.error as Error) &&
+                  (SavedObjectsErrorHelpers.isConflictError(failedPolicy.error as Error) ||
+                    (failedPolicy.error instanceof EndpointIntegrationFleetError &&
+                      failedPolicy.error.statusCode === 409)) &&
                   !wasPolicyUpdateRetried.has(failedPolicy.packagePolicy.id ?? '') &&
                   failedPolicy.packagePolicy.id
                 ) {

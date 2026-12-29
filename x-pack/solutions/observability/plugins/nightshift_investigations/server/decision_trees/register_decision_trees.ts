@@ -108,6 +108,9 @@ export const hydrateDecisionTreeWorkspace = async ({
  * A first round edits the trees it opened, or seeds a new one. A follow-up only edits the
  * investigation's own trees: the ones opened in any of its rounds and the ones its earlier
  * reinforcement wrote. With none, it is skipped, so a follow-up never seeds a tree.
+ *
+ * A first round that made no tool calls gathered no evidence (for example a recovery notice the
+ * investigator was told to skip), so there is nothing to reinforce and it is skipped too.
  */
 export const prepareReinforcementTurn = async ({
   turnKind,
@@ -151,8 +154,15 @@ export const prepareReinforcementTurn = async ({
     }
   | { skipped: true }
 > => {
-  const treeStore = createDecisionTreeStore({ esClient, logger, spaceId, signal });
   const isFollowUp = turnKind === 'feedback_reinforcement';
+  if (!isFollowUp && toolCalls.length === 0) {
+    logger.info(
+      `Skipped decision tree reinforcement for "${investigationId}": the round made no tool calls, so it gathered no evidence`
+    );
+    return { skipped: true };
+  }
+
+  const treeStore = createDecisionTreeStore({ esClient, logger, spaceId, signal });
   const [trees, learnings, writtenTreeIds] = await Promise.all([
     treeStore.list(),
     createLearningStore({ esClient, logger, spaceId, signal }).list(),

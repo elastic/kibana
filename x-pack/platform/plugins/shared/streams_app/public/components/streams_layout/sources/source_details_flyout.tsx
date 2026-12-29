@@ -81,6 +81,7 @@ interface SourceDetailsFlyoutProps {
   onClose: () => void;
   onDelete?: (sourceId: string) => void;
   isDeleteDisabled?: boolean;
+  isUnsaved?: boolean;
   /** Hides API key management and deletion for users without the V2 manage privilege. */
   readOnly?: boolean;
 }
@@ -91,6 +92,7 @@ export const SourceDetailsFlyout = ({
   onClose,
   onDelete,
   isDeleteDisabled = false,
+  isUnsaved = false,
   readOnly = false,
 }: SourceDetailsFlyoutProps) => {
   const {
@@ -155,7 +157,7 @@ export const SourceDetailsFlyout = ({
           </EuiText>
         </EuiFlyoutHeader>
         <EuiFlyoutBody>
-          {SOURCE_TYPES_WITH_STATS.includes(source.type) && (
+          {!isUnsaved && SOURCE_TYPES_WITH_STATS.includes(source.type) && (
             <>
               <SourceRequestsSection sourceId={source.id} />
               <EuiSpacer size="l" />
@@ -177,12 +179,21 @@ export const SourceDetailsFlyout = ({
             <EuiSpacer size="s" />
             <EuiDescriptionList compressed listItems={destinationLinks} />
             <EuiSpacer size="m" />
-            <SourceSetupInstructions
-              source={source}
-              apiKey={revealedApiKey?.encoded}
-              showEndpointHelpText={false}
-            />
-            {!readOnly && (
+            {isUnsaved ? (
+              <EuiText size="s" color="subdued" data-test-subj="streamsSourceUnsavedHint">
+                {i18n.translate('xpack.streams.sources.saveMapToGetEndpointAndKey', {
+                  defaultMessage:
+                    "Save the map to see this source's endpoint and generate an API key.",
+                })}
+              </EuiText>
+            ) : (
+              <SourceSetupInstructions
+                source={source}
+                apiKey={revealedApiKey?.encoded}
+                showEndpointHelpText={false}
+              />
+            )}
+            {!readOnly && !isUnsaved && (
               <>
                 <EuiSpacer size="m" />
                 {apiKeyError && (

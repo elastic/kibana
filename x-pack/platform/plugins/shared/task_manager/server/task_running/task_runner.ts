@@ -24,6 +24,7 @@ import type { Middleware } from '../lib/middleware';
 import type { Result } from '../lib/result_type';
 import { asErr, asOk, eitherAsync, isErr, isOk, mapErr, mapOk, unwrap } from '../lib/result_type';
 import { getExecutionContextRunner } from '../lib/execution_context';
+import { isTaskDocumentMissingError } from '../lib/is_task_not_found_error';
 import type { TaskMarkRunning, TaskRun, TaskTiming, TaskManagerStat } from '../task_events';
 import {
   asTaskRunEvent,
@@ -1028,6 +1029,12 @@ export class TaskManagerRunner implements TaskRunner {
               logger: this.logger,
               getRunAtForSchedule,
             });
+          } else if (isTaskDocumentMissingError(error)) {
+            // The task was removed while it was running, so there is nothing left to update.
+            this.logger.debug(
+              `Task ${this} was removed while it was running, skipping the update after the run`,
+              { tags: [this.id, this.taskType] }
+            );
           } else {
             throw error;
           }

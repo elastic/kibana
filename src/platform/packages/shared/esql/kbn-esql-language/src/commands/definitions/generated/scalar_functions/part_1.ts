@@ -5683,7 +5683,7 @@ const decayDefinition: FunctionDefinition = {
     defaultMessage:
       'Calculates a relevance score that decays based on the distance of a numeric, spatial or date type value from a target origin, using configurable decay functions.',
   }),
-  preview: true,
+  preview: false,
   alias: undefined,
   signatures: [
     {
@@ -5692,7 +5692,8 @@ const decayDefinition: FunctionDefinition = {
           name: 'value',
           type: 'cartesian_point',
           optional: false,
-          description: 'The input value to apply decay scoring to.',
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
         },
         {
           name: 'origin',
@@ -5701,7 +5702,7 @@ const decayDefinition: FunctionDefinition = {
           hint: {
             kind: 'constant',
           },
-          description: 'Central point from which the distances are calculated.',
+          description: 'Central point from which the distances are calculated. Must be a constant.',
         },
         {
           name: 'scale',
@@ -5710,14 +5711,256 @@ const decayDefinition: FunctionDefinition = {
           hint: {
             kind: 'constant',
           },
-          description: 'Distance from the origin where the function returns the decay value.',
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'cartesian_point',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'cartesian_point',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
         },
         {
           name: 'options',
           type: 'function_named_parameters',
           optional: true,
           mapParams:
-            "{name='offset', values=[], description='Distance from the origin where no decay occurs.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Multiplier value returned at the scale distance from the origin.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'cartesian_point',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'cartesian_point',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'cartesian_point',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'cartesian_point',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'cartesian_point',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'cartesian_point',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'cartesian_point',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'cartesian_point',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'cartesian_point',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'cartesian_point',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'cartesian_point',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'cartesian_point',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
           description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
         },
       ],
@@ -5729,7 +5972,8 @@ const decayDefinition: FunctionDefinition = {
           name: 'value',
           type: 'date',
           optional: false,
-          description: 'The input value to apply decay scoring to.',
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
         },
         {
           name: 'origin',
@@ -5738,7 +5982,7 @@ const decayDefinition: FunctionDefinition = {
           hint: {
             kind: 'constant',
           },
-          description: 'Central point from which the distances are calculated.',
+          description: 'Central point from which the distances are calculated. Must be a constant.',
         },
         {
           name: 'scale',
@@ -5747,15 +5991,8 @@ const decayDefinition: FunctionDefinition = {
           hint: {
             kind: 'constant',
           },
-          description: 'Distance from the origin where the function returns the decay value.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='offset', values=[], description='Distance from the origin where no decay occurs.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Multiplier value returned at the scale distance from the origin.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
-          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
         },
       ],
       returnType: 'double',
@@ -5766,7 +6003,8 @@ const decayDefinition: FunctionDefinition = {
           name: 'value',
           type: 'date',
           optional: false,
-          description: 'The input value to apply decay scoring to.',
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
         },
         {
           name: 'origin',
@@ -5775,44 +6013,7 @@ const decayDefinition: FunctionDefinition = {
           hint: {
             kind: 'constant',
           },
-          description: 'Central point from which the distances are calculated.',
-        },
-        {
-          name: 'scale',
-          type: 'time_duration',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Distance from the origin where the function returns the decay value.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='offset', values=[], description='Distance from the origin where no decay occurs.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Multiplier value returned at the scale distance from the origin.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
-          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'value',
-          type: 'date_nanos',
-          optional: false,
-          description: 'The input value to apply decay scoring to.',
-        },
-        {
-          name: 'origin',
-          type: 'date_nanos',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Central point from which the distances are calculated.',
+          description: 'Central point from which the distances are calculated. Must be a constant.',
         },
         {
           name: 'scale',
@@ -5821,14 +6022,15 @@ const decayDefinition: FunctionDefinition = {
           hint: {
             kind: 'constant',
           },
-          description: 'Distance from the origin where the function returns the decay value.',
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
         },
         {
           name: 'options',
           type: 'function_named_parameters',
           optional: true,
           mapParams:
-            "{name='offset', values=[], description='Distance from the origin where no decay occurs.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Multiplier value returned at the scale distance from the origin.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
           description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
         },
       ],
@@ -5838,18 +6040,19 @@ const decayDefinition: FunctionDefinition = {
       params: [
         {
           name: 'value',
-          type: 'date_nanos',
+          type: 'date',
           optional: false,
-          description: 'The input value to apply decay scoring to.',
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
         },
         {
           name: 'origin',
-          type: 'date_nanos',
+          type: 'date',
           optional: false,
           hint: {
             kind: 'constant',
           },
-          description: 'Central point from which the distances are calculated.',
+          description: 'Central point from which the distances are calculated. Must be a constant.',
         },
         {
           name: 'scale',
@@ -5858,14 +6061,466 @@ const decayDefinition: FunctionDefinition = {
           hint: {
             kind: 'constant',
           },
-          description: 'Distance from the origin where the function returns the decay value.',
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'date',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'date',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'time_duration',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
         },
         {
           name: 'options',
           type: 'function_named_parameters',
           optional: true,
           mapParams:
-            "{name='offset', values=[], description='Distance from the origin where no decay occurs.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Multiplier value returned at the scale distance from the origin.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'date',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'date_nanos',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'date_period',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'date',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'date_nanos',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'date_period',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'date',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'date_nanos',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'time_duration',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'date',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'date_nanos',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'time_duration',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'date_nanos',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'date',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'date_period',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'date_nanos',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'date',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'date_period',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'date_nanos',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'date',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'time_duration',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'date_nanos',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'date',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'time_duration',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'date_nanos',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'date_nanos',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'date_period',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'date_nanos',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'date_nanos',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'date_period',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'date_nanos',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'date_nanos',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'time_duration',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'date_nanos',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'date_nanos',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'time_duration',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
           description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
         },
       ],
@@ -5877,7 +6532,8 @@ const decayDefinition: FunctionDefinition = {
           name: 'value',
           type: 'double',
           optional: false,
-          description: 'The input value to apply decay scoring to.',
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
         },
         {
           name: 'origin',
@@ -5886,7 +6542,7 @@ const decayDefinition: FunctionDefinition = {
           hint: {
             kind: 'constant',
           },
-          description: 'Central point from which the distances are calculated.',
+          description: 'Central point from which the distances are calculated. Must be a constant.',
         },
         {
           name: 'scale',
@@ -5895,14 +6551,1096 @@ const decayDefinition: FunctionDefinition = {
           hint: {
             kind: 'constant',
           },
-          description: 'Distance from the origin where the function returns the decay value.',
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
         },
         {
           name: 'options',
           type: 'function_named_parameters',
           optional: true,
           mapParams:
-            "{name='offset', values=[], description='Distance from the origin where no decay occurs.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Multiplier value returned at the scale distance from the origin.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'double',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
           description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
         },
       ],
@@ -5914,7 +7652,8 @@ const decayDefinition: FunctionDefinition = {
           name: 'value',
           type: 'geo_point',
           optional: false,
-          description: 'The input value to apply decay scoring to.',
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
         },
         {
           name: 'origin',
@@ -5923,7 +7662,7 @@ const decayDefinition: FunctionDefinition = {
           hint: {
             kind: 'constant',
           },
-          description: 'Central point from which the distances are calculated.',
+          description: 'Central point from which the distances are calculated. Must be a constant.',
         },
         {
           name: 'scale',
@@ -5932,14 +7671,46 @@ const decayDefinition: FunctionDefinition = {
           hint: {
             kind: 'constant',
           },
-          description: 'Distance from the origin where the function returns the decay value.',
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'geo_point',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'geo_point',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'keyword',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
         },
         {
           name: 'options',
           type: 'function_named_parameters',
           optional: true,
           mapParams:
-            "{name='offset', values=[], description='Distance from the origin where no decay occurs.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Multiplier value returned at the scale distance from the origin.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
           description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
         },
       ],
@@ -5951,7 +7722,8 @@ const decayDefinition: FunctionDefinition = {
           name: 'value',
           type: 'geo_point',
           optional: false,
-          description: 'The input value to apply decay scoring to.',
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
         },
         {
           name: 'origin',
@@ -5960,7 +7732,7 @@ const decayDefinition: FunctionDefinition = {
           hint: {
             kind: 'constant',
           },
-          description: 'Central point from which the distances are calculated.',
+          description: 'Central point from which the distances are calculated. Must be a constant.',
         },
         {
           name: 'scale',
@@ -5969,14 +7741,46 @@ const decayDefinition: FunctionDefinition = {
           hint: {
             kind: 'constant',
           },
-          description: 'Distance from the origin where the function returns the decay value.',
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'geo_point',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'geo_point',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'text',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
         },
         {
           name: 'options',
           type: 'function_named_parameters',
           optional: true,
           mapParams:
-            "{name='offset', values=[], description='Distance from the origin where no decay occurs.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Multiplier value returned at the scale distance from the origin.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
           description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
         },
       ],
@@ -5988,16 +7792,87 @@ const decayDefinition: FunctionDefinition = {
           name: 'value',
           type: 'integer',
           optional: false,
-          description: 'The input value to apply decay scoring to.',
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
         },
         {
           name: 'origin',
-          type: 'integer',
+          type: 'double',
           optional: false,
           hint: {
             kind: 'constant',
           },
-          description: 'Central point from which the distances are calculated.',
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
         },
         {
           name: 'scale',
@@ -6006,14 +7881,1026 @@ const decayDefinition: FunctionDefinition = {
           hint: {
             kind: 'constant',
           },
-          description: 'Distance from the origin where the function returns the decay value.',
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
         },
         {
           name: 'options',
           type: 'function_named_parameters',
           optional: true,
           mapParams:
-            "{name='offset', values=[], description='Distance from the origin where no decay occurs.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Multiplier value returned at the scale distance from the origin.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'integer',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
           description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
         },
       ],
@@ -6025,16 +8912,157 @@ const decayDefinition: FunctionDefinition = {
           name: 'value',
           type: 'long',
           optional: false,
-          description: 'The input value to apply decay scoring to.',
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
         },
         {
           name: 'origin',
-          type: 'long',
+          type: 'double',
           optional: false,
           hint: {
             kind: 'constant',
           },
-          description: 'Central point from which the distances are calculated.',
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
         },
         {
           name: 'scale',
@@ -6043,14 +9071,956 @@ const decayDefinition: FunctionDefinition = {
           hint: {
             kind: 'constant',
           },
-          description: 'Distance from the origin where the function returns the decay value.',
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
         },
         {
           name: 'options',
           type: 'function_named_parameters',
           optional: true,
           mapParams:
-            "{name='offset', values=[], description='Distance from the origin where no decay occurs.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Multiplier value returned at the scale distance from the origin.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
           description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
         },
       ],
@@ -6062,16 +10032,227 @@ const decayDefinition: FunctionDefinition = {
           name: 'value',
           type: 'unsigned_long',
           optional: false,
-          description: 'The input value to apply decay scoring to.',
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
         },
         {
           name: 'origin',
-          type: 'unsigned_long',
+          type: 'double',
           optional: false,
           hint: {
             kind: 'constant',
           },
-          description: 'Central point from which the distances are calculated.',
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
         },
         {
           name: 'scale',
@@ -6080,14 +10261,886 @@ const decayDefinition: FunctionDefinition = {
           hint: {
             kind: 'constant',
           },
-          description: 'Distance from the origin where the function returns the decay value.',
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
         },
         {
           name: 'options',
           type: 'function_named_parameters',
           optional: true,
           mapParams:
-            "{name='offset', values=[], description='Distance from the origin where no decay occurs.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Multiplier value returned at the scale distance from the origin.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'double',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'integer',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
+          description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+      ],
+      returnType: 'double',
+    },
+    {
+      params: [
+        {
+          name: 'value',
+          type: 'unsigned_long',
+          optional: false,
+          description:
+            'The value to score. A `null` value scores `null`, and a multivalued value scores `null` with a warning. An untyped `null` literal causes an error.',
+        },
+        {
+          name: 'origin',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description: 'Central point from which the distances are calculated. Must be a constant.',
+        },
+        {
+          name: 'scale',
+          type: 'unsigned_long',
+          optional: false,
+          hint: {
+            kind: 'constant',
+          },
+          description:
+            'Distance beyond `offset` at which the score equals `decay`. Must be a constant greater than 0.',
+        },
+        {
+          name: 'options',
+          type: 'function_named_parameters',
+          optional: true,
+          mapParams:
+            "{name='offset', values=[], description='Distance from the origin within which the score is 1. Must not be negative. Defaults to 0.', type=[double, integer, long, unsigned_long, time_duration, date_period, keyword, text]}, {name='decay', values=[], description='Score at a distance of `scale` beyond `offset`. Must be greater than 0 and less than 1. Defaults to 0.5.', type=[double]}, {name='type', values=[], description='Decay function to use: `linear`, `exp`, or `gauss`. Defaults to `linear`.', type=[keyword]}",
           description: '(Optional) Additional options such as `decay`, `offset` and `type`.',
         },
       ],
@@ -6112,6 +11165,7 @@ const decayDefinition: FunctionDefinition = {
   ],
   examples: [
     'FROM employees\n| EVAL decay_result = decay(salary, 0, 100000, {"offset": 5, "decay": 0.5, "type": "linear"})\n| SORT decay_result DESC',
+    'FROM books METADATA _score\n| WHERE MATCH(author, "Faulkner")\n| EVAL boosted = _score * DECAY(year, 2005, 1, {"type": "exp", "decay": 0.25})\n| SORT boosted DESC\n| KEEP book_no, author, year\n| LIMIT 2',
   ],
 };
 
@@ -8530,4151 +13584,6 @@ const leftDefinition: FunctionDefinition = {
   examples: ['FROM employees\n| KEEP last_name\n| EVAL left = LEFT(last_name, 3)'],
 };
 
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const lengthDefinition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.LENGTH,
-  description: i18n.translate('esqlLanguage.esql.definitions.length', {
-    defaultMessage: 'Returns the character length of a string.',
-  }),
-  preview: false,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'string',
-          type: 'keyword',
-          optional: false,
-          description: 'String expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'string',
-          type: 'text',
-          optional: false,
-          description: 'String expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'integer',
-    },
-  ],
-  locationsAvailable: [
-    Location.EVAL,
-    Location.ROW,
-    Location.SORT,
-    Location.WHERE,
-    Location.STATS,
-    Location.STATS_BY,
-    Location.LIMIT_BY,
-    Location.CHANGE_POINT_BY,
-    Location.STATS_WHERE,
-    Location.STATS_TIMESERIES,
-    Location.COMPLETION,
-    Location.MMR,
-    Location.RERANK,
-    Location.JOIN,
-  ],
-  examples: [
-    'FROM airports\n| WHERE country == "India"\n| KEEP city\n| EVAL fn_length = LENGTH(city)',
-  ],
-};
-
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const locateDefinition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.LOCATE,
-  description: i18n.translate('esqlLanguage.esql.definitions.locate', {
-    defaultMessage:
-      'Returns an integer that indicates the position of a keyword substring within another string.\nReturns `0` if the substring cannot be found.\nNote that string positions start from `1`.',
-  }),
-  preview: false,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'string',
-          type: 'keyword',
-          optional: false,
-          description: 'An input string',
-        },
-        {
-          name: 'substring',
-          type: 'keyword',
-          optional: false,
-          description: 'A substring to locate in the input string',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'string',
-          type: 'keyword',
-          optional: false,
-          description: 'An input string',
-        },
-        {
-          name: 'substring',
-          type: 'keyword',
-          optional: false,
-          description: 'A substring to locate in the input string',
-        },
-        {
-          name: 'start',
-          type: 'integer',
-          optional: true,
-          description: 'The start index',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'string',
-          type: 'keyword',
-          optional: false,
-          description: 'An input string',
-        },
-        {
-          name: 'substring',
-          type: 'text',
-          optional: false,
-          description: 'A substring to locate in the input string',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'string',
-          type: 'keyword',
-          optional: false,
-          description: 'An input string',
-        },
-        {
-          name: 'substring',
-          type: 'text',
-          optional: false,
-          description: 'A substring to locate in the input string',
-        },
-        {
-          name: 'start',
-          type: 'integer',
-          optional: true,
-          description: 'The start index',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'string',
-          type: 'text',
-          optional: false,
-          description: 'An input string',
-        },
-        {
-          name: 'substring',
-          type: 'keyword',
-          optional: false,
-          description: 'A substring to locate in the input string',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'string',
-          type: 'text',
-          optional: false,
-          description: 'An input string',
-        },
-        {
-          name: 'substring',
-          type: 'keyword',
-          optional: false,
-          description: 'A substring to locate in the input string',
-        },
-        {
-          name: 'start',
-          type: 'integer',
-          optional: true,
-          description: 'The start index',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'string',
-          type: 'text',
-          optional: false,
-          description: 'An input string',
-        },
-        {
-          name: 'substring',
-          type: 'text',
-          optional: false,
-          description: 'A substring to locate in the input string',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'string',
-          type: 'text',
-          optional: false,
-          description: 'An input string',
-        },
-        {
-          name: 'substring',
-          type: 'text',
-          optional: false,
-          description: 'A substring to locate in the input string',
-        },
-        {
-          name: 'start',
-          type: 'integer',
-          optional: true,
-          description: 'The start index',
-        },
-      ],
-      returnType: 'integer',
-    },
-  ],
-  locationsAvailable: [
-    Location.EVAL,
-    Location.ROW,
-    Location.SORT,
-    Location.WHERE,
-    Location.STATS,
-    Location.STATS_BY,
-    Location.LIMIT_BY,
-    Location.CHANGE_POINT_BY,
-    Location.STATS_WHERE,
-    Location.STATS_TIMESERIES,
-    Location.COMPLETION,
-    Location.MMR,
-    Location.RERANK,
-    Location.JOIN,
-  ],
-  examples: ['ROW a = "hello"\n| EVAL a_ll = LOCATE(a, "ll")'],
-};
-
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const logDefinition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.LOG,
-  description: i18n.translate('esqlLanguage.esql.definitions.log', {
-    defaultMessage:
-      'Returns the logarithm of a value to a base. The input can be any numeric value, the return value is always a double.\n\nLogs of zero, negative numbers, and base of one return `null` as well as a warning.',
-  }),
-  preview: false,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'number',
-          type: 'double',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'base',
-          type: 'double',
-          optional: true,
-          description:
-            'Base of logarithm. If `null`, the function returns `null`. If not provided, this function returns the natural logarithm (base e) of a value.',
-        },
-        {
-          name: 'number',
-          type: 'double',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'base',
-          type: 'double',
-          optional: true,
-          description:
-            'Base of logarithm. If `null`, the function returns `null`. If not provided, this function returns the natural logarithm (base e) of a value.',
-        },
-        {
-          name: 'number',
-          type: 'integer',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'base',
-          type: 'double',
-          optional: true,
-          description:
-            'Base of logarithm. If `null`, the function returns `null`. If not provided, this function returns the natural logarithm (base e) of a value.',
-        },
-        {
-          name: 'number',
-          type: 'long',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'base',
-          type: 'double',
-          optional: true,
-          description:
-            'Base of logarithm. If `null`, the function returns `null`. If not provided, this function returns the natural logarithm (base e) of a value.',
-        },
-        {
-          name: 'number',
-          type: 'unsigned_long',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'number',
-          type: 'integer',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'base',
-          type: 'integer',
-          optional: true,
-          description:
-            'Base of logarithm. If `null`, the function returns `null`. If not provided, this function returns the natural logarithm (base e) of a value.',
-        },
-        {
-          name: 'number',
-          type: 'double',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'base',
-          type: 'integer',
-          optional: true,
-          description:
-            'Base of logarithm. If `null`, the function returns `null`. If not provided, this function returns the natural logarithm (base e) of a value.',
-        },
-        {
-          name: 'number',
-          type: 'integer',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'base',
-          type: 'integer',
-          optional: true,
-          description:
-            'Base of logarithm. If `null`, the function returns `null`. If not provided, this function returns the natural logarithm (base e) of a value.',
-        },
-        {
-          name: 'number',
-          type: 'long',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'base',
-          type: 'integer',
-          optional: true,
-          description:
-            'Base of logarithm. If `null`, the function returns `null`. If not provided, this function returns the natural logarithm (base e) of a value.',
-        },
-        {
-          name: 'number',
-          type: 'unsigned_long',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'number',
-          type: 'long',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'base',
-          type: 'long',
-          optional: true,
-          description:
-            'Base of logarithm. If `null`, the function returns `null`. If not provided, this function returns the natural logarithm (base e) of a value.',
-        },
-        {
-          name: 'number',
-          type: 'double',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'base',
-          type: 'long',
-          optional: true,
-          description:
-            'Base of logarithm. If `null`, the function returns `null`. If not provided, this function returns the natural logarithm (base e) of a value.',
-        },
-        {
-          name: 'number',
-          type: 'integer',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'base',
-          type: 'long',
-          optional: true,
-          description:
-            'Base of logarithm. If `null`, the function returns `null`. If not provided, this function returns the natural logarithm (base e) of a value.',
-        },
-        {
-          name: 'number',
-          type: 'long',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'base',
-          type: 'long',
-          optional: true,
-          description:
-            'Base of logarithm. If `null`, the function returns `null`. If not provided, this function returns the natural logarithm (base e) of a value.',
-        },
-        {
-          name: 'number',
-          type: 'unsigned_long',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'number',
-          type: 'unsigned_long',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'base',
-          type: 'unsigned_long',
-          optional: true,
-          description:
-            'Base of logarithm. If `null`, the function returns `null`. If not provided, this function returns the natural logarithm (base e) of a value.',
-        },
-        {
-          name: 'number',
-          type: 'double',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'base',
-          type: 'unsigned_long',
-          optional: true,
-          description:
-            'Base of logarithm. If `null`, the function returns `null`. If not provided, this function returns the natural logarithm (base e) of a value.',
-        },
-        {
-          name: 'number',
-          type: 'integer',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'base',
-          type: 'unsigned_long',
-          optional: true,
-          description:
-            'Base of logarithm. If `null`, the function returns `null`. If not provided, this function returns the natural logarithm (base e) of a value.',
-        },
-        {
-          name: 'number',
-          type: 'long',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'base',
-          type: 'unsigned_long',
-          optional: true,
-          description:
-            'Base of logarithm. If `null`, the function returns `null`. If not provided, this function returns the natural logarithm (base e) of a value.',
-        },
-        {
-          name: 'number',
-          type: 'unsigned_long',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-  ],
-  locationsAvailable: [
-    Location.EVAL,
-    Location.ROW,
-    Location.SORT,
-    Location.WHERE,
-    Location.STATS,
-    Location.STATS_BY,
-    Location.LIMIT_BY,
-    Location.CHANGE_POINT_BY,
-    Location.STATS_WHERE,
-    Location.STATS_TIMESERIES,
-    Location.COMPLETION,
-    Location.MMR,
-    Location.RERANK,
-    Location.JOIN,
-  ],
-  examples: [
-    'ROW base = 2.0, value = 8.0\n| EVAL s = LOG(base, value)',
-    'ROW value = 100\n| EVAL s = LOG(value);',
-  ],
-};
-
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const log10Definition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.LOG10,
-  description: i18n.translate('esqlLanguage.esql.definitions.log10', {
-    defaultMessage:
-      'Returns the logarithm of a value to base 10. The input can be any numeric value, the return value is always a double.\n\nLogs of 0 and negative numbers return `null` as well as a warning.',
-  }),
-  preview: false,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'number',
-          type: 'double',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'number',
-          type: 'integer',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'number',
-          type: 'long',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'number',
-          type: 'unsigned_long',
-          optional: false,
-          description: 'Numeric expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'double',
-    },
-  ],
-  locationsAvailable: [
-    Location.EVAL,
-    Location.ROW,
-    Location.SORT,
-    Location.WHERE,
-    Location.STATS,
-    Location.STATS_BY,
-    Location.LIMIT_BY,
-    Location.CHANGE_POINT_BY,
-    Location.STATS_WHERE,
-    Location.STATS_TIMESERIES,
-    Location.COMPLETION,
-    Location.MMR,
-    Location.RERANK,
-    Location.JOIN,
-  ],
-  examples: ['ROW d = 1000.0\n| EVAL s = LOG10(d)'],
-};
-
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const ltrimDefinition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.LTRIM,
-  description: i18n.translate('esqlLanguage.esql.definitions.ltrim', {
-    defaultMessage: 'Removes leading whitespaces from a string.',
-  }),
-  preview: false,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'string',
-          type: 'keyword',
-          optional: false,
-          description: 'String expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'string',
-          type: 'text',
-          optional: false,
-          description: 'String expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-  ],
-  locationsAvailable: [
-    Location.EVAL,
-    Location.ROW,
-    Location.SORT,
-    Location.WHERE,
-    Location.STATS,
-    Location.STATS_BY,
-    Location.LIMIT_BY,
-    Location.CHANGE_POINT_BY,
-    Location.STATS_WHERE,
-    Location.STATS_TIMESERIES,
-    Location.COMPLETION,
-    Location.MMR,
-    Location.RERANK,
-    Location.JOIN,
-  ],
-  examples: [
-    'ROW message = "   some text  ",  color = " red "\n| EVAL message = LTRIM(message)\n| EVAL color = LTRIM(color)\n| EVAL message = CONCAT("\'", message, "\'")\n| EVAL color = CONCAT("\'", color, "\'")',
-  ],
-};
-
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const matchDefinition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.MATCH,
-  description: i18n.translate('esqlLanguage.esql.definitions.match', {
-    defaultMessage:
-      'Use `MATCH` to perform a match query on the specified field or expression.\nUsing `MATCH` is equivalent to using the `match` query in the Elasticsearch Query DSL.',
-  }),
-  preview: false,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'boolean',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'boolean',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'boolean',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'keyword',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'date',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'date',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'date',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'keyword',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'date_nanos',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'date_nanos',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'date_nanos',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'keyword',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'double',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'double',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'double',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'integer',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'double',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'keyword',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'double',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'long',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'integer',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'double',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'integer',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'integer',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'integer',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'keyword',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'integer',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'long',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'ip',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'ip',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'ip',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'keyword',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'keyword',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'keyword',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'long',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'double',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'long',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'integer',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'long',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'keyword',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'long',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'long',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'text',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'keyword',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'unsigned_long',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'double',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'unsigned_long',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'integer',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'unsigned_long',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'keyword',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'unsigned_long',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'long',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'unsigned_long',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'unsigned_long',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'version',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'keyword',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'version',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'version',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field. If no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='auto_generate_synonyms_phrase_query', values=[true, false], description='If true, match phrase queries are automatically created for multi-term synonyms. Defaults to true.', type=[boolean]}, {name='fuzziness', values=[AUTO, 1, 2], description='Maximum edit distance allowed for matching.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}, {name='fuzzy_transpositions', values=[true, false], description='If true, edits for fuzzy matching include transpositions of two adjacent characters (ab → ba). Defaults to true.', type=[boolean]}, {name='fuzzy_rewrite', values=[constant_score_blended, constant_score, constant_score_boolean, top_terms_blended_freqs_N, top_terms_boost_N, top_terms_N], description='Method used to rewrite the query. See the rewrite parameter for valid values and more information. If the fuzziness parameter is not 0, the match query uses a fuzzy_rewrite method of top_terms_blended_freqs_${max_expansions} by default.', type=[keyword]}, {name='lenient', values=[true, false], description='If false, format-based errors, such as a text query value for a numeric field, are returned. If true, such values do not match. Defaults to true.', type=[boolean]}, {name='max_expansions', values=[50], description='Maximum number of terms to which the query will expand. Defaults to 50.', type=[integer]}, {name='minimum_should_match', values=[2], description='Minimum number of clauses that must match for a document to be returned.', type=[integer]}, {name='operator', values=[AND, OR], description='Boolean logic used to interpret text in the query value. Defaults to OR.', type=[keyword]}, {name='prefix_length', values=[1], description='Number of beginning characters left unchanged for fuzzy matching. Defaults to 0.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}",
-          description:
-            '(Optional) Match additional options as <<esql-function-named-params,function named parameters>>.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-  ],
-  locationsAvailable: [
-    Location.WHERE,
-    Location.STATS_WHERE,
-    Location.JOIN,
-    Location.EVAL,
-    Location.HIGHLIGHT_QUERY,
-  ],
-  examples: [
-    'FROM books\n| WHERE MATCH(author, "Faulkner")',
-    'FROM books\n| WHERE MATCH(title, "Hobbit Back Again", {"operator": "AND"})\n| KEEP title;',
-  ],
-};
-
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const matchPhraseDefinition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.MATCH_PHRASE,
-  description: i18n.translate('esqlLanguage.esql.definitions.match_phrase', {
-    defaultMessage:
-      'Use `MATCH_PHRASE` to perform a `match_phrase` on the\nspecified field or expression.\nUsing `MATCH_PHRASE` is equivalent to using the `match_phrase` query in the Elasticsearch Query DSL.',
-  }),
-  preview: false,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'keyword',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'keyword',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field; if no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='slop', values=[1], description='Maximum number of positions allowed between matching tokens. Defaults to 0. Transposed terms have a slop of 2.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}",
-          description:
-            '(Optional) MatchPhrase additional options as <<esql-function-named-params,function named parameters>>. See [`match_phrase`](https://www.elastic.co/docs/reference/query-languages/query-dsl/query-dsl-match-query-phrase) for more information.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'text',
-          optional: false,
-          description: 'Field or expression that the query will target.',
-          fieldsOnly: true,
-        },
-        {
-          name: 'query',
-          type: 'keyword',
-          optional: false,
-          hint: {
-            kind: 'constant',
-          },
-          description: 'Value to find in the provided field or expression.',
-        },
-        {
-          name: 'options',
-          type: 'function_named_parameters',
-          optional: true,
-          mapParams:
-            "{name='analyzer', values=[standard], description='Analyzer used to convert the text in the query value into tokens. Defaults to the index-time analyzer mapped for the field; if no analyzer is mapped, the index’s default analyzer is used. For expressions not backed by an index, defaults to the values analyzer declared through `TO_TEXT` (`standard` when none is declared).', type=[keyword]}, {name='slop', values=[1], description='Maximum number of positions allowed between matching tokens. Defaults to 0. Transposed terms have a slop of 2.', type=[integer]}, {name='zero_terms_query', values=[none, all], description='Indicates whether all documents or none are returned if the analyzer removes all tokens, such as when using a stop filter. Defaults to none.', type=[keyword]}, {name='boost', values=[2.5], description='Floating point number used to decrease or increase the relevance scores of the query. Defaults to 1.0.', type=[float]}",
-          description:
-            '(Optional) MatchPhrase additional options as <<esql-function-named-params,function named parameters>>. See [`match_phrase`](https://www.elastic.co/docs/reference/query-languages/query-dsl/query-dsl-match-query-phrase) for more information.',
-          hint: {
-            kind: 'constant',
-          },
-        },
-      ],
-      returnType: 'boolean',
-    },
-  ],
-  locationsAvailable: [
-    Location.WHERE,
-    Location.STATS_WHERE,
-    Location.JOIN,
-    Location.EVAL,
-    Location.HIGHLIGHT_QUERY,
-  ],
-  examples: ['FROM books\n| WHERE MATCH_PHRASE(author, "William Faulkner")'],
-};
-
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const md5Definition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.MD5,
-  description: i18n.translate('esqlLanguage.esql.definitions.md5', {
-    defaultMessage: 'Computes the MD5 hash of the input (if the MD5 hash is available on the JVM).',
-  }),
-  preview: false,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'input',
-          type: 'keyword',
-          optional: false,
-          description: 'Input to hash.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'input',
-          type: 'text',
-          optional: false,
-          description: 'Input to hash.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-  ],
-  locationsAvailable: [
-    Location.EVAL,
-    Location.ROW,
-    Location.SORT,
-    Location.WHERE,
-    Location.STATS,
-    Location.STATS_BY,
-    Location.LIMIT_BY,
-    Location.CHANGE_POINT_BY,
-    Location.STATS_WHERE,
-    Location.STATS_TIMESERIES,
-    Location.COMPLETION,
-    Location.MMR,
-    Location.RERANK,
-    Location.JOIN,
-  ],
-  examples: [
-    'FROM sample_data\n| WHERE message != "Connection error"\n| EVAL md5 = md5(message)\n| KEEP message, md5',
-  ],
-};
-
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const monthDefinition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.MONTH,
-  description: i18n.translate('esqlLanguage.esql.definitions.month', {
-    defaultMessage:
-      'Extracts the month of year (1-12) from a date, using the query time zone.\nEquivalent to `DATE_EXTRACT("month_of_year", date)`.\nThis function accepts a `date` or `date_nanos` value. Unix timestamps in seconds must be converted first.\nFor example: `TO_DATETIME(start * 1000)`.\nThis extract is cyclic: `MONTH(ts) > 3` is not rewritten to a timestamp range.',
-  }),
-  preview: false,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'date',
-          type: 'date',
-          optional: false,
-          description: 'Date expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'long',
-    },
-    {
-      params: [
-        {
-          name: 'date',
-          type: 'date_nanos',
-          optional: false,
-          description: 'Date expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'long',
-    },
-  ],
-  locationsAvailable: [
-    Location.EVAL,
-    Location.ROW,
-    Location.SORT,
-    Location.WHERE,
-    Location.STATS,
-    Location.STATS_BY,
-    Location.LIMIT_BY,
-    Location.CHANGE_POINT_BY,
-    Location.STATS_WHERE,
-    Location.STATS_TIMESERIES,
-    Location.COMPLETION,
-    Location.MMR,
-    Location.RERANK,
-    Location.JOIN,
-  ],
-  examples: ['ROW dt = to_datetime("1996-03-21T00:00:00.000Z")\n| EVAL month = MONTH(dt)'],
-};
-
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const monthNameDefinition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.MONTH_NAME,
-  description: i18n.translate('esqlLanguage.esql.definitions.month_name', {
-    defaultMessage: 'Returns the month name for the provided date based on the configured Locale.',
-  }),
-  preview: false,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'date',
-          type: 'date',
-          optional: false,
-          description: 'Date expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'date',
-          type: 'date_nanos',
-          optional: false,
-          description: 'Date expression. If `null`, the function returns `null`.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-  ],
-  locationsAvailable: [
-    Location.EVAL,
-    Location.ROW,
-    Location.SORT,
-    Location.WHERE,
-    Location.STATS,
-    Location.STATS_BY,
-    Location.LIMIT_BY,
-    Location.CHANGE_POINT_BY,
-    Location.STATS_WHERE,
-    Location.STATS_TIMESERIES,
-    Location.COMPLETION,
-    Location.MMR,
-    Location.RERANK,
-    Location.JOIN,
-  ],
-  examples: [
-    'ROW dt = to_datetime("1996-03-21T00:00:00.000Z")\n| EVAL monthName = MONTH_NAME(dt);',
-  ],
-};
-
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const mvAppendDefinition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.MV_APPEND,
-  description: i18n.translate('esqlLanguage.esql.definitions.mv_append', {
-    defaultMessage: 'Concatenates values of two multi-value fields.',
-  }),
-  preview: false,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'boolean',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'boolean',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'cartesian_point',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'cartesian_point',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'cartesian_point',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'cartesian_shape',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'cartesian_shape',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'cartesian_shape',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'date',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'date',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'date',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'date_nanos',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'date_nanos',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'date_nanos',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'double',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'double',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'flattened',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'flattened',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'flattened',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'geo_point',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'geo_point',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'geo_point',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'geo_shape',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'geo_shape',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'geo_shape',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'geohash',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'geohash',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'geohash',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'geohex',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'geohex',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'geohex',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'geotile',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'geotile',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'geotile',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'integer',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'integer',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'ip',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'ip',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'ip',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'keyword',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'keyword',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'keyword',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'text',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'long',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'long',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'long',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'text',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'keyword',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'text',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'text',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'unsigned_long',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'unsigned_long',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'unsigned_long',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'version',
-          optional: false,
-          description: '',
-        },
-        {
-          name: 'field2',
-          type: 'version',
-          optional: false,
-          description: '',
-        },
-      ],
-      returnType: 'version',
-    },
-  ],
-  locationsAvailable: [
-    Location.EVAL,
-    Location.ROW,
-    Location.SORT,
-    Location.WHERE,
-    Location.STATS,
-    Location.STATS_BY,
-    Location.LIMIT_BY,
-    Location.CHANGE_POINT_BY,
-    Location.STATS_WHERE,
-    Location.STATS_TIMESERIES,
-    Location.COMPLETION,
-    Location.MMR,
-    Location.RERANK,
-    Location.JOIN,
-  ],
-  examples: [
-    'FROM employees\n| WHERE emp_no == 10039 OR emp_no == 10040\n| SORT emp_no\n| EVAL dates = MV_APPEND(birth_date, hire_date)\n| KEEP emp_no, birth_date, hire_date, dates',
-  ],
-};
-
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const mvAvgDefinition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.MV_AVG,
-  description: i18n.translate('esqlLanguage.esql.definitions.mv_avg', {
-    defaultMessage:
-      'Converts a multivalued field into a single valued field containing the average of all of the values.',
-  }),
-  preview: false,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'number',
-          type: 'double',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'number',
-          type: 'integer',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'number',
-          type: 'long',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'number',
-          type: 'unsigned_long',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'double',
-    },
-  ],
-  locationsAvailable: [
-    Location.EVAL,
-    Location.ROW,
-    Location.SORT,
-    Location.WHERE,
-    Location.STATS,
-    Location.STATS_BY,
-    Location.LIMIT_BY,
-    Location.CHANGE_POINT_BY,
-    Location.STATS_WHERE,
-    Location.STATS_TIMESERIES,
-    Location.COMPLETION,
-    Location.MMR,
-    Location.RERANK,
-    Location.JOIN,
-  ],
-  examples: ['ROW a=[3, 5, 1, 6]\n| EVAL avg_a = MV_AVG(a)'],
-};
-
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const mvConcatDefinition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.MV_CONCAT,
-  description: i18n.translate('esqlLanguage.esql.definitions.mv_concat', {
-    defaultMessage:
-      'Converts a multivalued string expression into a single valued column containing the concatenation of all values separated by a delimiter.',
-  }),
-  preview: false,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'string',
-          type: 'keyword',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-        {
-          name: 'delim',
-          type: 'keyword',
-          optional: false,
-          description: 'Delimiter.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'string',
-          type: 'keyword',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-        {
-          name: 'delim',
-          type: 'text',
-          optional: false,
-          description: 'Delimiter.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'string',
-          type: 'text',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-        {
-          name: 'delim',
-          type: 'keyword',
-          optional: false,
-          description: 'Delimiter.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'string',
-          type: 'text',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-        {
-          name: 'delim',
-          type: 'text',
-          optional: false,
-          description: 'Delimiter.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-  ],
-  locationsAvailable: [
-    Location.EVAL,
-    Location.ROW,
-    Location.SORT,
-    Location.WHERE,
-    Location.STATS,
-    Location.STATS_BY,
-    Location.LIMIT_BY,
-    Location.CHANGE_POINT_BY,
-    Location.STATS_WHERE,
-    Location.STATS_TIMESERIES,
-    Location.COMPLETION,
-    Location.MMR,
-    Location.RERANK,
-    Location.JOIN,
-  ],
-  examples: [
-    'ROW a=["foo", "zoo", "bar"]\n| EVAL j = MV_CONCAT(a, ", ")',
-    'ROW a=[10, 9, 8]\n| EVAL j = MV_CONCAT(TO_STRING(a), ", ")',
-  ],
-};
-
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const mvContainsDefinition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.MV_CONTAINS,
-  description: i18n.translate('esqlLanguage.esql.definitions.mv_contains', {
-    defaultMessage:
-      'Checks if all values yielded by the second multivalue expression are present in the values yielded by the first multivalue expression. Returns a boolean. Null values are treated as an empty set.',
-  }),
-  preview: true,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'boolean',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'boolean',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'cartesian_point',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'cartesian_point',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'cartesian_shape',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'cartesian_shape',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'date',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'date',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'date_nanos',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'date_nanos',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'double',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'double',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'flattened',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'flattened',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'geo_point',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'geo_point',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'geo_shape',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'geo_shape',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'geohash',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'geohash',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'geohex',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'geohex',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'geotile',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'geotile',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'integer',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'integer',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'ip',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'ip',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'keyword',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'keyword',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'keyword',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'text',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'long',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'long',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'text',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'keyword',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'text',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'text',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'unsigned_long',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'unsigned_long',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'superset',
-          type: 'version',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-          supportsMultiValues: true,
-        },
-        {
-          name: 'subset',
-          type: 'version',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-  ],
-  locationsAvailable: [
-    Location.EVAL,
-    Location.ROW,
-    Location.SORT,
-    Location.WHERE,
-    Location.STATS,
-    Location.STATS_BY,
-    Location.LIMIT_BY,
-    Location.CHANGE_POINT_BY,
-    Location.STATS_WHERE,
-    Location.STATS_TIMESERIES,
-    Location.COMPLETION,
-    Location.MMR,
-    Location.RERANK,
-    Location.JOIN,
-  ],
-  examples: [
-    'ROW set = ["a", "b", "c"], element = "a"\n| EVAL set_contains_element = mv_contains(set, element)',
-    'ROW setA = ["a","c"], setB = ["a", "b", "c"]\n| EVAL a_subset_of_b = mv_contains(setB, setA)\n| EVAL b_subset_of_a = mv_contains(setA, setB)',
-    'FROM airports\n| WHERE mv_contains(type, ["major","military"]) AND scalerank == 9\n| KEEP scalerank, name, country',
-  ],
-};
-
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const mvCountDefinition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.MV_COUNT,
-  description: i18n.translate('esqlLanguage.esql.definitions.mv_count', {
-    defaultMessage:
-      'Converts a multivalued expression into a single valued column containing a count of the number of values.',
-  }),
-  preview: false,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'boolean',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'cartesian_point',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'cartesian_shape',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'date',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'date_nanos',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'date_range',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'double',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'double_range',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'flattened',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'geo_point',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'geo_shape',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'geohash',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'geohex',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'geotile',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'integer',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'ip',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'keyword',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'long',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'text',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'unsigned_long',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'version',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-  ],
-  locationsAvailable: [
-    Location.EVAL,
-    Location.ROW,
-    Location.SORT,
-    Location.WHERE,
-    Location.STATS,
-    Location.STATS_BY,
-    Location.LIMIT_BY,
-    Location.CHANGE_POINT_BY,
-    Location.STATS_WHERE,
-    Location.STATS_TIMESERIES,
-    Location.COMPLETION,
-    Location.MMR,
-    Location.RERANK,
-    Location.JOIN,
-  ],
-  examples: ['ROW a=["foo", "zoo", "bar"]\n| EVAL count_a = MV_COUNT(a)'],
-};
-
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const mvDedupeDefinition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.MV_DEDUPE,
-  description: i18n.translate('esqlLanguage.esql.definitions.mv_dedupe', {
-    defaultMessage: 'Remove duplicate values from a multivalued field.',
-  }),
-  preview: false,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'boolean',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'cartesian_point',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'cartesian_point',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'cartesian_shape',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'cartesian_shape',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'date',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'date',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'date_nanos',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'date_nanos',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'double',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'flattened',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'flattened',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'geo_point',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'geo_point',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'geo_shape',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'geo_shape',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'geohash',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'geohash',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'geohex',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'geohex',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'geotile',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'geotile',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'integer',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'ip',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'ip',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'keyword',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'long',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'long',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'text',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'unsigned_long',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'unsigned_long',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'version',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'version',
-    },
-  ],
-  locationsAvailable: [
-    Location.EVAL,
-    Location.ROW,
-    Location.SORT,
-    Location.WHERE,
-    Location.STATS,
-    Location.STATS_BY,
-    Location.LIMIT_BY,
-    Location.CHANGE_POINT_BY,
-    Location.STATS_WHERE,
-    Location.STATS_TIMESERIES,
-    Location.COMPLETION,
-    Location.MMR,
-    Location.RERANK,
-    Location.JOIN,
-  ],
-  examples: ['ROW a=["foo", "foo", "bar", "foo"]\n| EVAL dedupe_a = MV_DEDUPE(a)'],
-};
-
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const mvDifferenceDefinition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.MV_DIFFERENCE,
-  description: i18n.translate('esqlLanguage.esql.definitions.mv_difference', {
-    defaultMessage:
-      'Returns the values that appear in the first field, except those that appear in the second. Returns `null` if the first expression is null (nothing to remove) or the value of the first field if the second is null.',
-  }),
-  preview: true,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'boolean',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'boolean',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'cartesian_point',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'cartesian_point',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'cartesian_point',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'cartesian_shape',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'cartesian_shape',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'cartesian_shape',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'date',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'date',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'date',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'date_nanos',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'date_nanos',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'date_nanos',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'double',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'double',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'flattened',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'flattened',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'flattened',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'geo_point',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'geo_point',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'geo_point',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'geo_shape',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'geo_shape',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'geo_shape',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'geohash',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'geohash',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'geohash',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'geohex',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'geohex',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'geohex',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'geotile',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'geotile',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'geotile',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'integer',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'integer',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'ip',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'ip',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'ip',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'keyword',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'keyword',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'keyword',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'text',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'long',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'long',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'long',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'text',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'keyword',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'text',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'text',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'unsigned_long',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'unsigned_long',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'unsigned_long',
-    },
-    {
-      params: [
-        {
-          name: 'field1',
-          type: 'version',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns null.',
-        },
-        {
-          name: 'field2',
-          type: 'version',
-          optional: false,
-          description:
-            'Expression that can be null, a single value, or multiple values. If null, the function returns field1.',
-        },
-      ],
-      returnType: 'version',
-    },
-  ],
-  locationsAvailable: [
-    Location.EVAL,
-    Location.ROW,
-    Location.SORT,
-    Location.WHERE,
-    Location.STATS,
-    Location.STATS_BY,
-    Location.LIMIT_BY,
-    Location.CHANGE_POINT_BY,
-    Location.STATS_WHERE,
-    Location.STATS_TIMESERIES,
-    Location.COMPLETION,
-    Location.MMR,
-    Location.RERANK,
-    Location.JOIN,
-  ],
-  examples: [
-    'ROW values = ["a", "b", "c"], element = "a"\n| EVAL result = mv_difference(values, element)',
-  ],
-};
-
-// Do not edit this manually... generated by scripts/generate_function_definitions.ts
-const mvFirstDefinition: FunctionDefinition = {
-  type: FunctionDefinitionTypes.SCALAR,
-  name: EsqlFunctionNames.MV_FIRST,
-  description: i18n.translate('esqlLanguage.esql.definitions.mv_first', {
-    defaultMessage:
-      'Converts a multivalued expression into a single valued column containing the\nfirst value. This is most useful when reading from a function that emits\nmultivalued columns in a known order like `SPLIT`.',
-  }),
-  preview: false,
-  alias: undefined,
-  signatures: [
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'boolean',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'boolean',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'cartesian_point',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'cartesian_point',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'cartesian_shape',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'cartesian_shape',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'date',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'date',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'date_nanos',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'date_nanos',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'date_range',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'date_range',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'double',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'double',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'double_range',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'double_range',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'flattened',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'flattened',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'geo_point',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'geo_point',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'geo_shape',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'geo_shape',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'geohash',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'geohash',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'geohex',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'geohex',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'geotile',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'geotile',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'integer',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'integer',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'ip',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'ip',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'keyword',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'long',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'long',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'text',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'keyword',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'unsigned_long',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'unsigned_long',
-    },
-    {
-      params: [
-        {
-          name: 'field',
-          type: 'version',
-          optional: false,
-          description: 'Expression that can be null, a single value, or multiple values.',
-        },
-      ],
-      returnType: 'version',
-    },
-  ],
-  locationsAvailable: [
-    Location.EVAL,
-    Location.ROW,
-    Location.SORT,
-    Location.WHERE,
-    Location.STATS,
-    Location.STATS_BY,
-    Location.LIMIT_BY,
-    Location.CHANGE_POINT_BY,
-    Location.STATS_WHERE,
-    Location.STATS_TIMESERIES,
-    Location.COMPLETION,
-    Location.MMR,
-    Location.RERANK,
-    Location.JOIN,
-  ],
-  examples: ['ROW a="foo;bar;baz"\n| EVAL first_a = MV_FIRST(SPLIT(a, ";"))'],
-};
-
 export const scalarFunctionDefinitionsPart1: FunctionDefinition[] = [
   absDefinition,
   acosDefinition,
@@ -12727,22 +13636,4 @@ export const scalarFunctionDefinitionsPart1: FunctionDefinition[] = [
   kqlDefinition,
   leastDefinition,
   leftDefinition,
-  lengthDefinition,
-  locateDefinition,
-  logDefinition,
-  log10Definition,
-  ltrimDefinition,
-  matchDefinition,
-  matchPhraseDefinition,
-  md5Definition,
-  monthDefinition,
-  monthNameDefinition,
-  mvAppendDefinition,
-  mvAvgDefinition,
-  mvConcatDefinition,
-  mvContainsDefinition,
-  mvCountDefinition,
-  mvDedupeDefinition,
-  mvDifferenceDefinition,
-  mvFirstDefinition,
 ];

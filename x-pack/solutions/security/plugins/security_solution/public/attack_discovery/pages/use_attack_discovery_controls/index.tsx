@@ -7,6 +7,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { Filter, Query } from '@kbn/es-query';
 import { getEsQueryConfig } from '@kbn/data-plugin/common';
 import {
@@ -25,6 +26,7 @@ import { useLoadConnectors } from '@kbn/inference-connectors';
 import { GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR } from '@kbn/management-settings-ids';
 
 import { useKibana } from '../../../common/lib/kibana';
+import { useSpaceId } from '../../../common/hooks/use_space_id';
 import { useDataView } from '../../../data_view_manager/hooks/use_data_view';
 import { convertToBuildEsQuery } from '../../../common/lib/kuery';
 import { useInvalidFilterQuery } from '../../../common/hooks/use_invalid_filter_query';
@@ -62,19 +64,21 @@ export const useAttackDiscoveryControls = () => {
     setShowFlyout(true);
   }, []);
 
+  const spaceId = useSpaceId() ?? DEFAULT_SPACE_ID;
+
   // time selection:
   const [start, setStart] = useLocalStorage<string>(
-    `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${START_LOCAL_STORAGE_KEY}`,
+    `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${START_LOCAL_STORAGE_KEY}.${spaceId}`,
     DEFAULT_START
   );
   const [end, setEnd] = useLocalStorage<string>(
-    `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${END_LOCAL_STORAGE_KEY}`,
+    `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${END_LOCAL_STORAGE_KEY}.${spaceId}`,
     DEFAULT_END
   );
 
   // search bar query:
   const [query, setQuery] = useLocalStorage<Query>(
-    `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${QUERY_LOCAL_STORAGE_KEY}`,
+    `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${QUERY_LOCAL_STORAGE_KEY}.${spaceId}`,
     getDefaultQuery(),
     {
       raw: false,
@@ -85,7 +89,7 @@ export const useAttackDiscoveryControls = () => {
 
   // search bar filters:
   const [filters, setFilters] = useLocalStorage<Filter[]>(
-    `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${FILTERS_LOCAL_STORAGE_KEY}`,
+    `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${FILTERS_LOCAL_STORAGE_KEY}.${spaceId}`,
     [],
     {
       raw: false,
@@ -97,18 +101,22 @@ export const useAttackDiscoveryControls = () => {
   // get the last selected connector ID from local storage:
   const [localStorageAttackDiscoveryConnectorId, setLocalStorageAttackDiscoveryConnectorId] =
     useLocalStorage<string>(
-      `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${CONNECTOR_ID_LOCAL_STORAGE_KEY}`
+      `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${CONNECTOR_ID_LOCAL_STORAGE_KEY}.${spaceId}`
     );
 
   const [localStorageAttackDiscoveryMaxAlerts, setLocalStorageAttackDiscoveryMaxAlerts] =
     useLocalStorage<string>(
-      `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${MAX_ALERTS_LOCAL_STORAGE_KEY}`,
+      `${DEFAULT_ASSISTANT_NAMESPACE}.${ATTACK_DISCOVERY_STORAGE_KEY}.${MAX_ALERTS_LOCAL_STORAGE_KEY}.${spaceId}`,
       `${DEFAULT_ATTACK_DISCOVERY_MAX_ALERTS}`
     );
 
   const [connectorId, setConnectorId] = useState<string | undefined>(
     localStorageAttackDiscoveryConnectorId
   );
+
+  useEffect(() => {
+    setConnectorId(localStorageAttackDiscoveryConnectorId);
+  }, [localStorageAttackDiscoveryConnectorId]);
 
   const connectorName = useMemo(
     () => getConnectorNameFromId({ aiConnectors, connectorId }),
@@ -229,7 +237,7 @@ export const useAttackDiscoveryControls = () => {
           })
       );
     }
-  }, [aiConnectors, settings]);
+  }, [aiConnectors, localStorageAttackDiscoveryConnectorId, settings]);
 
   const onCloseFlyout = useCallback(() => setShowFlyout(false), []);
 

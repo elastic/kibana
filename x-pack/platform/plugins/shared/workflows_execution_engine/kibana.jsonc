@@ -18,7 +18,8 @@
     ],
     "optionalPlugins": [
       "usageApi",
-      "cloud"
+      "cloud",
+      "secrets",
     ],
   }
 }

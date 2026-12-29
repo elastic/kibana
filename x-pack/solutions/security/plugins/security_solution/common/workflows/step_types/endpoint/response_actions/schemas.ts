@@ -59,14 +59,24 @@ const inputIdSchema = () =>
     message: 'IDs cannot be empty or contain only whitespace',
   });
 
-export const buildResponseActionStepCommonInputSchema = (kind: ResponseActionStepKind) =>
+export const buildResponseActionStepCommonInputSchema = (
+  kind: ResponseActionStepKind,
+  {
+    maxEndpointIds = RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE,
+  }: {
+    /** Lower it for an action that targets something on one host, such as a process. */
+    maxEndpointIds?: number;
+  } = {}
+) =>
   z.object({
     endpoint_ids: z
       .array(inputIdSchema())
       .min(1)
-      .max(RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE)
+      .max(maxEndpointIds)
       .describe(
-        `Elastic Defend endpoint (agent) IDs to run the action on. 1-${RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE} IDs.`
+        maxEndpointIds === 1
+          ? 'Elastic Defend endpoint (agent) ID to run the action on. Exactly one ID.'
+          : `Elastic Defend endpoint (agent) IDs to run the action on. 1-${maxEndpointIds} IDs.`
       ),
     // A bounded string, not an enum, on purpose: a value such as `sentinel_one` must reach the step
     // and fail before dispatch with `UNSUPPORTED_AGENT_TYPE_COMMAND`, not with a schema error.
@@ -144,6 +154,16 @@ export const responseActionStepOutputSchema = lazySchema(() =>
       .max(RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE),
   })
 );
+
+/** Extends per-host output results with fields reported by a specific response action. */
+export const buildResponseActionStepOutputSchemaWithResultFields = <T extends z.ZodRawShape>(
+  resultShape: T
+) =>
+  responseActionStepOutputSchema.extend({
+    results: z
+      .array(responseActionStepEndpointResultSchema.extend(resultShape))
+      .max(RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE),
+  });
 
 export type ResponseActionStepEndpointResult = z.infer<
   typeof responseActionStepEndpointResultSchema

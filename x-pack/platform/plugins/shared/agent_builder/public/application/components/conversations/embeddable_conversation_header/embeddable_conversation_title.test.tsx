@@ -61,6 +61,7 @@ const renderTitle = ({
     rename: false,
     delete: false,
     update_access_control: false,
+    feedback: false,
     ...permissions,
   });
   mockUseConversationReadOnly.mockReturnValue({ isReadOnly, isLoading: false });

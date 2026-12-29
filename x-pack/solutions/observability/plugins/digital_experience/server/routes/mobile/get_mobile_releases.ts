@@ -7,6 +7,8 @@
 
 import type { Logger } from '@kbn/core/server';
 import { groupBy, orderBy, sortBy } from 'lodash';
+import { partitionFilterValues } from '../../../common/filter_values';
+import { isRolloutAfter } from '../../../common/release_markers';
 import { toAppStart } from '../../../common/mobile/app_starts';
 import { crashRateOf } from '../../../common/mobile/crash_rate';
 import { RESULT_COLUMNS } from '../../../common/mobile/fields';
@@ -15,7 +17,6 @@ import {
   MIN_BUCKET_SESSIONS,
   MIN_RELEASE_SESSIONS,
   OTHER_RELEASE_KEY,
-  RELEASE_MARKER_MIN_GAP_MS,
   TOP_RELEASES,
   type OtherReleaseStatsRow,
   type ReleaseFirstSeenRow,
@@ -80,8 +81,8 @@ const compareReleases = (a: string, b: string): number =>
   a.localeCompare(b, undefined, { numeric: true });
 
 /**
- * The `releases` first seen in `[start, end)`, more than `RELEASE_MARKER_MIN_GAP_MS` after the
- * application's first session, that are above every numeric release first seen before them.
+ * The `releases` first seen in `[start, end)`, a rollout after the application's first session
+ * (`isRolloutAfter`), that are above every numeric release first seen before them.
  */
 const releaseMarkers = (
   rows: readonly ReleaseFirstSeenRow[],
@@ -101,7 +102,7 @@ const releaseMarkers = (
     NUMERIC_RELEASE.test(release) &&
     firstSeen >= start &&
     firstSeen < end &&
-    firstSeen - appFirstSeen > RELEASE_MARKER_MIN_GAP_MS &&
+    isRolloutAfter(firstSeen, appFirstSeen) &&
     seen.every(
       (earlier) =>
         earlier.firstSeen >= firstSeen ||
@@ -186,9 +187,12 @@ export const getMobileReleases = async ({
     return { otherRows, seriesRows, firstSeenRows, bucketTimestamps };
   };
 
-  // The release filter is the only group, so every query runs at once
-  const fetchRelease = async (release: string): Promise<ReleaseRows> => {
-    const [statsRows, details] = await Promise.all([statsOf(1), detailsOf([release], false)]);
+  // The included releases are the groups, without "Other", so every query runs at once
+  const fetchReleases = async (releases: string[]): Promise<ReleaseRows> => {
+    const [statsRows, details] = await Promise.all([
+      statsOf(releases.length),
+      detailsOf(releases, false),
+    ]);
     return { statsRows, ...details };
   };
 
@@ -203,9 +207,11 @@ export const getMobileReleases = async ({
     return { statsRows, ...(await detailsOf(releases, rows.length > TOP_RELEASES)) };
   };
 
+  // Excluded releases only narrow the top releases, as the scope leaves them out
+  const { include: includedReleases } = partitionFilterValues(filters.filters?.release ?? []);
   const [{ statsRows, otherRows, seriesRows, firstSeenRows, bucketTimestamps }, reports] =
     await Promise.all([
-      filters.release ? fetchRelease(filters.release) : fetchTopReleases(),
+      includedReleases.length > 0 ? fetchReleases(includedReleases) : fetchTopReleases(),
       freezeReports,
     ]);
   if (statsRows.length === 0) {

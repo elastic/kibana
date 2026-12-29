@@ -91,8 +91,3 @@ export const syncGlobalQueryStateWithUrl = (
     hasInheritedQueryFromUrl,
   };
 };
-
-/**
- * @deprecated use {@link syncGlobalQueryStateWithUrl} instead
- */
-export const syncQueryStateWithUrl = syncGlobalQueryStateWithUrl;

@@ -53,7 +53,7 @@ export function getHttpRequestsLayerList(
   const httpRequestsByCountryLayer: VectorLayerDescriptor = {
     joins: [
       {
-        leftField: 'iso2',
+        left_field: 'iso2',
         right: {
           type: SOURCE_TYPES.ES_TERM_SOURCE,
           id: PER_COUNTRY_LAYER_ID,
@@ -82,8 +82,8 @@ export function getHttpRequestsLayerList(
     label: i18n.translate('xpack.apm.serviceOverview.embeddedMap.httpRequests.country.label', {
       defaultMessage: 'HTTP requests per country',
     }),
-    minZoom: 0,
-    maxZoom: 2,
+    min_zoom: 0,
+    max_zoom: 2,
     alpha: 0.75,
     visible: true,
     type: LAYER_TYPE.GEOJSON_VECTOR,
@@ -92,7 +92,7 @@ export function getHttpRequestsLayerList(
   const httpRequestsByRegionLayer: VectorLayerDescriptor = {
     joins: [
       {
-        leftField: 'region_iso_code',
+        left_field: 'region_iso_code',
         right: {
           type: SOURCE_TYPES.ES_TERM_SOURCE,
           id: PER_REGION_LAYER_ID,
@@ -121,8 +121,8 @@ export function getHttpRequestsLayerList(
     label: i18n.translate('xpack.apm.serviceOverview.embeddedMap.httpRequests.region.label', {
       defaultMessage: 'HTTP requests per region',
     }),
-    minZoom: 1,
-    maxZoom: 24,
+    min_zoom: 1,
+    max_zoom: 24,
     alpha: 0.75,
     visible: true,
     type: LAYER_TYPE.GEOJSON_VECTOR,

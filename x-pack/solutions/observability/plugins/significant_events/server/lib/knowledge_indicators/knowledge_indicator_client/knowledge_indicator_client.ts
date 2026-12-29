@@ -94,7 +94,9 @@ export class KnowledgeIndicatorClient {
       isSignificantEventsEnabled,
       this.writer,
       this.reader,
-      deps.space
+      deps.space,
+      deps.isRuleCreationEnabled,
+      deps.isDiscoveryActive
     );
   }
 
@@ -204,7 +206,6 @@ export class KnowledgeIndicatorClient {
     filters?: {
       ruleUnbacked?: RuleUnbackedFilter;
       queryIds?: string[];
-      queryTypes?: string[];
       ruleIds?: string[];
       minSeverityScore?: number;
       includeExpired?: boolean;
@@ -263,6 +264,11 @@ export class KnowledgeIndicatorClient {
     return this.orchestrator.findSourceIdsWithOwnedRules();
   }
 
+  /** The given source ids that own at least one rule whose enabled flag is `enabled`. */
+  findSourceIdsWithRulesInState(sourceIds: readonly string[], enabled: boolean): Promise<string[]> {
+    return this.orchestrator.findSourceIdsWithRulesInState(sourceIds, enabled);
+  }
+
   findOwnedRuleIds(sourceId: string): Promise<string[]> {
     return this.orchestrator.findOwnedRuleIds(sourceId);
   }
@@ -277,7 +283,6 @@ export class KnowledgeIndicatorClient {
       includeExcluded?: boolean;
       featureTypes?: string[];
       featureIds?: string[];
-      queryTypes?: string[];
       queryIds?: string[];
       ruleIds?: string[];
       ruleUnbacked?: RuleUnbackedFilter;
@@ -321,7 +326,6 @@ export class KnowledgeIndicatorClient {
     query: string,
     filters?: {
       ruleUnbacked?: RuleUnbackedFilter;
-      queryTypes?: string[];
       queryIds?: string[];
       ruleIds?: string[];
     },

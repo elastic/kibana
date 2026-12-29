@@ -118,7 +118,10 @@ describe('WorkflowExecutionRuntimeManager', () => {
 
     workflowExecutionState = {
       getWorkflowExecution: jest.fn().mockReturnValue(workflowExecution),
-      updateWorkflowExecution: jest.fn(),
+      updateWorkflowExecution: jest.fn((update: Partial<EsWorkflowExecution>) => ({
+        ...workflowExecutionState.getWorkflowExecution(),
+        ...update,
+      })),
       getStepExecution: jest.fn(),
       getLatestStepExecution: jest.fn(),
       getStepExecutionsByStepId: jest.fn(),
@@ -1321,5 +1324,41 @@ describe('WorkflowExecutionRuntimeManager', () => {
         );
       }
     );
+
+    it('reports the execution error returned by updateWorkflowExecution in failure telemetry', async () => {
+      const analytics = analyticsServiceMock.createAnalyticsServiceStart();
+      const execution = {
+        ...workflowExecution,
+        workflowDefinition: { steps: [] } as Partial<WorkflowYaml> as WorkflowYaml,
+      };
+      (workflowExecutionState.getWorkflowExecution as jest.Mock).mockReturnValue(execution);
+      (workflowExecutionState.updateWorkflowExecution as jest.Mock).mockImplementation(
+        (update: Partial<EsWorkflowExecution>) => ({
+          ...execution,
+          ...update,
+          error: { type: 'Error', message: 'failed with [secrets.api_key]' },
+        })
+      );
+      underTest = new WorkflowExecutionRuntimeManager({
+        coreStart: fakeCoreStart as CoreStart,
+        dependencies: fakeContextDependencies,
+        stepIoService,
+        telemetryClient: new WorkflowExecutionTelemetryClient(analytics, loggerMock.create()),
+        workflowExecution: execution,
+        workflowExecutionCursor,
+        workflowExecutionState,
+        workflowLogger,
+      });
+      workflowExecutionCursor.captureError(new Error('failed with raw-secret-value'));
+
+      await underTest.saveState();
+
+      expect(analytics.reportEvent).toHaveBeenCalledWith(
+        WorkflowExecutionTelemetryEventTypes.WorkflowExecutionFailed,
+        expect.objectContaining({
+          errorMessage: 'failed with [secrets.api_key]',
+        })
+      );
+    });
   });
 });

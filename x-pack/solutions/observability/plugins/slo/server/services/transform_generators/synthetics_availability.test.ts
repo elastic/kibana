@@ -15,24 +15,25 @@ import {
   createSLOWithTimeslicesBudgetingMethod,
   createSyntheticsAvailabilityIndicator,
 } from '../fixtures/slo';
-import { SyntheticsAvailabilityTransformGenerator } from './synthetics_availability';
+import { generateSyntheticsAvailabilityTransform } from './synthetics_availability';
 
 const SPACE_ID = 'custom-space';
 
 describe('Synthetics Availability Transform Generator', () => {
   describe('when serverless is disabled', () => {
-    const generator = new SyntheticsAvailabilityTransformGenerator(
-      SPACE_ID,
+    const ctx = {
+      spaceId: SPACE_ID,
       dataViewsService,
-      false
-    );
+      isServerless: false,
+      isCpsAvailable: false,
+    };
 
     it('returns the expected transform params', async () => {
       const slo = createSLO({
         id: 'irrelevant',
         indicator: createSyntheticsAvailabilityIndicator(),
       });
-      const transform = await generator.getTransformParams(slo);
+      const transform = await generateSyntheticsAvailabilityTransform(slo, ctx);
 
       expect(transform).toMatchSnapshot();
       expect(transform.source.query?.bool?.filter).toContainEqual({
@@ -47,7 +48,7 @@ describe('Synthetics Availability Transform Generator', () => {
         id: 'irrelevant',
         indicator: createSyntheticsAvailabilityIndicator(),
       });
-      const transform = await generator.getTransformParams(slo);
+      const transform = await generateSyntheticsAvailabilityTransform(slo, ctx);
 
       expect(transform.pivot?.aggregations?.['slo.isGoodSlice']).toEqual({
         bucket_script: {
@@ -72,7 +73,7 @@ describe('Synthetics Availability Transform Generator', () => {
         id: 'irrelevant',
         indicator: createSyntheticsAvailabilityIndicator(),
       });
-      const transform = await generator.getTransformParams(slo);
+      const transform = await generateSyntheticsAvailabilityTransform(slo, ctx);
 
       expect(transform.pivot?.group_by).toEqual(
         expect.objectContaining({
@@ -96,7 +97,7 @@ describe('Synthetics Availability Transform Generator', () => {
         indicator: createSyntheticsAvailabilityIndicator(),
         groupBy: ['host.name'],
       });
-      const transform = await generator.getTransformParams(slo);
+      const transform = await generateSyntheticsAvailabilityTransform(slo, ctx);
 
       expect(transform.pivot?.group_by).not.toEqual(
         expect.objectContaining({
@@ -132,7 +133,7 @@ describe('Synthetics Availability Transform Generator', () => {
           indicator: createSyntheticsAvailabilityIndicator(),
           groupBy,
         });
-        const transform = await generator.getTransformParams(slo);
+        const transform = await generateSyntheticsAvailabilityTransform(slo, ctx);
 
         expect(transform.pivot?.group_by).toEqual(
           expect.objectContaining({
@@ -159,7 +160,7 @@ describe('Synthetics Availability Transform Generator', () => {
           indicator: createSyntheticsAvailabilityIndicator(),
           groupBy,
         });
-        const transform = await generator.getTransformParams(slo);
+        const transform = await generateSyntheticsAvailabilityTransform(slo, ctx);
 
         expect(transform.pivot?.group_by).toEqual(
           expect.objectContaining({
@@ -186,7 +187,7 @@ describe('Synthetics Availability Transform Generator', () => {
           indicator: createSyntheticsAvailabilityIndicator(),
           groupBy,
         });
-        const transform = await generator.getTransformParams(slo);
+        const transform = await generateSyntheticsAvailabilityTransform(slo, ctx);
 
         expect(transform.pivot?.group_by).toEqual(
           expect.objectContaining({
@@ -205,7 +206,7 @@ describe('Synthetics Availability Transform Generator', () => {
         id: 'irrelevant',
         indicator: createSyntheticsAvailabilityIndicator(),
       });
-      const transform = await generator.getTransformParams(slo);
+      const transform = await generateSyntheticsAvailabilityTransform(slo, ctx);
 
       expect(transform.source.query?.bool?.filter).toContainEqual({
         term: {
@@ -230,7 +231,7 @@ describe('Synthetics Availability Transform Generator', () => {
           },
         } as SLODefinition['indicator'],
       });
-      const transform = await generator.getTransformParams(slo);
+      const transform = await generateSyntheticsAvailabilityTransform(slo, ctx);
 
       expect(transform.source.query?.bool?.filter).toContainEqual({
         terms: {
@@ -260,7 +261,7 @@ describe('Synthetics Availability Transform Generator', () => {
           },
         } as SLODefinition['indicator'],
       });
-      const transform = await generator.getTransformParams(slo);
+      const transform = await generateSyntheticsAvailabilityTransform(slo, ctx);
 
       expect(transform.source.query?.bool?.filter).toContainEqual({
         terms: {
@@ -290,7 +291,7 @@ describe('Synthetics Availability Transform Generator', () => {
           },
         } as SLODefinition['indicator'],
       });
-      const transform = await generator.getTransformParams(slo);
+      const transform = await generateSyntheticsAvailabilityTransform(slo, ctx);
 
       expect(transform.source.query?.bool?.filter).toContainEqual({
         terms: {
@@ -309,7 +310,7 @@ describe('Synthetics Availability Transform Generator', () => {
         id: 'irrelevant',
         indicator: createSyntheticsAvailabilityIndicator(),
       });
-      const transform = await generator.getTransformParams(slo);
+      const transform = await generateSyntheticsAvailabilityTransform(slo, ctx);
 
       expect(transform.source.query?.bool?.filter).toContainEqual({
         term: {
@@ -329,7 +330,7 @@ describe('Synthetics Availability Transform Generator', () => {
         },
       });
 
-      const transform = await generator.getTransformParams(slo);
+      const transform = await generateSyntheticsAvailabilityTransform(slo, ctx);
 
       // @ts-ignore
       const rangeFilter = transform.source.query.bool.filter.find((f) => 'range' in f);
@@ -347,36 +348,37 @@ describe('Synthetics Availability Transform Generator', () => {
       const slo = createSLO({
         indicator: createSyntheticsAvailabilityIndicator(),
       });
-      const transform = await generator.getTransformParams(slo);
+      const transform = await generateSyntheticsAvailabilityTransform(slo, ctx);
 
       expect(transform.sync?.time?.field).toEqual('event.ingested');
     });
   });
 
   describe('when serverless is enabled', () => {
-    const generator = new SyntheticsAvailabilityTransformGenerator(
-      SPACE_ID,
+    const ctx = {
+      spaceId: SPACE_ID,
       dataViewsService,
-      true
-    );
+      isServerless: true,
+      isCpsAvailable: false,
+    };
 
     it("overrides the syncField with '@timestamp'", async () => {
       const slo = createSLO({
         indicator: createSyntheticsAvailabilityIndicator(),
       });
-      const transform = await generator.getTransformParams(slo);
+      const transform = await generateSyntheticsAvailabilityTransform(slo, ctx);
 
       expect(transform.sync?.time?.field).toEqual('@timestamp');
     });
   });
 
   describe('project_routing', () => {
-    const cpsGenerator = new SyntheticsAvailabilityTransformGenerator(
-      SPACE_ID,
+    const cpsCtx = {
+      spaceId: SPACE_ID,
       dataViewsService,
-      true,
-      true
-    );
+      isServerless: true,
+      isCpsAvailable: true,
+    };
 
     const sloWithSettings = (settings: {
       projectRoutings?: string | null;
@@ -395,30 +397,33 @@ describe('Synthetics Availability Transform Generator', () => {
     };
 
     it('uses origin routing for legacy preventCrossProjectSearch true', async () => {
-      const transform = await cpsGenerator.getTransformParams(
-        sloWithSettings({ preventCrossProjectSearch: true })
+      const transform = await generateSyntheticsAvailabilityTransform(
+        sloWithSettings({ preventCrossProjectSearch: true }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe(LOCAL_PROJECT_ROUTING);
     });
 
     it('uses all-projects routing when both routing fields are unset', async () => {
-      const transform = await cpsGenerator.getTransformParams(sloWithSettings({}));
+      const transform = await generateSyntheticsAvailabilityTransform(sloWithSettings({}), cpsCtx);
       expect(transform.source.project_routing).toBe(ALL_PROJECT_ROUTING);
     });
 
     it('uses all-projects routing when preventCrossProjectSearch is false', async () => {
-      const transform = await cpsGenerator.getTransformParams(
-        sloWithSettings({ preventCrossProjectSearch: false })
+      const transform = await generateSyntheticsAvailabilityTransform(
+        sloWithSettings({ preventCrossProjectSearch: false }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe(ALL_PROJECT_ROUTING);
     });
 
     it('lets stored projectRoutings win', async () => {
-      const transform = await cpsGenerator.getTransformParams(
+      const transform = await generateSyntheticsAvailabilityTransform(
         sloWithSettings({
           projectRoutings: '_id:p1 AND _id:p2',
           preventCrossProjectSearch: true,
-        })
+        }),
+        cpsCtx
       );
       expect(transform.source.project_routing).toBe('_id:p1 AND _id:p2');
     });

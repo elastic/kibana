@@ -21,7 +21,7 @@ import { RuleLibraryApp } from './rule_library_app';
 import { ActionPoliciesApp } from './action_policies_app';
 import { EpisodesApp } from './episodes_app';
 import { ExecutionHistoryApp } from './execution_history_app';
-import { ImportsApp } from './imports_app';
+import { ExternalSourcesApp } from './external_sources_app';
 import { BreadcrumbProvider } from './breadcrumb_context';
 import { LocatorProvider } from './locator_context';
 import { TabsProvider } from './tabs_context';
@@ -151,7 +151,7 @@ export const AlertingV2ExecutionHistoryPage = ({
   </StandardProviders>
 );
 
-export const AlertingV2ImportsPage = ({
+export const AlertingV2ExternalSourcesPage = ({
   container,
   setBreadcrumbs,
   hostApp,
@@ -163,7 +163,7 @@ export const AlertingV2ImportsPage = ({
     hostApp={hostApp}
     privilegeCheck={privilegeCheck}
   >
-    <ImportsApp />
+    <ExternalSourcesApp />
   </StandardProviders>
 );
 

@@ -34,6 +34,7 @@ interface WorkflowStep {
   name?: string;
   with?: { 'workflow-id'?: string; inputs?: Record<string, unknown> };
   steps?: WorkflowStep[];
+  else?: WorkflowStep[];
   cases?: Array<{ steps?: WorkflowStep[] }>;
   default?: WorkflowStep[];
 }
@@ -42,11 +43,12 @@ interface ParsedWorkflow {
   steps?: WorkflowStep[];
 }
 
-/** Flattens the nesting a `switch` introduces alongside the ordinary `steps`. */
+/** Flattens the nesting an `if` or a `switch` introduces alongside the ordinary `steps`. */
 const flatten = (steps: WorkflowStep[]): WorkflowStep[] =>
   steps.flatMap((step) => [
     step,
     ...flatten(step.steps ?? []),
+    ...flatten(step.else ?? []),
     ...flatten((step.cases ?? []).flatMap((branch) => branch.steps ?? [])),
     ...flatten(step.default ?? []),
   ]);
@@ -89,15 +91,21 @@ describe('AlertZero proposal origin', () => {
     expect(bridgeCallSites.length).toBeGreaterThan(0);
   });
 
+  // The bridge forwards once as a Worker and once as a user's workflow, one per
+  // branch of the same `if`, so both crossings are listed.
   it('reaches the gate only through the bridge', () => {
-    expect(gateCallSites.map(({ definitionId }) => definitionId)).toEqual([
-      ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
+    expect(gateCallSites.map(({ id }) => id)).toEqual([
+      `${ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID} › create_proposal_as_worker`,
+      `${ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID} › create_proposal_as_caller`,
     ]);
   });
 
-  it('stamps the AlertZero origin at that one crossing', () => {
-    expect(gateCallSites[0].inputs.origin).toBe(ALERTZERO_PROPOSAL_ORIGIN);
-  });
+  it.each(gateCallSites.map(({ id, inputs }) => [id, inputs]))(
+    '%s stamps the AlertZero origin',
+    (_id, inputs) => {
+      expect(inputs.origin).toBe(ALERTZERO_PROPOSAL_ORIGIN);
+    }
+  );
 
   // The bridge declares no `origin` input and the gate closes its own inputs to
   // additional properties, so a caller passing one fails the run at the trigger.

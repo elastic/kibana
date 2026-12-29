@@ -9,14 +9,20 @@ import React, { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useLocation } from 'react-router-dom';
 import { EuiCallOut, EuiLoadingSpinner, EuiPageTemplate } from '@elastic/eui';
-import type { AppHeaderBack, AppHeaderMetadataItems } from '@kbn/app-header';
+import type {
+  AppHeaderBack,
+  AppHeaderStatusSummary,
+  AppHeaderStatusSummaryItem,
+} from '@kbn/app-header';
+import type { GetAgentStatusResponse } from '@kbn/fleet-plugin/common';
 import type {
   MaybeImmutable,
   PolicyData,
   PolicyDetailsRouteState,
 } from '../../../../../common/endpoint/types';
 import { usePolicyDetailsSelector } from './policy_hooks';
-import { policyDetails, agentStatusSummary, apiError } from '../store/policy_details/selectors';
+import { policyDetails, apiError } from '../store/policy_details/selectors';
+import { useFetchAgentByAgentPolicySummary } from '../../../hooks/policy/use_fetch_endpoint_policy_agent_summary';
 import { usePolicyTabs } from './tabs';
 import { AdministrationListPage } from '../../../components/administration_list_page';
 import { getPoliciesPath } from '../../../common/routing';
@@ -35,55 +41,99 @@ const POLICY_DETAILS_ERROR_TITLE = i18n.translate(
   { defaultMessage: 'Policy details' }
 );
 
+const AGENT_STATUS_TITLE = i18n.translate(
+  'xpack.securitySolution.endpoint.policyDetails.agentsSummary.title',
+  { defaultMessage: 'Agent status' }
+);
+
+type AgentStatusSummary = GetAgentStatusResponse['results'];
+
 /**
- * Renders once `policyItem` has loaded. Owns the fully-populated header (title, tabs, metadata,
- * docLink) and the tab content body.
+ * Agent statuses in header order: the first 3 render inline, all of them render in the Total
+ * popover. Together they add up to Fleet's `active` count.
+ */
+const AGENT_STATUSES: ReadonlyArray<
+  Omit<AppHeaderStatusSummaryItem, 'count'> & { field: keyof AgentStatusSummary }
+> = [
+  {
+    field: 'online',
+    color: 'success',
+    label: i18n.translate('xpack.securitySolution.endpoint.policyDetails.agentsSummary.healthy', {
+      defaultMessage: 'Healthy',
+    }),
+    'data-test-subj': 'policyAgentsSummary-healthy',
+  },
+  {
+    field: 'error',
+    color: 'warning',
+    label: i18n.translate('xpack.securitySolution.endpoint.policyDetails.agentsSummary.unhealthy', {
+      defaultMessage: 'Unhealthy',
+    }),
+    'data-test-subj': 'policyAgentsSummary-unhealthy',
+  },
+  {
+    field: 'uninstalled',
+    color: 'danger',
+    label: i18n.translate(
+      'xpack.securitySolution.endpoint.policyDetails.agentsSummary.uninstalled',
+      { defaultMessage: 'Uninstalled' }
+    ),
+    'data-test-subj': 'policyAgentsSummary-uninstalled',
+  },
+  {
+    field: 'offline',
+    color: 'unknown',
+    label: i18n.translate('xpack.securitySolution.endpoint.policyDetails.agentsSummary.offline', {
+      defaultMessage: 'Offline',
+    }),
+    'data-test-subj': 'policyAgentsSummary-offline',
+  },
+  {
+    field: 'updating',
+    color: 'neutral',
+    label: i18n.translate('xpack.securitySolution.endpoint.policyDetails.agentsSummary.updating', {
+      defaultMessage: 'Updating',
+    }),
+    'data-test-subj': 'policyAgentsSummary-updating',
+  },
+  {
+    field: 'orphaned',
+    color: 'risk',
+    label: i18n.translate('xpack.securitySolution.endpoint.policyDetails.agentsSummary.orphaned', {
+      defaultMessage: 'Orphaned',
+    }),
+    'data-test-subj': 'policyAgentsSummary-orphaned',
+  },
+];
+
+/**
+ * Renders once `policyItem` has loaded. Owns the fully-populated header (title, tabs, agent status
+ * summary, docLink) and the tab content body.
  */
 const PolicyDetailsLoaded = React.memo<{
   policyItem: MaybeImmutable<PolicyData>;
   back: AppHeaderBack | undefined;
   docLink: string;
 }>(({ policyItem, back, docLink }) => {
-  const policyAgentStatusSummary = usePolicyDetailsSelector(agentStatusSummary);
+  // `keepPreviousData: false` so another policy's counts are never shown while this one loads.
+  const { data: agentSummary } = useFetchAgentByAgentPolicySummary(policyItem.policy_ids, {
+    keepPreviousData: false,
+  });
   const { tabs, body } = usePolicyTabs();
 
-  // `AppHeader` metadata renders at most 3 items. Total (Fleet's `active` count) is not the sum of
-  // the shown states (it also counts updating, orphaned and uninstalled agents), so it is kept over
-  // Offline. Total is not a health state, so it renders as a plain text item.
-  const metadata: AppHeaderMetadataItems = useMemo(() => {
-    const total = policyAgentStatusSummary?.active ?? 0;
-    const online = policyAgentStatusSummary?.online ?? 0;
-    const error = policyAgentStatusSummary?.error ?? 0;
-
-    return [
-      {
-        type: 'text',
-        label: i18n.translate(
-          'xpack.securitySolution.endpoint.policyDetails.agentsSummary.totalMetadata',
-          { defaultMessage: 'Total: {count, number}', values: { count: total } }
-        ),
-        'data-test-subj': 'policyAgentsSummary-total',
+  // Rendered only once the counts are loaded, so a pending or failed request never shows as zeros.
+  const statusSummary = useMemo<AppHeaderStatusSummary | undefined>(
+    () =>
+      agentSummary && {
+        total: agentSummary.active,
+        popoverTitle: AGENT_STATUS_TITLE,
+        statuses: AGENT_STATUSES.map(({ field, ...status }) => ({
+          ...status,
+          count: agentSummary[field] ?? 0,
+        })),
       },
-      {
-        type: 'health',
-        color: 'success',
-        label: i18n.translate(
-          'xpack.securitySolution.endpoint.policyDetails.agentsSummary.healthyMetadata',
-          { defaultMessage: 'Healthy: {count, number}', values: { count: online } }
-        ),
-        'data-test-subj': 'policyAgentsSummary-healthy',
-      },
-      {
-        type: 'health',
-        color: 'warning',
-        label: i18n.translate(
-          'xpack.securitySolution.endpoint.policyDetails.agentsSummary.unhealthyMetadata',
-          { defaultMessage: 'Unhealthy: {count, number}', values: { count: error } }
-        ),
-        'data-test-subj': 'policyAgentsSummary-unhealthy',
-      },
-    ];
-  }, [policyAgentStatusSummary]);
+    [agentSummary]
+  );
 
   return (
     <AdministrationListPage
@@ -91,7 +141,7 @@ const PolicyDetailsLoaded = React.memo<{
       title={policyItem.name}
       back={back}
       tabs={tabs}
-      metadata={metadata}
+      statusSummary={statusSummary}
       docLink={docLink}
       restrictWidth={true}
     >

@@ -46,7 +46,6 @@ export interface KIQueryGenerationEvaluationExample {
   >;
   output: {
     expected_categories?: string[];
-    expect_stats?: boolean;
     /** Eval-only deterministic outcome contract, e.g. expect_queries: false for an empty stream. */
     expect_queries?: boolean;
   } & Record<string, unknown>;

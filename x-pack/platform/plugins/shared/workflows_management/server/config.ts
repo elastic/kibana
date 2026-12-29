@@ -9,11 +9,11 @@ import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
 import type { PluginConfigDescriptor } from '@kbn/core/server';
 
-const PAGES_LIMIT_MIN = 1;
-const PAGES_PER_WINDOW_MAX = 10_000;
-const PAGES_IN_FLIGHT_MAX = 100;
+const FORMS_LIMIT_MIN = 1;
+const FORMS_PER_WINDOW_MAX = 10_000;
+const FORMS_IN_FLIGHT_MAX = 100;
 
-const pagesWindowSchema = (defaultValue: string) =>
+const formsWindowSchema = (defaultValue: string) =>
   schema.duration({
     defaultValue,
     validate: (value) => {
@@ -24,37 +24,37 @@ const pagesWindowSchema = (defaultValue: string) =>
   });
 
 /**
- * Per-process limit on form submits for each page. Only a submit whose secret matches counts.
+ * Per-process limit on form submits for each form. Only a submit whose secret matches counts.
  * Kibana sees the proxy, not the visitor, so there is no per-address limit: on Cloud one address
  * is shared by every visitor.
  */
-const pagesRateLimitSchema = schema.object({
+const formsRateLimitSchema = schema.object({
   enabled: schema.boolean({ defaultValue: true }),
   submissions: schema.object({
-    limit: schema.number({ defaultValue: 60, min: PAGES_LIMIT_MIN, max: PAGES_PER_WINDOW_MAX }),
-    window: pagesWindowSchema('1m'),
+    limit: schema.number({ defaultValue: 60, min: FORMS_LIMIT_MIN, max: FORMS_PER_WINDOW_MAX }),
+    window: formsWindowSchema('1m'),
   }),
 });
 
-/** Per-process cap on page requests in flight, for the process and for each page. */
-const pagesAdmissionSchema = schema.object(
+/** Per-process cap on form requests in flight, for the process and for each form. */
+const formsAdmissionSchema = schema.object(
   {
     enabled: schema.boolean({ defaultValue: true }),
     maxInFlight: schema.number({
       defaultValue: 50,
-      min: PAGES_LIMIT_MIN,
-      max: PAGES_IN_FLIGHT_MAX,
+      min: FORMS_LIMIT_MIN,
+      max: FORMS_IN_FLIGHT_MAX,
     }),
-    maxInFlightPerPage: schema.number({
+    maxInFlightPerForm: schema.number({
       defaultValue: 10,
-      min: PAGES_LIMIT_MIN,
-      max: PAGES_IN_FLIGHT_MAX,
+      min: FORMS_LIMIT_MIN,
+      max: FORMS_IN_FLIGHT_MAX,
     }),
   },
   {
-    validate: ({ maxInFlight, maxInFlightPerPage }) => {
-      if (maxInFlightPerPage > maxInFlight) {
-        return '[maxInFlightPerPage] must be less than or equal to [maxInFlight]';
+    validate: ({ maxInFlight, maxInFlightPerForm }) => {
+      if (maxInFlightPerForm > maxInFlight) {
+        return '[maxInFlightPerForm] must be less than or equal to [maxInFlight]';
       }
     },
   }
@@ -122,13 +122,21 @@ const configSchema = schema.object({
    */
   library: librarySchema,
   /**
-   * Workflow pages: the `page` trigger and the hosted form. Off by default while the feature
-   * is in development. Enable with `workflowsManagement.pages.enabled: true` in `kibana.yml`.
+   * Workflow forms: the `form` trigger and the hosted form. Off by default while the feature
+   * is in development. Enable with `workflowsManagement.forms.enabled: true` in `kibana.yml`.
    */
-  pages: schema.object({
+  forms: schema.object({
     enabled: schema.boolean({ defaultValue: false }),
-    rateLimit: pagesRateLimitSchema,
-    admission: pagesAdmissionSchema,
+    rateLimit: formsRateLimitSchema,
+    admission: formsAdmissionSchema,
+  }),
+  /**
+   * Run as Owner and Initiator, set next to the workflow's access control. Off by default while
+   * the feature is in development. It gates choosing a mode and storing owner keys, never how an
+   * existing workflow runs. Enable with `workflowsManagement.runAsModes.enabled: true`.
+   */
+  runAsModes: schema.object({
+    enabled: schema.boolean({ defaultValue: false }),
   }),
   /**
    * Workflow import (`POST /api/workflows`, which also serves the import conflict check).
@@ -147,7 +155,7 @@ export type WorkflowsManagementConfig = TypeOf<typeof configSchema>;
 
 export const config: PluginConfigDescriptor<WorkflowsManagementConfig> = {
   schema: configSchema,
-  // The editor builds the YAML schema in the browser, so it needs the pages switch. The import
+  // The editor builds the YAML schema in the browser, so it needs the forms switch. The import
   // flyout needs the payload limit to explain a rejected import.
-  exposeToBrowser: { pages: { enabled: true }, import: true },
+  exposeToBrowser: { forms: { enabled: true }, import: true },
 };

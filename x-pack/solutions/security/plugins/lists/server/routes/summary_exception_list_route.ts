@@ -28,6 +28,7 @@ export const summaryExceptionListRoute = (router: ListsPluginRouter): void => {
           requiredPrivileges: [LISTS_API_SUMMARY],
         },
       },
+      spaceIsolated: false,
     })
     .addVersion(
       {

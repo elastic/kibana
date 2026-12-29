@@ -6,6 +6,7 @@
  */
 
 import type { PanelOpenerChildDefinition } from '@kbn/core-chrome-browser';
+import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { ObservabilitySharedPluginStart } from '@kbn/observability-shared-plugin/public';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
@@ -22,6 +23,7 @@ export interface EntityInventoryAppPublicConfig {
 export interface EntityInventoryAppSetupDependencies {}
 
 export interface EntityInventoryAppStartDependencies {
+  charts: ChartsPluginStart;
   dataViews: DataViewsPublicPluginStart;
   observabilityShared: ObservabilitySharedPluginStart;
   share: SharePluginStart;

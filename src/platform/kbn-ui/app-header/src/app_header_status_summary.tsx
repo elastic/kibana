@@ -85,11 +85,15 @@ const useStatusSummaryStyles = () => {
     `;
 
     // Collapse the button to its content height so it doesn't inflate the secondary row.
+    // `flush` leaves no padding for glyphs that overhang their box (the bold "T" of Total), so the
+    // button must not clip; its `overflow: hidden` only exists for the hover background, which
+    // flush buttons don't render.
     const totalButton = css`
       block-size: auto;
       min-block-size: 0;
       line-height: inherit;
       font-weight: ${euiTheme.font.weight.regular};
+      overflow: visible;
     `;
 
     const totalLabel = css`
@@ -199,8 +203,12 @@ export const AppHeaderStatusSummary = React.memo<{
       flush="both"
       onClick={() => setIsPopoverOpen((isOpen) => !isOpen)}
       size="xs"
+      // EUI's truncation wrapper clips with `overflow: hidden !important`; Total never truncates.
+      textProps={false}
     >
-      <span css={styles.totalLabel}>{TOTAL_LABEL}</span> {formattedTotal}
+      <span>
+        <span css={styles.totalLabel}>{TOTAL_LABEL}</span> {formattedTotal}
+      </span>
     </EuiButtonEmpty>
   );
 

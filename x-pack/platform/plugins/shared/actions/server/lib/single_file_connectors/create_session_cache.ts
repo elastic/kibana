@@ -10,12 +10,14 @@ import type { SessionCache } from '@kbn/connector-specs';
 import type { ConnectorTokenClientContract } from '../../types';
 
 export const SESSION_TOKEN_TYPE = 'connector_session_cache';
+export const AUTH_SESSION_TOKEN_TYPE = 'connector_auth_session_cache';
 const MAX_SESSION_TOKEN_LENGTH = 8192;
 
 interface CreateSessionCacheOpts {
   connectorId: string;
   connectorTokenClient: ConnectorTokenClientContract;
   logger: Logger;
+  tokenType?: string;
 }
 
 /** Creates a connector-scoped encrypted session cache backed by the `connector_token` saved object. */
@@ -23,11 +25,12 @@ export const createSessionCache = ({
   connectorId,
   connectorTokenClient,
   logger,
+  tokenType = SESSION_TOKEN_TYPE,
 }: CreateSessionCacheOpts): SessionCache => ({
   get: async () => {
     const { connectorToken, hasErrors } = await connectorTokenClient.get({
       connectorId,
-      tokenType: SESSION_TOKEN_TYPE,
+      tokenType,
     });
     if (hasErrors || !connectorToken) {
       return null;
@@ -53,7 +56,7 @@ export const createSessionCache = ({
     try {
       const { connectorToken, hasErrors } = await connectorTokenClient.get({
         connectorId,
-        tokenType: SESSION_TOKEN_TYPE,
+        tokenType,
       });
 
       if (connectorToken?.id) {
@@ -61,20 +64,20 @@ export const createSessionCache = ({
           id: connectorToken.id,
           token,
           expiresAtMillis,
-          tokenType: SESSION_TOKEN_TYPE,
+          tokenType,
         });
       } else {
         if (hasErrors) {
           await connectorTokenClient.deleteConnectorTokens({
             connectorId,
-            tokenType: SESSION_TOKEN_TYPE,
+            tokenType,
           });
         }
         await connectorTokenClient.create({
           connectorId,
           token,
           expiresAtMillis,
-          tokenType: SESSION_TOKEN_TYPE,
+          tokenType,
         });
       }
     } catch (err) {
@@ -90,7 +93,7 @@ export const createSessionCache = ({
       if (expectedToken !== undefined) {
         const { connectorToken } = await connectorTokenClient.get({
           connectorId,
-          tokenType: SESSION_TOKEN_TYPE,
+          tokenType,
         });
         if (!connectorToken || connectorToken.token !== expectedToken) {
           return;
@@ -98,7 +101,7 @@ export const createSessionCache = ({
       }
       await connectorTokenClient.deleteConnectorTokens({
         connectorId,
-        tokenType: SESSION_TOKEN_TYPE,
+        tokenType,
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

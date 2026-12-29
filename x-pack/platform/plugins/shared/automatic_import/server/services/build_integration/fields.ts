@@ -7,12 +7,13 @@
 
 import type { IFieldsMetadataClient } from '@kbn/fields-metadata-plugin/server/services/fields_metadata/types';
 import {
+  getFieldTypeCompatibility,
+  getFieldValue,
   isUnsafeProperty,
   mergeObjectElements,
   mergeSamples,
   mergeValueTypes,
 } from '../../../common';
-import type { FieldMapping } from '../../agents/state';
 import type { FieldMappingEntry } from '../saved_objects/saved_objects_service';
 
 const determineType = (value: unknown): string => {
@@ -27,6 +28,30 @@ interface RawField {
   name: string;
   type: string;
 }
+
+/** A type suggested for a field, by the analysis agent or from a saved mapping. */
+export interface SuggestedFieldType {
+  name: string;
+  type: string;
+}
+
+const INTEGER_TYPES: ReadonlySet<string> = new Set([
+  'byte',
+  'short',
+  'integer',
+  'long',
+  'unsigned_long',
+]);
+
+/** True when every value indexes as the type without failing or losing its decimals. */
+const valuesFitType = (type: string, documentValues: readonly unknown[]): boolean => {
+  if (getFieldTypeCompatibility(type, documentValues).status !== 'compatible') return false;
+  if (!INTEGER_TYPES.has(type)) return true;
+  return documentValues
+    .flat(Infinity)
+    .filter((value) => typeof value === 'number' || typeof value === 'string')
+    .every((value) => Number.isInteger(Number(value)));
+};
 
 const collectFields = (obj: unknown, parentPath: string): RawField[] => {
   if (typeof obj !== 'object' || obj === null) {
@@ -66,7 +91,7 @@ const collectFields = (obj: unknown, parentPath: string): RawField[] => {
 export const generateFieldMappings = async (
   pipelineDocs: Array<Record<string, unknown>>,
   fieldsMetadataClient: IFieldsMetadataClient,
-  agentFieldMappings?: FieldMapping[]
+  suggestedTypes?: readonly SuggestedFieldType[]
 ): Promise<FieldMappingEntry[]> => {
   if (pipelineDocs.length === 0) return [];
 
@@ -81,12 +106,14 @@ export const generateFieldMappings = async (
 
   if (rawFields.length === 0) return [];
 
-  const agentTypeMap = new Map<string, string>();
-  if (agentFieldMappings) {
-    for (const mapping of agentFieldMappings) {
-      agentTypeMap.set(mapping.name, mapping.type);
-    }
-  }
+  const suggestedTypeMap = new Map((suggestedTypes ?? []).map(({ name, type }) => [name, type]));
+  // A suggested type wins over the inferred one only when the sample values fit it.
+  const getSuggestedType = (name: string): string | undefined => {
+    const type = suggestedTypeMap.get(name);
+    if (type === undefined) return undefined;
+    const documentValues = pipelineDocs.map((document) => getFieldValue(document, name));
+    return valuesFitType(type, documentValues) ? type : undefined;
+  };
 
   const allFieldNames = rawFields.map((f) => f.name);
   const ecsFieldsDict = await fieldsMetadataClient.find({
@@ -98,10 +125,10 @@ export const generateFieldMappings = async (
   return rawFields.map((f) => {
     const ecsEntry = ecsFieldsMap[f.name];
     const isEcs = !!ecsEntry;
-    const agentType = agentTypeMap.get(f.name);
+    const ecsType = isEcs ? ecsEntry.type : undefined;
     return {
       ...f,
-      type: isEcs && ecsEntry.type ? ecsEntry.type : (agentType ?? f.type),
+      type: ecsType ?? getSuggestedType(f.name) ?? f.type,
       is_ecs: isEcs,
     };
   });

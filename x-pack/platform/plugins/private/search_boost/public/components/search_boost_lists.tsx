@@ -25,7 +25,7 @@ import { getProjectDefaults } from './project_defaults/project_default_data';
 import { ProjectDefaults } from './project_defaults/project_defaults';
 import { RulesTab } from './rules/rules_tab';
 import type { SaveTarget } from './save/save_flyout';
-import { SaveFlyout } from './save/save_flyout';
+import { SaveFlyout, getRuleEditTarget } from './save/save_flyout';
 import type { SearchBoostTab } from './search_boost_tabs';
 import { SearchBoostTabs } from './search_boost_tabs';
 
@@ -48,6 +48,7 @@ const TabContent = ({ tab, profiles, rules, canEdit }: TabContentProps) => {
       <EuiSpacer size="l" />
       <ProjectDefaults
         canEdit={canEdit}
+        onEdit={(type) => setSaveTarget({ kind: 'projectDefault', type })}
         getProfileLinkProps={(name) => reactRouterNavigate(history, getProfilePath(name))}
         {...getProjectDefaults(profiles, rules)}
       />
@@ -69,7 +70,8 @@ const TabContent = ({ tab, profiles, rules, canEdit }: TabContentProps) => {
           getRuleLinkProps={(name) => reactRouterNavigate(history, getRulePath(name))}
           initialProfileName={new URLSearchParams(search).get(PROFILE_PARAM) ?? undefined}
           onCreate={() => setSaveTarget({ kind: 'rule' })}
-          onEdit={(rule) => setSaveTarget({ kind: 'rule', rule })}
+          onEdit={(rule) => setSaveTarget(getRuleEditTarget(rule))}
+          onDuplicate={(rule) => setSaveTarget({ kind: 'rule', duplicateOf: rule })}
           onDelete={(rule) => setDeleteTarget({ kind: 'rule', rule })}
         />
       ) : (
@@ -83,6 +85,7 @@ const TabContent = ({ tab, profiles, rules, canEdit }: TabContentProps) => {
           }
           onCreate={() => setSaveTarget({ kind: 'profile' })}
           onEdit={(profile) => setSaveTarget({ kind: 'profile', profile })}
+          onDuplicate={(profile) => setSaveTarget({ kind: 'profile', duplicateOf: profile })}
           onDelete={(profile) => setDeleteTarget({ kind: 'profile', profile })}
         />
       )}

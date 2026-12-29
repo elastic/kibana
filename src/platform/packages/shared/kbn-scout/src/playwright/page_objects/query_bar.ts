@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import type { Locator } from 'playwright-core';
 import type { ScoutPage } from '..';
 
 export type QueryBarLanguage = 'kql' | 'lucene';
@@ -22,7 +23,15 @@ const LANGUAGE_MENU_LABEL: Record<QueryBarLanguage, string> = {
  * `unified_search`.
  */
 export class QueryBar {
-  constructor(private readonly page: ScoutPage) {}
+  /**
+   * The button that submits the query (`querySubmitButton`). It reads "Refresh" when there is
+   * nothing to apply and "Update" when a change is waiting to be applied.
+   */
+  readonly submitButton: Locator;
+
+  constructor(private readonly page: ScoutPage) {
+    this.submitButton = this.page.testSubj.locator('querySubmitButton');
+  }
 
   async setQuery(query: string): Promise<void> {
     const input = this.page.testSubj.locator('queryInput');
@@ -35,7 +44,7 @@ export class QueryBar {
   }
 
   async submitQuery(): Promise<void> {
-    await this.page.testSubj.click('querySubmitButton');
+    await this.submitButton.click();
   }
 
   async clearQuery(): Promise<void> {
