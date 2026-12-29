@@ -138,6 +138,14 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         secrets: { authType: 'api_key_header_with_tls', apiKey: 'scout' },
       },
       {
+        placeholder: '__CHECK_POINT_FIREWALL_CONNECTOR_ID__',
+        name: 'scout-rebuild-check-point-firewall',
+        connectorTypeId: '.check_point_firewall',
+        config: { url: 'https://scout.example.com' },
+        // Creating a connector does not call out, so the management server is never reached.
+        secrets: { authType: 'api_key_header_with_tls', apiKey: 'scout' },
+      },
+      {
         placeholder: '__MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__',
         name: 'scout-rebuild-microsoft-exchange-online',
         connectorTypeId: '.microsoft_exchange_online',
