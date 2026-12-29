@@ -12,7 +12,9 @@ import {
   getServerRunFlagsFromTags,
   getTestTagsForTarget,
   isScoutTestFile,
+  resolveSubset,
   resolveTargetAttributes,
+  selectTestsForSubset,
   selectTestsForTargetAttributes,
 } from './tag_utils';
 
@@ -146,6 +148,57 @@ describe('collectUniqueTags', () => {
       },
     ];
     expect(collectUniqueTags(tests)).toEqual(['@local-stateful-classic']);
+  });
+
+  it('drops subset tags, which would otherwise be parsed as a test target', () => {
+    const tests = [
+      {
+        expectedStatus: 'passed',
+        location: { file: '/path/to/foo.spec.ts' },
+        tags: ['@local-stateful-classic', '@subset/stagingGate'],
+      },
+    ];
+    expect(collectUniqueTags(tests)).toEqual(['@local-stateful-classic']);
+    expect(getServerRunFlagsFromTags(collectUniqueTags(tests))).toEqual([
+      '--arch stateful --domain classic',
+    ]);
+  });
+});
+
+describe('selectTestsForSubset', () => {
+  const plain = { tags: ['@local-stateful-classic'] };
+  const inGate = { tags: ['@local-stateful-classic', '@subset/stagingGate'] };
+
+  it('keeps every test when no subset is asked for', () => {
+    expect(selectTestsForSubset([plain, inGate], undefined)).toEqual([plain, inGate]);
+  });
+
+  it('keeps only the tagged tests when a subset is asked for', () => {
+    expect(selectTestsForSubset([plain, inGate], 'stagingGate')).toEqual([inGate]);
+  });
+
+  it('keeps nothing when no test carries the tag', () => {
+    expect(selectTestsForSubset([plain], 'stagingGate')).toEqual([]);
+  });
+
+  it('tolerates a test without tags', () => {
+    expect(selectTestsForSubset([{}], 'stagingGate')).toEqual([]);
+  });
+});
+
+describe('resolveSubset', () => {
+  it('resolves to undefined when nothing is asked for', () => {
+    expect(resolveSubset(undefined)).toBeUndefined();
+    expect(resolveSubset('')).toBeUndefined();
+    expect(resolveSubset('  ')).toBeUndefined();
+  });
+
+  it('resolves a known subset, ignoring surrounding whitespace', () => {
+    expect(resolveSubset(' stagingGate ')).toBe('stagingGate');
+  });
+
+  it('throws on an unknown subset', () => {
+    expect(() => resolveSubset('nonsense')).toThrow(/valid subsets: stagingGate/);
   });
 });
 

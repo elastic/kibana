@@ -6,10 +6,9 @@
  */
 
 import type { RulesClientApi } from '@kbn/alerting-v2-plugin/server';
-import { QUERY_TYPE_STATS, type QueryType } from '@kbn/significant-events-schema';
+import { isFilterOnlyQuery } from '@kbn/streams-schema';
 import type { IRulesManagementClient } from '../../knowledge_indicators/knowledge_indicator_client/rules/rules_management_client';
 import { RulesAdapterV2 } from '../../knowledge_indicators/knowledge_indicator_client/rules/v2_rules_adapter';
-import { canCompileMatchMetric } from '../rules/can_compile_match_metric';
 import type { ISignificantEventsAlertsReader } from './alerts_reader';
 import { ALERTS_READER_V2 } from './alerts_reader';
 
@@ -29,22 +28,9 @@ export interface ResolveSignificantEventsAlertingContextParams {
   cpsEnabled: boolean;
 }
 
-export interface RuleBackedQueryCandidate {
-  type: QueryType;
-  esql: { query: string };
-}
-
-/**
- * Whether a KI can be installed as a MATCH metric-series rule.
- * STATS stay unbacked until rule-on-rule provisioning (#265778). MATCH must
- * also be filter-only (`FROM` + optional `WHERE`) so the compiler can emit
- * closed-minute counts — unsupported shapes stay stored but unbacked.
- */
-export function canQueryBeRuleBacked(query: RuleBackedQueryCandidate): boolean {
-  if (query.type === QUERY_TYPE_STATS) {
-    return false;
-  }
-  return canCompileMatchMetric(query.esql.query);
+/** Whether a KI query can be installed as a rule: only filter-only queries compile to a count series. */
+export function canQueryBeRuleBacked(esql: string): boolean {
+  return isFilterOnlyQuery(esql);
 }
 
 /**

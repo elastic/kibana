@@ -44,11 +44,12 @@ export interface ThreadEventEnvelope {
 /** The event that starts a thread's own history, after the events copied from its parent. */
 export const threadStartedEvent = (
   threadId: string,
-  envelope: ThreadEventEnvelope
+  envelope: ThreadEventEnvelope,
+  cutEventId?: string
 ): ThreadStartedEvent => ({
   id: `thread_started::${threadId}`,
   type: TimelineEventType.threadStarted,
-  data: {},
+  data: cutEventId ? { cut_event_id: cutEventId } : {},
   ...envelope,
 });
 

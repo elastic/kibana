@@ -32,6 +32,7 @@ import type { EbtTelemetryClient } from '../../../../lib/telemetry/ebt';
 import { reportToolFailure } from '../../../tools/tool_failure';
 import { getRequestAbortSignal } from '../../../../routes/utils/get_request_abort_signal';
 import { sourceToAnalysisTarget } from '../../../../lib/significant_events/source_to_analysis_target';
+import { toExistingQuerySummaries } from '../../../../lib/significant_events/to_existing_query_summaries';
 import {
   loadSourceCatalog,
   resolveSourcesBySlugOrId,
@@ -50,12 +51,6 @@ const TOOL_EXECUTION_TIMEOUT_MS = 240_000;
 
 const candidateQuerySchema = lazySchema(() =>
   z.object({
-    type: z
-      .enum(['match', 'stats'])
-      .optional()
-      .describe(
-        'Hint for query type. "match" for WHERE-only filters, "stats" for aggregation queries. The system derives the authoritative type from ES|QL content.'
-      ),
     esql: z.string().max(MAX_TEXT_LENGTH).describe('The ES|QL detection query.'),
     title: z.string().max(MAX_TITLE_LENGTH).describe('Short human-readable name for the query.'),
     description: z
@@ -172,14 +167,7 @@ export const createValidateQueriesTool = ({
           }),
           kiClient.getSourceToQueryLinksMap([target.id]),
         ]);
-        const existingQueries = existingLinks.map(({ query }) => ({
-          id: query.id,
-          title: query.title,
-          type: query.type,
-          severity_score: query.severity_score,
-          description: query.description,
-          esql: query.esql.query,
-        }));
+        const existingQueries = toExistingQuerySummaries(existingLinks);
         const deadline = timeoutSignal(TOOL_EXECUTION_TIMEOUT_MS);
         try {
           const signal = AbortSignal.any([getRequestAbortSignal(context.request), deadline]);

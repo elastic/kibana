@@ -46,6 +46,8 @@ import {
 } from './utils';
 import { registerInternalTools } from './tools/register_internal_tools';
 import { createExecuteDynamicTool } from './tools/execute_dynamic_tool';
+import { createListDynamicTools } from './tools/list_dynamic_tools';
+import { createGetDynamicToolSchema } from './tools/get_dynamic_tool_schema';
 import { resolveConfiguration } from './utils/configuration';
 import { areMemoryToolsEnabled } from './utils/memory_tools';
 import { getMemoryWritableAiIndexIds } from './utils/resolve_ai_index_catalog';
@@ -149,6 +151,7 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
     renderers,
     conversationClient,
     conversationAccess,
+    parentConversation,
   } = context;
   const storesConversation = conversationAccess === 'readWrite';
 
@@ -247,14 +250,17 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
   toolManager.setEventEmitter(eventEmitter);
   toolManager.setMaxToolResultTokens(DEFAULT_MAX_TOOL_RESULT_TOKENS);
 
+  // A thread has no template or metadata of its own. It shows its parent's, which it cannot write.
+  const metadataConversation = parentConversation ?? conversation;
+
   const processedConversation = await prepareConversation({
     nextInput,
     timeline,
     nextInputAuthor: pendingTurn?.compatRound.author ?? author,
     nextInputActor: actor,
     context,
-    metadata: conversation?.metadata,
-    templateId: conversation?.template_id,
+    metadata: metadataConversation?.metadata,
+    templateId: metadataConversation?.template_id,
     resumeAnchors,
     // Folding keeps the stamp but not the run's end, so settlement comes from the stored events.
     unreadSteerIds: conversation?.events ? unreadSettledSteerIds(conversation.events) : undefined,
@@ -421,12 +427,17 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       dynamicTools.prepare(renderedEvents),
     ]);
 
-    // `execute_dynamic_tool` first: always bound, so the native tool list stays the same however
-    // many dynamic tools appear, and ahead of the configured tools, so one whose id maps to its
-    // name cannot take its binding.
+    // The dynamic tool system tools first (`execute_dynamic_tool`, `list_dynamic_tools`,
+    // `get_dynamic_tool_schema`): always bound, so the native tool list stays the same however
+    // many dynamic tools appear, and ahead of the configured tools, so one whose id maps to one of
+    // their names cannot take its binding.
     await toolManager.addTools({
       type: ToolManagerToolType.executable,
-      tools: [createExecuteDynamicTool({ toolManager })],
+      tools: [
+        createExecuteDynamicTool({ toolManager }),
+        createListDynamicTools({ toolManager }),
+        createGetDynamicToolSchema({ toolManager }),
+      ],
       logger,
     });
     // Then the static tools

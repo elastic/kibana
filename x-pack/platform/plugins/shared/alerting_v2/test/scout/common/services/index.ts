@@ -48,6 +48,12 @@ export type { AlertActionsEventsService, AlertActionsFilter } from './alert_acti
 export { getAlertActionsEventsService } from './alert_actions_events_service';
 
 export type {
+  ExecutionHistoryEventsService,
+  SeedExecutionHistoryEventParams,
+} from './execution_history_events_service';
+export { getExecutionHistoryEventsService } from './execution_history_events_service';
+
+export type {
   AlertActionsApiService,
   ActivateAlertActionParams,
 } from './alert_actions_api_service';

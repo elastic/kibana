@@ -311,7 +311,7 @@ of them. Write the tests its own surface needs instead.
 Every connector has a `vendor_api/` folder next to its spec, or an entry in `vendor_api_exemptions.json`;
 the contract test fails otherwise. The folder records the vendor operations each action calls and a cut-down
 snapshot of the vendor's spec, so the connector is checked offline against it on every CI run. See
-"Vendor API artifacts" in [`src/test/vendor_api/README.md`](../../../src/test/vendor_api/README.md) for the file formats.
+"Vendor API artifacts" in the [`@kbn/connector-vendor-api-tooling` README](../../../../kbn-connector-vendor-api-tooling/README.md) for the file formats.
 
 1. **Record.** The sources you inspected in Step 1 are already in `manifest.json`, so run:
 
@@ -336,7 +336,10 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
    - *matches no operation*: the path or method is wrong, or the spec lacks the endpoint. If the vendor's
      docs document it, add an overlay action (below). If the endpoint is real but documented nowhere
      machine-readable, list it in `unmatched` in `manifest.json`, with a `reason` that links the docs page
-     or a follow-up issue. Use `{name}` for the variable path segments.
+     or a follow-up issue. Use `{name}` for the variable path segments. If the vendor removed the
+     endpoint, drop the action or move it to the replacement; if that has to wait, list it with
+     `"status": "removed"` and a `reason` that links the issue tracking the fix, so the drift check
+     reports the action as failing instead of not checked.
    - *has scope 'read' but sent …*: the action is `read` but sends a `POST`/`PUT`/`PATCH`/`DELETE`. If
      the vendor documents that operation as a query (a search sent as `POST`), add it to the action's
      `queries` in `fixtures.json`; otherwise the scope is wrong.
@@ -390,13 +393,13 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
 5. **No usable spec?** Add the connector to `vendor_api_exemptions.json` with a `category`, an `apiType`
    and a `reason` that names what is missing (no public spec, a database protocol rather than HTTP). Use
    `permanent` when no tooling could record it, or `temporary` with the issue it waits on in `blockedBy`
-   (a spec behind credentials). [Vendor API artifacts](../../../src/test/vendor_api/README.md#vendor-api-artifacts) in the vendor API
+   (a spec behind credentials). [Vendor API artifacts](../../../../kbn-connector-vendor-api-tooling/README.md#vendor-api-artifacts) in the vendor API
    tooling README lists the API types. New connectors can be exempted
    in the PR that adds them, and reviewers check the entry. Connectors that already exist can't be added.
 6. **Run the contract test** and commit the whole `vendor_api/` folder:
 
    ```bash
-   node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/connector_spec_vendor_api_contract.test.ts
+   node scripts/jest src/platform/packages/shared/kbn-connector-vendor-api-tooling/src/record_connectors/connector_spec_vendor_api_contract.test.ts
    ```
 
 ### Self-review before handing off
@@ -405,7 +408,7 @@ First run the deterministic checks, and fix every failure for your connector:
 
 ```bash
 node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_quality_contract.test.ts
-node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/connector_spec_vendor_api_contract.test.ts
+node scripts/jest src/platform/packages/shared/kbn-connector-vendor-api-tooling/src/record_connectors/connector_spec_vendor_api_contract.test.ts
 ```
 
 They check that the docs page exists at the URL derived from the connector id, that it states the

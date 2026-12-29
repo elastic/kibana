@@ -152,7 +152,9 @@ underlined header:
 
 `header: 'hidden'` hides the header visually but keeps it for assistive technology: the column
 headers still name their cells, and the row count and row indexes do not change. A hidden header has
-no resize handles.
+no resize handles. While a grid with a hidden header shows all its rows, it borrows room above its
+top, as tall as a cell's actions tab, for its first row's tab, and paints above its container
+there. Keep that space clear of controls, since the grid takes the pointer there.
 
 ## Scroll position
 
@@ -207,14 +209,69 @@ columnHelper.accessor({
   details are open.
 - A `DataGridCellAction`'s `id` is unique among its cell's actions, and keeps focus on the action
   when its `label` or `icon` changes. The `label` is plain text: the button's accessible name and
-  tooltip, and its text in the details. The `icon` is an EUI `IconType`.
-  `onExecute` runs synchronously. With Enter or Space, focus stays on the action; a
-  click in the toolbar collapses it, and focus left on the action returns to the cell.
-- A column with `renderDetails` gives its cells an Expand cell action, last among their actions. The
+  tooltip, and its text in the details. The `icon` is an EUI `IconType`, and the optional
+  `data-test-subj` marks the action's buttons in the tab and the details.
+  `onExecute` runs synchronously. With Enter or Space, focus stays on the action; after a click,
+  the tab stays and focus left on the action returns to the cell.
+- A column with `renderDetails` gives its cells an Expand cell action, last in their tab. The
   details show the rendered content and every action with its label. Keyboard users open them with
   Enter and use the cell's actions there, as in EuiDataGrid, so the details should also render any
-  focusable content of the cell, such as its links. F2 moves into the cell instead, to its content
-  and then its toolbar.
+  focusable content of the cell, such as its links. F2 moves into the cell's content instead: the
+  buttons in the tab are not tab stops. In a column without details, the tab is the only place for
+  the actions, so F2 moves to its buttons after the content.
+- `visibleActions` limits a cell's tab to its column's first actions; the details still show every
+  action. By default the tab shows every action. A column without `renderDetails` shows every
+  action in its tab whatever the count, since it has no details to show the others in.
+
+## Control columns and row headers
+
+Row-level controls, such as a button that pins a row, go in `leadingControlColumns`, which come
+before the data columns:
+
+```tsx
+<DataGrid
+  ariaLabel="Fields"
+  columns={columns}
+  leadingControlColumns={[
+    {
+      id: 'pin',
+      ariaLabel: 'Pin row',
+      header: <EuiIcon type="pin" aria-hidden={true} />,
+      width: 32,
+      renderCell: ({ row }) => <PinButton row={row} />,
+      onActivate: ({ row }) => {
+        togglePinned(row);
+        return row.isPinned ? `Unpinned ${row.name}.` : `Pinned ${row.name}.`;
+      },
+    },
+  ]}
+  rows={rows}
+  getRowId={getRowId}
+/>
+```
+
+- A control column has no value and keeps its `width`: it never grows, shrinks, or resizes.
+- Its cells have no actions or details. Enter and F2 move into their content, as in any column
+  without details, unless the column has `onActivate`.
+- `onActivate` makes Enter and Space on a focused cell do what its control does, as they would on a
+  button, without moving focus into the cell. F2 still moves into it. `onActivate` returns plain text
+  that the grid announces politely.
+
+Screen readers need row context to tell which row a control acts on. When a data column identifies
+the rows, such as a name column, set `rowHeader: true` on it. Its cells become row headers, which
+screen readers announce as their row's context, and otherwise work like any other cell. The grid
+does not require one: when no column identifies the rows, give each control an accessible name that
+says which row it acts on.
+
+To show a control only while its row is hovered or its cell has focus, style it with
+`DATA_GRID_REVEAL`, which reads the grid's `--kbn-data-grid-reveal` custom property. It is `1`
+inside a hovered row and inside a cell that has or contains focus, and `0` elsewhere:
+
+```tsx
+import { DATA_GRID_REVEAL } from '@kbn/discover-data-grid';
+
+const revealStyles = css({ opacity: DATA_GRID_REVEAL });
+```
 
 ## Keyboard and focus behavior
 
@@ -227,31 +284,37 @@ are not part of the keyboard navigation plane.
 
 The active cell's row stays rendered while it is scrolled out of view, so focus, including focus
 inside the cell's content, survives scrolling. Keys keep working from there, and arrow keys scroll
-their destination into view. When rows are reordered, focus stays on the same logical row and the
-viewport does not move.
+their destination into view, with room above it for its actions tab. A click that moves focus into a
+cell scrolls the cell into view the same way once the click ends, unless it selected text. When rows
+are reordered, focus stays on the same logical row and the viewport does not move.
 
 - Arrow keys move one cell without wrapping.
 - Home and End move to the first and last cell in the current row.
 - Ctrl/Cmd+Home and Ctrl/Cmd+End move to the first and last body cell.
-- In a column with details, Enter opens the active cell's details. F2, and Enter in a column without
-  details, move focus to the cell's first focusable element, taking its content first, then its
-  actions and Expand cell. Cells without focusable content, actions, or details ignore Enter and F2.
-  Cells with any of them tell screen readers what Enter does, and entering a cell announces that
-  Escape returns to it.
+- In a column with details, Enter opens the active cell's details. In a control column with
+  `onActivate`, Enter and Space activate the cell, focus stays on it, and the grid announces the
+  result. F2, and Enter in other columns, move focus to the cell's first focusable element, taking
+  its content first, then, in a column without details, the actions in its tab. In a column with
+  details, the buttons in the tab are not tab stops, so F2 moves only into the cell's content, and a
+  cell without focusable content ignores it. Cells without focusable content, actions, details, or
+  `onActivate` ignore Enter and F2. Cells with any of them tell screen readers what Enter does, and
+  entering a cell announces that Escape returns to it.
 - While focus is inside a cell's content, Tab and Shift+Tab wrap among that cell's focusable
-  elements, including its actions and Expand cell, and Escape or F2 returns focus to the cell. The
+  elements, including the buttons in its tab in a column without details, and Escape or F2 returns
+  focus to the cell. The
   grid looks these elements up when the cell receives focus or a key needs them, and never rewrites
-  their `tabindex`.
-- Enter on the cell, or a click on the trigger or Expand cell, opens the cell's details and moves
-  focus into them. Tab and Shift+Tab wrap inside them, through their content, then the actions.
-  Arrow keys, Home, End, Page Up, and Page Down stay in them, and never move the grid or reach its
-  host.
+  their `tabindex`. Actions that the column's `visibleActions` leaves out of the tab are in the
+  details.
+- Enter on the cell, or Expand cell in its tab, opens the cell's details and moves focus into them.
+  Tab and Shift+Tab wrap inside them, through their content, then the actions. Arrow keys, Home,
+  End, Page Up, and Page Down stay in them, and never move the grid or reach its host.
 - Escape is layered. In the details it closes them and returns focus to the cell. Inside the cell it
   returns focus to the cell. On the cell itself the grid does not handle it, so a host such as an
   overlay flyout may. A host only sees an Escape pressed on the cell itself.
 - The browser's copy command copies the column-provided text value unless the user has an explicit
-  text selection. Multi-cell text selections are copied as tab-separated columns and
-  newline-separated rows, matching EUIDataGrid.
+  text selection. A control cell has no value, so copying from it leaves the clipboard alone and
+  announces that. Multi-cell text selections are copied as tab-separated columns and
+  newline-separated rows, without control columns, matching EUIDataGrid.
 
 The grid stays a single Tab stop even when read-only cell content contains incidental focusables,
 such as links rendered by a field formatter. Those elements are never Tab stops: keyboard users reach
@@ -300,5 +363,5 @@ dialog first.
 
 This foundation slice does not yet expose sorting, pagination, keyboard column resizing, reported,
 controlled or restored column widths, a width reset, a density selector, editing, arbitrary pinning,
-horizontal virtualization, external scroll ownership, or low-level body, row, cell, table, and
-virtualizer escape hatches.
+trailing control columns, horizontal virtualization, external scroll ownership, or low-level body,
+row, cell, table, and virtualizer escape hatches.

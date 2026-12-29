@@ -7,6 +7,7 @@
 
 import { KibanaContainerModule } from '@kbn/core-di';
 import { bindActivity } from './setup/bind_activity';
+import { bindAgents } from './setup/bind_agents';
 import { bindEngine } from './setup/bind_engine';
 import { bindOnSetup } from './setup/bind_on_setup';
 import { bindOnStart } from './setup/bind_on_start';
@@ -37,6 +38,7 @@ const pluginModule = new KibanaContainerModule((options) => {
   bindTick(options);
   bindReconcile(options);
   bindRoutes(options);
+  bindAgents(options);
   bindOnSetup(options);
   bindOnStart(options);
 });

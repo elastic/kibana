@@ -6,9 +6,6 @@
  */
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import type { ESQLAstQueryExpression, ESQLCommand } from '@elastic/esql/types';
-import { deriveQueryType } from '@kbn/streams-schema';
-import { QUERY_TYPE_STATS } from '@kbn/significant-events-schema';
 import type { KIQueryGenerationEvaluator } from '../types';
 import { getQueriesFromOutput } from '../types';
 import { parseEsqlStrict } from '../parse_esql_strict';
@@ -26,27 +23,9 @@ interface SyntaxDetail {
   executionError?: string;
 }
 
-// Ungrouped STATS always returns one row; only STATS with BY has a valid row-count signal.
-const statsHasGrouping = (root: ESQLAstQueryExpression): boolean => {
-  const statsCmd = root.commands.find(
-    (cmd): cmd is ESQLCommand => 'name' in cmd && cmd.name === 'stats'
-  );
-  if (!statsCmd) {
-    return false;
-  }
-  return statsCmd.args.some(
-    (arg) =>
-      !Array.isArray(arg) &&
-      'type' in arg &&
-      arg.type === 'option' &&
-      'name' in arg &&
-      arg.name === 'by'
-  );
-};
-
 /**
  * Two-tier ES|QL validation: strict AST parse + ES execution. Hit rate is
- * scored by declared `expects_matches` intent; ungrouped STATS is `unknown`.
+ * scored by declared `expects_matches` intent.
  */
 export const createSyntaxValidationEvaluator = (
   esClient: ElasticsearchClient,
@@ -104,12 +83,7 @@ export const createSyntaxValidationEvaluator = (
           detail.hasHits = true;
         }
         if (strictParse.parsed) {
-          const queryType = deriveQueryType(query.esql);
-          if (queryType === QUERY_TYPE_STATS && !statsHasGrouping(strictParse.root)) {
-            executionOutcome = 'unknown';
-          } else {
-            executionOutcome = detail.hasHits ? 'matched' : 'empty';
-          }
+          executionOutcome = detail.hasHits ? 'matched' : 'empty';
         }
       } catch (e) {
         const errorMessage = e instanceof Error ? e.message : String(e);

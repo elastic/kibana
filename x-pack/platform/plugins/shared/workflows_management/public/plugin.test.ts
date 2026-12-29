@@ -55,7 +55,7 @@ const createPlugin = () =>
       enabled: true,
       logging: { console: false },
       available: true,
-      pages: { enabled: false },
+      forms: { enabled: false },
       import: {},
     })
   );
@@ -191,7 +191,7 @@ describe('WorkflowsPlugin', () => {
 
       expect(stepSchemas.initialize).toHaveBeenCalledWith(startDeps.workflowsExtensions);
       expect(triggerSchemas.initialize).toHaveBeenCalledWith(startDeps.workflowsExtensions, {
-        pagesEnabled: false,
+        formsEnabled: false,
       });
     });
 

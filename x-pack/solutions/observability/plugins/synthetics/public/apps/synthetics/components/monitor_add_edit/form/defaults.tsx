@@ -77,6 +77,11 @@ export const formatDefaultFormValues = (monitor?: SyntheticsMonitor) => {
   if (schedule?.unit === 's') {
     schedule = { number: `${schedule.number}s`, unit: 's' as ScheduleUnit };
   }
+  if (typeof schedule?.cron === 'string') {
+    // The frequency holds the cadence derived from the cron schedule, which is often not one of
+    // its options. It only applies once the cron schedule is turned off, so start at the default.
+    schedule = { ...schedule, ...DEFAULT_FIELDS[monitorType][ConfigKey.SCHEDULE] };
+  }
   const monitorWithFormMonitorType = {
     ...monitor,
     [ConfigKey.SCHEDULE]: schedule,

@@ -1639,8 +1639,10 @@ export function getPaletteNormalizer<T extends LensAttributes>(
         // Open below nulls `rangeMin` the same way. Closed upper bounds keep `lte: rangeMax`, so
         // the last multi-stop becomes `rangeMax`.
         //
-        // Single-stop open-above is left untouched: the transform appends a trailing same-color
-        // continuation step and merges it back, so the lone stop value round-trips unchanged.
+        // A single band takes its bounds from the range, not from its stop, which the editor sets to
+        // the data max at edit time and no renderer reads as a bound. API→SO then stores the upper
+        // bound as the stop, or the lower bound when the band is open above. A band open at both
+        // ends keeps its finite stop, or uses 0 when there was no data.
         const continuity = palette.params.continuity ?? getContinuity(rangeMin, rangeMax);
         const isOpenBelow = continuity === 'below' || continuity === 'all';
         const isOpenAbove = continuity === 'above' || continuity === 'all';
@@ -1649,8 +1651,21 @@ export function getPaletteNormalizer<T extends LensAttributes>(
         palette.params.rangeMin = (isOpenBelow ? null : rangeMin) as unknown as number;
         palette.params.rangeMax = (isOpenAbove ? null : rangeMax) as unknown as number;
 
-        if (palette.params.stops && palette.params.stops.length > 1) {
-          const lastStop = palette.params.stops.at(-1);
+        const [firstStop, ...otherStops] = palette.params.stops ?? [];
+        if (firstStop && !otherStops.length) {
+          const lowerBound = isOpenBelow ? null : rangeMin;
+          // Older states without `rangeMax` keep the stop as their closed upper bound
+          const upperBound = isOpenAbove ? null : (rangeMax ?? getRangeValue(firstStop.stop));
+          if (lowerBound !== null || upperBound !== null) {
+            firstStop.stop = (upperBound ?? lowerBound) as number;
+            palette.params.rangeMax = upperBound as unknown as number;
+          } else {
+            firstStop.stop = getRangeValue(firstStop.stop) ?? 0;
+          }
+        }
+
+        if (otherStops.length) {
+          const lastStop = palette.params.stops?.at(-1);
           if (lastStop) {
             lastStop.stop = (isOpenAbove ? null : rangeMax) as unknown as number;
           }

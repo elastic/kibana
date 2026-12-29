@@ -9,6 +9,7 @@
   "kbn_references": [
     "@kbn/core",
     "@kbn/config-schema",
+    "@kbn/dev-utils",
     "@kbn/repo-info",
     "@kbn/std",
   ],

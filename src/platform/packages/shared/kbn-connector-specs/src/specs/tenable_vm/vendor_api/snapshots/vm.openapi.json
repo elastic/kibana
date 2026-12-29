@@ -319,6 +319,30 @@
             },
             "type": "array"
           },
+          "bod_26_04": {
+            "properties": {
+              "automatable": {
+                "type": "boolean"
+              },
+              "cisa_kev": {
+                "type": "boolean"
+              },
+              "driver_cves": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "impact": {
+                "enum": [
+                  "total",
+                  "partial"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
           "canvas_package": {
             "type": "string"
           },
@@ -476,6 +500,35 @@
           },
           "solution": {
             "type": "string"
+          },
+          "ssvc": {
+            "items": {
+              "properties": {
+                "automatable": {
+                  "type": "boolean"
+                },
+                "driver_cve": {
+                  "type": "string"
+                },
+                "exploitation": {
+                  "enum": [
+                    "active",
+                    "poc",
+                    "none"
+                  ],
+                  "type": "string"
+                },
+                "technical_impact": {
+                  "enum": [
+                    "total",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
           },
           "stig_severity": {
             "type": "string"
@@ -810,6 +863,24 @@
         "properties": {
           "asset": {
             "$ref": "#/components/schemas/Export_Vulnerabilities_response-vulns-export-chunk-asset"
+          },
+          "bod_26_04": {
+            "properties": {
+              "fix_on_system_upgrade": {
+                "type": "boolean"
+              },
+              "sla_days": {
+                "type": "integer"
+              },
+              "sla_due_date": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "triage_required": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
           },
           "finding_id": {
             "format": "uuid",
@@ -3156,6 +3227,86 @@
                 "properties": {
                   "filters": {
                     "properties": {
+                      "bod_26_04_automatable": {
+                        "type": "boolean"
+                      },
+                      "bod_26_04_cisa_kev": {
+                        "type": "boolean"
+                      },
+                      "bod_26_04_driver_cves": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 100,
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "bod_26_04_fix_on_system_upgrade": {
+                        "type": "boolean"
+                      },
+                      "bod_26_04_impact": {
+                        "items": {
+                          "enum": [
+                            "total",
+                            "partial"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 2,
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "bod_26_04_sla_days": {
+                        "minProperties": 1,
+                        "properties": {
+                          "eq": {
+                            "items": {
+                              "type": "integer"
+                            },
+                            "maxItems": 25,
+                            "minItems": 1,
+                            "type": "array"
+                          },
+                          "gt": {
+                            "type": "integer"
+                          },
+                          "gte": {
+                            "type": "integer"
+                          },
+                          "lt": {
+                            "type": "integer"
+                          },
+                          "lte": {
+                            "type": "integer"
+                          },
+                          "neq": {
+                            "items": {
+                              "type": "integer"
+                            },
+                            "maxItems": 25,
+                            "minItems": 1,
+                            "type": "array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "bod_26_04_sla_due_date": {
+                        "minProperties": 1,
+                        "properties": {
+                          "gte": {
+                            "format": "int64",
+                            "type": "integer"
+                          },
+                          "lte": {
+                            "format": "int64",
+                            "type": "integer"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "bod_26_04_triage_required": {
+                        "type": "boolean"
+                      },
                       "cidr_range": {
                         "type": "string"
                       },
@@ -3289,6 +3440,34 @@
                         "items": {
                           "type": "string"
                         },
+                        "type": "array"
+                      },
+                      "ssvc_automatable": {
+                        "type": "boolean"
+                      },
+                      "ssvc_exploitation": {
+                        "items": {
+                          "enum": [
+                            "active",
+                            "poc",
+                            "none"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "ssvc_technical_impact": {
+                        "items": {
+                          "enum": [
+                            "total",
+                            "partial"
+                          ],
+                          "type": "string"
+                        },
+                        "maxItems": 2,
+                        "minItems": 1,
                         "type": "array"
                       },
                       "state": {

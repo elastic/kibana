@@ -10,7 +10,9 @@ import { isEqual, omit } from 'lodash';
 import pMap from 'p-map';
 import { withSpan } from '@kbn/apm-utils';
 import type { SavedObject } from '@kbn/core/server';
-import { parseDuration, type IntervalSchedule } from '../../../../../common';
+import { stableStringify } from '@kbn/std';
+import { isIntervalSchedule } from '@kbn/response-ops-scheduling-types';
+import { parseDuration, type RuleSchedule } from '../../../../../common';
 import {
   convertRuleIdsToKueryNode,
   validateRuleTypeParams,
@@ -34,6 +36,7 @@ import {
   validateActions,
   migrateLegacyLastRunOutcomeMsg,
 } from '../../../../rules_client/lib';
+import type { ConnectorsById } from '../../../../rules_client/lib/prefetch_connectors';
 import { RULE_SAVED_OBJECT_TYPE } from '../../../../saved_objects';
 import type { RawRule } from '../../../../types';
 import type { RuleParams } from '../../types';
@@ -127,6 +130,7 @@ export const prepareUpdate = async <Params extends RuleParams>({
   allowMissingConnectorSecrets,
   apiKeys,
   invalidKeys,
+  connectorsById,
 }: {
   context: RulesClientContext;
   actionsClient: Awaited<ReturnType<RulesClientContext['getActionsClient']>>;
@@ -137,6 +141,7 @@ export const prepareUpdate = async <Params extends RuleParams>({
   allowMissingConnectorSecrets?: boolean;
   apiKeys: Map<string, ApiKeyEntry>;
   invalidKeys: ApiKeyEntry[];
+  connectorsById?: ConnectorsById;
 }): Promise<{ prepared?: PreparedUpdate; error?: BulkOperationError }> => {
   const { id, data: initialData } = item;
   const originalRule = original.attributes;
@@ -168,30 +173,31 @@ export const prepareUpdate = async <Params extends RuleParams>({
       request: context.request,
       previousParams: originalRule.params,
     });
-    await validateActions(context, ruleType, data, allowMissingConnectorSecrets);
+
+    await validateActions(context, ruleType, data, allowMissingConnectorSecrets, connectorsById);
     await validateAndAuthorizeSystemActions({
       actionsClient,
       actionsAuthorization: context.actionsAuthorization,
       connectorAdapterRegistry: context.connectorAdapterRegistry,
       systemActions: data.systemActions,
       rule: { consumer: originalRule.consumer, producer: ruleType.producer },
+      connectors: connectorsById,
     });
 
-    const intervalInMs = parseDuration(data.schedule.interval);
-    if (
-      intervalInMs < context.minimumScheduleIntervalInMs &&
-      context.minimumScheduleInterval.enforce
-    ) {
+    // The minimum interval does not apply to rrule schedules, which have no single interval.
+    const updatedInterval = isIntervalSchedule(data.schedule) ? data.schedule.interval : undefined;
+    const intervalInMs = updatedInterval != null ? parseDuration(updatedInterval) : undefined;
+    const isBelowMinimumInterval =
+      intervalInMs != null && intervalInMs < context.minimumScheduleIntervalInMs;
+
+    if (isBelowMinimumInterval && context.minimumScheduleInterval.enforce) {
       throw Boom.badRequest(
         `Error updating rule: the interval is less than the allowed minimum interval of ${context.minimumScheduleInterval.value}`
       );
     }
-    if (
-      intervalInMs < context.minimumScheduleIntervalInMs &&
-      !context.minimumScheduleInterval.enforce
-    ) {
+    if (isBelowMinimumInterval && !context.minimumScheduleInterval.enforce) {
       context.logger.warn(
-        `Rule schedule interval (${data.schedule.interval}) for "${ruleType.id}" rule type with ID "${id}" is less than the minimum value (${context.minimumScheduleInterval.value}). Running rules at this interval may impact alerting performance. Set "xpack.alerting.rules.minimumScheduleInterval.enforce" to true to prevent such changes.`
+        `Rule schedule interval (${updatedInterval}) for "${ruleType.id}" rule type with ID "${id}" is less than the minimum value (${context.minimumScheduleInterval.value}). Running rules at this interval may impact alerting performance. Set "xpack.alerting.rules.minimumScheduleInterval.enforce" to true to prevent such changes.`
       );
     }
 
@@ -207,7 +213,8 @@ export const prepareUpdate = async <Params extends RuleParams>({
       ruleType,
       allActions as NormalizedAlertActionWithGeneratedValues[],
       validatedRuleTypeParams,
-      artifacts
+      artifacts,
+      connectorsById
     );
 
     const revision = incrementRevision<Params>({
@@ -370,7 +377,7 @@ export const updateTaskSchedules = async (
   context: RulesClientContext,
   updated: PreparedUpdate[]
 ): Promise<void> => {
-  const groups = new Map<string, { taskIds: string[]; schedule: IntervalSchedule }>();
+  const groups = new Map<string, { taskIds: string[]; schedule: RuleSchedule }>();
 
   for (const prepared of updated) {
     if (!prepared.scheduledTaskId) {
@@ -379,7 +386,9 @@ export const updateTaskSchedules = async (
     if (isEqual(prepared.previousSchedule, prepared.newSchedule)) {
       continue;
     }
-    const key = prepared.newSchedule.interval;
+    // Rrule schedules have no single scalar to group by, so key on the whole schedule.
+    // Sorted keys put equal schedules in the same group, whatever their key order.
+    const key = stableStringify(prepared.newSchedule);
     const group = groups.get(key) ?? { taskIds: [], schedule: prepared.newSchedule };
     group.taskIds.push(prepared.scheduledTaskId);
     groups.set(key, group);
