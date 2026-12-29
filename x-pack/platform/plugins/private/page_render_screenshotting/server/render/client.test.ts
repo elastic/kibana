@@ -419,6 +419,7 @@ describe('renderPage', () => {
       const error = await start(firstRan(10 * MINUTE - 5_000, 40 * MINUTE));
 
       expect(error).toBeInstanceOf(RenderCapacityTimeoutError);
+      expect((error as Error).message).toContain('in 10 minute(s)');
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 
@@ -428,6 +429,7 @@ describe('renderPage', () => {
       const error = await start(firstRan(MINUTE, 60 * MINUTE - 1_000));
 
       expect(error).toBeInstanceOf(RenderCapacityTimeoutError);
+      expect((error as Error).message).toContain('within 60 minutes of when it was requested');
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
 

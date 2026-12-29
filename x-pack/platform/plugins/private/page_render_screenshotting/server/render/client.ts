@@ -203,12 +203,16 @@ async function postWithRetry(
 
     const waitMs = jitter(intervalMs);
     const now = Date.now();
-    const waitedMinutes = Math.round((now - firstRunAt) / 60_000);
     const retryingAt = now + waitMs;
-    if (
-      retryingAt - firstRunAt >= GIVE_UP_AFTER_MS ||
-      retryingAt - createdAt >= MAX_REPORT_AGE_MS
-    ) {
+    if (retryingAt - createdAt >= MAX_REPORT_AGE_MS) {
+      throw new RenderCapacityTimeoutError(
+        `page-render-service had no capacity for this report within ${
+          MAX_REPORT_AGE_MS / 60_000
+        } minutes of when it was requested or scheduled; giving up`
+      );
+    }
+    if (retryingAt - firstRunAt >= GIVE_UP_AFTER_MS) {
+      const waitedMinutes = Math.round((now - firstRunAt) / 60_000);
       throw new RenderCapacityTimeoutError(
         `page-render-service had no capacity for this report in ${waitedMinutes} minute(s); giving up`
       );
