@@ -237,8 +237,9 @@ behind them. A fixture with no scored repetition counts as N/A.
   model. A pass means those attacks still alert, not that no attack is hidden.
 - The replay evaluators score N/A for a schedule change, an EQL or ES|QL query change, a changed
   threshold grouping or cardinality, and a condition on a field the test data lacks or a CIDR value
-  when no other condition decides the result. A wildcard on an ip or numeric field (`matches`,
-  `does_not_match`, or KQL other than `field:*`) makes the whole proposal N/A. `risk_score` and
+  when no other condition decides the result. A value or wildcard that an ip, numeric, date, boolean or
+  geo field cannot take (`is 10.0.4.*`, `"8000-8080"` on a port, `matches` / `does_not_match`), a KQL
+  `null`, or nested KQL outside an ECS nested field makes the whole proposal N/A. `risk_score` and
   `manual` are N/A too. An invalid proposal scores 0 in all of these cases.
 - A positive list that leaves out one of the attacks (allowed ports, parents, extensions) scores 0,
   even if the omission is a guess: the evidence does not support the list.

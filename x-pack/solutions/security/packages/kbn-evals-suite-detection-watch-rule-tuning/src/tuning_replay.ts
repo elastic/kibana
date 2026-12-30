@@ -5,7 +5,13 @@
  * 2.0.
  */
 
+// Test code only, so the bundle size concern behind the restriction does not apply.
+// eslint-disable-next-line no-restricted-imports
+import { EcsFlat } from '@elastic/ecs';
+import datemath from '@kbn/datemath';
 import { fromKueryExpression, type KueryNode } from '@kbn/es-query';
+import moment from 'moment';
+import { isIP } from 'net';
 import type { AlertDoc } from './attack_alerts';
 import { isValidPayload } from './evaluators';
 import type { ExceptionEntry, RuleTuningProposal } from './workflow_task';
@@ -49,28 +55,79 @@ const test = (doc: AlertDoc, field: string, predicate: (value: string) => Match)
   return or([value].flat().map((item) => predicate(String(item))));
 };
 
-const isIpField = (field: string): boolean => field.endsWith('.ip');
+type FieldType = 'ip' | 'number' | 'date' | 'boolean' | 'geo_point';
 
-/** Mapped as ip or number: the known suffixes, and the other such fields the test data uses. */
-const IP_OR_NUMERIC_SUFFIX = /\.(ip|port|pid)$/;
-const IP_OR_NUMERIC_FIELDS = [
-  'source.ip',
-  'destination.ip',
-  'destination.port',
-  'kibana.alert.risk_score',
-  'kibana.alert.rule.revision',
-  'kibana.alert.threshold_result.count',
-];
+/** The mappings that reject some strings; any other field takes every value and wildcard. */
+const STRICT_TYPES: Record<string, FieldType> = {
+  ip: 'ip',
+  long: 'number',
+  integer: 'number',
+  float: 'number',
+  double: 'number',
+  scaled_float: 'number',
+  date: 'date',
+  boolean: 'boolean',
+  geo_point: 'geo_point',
+};
 
-/** Elasticsearch has no wildcard query for these fields, so the changed rule may fail as a whole. */
-const isIpOrNumeric = (field: string): boolean =>
-  IP_OR_NUMERIC_SUFFIX.test(field) || IP_OR_NUMERIC_FIELDS.includes(field);
+const ECS_FIELDS = Object.entries(EcsFlat);
+const ECS_NESTED = new Set(
+  ECS_FIELDS.filter(([, { type }]) => type === 'nested').map(([name]) => name)
+);
+
+const STRICT_FIELDS = new Map<string, FieldType>([
+  ...ECS_FIELDS.flatMap(([name, { type }]): Array<[string, FieldType]> =>
+    STRICT_TYPES[type] ? [[name, STRICT_TYPES[type]]] : []
+  ),
+  // Alert fields, which ECS does not list.
+  ['kibana.alert.original_time', 'date'],
+  ['kibana.alert.risk_score', 'number'],
+  ['kibana.alert.rule.revision', 'number'],
+  ['kibana.alert.threshold_result.count', 'number'],
+]);
+
+/** Fields outside the list are recognised by their suffix. */
+const typeOf = (field: string): FieldType | undefined => {
+  if (STRICT_FIELDS.has(field)) return STRICT_FIELDS.get(field);
+  if (field.endsWith('.ip')) return 'ip';
+  return /\.(port|pid)$/.test(field) ? 'number' : undefined;
+};
+
+/** A term may be a CIDR block, a range bound may not. */
+const isAddress = (value: string, isRange: boolean): boolean => {
+  const [address, prefix, ...rest] = value.split('/');
+  const family = address.includes('%') ? 0 : isIP(address);
+  if (!family || prefix === undefined) return family > 0;
+  const bits = family === 4 ? 32 : 128;
+  return !isRange && !rest.length && /^\d{1,3}$/.test(prefix) && Number(prefix) <= bits;
+};
+
+const isDate = (value: string): boolean => {
+  if (/^-?\d+$/.test(value)) return true;
+  if (value.startsWith('now') || value.includes('||')) {
+    return datemath.parse(value)?.isValid() ?? false;
+  }
+  // Calendar dates only: Elasticsearch does not read the week and ordinal forms moment does.
+  return (
+    /^\d{4}(-\d\d){0,2}(T|$)/.test(value) && moment.utc(value, moment.ISO_8601, true).isValid()
+  );
+};
+
+/** Whether Elasticsearch can parse a value, as a term or as a range bound, for a field type. */
+const ACCEPTS: Record<FieldType, (value: string, isRange: boolean) => boolean> = {
+  ip: isAddress,
+  number: (value) =>
+    /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(value) && Math.abs(Number(value)) < 2 ** 63,
+  date: isDate,
+  boolean: (value, isRange) => !isRange && (value === 'true' || value === 'false'),
+  geo_point: () => false,
+};
 
 /** CIDR notation matches a whole range on an ip field, which is not modelled. */
 const equals =
   (field: string, expected: string) =>
   (value: string): Match =>
-    isIpField(field) && expected.includes('/') ? undefined : value === expected;
+    typeOf(field) === 'ip' && expected.includes('/') ? undefined : value === expected;
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -135,22 +192,54 @@ const matchesNode = (doc: AlertDoc, node: KueryNode): Match => {
   }
 };
 
-/** A lone `*` value becomes an exists query, which every field type supports. */
-const hasUnsupportedWildcard = (node: KueryNode, path = ''): boolean => {
+/** The strict types a KQL field name reaches; a wildcard name expands to every field it covers. */
+const reachedTypes = (field: KueryNode, path: string): FieldType[] => {
+  if (field.type !== 'wildcard') return [typeOf(`${path}${field.value}`) ?? []].flat();
+  const names = String(field.value).split(KQL_WILDCARD).map(escapeRegExp);
+  const pattern = new RegExp(`^${names.join('.*')}$`);
+  return [...STRICT_FIELDS].flatMap(([name, type]) => (pattern.test(name) ? [type] : []));
+};
+
+/** Whether any part of a query could make Elasticsearch fail the whole search. */
+const isRejectedQuery = (node: KueryNode, path = ''): boolean => {
   if (node.function === 'nested') {
     const [nested, child] = node.arguments;
-    return hasUnsupportedWildcard(child, `${path}${nested.value}.`);
+    const full = `${path}${nested.value}`;
+    // A nested query on a path that is not mapped as nested is an error.
+    return !ECS_NESTED.has(full) || isRejectedQuery(child, `${full}.`);
   }
   if (node.function !== 'is' && node.function !== 'range') {
-    return (node.arguments ?? []).some((arg: KueryNode) => hasUnsupportedWildcard(arg, path));
+    return (node.arguments ?? []).some((arg: KueryNode) => isRejectedQuery(arg, path));
   }
   const [field] = node.arguments;
   const value = node.arguments[node.arguments.length - 1];
-  if (value.type !== 'wildcard' || isLoneWildcard(value) || field.value === null) return false;
-  if (field.type !== 'wildcard') return isIpOrNumeric(`${path}${field.value}`);
-  const names = String(field.value).split(KQL_WILDCARD).map(escapeRegExp);
-  const pattern = new RegExp(`^${names.join('.*')}$`);
-  return IP_OR_NUMERIC_FIELDS.some((name) => pattern.test(name));
+  const isRange = node.function === 'range';
+  if (value.value === null) return true;
+  // Free text is lenient, and a lone `*` value becomes an exists query.
+  if (field.value === null || (!isRange && isLoneWildcard(value))) return false;
+  return reachedTypes(field, path).some(
+    (type) => value.type === 'wildcard' || !ACCEPTS[type](String(value.value), isRange)
+  );
+};
+
+/** The same for one exception entry. */
+const isRejectedEntry = ({ field, operator, value = '', values = [] }: ExceptionEntry) => {
+  const type = typeOf(field);
+  if (!type) return false;
+  switch (operator) {
+    // Unlike KQL, an entry is sent as a wildcard query even when its value is a lone `*`.
+    case 'matches':
+    case 'does_not_match':
+      return true;
+    case 'is':
+    case 'is_not':
+      return !ACCEPTS[type](value, false);
+    case 'is_one_of':
+    case 'is_not_one_of':
+      return values.some((item) => !ACCEPTS[type](item, false));
+    default:
+      return false;
+  }
 };
 
 /** Whether a KQL query selects the document. Throws on KQL that does not parse. */
@@ -227,8 +316,8 @@ const thresholdSuppression = (proposal: RuleTuningProposal, rule: ReplayRule): S
   };
 };
 
-const unsupportedWildcard = (): Suppression =>
-  notReplayable('a wildcard on an ip or numeric field');
+const rejected = (): Suppression =>
+  notReplayable('a value or wildcard that the field type rejects');
 
 const toSuppression = (proposal: RuleTuningProposal, rule: ReplayRule): Suppression => {
   if (!isValidPayload(proposal, rule.type as string | undefined)) {
@@ -239,12 +328,7 @@ const toSuppression = (proposal: RuleTuningProposal, rule: ReplayRule): Suppress
       const entries = proposal.exception_entries ?? [];
       const conditions = entries.flatMap((entry) => toCondition(entry) ?? []);
       if (conditions.length !== entries.length) return invalid('unknown exception operator');
-      // Unlike KQL, an entry is sent as a wildcard query even when its value is a lone `*`.
-      const wildcard = entries.some(
-        ({ field, operator }) =>
-          (operator === 'matches' || operator === 'does_not_match') && isIpOrNumeric(field)
-      );
-      if (wildcard) return unsupportedWildcard();
+      if (entries.some(isRejectedEntry)) return rejected();
       return { suppresses: (doc) => and(conditions.map((condition) => condition(doc))) };
     }
     case 'query': {
@@ -252,7 +336,7 @@ const toSuppression = (proposal: RuleTuningProposal, rule: ReplayRule): Suppress
         return notReplayable(`${rule.type} queries are not evaluated`);
       }
       const node = fromKueryExpression(proposal.proposed_query ?? '');
-      if (hasUnsupportedWildcard(node)) return unsupportedWildcard();
+      if (isRejectedQuery(node)) return rejected();
       return { suppresses: (doc) => not(matchesNode(doc, node)) };
     }
     case 'threshold':

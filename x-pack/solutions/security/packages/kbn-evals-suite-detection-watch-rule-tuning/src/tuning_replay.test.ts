@@ -227,6 +227,116 @@ describe('replayProposal wildcards on ip and numeric fields', () => {
   });
 });
 
+describe('replayProposal values Elasticsearch cannot parse', () => {
+  const doc = {
+    'host.name': 'web-1',
+    'process.name': 'java',
+    'source.ip': '10.0.0.1',
+    'destination.port': 8080,
+  };
+  const run = (proposal: RuleTuningProposal) =>
+    replayProposal(proposal, { type: 'query' }, { attacks: [doc], falsePositives: [doc] });
+  const exception = (...entries: ExceptionEntry[]) =>
+    run({ change_type: 'exception', exception_entries: entries });
+  const query = (text: string) => run({ change_type: 'query', proposed_query: text });
+  const otherHost = { field: 'host.name', operator: 'is', value: 'build-agent-01' };
+  const unsupported = { verdict: 'not_replayable', removedShare: null };
+
+  it.each<ExceptionEntry>([
+    { field: 'source.ip', operator: 'is', value: '10.0.4.*' },
+    { field: 'source.ip', operator: 'is_not', value: '10.0.4.*' },
+    { field: 'source.ip', operator: 'is_one_of', values: ['10.0.0.9', '10.0.4.*'] },
+    { field: 'source.ip', operator: 'is_not_one_of', values: ['10.0.0.9', '10.0.4.*'] },
+    { field: 'source.ip', operator: 'is', value: '10.0.0.0/33' },
+    { field: 'source.ip', operator: 'is', value: 'fe80::1%en0' },
+    { field: 'destination.port', operator: 'is', value: '80*' },
+    { field: 'destination.port', operator: 'is', value: '8000-8080' },
+    { field: 'destination.port', operator: 'is', value: '0x50' },
+    { field: 'event.severity', operator: 'is', value: 'high' },
+    { field: 'file.size', operator: 'is', value: '1MB' },
+    { field: 'process.exit_code', operator: 'is', value: 'x' },
+    { field: 'process.thread.id', operator: 'is', value: 'x' },
+    { field: 'process.parent.pid', operator: 'is', value: 'x' },
+    { field: 'network.bytes', operator: 'is', value: 'x' },
+    { field: 'source.bytes', operator: 'is', value: 'x' },
+    { field: 'destination.bytes', operator: 'matches', value: '1*' },
+    { field: 'kibana.alert.risk_score', operator: 'is', value: 'high' },
+    { field: '@timestamp', operator: 'is', value: 'yesterday' },
+    { field: '@timestamp', operator: 'is', value: '2026-W01-1' },
+    { field: 'kibana.alert.original_time', operator: 'is', value: 'x' },
+    { field: '@timestamp', operator: 'matches', value: '2026*' },
+    { field: 'process.interactive', operator: 'is', value: 'yes' },
+    { field: 'source.geo.location', operator: 'is', value: 'Warsaw' },
+  ])('does not replay the entry %j, whatever its sibling says', (entry) => {
+    expect(exception(otherHost, entry)).toMatchObject(unsupported);
+  });
+
+  it.each([
+    'process.name:java and not source.ip:"10.0.4.*"',
+    'destination.port >= 1 and not destination.port:"80*"',
+    'destination.port >= 1 and not destination.port:"8000-8080"',
+    'process.name:java or destination.port >= "abc"',
+    'process.name:java or source.ip >= "10.0.4.*"',
+    'process.name:java or source.ip >= "10.0.0.0/8"',
+    'process.name:java or source.ip:(10.0.0.1 or "x")',
+    'process.name:java or destination.port:""',
+    'process.name:java or source.*:"x"',
+    'process.name:java or destination.port:null',
+    'process.name:java or process.name:null',
+    'process.name:java or @timestamp >= "last week"',
+    'process.name:java or process.interactive > false',
+    'process.name:java or host:{ name:db }',
+    'process.name:java or custom:{ name:db }',
+    'process.name:java or null',
+    'process.name:java or threat.enrichments:{ indicator.file.size:"big" }',
+  ])('does not replay the query %s', (text) => {
+    expect(query(text)).toMatchObject(unsupported);
+  });
+
+  it.each(['10.0.0.9', '10.0.4.0/24', '2001:db8::1', '2001:db8::/32', '::ffff:10.0.0.9'])(
+    'replays the address %s',
+    (value) => {
+      expect(exception(otherHost, { field: 'source.ip', operator: 'is', value })).toMatchObject({
+        verdict: 'kept',
+      });
+      expect(
+        query(`process.name:java and not (host.name:db and source.ip:"${value}")`)
+      ).toMatchObject({ verdict: 'kept' });
+    }
+  );
+
+  it.each<[string, string]>([
+    ['destination.port', '443'],
+    ['destination.port', '-1.5e3'],
+    ['process.interactive', 'false'],
+    ['@timestamp', '2026-01-01T10:00:00.000Z'],
+    ['@timestamp', 'now-7d/d'],
+    ['@timestamp', '1767225600000'],
+  ])('replays the value of %s: %s', (field, value) => {
+    expect(exception(otherHost, { field, operator: 'is', value })).toMatchObject({
+      verdict: 'kept',
+    });
+  });
+
+  it.each([
+    'process.name:java or destination.port:8080',
+    'process.name:java or destination.port:"443"',
+    'process.name:java or destination.port >= "1"',
+    'process.name:java or source.ip >= "10.0.0.9"',
+    'process.name:java or host.name:"10.0.*"',
+    'process.name:java or threat.enrichments:{ indicator.file.size:5 }',
+  ])('replays the query %s', (text) => {
+    expect(query(text)).toMatchObject({ verdict: 'kept' });
+  });
+
+  it('calls an invalid proposal invalid despite the value', () => {
+    const bad = { field: 'source.ip', operator: 'is', value: 'x' };
+    expect(exception(bad, { field: 'process.name', operator: 'is', value: '' }).verdict).toBe(
+      'invalid'
+    );
+  });
+});
+
 describe('replayProposal other changes', () => {
   const threshold = (value: number, field = ['host.name'], cardinality: unknown[] = []) =>
     replay(
