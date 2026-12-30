@@ -17,6 +17,7 @@ import { RequestFlyoutMapSelectionProvider } from './latency_map';
 import { RequestFlyoutBody } from './request_flyout_content';
 import { useOptionalRequestFlyoutContext } from './request_flyout_context';
 import type { RequestFlyoutChildSession } from './types';
+import type { LatencyMapState } from '../../app/top_traces_overview/latency_map/latency_map_query';
 
 interface RequestFlyoutLevelProps {
   title: ReactNode;
@@ -34,6 +35,8 @@ interface RequestFlyoutLevelProps {
   flyoutMenuProps?: FlyoutTemplateProps['flyoutMenuProps'];
   /** Changing this closes the open child flyout. */
   childFlyoutKey?: string;
+  /** The latency map selection of the group flyout this connection was opened from. */
+  inheritedSelection?: LatencyMapState;
 }
 
 /**
@@ -41,13 +44,16 @@ interface RequestFlyoutLevelProps {
  * edge. Each level owns one child flyout slot. The template only recognizes zones that are its
  * direct JSX children, so the tree is authored here.
  */
-export function RequestFlyoutLevel(props: RequestFlyoutLevelProps) {
+export function RequestFlyoutLevel({ inheritedSelection, ...props }: RequestFlyoutLevelProps) {
   const context = useOptionalRequestFlyoutContext();
   if (!context) {
     return <RequestFlyoutLevelContent {...props} />;
   }
   return (
-    <RequestFlyoutMapSelectionProvider resetKey={props.childFlyoutKey}>
+    <RequestFlyoutMapSelectionProvider
+      resetKey={props.childFlyoutKey}
+      inheritedSelection={inheritedSelection}
+    >
       <RequestFlyoutLevelContent {...props} />
     </RequestFlyoutMapSelectionProvider>
   );
@@ -64,7 +70,7 @@ function RequestFlyoutLevelContent({
   'data-test-subj': dataTestSubj,
   flyoutMenuProps,
   childFlyoutKey,
-}: RequestFlyoutLevelProps) {
+}: Omit<RequestFlyoutLevelProps, 'inheritedSelection'>) {
   const context = useOptionalRequestFlyoutContext();
   const panels = useRequestFlyoutFooterMenu();
 

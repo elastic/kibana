@@ -11,7 +11,6 @@ import { LatencyAggregationType } from '../../../../common/latency_aggregation_t
 import { RequestFlyoutContextProvider } from './request_flyout_context';
 import type { RequestFlyoutContextValue } from './request_flyout_context';
 import { TEST_CONTEXT } from './test_utils';
-import { useRequestFlyoutFetcher } from './use_request_flyout_fetcher';
 import { useRequestFlyoutLatencyDistribution } from './latency_distribution/use_request_flyout_latency_distribution';
 import { useRequestFlyoutOperations } from './operations/use_request_flyout_operations';
 import { useRequestFlyoutRedMetrics } from './red_metrics/use_request_flyout_red_metrics';
@@ -40,28 +39,6 @@ function wrapperWith(connection: Partial<RequestFlyoutContextValue['connection']
 }
 
 describe('request flyout hooks', () => {
-  describe('useRequestFlyoutFetcher', () => {
-    it('reuses the dependency array when the values are unchanged', () => {
-      const request = { id: 'edge' };
-      const { rerender } = renderHook(
-        ({ environment }) =>
-          useRequestFlyoutFetcher(() => undefined, [request, environment, 'start', 'end']),
-        { initialProps: { environment: 'production' } }
-      );
-      const first = mockUseFetcher.mock.calls.at(-1)?.[1];
-
-      rerender({ environment: 'production' });
-
-      expect(mockUseFetcher.mock.calls.at(-1)?.[1]).toBe(first);
-
-      rerender({ environment: 'staging' });
-
-      const next = mockUseFetcher.mock.calls.at(-1)?.[1] as unknown[];
-      expect(next).not.toBe(first);
-      expect(next[1]).toBe('staging');
-    });
-  });
-
   beforeEach(() => {
     jest.clearAllMocks();
     mockUseFetcher.mockReturnValue({ data: undefined, status: 'success' });

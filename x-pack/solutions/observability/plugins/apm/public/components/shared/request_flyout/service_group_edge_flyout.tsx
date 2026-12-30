@@ -5,23 +5,12 @@
  * 2.0.
  */
 
-import {
-  EuiBasicTable,
-  EuiFieldSearch,
-  EuiSwitch,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-  type EuiBasicTableColumn,
-} from '@elastic/eui';
+import { EuiSpacer, EuiText } from '@elastic/eui';
 import { MAX_CONNECTION_RESOURCES, MAX_DEPENDENCY_SERVICE_NAMES } from '@kbn/apm-api-shared';
 import { getEbtProps } from '@kbn/ebt-click';
 import { FlyoutTemplate } from '@kbn/flyout-template';
 import { i18n } from '@kbn/i18n';
-import { FormattedMessage } from '@kbn/i18n-react';
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import type { ServiceGroupConnection, ServiceMapEdge } from '../../../../common/service_map';
 import { DEFAULT_EDGE_STYLE } from '../../../../common/service_map/constants';
 import { createEdgeMarker, getEdgeId } from '../../../../common/service_map/utils';
@@ -30,25 +19,27 @@ import { TimeRangeMetadataContextProvider } from '../../../context/time_range_me
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { useServiceMapEdgeFlyoutProps } from '../../app/service_map/use_service_map_edge_flyout_props';
 import { REQUEST_FLYOUT_EBT_ACTIONS, REQUEST_FLYOUT_EBT_ELEMENTS } from './ebt_constants';
-import { ExpandableNameCell } from './expandable_name_cell';
+import { GroupEdgeConnections } from './group_edge_connections';
+import { GroupEdgePartialBanner } from './group_edge_partial_banner';
+import { groupEdgeConnectionResources, groupEdgeServiceName } from './group_edge_rows';
 import { GroupEdgeSummaryStats } from './group_edge_summary';
-import {
-  filterGroupEdgeRows,
-  groupEdgeConnectionResources,
-  groupEdgeServiceName,
-  sortGroupEdgeRows,
-  type GroupEdgeRow,
-} from './group_edge_rows';
-import { RequestFlyoutMapSelectionProvider } from './latency_map';
+import { RequestFlyoutMapSelectionProvider, useRequestFlyoutMapSelection } from './latency_map';
 import { RequestFlyoutNoMetricsMessage } from './no_metrics_message';
 import { RequestFlyoutKeyMetrics } from './request_flyout_key_metrics';
 import { RequestFlyoutLevel } from './request_flyout_level';
-import { RequestFlyoutContextProvider, type RequestFlyoutDeps } from './request_flyout_context';
-import { getCallRateColumn, getFailureRateColumn } from './table_columns';
-import type { RequestFlyoutConnection } from './types';
-import { hasMetrics } from './types';
+import {
+  RequestFlyoutContextProvider,
+  type RequestFlyoutDeps,
+  type RequestFlyoutFilters,
+} from './request_flyout_context';
+import {
+  hasMetrics,
+  type RequestFlyoutConnection,
+  type RequestFlyoutNoMetricsConnection,
+} from './types';
 import { useGroupEdgeStats } from './use_group_edge_stats';
-import { useTablePagination } from './use_table_pagination';
+
+const NO_CONNECTIONS: ServiceGroupConnection[] = [];
 
 interface ServiceGroupEdgeFlyoutProps {
   edge: ServiceMapEdge;
@@ -77,14 +68,14 @@ export function ServiceGroupEdgeFlyout({
   const forward = {
     sourceLabel: data.sourceLabel ?? edge.source,
     targetLabel: data.targetLabel ?? edge.target,
-    connections: data.serviceGroupConnections ?? [],
+    connections: data.serviceGroupConnections ?? NO_CONNECTIONS,
   };
   const backward =
     data.isBidirectional && data.reverse
       ? {
           sourceLabel: data.reverse.sourceLabel ?? forward.targetLabel,
           targetLabel: data.reverse.targetLabel ?? forward.sourceLabel,
-          connections: data.reverse.serviceGroupConnections ?? [],
+          connections: data.reverse.serviceGroupConnections ?? NO_CONNECTIONS,
         }
       : undefined;
   // Keyed by edge id. When only the other direction lists connections, open on that one.
@@ -92,12 +83,11 @@ export function ServiceGroupEdgeFlyout({
     () => forward.connections.length === 0 && (backward?.connections.length ?? 0) > 0
   );
   const [selected, setSelected] = useState<ServiceGroupConnection | null>(null);
-  const [search, setSearch] = useState('');
-  const [failingOnly, setFailingOnly] = useState(false);
   // A refresh can drop the reverse direction or the open pair. Ignore that state for this render
   // instead of writing it back, which would render the flyout again.
   const showingReverse = Boolean(reversed && backward);
   const active = showingReverse && backward ? backward : forward;
+  const directionKey = showingReverse ? 'reverse' : 'forward';
   // The pair from the current edge. The object stored at click time keeps old resources and
   // grouped connections, which the child flyout would query against the new time range.
   const openConnection = selected
@@ -121,7 +111,13 @@ export function ServiceGroupEdgeFlyout({
         })
       ),
     ];
-    const resources = [...new Set(active.connections.flatMap(groupEdgeConnectionResources))];
+    const resources = [
+      ...new Set(
+        active.connections.flatMap(
+          (connection) => groupEdgeConnectionResources(connection).resources
+        )
+      ),
+    ];
     const shownServices = serviceNames.slice(0, MAX_DEPENDENCY_SERVICE_NAMES);
     const shownResources = resources.slice(0, MAX_CONNECTION_RESOURCES);
     const connection: RequestFlyoutConnection = {
@@ -138,12 +134,6 @@ export function ServiceGroupEdgeFlyout({
     };
   }, [active.connections, active.sourceLabel, active.targetLabel]);
   const chartConnection = chart.connection;
-  const rows = useMemo(() => sortGroupEdgeRows(stats.rows), [stats.rows]);
-  const filteredRows = useMemo(
-    () => filterGroupEdgeRows(rows, { search, failingOnly }),
-    [rows, search, failingOnly]
-  );
-  const { pageItems, pagination, onTableChange } = useTablePagination(filteredRows);
   const selectedEdge = useMemo((): ServiceMapEdge | null => {
     if (!openConnection) {
       return null;
@@ -169,12 +159,15 @@ export function ServiceGroupEdgeFlyout({
     () => ({ deps, connection: chartConnection, filters }),
     [deps, chartConnection, filters]
   );
-  const childContext = useMemo(
-    () =>
-      flyoutConnection && hasMetrics(flyoutConnection)
-        ? { deps, connection: flyoutConnection, filters }
-        : null,
-    [deps, flyoutConnection, filters]
+  const closeConnection = useCallback(() => setSelected(null), []);
+  const toggleConnection = useCallback(
+    (connection: ServiceGroupConnection) =>
+      setSelected((current) =>
+        current?.source === connection.source && current?.target === connection.target
+          ? null
+          : connection
+      ),
+    []
   );
   const historyKey = useMemo(() => Symbol('apmServiceGroupEdgeFlyout'), []);
   const title = `${active.sourceLabel} → ${active.targetLabel}`;
@@ -185,63 +178,6 @@ export function ServiceGroupEdgeFlyout({
         values: { source: otherDirection.sourceLabel, target: otherDirection.targetLabel },
       })
     : undefined;
-  const searchLabel = i18n.translate('xpack.apm.serviceGroupEdgeFlyout.searchPlaceholder', {
-    defaultMessage: 'Search by service name',
-  });
-  const columns: Array<EuiBasicTableColumn<GroupEdgeRow>> = useMemo(
-    () => [
-      {
-        name: i18n.translate('xpack.apm.serviceGroupEdgeFlyout.connectionColumn', {
-          defaultMessage: 'Connection',
-        }),
-        render: (row: GroupEdgeRow) => (
-          <ExpandableNameCell
-            data-test-subj="serviceGroupEdgeConnection"
-            ebtElement={REQUEST_FLYOUT_EBT_ELEMENTS.GROUP_CONNECTION}
-            name={`${row.sourceLabel} → ${row.targetLabel}`}
-            isExpanded={
-              openConnection?.source === row.source && openConnection?.target === row.target
-            }
-            onToggle={() =>
-              setSelected((current) =>
-                current?.source === row.source && current?.target === row.target
-                  ? null
-                  : row.connection
-              )
-            }
-          />
-        ),
-      },
-      getCallRateColumn<GroupEdgeRow>(
-        'throughput',
-        i18n.translate('xpack.apm.serviceGroupEdgeFlyout.throughputColumn', {
-          defaultMessage: 'Throughput',
-        })
-      ),
-      getFailureRateColumn<GroupEdgeRow>(
-        'failureRate',
-        i18n.translate('xpack.apm.serviceGroupEdgeFlyout.failedTransactionRateColumn', {
-          defaultMessage: 'Failed transaction rate',
-        })
-      ),
-    ],
-    [openConnection]
-  );
-  const covered = stats.coveredConnections;
-  // Chart caps and stats caps are different. A direction can have complete row totals
-  // while the key-metric charts still drop services or resources past their own limit.
-  const partialBanner =
-    covered != null && !stats.isLoading && !stats.hasError
-      ? {
-          coverage: covered < stats.totalConnections,
-          calls: stats.partial && covered === stats.totalConnections,
-          charts: chart.truncated,
-          covered,
-        }
-      : null;
-  const showPartial =
-    partialBanner != null &&
-    (partialBanner.coverage || partialBanner.calls || partialBanner.charts);
 
   return (
     <TimeRangeMetadataContextProvider
@@ -251,189 +187,157 @@ export function ServiceGroupEdgeFlyout({
       kuery=""
       useSpanName={false}
     >
-      <FlyoutTemplate
-        data-test-subj="serviceGroupEdgeFlyout"
-        onClose={onClose}
-        ownFocus={false}
-        size="m"
-        minWidth={660}
-        session="start"
-        historyKey={historyKey}
-        flyoutMenuProps={
-          directionLabel
-            ? {
-                trailingActions: [
-                  {
-                    iconType: 'merge',
-                    'aria-label': directionLabel,
-                    toolTipContent: directionLabel,
-                    'data-test-subj': 'requestFlyoutDirectionSwitch',
-                    onClick: () => {
-                      setSelected(null);
-                      setSearch('');
-                      setFailingOnly(false);
-                      setReversed((current) => !current);
-                    },
-                    ...getEbtProps({
-                      action: REQUEST_FLYOUT_EBT_ACTIONS.SWITCH_DIRECTION,
-                      element: REQUEST_FLYOUT_EBT_ELEMENTS.DIRECTION_SWITCH,
-                    }),
-                  },
-                ],
-              }
-            : undefined
-        }
-      >
-        <FlyoutTemplate.Header
-          title={title}
-          // EUI closes and reopens a managed flyout when its registered title changes.
-          titleText={backward ? `${forward.sourceLabel} ↔ ${backward.sourceLabel}` : undefined}
-        />
-        <FlyoutTemplate.Body>
-          {active.connections.length === 0 ? (
-            <RequestFlyoutNoMetricsMessage />
-          ) : (
-            <div data-test-subj="serviceGroupEdgeConnections">
-              <RequestFlyoutContextProvider value={chartContext}>
-                <RequestFlyoutMapSelectionProvider
-                  resetKey={`${showingReverse ? 'reverse' : 'forward'}:${active.sourceLabel}:${active.targetLabel}`}
-                >
-                  <RequestFlyoutKeyMetrics allowLatencyMap />
-                </RequestFlyoutMapSelectionProvider>
-              </RequestFlyoutContextProvider>
-              <EuiSpacer size="m" />
-              {showPartial && partialBanner && (
-                <>
-                  <EuiText size="xs" color="subdued" data-test-subj="serviceGroupEdgePartial">
-                    {partialBanner.coverage && (
-                      <>
-                        <FormattedMessage
-                          id="xpack.apm.serviceGroupEdgeFlyout.partialConnections"
-                          defaultMessage="Stats cover {covered} of {total} connections."
-                          values={{
-                            covered: partialBanner.covered,
-                            total: stats.totalConnections,
-                          }}
-                        />
-                        {partialBanner.charts ? ' ' : null}
-                      </>
-                    )}
-                    {partialBanner.calls && (
-                      <>
-                        <FormattedMessage
-                          id="xpack.apm.serviceGroupEdgeFlyout.partialCalls"
-                          defaultMessage="Some calls behind these connections are not included in the totals."
-                        />
-                        {partialBanner.charts ? ' ' : null}
-                      </>
-                    )}
-                    {partialBanner.charts && (
-                      <FormattedMessage
-                        id="xpack.apm.serviceGroupEdgeFlyout.partialChartsDescription"
-                        defaultMessage="Key metrics charts include at most the first {maxServices} services and {maxResources} resources."
-                        values={{
-                          maxServices: MAX_DEPENDENCY_SERVICE_NAMES,
-                          maxResources: MAX_CONNECTION_RESOURCES,
-                        }}
-                      />
-                    )}
-                  </EuiText>
-                  <EuiSpacer size="m" />
-                </>
-              )}
-              {stats.summary ? (
-                <>
-                  <GroupEdgeSummaryStats summary={stats.summary} />
-                  <EuiSpacer size="m" />
-                </>
-              ) : null}
-              <EuiTitle size="xs">
-                <h3>
-                  {i18n.translate('xpack.apm.serviceGroupEdgeFlyout.connectionsTitle', {
-                    defaultMessage: 'Connections',
-                  })}
-                </h3>
-              </EuiTitle>
-              <EuiSpacer size="s" />
-              <EuiFlexGroup gutterSize="s" responsive={false} alignItems="center">
-                <EuiFlexItem>
-                  <EuiFieldSearch
-                    compressed
-                    fullWidth
-                    incremental
-                    isClearable
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    placeholder={searchLabel}
-                    aria-label={searchLabel}
-                    data-test-subj="serviceGroupEdgeSearch"
-                  />
-                </EuiFlexItem>
-                <EuiFlexItem grow={false}>
-                  <EuiSwitch
-                    compressed
-                    label={i18n.translate('xpack.apm.serviceGroupEdgeFlyout.failingOnlyLabel', {
-                      defaultMessage: 'Failing only',
-                    })}
-                    checked={failingOnly}
-                    onChange={(event) => setFailingOnly(event.target.checked)}
-                    data-test-subj="requestFlyoutFailingOnly"
-                    {...getEbtProps({
-                      action: REQUEST_FLYOUT_EBT_ACTIONS.FILTER_FAILING,
-                      element: REQUEST_FLYOUT_EBT_ELEMENTS.FAILING_ONLY,
-                    })}
-                  />
-                </EuiFlexItem>
-              </EuiFlexGroup>
-              <EuiSpacer size="s" />
-              <EuiBasicTable
-                columns={columns}
-                items={pageItems}
-                itemId={(row) => getEdgeId(row.source, row.target)}
-                loading={stats.isLoading}
-                pagination={pagination}
-                onChange={onTableChange}
-                error={
-                  stats.hasError
-                    ? i18n.translate('xpack.apm.serviceGroupEdgeFlyout.errorLabel', {
-                        defaultMessage: 'Unable to load the stats of these connections.',
-                      })
-                    : undefined
-                }
-                noItemsMessage={
-                  stats.isLoading
-                    ? i18n.translate('xpack.apm.serviceGroupEdgeFlyout.loadingLabel', {
-                        defaultMessage: 'Loading connections…',
-                      })
-                    : i18n.translate('xpack.apm.serviceGroupEdgeFlyout.noMatchesLabel', {
-                        defaultMessage: 'No connections match.',
-                      })
-                }
-                tableCaption={i18n.translate('xpack.apm.serviceGroupEdgeFlyout.tableCaption', {
-                  defaultMessage: 'Connections behind this edge',
-                })}
-                data-test-subj="serviceGroupEdgeTable"
-              />
-            </div>
-          )}
-        </FlyoutTemplate.Body>
-      </FlyoutTemplate>
-      {openConnection && flyoutConnection && (
-        <RequestFlyoutContextProvider
-          key={getEdgeId(openConnection.source, openConnection.target)}
-          value={childContext}
+      <RequestFlyoutContextProvider value={chartContext}>
+        <RequestFlyoutMapSelectionProvider
+          resetKey={`${directionKey}:${active.sourceLabel}:${active.targetLabel}`}
         >
-          <RequestFlyoutLevel
-            data-test-subj="requestFlyout"
-            title={`${flyoutConnection.sourceLabel} → ${flyoutConnection.targetLabel}`}
-            onClose={() => setSelected(null)}
-            session="inherit"
-            size="fill"
-            childSession="start"
+          <FlyoutTemplate
+            data-test-subj="serviceGroupEdgeFlyout"
+            onClose={onClose}
+            ownFocus={false}
+            size="m"
+            minWidth={660}
+            session="start"
             historyKey={historyKey}
-          />
-        </RequestFlyoutContextProvider>
-      )}
+            flyoutMenuProps={
+              directionLabel
+                ? {
+                    trailingActions: [
+                      {
+                        iconType: 'merge',
+                        'aria-label': directionLabel,
+                        toolTipContent: directionLabel,
+                        'data-test-subj': 'requestFlyoutDirectionSwitch',
+                        onClick: () => {
+                          setSelected(null);
+                          setReversed((current) => !current);
+                        },
+                        ...getEbtProps({
+                          action: REQUEST_FLYOUT_EBT_ACTIONS.SWITCH_DIRECTION,
+                          element: REQUEST_FLYOUT_EBT_ELEMENTS.DIRECTION_SWITCH,
+                        }),
+                      },
+                    ],
+                  }
+                : undefined
+            }
+          >
+            <FlyoutTemplate.Header
+              title={title}
+              // EUI closes and reopens a managed flyout when its registered title changes.
+              titleText={backward ? `${forward.sourceLabel} ↔ ${backward.sourceLabel}` : undefined}
+            />
+            <FlyoutTemplate.Body>
+              {active.connections.length === 0 ? (
+                <RequestFlyoutNoMetricsMessage />
+              ) : (
+                <div data-test-subj="serviceGroupEdgeConnections">
+                  <RequestFlyoutKeyMetrics allowLatencyMap />
+                  <EuiSpacer size="m" />
+                  <GroupEdgeSelectionNote />
+                  {!stats.isLoading && !stats.hasError && (
+                    <GroupEdgePartialBanner
+                      coveredConnections={stats.coveredConnections}
+                      totalConnections={active.connections.length}
+                      partialCalls={stats.partial}
+                      partialCharts={chart.truncated}
+                    />
+                  )}
+                  {stats.summary && (
+                    <>
+                      <GroupEdgeSummaryStats summary={stats.summary} />
+                      <EuiSpacer size="m" />
+                    </>
+                  )}
+                  <GroupEdgeConnections
+                    // Switching direction clears the search and the failing filter.
+                    key={directionKey}
+                    rows={stats.rows}
+                    isLoading={stats.isLoading}
+                    hasError={stats.hasError}
+                    openConnection={openConnection}
+                    onToggle={toggleConnection}
+                  />
+                </div>
+              )}
+            </FlyoutTemplate.Body>
+          </FlyoutTemplate>
+          {openConnection && flyoutConnection && (
+            <GroupEdgeConnectionFlyout
+              key={getEdgeId(openConnection.source, openConnection.target)}
+              deps={deps}
+              connection={flyoutConnection}
+              filters={filters}
+              onClose={closeConnection}
+              historyKey={historyKey}
+            />
+          )}
+        </RequestFlyoutMapSelectionProvider>
+      </RequestFlyoutContextProvider>
     </TimeRangeMetadataContextProvider>
+  );
+}
+
+/** While the latency map has a selection, says that the summary and the list do not follow it. */
+function GroupEdgeSelectionNote() {
+  const mapSelection = useRequestFlyoutMapSelection();
+  if (!mapSelection?.selection && !mapSelection?.failedOnly) {
+    return null;
+  }
+
+  return (
+    <>
+      <EuiText size="xs" color="subdued" data-test-subj="serviceGroupEdgeSelectionNote">
+        {i18n.translate('xpack.apm.serviceGroupEdgeFlyout.selectionNoteDescription', {
+          defaultMessage:
+            'The latency map selection does not change the summary or the connection stats. Open a connection to see its selected calls.',
+        })}
+      </EuiText>
+      <EuiSpacer size="m" />
+    </>
+  );
+}
+
+interface GroupEdgeConnectionFlyoutProps {
+  deps: RequestFlyoutDeps;
+  connection: RequestFlyoutConnection | RequestFlyoutNoMetricsConnection;
+  /** The full time range. The flyout narrows it itself, so its map can show and clear the region. */
+  filters: RequestFlyoutFilters;
+  onClose: () => void;
+  historyKey: symbol;
+}
+
+/** The flyout of one member connection. It starts from the latency map selection of the group. */
+function GroupEdgeConnectionFlyout({
+  deps,
+  connection,
+  filters,
+  onClose,
+  historyKey,
+}: GroupEdgeConnectionFlyoutProps) {
+  const mapSelection = useRequestFlyoutMapSelection();
+  const context = useMemo(
+    () => (hasMetrics(connection) ? { deps, connection, filters } : null),
+    [deps, connection, filters]
+  );
+  // Without a map in that flyout, the user could neither see nor clear the selection.
+  const hasLatencyMap =
+    hasMetrics(connection) &&
+    connection.dependencies.length > 0 &&
+    !connection.groupedResources?.length;
+
+  return (
+    <RequestFlyoutContextProvider value={context}>
+      <RequestFlyoutLevel
+        data-test-subj="requestFlyout"
+        title={`${connection.sourceLabel} → ${connection.targetLabel}`}
+        onClose={onClose}
+        session="inherit"
+        size="fill"
+        childSession="start"
+        historyKey={historyKey}
+        inheritedSelection={hasLatencyMap ? mapSelection?.state : undefined}
+      />
+    </RequestFlyoutContextProvider>
   );
 }

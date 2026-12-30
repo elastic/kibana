@@ -6,8 +6,9 @@
  */
 
 import {
+  MAX_GROUP_EDGE_CONNECTIONS,
   MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION,
-  MAX_SERVICE_NAME_LENGTH,
+  MAX_RESOURCE_LENGTH,
 } from '@kbn/apm-api-shared';
 import type { ServiceGroupConnection } from '../../../../common/service_map';
 import {
@@ -23,6 +24,7 @@ function connection(overrides: Partial<ServiceGroupConnection> = {}): ServiceGro
     target: 'billing',
     sourceLabel: 'checkout',
     targetLabel: 'billing',
+    resources: ['billing:8080'],
     sourceData: {
       id: 'checkout',
       'service.name': 'checkout',
@@ -41,7 +43,6 @@ function row(overrides: Partial<GroupEdgeRow> = {}): GroupEdgeRow {
     target,
     sourceLabel: source,
     targetLabel: target,
-    calls: 0,
     throughput: 0,
     failureRate: null,
     connection: connection({ source, target, sourceLabel: source, targetLabel: target }),
@@ -57,6 +58,7 @@ describe('group edge rows', () => {
         target: 'resources',
         sourceLabel: 'longcaller',
         targetLabel: '4 resources',
+        resources: undefined,
         sourceData: undefined,
         isGrouped: true,
         groupedConnections: [
@@ -68,8 +70,6 @@ describe('group edge rows', () => {
 
     expect(request.connections).toEqual([
       {
-        source: 'longcaller',
-        target: 'resources',
         serviceName: 'longcaller',
         resources: ['long-api-1', 'long-api-2'],
       },
@@ -92,34 +92,73 @@ describe('group edge rows', () => {
     expect(request.connections).toEqual([]);
   });
 
-  it('stops before the request body passes 1MB', () => {
-    const resource = 'r'.repeat(200);
+  it('fills the request body up to 1MB, counting multi-byte characters', () => {
     const connections = Array.from({ length: 80 }, (_, index) =>
       connection({
         source: `service-${index}`,
-        target: 'downstream',
-        resources: Array.from({ length: 100 }, () => `${resource}-${index}`),
+        resources: Array.from({ length: 100 }, (__, i) => `${'é'.repeat(100)}-${index}-${i}`),
       })
     );
+    const bytesOf = (requested: unknown[]) =>
+      new TextEncoder().encode(JSON.stringify({ connections: requested })).length;
 
-    const request = buildGroupEdgeRequest(connections);
-    const bytes = new TextEncoder().encode(
-      JSON.stringify({ connections: request.connections })
-    ).length;
+    const { connections: requested, positions } = buildGroupEdgeRequest(connections);
 
-    expect(bytes).toBeLessThanOrEqual(1024 * 1024);
-    expect(request.connections.length).toBeGreaterThan(0);
-    expect(request.omitted).toBe(connections.length - request.connections.length);
+    expect(requested.length).toBeGreaterThan(0);
+    expect(requested.length).toBeLessThan(connections.length);
+    expect(bytesOf(requested)).toBeLessThanOrEqual(1024 * 1024);
+    // The next connection is about the size of the last one, and would not have fit.
+    expect(bytesOf([...requested, requested[requested.length - 1]])).toBeGreaterThan(1024 * 1024);
+    expect(positions).toHaveLength(requested.length);
   });
 
-  it('leaves out a connection whose node id is past the route limit', () => {
+  it('requests every caller of a resource group whose node id lists all of them', () => {
+    const callers = Array.from({ length: 101 }, (_, index) => `${'c'.repeat(100)}${index}`);
+    const target = `resourceGroup{${callers.join('|')}}`;
+
+    const request = buildGroupEdgeRequest(
+      callers.map((source) => connection({ source, target, sourceData: undefined }))
+    );
+
+    expect(request.connections).toHaveLength(callers.length);
+    expect(request.resourcesTruncated).toBe(false);
+    expect(JSON.stringify(request.connections)).not.toContain('resourceGroup');
+  });
+
+  it('leaves out a resource the route would reject and keeps the rest of the connection', () => {
     const request = buildGroupEdgeRequest([
-      connection({ target: 't'.repeat(MAX_SERVICE_NAME_LENGTH + 1) }),
-      connection({ target: 'ledger' }),
+      connection({ resources: ['r'.repeat(MAX_RESOURCE_LENGTH + 1), '', 'billing:8080'] }),
     ]);
 
-    expect(request.connections.map((item) => item.target)).toEqual(['ledger']);
+    expect(request.connections).toEqual([{ serviceName: 'checkout', resources: ['billing:8080'] }]);
     expect(request.resourcesTruncated).toBe(true);
+  });
+
+  it('keeps the positions of the requested connections when others cannot be measured', () => {
+    const request = buildGroupEdgeRequest([
+      connection({ resources: [] }),
+      connection({ resources: ['ledger:8080'] }),
+      connection({ resources: ['r'.repeat(MAX_RESOURCE_LENGTH + 1)] }),
+      connection({ resources: ['auth:8080'] }),
+    ]);
+
+    expect(request.connections.map(({ resources }) => resources)).toEqual([
+      ['ledger:8080'],
+      ['auth:8080'],
+    ]);
+    expect(request.positions).toEqual([1, 3]);
+    // The connections left out have no totals to be incomplete.
+    expect(request.resourcesTruncated).toBe(false);
+  });
+
+  it('fills the connection cap with connections that can be measured', () => {
+    const request = buildGroupEdgeRequest([
+      connection({ resources: [] }),
+      ...Array.from({ length: MAX_GROUP_EDGE_CONNECTIONS + 1 }, () => connection()),
+    ]);
+
+    expect(request.connections).toHaveLength(MAX_GROUP_EDGE_CONNECTIONS);
+    expect(request.positions[0]).toBe(1);
   });
 
   it('trims resources to the route cap', () => {
@@ -133,7 +172,6 @@ describe('group edge rows', () => {
     ]);
 
     expect(request.resourcesTruncated).toBe(true);
-    expect(request.omitted).toBe(0);
     expect(request.connections[0].resources).toHaveLength(MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION);
   });
 

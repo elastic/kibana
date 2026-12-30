@@ -9,6 +9,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import type { LatencyMapSelection } from '@kbn/trace-latency-map';
 import React from 'react';
 import { RequestFlyoutMapSelectionProvider, useRequestFlyoutMapSelection } from './latency_map';
+import type { LatencyMapState } from '../../app/top_traces_overview/latency_map/latency_map_query';
 import { RequestFlyoutContextProvider, useRequestFlyoutContext } from './request_flyout_context';
 import type { RequestFlyoutContextValue } from './request_flyout_context';
 import { TEST_CONTEXT } from './test_utils';
@@ -36,14 +37,28 @@ function Probe() {
       <button type="button" data-test-subj="fail" onClick={() => map?.setFailedOnly(true)}>
         fail
       </button>
+      <button type="button" data-test-subj="clear" onClick={() => map?.clear()}>
+        clear
+      </button>
     </div>
   );
 }
 
-function Harness({ value, resetKey }: { value: RequestFlyoutContextValue; resetKey?: string }) {
+function Harness({
+  value,
+  resetKey,
+  inheritedSelection,
+}: {
+  value: RequestFlyoutContextValue;
+  resetKey?: string;
+  inheritedSelection?: LatencyMapState;
+}) {
   return (
     <RequestFlyoutContextProvider value={value}>
-      <RequestFlyoutMapSelectionProvider resetKey={resetKey}>
+      <RequestFlyoutMapSelectionProvider
+        resetKey={resetKey}
+        inheritedSelection={inheritedSelection}
+      >
         <Probe />
       </RequestFlyoutMapSelectionProvider>
     </RequestFlyoutContextProvider>
@@ -110,5 +125,51 @@ describe('RequestFlyoutMapSelectionProvider', () => {
     expect(screen.getByTestId('appliedKuery')).toHaveTextContent(
       'span.duration.us >= 1501 and span.duration.us < 2001'
     );
+  });
+
+  describe('with an inherited selection', () => {
+    const inherited: LatencyMapState = { selection, failedOnly: true };
+
+    it('starts from it, and can be cleared without it coming back on a refresh', () => {
+      const { rerender } = render(<Harness value={TEST_CONTEXT} inheritedSelection={inherited} />);
+
+      expect(screen.getByTestId('hasSelection')).toHaveTextContent('yes');
+      expect(screen.getByTestId('failedOnly')).toHaveTextContent('true');
+      expect(screen.getByTestId('appliedStart')).toHaveTextContent(selection.from);
+
+      fireEvent.click(screen.getByTestId('clear'));
+      rerender(
+        <Harness
+          value={{
+            ...TEST_CONTEXT,
+            filters: { ...TEST_CONTEXT.filters, start: '2024-01-01T00:05:00.000Z' },
+          }}
+          inheritedSelection={inherited}
+        />
+      );
+
+      expect(screen.getByTestId('hasSelection')).toHaveTextContent('no');
+      expect(screen.getByTestId('appliedKuery')).toBeEmptyDOMElement();
+      expect(screen.getByTestId('appliedStart')).toHaveTextContent('2024-01-01T00:05:00.000Z');
+    });
+
+    it('follows later changes to it', () => {
+      const { rerender } = render(<Harness value={TEST_CONTEXT} inheritedSelection={inherited} />);
+      const moved = { ...selection, from: '2024-01-01T00:20:00.000Z' };
+
+      rerender(
+        <Harness
+          value={TEST_CONTEXT}
+          inheritedSelection={{ selection: moved, failedOnly: false }}
+        />
+      );
+
+      expect(screen.getByTestId('appliedStart')).toHaveTextContent(moved.from);
+      expect(screen.getByTestId('failedOnly')).toHaveTextContent('false');
+
+      rerender(<Harness value={TEST_CONTEXT} inheritedSelection={{ failedOnly: false }} />);
+
+      expect(screen.getByTestId('hasSelection')).toHaveTextContent('no');
+    });
   });
 });

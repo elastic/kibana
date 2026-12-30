@@ -6,11 +6,11 @@
  */
 
 import { EuiPanel, EuiSpacer, EuiStat, EuiTitle } from '@elastic/eui';
-import type { GroupEdgeSummary } from '@kbn/apm-api-shared';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
 import { asInteger, asPercent, asTransactionRate } from '../../../../common/utils/formatters';
 import { useChartsGridCss } from './chart_panel';
+import type { GroupEdgeRowsSummary } from './use_group_edge_stats';
 
 interface SummaryStat {
   id: string;
@@ -21,7 +21,7 @@ interface SummaryStat {
 /**
  * Totals of the rows for the open direction. Search and paging do not change these.
  */
-export function GroupEdgeSummaryStats({ summary }: { summary: GroupEdgeSummary }) {
+export function GroupEdgeSummaryStats({ summary }: { summary: GroupEdgeRowsSummary }) {
   const gridCss = useChartsGridCss();
   const stats: SummaryStat[] = [
     {

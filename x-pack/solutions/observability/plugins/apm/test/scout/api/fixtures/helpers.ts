@@ -40,12 +40,7 @@ export const getServiceMapGroupEdge = (
   }: {
     headers: Record<string, string>;
     query: Record<string, string>;
-    connections: Array<{
-      source: string;
-      target: string;
-      serviceName: string;
-      resources: string[];
-    }>;
+    connections: Array<{ serviceName: string; resources: string[] }>;
   }
 ) =>
   apiClient.post<ServiceMapGroupEdgeResponse>(

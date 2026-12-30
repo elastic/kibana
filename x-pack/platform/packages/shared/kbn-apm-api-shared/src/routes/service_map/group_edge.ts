@@ -16,12 +16,11 @@ export const MAX_GROUP_EDGE_CONNECTIONS = 500;
 /** Destination resources kept per connection. Same cap as a single edge. */
 export const MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION = 100;
 
-const nodeIdSchema = lazySchema(() => z.string().min(1).max(MAX_SERVICE_NAME_LENGTH));
 const resourceSchema = lazySchema(() => z.string().min(1).max(MAX_RESOURCE_LENGTH));
 
 export interface GroupEdgeConnectionStats {
-  source: string;
-  target: string;
+  /** Position of the connection in the request. */
+  index: number;
   /** Span count over the requested range. */
   calls: number;
   /** Calls per minute. */
@@ -32,10 +31,6 @@ export interface GroupEdgeConnectionStats {
 
 export interface GroupEdgeSummary {
   calls: number;
-  /** Distinct sources of the covered connections. */
-  sourceCount: number;
-  /** Distinct targets of the covered connections. */
-  targetCount: number;
   throughput: number;
   failureRate: number | null;
 }
@@ -45,7 +40,7 @@ export interface ServiceMapGroupEdgeResponse {
   partial: boolean;
   /** Connections in the request, before the caps. */
   totalConnections: number;
-  /** Connections the summary and `stats` include. */
+  /** Connections the summary and `stats` include. The others are unknown, not idle. */
   coveredConnections: number;
   summary: GroupEdgeSummary;
   stats: GroupEdgeConnectionStats[];
@@ -56,14 +51,17 @@ export const serviceMapGroupEdgeRoute = defineRoute<ServiceMapGroupEdgeResponse>
   params: lazySchema(() =>
     z.object({
       query: environmentSchema.merge(rangeSchema),
+      // Node ids are not sent: the id of a resource group lists every caller, so repeating it per
+      // connection can pass the HTTP payload limit. The stats refer to a connection by position.
       body: z.object({
         connections: z
           .array(
             z.object({
-              source: nodeIdSchema,
-              target: nodeIdSchema,
               serviceName: z.string().min(1).max(MAX_SERVICE_NAME_LENGTH),
-              resources: z.array(resourceSchema).max(MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION),
+              resources: z
+                .array(resourceSchema)
+                .min(1)
+                .max(MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION),
             })
           )
           .max(MAX_GROUP_EDGE_CONNECTIONS),

@@ -26,6 +26,9 @@ import {
   selectGroupEdgeConnections,
 } from './group_edge_stats';
 
+/** Composite pages read at most. The query matches every service with every resource. */
+export const MAX_GROUP_EDGE_PAGES = 5;
+
 interface GroupEdgePairBucket {
   key: { service?: string | number | null; resource?: string | number | null };
   calls?: { value?: number | null };
@@ -47,26 +50,17 @@ interface FetchOptions {
   resources: string[];
 }
 
-function bucketValue(value: number | null | undefined): number {
-  return value ?? 0;
-}
-
-/**
- * Reads call counts for the source services and destination resources of one
- * group-edge direction. Counts are summed from service-destination metrics, and
- * the failure rate is weighted by those counts. One page of at most
- * {@link MAX_GROUP_EDGE_RESOURCES} pairs. A full page with another key means
- * later pairs were left out.
- */
-async function fetchGroupEdgeBuckets({
+async function fetchGroupEdgePage({
   apmEventClient,
   start,
   end,
   environment,
   serviceNames,
   resources,
-}: FetchOptions): Promise<{ buckets: GroupEdgeCallBucket[]; truncated: boolean }> {
-  const size = MAX_GROUP_EDGE_RESOURCES;
+  after,
+}: FetchOptions & {
+  after?: GroupEdgePairAggregate['after_key'];
+}): Promise<GroupEdgePairAggregate | undefined> {
   const response = await apmEventClient.search('get_service_map_group_edge_stats', {
     apm: {
       events: [ProcessorEvent.metric],
@@ -87,11 +81,12 @@ async function fetchGroupEdgeBuckets({
     aggs: {
       pairs: {
         composite: {
-          size,
+          size: MAX_GROUP_EDGE_RESOURCES,
           sources: [
             { service: { terms: { field: SERVICE_NAME } } },
             { resource: { terms: { field: SPAN_DESTINATION_SERVICE_RESOURCE } } },
           ],
+          ...(after ? { after } : {}),
         },
         aggs: {
           calls: { sum: { field: SPAN_DESTINATION_SERVICE_RESPONSE_TIME_COUNT } },
@@ -114,26 +109,46 @@ async function fetchGroupEdgeBuckets({
     },
   });
 
-  const aggregate = (response.aggregations as { pairs?: GroupEdgePairAggregate } | undefined)
-    ?.pairs;
-  const page = aggregate?.buckets ?? [];
+  return (response.aggregations as { pairs?: GroupEdgePairAggregate } | undefined)?.pairs;
+}
+
+/**
+ * Reads call counts for the source services and destination resources of one
+ * group-edge direction. Counts are summed from service-destination metrics, and
+ * the failure rate is weighted by those counts. Reads up to {@link MAX_GROUP_EDGE_PAGES}
+ * pages, ordered by service. `firstUnreadService` is where it stopped when more were left.
+ */
+async function fetchGroupEdgeBuckets(
+  options: FetchOptions
+): Promise<{ buckets: GroupEdgeCallBucket[]; firstUnreadService?: string }> {
   const buckets: GroupEdgeCallBucket[] = [];
-  for (const bucket of page) {
-    const serviceName = bucket.key.service;
-    const resource = bucket.key.resource;
-    if (typeof serviceName !== 'string' || typeof resource !== 'string') {
-      continue;
+  let after: GroupEdgePairAggregate['after_key'];
+
+  for (let page = 0; page < MAX_GROUP_EDGE_PAGES; page++) {
+    const aggregate = await fetchGroupEdgePage({ ...options, after });
+    const pageBuckets = aggregate?.buckets ?? [];
+
+    for (const bucket of pageBuckets) {
+      const { service: serviceName, resource } = bucket.key;
+      if (typeof serviceName !== 'string' || typeof resource !== 'string') {
+        continue;
+      }
+      buckets.push({
+        serviceName,
+        resource,
+        calls: bucket.calls?.value ?? 0,
+        successfulCalls: bucket.successful?.count?.value ?? 0,
+        knownOutcomeCalls: bucket.known?.count?.value ?? 0,
+      });
     }
-    buckets.push({
-      serviceName,
-      resource,
-      calls: bucketValue(bucket.calls?.value),
-      successfulCalls: bucketValue(bucket.successful?.count?.value),
-      knownOutcomeCalls: bucketValue(bucket.known?.count?.value),
-    });
+
+    after = aggregate?.after_key;
+    if (pageBuckets.length < MAX_GROUP_EDGE_RESOURCES || !after) {
+      return { buckets };
+    }
   }
 
-  return { buckets, truncated: page.length >= size && aggregate?.after_key != null };
+  return { buckets, firstUnreadService: String(after?.service ?? '') };
 }
 
 export function getServiceMapGroupEdge({
@@ -158,20 +173,17 @@ export function getServiceMapGroupEdge({
       ...new Set(selected.connections.flatMap((connection) => connection.resources)),
     ];
 
-    let buckets: GroupEdgeCallBucket[] = [];
-    let truncated = false;
-    if (serviceNames.length > 0 && resources.length > 0) {
-      const fetched = await fetchGroupEdgeBuckets({
-        apmEventClient,
-        start,
-        end,
-        environment,
-        serviceNames,
-        resources,
-      });
-      buckets = fetched.buckets;
-      truncated = fetched.truncated;
-    }
+    const { buckets, firstUnreadService } =
+      serviceNames.length > 0 && resources.length > 0
+        ? await fetchGroupEdgeBuckets({
+            apmEventClient,
+            start,
+            end,
+            environment,
+            serviceNames,
+            resources,
+          })
+        : { buckets: [], firstUnreadService: undefined };
 
     return buildGroupEdgeStats({
       connections: selected.connections,
@@ -179,7 +191,8 @@ export function getServiceMapGroupEdge({
       start,
       end,
       totalConnections: selected.totalConnections,
-      partial: selected.partial || truncated,
+      partial: selected.partial,
+      firstUnreadService,
     });
   });
 }

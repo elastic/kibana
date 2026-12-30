@@ -70,6 +70,11 @@ export const RequestFlyoutKeyMetrics = memo(
       false
     );
     const latencyMapEnabled = allowLatencyMap && hasResources && latencyMapFlag;
+    // A group flyout can hand a selection to this one while it shows the metrics. Only the map shows
+    // and clears a selection, so go back to it.
+    if (view === 'metrics' && (mapSelection?.selection || mapSelection?.failedOnly)) {
+      setView('latencyMap');
+    }
     const showLatencyMap = latencyMapEnabled && view === 'latencyMap';
 
     return (

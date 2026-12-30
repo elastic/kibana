@@ -33,6 +33,7 @@ export {
   MAX_DEPENDENCY_SERVICE_NAMES,
   MAX_GROUP_EDGE_CONNECTIONS,
   MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION,
+  MAX_RESOURCE_LENGTH,
 } from './src/routes/service_map';
 export type * from './src/routes/errors';
 export { MAX_UNPROCESSED_OTEL_ERRORS } from './src/routes/errors';

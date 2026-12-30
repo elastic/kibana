@@ -50,14 +50,10 @@ apiTest.describe(
         },
         connections: [
           {
-            source: SERVICE_MAP_STATS_FRONTEND,
-            target: SERVICE_MAP_STATS_BACKEND,
             serviceName: SERVICE_MAP_STATS_FRONTEND,
             resources: [SERVICE_MAP_STATS_BACKEND],
           },
           {
-            source: SERVICE_MAP_STATS_FRONTEND,
-            target: 'missing',
             serviceName: SERVICE_MAP_STATS_FRONTEND,
             resources: ['missing:9'],
           },
@@ -69,15 +65,13 @@ apiTest.describe(
       expect(body.partial).toBe(false);
       expect(body.stats).toStrictEqual([
         {
-          source: SERVICE_MAP_STATS_FRONTEND,
-          target: SERVICE_MAP_STATS_BACKEND,
+          index: 0,
           calls: CALLS,
           throughput: CALLS / MINUTES,
           failureRate: 0,
         },
         {
-          source: SERVICE_MAP_STATS_FRONTEND,
-          target: 'missing',
+          index: 1,
           calls: 0,
           throughput: 0,
           failureRate: null,
@@ -85,8 +79,6 @@ apiTest.describe(
       ]);
       expect(body.summary).toStrictEqual({
         calls: CALLS,
-        sourceCount: 1,
-        targetCount: 2,
         throughput: CALLS / MINUTES,
         failureRate: 0,
       });

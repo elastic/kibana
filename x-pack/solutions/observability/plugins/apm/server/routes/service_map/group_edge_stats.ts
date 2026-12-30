@@ -11,12 +11,10 @@ import type {
   ServiceMapGroupEdgeResponse,
 } from '@kbn/apm-api-shared';
 
-/** Resources and service/resource pairs read in one composite page. */
+/** Distinct resources, and service/resource pairs, of one request. Also the composite page size. */
 export const MAX_GROUP_EDGE_RESOURCES = 2000;
 
 export interface GroupEdgeConnectionInput {
-  source: string;
-  target: string;
   serviceName: string;
   resources: string[];
 }
@@ -38,8 +36,8 @@ export interface SelectedGroupEdgeConnections {
 
 /**
  * Stops once another connection would pass {@link MAX_GROUP_EDGE_RESOURCES}
- * distinct resources, or that many service and resource pairs. One composite
- * page is that size, so a connection left out here was not queried.
+ * distinct resources, or that many service and resource pairs. A connection left
+ * out here was not queried.
  */
 export function selectGroupEdgeConnections(
   connections: GroupEdgeConnectionInput[]
@@ -81,9 +79,15 @@ function failureRate(successfulCalls: number, knownOutcomeCalls: number): number
   return Math.max(0, knownOutcomeCalls - successfulCalls) / knownOutcomeCalls;
 }
 
+/** Elasticsearch orders keyword terms by their UTF-8 bytes, which is not the order of JS strings. */
+function isBeforeInTermOrder(a: string, b: string): boolean {
+  return Buffer.compare(Buffer.from(a, 'utf8'), Buffer.from(b, 'utf8')) < 0;
+}
+
 /**
  * Attributes each service and resource bucket to the first connection of that
  * service whose resources include it, then builds the summary from those rows.
+ * A connection whose service was not fully read has no stats: its calls are unknown, not zero.
  */
 export function buildGroupEdgeStats({
   connections,
@@ -92,6 +96,7 @@ export function buildGroupEdgeStats({
   end,
   totalConnections,
   partial,
+  firstUnreadService,
 }: {
   connections: GroupEdgeConnectionInput[];
   buckets: GroupEdgeCallBucket[];
@@ -99,6 +104,8 @@ export function buildGroupEdgeStats({
   end: number;
   totalConnections: number;
   partial: boolean;
+  /** Set when the buckets stop early: this service and the ones after it can miss buckets. */
+  firstUnreadService?: string;
 }): ServiceMapGroupEdgeResponse {
   const ownerByService = new Map<string, Map<string, number>>();
   connections.forEach((connection, index) => {
@@ -129,32 +136,33 @@ export function buildGroupEdgeStats({
   let calls = 0;
   let successfulCalls = 0;
   let knownOutcomeCalls = 0;
-  const stats: GroupEdgeConnectionStats[] = connections.map((connection, index) => {
+  const stats: GroupEdgeConnectionStats[] = [];
+  connections.forEach(({ serviceName }, index) => {
+    if (firstUnreadService !== undefined && !isBeforeInTermOrder(serviceName, firstUnreadService)) {
+      return;
+    }
     const total = totals[index];
     calls += total.calls;
     successfulCalls += total.successfulCalls;
     knownOutcomeCalls += total.knownOutcomeCalls;
-    return {
-      source: connection.source,
-      target: connection.target,
+    stats.push({
+      index,
       calls: total.calls,
       throughput: callsPerMinute(total.calls, start, end),
       failureRate: failureRate(total.successfulCalls, total.knownOutcomeCalls),
-    };
+    });
   });
 
   const summary: GroupEdgeSummary = {
     calls,
-    sourceCount: new Set(connections.map((connection) => connection.source)).size,
-    targetCount: new Set(connections.map((connection) => connection.target)).size,
     throughput: callsPerMinute(calls, start, end),
     failureRate: failureRate(successfulCalls, knownOutcomeCalls),
   };
 
   return {
-    partial,
+    partial: partial || stats.length < connections.length,
     totalConnections,
-    coveredConnections: connections.length,
+    coveredConnections: stats.length,
     summary,
     stats,
   };

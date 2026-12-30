@@ -380,8 +380,6 @@ describe('serviceMapGroupEdgeRoute params', () => {
       body: {
         connections: [
           {
-            source: 'checkout',
-            target: 'billing',
             serviceName: 'checkout',
             resources: ['billing:8080'],
           },
@@ -396,14 +394,25 @@ describe('serviceMapGroupEdgeRoute params', () => {
     }
   });
 
+  it.each([
+    ['no resources', []],
+    ['an empty resource', ['']],
+    ['a resource that is too long', ['a'.repeat(513)]],
+  ])('rejects a connection with %s', (_, resources) => {
+    expectParseError(
+      serviceMapGroupEdgeRoute.params!.safeParse({
+        query,
+        body: { connections: [{ serviceName: 'checkout', resources }] },
+      })
+    );
+  });
+
   it('rejects more connections than the cap', () => {
     expectParseError(
       serviceMapGroupEdgeRoute.params!.safeParse({
         query,
         body: {
           connections: Array.from({ length: MAX_GROUP_EDGE_CONNECTIONS + 1 }, (_, index) => ({
-            source: `source-${index}`,
-            target: `target-${index}`,
             serviceName: `service-${index}`,
             resources: [`resource-${index}`],
           })),
@@ -419,8 +428,6 @@ describe('serviceMapGroupEdgeRoute params', () => {
         body: {
           connections: [
             {
-              source: 'checkout',
-              target: 'resources',
               serviceName: 'checkout',
               resources: Array.from(
                 { length: MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION + 1 },

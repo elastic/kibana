@@ -16,12 +16,8 @@ const START = new Date('2021-01-01T00:00:00.000Z').getTime();
 const END = new Date('2021-01-01T00:10:00.000Z').getTime();
 const MINUTES = 10;
 
-function connection(
-  serviceName: string,
-  resources: string[],
-  target = serviceName
-): GroupEdgeConnectionInput {
-  return { source: serviceName, target, serviceName, resources };
+function connection(serviceName: string, resources: string[]): GroupEdgeConnectionInput {
+  return { serviceName, resources };
 }
 
 function bucket(
@@ -54,8 +50,8 @@ describe('group edge stats', () => {
 
   it('attributes each pair by its service and resources, and the summary matches the rows', () => {
     const connections = [
-      connection('checkout', ['billing:8080'], 'billing'),
-      connection('checkout', ['ledger:8080'], 'ledger'),
+      connection('checkout', ['billing:8080']),
+      connection('checkout', ['ledger:8080']),
     ];
     const selected = selectGroupEdgeConnections(connections);
     const result = buildGroupEdgeStats({
@@ -73,15 +69,13 @@ describe('group edge stats', () => {
 
     expect(result.stats).toEqual([
       {
-        source: 'checkout',
-        target: 'billing',
+        index: 0,
         calls: 80,
         throughput: 80 / MINUTES,
         failureRate: 0,
       },
       {
-        source: 'checkout',
-        target: 'ledger',
+        index: 1,
         calls: 20,
         throughput: 20 / MINUTES,
         failureRate: 0.75,
@@ -89,8 +83,6 @@ describe('group edge stats', () => {
     ]);
     expect(result.summary).toEqual({
       calls: 100,
-      sourceCount: 1,
-      targetCount: 2,
       throughput: 100 / MINUTES,
       failureRate: 0.15,
     });
@@ -113,6 +105,34 @@ describe('group edge stats', () => {
     expect(result.stats[1]).toMatchObject({ calls: 0, failureRate: null });
     expect(result.summary.calls).toBe(10);
     expect(result.summary.failureRate).toBe(0.2);
+  });
+
+  it('leaves out the connections of the services that were not fully read', () => {
+    // UTF-8 puts the emoji last. JS compares UTF-16 units, and would put it before the other one.
+    const connections = [
+      connection('\u{1F600}', ['c']),
+      connection('cart', ['a']),
+      connection('checkout', ['a']),
+      connection('\uFF5E', ['c']),
+    ];
+
+    const readUpTo = (firstUnreadService: string) =>
+      buildGroupEdgeStats({
+        connections,
+        buckets: [bucket('cart', 'a', 10, 10), bucket('checkout', 'a', 5, 5)],
+        start: START,
+        end: END,
+        totalConnections: connections.length,
+        partial: false,
+        firstUnreadService,
+      });
+
+    const result = readUpTo('checkout');
+    expect(result.stats.map(({ index }) => index)).toEqual([1]);
+    expect(result.summary.calls).toBe(10);
+    expect(result).toMatchObject({ partial: true, coveredConnections: 1, totalConnections: 4 });
+
+    expect(readUpTo('\u{1F600}').stats.map(({ index }) => index)).toEqual([1, 2, 3]);
   });
 
   it('stops once the pairs would fill one page', () => {
