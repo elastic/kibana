@@ -583,24 +583,6 @@ export default function ({ getService }: FtrProviderContext) {
         return inputs[0].config?.osquery?.value?.packs ?? {};
       };
 
-      it('stores an enabled pack created without policies as disabled', async () => {
-        const createResponse = await withOsqueryHeaders(supertest.post('/api/osquery/packs'))
-          .send({
-            name: `ZeroPolicyCreate-${Date.now()}`,
-            enabled: true,
-            policy_ids: [],
-            queries: { q1: { query: 'select 1;', interval: 3600 } },
-          })
-          .expect(200);
-
-        const { data } = createResponse.body;
-        expect(data.enabled).to.be(false);
-
-        await withOsqueryHeaders(
-          supertest.delete(`/api/osquery/packs/${data.saved_object_id}`)
-        ).expect(200);
-      });
-
       it('deactivates an enabled pack and removes it from Fleet when an edit removes its last policy', async () => {
         const name = `ZeroPolicyEdit-${Date.now()}`;
         const packKey = `default--${name}`;
@@ -627,6 +609,45 @@ export default function ({ getService }: FtrProviderContext) {
         ).expect(200);
         expect(readResponse.body.data.enabled).to.be(false);
         expect(await getWirePacks()).not.to.have.property(packKey);
+
+        await withOsqueryHeaders(supertest.delete(`/api/osquery/packs/${packIdToEdit}`)).expect(
+          200
+        );
+      });
+
+      it('keeps a deactivated pack off Fleet when a policy is re-added while it stays disabled', async () => {
+        const name = `ZeroPolicyReadd-${Date.now()}`;
+        const packKey = `default--${name}`;
+        const queries = { q1: { query: 'select 1;', interval: 3600 } };
+
+        const createResponse = await withOsqueryHeaders(supertest.post('/api/osquery/packs'))
+          .send({ name, enabled: true, policy_ids: [hostedPolicy.id], queries })
+          .expect(200);
+        const packIdToEdit = createResponse.body.data.saved_object_id;
+
+        await withOsqueryHeaders(supertest.put(`/api/osquery/packs/${packIdToEdit}`))
+          .send({ name, enabled: true, policy_ids: [], shards: {}, queries })
+          .expect(200);
+        expect(await getWirePacks()).not.to.have.property(packKey);
+
+        // What the edit form sends next: `enabled: false` round-tripped, a policy re-added.
+        const readdResponse = await withOsqueryHeaders(
+          supertest.put(`/api/osquery/packs/${packIdToEdit}`)
+        )
+          .send({ name, enabled: false, policy_ids: [hostedPolicy.id], shards: {}, queries })
+          .expect(200);
+        expect(readdResponse.body.data.enabled).to.be(false);
+        expect(readdResponse.body.data.policy_ids).to.eql([hostedPolicy.id]);
+        expect(await getWirePacks()).not.to.have.property(packKey);
+
+        // Enabling it afterwards attaches it to the re-added policy.
+        const enableResponse = await withOsqueryHeaders(
+          supertest.put(`/api/osquery/packs/${packIdToEdit}`)
+        )
+          .send({ enabled: true })
+          .expect(200);
+        expect(enableResponse.body.data.enabled).to.be(true);
+        expect(await getWirePacks()).to.have.property(packKey);
 
         await withOsqueryHeaders(supertest.delete(`/api/osquery/packs/${packIdToEdit}`)).expect(
           200

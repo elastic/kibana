@@ -187,6 +187,7 @@ describe('useUpdatePack error toast (6.9)', () => {
     await waitFor(() => expect(mockToasts.addSuccess).toHaveBeenCalled());
     expect(mockToasts.addWarning).not.toHaveBeenCalled();
   });
+
   it('warns that the pack was deactivated when an enabled save comes back disabled', async () => {
     mockHttp.put.mockResolvedValue({ data: { name: 'my-pack', enabled: false } });
 

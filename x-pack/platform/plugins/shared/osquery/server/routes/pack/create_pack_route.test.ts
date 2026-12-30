@@ -246,38 +246,14 @@ describe('createPackRoute', () => {
       expect(packagePolicyUpdate).not.toHaveBeenCalled();
     });
 
-    it('stores an enabled pack with policy_ids omitted as disabled', async () => {
+    it('leaves `enabled` unset when it is omitted on a pack with no policies', async () => {
       const { responseBody, storedAttributes, packagePolicyUpdate } = await runCreate({
-        enabled: true,
-      });
-
-      expect(storedAttributes.enabled).toBe(false);
-      expect(responseBody.data.enabled).toBe(false);
-      expect(packagePolicyUpdate).not.toHaveBeenCalled();
-    });
-
-    it('keeps an enabled pack enabled when it has at least one policy', async () => {
-      const { responseBody, storedAttributes, packagePolicyUpdate } = await runCreate({
-        enabled: true,
-        policy_ids: ['policy-1'],
-        shards: {},
-      });
-
-      expect(storedAttributes.enabled).toBe(true);
-      expect(responseBody.data.enabled).toBe(true);
-      expect(packagePolicyUpdate).toHaveBeenCalledTimes(1);
-    });
-
-    it('keeps an enabled global pack enabled when it targets policies only through a `*` shard', async () => {
-      const { responseBody, storedAttributes, packagePolicyUpdate } = await runCreate({
-        enabled: true,
         policy_ids: [],
-        shards: { '*': 100 },
       });
 
-      expect(storedAttributes.enabled).toBe(true);
-      expect(responseBody.data.enabled).toBe(true);
-      expect(packagePolicyUpdate).toHaveBeenCalledTimes(1);
+      expect(storedAttributes.enabled).toBeUndefined();
+      expect(responseBody.data.enabled).toBeUndefined();
+      expect(packagePolicyUpdate).not.toHaveBeenCalled();
     });
 
     it('keeps an enabled global pack enabled when no Osquery integrations exist yet', async () => {

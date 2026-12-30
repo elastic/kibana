@@ -1960,7 +1960,11 @@ components:
         description:
           $ref: '#/components/schemas/PackDescriptionOrUndefined'
         enabled:
-          $ref: '#/components/schemas/EnabledOrUndefined'
+          description: Enables the pack. A pack left with no target agent policies is
+            stored disabled, except a global (`*`) pack.
+          example: true
+          nullable: true
+          type: boolean
         interval:
           $ref: '#/components/schemas/PackInterval'
         min_osquery_version:
@@ -2266,9 +2270,7 @@ components:
       $ref: '#/components/schemas/ECSMapping'
       nullable: true
     Enabled:
-      description: Enables the pack. A pack with no target agent policies is stored
-        disabled, even when this is true, unless it is a global pack (`*`
-        shard).
+      description: Enables the pack.
       example: true
       type: boolean
     EnabledOrUndefined:
@@ -3765,7 +3767,11 @@ components:
         description:
           $ref: '#/components/schemas/PackDescriptionOrUndefined'
         enabled:
-          $ref: '#/components/schemas/EnabledOrUndefined'
+          description: Enables the pack. A pack left with no target agent policies is
+            stored disabled, except a global (`*`) pack.
+          example: true
+          nullable: true
+          type: boolean
         interval:
           $ref: '#/components/schemas/PackIntervalOrUndefined'
         min_osquery_version:

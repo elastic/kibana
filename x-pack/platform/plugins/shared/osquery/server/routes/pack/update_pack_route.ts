@@ -322,20 +322,15 @@ export const updatePackRoute = (router: IRouter, osqueryContext: OsqueryAppConte
           });
         }
 
-        // A pack with no target policies is stored disabled when the request turns it on, or
-        // retargets it while it would stay enabled; the disable branch below removes it from
-        // Fleet (#288929). A global (`*`) pack is exempt, so the Fleet create callback can
-        // attach it to integrations added later. Otherwise `enabled` is kept as sent, so
-        // edit-only saves (including a redundant `enabled: true` on drifted references) keep
-        // their state and reach the reference repair below.
+        // A pack left with no target policies is stored disabled (#288929). Global (`*`) packs
+        // are exempt so Fleet can attach them to integrations added later. A redundant
+        // `enabled: true` on an already-enabled pack is an edit, not an enable request.
         const isGlobalPack = Boolean(effectiveShards['*']);
-        const wouldBeEnabled = rawEnabled ?? currentPackSO.attributes.enabled;
         const enableRequested = rawEnabled === true && !currentPackSO.attributes.enabled;
         const enabled =
           !isGlobalPack &&
           policiesList.length === 0 &&
-          wouldBeEnabled &&
-          (enableRequested || targetingChangeRequested)
+          (targetingChangeRequested || enableRequested)
             ? false
             : rawEnabled;
 
@@ -527,6 +522,29 @@ export const updatePackRoute = (router: IRouter, osqueryContext: OsqueryAppConte
           return response.ok({ body: buildResponseBody() });
         }
 
+        // Remove the pack from EVERY package policy that carries it on the wire (the
+        // `policyHasPack` scan in `currentPackagePolicies`), not just the ones reachable
+        // through the pack SO's agent-policy references. Post-upgrade (9.4.3 → 9.5.0) the
+        // wire attachments and the SO references can diverge; matching by references left
+        // the pack block on the wire, so agents kept running the schedule while the SO
+        // read `enabled: false`. This mirrors delete_pack_route.
+        const detachFromWire = () =>
+          Promise.all(
+            currentPackagePolicies.map((packagePolicy) =>
+              packagePolicyService?.update(
+                spaceScopedClient,
+                esClient,
+                packagePolicy.id,
+                produce<PackagePolicy>(packagePolicy, (draft) => {
+                  unset(draft, 'id');
+                  removePackFromPolicy(draft, currentPackSO.attributes.name, spaceId);
+
+                  return draft;
+                })
+              )
+            )
+          );
+
         // The pack SO (source of truth) is already committed. These Fleet writes
         // only project it onto the wire, so a concurrent-write 409 → response.conflict
         // (client retries; reconciler also repairs). Other errors propagate.
@@ -569,29 +587,11 @@ export const updatePackRoute = (router: IRouter, osqueryContext: OsqueryAppConte
                 )
               );
             } else {
-              // Remove the pack from EVERY package policy that carries it on
-              // the wire (the `policyHasPack` scan in `currentPackagePolicies`),
-              // not just the ones reachable through the pack SO's agent-policy
-              // references. Post-upgrade (9.4.3 → 9.5.0) the wire attachments and
-              // the SO references can diverge; matching by references left the
-              // pack block on the wire, so agents kept running the schedule while
-              // the SO read `enabled: false`. This mirrors delete_pack_route.
-              await Promise.all(
-                currentPackagePolicies.map((packagePolicy) =>
-                  packagePolicyService?.update(
-                    spaceScopedClient,
-                    esClient,
-                    packagePolicy.id,
-                    produce<PackagePolicy>(packagePolicy, (draft) => {
-                      unset(draft, 'id');
-                      removePackFromPolicy(draft, currentPackSO.attributes.name, spaceId);
-
-                      return draft;
-                    })
-                  )
-                )
-              );
+              await detachFromWire();
             }
+          } else if (!currentPackSO.attributes.enabled) {
+            // Disabled before and after the save: never write it to Fleet, only drop stale blocks.
+            await detachFromWire();
           } else if (targetingChangeRequested) {
             // Retarget. Detach is driven off the wire, not SO references, so it
             // stays correct when the two have diverged (#279224).

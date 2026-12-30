@@ -20,7 +20,6 @@ import { useErrorToast } from '../common/hooks/use_error_toast';
 import type { PackSavedObject, ClearableExecutionDefaults } from './types';
 import type { SharedIntegrationWarning } from '../../common/api/packs/shared_integration_warning';
 import { addSharedIntegrationWarningToasts } from './shared_integration_warning_toast';
-import { addPackDeactivatedToast } from './pack_deactivated_toast';
 
 interface UseUpdatePackProps {
   withRedirect?: boolean;
@@ -80,12 +79,20 @@ export const useUpdatePack = ({ withRedirect, options }: UseUpdatePackProps) => 
             },
           })
         );
-        addPackDeactivatedToast({
-          requestedEnabled: enabled,
-          responseEnabled: response?.data?.enabled,
-          packName: response?.data?.name ?? '',
-          toasts,
-        });
+        // The server stores a pack with no policies disabled, even when it was sent enabled.
+        if (enabled && response?.data?.enabled === false) {
+          toasts.addWarning({
+            title: i18n.translate('xpack.osquery.pack.deactivatedNoPoliciesToast.title', {
+              defaultMessage: 'Pack "{packName}" was deactivated',
+              values: { packName: response.data.name ?? '' },
+            }),
+            text: i18n.translate('xpack.osquery.pack.deactivatedNoPoliciesToast.text', {
+              defaultMessage:
+                'A pack needs at least one agent policy to be active. Assign a policy and enable it again from the packs list.',
+            }),
+          });
+        }
+
         addSharedIntegrationWarningToasts({
           warnings: response?.warnings,
           packId: id,

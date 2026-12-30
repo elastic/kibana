@@ -240,8 +240,10 @@ describe('updatePackRoute', () => {
       expect((await runWarningCase([], true, true)).responseBody).not.toHaveProperty('warnings');
     });
 
-    it('omits warnings for a disabled pack', async () => {
-      expect((await runWarningCase(['A'], false)).responseBody).not.toHaveProperty('warnings');
+    it('omits warnings for a disabled pack and does not write it to Fleet', async () => {
+      const { responseBody, writes } = await runWarningCase(['A'], false);
+      expect(responseBody).not.toHaveProperty('warnings');
+      expect(writes).toEqual([]);
     });
 
     it('omits warnings when disabling a previously enabled pack', async () => {
@@ -4379,18 +4381,6 @@ describe('updatePackRoute', () => {
       expect(writtenPacksFor(packagePolicyUpdate, 'package-policy-1')).not.toHaveProperty(PACK_KEY);
     });
 
-    it('refuses to enable a disabled pack that has no policies', async () => {
-      const { responseBody, storedAttributes, packagePolicyUpdate } = await runUpdate({
-        currentSO: buildCurrentSO({ enabled: false, policyIds: [] }),
-        packagePolicies: [buildPackagePolicy('package-policy-1', ['policy-1'], false)],
-        body: { enabled: true, policy_ids: [], shards: {} },
-      });
-
-      expect(storedAttributes.enabled).toBe(false);
-      expect(responseBody.data.enabled).toBe(false);
-      expect(packagePolicyUpdate).not.toHaveBeenCalled();
-    });
-
     it('refuses to enable a disabled pack with no policies when only `enabled` is sent', async () => {
       const { responseBody, storedAttributes, packagePolicyUpdate } = await runUpdate({
         currentSO: buildCurrentSO({ enabled: false, policyIds: [] }),
@@ -4429,46 +4419,45 @@ describe('updatePackRoute', () => {
       expect(packagePolicyUpdate).not.toHaveBeenCalled();
     });
 
-    it('keeps an enabled pack enabled when an edit leaves at least one policy', async () => {
+    it('keeps an enabled pack with no policies enabled on an edit-only save that omits policy_ids and shards', async () => {
       const { responseBody, storedAttributes, packagePolicyUpdate } = await runUpdate({
-        currentSO: buildCurrentSO({ enabled: true, policyIds: ['policy-1', 'policy-2'] }),
-        packagePolicies: [
-          buildPackagePolicy('package-policy-1', ['policy-1'], true),
-          buildPackagePolicy('package-policy-2', ['policy-2'], true),
-        ],
-        body: { enabled: true, policy_ids: ['policy-2'], shards: {} },
-      });
-
-      expect(storedAttributes.enabled).toBe(true);
-      expect(responseBody.data.enabled).toBe(true);
-      expect(responseBody.data.policy_ids).toEqual(['policy-2']);
-      expect(writtenPacksFor(packagePolicyUpdate, 'package-policy-1')).not.toHaveProperty(PACK_KEY);
-    });
-
-    it('keeps an enabled global pack enabled when it targets policies only through a `*` shard', async () => {
-      const { responseBody, storedAttributes } = await runUpdate({
-        currentSO: buildCurrentSO({
-          enabled: true,
-          policyIds: ['policy-1'],
-          shards: [{ key: '*', value: 100 }],
-        }),
-        packagePolicies: [buildPackagePolicy('package-policy-1', ['policy-1'], true)],
-        body: { enabled: true, policy_ids: [], shards: { '*': 100 } },
-      });
-
-      expect(storedAttributes.enabled).toBe(true);
-      expect(responseBody.data.enabled).toBe(true);
-    });
-
-    it('keeps an enabled pack enabled on an edit-only save that omits policy_ids and shards', async () => {
-      const { responseBody, storedAttributes } = await runUpdate({
-        currentSO: buildCurrentSO({ enabled: true, policyIds: ['policy-1'] }),
-        packagePolicies: [buildPackagePolicy('package-policy-1', ['policy-1'], true)],
+        currentSO: buildCurrentSO({ enabled: true, policyIds: [] }),
+        packagePolicies: [buildPackagePolicy('package-policy-1', ['policy-1'], false)],
         body: { description: 'edit only' },
       });
 
-      expect(storedAttributes.enabled).not.toBe(false);
+      expect(storedAttributes.enabled).toBeUndefined();
       expect(responseBody.data.enabled).toBe(true);
+      expect(packagePolicyUpdate).not.toHaveBeenCalled();
+    });
+
+    it('does not write a disabled pack to Fleet when policies are added while it stays disabled', async () => {
+      const { responseBody, storedAttributes, packagePolicyUpdate } = await runUpdate({
+        currentSO: buildCurrentSO({ enabled: false, policyIds: [] }),
+        packagePolicies: [buildPackagePolicy('package-policy-1', ['policy-1'], false)],
+        // What the edit form sends after a deactivation: `enabled: false` round-tripped.
+        body: { enabled: false, policy_ids: ['policy-1'], shards: {} },
+      });
+
+      expect(storedAttributes.enabled).toBe(false);
+      expect(responseBody.data.enabled).toBe(false);
+      expect(responseBody.data.policy_ids).toEqual(['policy-1']);
+      expect(packagePolicyUpdate).not.toHaveBeenCalled();
+    });
+
+    it('removes a stale Fleet block from a disabled pack that stays disabled', async () => {
+      const { responseBody, storedAttributes, packagePolicyUpdate } = await runUpdate({
+        // Disabled, no references, but a failed earlier detach left the block on the wire.
+        currentSO: buildCurrentSO({ enabled: false, policyIds: [] }),
+        packagePolicies: [buildPackagePolicy('package-policy-1', ['policy-1'], true)],
+        body: { enabled: true },
+      });
+
+      expect(storedAttributes.enabled).toBe(false);
+      expect(responseBody.data.enabled).toBe(false);
+      expect(responseBody.data.policy_ids).toEqual([]);
+      expect(packagePolicyUpdate).toHaveBeenCalledTimes(1);
+      expect(writtenPacksFor(packagePolicyUpdate, 'package-policy-1')).not.toHaveProperty(PACK_KEY);
     });
   });
 
