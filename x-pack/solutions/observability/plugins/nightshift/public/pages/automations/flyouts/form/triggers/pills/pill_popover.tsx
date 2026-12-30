@@ -19,6 +19,7 @@ export const PillPopover = ({
   children,
   testSubject,
   isInvalid = false,
+  isDisabled = false,
   buttonEbt = {
     action: NIGHTSHIFT_EBT_ACTIONS.OPEN_AUTOMATION_TRIGGER_FILTER,
     element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_FORM,
@@ -29,6 +30,7 @@ export const PillPopover = ({
   children: (close: () => void) => React.ReactNode;
   testSubject: string;
   isInvalid?: boolean;
+  isDisabled?: boolean;
   buttonEbt?: Parameters<typeof getEbtProps>[0];
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -44,6 +46,7 @@ export const PillPopover = ({
           compressed
           fullWidth={false}
           isInvalid={isInvalid}
+          isDisabled={isDisabled}
           aria-invalid={isInvalid}
           value={label}
           aria-label={ariaLabel}
