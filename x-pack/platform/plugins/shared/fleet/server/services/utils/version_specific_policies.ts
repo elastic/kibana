@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { coerce, satisfies } from 'semver';
+import { coerce, rcompare, satisfies } from 'semver';
+import type { SemVer } from 'semver';
 
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 
@@ -228,17 +229,13 @@ export async function getAgentVersionsForVersionSpecificPolicies(): Promise<stri
       commonVersions.push(`${coercedKibanaVersion.major}.${coercedKibanaVersion.minor - 1}`);
     }
     const availableVersions = await AgentService.getAvailableVersions();
+    // previous major's latest minor, compared as versions and not strings: 8.19 is newer than 8.9
     const previousMajorLatestMinor = availableVersions
-      .sort((a, b) => b.localeCompare(a))
-      .find((version) => version.startsWith(`${coercedKibanaVersion.major - 1}.`));
-    // previous major's latest minor
+      .map((version) => coerce(version))
+      .filter((version): version is SemVer => version?.major === coercedKibanaVersion.major - 1)
+      .sort(rcompare)[0];
     if (previousMajorLatestMinor) {
-      const coercedPreviousMajorLatestMinor = coerce(previousMajorLatestMinor);
-      if (coercedPreviousMajorLatestMinor) {
-        commonVersions.push(
-          `${coercedPreviousMajorLatestMinor.major}.${coercedPreviousMajorLatestMinor.minor}`
-        );
-      }
+      commonVersions.push(`${previousMajorLatestMinor.major}.${previousMajorLatestMinor.minor}`);
     }
   }
   appContextService

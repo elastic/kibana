@@ -67,6 +67,17 @@ describe('getAgentVersionsForVersionSpecificPolicies', () => {
     const result = await getAgentVersionsForVersionSpecificPolicies();
     expect(result).toEqual(['9.3', '9.2', '8.9']);
   });
+
+  it('should compare the versions of the previous major as versions, not strings', async () => {
+    const availableVersions = ['9.3.0', '8.9.3', '8.19.27', '8.18.8', '7.17.29'];
+    jest.mocked(AgentService.getAvailableVersions).mockResolvedValueOnce(availableVersions);
+
+    const result = await getAgentVersionsForVersionSpecificPolicies();
+
+    expect(result).toEqual(['9.3', '9.2', '8.19']);
+    // the list of available versions is not sorted in place
+    expect(availableVersions).toEqual(['9.3.0', '8.9.3', '8.19.27', '8.18.8', '7.17.29']);
+  });
 });
 
 describe('getVersionSpecificPolicies', () => {
