@@ -1163,6 +1163,7 @@ describe('When using Actions service utilities', () => {
 
     const successful = buildAgentState({ isCompleted: true, wasSuccessful: true });
     const failed = buildAgentState({ isCompleted: true, wasSuccessful: false });
+    const canceled = buildAgentState({ isCompleted: true, wasSuccessful: false, wasCanceled: true });
     const pending = buildAgentState();
     const expired = buildAgentState({ isExpired: true });
 
@@ -1172,7 +1173,7 @@ describe('When using Actions service utilities', () => {
       ${'single agent pending'}          | ${{ a: pending }}                          | ${false}    | ${false}  | ${'pending'}
       ${'single agent successful'}       | ${{ a: successful }}                       | ${false}    | ${false}  | ${'successful'}
       ${'single agent failed'}           | ${{ a: failed }}                           | ${false}    | ${false}  | ${'failed'}
-      ${'single agent canceled'}         | ${{ a: failed }}                           | ${true}     | ${false}  | ${'canceled'}
+      ${'single agent canceled'}         | ${{ a: canceled }}                         | ${true}     | ${false}  | ${'canceled'}
       ${'no agents'}                     | ${{}}                                      | ${false}    | ${false}  | ${'pending'}
       ${'all agents successful'}         | ${{ a: successful, b: successful }}        | ${false}    | ${false}  | ${'successful'}
       ${'all agents failed'}             | ${{ a: failed, b: failed }}                | ${false}    | ${false}  | ${'failed'}

@@ -342,7 +342,12 @@ export const getActionStatus = ({
     return { isExpired, status: 'pending' };
   }
 
-  if (wasCanceled) {
+  // If all were canceled, then show overall canceled status
+  const canceledCount = agentStates.filter(
+    ({ isCompleted, wasCanceled: hostWasCanceled }) => isCompleted && hostWasCanceled
+  ).length;
+
+  if (wasCanceled && canceledCount === agentStates.length) {
     return { isExpired, status: 'canceled' };
   }
 
@@ -355,7 +360,7 @@ export const getActionStatus = ({
     return { isExpired, status: 'successful' };
   }
 
-  return { isExpired, status: successCount === 0 ? 'failed' : 'partial' };
+  return { isExpired, status: successCount === 0 && canceledCount === 0 ? 'failed' : 'partial' };
 };
 
 interface NormalizedAgentActionResponse<
