@@ -1541,6 +1541,21 @@ describe('object-level security in the repository', () => {
         expectNoWrites();
       });
 
+      it('reports an object in another space as missing', async () => {
+        client.get.mockResponseOnce(
+          createRawDoc(ACL_TYPE, 'visible', { acl: RUN_ONLY_ACL, namespaces: ['other_space'] })
+        );
+        mockAuthorizedChange();
+
+        await expect(
+          createRepository().changeAcl(ACL_TYPE, 'visible', CHANGE, { version: READ_VERSION })
+        ).rejects.toMatchObject({ output: { statusCode: 404 } });
+
+        expect(olsExtension.authorizeObjects).not.toHaveBeenCalled();
+        expect(olsExtension.authorizeAclChange).not.toHaveBeenCalled();
+        expectNoWrites();
+      });
+
       it('reports a hidden object as missing, even when the version is stale', async () => {
         client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'hidden', { acl: PRIVATE_ACL }));
 
