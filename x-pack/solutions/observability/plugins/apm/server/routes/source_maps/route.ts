@@ -21,12 +21,13 @@ import {
   createFleetSourceMapArtifact,
   deleteFleetSourcemapArtifact,
   deleteReplacedSourceMapArtifact,
+  deleteUnreferencedSourceMapArtifact,
   getCleanedBundleFilePath,
   getSourceMapArtifactSpaceId,
   listSourceMapArtifacts,
   updateSourceMapsOnFleetPolicies,
 } from '../fleet/source_maps';
-import { createApmSourceMap, getApmSourceMapFleetId } from './create_apm_source_map';
+import { createApmSourceMap, getExistingApmSourceMap } from './create_apm_source_map';
 import { deleteApmSourceMap } from './delete_apm_sourcemap';
 import { throwMappedSourceMapRouteError } from './map_source_map_route_error';
 import {
@@ -143,12 +144,13 @@ const uploadSourceMapRoute = createApmServerRoute({
     try {
       if (fleetPluginStart) {
         const { spaceId } = request;
-        const existingFleetId = await getApmSourceMapFleetId({
-          internalESClient,
+        const sourceMapIdParams = {
           bundleFilepath: cleanedBundleFilepath,
           serviceName,
           serviceVersion,
-        });
+        };
+        const existing = await getExistingApmSourceMap({ internalESClient, ...sourceMapIdParams });
+        const existingFleetId = existing.exists ? existing.fleetId : undefined;
         const existingSpaceId = existingFleetId
           ? await getSourceMapArtifactSpaceId({ id: existingFleetId, fleetPluginStart })
           : undefined;
@@ -177,16 +179,24 @@ const uploadSourceMapRoute = createApmServerRoute({
           },
         });
 
-        // sync source map to APM managed index
+        // sync source map to APM managed index, unless a concurrent upload changed it since it was read
         await createApmSourceMap({
           internalESClient,
           logger,
           fleetId: artifact.id,
           created: artifact.created,
           sourceMapContent,
-          bundleFilepath: cleanedBundleFilepath,
-          serviceName,
-          serviceVersion,
+          ...sourceMapIdParams,
+          existing,
+        }).catch(async (error: unknown): Promise<never> => {
+          const current = await getExistingApmSourceMap({ internalESClient, ...sourceMapIdParams });
+          await deleteUnreferencedSourceMapArtifact({
+            artifactId: artifact.id,
+            referencedArtifactId: current.exists ? current.fleetId : undefined,
+            fleetPluginStart,
+            logger,
+          });
+          throw error;
         });
 
         // the replaced artifact is no longer referenced by the index, so remove it before it is applied next to the new one

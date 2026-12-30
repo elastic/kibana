@@ -5,7 +5,6 @@
  * 2.0.
  */
 import { unzip as unzipAsyncCallback } from 'zlib';
-import type { APIReturnType } from '@kbn/apm-plugin/public/services/rest/create_call_apm_api';
 import type { ApmSourceMap } from '@kbn/apm-plugin/server/routes/source_maps/create_apm_source_map_index_template';
 import type { SourceMap } from '@kbn/apm-api-shared';
 import expect from '@kbn/expect';
@@ -138,14 +137,13 @@ export default function ApiTest({ getService }: FtrProviderContext) {
       }
     }
 
-    let resp: APIReturnType<'POST /api/apm/sourcemaps 2023-10-31'>;
     describe('upload source map', () => {
       after(async () => {
         await Promise.all([deleteAllFleetSourceMaps(), deleteAllApmSourceMaps()]);
       });
 
       before(async () => {
-        resp = await uploadSourcemap({
+        await uploadSourcemap({
           serviceName: 'uploading-test',
           serviceVersion: '1.0.0',
           bundleFilePath: 'bar',

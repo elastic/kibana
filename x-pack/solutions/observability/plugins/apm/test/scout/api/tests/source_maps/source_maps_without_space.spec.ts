@@ -105,6 +105,8 @@ apiTest.describe(
     let allSpacesHeaders: Record<string, string>;
     let artifactWriterClient: Client;
     let createSourceMapWithoutSpace: (serviceName: string) => Promise<string>;
+    // every source map this run created, with the space to delete it from; replaced uploads have no id
+    const createdSourceMaps: Array<{ id: string | undefined; spaceId: string }> = [];
 
     apiTest.beforeAll(async ({ apiClient, apiServices, esClient, requestAuth }) => {
       await apiServices.spaces.create({ id: OTHER_SPACE_ID });
@@ -152,6 +154,8 @@ apiTest.describe(
         });
         expect(uploadResponse).toHaveStatusCode(200);
         const { id } = uploadResponse.body;
+        // a source map without a space is deleted from any space
+        createdSourceMaps.push({ id, spaceId: 'default' });
 
         const { result } = await artifactWriterClient.update({
           index: FLEET_ARTIFACTS_INDEX,
@@ -165,28 +169,17 @@ apiTest.describe(
     });
 
     apiTest.afterAll(async ({ apiClient, apiServices, esClient }) => {
-      // source maps without a space are deleted from any space, the replacing ones from the space they are in
-      for (const spaceId of ['default', OTHER_SPACE_ID]) {
-        const listResponse = await apiClient.get(
-          `${getSpacePath(spaceId)}${SOURCE_MAPS_API}?perPage=100`,
-          { headers: allSpacesHeaders, responseType: 'json' }
-        );
-        const ids: string[] = listResponse.body.artifacts
-          .filter(({ identifier }: { identifier: string }) =>
-            identifier.startsWith(SERVICE_NAME_PREFIX)
-          )
-          .map(({ id }: { id: string }) => id);
-        await Promise.all(
-          ids.map((id) =>
+      // source maps the tests deleted or replaced are gone already: those deletes return 404
+      await Promise.all(
+        createdSourceMaps
+          .filter((sourceMap): sourceMap is { id: string; spaceId: string } => !!sourceMap.id)
+          .map(({ id, spaceId }) =>
             apiClient.delete(
               `${getSpacePath(spaceId)}${SOURCE_MAPS_API}/${encodeURIComponent(id)}`,
-              {
-                headers: allSpacesHeaders,
-              }
+              { headers: allSpacesHeaders }
             )
           )
-        );
-      }
+      );
       await esClient.security.deleteUser({ username: ARTIFACT_WRITER_USER });
       await esClient.security.deleteRole({ name: ARTIFACT_WRITER_ROLE });
       await apiServices.spaces.delete(OTHER_SPACE_ID);
@@ -232,8 +225,11 @@ apiTest.describe(
           const replaceResponse = await apiClient.post(`${spacePath}${SOURCE_MAPS_API}`, {
             headers: { ...headers, ...formHeaders },
             body: buffer,
+            responseType: 'json',
           });
           expect(replaceResponse).toHaveStatusCode(replaceStatus);
+          // a replacing source map belongs to the space of the request; a refused upload has no id
+          createdSourceMaps.push({ id: replaceResponse.body.id, spaceId: requestSpaceId });
         });
       }
     );

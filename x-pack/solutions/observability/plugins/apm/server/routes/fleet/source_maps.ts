@@ -254,6 +254,31 @@ export async function deleteReplacedSourceMapArtifact({
   );
 }
 
+/**
+ * Removes the artifact of an upload that did not make it into the index, unless the index points at that
+ * same artifact because a concurrent upload stored the same content. A failure is logged.
+ */
+export async function deleteUnreferencedSourceMapArtifact({
+  artifactId,
+  referencedArtifactId,
+  fleetPluginStart,
+  logger,
+}: {
+  artifactId: string;
+  referencedArtifactId: string | undefined;
+  fleetPluginStart: FleetPluginStart;
+  logger: Logger;
+}): Promise<void> {
+  if (artifactId === referencedArtifactId) {
+    return;
+  }
+  await deleteFleetSourcemapArtifact({ id: artifactId, fleetPluginStart }).catch(
+    (error: unknown): void => {
+      logger.warn(`Could not delete the unreferenced source map artifact ${artifactId}: ${error}`);
+    }
+  );
+}
+
 export async function updateSourceMapsOnFleetPolicies({
   coreStart,
   fleetPluginStart,

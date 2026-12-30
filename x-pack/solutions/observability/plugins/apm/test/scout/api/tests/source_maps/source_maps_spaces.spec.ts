@@ -29,22 +29,26 @@ const getSourceMapForm = (): { buffer: Buffer; headers: Record<string, string> }
 apiTest.describe('APM source maps in spaces', { tag: tags.stateful.classic }, () => {
   let defaultSpaceHeaders: Record<string, string>;
   let otherSpaceHeaders: Record<string, string>;
+  let bothSpacesHeaders: Record<string, string>;
   let sourceMapId: string;
+  // the source map uploaded over it from the other space, if that test got that far
+  let replacementSourceMapId: string | undefined;
 
   apiTest.beforeAll(async ({ apiClient, apiServices, requestAuth }) => {
     await apiServices.spaces.create({ id: OTHER_SPACE_ID });
 
-    const [defaultSpaceHeader, otherSpaceHeader] = await Promise.all(
-      ['default', OTHER_SPACE_ID].map(async (spaceId) => {
+    const [defaultSpaceHeader, otherSpaceHeader, bothSpacesHeader] = await Promise.all(
+      [['default'], [OTHER_SPACE_ID], ['default', OTHER_SPACE_ID]].map(async (spaces) => {
         const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole({
           elasticsearch: { cluster: [], indices: [] },
-          kibana: [{ base: [], feature: { apm: ['all'] }, spaces: [spaceId] }],
+          kibana: [{ base: [], feature: { apm: ['all'] }, spaces }],
         });
         return { ...COMMON_HEADERS, 'elastic-api-version': '2023-10-31', ...apiKeyHeader };
       })
     );
     defaultSpaceHeaders = defaultSpaceHeader;
     otherSpaceHeaders = otherSpaceHeader;
+    bothSpacesHeaders = bothSpacesHeader;
 
     const { buffer, headers } = getSourceMapForm();
     const response = await apiClient.post(SOURCE_MAPS_API, {
@@ -60,6 +64,12 @@ apiTest.describe('APM source maps in spaces', { tag: tags.stateful.classic }, ()
     await apiClient.delete(`${SOURCE_MAPS_API}/${encodeURIComponent(sourceMapId)}`, {
       headers: defaultSpaceHeaders,
     });
+    if (replacementSourceMapId) {
+      await apiClient.delete(
+        `${OTHER_SPACE_PATH}${SOURCE_MAPS_API}/${encodeURIComponent(replacementSourceMapId)}`,
+        { headers: bothSpacesHeaders }
+      );
+    }
     await apiServices.spaces.delete(OTHER_SPACE_ID);
   });
 
@@ -106,16 +116,7 @@ apiTest.describe('APM source maps in spaces', { tag: tags.stateful.classic }, ()
 
   apiTest(
     'replaces a source map from another space with privileges in that space',
-    async ({ apiClient, requestAuth }) => {
-      const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole({
-        elasticsearch: { cluster: [], indices: [] },
-        kibana: [{ base: [], feature: { apm: ['all'] }, spaces: ['default', OTHER_SPACE_ID] }],
-      });
-      const bothSpacesHeaders = {
-        ...COMMON_HEADERS,
-        'elastic-api-version': '2023-10-31',
-        ...apiKeyHeader,
-      };
+    async ({ apiClient }) => {
       const { buffer, headers } = getSourceMapForm();
       const response = await apiClient.post(`${OTHER_SPACE_PATH}${SOURCE_MAPS_API}`, {
         headers: { ...bothSpacesHeaders, ...headers },
@@ -123,6 +124,7 @@ apiTest.describe('APM source maps in spaces', { tag: tags.stateful.classic }, ()
         responseType: 'json',
       });
       expect(response).toHaveStatusCode(200);
+      replacementSourceMapId = response.body.id;
 
       const listResponse = await apiClient.get(SOURCE_MAPS_API, {
         headers: defaultSpaceHeaders,
