@@ -14,6 +14,7 @@ import {
   getManagedWorkflowDefinition,
 } from '@kbn/workflows/managed';
 import { WorkflowRunFixture } from '@kbn/workflows-execution-engine/test_helpers';
+import { CHECK_WORKER_DEPENDENCIES_STEP_ID } from '../../../../common/step_types/check_worker_dependencies';
 
 jest.setTimeout(120_000);
 
@@ -98,9 +99,28 @@ const runSweep = async ({
   return fixture;
 };
 
+/**
+ * The shipped worker opens with the dependency guard, which only runs for a persisted managed
+ * execution and has its own integration test. This test is about how the sweep failure reaches
+ * the worker run, so the guard is stubbed as "nothing is missing".
+ */
+const stubGuardStep = (fixture: WorkflowRunFixture): void => {
+  const definition = {
+    id: CHECK_WORKER_DEPENDENCIES_STEP_ID,
+    handler: async () => ({ output: { missing: [], unknown: [], message: '' } }),
+  };
+  fixture.dependencies.workflowsExtensions.hasStepDefinition = jest.fn(
+    (type: string) => type === definition.id
+  ) as never;
+  fixture.dependencies.workflowsExtensions.getStepDefinition = jest.fn((type: string) =>
+    type === definition.id ? definition : undefined
+  ) as never;
+};
+
 /** Runs the shipped Rule Coverage worker with `sweep` as the execution of its sync child. */
 const runWorker = async (sweep: EsWorkflowExecution): Promise<WorkflowRunFixture> => {
   const fixture = createFixture();
+  stubGuardStep(fixture);
   jest.spyOn(WorkflowRepository.prototype, 'getWorkflow').mockResolvedValue({
     id: ALERTZERO_COVERAGE_WORKER_WORKFLOW_ID,
     enabled: true,

@@ -61,7 +61,11 @@ import {
 } from './context_engine/write_gate';
 import { initializeManagedWorkflows } from './managed_workflows/initialize_managed_workflows';
 import { installRegisteredWorkerForRequest } from './managed_workflows/worker_registry';
-import { createWorkerDependencyEvaluators } from './managed_workflows/worker_dependencies';
+import {
+  createWarnThrottle,
+  createWorkerDependencyEvaluation,
+  createWorkerDependencyEvaluators,
+} from './managed_workflows/worker_dependencies';
 import { WatchesService } from './services/watches/watches_service';
 import { WorkersService } from './services/workers/workers_service';
 import { createGetWorkerBlockingReasons } from './services/workers/worker_blocking_reasons';
@@ -115,6 +119,13 @@ export class AlertZeroPlugin implements Plugin<
   private workflowsManagementApi?: WorkflowsServerPluginSetup['management'];
   /** Resolved during `start`; the report step awaits it for its owner-bound managed check. */
   private managedWorkflows?: Promise<PluginScopedManagedWorkflowsApi | undefined>;
+  /** Shared by the Workers list and the dependency guard step; both read core and Fleet lazily. */
+  private readonly workerDependencyEvaluators = createWorkerDependencyEvaluators({
+    getCoreStart: () => this.requireCoreStart(),
+    getFleet: () => this.fleet,
+  });
+  /** Keeps a dependency that is always unknown (no Fleet) from logging a warning on every run. */
+  private readonly workerDependencyWarnThrottle = createWarnThrottle();
 
   /** Created during `start`; routes resolve them lazily after managed-workflow initialization. */
   private watchesService?: WatchesService;
@@ -254,6 +265,18 @@ export class AlertZeroPlugin implements Plugin<
         });
       },
       logger: this.logger.get('telemetry'),
+      workerDependencies: {
+        createEvaluation: (spaceId) =>
+          createWorkerDependencyEvaluation({
+            evaluators: this.workerDependencyEvaluators,
+            spaceId,
+            logger: this.logger.get('workers'),
+            shouldWarn: this.workerDependencyWarnThrottle,
+          }),
+        getManagedWorkflows: async () => this.managedWorkflows,
+        getWorkflowsManagement: () => this.workflowsManagementApi,
+        logger: this.logger.get('workers'),
+      },
       workflowsExtensions,
     });
     if (agentBuilder && proposals && agenticInvestigations) {
@@ -476,10 +499,7 @@ export class AlertZeroPlugin implements Plugin<
       },
       createGetWorkerBlockingReasons(
         plugins.searchInferenceEndpoints,
-        createWorkerDependencyEvaluators({
-          getCoreStart: () => this.requireCoreStart(),
-          getFleet: () => this.fleet,
-        }),
+        this.workerDependencyEvaluators,
         this.logger.get('workers')
       ),
       this.threatIntelSupplyService

@@ -22,6 +22,8 @@ import {
 } from './summarize_investigation';
 import type { ReportWorkerOutcomeStepDeps } from './report_worker_outcome/report_worker_outcome_step';
 import { getReportWorkerOutcomeStepDefinition } from './report_worker_outcome/report_worker_outcome_step';
+import type { CheckWorkerDependenciesStepDeps } from './check_worker_dependencies';
+import { getCheckWorkerDependenciesStepDefinition } from './check_worker_dependencies';
 
 /** Registers the shared steps, then every step each Worker declares. */
 export const registerStepDefinitions = ({
@@ -78,12 +80,17 @@ export { getResolveProposalsStepDefinition } from './resolve_proposals';
 
 export { OPT_IN_TIMEOUT_MS as REPORT_STEP_OPT_IN_TIMEOUT_MS } from './report_worker_outcome/report_worker_outcome_step';
 
-/** Registers the `alertzero.reportWorkerOutcome` step during plugin setup. */
+/** Registers the `alertzero.reportWorkerOutcome` and `alertzero.checkWorkerDependencies` steps during plugin setup. */
 export const registerAlertZeroStepDefinitions = ({
   workflowsExtensions,
+  workerDependencies,
   ...deps
 }: ReportWorkerOutcomeStepDeps & {
   workflowsExtensions: Pick<WorkflowsExtensionsServerPluginSetup, 'registerStepDefinition'>;
+  workerDependencies: CheckWorkerDependenciesStepDeps;
 }): void => {
   workflowsExtensions.registerStepDefinition(getReportWorkerOutcomeStepDefinition(deps));
+  workflowsExtensions.registerStepDefinition(
+    getCheckWorkerDependenciesStepDefinition(workerDependencies)
+  );
 };

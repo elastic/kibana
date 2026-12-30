@@ -28,6 +28,7 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
         },
       },
       { steps: { search_pending_indicators: { error: { message: 'search failed' } } } },
+      { steps: { check_worker_dependencies: { output: { missing: ['context_engine'] } } } },
     ],
     workerId: SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID,
     workflowId: ALERTZERO_WORKER_FORENSICS_ENDPOINT_ANALYSIS_WORKFLOW_ID,

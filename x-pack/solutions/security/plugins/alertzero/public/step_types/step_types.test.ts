@@ -11,6 +11,7 @@ import { alertTriagePublicStepDefinitions } from '../workers/alert_triage/step_d
 import { continuousThreatHuntPublicStepDefinitions } from '../workers/continuous_threat_hunt/step_definitions';
 import { REMOTE_INDEX_TARGETS_STEP_ID } from '../../common/step_types/remote_index_targets';
 import { RESOLVE_PROPOSALS_STEP_ID } from '../../common/step_types/resolve_proposals';
+import { CHECK_WORKER_DEPENDENCIES_STEP_ID } from '../../common/step_types/check_worker_dependencies';
 import { RESOLVE_WORKER_RUN_VERDICT_STEP_ID } from '../../common/step_types/resolve_worker_run_verdict';
 import { SUMMARIZE_INVESTIGATION_STEP_ID } from '../../common/step_types/summarize_investigation';
 import { AlertZeroStepIcon } from './alertzero_step_icon';
@@ -48,6 +49,7 @@ describe('AlertZero public step definitions', () => {
       ...continuousThreatHuntPublicStepDefinitions.map(({ id }) => id),
       REMOTE_INDEX_TARGETS_STEP_ID,
       RESOLVE_WORKER_RUN_VERDICT_STEP_ID,
+      CHECK_WORKER_DEPENDENCIES_STEP_ID,
     ]);
   });
 

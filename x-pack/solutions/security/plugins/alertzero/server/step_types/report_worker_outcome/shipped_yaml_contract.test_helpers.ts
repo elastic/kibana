@@ -56,7 +56,7 @@ export interface YamlStep {
   else?: YamlStep[];
   cases?: Array<{ steps: YamlStep[] }>;
   default?: YamlStep[];
-  'on-failure'?: { fallback?: YamlStep[] };
+  'on-failure'?: { continue?: boolean; fallback?: YamlStep[] };
 }
 
 /**

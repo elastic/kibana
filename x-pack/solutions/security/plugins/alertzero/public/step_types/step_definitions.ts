@@ -12,6 +12,7 @@ import { resolveProposalsPublicStepDefinition } from './resolve_proposals_step';
 import { summarizeInvestigationPublicStepDefinition } from './summarize_investigation_step';
 import { continuousThreatHuntPublicStepDefinitions } from '../workers/continuous_threat_hunt/step_definitions';
 import { remoteIndexTargetsPublicStepDefinition } from './remote_index_targets_step';
+import { checkWorkerDependenciesPublicStepDefinition } from './check_worker_dependencies_step';
 import { resolveWorkerRunVerdictPublicStepDefinition } from './resolve_worker_run_verdict_step';
 
 /** Every AlertZero workflow step, as the server registers them. */
@@ -23,4 +24,5 @@ export const alertZeroStepDefinitions: readonly PublicStepDefinition[] = [
   ...continuousThreatHuntPublicStepDefinitions,
   remoteIndexTargetsPublicStepDefinition,
   resolveWorkerRunVerdictPublicStepDefinition,
+  checkWorkerDependenciesPublicStepDefinition,
 ];
