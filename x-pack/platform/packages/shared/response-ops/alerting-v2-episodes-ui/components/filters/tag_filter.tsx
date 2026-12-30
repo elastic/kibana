@@ -32,7 +32,7 @@ interface AlertEpisodesTagFilterProps {
 
 const toOptions = (tags: string[]) => tags.map((tag) => ({ label: tag, value: tag }));
 
-const NO_RULE_TAGS: string[] = [];
+const NO_TAGS: string[] = [];
 
 const NO_MATCH = -1;
 
@@ -47,7 +47,7 @@ const getMatchRank = (tag: string, query: string): number => {
 export function AlertEpisodesTagFilter({
   selectedTags,
   onTagsChange,
-  ruleTags = NO_RULE_TAGS,
+  ruleTags = NO_TAGS,
   services,
   timeRange,
   'data-test-subj': dataTestSubj = 'tagFilter',
@@ -56,12 +56,15 @@ export function AlertEpisodesTagFilter({
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, TAG_SEARCH_DEBOUNCE_MS).trim();
 
-  const { data: tagOptions = [], isLoading } = useFetchEpisodeTagOptions({ services, timeRange });
-  const { data: searchedTags = [], isLoading: isSearchLoading } = useFetchEpisodeTagOptions({
+  const { data: defaultOptions, isLoading } = useFetchEpisodeTagOptions({ services, timeRange });
+  const { data: searchOptions, isLoading: isSearchLoading } = useFetchEpisodeTagOptions({
     services,
     timeRange,
     search: debouncedSearch,
   });
+  const tagOptions = defaultOptions?.tags ?? NO_TAGS;
+  const searchedTags = searchOptions?.tags ?? NO_TAGS;
+  const isIncomplete = debouncedSearch ? searchOptions?.isIncomplete : defaultOptions?.isIncomplete;
 
   const selectedValues = useMemo(() => selectedTags ?? [], [selectedTags]);
 
@@ -132,7 +135,9 @@ export function AlertEpisodesTagFilter({
         onSearchChange={setSearch}
         searchPlaceholder={i18n.TAG_FILTER_SEARCH_PLACEHOLDER}
         emptyMessage={i18n.TAG_FILTER_NO_MATCH}
-        isLoading={isLoading || isSearchLoading}
+        isLoading={isLoading}
+        isSearching={Boolean(debouncedSearch) && isSearchLoading}
+        notice={isIncomplete ? i18n.TAG_FILTER_INCOMPLETE : undefined}
         data-test-subj={`${dataTestSubj}-popover`}
       />
     </EuiPopover>

@@ -18,3 +18,20 @@ const REGEXP_OPERATORS = /[.?+*|{}[\]()"\\#@&<>~]/g;
 /** Escapes user input for literal matching inside a terms aggregation `include`. */
 export const escapeTermsInclude = (query: string): string =>
   query.replace(REGEXP_OPERATORS, (match) => `\\${match}`);
+
+/** Matches a letter in either case; other characters, and letters whose case maps to several characters, match literally. */
+const toCaseInsensitiveCharPattern = (char: string): string => {
+  const lower = char.toLowerCase();
+  const upper = char.toUpperCase();
+  if (lower === upper || Array.from(lower).length !== 1 || Array.from(upper).length !== 1) {
+    return escapeTermsInclude(char);
+  }
+  return `[${lower}${upper}]`;
+};
+
+/**
+ * Builds a terms aggregation `include` matching terms that contain `query` anywhere, ignoring case.
+ * Lucene regexps have no case-insensitive flag, so each letter becomes a two-case character class.
+ */
+export const toCaseInsensitiveContainsInclude = (query: string): string =>
+  `.*${Array.from(query).map(toCaseInsensitiveCharPattern).join('')}.*`;

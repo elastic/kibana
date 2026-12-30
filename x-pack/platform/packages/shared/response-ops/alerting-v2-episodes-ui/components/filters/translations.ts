@@ -38,6 +38,13 @@ export const TAG_FILTER_SEARCH_PLACEHOLDER = i18n.translate(
   }
 );
 
+export const TAG_FILTER_INCOMPLETE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.tagFilter.incompleteTags',
+  {
+    defaultMessage: "Some tags couldn't be loaded.",
+  }
+);
+
 export const TAG_FILTER_NO_MATCH = i18n.translate(
   'xpack.alertingV2EpisodesUi.tagFilter.noMatchingTags',
   {

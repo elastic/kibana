@@ -50,14 +50,14 @@ const hasRuleWithTag = async ({
   return total > 0;
 };
 
-/** Returns the tags of Universal alert rules starting with `search`, including one equal to it. */
+/** Returns the tags of Universal alert rules containing `search` in any case, including one equal to it. */
 export const fetchRuleTagsSearch = async ({
   http,
   search,
   abortSignal,
 }: FetchRuleTagsSearchParams): Promise<string[]> => {
   try {
-    // The most used prefix matches can fill the response, so the exact tag is looked up apart.
+    // The most used matches can fill the response, so the exact tag is looked up apart.
     const [{ tags }, hasExactTag] = await Promise.all([
       http.get<RuleTagsResponse>(`${ALERTING_V2_INTERNAL_RULE_API_PATH}/tags`, {
         query: { search, kind: 'alert' },

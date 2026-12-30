@@ -12,6 +12,9 @@ import { buildAlertEvent, buildCreateRuleData, test, testData } from '../fixture
 const RULE_NAME_PREFIX = 'scout-tags-filter';
 const RULE_TAG = 'scout-tags-filter-rule-tag';
 const ALERT_TAG = 'scout-tags-filter-alert-tag';
+// Carried by a rule without alerts, so the picker only offers it through the rule tag search.
+const SEARCH_ONLY_RULE_NAME = `${RULE_NAME_PREFIX}-search-only`;
+const SEARCH_ONLY_RULE_TAG = 'Scout-Tags-Filter-Search-Only';
 // The rules only carry names and tags; their query never matches so they write no events of their own.
 const MISSING_SOURCE_INDEX = 'scout-tags-filter-missing-source';
 
@@ -30,8 +33,11 @@ test.describe('Alerts page - tags filter', { tag: testData.UI_TAG }, () => {
   const ruleIds: string[] = [];
 
   const deleteSeededRules = async (rules: RulesApiService): Promise<void> => {
-    const nameFilter = Object.values(SEEDED_ALERTS)
-      .map(({ ruleName }) => `metadata.name: "${ruleName}"`)
+    const nameFilter = [
+      ...Object.values(SEEDED_ALERTS).map(({ ruleName }) => ruleName),
+      SEARCH_ONLY_RULE_NAME,
+    ]
+      .map((ruleName) => `metadata.name: "${ruleName}"`)
       .join(' OR ');
     await rules.deleteByQuery({ filter: nameFilter, force: true });
   };
@@ -56,6 +62,12 @@ test.describe('Alerts page - tags filter', { tag: testData.UI_TAG }, () => {
       seededRuleIds[key as keyof typeof SEEDED_ALERTS] = rule.id;
       ruleIds.push(rule.id);
     }
+    await rules.create(
+      buildCreateRuleData({
+        metadata: { name: SEARCH_ONLY_RULE_NAME, tags: [SEARCH_ONLY_RULE_TAG] },
+        query: { base: `FROM ${MISSING_SOURCE_INDEX} | LIMIT 1` },
+      })
+    );
 
     await ruleEvents.seed(
       Object.entries(seededRuleIds).map(([key, ruleId]) =>
@@ -129,5 +141,16 @@ test.describe('Alerts page - tags filter', { tag: testData.UI_TAG }, () => {
     await expect(alertEpisodesList.ruleNameLink(SEEDED_ALERTS.ruleTagged.ruleName)).toBeVisible();
     await expect(alertEpisodesList.ruleNameLink(SEEDED_ALERTS.alertTagged.ruleName)).toBeVisible();
     await expect(alertEpisodesList.ruleNameLink(SEEDED_ALERTS.untagged.ruleName)).toHaveCount(0);
+  });
+
+  test('a search finds rule tags containing the text in any case', async ({ pageObjects }) => {
+    const { alertEpisodesList } = pageObjects;
+
+    await alertEpisodesList.openTagsFilter();
+    await alertEpisodesList.searchTagsFilter('filter-search');
+
+    await expect(alertEpisodesList.tagFilterOption(SEARCH_ONLY_RULE_TAG)).toBeVisible({
+      timeout: testData.UI_SLOW_RENDER_TIMEOUT_MS,
+    });
   });
 });

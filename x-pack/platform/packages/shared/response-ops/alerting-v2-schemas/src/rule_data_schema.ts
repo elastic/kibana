@@ -1173,7 +1173,9 @@ export const ruleTagsParamsSchema = lazySchema(() =>
         .string()
         .max(256)
         .optional()
-        .describe('Prefix to filter tags by. Returns all most-used tags when omitted.'),
+        .describe(
+          'Text the tags must contain, ignoring case. Returns all most-used tags when omitted.'
+        ),
       kind: ruleKindSchema.optional().describe('Restrict tags to rules of the given kind.'),
     })
     .strict()
@@ -1199,7 +1201,7 @@ export const ruleRoutingTagsParamsSchema = lazySchema(() =>
         .max(256)
         .optional()
         .describe(
-          'Prefix to filter routing tags by. Returns all most-used routing tags when omitted.'
+          'Text the routing tags must contain, ignoring case. Returns all most-used routing tags when omitted.'
         ),
     })
     .strict()

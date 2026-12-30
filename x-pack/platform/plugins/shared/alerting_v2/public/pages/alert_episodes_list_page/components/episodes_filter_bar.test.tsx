@@ -139,7 +139,7 @@ describe('EpisodesFilterBar', () => {
     jest.clearAllMocks();
     mockUseEuiContainerQuery.mockReturnValue(false);
     mockUseFetchEpisodeTagOptions.mockReturnValue({
-      data: [],
+      data: { tags: [], isIncomplete: false },
       isLoading: false,
     } as unknown as ReturnType<typeof useFetchEpisodeTagOptions>);
     mockUseFetchEpisodeConnectorSources.mockReturnValue({

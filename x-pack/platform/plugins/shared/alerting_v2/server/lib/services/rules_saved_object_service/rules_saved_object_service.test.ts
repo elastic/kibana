@@ -364,31 +364,22 @@ describe('RulesSavedObjectService', () => {
       expect((call.aggs as any).tags.terms).not.toHaveProperty('include');
     });
 
-    it('adds an escaped prefix include pattern when search is provided', async () => {
-      mockSavedObjectsClient.find.mockResolvedValue(mockTagsResponse([{ key: 'production' }]));
+    it('adds a case-insensitive contains include pattern when search is provided', async () => {
+      mockSavedObjectsClient.find.mockResolvedValue(mockTagsResponse([{ key: 'Prod-DB' }]));
 
-      await rulesSavedObjectService.findTags({ search: 'pro' });
+      await rulesSavedObjectService.findTags({ search: 'db' });
 
       const call = mockSavedObjectsClient.find.mock.calls[0][0];
-      expect((call.aggs as any).tags.terms.include).toBe('pro.*');
+      expect((call.aggs as any).tags.terms.include).toBe('.*[dD][bB].*');
     });
 
-    it('escapes regex special characters in the search prefix', async () => {
+    it('escapes regexp operators in the search', async () => {
       mockSavedObjectsClient.find.mockResolvedValue(mockTagsResponse([]));
 
-      await rulesSavedObjectService.findTags({ search: 'a.b+c' });
+      await rulesSavedObjectService.findTags({ search: '1.2<3' });
 
       const call = mockSavedObjectsClient.find.mock.calls[0][0];
-      expect((call.aggs as any).tags.terms.include).toBe('a\\.b\\+c.*');
-    });
-
-    it('escapes Elasticsearch-only regexp operators in the search prefix', async () => {
-      mockSavedObjectsClient.find.mockResolvedValue(mockTagsResponse([]));
-
-      await rulesSavedObjectService.findTags({ search: 'a<b&c' });
-
-      const call = mockSavedObjectsClient.find.mock.calls[0][0];
-      expect((call.aggs as any).tags.terms.include).toBe('a\\<b\\&c.*');
+      expect((call.aggs as any).tags.terms.include).toBe('.*1\\.2\\<3.*');
     });
 
     it('forwards the SO filter when provided', async () => {

@@ -14,7 +14,7 @@ export interface EpisodeTagOptionRow {
 
 const TAG_OPTIONS_LIMIT = 500;
 
-/** Distinct tags currently set on alerts, most used first, optionally starting with `search`. */
+/** Distinct tags currently set on alerts, most used first, optionally containing `search` in any case. */
 export const buildEpisodeTagOptionsQuery = (spaceId: string, search?: string) => {
   // Each alert's latest tag action wins, so tags that were removed are not listed.
   // prettier-ignore
@@ -31,8 +31,8 @@ export const buildEpisodeTagOptionsQuery = (spaceId: string, search?: string) =>
   }
 
   // A tag equal to the search text sorts first so the limit never drops it.
-  return expanded.where`STARTS_WITH(tags, ${search})`.pipe`STATS alerts = COUNT(*) BY tags`
-    .pipe`EVAL exact = tags == ${search}`
+  return expanded.where`LOCATE(TO_LOWER(tags), ${search.toLowerCase()}) > 0`
+    .pipe`STATS alerts = COUNT(*) BY tags`.pipe`EVAL exact = tags == ${search}`
     .sort(['exact', 'DESC'], ['alerts', 'DESC'], ['tags', 'ASC'])
     .keep('tags')
     .limit(TAG_FILTER_SEARCH_LIMIT);

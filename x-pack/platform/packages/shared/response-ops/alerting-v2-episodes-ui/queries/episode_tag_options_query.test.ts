@@ -18,7 +18,7 @@ describe('buildEpisodeTagOptionsQuery', () => {
     expect(queryString).toContain('action_type == "tag"');
     expect(queryString).toContain('MV_EXPAND tags');
     expect(queryString).toContain('LIMIT 500');
-    expect(queryString).not.toContain('STARTS_WITH');
+    expect(queryString).not.toContain('LOCATE');
   });
 
   it('should list the tags on the most alerts first', () => {
@@ -29,10 +29,12 @@ describe('buildEpisodeTagOptionsQuery', () => {
     );
   });
 
-  it('should only list tags starting with the search text when searching', () => {
-    const queryString = buildEpisodeTagOptionsQuery(SPACE_ID, 'prod"').print('basic');
+  it('should only list tags containing the search text in any case when searching', () => {
+    const queryString = buildEpisodeTagOptionsQuery(SPACE_ID, 'Prod"').print('basic');
 
-    expect(queryString).toContain('| MV_EXPAND tags | WHERE STARTS_WITH(tags, "prod\\"") |');
+    expect(queryString).toContain(
+      '| MV_EXPAND tags | WHERE LOCATE(TO_LOWER(tags), "prod\\"") > 0 |'
+    );
     expect(queryString).toContain('LIMIT 50');
   });
 

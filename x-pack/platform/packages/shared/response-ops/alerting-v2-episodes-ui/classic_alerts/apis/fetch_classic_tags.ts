@@ -9,7 +9,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { HttpStart } from '@kbn/core-http-browser';
 import type { TimeRange } from '@kbn/es-query';
 import { ALERT_RULE_TAGS, ALERT_WORKFLOW_TAGS } from '@kbn/rule-data-utils';
-import { escapeTermsInclude } from '@kbn/alerting-v2-utils';
+import { toCaseInsensitiveContainsInclude } from '@kbn/alerting-v2-utils';
 import { buildClassicAlertsQuery } from '../utils/query';
 import { CLASSIC_ALERTS_TAGS_LIMIT } from '../constants';
 import { TAG_FILTER_SEARCH_LIMIT } from '../../constants';
@@ -22,7 +22,7 @@ import {
 
 export interface FetchClassicAlertsTagsOptions extends BaseRacOptions {
   timeRange?: TimeRange | null;
-  /** Prefix to search workflow and rule tags for. Without it, only workflow tags are listed. */
+  /** Text the workflow and rule tags must contain, ignoring case. Without it, only workflow tags are listed. */
   search?: string;
   abortSignal?: AbortSignal;
   services: { http: HttpStart };
@@ -35,7 +35,7 @@ export const buildClassicAlertsTagsAggs = (
   if (!search) {
     return { tags: { terms: { field: ALERT_WORKFLOW_TAGS, size } } };
   }
-  const include = `${escapeTermsInclude(search)}.*`;
+  const include = toCaseInsensitiveContainsInclude(search);
   return {
     tags_exact: { terms: { field: ALERT_WORKFLOW_TAGS, size: 1, include: [search] } },
     rule_tags_exact: { terms: { field: ALERT_RULE_TAGS, size: 1, include: [search] } },

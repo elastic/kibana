@@ -26,6 +26,19 @@ const mockUseFetchEpisodeTagOptions = jest.mocked(
   useFetchEpisodeTagOptionsModule.useFetchEpisodeTagOptions
 );
 
+type TagOptionsResult = ReturnType<
+  typeof useFetchEpisodeTagOptionsModule.useFetchEpisodeTagOptions
+>;
+
+const tagOptionsResult = (
+  tags: string[] | undefined,
+  { isLoading = false, isIncomplete = false } = {}
+): TagOptionsResult =>
+  ({
+    data: tags ? { tags, isIncomplete } : undefined,
+    isLoading,
+  }) as unknown as TagOptionsResult;
+
 describe('TagFilter', () => {
   const defaultProps = {
     selectedTags: null as string[] | null,
@@ -43,10 +56,7 @@ describe('TagFilter', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUseFetchEpisodeTagOptions.mockReturnValue({
-      data: ['alpha', 'beta'],
-      isLoading: false,
-    } as unknown as ReturnType<typeof useFetchEpisodeTagOptionsModule.useFetchEpisodeTagOptions>);
+    mockUseFetchEpisodeTagOptions.mockReturnValue(tagOptionsResult(['alpha', 'beta']));
   });
 
   describe('rendering', () => {
@@ -111,14 +121,8 @@ describe('TagFilter', () => {
     const lastOptions = () => InlineFilterPopoverSpy.mock.lastCall?.[0].options;
 
     beforeEach(() => {
-      mockUseFetchEpisodeTagOptions.mockImplementation(
-        ({ search }) =>
-          ({
-            data: search ? ['prod-rule', 'production'] : ['alpha', 'prod-alert'],
-            isLoading: false,
-          }) as unknown as ReturnType<
-            typeof useFetchEpisodeTagOptionsModule.useFetchEpisodeTagOptions
-          >
+      mockUseFetchEpisodeTagOptions.mockImplementation(({ search }) =>
+        tagOptionsResult(search ? ['prod-rule', 'production'] : ['alpha', 'prod-alert'])
       );
     });
 
@@ -216,14 +220,8 @@ describe('TagFilter', () => {
         { length: TAG_FILTER_SEARCH_LIMIT },
         (_, index) => `api-prod-${index}`
       );
-      mockUseFetchEpisodeTagOptions.mockImplementation(
-        ({ search }) =>
-          ({
-            data: search ? ['prod'] : partialMatches,
-            isLoading: false,
-          }) as unknown as ReturnType<
-            typeof useFetchEpisodeTagOptionsModule.useFetchEpisodeTagOptions
-          >
+      mockUseFetchEpisodeTagOptions.mockImplementation(({ search }) =>
+        tagOptionsResult(search ? ['prod'] : partialMatches)
       );
       render(<AlertEpisodesTagFilter {...defaultProps} />);
       await openPopover();
@@ -234,6 +232,59 @@ describe('TagFilter', () => {
 
       await waitFor(() => expect(lastOptions()?.[0]).toEqual({ label: 'prod', value: 'prod' }));
       expect(lastOptions()).toHaveLength(TAG_FILTER_SEARCH_LIMIT);
+    });
+
+    it('keeps the matching options listed while the search is loading', async () => {
+      mockUseFetchEpisodeTagOptions.mockImplementation(({ search }) =>
+        search
+          ? tagOptionsResult(undefined, { isLoading: true })
+          : tagOptionsResult(['alpha', 'prod-alert'])
+      );
+      render(<AlertEpisodesTagFilter {...defaultProps} />);
+      await openPopover();
+
+      act(() => {
+        InlineFilterPopoverSpy.mock.calls[0][0].onSearchChange?.('prod');
+      });
+
+      await waitFor(() =>
+        expect(mockUseFetchEpisodeTagOptions).toHaveBeenCalledWith(
+          expect.objectContaining({ search: 'prod' })
+        )
+      );
+      expect(screen.getByText('prod-alert')).toBeInTheDocument();
+      expect(screen.queryByText('alpha')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('incomplete tags', () => {
+    it('warns when some default tags could not be loaded', async () => {
+      mockUseFetchEpisodeTagOptions.mockReturnValue(
+        tagOptionsResult(['alpha'], { isIncomplete: true })
+      );
+      render(<AlertEpisodesTagFilter {...defaultProps} />);
+      await openPopover();
+
+      expect(screen.getByText("Some tags couldn't be loaded.")).toBeInTheDocument();
+      expect(screen.getByText('alpha')).toBeInTheDocument();
+    });
+
+    it('warns when some searched tags could not be loaded', async () => {
+      mockUseFetchEpisodeTagOptions.mockImplementation(({ search }) =>
+        search
+          ? tagOptionsResult(['prod-alert'], { isIncomplete: true })
+          : tagOptionsResult(['alpha'])
+      );
+      render(<AlertEpisodesTagFilter {...defaultProps} />);
+      await openPopover();
+
+      expect(screen.queryByText("Some tags couldn't be loaded.")).not.toBeInTheDocument();
+
+      act(() => {
+        InlineFilterPopoverSpy.mock.calls[0][0].onSearchChange?.('prod');
+      });
+
+      expect(await screen.findByText("Some tags couldn't be loaded.")).toBeInTheDocument();
     });
   });
 });

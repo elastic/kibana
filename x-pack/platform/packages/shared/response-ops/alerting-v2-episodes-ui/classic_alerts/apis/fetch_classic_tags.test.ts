@@ -70,7 +70,7 @@ describe('fetchClassicAlertsTags', () => {
     });
   });
 
-  it('searches workflow and rule tags by escaped prefix and merges them', async () => {
+  it('searches workflow and rule tags containing the escaped text in any case and merges them', async () => {
     mockHttp.post.mockResolvedValue({
       hits: { hits: [] },
       aggregations: {
@@ -100,13 +100,21 @@ describe('fetchClassicAlertsTags', () => {
       rule_tags_exact: {
         terms: { field: 'kibana.alert.rule.tags', size: 1, include: ['prod.'] },
       },
-      tags: { terms: { field: 'kibana.alert.workflow_tags', size: 50, include: 'prod\\..*' } },
-      rule_tags: { terms: { field: 'kibana.alert.rule.tags', size: 50, include: 'prod\\..*' } },
+      tags: {
+        terms: {
+          field: 'kibana.alert.workflow_tags',
+          size: 50,
+          include: '.*[pP][rR][oO][dD]\\..*',
+        },
+      },
+      rule_tags: {
+        terms: { field: 'kibana.alert.rule.tags', size: 50, include: '.*[pP][rR][oO][dD]\\..*' },
+      },
     });
     expect(tags).toEqual(['prod.alert', 'prod.rule']);
   });
 
-  it('includes a tag equal to the search text even when the prefix results leave it out', async () => {
+  it('includes a tag equal to the search text even when the other matches leave it out', async () => {
     mockHttp.post.mockResolvedValue({
       hits: { hits: [] },
       aggregations: {

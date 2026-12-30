@@ -26,21 +26,32 @@ export interface UseFetchEpisodeTagOptionsParams {
   timeRange?: TimeRange | null;
   /**
    * Text typed in the tags filter. Without it, the hook lists the tags set on alerts. With it,
-   * the hook searches alert and rule tags that start with the text.
+   * the hook searches alert and rule tags that contain the text, ignoring case.
    */
   search?: string;
 }
 
+export interface EpisodeTagOptions {
+  tags: string[];
+  /** True when a tag source failed, so `tags` only holds those of the sources that answered. */
+  isIncomplete: boolean;
+}
+
 /** Merges the tag searches that succeed, failing only when every search fails. */
-const settleTagSearches = async (searches: Array<Promise<string[]>>): Promise<string[]> => {
+const settleTagSearches = async (
+  searches: Array<Promise<string[]>>
+): Promise<EpisodeTagOptions> => {
   const results = await Promise.allSettled(searches);
-  const failure = results.find(
+  const failures = results.filter(
     (result): result is PromiseRejectedResult => result.status === 'rejected'
   );
-  if (failure && results.every(({ status }) => status === 'rejected')) {
-    throw failure.reason;
+  if (failures.length === results.length) {
+    throw failures[0].reason;
   }
-  return results.flatMap((result) => (result.status === 'fulfilled' ? result.value : []));
+  return {
+    tags: results.flatMap((result) => (result.status === 'fulfilled' ? result.value : [])),
+    isIncomplete: failures.length > 0,
+  };
 };
 
 export const useFetchEpisodeTagOptions = ({
@@ -61,9 +72,9 @@ export const useFetchEpisodeTagOptions = ({
       queryV2Source,
       trimmedSearch
     ),
-    queryFn: async ({ signal }) => {
-      const { v2, additional } = await fetchFromV2AndSource({
-        v2: async () => {
+    queryFn: async ({ signal }): Promise<EpisodeTagOptions> => {
+      const { v2, additional, errors } = await fetchFromV2AndSource({
+        v2: () => {
           const alertTags = fetchEpisodeTagOptions({
             spaceId,
             search: trimmedSearch,
@@ -71,7 +82,7 @@ export const useFetchEpisodeTagOptions = ({
             abortSignal: signal,
           }).then((rows) => rows.map(({ tags }) => tags));
           if (!trimmedSearch) {
-            return alertTags;
+            return settleTagSearches([alertTags]);
           }
           const ruleTags = fetchRuleTagsSearch({
             http: services.http,
@@ -91,8 +102,10 @@ export const useFetchEpisodeTagOptions = ({
         queryV2Source,
       });
 
-      return [...(v2 ?? []), ...additional.flat()];
+      return {
+        tags: mergeTagOptions([...(v2?.tags ?? []), ...additional.flat()]),
+        isIncomplete: errors.length > 0 || Boolean(v2?.isIncomplete),
+      };
     },
-    select: mergeTagOptions,
   });
 };
