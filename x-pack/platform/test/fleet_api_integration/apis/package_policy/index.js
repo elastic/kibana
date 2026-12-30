@@ -27,6 +27,7 @@ export default function loadTests(providerContext) {
     loadTestFile(require.resolve('./input_package_create_upgrade'));
     loadTestFile(require.resolve('./input_package_rollback'));
     loadTestFile(require.resolve('./deployment_modes'));
+    loadTestFile(require.resolve('./managed_integrations'));
     loadTestFile(require.resolve('./reusable_policies'));
     loadTestFile(require.resolve('./conditions'));
     loadTestFile(require.resolve('./agent_version_conditions'));

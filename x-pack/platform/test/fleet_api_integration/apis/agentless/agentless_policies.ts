@@ -299,41 +299,6 @@ export default function (providerContext: FtrProviderContext) {
 
         await expectToRejectWithNotFound(() => apiClient.getPackagePolicy(packagePolicyId));
       });
-
-      it('should return 400 for custom packages and not leave an agent policy behind', async () => {
-        const testCustomIntegrationName = 'test-custom-integration';
-        await supertest
-          .post('/api/fleet/epm/custom_integrations')
-          .set('kbn-xsrf', 'xxxx')
-          .send({
-            integrationName: testCustomIntegrationName,
-            force: true,
-            datasets: [{ type: 'logs', name: testCustomIntegrationName }],
-          })
-          .expect(200);
-
-        const id = uuidv4();
-        const res = await supertest
-          .post(`/api/fleet/managed_integrations`)
-          .set('kbn-xsrf', 'xxxx')
-          .send({
-            id,
-            package: {
-              name: testCustomIntegrationName,
-              version: '1.0.0',
-            },
-            name: `test-custom-${Date.now()}`,
-            namespace: 'default',
-          });
-
-        expect(res.statusCode).equal(400);
-        expect(res.body.message).equal(
-          'Cannot perform that action in Fleet because custom packages are not allowed to be deployed as agentless. Please choose a different deployment mode.'
-        );
-
-        // The agent policy created for the managed integration is rolled back
-        await supertest.get(`/api/fleet/agent_policies/${id}`).expect(404);
-      });
     });
 
     describe('Delete Agentless Policy', () => {
@@ -1553,40 +1518,6 @@ export default function (providerContext: FtrProviderContext) {
         expect(packagePolicy.item.supports_agentless).to.be(true);
         expect(packagePolicy.item.supports_cloud_connector).to.be(true);
         expect(packagePolicy.item.cloud_connector_id).not.to.be(undefined);
-      });
-
-      it('should not create cloud connector when cloud connectors are disabled', async () => {
-        const id = uuidv4();
-
-        const policy = await apiClient.createAgentlessPolicy({
-          id,
-          package: {
-            name: 'cspm',
-            version: '1.0.0',
-          },
-          name: `cspm-aws-no-connector-${Date.now()}`,
-          description: 'test agentless policy without cloud connector',
-          namespace: 'default',
-          cloud_connector: { enabled: false },
-          inputs: {
-            'cis_aws-cloudbeat/cis_aws': {
-              enabled: true,
-              streams: {
-                'cspm.findings': {
-                  enabled: true,
-                  vars: {
-                    role_arn: `arn:aws:iam::123456789012:role/TestRole-${id.slice(0, 8)}`,
-                  },
-                },
-              },
-            },
-          },
-        });
-
-        const packagePolicy = await apiClient.getPackagePolicy(policy.item.id);
-        expect(packagePolicy.item.supports_agentless).to.be(true);
-        expect(packagePolicy.item.supports_cloud_connector).not.to.be(true);
-        expect(packagePolicy.item.cloud_connector_id).to.be(undefined);
       });
 
       it('should decrement cloud connector package count when deleting agentless policy', async () => {
