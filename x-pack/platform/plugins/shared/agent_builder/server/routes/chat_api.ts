@@ -13,6 +13,7 @@ import { firstValueFrom, toArray } from 'rxjs';
 import type { ServerSentEvent } from '@kbn/sse-utils';
 import { observableIntoEventSourceStream, cloudProxyBufferSize } from '@kbn/sse-utils-server';
 import {
+  agentIdMaxLength,
   CHAT_MESSAGE_MAX_LENGTH,
   CONVERSATION_ID_MAX_LENGTH,
   createNonInteractiveConfig,
@@ -32,7 +33,7 @@ import { AGENT_SOCKET_TIMEOUT_MS, getSSEResponseHeaders } from './utils';
 import { getConverseHelpers, filterEventsNativeApiEvents } from './converse_helpers';
 import { findConversationEvent } from '../services/execution/utils/chat_response';
 import { buildChatMessageResponseFromEvents } from '../services/execution/utils/chat_message_response';
-import { chatAgentIdSchema, conversePayloadSchema } from './chat';
+import { chatAgentIdDescription, conversePayloadSchema } from './chat';
 
 export const chatPayloadSchema = conversePayloadSchema.extends({
   trigger_mode: schema.oneOf(
@@ -58,7 +59,13 @@ export const chatMessagePayloadSchema = schema.object({
     maxLength: CHAT_MESSAGE_MAX_LENGTH,
     meta: { description: 'The user message to send to the agent.' },
   }),
-  agent_id: chatAgentIdSchema,
+  agent_id: schema.maybe(
+    schema.string({
+      minLength: 1,
+      maxLength: agentIdMaxLength,
+      meta: { description: chatAgentIdDescription },
+    })
+  ),
   conversation_id: schema.maybe(
     schema.string({
       maxLength: CONVERSATION_ID_MAX_LENGTH,

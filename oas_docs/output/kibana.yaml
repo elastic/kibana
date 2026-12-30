@@ -4145,8 +4145,6 @@ paths:
                   type: string
                 agent_id:
                   description: The agent to chat with. For an existing conversation, omit this ID or provide the conversation’s agent ID. New conversations default to the Elastic AI agent.
-                  maxLength: 64
-                  minLength: 1
                   type: string
                 attachments:
                   description: Optional attachments to send with the message.
@@ -4660,8 +4658,6 @@ paths:
                   type: string
                 agent_id:
                   description: The agent to chat with. For an existing conversation, omit this ID or provide the conversation’s agent ID. New conversations default to the Elastic AI agent.
-                  maxLength: 64
-                  minLength: 1
                   type: string
                 attachments:
                   description: Optional attachments to send with the message.

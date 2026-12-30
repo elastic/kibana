@@ -270,7 +270,7 @@ export const ConfigSchema = lazySchema(() =>
         .string()
         .optional()
         .describe(
-          'The agent to run. For an existing conversation, omit this ID or provide the conversation’s agent ID. New conversations default to the Elastic AI agent.'
+          'Defaults to the conversation’s agent, or the Elastic AI agent for a new conversation. Only ephemeral runs can specify a different agent for an existing conversation.'
         ),
       /**
        * The ID of the connector to use for model routing. Mutually exclusive with `inference-id`.
@@ -547,13 +547,15 @@ This setting only applies when the step creates a new conversation.`,
 \`\`\`yaml
 - name: summarize
   type: ${RunAgentStepTypeId}
+  agent-id: "my-summarizer"
   ephemeral: true
   with:
     conversation_id: "{{ event.conversationId }}"
     message: "Summarize this conversation in five bullet points."
 \`\`\`
 
-With \`ephemeral: true\`, the conversation's own agent sees its history, attachments and workspace files,
+With \`ephemeral: true\`, you can specify a different \`agent-id\` for this run only. Omit it to use
+the conversation's own agent. The agent sees the conversation's history, attachments and workspace files,
 but nothing from the run is written back: no message, round, metadata or workspace change. The step
 output carries the agent's answer and no \`conversation_id\`. Runs can overlap with each other and with
 regular executions of the same conversation. \`ephemeral\` cannot be combined with

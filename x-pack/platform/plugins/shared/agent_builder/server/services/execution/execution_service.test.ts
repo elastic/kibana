@@ -2186,7 +2186,7 @@ describe('AgentExecutionService', () => {
       }
     );
 
-    it.each([{}, { autoCreateConversationWithId: true }, { storeConversation: false }])(
+    it.each([{}, { autoCreateConversationWithId: true }, { storeConversation: true }])(
       'rejects a different agent before starting a run or writing a message (%j)',
       async (options) => {
         await expect(converse({ ...options, agentId: 'elastic-ai-agent' })).rejects.toMatchObject({
@@ -2195,6 +2195,30 @@ describe('AgentExecutionService', () => {
         });
         expect(mockExecutionClient.create).not.toHaveBeenCalled();
         expect(conversationClient.appendEvents).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each([
+      { agentId: undefined, expectedAgentId: 'agent-1' },
+      { agentId: 'summarizer', expectedAgentId: 'summarizer' },
+    ])(
+      'authorizes and runs $expectedAgentId for an ephemeral follow-up',
+      async ({ agentId, expectedAgentId }) => {
+        await converse({ agentId, storeConversation: false });
+
+        expect(agentRegistry.get).toHaveBeenCalledWith(expectedAgentId, { access: 'use' });
+        expect(mockExecutionClient.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            agentId: expectedAgentId,
+            agentParams: expect.objectContaining({
+              agentId: expectedAgentId,
+              conversationId: conversation.id,
+              storeConversation: false,
+            }),
+          })
+        );
+        expect(conversationClient.appendEvents).not.toHaveBeenCalled();
+        expect(conversationClient.update).not.toHaveBeenCalled();
       }
     );
 

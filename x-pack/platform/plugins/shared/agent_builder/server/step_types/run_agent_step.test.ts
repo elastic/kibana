@@ -1206,13 +1206,14 @@ describe('ai.agent workflow step (Agent Builder)', () => {
       const res = await step.handler(
         createContext({
           input: { message: 'Summarize', conversation_id: 'c-1' },
-          config: { ephemeral: true },
+          config: { ephemeral: true, 'agent-id': 'summarizer' },
         })
       );
 
       expect(execution.executeAgent).toHaveBeenCalledWith(
         expect.objectContaining({
           params: expect.objectContaining({
+            agentId: 'summarizer',
             conversationId: 'c-1',
             storeConversation: false,
             autoCreateConversationWithId: undefined,
@@ -1889,6 +1890,7 @@ describe('ai.agent workflow step (Agent Builder)', () => {
     const runTemplateFollowUp = async (config: {
       'agent-id'?: string;
       'create-conversation'?: boolean;
+      ephemeral?: boolean;
     }) => {
       const { inference, chatComplete } = createInference({ content: 'plain answer' });
       const client = {
@@ -1920,6 +1922,18 @@ describe('ai.agent workflow step (Agent Builder)', () => {
 
       expect(res.error?.message).toContain('agent');
       expect(chatComplete).not.toHaveBeenCalled();
+      expect(client.appendEvents).not.toHaveBeenCalled();
+    });
+
+    it('allows a different agent for an ephemeral template without storing the result', async () => {
+      const { res, client, chatComplete } = await runTemplateFollowUp({
+        'agent-id': 'other',
+        ephemeral: true,
+      });
+
+      expect(res.error).toBeUndefined();
+      expect(chatComplete).toHaveBeenCalledTimes(1);
+      expect(client.create).not.toHaveBeenCalled();
       expect(client.appendEvents).not.toHaveBeenCalled();
     });
 

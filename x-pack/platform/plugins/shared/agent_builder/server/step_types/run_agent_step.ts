@@ -408,7 +408,7 @@ export const getRunAgentStepDefinition = (serviceManager: ServiceManager) => {
           (!createConversation || (await templateClient.exists(conversationId)))
             ? await templateClient.get(conversationId)
             : undefined;
-        if (existing) {
+        if (existing && storeConversation) {
           assertConversationAgent(existing, agentId);
         }
 

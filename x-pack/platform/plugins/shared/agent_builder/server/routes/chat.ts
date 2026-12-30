@@ -14,7 +14,6 @@ import { firstValueFrom, toArray } from 'rxjs';
 import type { ServerSentEvent } from '@kbn/sse-utils';
 import { observableIntoEventSourceStream, cloudProxyBufferSize } from '@kbn/sse-utils-server';
 import {
-  agentIdMaxLength,
   CHAT_MESSAGE_MAX_LENGTH,
   CONVERSATION_ID_MAX_LENGTH,
   createBadRequestError,
@@ -63,19 +62,16 @@ export const promptResponseEntrySchema = schema.oneOf([
   ),
 ]);
 
-export const chatAgentIdSchema = schema.maybe(
-  schema.string({
-    minLength: 1,
-    maxLength: agentIdMaxLength,
-    meta: {
-      description:
-        'The agent to chat with. For an existing conversation, omit this ID or provide the conversation’s agent ID. New conversations default to the Elastic AI agent.',
-    },
-  })
-);
+export const chatAgentIdDescription =
+  'The agent to chat with. For an existing conversation, omit this ID or provide the conversation’s agent ID. New conversations default to the Elastic AI agent.';
 
 export const conversePayloadSchema = schema.object({
-  agent_id: chatAgentIdSchema,
+  agent_id: schema.maybe(
+    schema.unboundedString({
+      reason: 'The public converse endpoints have no length restriction on agent_id.',
+      meta: { description: chatAgentIdDescription },
+    })
+  ),
   connector_id: schema.maybe(
     schema.nullable(
       schema.string({

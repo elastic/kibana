@@ -1136,10 +1136,13 @@ class AgentExecutionServiceImpl implements AgentExecutionService {
       origin: origin ? { external_conversation_id: origin.external_conversation_id } : undefined,
       subagentCreation: validatedParams.subagentCreation,
     });
-    assertConversationAgent(conversation, resolved.agentId);
+    // Ephemeral runs use the conversation as read-only context for the requested agent.
+    if (validatedParams.storeConversation !== false) {
+      assertConversationAgent(conversation, resolved.agentId);
+    }
 
     return {
-      validatedParams: { ...validatedParams, agentId: conversation.agent_id },
+      validatedParams: { ...validatedParams, agentId: resolved.agentId ?? conversation.agent_id },
       conversation,
       receivedAt,
       newConversation: resolved.newConversation,
