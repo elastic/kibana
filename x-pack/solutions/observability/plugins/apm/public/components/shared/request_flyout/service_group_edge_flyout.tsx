@@ -39,6 +39,7 @@ import {
   sortGroupEdgeRows,
   type GroupEdgeRow,
 } from './group_edge_rows';
+import { RequestFlyoutMapSelectionProvider } from './latency_map';
 import { RequestFlyoutNoMetricsMessage } from './no_metrics_message';
 import { RequestFlyoutKeyMetrics } from './request_flyout_key_metrics';
 import { RequestFlyoutLevel } from './request_flyout_level';
@@ -294,7 +295,11 @@ export function ServiceGroupEdgeFlyout({
           ) : (
             <div data-test-subj="serviceGroupEdgeConnections">
               <RequestFlyoutContextProvider value={chartContext}>
-                <RequestFlyoutKeyMetrics />
+                <RequestFlyoutMapSelectionProvider
+                  resetKey={`${showingReverse ? 'reverse' : 'forward'}:${active.sourceLabel}:${active.targetLabel}`}
+                >
+                  <RequestFlyoutKeyMetrics allowLatencyMap />
+                </RequestFlyoutMapSelectionProvider>
               </RequestFlyoutContextProvider>
               <EuiSpacer size="m" />
               {showPartial && partialBanner && (

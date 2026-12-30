@@ -19,6 +19,16 @@ jest.mock('./use_request_flyout_fetcher', () => ({
   useRequestFlyoutFetcher: (...args: unknown[]) => mockUseRequestFlyoutFetcher(...args),
 }));
 
+jest.mock('./latency_map', () => {
+  const actual = jest.requireActual<typeof import('./latency_map')>('./latency_map');
+  const react = jest.requireActual<typeof import('react')>('react');
+  return {
+    ...actual,
+    RequestFlyoutLatencyMap: () =>
+      react.createElement('div', { 'data-test-subj': 'requestFlyoutLatencyMap' }),
+  };
+});
+
 jest.mock('@elastic/eui', () => {
   const actual = jest.requireActual<typeof import('@elastic/eui')>('@elastic/eui');
   const react = jest.requireActual<typeof import('react')>('react');
@@ -95,7 +105,10 @@ jest.mock('./request_flyout_level', () => {
 });
 
 const deps = {
-  core: { uiSettings: { get: () => 'Browser' } } as unknown as CoreStart,
+  core: {
+    uiSettings: { get: () => 'Browser' },
+    featureFlags: { useBooleanValue: () => false },
+  } as unknown as CoreStart,
   share: {} as unknown as SharePublicStart,
 };
 
@@ -168,12 +181,12 @@ const singleEdge = {
   },
 } as ServiceMapEdge;
 
-function renderFlyout(edge: ServiceMapEdge) {
+function renderFlyout(edge: ServiceMapEdge, flyoutDeps: typeof deps = deps) {
   const element = (nextEdge: ServiceMapEdge) => (
     <I18nProvider>
       <ServiceGroupEdgeFlyout
         edge={nextEdge}
-        deps={deps}
+        deps={flyoutDeps}
         environment="production"
         rangeFrom="now-1h"
         rangeTo="now"
@@ -223,6 +236,19 @@ describe('ServiceGroupEdgeFlyout', () => {
       data: undefined,
       status: FETCH_STATUS.SUCCESS,
     });
+  });
+
+  it('shows the latency map for the calls behind the group when the flag is on', () => {
+    renderFlyout(singleEdge, {
+      ...deps,
+      core: {
+        uiSettings: { get: () => 'Browser' },
+        featureFlags: { useBooleanValue: () => true },
+      } as unknown as CoreStart,
+    });
+
+    expect(screen.getByTestId('latencyMapMetricsViewToggle')).toBeInTheDocument();
+    expect(screen.getByTestId('requestFlyoutLatencyMap')).toBeInTheDocument();
   });
 
   it('titles the flyout with the group name and lists every pair, including one', () => {

@@ -24,10 +24,13 @@ export function RequestFlyoutBody() {
   const { connection } = useRequestFlyoutContext();
   const isGroupedEdge = !!connection.groupedResources?.length;
   const isServiceToService = !!connection.targetServiceName;
+  // A grouped edge lists resources from destination metrics, which have no span duration, so a
+  // selection cannot narrow that table. The map stays off until it can.
+  const allowLatencyMap = !isGroupedEdge;
 
   return (
     <>
-      <RequestFlyoutKeyMetrics />
+      <RequestFlyoutKeyMetrics allowLatencyMap={allowLatencyMap} />
 
       <EuiSpacer size="m" />
 
