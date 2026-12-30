@@ -5,7 +5,7 @@
  * 2.0.
  */
 import type { KibanaRequest } from '@kbn/core/server';
-import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 
 import { ElasticsearchAssetType, PACKAGES_SAVED_OBJECT_TYPE } from '../../../../common';
 
@@ -766,14 +766,7 @@ describe('deletePrerequisiteAssets - transform destination indices', () => {
   const run = async (installSource?: 'registry' | 'bundled' | 'upload' | 'custom') => {
     const esClient = elasticsearchServiceMock.createInternalClient();
     await deletePrerequisiteAssets(
-      {
-        indexAssets: [],
-        transformAssets,
-        indexTemplatesAndPipelines: [],
-        installSource,
-        pkgName: 'my_package',
-        savedObjectsClient: savedObjectsClientMock.create(),
-      },
+      { indexAssets: [], transformAssets, indexTemplatesAndPipelines: [], installSource },
       esClient
     );
     return esClient;

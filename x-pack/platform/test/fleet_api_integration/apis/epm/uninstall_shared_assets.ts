@@ -9,13 +9,16 @@ import expect from '@kbn/expect';
 import type { FtrProviderContext } from '../../../api_integration/ftr_provider_context';
 import { skipIfNoDockerRegistry } from '../../helpers';
 
-// Both packages install the `logs-shared_dataset.test` data stream assets.
-const PACKAGE_A = 'shared_dataset_a';
-const PACKAGE_B = 'shared_dataset_b';
-const VERSION = '1.0.0';
+// Both packages install the `logs-shared_dataset.test` templates, each with its own versioned
+// ingest pipeline. Package B is installed last, so the templates point to its pipeline.
+const PACKAGE_A = { name: 'shared_dataset_a', version: '1.0.0' };
+const PACKAGE_B = { name: 'shared_dataset_b', version: '2.0.0' };
 const INDEX_TEMPLATE = 'logs-shared_dataset.test';
 const COMPONENT_TEMPLATE = 'logs-shared_dataset.test@package';
-const PIPELINE = `logs-shared_dataset.test-${VERSION}`;
+const PIPELINE_A = `logs-shared_dataset.test-${PACKAGE_A.version}`;
+const PIPELINE_B = `logs-shared_dataset.test-${PACKAGE_B.version}`;
+
+type Package = typeof PACKAGE_A;
 
 export default function (providerContext: FtrProviderContext) {
   const { getService } = providerContext;
@@ -23,41 +26,42 @@ export default function (providerContext: FtrProviderContext) {
   const es = getService('es');
   const fleetAndAgents = getService('fleetAndAgents');
 
-  const installPackage = async (name: string) => {
+  const installPackage = async ({ name, version }: Package) => {
     await supertest
-      .post(`/api/fleet/epm/packages/${name}/${VERSION}`)
+      .post(`/api/fleet/epm/packages/${name}/${version}`)
       .set('kbn-xsrf', 'xxxx')
       .send({ force: true })
       .expect(200);
   };
 
-  const uninstallPackage = async (name: string) => {
+  const uninstallPackage = async ({ name, version }: Package) => {
     await supertest
-      .delete(`/api/fleet/epm/packages/${name}/${VERSION}`)
+      .delete(`/api/fleet/epm/packages/${name}/${version}`)
       .set('kbn-xsrf', 'xxxx')
       .expect(200);
   };
 
-  const getInstalledEsIds = async (name: string): Promise<string[]> => {
-    const { body } = await supertest.get(`/api/fleet/epm/packages/${name}/${VERSION}`).expect(200);
+  const uninstallIfInstalled = async ({ name, version }: Package) => {
+    await supertest.delete(`/api/fleet/epm/packages/${name}/${version}`).set('kbn-xsrf', 'xxxx');
+  };
+
+  const getInstalledEsIds = async ({ name, version }: Package): Promise<string[]> => {
+    const { body } = await supertest.get(`/api/fleet/epm/packages/${name}/${version}`).expect(200);
     return body.item.installationInfo.installed_es.map(({ id }: { id: string }) => id);
   };
 
   const getSharedAssets = async () => {
-    const [indexTemplate, componentTemplate, pipeline] = await Promise.all([
+    const [indexTemplate, componentTemplate, pipelines] = await Promise.all([
       es.indices.getIndexTemplate({ name: INDEX_TEMPLATE }, { ignore: [404] }),
       es.cluster.getComponentTemplate({ name: COMPONENT_TEMPLATE }, { ignore: [404] }),
-      es.ingest.getPipeline({ id: PIPELINE }, { ignore: [404] }),
+      es.ingest.getPipeline({ id: `${PIPELINE_A},${PIPELINE_B}` }, { ignore: [404] }),
     ]);
     return {
       indexTemplate: indexTemplate.index_templates?.[0]?.index_template,
       componentTemplate: componentTemplate.component_templates?.[0]?.component_template,
-      pipeline: pipeline[PIPELINE],
+      pipelineA: pipelines[PIPELINE_A],
+      pipelineB: pipelines[PIPELINE_B],
     };
-  };
-
-  const uninstallIfInstalled = async (name: string) => {
-    await supertest.delete(`/api/fleet/epm/packages/${name}/${VERSION}`).set('kbn-xsrf', 'xxxx');
   };
 
   describe('uninstalls a package whose assets another package also installs', () => {
@@ -75,42 +79,58 @@ export default function (providerContext: FtrProviderContext) {
     afterEach(async () => {
       await uninstallIfInstalled(PACKAGE_A);
       await uninstallIfInstalled(PACKAGE_B);
+      // A pipeline kept for a template is not recorded by any package once both are removed.
+      await es.ingest.deletePipeline({ id: PIPELINE_B }, { ignore: [404] });
     });
 
-    it('records the shared assets for both packages', async () => {
-      for (const name of [PACKAGE_A, PACKAGE_B]) {
-        expect(await getInstalledEsIds(name)).to.contain(INDEX_TEMPLATE);
-        expect(await getInstalledEsIds(name)).to.contain(COMPONENT_TEMPLATE);
-        expect(await getInstalledEsIds(name)).to.contain(PIPELINE);
+    it('records the shared templates for both packages', async () => {
+      for (const pkg of [PACKAGE_A, PACKAGE_B]) {
+        const ids = await getInstalledEsIds(pkg);
+        expect(ids).to.contain(INDEX_TEMPLATE);
+        expect(ids).to.contain(COMPONENT_TEMPLATE);
       }
     });
 
-    it('keeps the shared assets when the package that installed them first is uninstalled', async () => {
+    it('keeps the shared templates when the package that installed them first is uninstalled', async () => {
       await uninstallPackage(PACKAGE_A);
 
-      const { indexTemplate, componentTemplate, pipeline } = await getSharedAssets();
-      expect(indexTemplate?._meta?.package?.name).to.be(PACKAGE_B);
-      expect(componentTemplate?._meta?.package?.name).to.be(PACKAGE_B);
-      expect(pipeline?._meta?.package?.name).to.be(PACKAGE_B);
+      const { indexTemplate, componentTemplate, pipelineA, pipelineB } = await getSharedAssets();
+      expect(indexTemplate?._meta?.package?.name).to.be(PACKAGE_B.name);
+      expect(componentTemplate?._meta?.package?.name).to.be(PACKAGE_B.name);
+      expect(componentTemplate?.template.settings?.index?.default_pipeline).to.be(PIPELINE_B);
+      expect(pipelineB).not.to.be(undefined);
+      expect(pipelineA).to.be(undefined);
     });
 
-    it('keeps the shared assets when the package that wrote them last is uninstalled', async () => {
+    it('keeps the shared templates and the pipeline they use when the package that wrote them last is uninstalled', async () => {
       await uninstallPackage(PACKAGE_B);
 
-      const { indexTemplate, componentTemplate, pipeline } = await getSharedAssets();
+      const { indexTemplate, componentTemplate, pipelineA, pipelineB } = await getSharedAssets();
       expect(indexTemplate).not.to.be(undefined);
-      expect(componentTemplate).not.to.be(undefined);
-      expect(pipeline).not.to.be(undefined);
+      expect(componentTemplate?.template.settings?.index?.default_pipeline).to.be(PIPELINE_B);
+      expect(pipelineB).not.to.be(undefined);
+      expect(pipelineA).not.to.be(undefined);
     });
 
-    it('deletes the shared assets once no installed package uses them', async () => {
+    it('deletes the shared templates once no installed package uses them, in either order', async () => {
       await uninstallPackage(PACKAGE_A);
       await uninstallPackage(PACKAGE_B);
 
-      const { indexTemplate, componentTemplate, pipeline } = await getSharedAssets();
-      expect(indexTemplate).to.be(undefined);
-      expect(componentTemplate).to.be(undefined);
-      expect(pipeline).to.be(undefined);
+      let assets = await getSharedAssets();
+      expect(assets.indexTemplate).to.be(undefined);
+      expect(assets.componentTemplate).to.be(undefined);
+      expect(assets.pipelineA).to.be(undefined);
+      expect(assets.pipelineB).to.be(undefined);
+
+      await installPackage(PACKAGE_A);
+      await installPackage(PACKAGE_B);
+      await uninstallPackage(PACKAGE_B);
+      await uninstallPackage(PACKAGE_A);
+
+      assets = await getSharedAssets();
+      expect(assets.indexTemplate).to.be(undefined);
+      expect(assets.componentTemplate).to.be(undefined);
+      expect(assets.pipelineA).to.be(undefined);
     });
   });
 }

@@ -8,6 +8,7 @@
 import { INSTALL_STATES } from '../../../../../../common/types';
 import { installMlModel } from '../../../elasticsearch/ml_model';
 import { deletePrerequisiteAssets, splitESAssets, deleteMLModels } from '../../remove';
+import { filterEsAssetsOwnedByOtherPackages } from '../../es_assets_ownership';
 import { withPackageSpan } from '../../utils';
 
 import type { InstallContext } from '../_state_machine_package_install';
@@ -24,15 +25,7 @@ export async function stepInstallMlModel(context: InstallContext) {
 }
 
 export async function cleanUpMlModelStep(context: InstallContext) {
-  const {
-    logger,
-    esClient,
-    savedObjectsClient,
-    installedPkg,
-    retryFromLastState,
-    force,
-    initialState,
-  } = context;
+  const { logger, esClient, installedPkg, retryFromLastState, force, initialState } = context;
 
   // In case of retry clean up previous installed assets
   if (
@@ -42,7 +35,14 @@ export async function cleanUpMlModelStep(context: InstallContext) {
     installedPkg?.attributes?.installed_es &&
     installedPkg.attributes.installed_es.length > 0
   ) {
-    const { installed_es: installedEs } = installedPkg.attributes;
+    // keep the index templates, component templates and pipelines another package uses
+    const installedEs = await filterEsAssetsOwnedByOtherPackages({
+      assets: installedPkg.attributes.installed_es,
+      pkgName: installedPkg.attributes.name,
+      savedObjectsClient: context.savedObjectsClient,
+      esClient,
+      logger,
+    });
     const { indexTemplatesAndPipelines, indexAssets, transformAssets } = splitESAssets(installedEs);
 
     logger.debug('Retry transition - clean up prerequisite ES assets first');
@@ -55,8 +55,6 @@ export async function cleanUpMlModelStep(context: InstallContext) {
           // Rollback of a partial install deletes the same assets the uninstall path does, so
           // it makes the same trust decision about the transform destination indices.
           installSource: context.installSource,
-          pkgName: installedPkg.attributes.name,
-          savedObjectsClient,
         },
         esClient
       );

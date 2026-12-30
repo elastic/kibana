@@ -2,7 +2,7 @@ format_version: 1.0.0
 name: shared_dataset_b
 title: Shared dataset test
 description: Test package that installs the same data stream assets as another package
-version: 1.0.0
+version: 2.0.0
 categories: []
 release: beta
 type: integration

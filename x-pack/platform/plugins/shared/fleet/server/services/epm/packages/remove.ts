@@ -347,7 +347,7 @@ async function bulkDeleteSavedObjects(
   }
 }
 
-// The ILM policies are checked against the package that deletes them. Callers check the index
+// The ILM policies are checked against the package that deletes them. Callers filter the index
 // templates, component templates and pipelines with filterEsAssetsOwnedByOtherPackages first.
 const requirePackageName = (pkgName: string | undefined, installedObject: EsAssetReference) => {
   if (!pkgName) {
@@ -438,15 +438,10 @@ export async function deletePrerequisiteAssets(
     transformAssets,
     indexTemplatesAndPipelines,
     installSource,
-    pkgName,
-    savedObjectsClient,
   }: {
     indexAssets: EsAssetReference[];
     transformAssets: EsAssetReference[];
     indexTemplatesAndPipelines: EsAssetReference[];
-    /** The package the assets are removed for; assets another package uses are kept. */
-    pkgName: string;
-    savedObjectsClient: SavedObjectsClientContract;
     /**
      * Where the package came from. Decides whether the transform destination indices are
      * deleted along with the transforms; omitted means untrusted, which is the safe default.
@@ -488,15 +483,8 @@ export async function deletePrerequisiteAssets(
       isTrustedInstallSource(installSource)
     );
 
-    // then delete index templates and pipelines, keeping the ones another package uses
-    const indexTemplatesAndPipelinesToDelete = await filterEsAssetsOwnedByOtherPackages({
-      assets: indexTemplatesAndPipelines,
-      pkgName,
-      savedObjectsClient,
-      esClient,
-      logger,
-    });
-    await pMap(indexTemplatesAndPipelinesToDelete, (asset) => deleteESAsset(asset, esClient), {
+    // then delete index templates and pipelines
+    await pMap(indexTemplatesAndPipelines, (asset) => deleteESAsset(asset, esClient), {
       concurrency: MAX_CONCURRENT_ES_ASSETS_OPERATIONS,
     });
   } catch (err) {
@@ -521,8 +509,16 @@ async function deleteAssets(
   esClient: ElasticsearchClient
 ) {
   const logger = appContextService.getLogger();
+  // keep the index templates, component templates and pipelines another package uses
+  const esAssetsToDelete = await filterEsAssetsOwnedByOtherPackages({
+    assets: installedEs,
+    pkgName: name,
+    savedObjectsClient,
+    esClient,
+    logger,
+  });
   const { indexTemplatesAndPipelines, indexAssets, transformAssets, otherAssets } =
-    splitESAssets(installedEs);
+    splitESAssets(esAssetsToDelete);
 
   // delete assets that need to be deleted first
   await deletePrerequisiteAssets(
@@ -531,20 +527,11 @@ async function deleteAssets(
       transformAssets,
       indexTemplatesAndPipelines,
       installSource,
-      pkgName: name,
-      savedObjectsClient,
     },
     esClient
   );
 
   try {
-    const otherAssetsToDelete = await filterEsAssetsOwnedByOtherPackages({
-      assets: otherAssets,
-      pkgName: name,
-      savedObjectsClient,
-      esClient,
-      logger,
-    });
     const packageInfo = await getPackageInfo({
       savedObjectsClient,
       pkgName: name,
@@ -554,7 +541,7 @@ async function deleteAssets(
 
     // delete the other asset types
     await Promise.all([
-      ...deleteESAssets(otherAssetsToDelete, esClient, name),
+      ...deleteESAssets(otherAssets, esClient, name),
       deleteKibanaAssets({
         installedObjects: installedKibana,
         spaceId,
@@ -665,25 +652,14 @@ export function deleteMLModels(
   return deleteMlModel(esClient, idsToDelete);
 }
 
-export async function cleanupComponentTemplate(
+export function cleanupComponentTemplate(
   installedObjects: EsAssetReference[],
-  esClient: ElasticsearchClient,
-  pkgName: string,
-  savedObjectsClient: SavedObjectsClientContract
+  esClient: ElasticsearchClient
 ) {
-  const componentTemplates = await filterEsAssetsOwnedByOtherPackages({
-    assets: installedObjects.filter(
-      (asset) => asset.type === ElasticsearchAssetType.componentTemplate
-    ),
-    pkgName,
-    savedObjectsClient,
-    esClient,
-    logger: appContextService.getLogger(),
-  });
-  return deleteComponentTemplates(
-    esClient,
-    componentTemplates.map((asset) => asset.id)
-  );
+  const idsToDelete = installedObjects
+    .filter((asset) => asset.type === ElasticsearchAssetType.componentTemplate)
+    .map((asset) => asset.id);
+  return deleteComponentTemplates(esClient, idsToDelete);
 }
 
 export function cleanupTransforms(

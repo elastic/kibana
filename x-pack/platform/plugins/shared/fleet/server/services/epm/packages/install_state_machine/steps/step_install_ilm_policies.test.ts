@@ -32,6 +32,9 @@ jest.mock('../../../archive/storage');
 jest.mock('../../../elasticsearch/ilm/install');
 jest.mock('../../../elasticsearch/datastream_ilm/install');
 jest.mock('../../../elasticsearch/index/update_settings');
+jest.mock('../../es_assets_ownership', () => ({
+  filterEsAssetsOwnedByOtherPackages: jest.fn(async ({ assets }) => assets),
+}));
 jest.mock('../../remove', () => {
   return {
     ...jest.requireActual('../../remove'),
@@ -467,8 +470,6 @@ describe('cleanupILMPoliciesStep', () => {
     expect(mockDeletePrerequisiteAssets).toHaveBeenCalledWith(
       {
         installSource: 'registry',
-        pkgName: mockInstalledPackageSo.attributes.name,
-        savedObjectsClient: soClient,
         indexAssets: [
           {
             id: '.metrics-endpoint.metadata_united_default',
