@@ -26,10 +26,17 @@ describe('searchWorkflowExecutions', () => {
   });
 
   describe('response transformation', () => {
-    it('should include execution names and concurrencyGroupKey in list results when present', async () => {
+    it('returns the starter and run identity separately without the admission profile', async () => {
+      const effectiveIdentity = {
+        type: 'user',
+        mode: 'owner',
+        username: 'alice',
+        realm: 'native',
+        profileUid: 'u_alice',
+      };
       mockWorkflowDataClient.search.mockResolvedValue({
         hits: {
-          total: { value: 1 },
+          total: { value: 3 },
           hits: [
             {
               _id: 'exec-1',
@@ -49,10 +56,18 @@ describe('searchWorkflowExecutions', () => {
                 },
                 managed: true,
                 triggeredBy: 'manual',
-                executedBy: 'elastic',
+                executedBy: 'u_bob',
+                executedByUser: { name: 'Bob Smith', username: 'bob', profileUid: 'u_bob' },
+                admittedProfileUid: 'u_bob',
+                effectiveIdentity,
                 concurrencyGroupKey: 'streams-ki-onboarding-my-stream',
               },
             },
+            {
+              _id: 'scheduled',
+              _source: { triggeredBy: 'scheduled', createdBy: 'editor', effectiveIdentity },
+            },
+            { _id: 'legacy', _source: { createdBy: 'legacy-user' } },
           ],
         },
       } as any);
@@ -72,9 +87,18 @@ describe('searchWorkflowExecutions', () => {
           runName: 'Report for October',
           tags: ['reporting'],
           managed: true,
+          executedBy: 'u_bob',
+          executedByName: 'Bob Smith',
+          effectiveIdentity,
           concurrencyGroupKey: 'streams-ki-onboarding-my-stream',
         })
       );
+      expect(result.results[0]).not.toHaveProperty('admittedProfileUid');
+      expect(result.results[1].executedBy).toBeUndefined();
+      expect(result.results[1]).not.toHaveProperty('executedByName');
+      expect(result.results[1].effectiveIdentity).toEqual(effectiveIdentity);
+      expect(result.results[2].executedBy).toBe('legacy-user');
+      expect(result.results[2].effectiveIdentity).toBeUndefined();
     });
 
     it('should include version in list results when present', async () => {
@@ -358,6 +382,48 @@ describe('searchWorkflowExecutions', () => {
       expect(mockLogger.error).toHaveBeenCalledWith(
         expect.stringContaining('Failed to search workflow executions')
       );
+    });
+
+    it('strips internal activationId from user effectiveIdentity in list results', async () => {
+      mockWorkflowDataClient.search.mockResolvedValue({
+        hits: {
+          total: { value: 1, relation: 'eq' },
+          hits: [
+            {
+              _id: 'exec-owner-1',
+              _source: {
+                spaceId: 'default',
+                status: 'completed',
+                startedAt: '2024-01-01T12:00:00Z',
+                workflowId: 'workflow-1',
+                effectiveIdentity: {
+                  type: 'user',
+                  mode: 'owner',
+                  username: 'alice',
+                  realm: 'native',
+                  profileUid: 'u_alice',
+                  activationId: 'act-secret-1',
+                },
+              },
+            },
+          ],
+        },
+      } as any);
+
+      const result = await searchWorkflowExecutions({
+        workflowExecutionsDataClient: mockWorkflowDataClient,
+        logger: mockLogger,
+        query: { term: { workflowId: 'workflow-1' } },
+      });
+
+      expect(result.results[0]?.effectiveIdentity).toEqual({
+        type: 'user',
+        mode: 'owner',
+        username: 'alice',
+        realm: 'native',
+        profileUid: 'u_alice',
+      });
+      expect(result.results[0]?.effectiveIdentity).not.toHaveProperty('activationId');
     });
   });
 });
