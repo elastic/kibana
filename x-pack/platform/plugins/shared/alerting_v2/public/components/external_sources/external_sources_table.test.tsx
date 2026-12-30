@@ -68,7 +68,9 @@ jest.mock('../external_source_form/external_source_flyout', () => ({
 }));
 
 const FEATURES: ContentListFeatures = {
-  sorting: { initialSort: { field: 'name', direction: 'asc' }, fields: [{ field: 'name', name: 'Name' }],
+  sorting: {
+    initialSort: { field: 'name', direction: 'asc' },
+    fields: [{ field: 'name', name: 'Name' }],
   },
   search: true,
   selection: false,

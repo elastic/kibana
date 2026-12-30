@@ -47,9 +47,10 @@ const response: FindExternalSourcesResponse = {
 
 describe('toFindExternalSourcesQuery', () => {
   it('maps the zero-based page index onto the one-based API page', () => {
-    expect(
-      toFindExternalSourcesQuery({ searchQuery: '', page: { index: 2, size: 10 } })
-    ).toEqual({ page: 3, per_page: 10 });
+    expect(toFindExternalSourcesQuery({ searchQuery: '', page: { index: 2, size: 10 } })).toEqual({
+      page: 3,
+      per_page: 10,
+    });
   });
 
   it('sends the trimmed search text and omits a blank one', () => {
