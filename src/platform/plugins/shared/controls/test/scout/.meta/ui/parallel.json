@@ -1,5 +1,5 @@
 {
-  "sha1": "fbb247c4964690761cb5f13fa98694064ac7cc72",
+  "sha1": "3ebad467d9b92c70a5d4119833cebba0e90ab390",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -27,15 +27,15 @@
     {
       "id": "09ff4a51b9733ba-4f9f321d000e1df",
       "title": "Controls - chaining selections filter the suggestions of the other controls",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "src/platform/plugins/shared/controls/test/scout/ui/parallel_tests/control_chaining.spec.ts",
-        "line": 84,
-        "column": 47
+        "line": 85,
+        "column": 19
       }
     },
     {
