@@ -16,5 +16,6 @@ globalTeardownHook(
       await kbnClient.importExport.unload(archive);
     }
     await kbnClient.uiSettings.unset('timepicker:timeDefaults');
+    await kbnClient.uiSettings.unset('defaultIndex');
   }
 );
