@@ -306,12 +306,45 @@ describe('writeHuntEvidence', () => {
           coverage_pending: true,
           count_run: true,
           gave_up: false,
+          attempt_only: true,
           searched_technique_ids: [],
           pending_technique_ids: null,
           max_retries: MAX_HUNT_RETRY_ATTEMPTS,
         })
       );
       expect(result).toEqual({ settledByCap: false, keptHit: false, recorded: true });
+    });
+
+    it.each<[string, Partial<WriteHuntEvidenceParams>]>([
+      ['searched a technique', { searchedTechniqueIds: ['T1001'] }],
+      ['left a technique pending', { pendingTechniqueIds: ['T1002'] }],
+      ['confirmed a hit', { hasConfirmedHit: true }],
+      ['settled the report', { completeness: 'incomplete_final' }],
+      ['gave up', { gaveUp: true }],
+    ])('does not call it attempt-only when the run %s', async (_label, overrides) => {
+      const esClient = makeEsClient();
+
+      await write(esClient, {
+        ...searchedNothing,
+        retryableReasons: ['generation_failed'],
+        ...overrides,
+      });
+
+      expect(esClient.update.mock.calls[0][0].script.params.attempt_only).toBe(false);
+    });
+
+    it('says nothing was recorded, and that the hit is kept, when the report carries a hit', async () => {
+      const esClient = makeEsClient(
+        [{ space_id: 'default', coverage_pending: true, last_hunt_status: 'hit' }],
+        'noop'
+      );
+
+      const result = await write(esClient, {
+        ...searchedNothing,
+        retryableReasons: ['generation_failed'],
+      });
+
+      expect(result).toEqual({ settledByCap: false, keptHit: true, recorded: false });
     });
 
     it('records the attempt when an environment gap comes with one that can repeat', async () => {

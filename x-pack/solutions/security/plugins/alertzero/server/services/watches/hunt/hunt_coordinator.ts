@@ -206,7 +206,8 @@ export interface HuntCoordinatorCoreResult {
    * The distinct reasons of the gaps that kept this run `incomplete_retryable`, from the
    * coordinator and both tiers, judged as `completeness` judged them. The caller recording the
    * outcome reads these rather than reclassifying every gap by name, since a reason can be final
-   * in this run's context. Empty when the run is not retryable; absent on paths that record nothing.
+   * in this run's context. Empty when the run is not retryable; absent on paths that record nothing,
+   * such as a Behavior Hunt that had no model to run on.
    */
   retryable_reasons?: HuntIncompleteReason[];
   /**
@@ -414,11 +415,13 @@ const buildArticleContext = (
  * deterministic absence, being honoured — reporting those
  * as lost coverage would make every deliberate Tier-1-only run look incomplete.
  *
- * All three here are transient. A connector can be configured and a failing one can
- * recover; report text can arrive from a later ingest, and the alternative —
- * retiring a report whose text simply had not been written yet — is the silent
- * permanent miss settled decision #7 rules out for a missing required index. So the
- * report stays in the candidate pool and a later sweep covers it.
+ * All three here can be transient: a connector can be configured, a failing one can
+ * recover, and report text can arrive from a later ingest. So the run stays retryable and a
+ * later sweep hunts the report again. A failed model call and missing report text can also
+ * repeat on every sweep, so those runs name their gap in `retryable_reasons` and count toward
+ * the retry bound (`MAX_HUNT_RETRY_ATTEMPTS`), which retires the report. A missing model says
+ * nothing about the report and costs no model call, so that run names no reason and never
+ * counts: the report stays in the candidate pool until a model is available.
  */
 const TIER2_REQUESTED_BUT_UNAVAILABLE: ReadonlySet<HuntCoordinatorTier2SkipReason> = new Set([
   'no_inference',
@@ -874,6 +877,7 @@ const huntCoordinatorCore = async (
     surfaceSkipDetail = false,
     // True only where Tier 2 was handed the report text before this run gave up on it.
     readReportText = false,
+    missingModel = false,
   }: {
     reason: HuntCoordinatorTier2SkipReason;
     message: string;
@@ -882,6 +886,8 @@ const huntCoordinatorCore = async (
     /** Carries `skipDetail` onto the result so the narrative can tell why `no_inference` happened. */
     surfaceSkipDetail?: boolean;
     readReportText?: boolean;
+    /** No model was available, so the run must not use up one of the report's retry attempts. */
+    missingModel?: boolean;
   }): HuntCoordinatorCoreResult => {
     // Tier 2 never ran on any of these paths, so nothing it could have executed
     // counts towards coverage.
@@ -918,7 +924,7 @@ const huntCoordinatorCore = async (
       has_confirmed_hit: tier1Raw.has_confirmed_hit,
       completeness,
       completed_successfully: completedSuccessfully(completeness),
-      retryable_reasons: retryableReasonsOf(runAndSkipGaps),
+      ...(missingModel ? {} : { retryable_reasons: retryableReasonsOf(runAndSkipGaps) }),
       ...(coordinatorOwnGaps.length > 0 ? { incomplete: coordinatorOwnGaps } : {}),
       ...(excludedIocs ? { excluded_report_iocs: { count: excludedIocs.count } } : {}),
     };
@@ -945,6 +951,7 @@ const huntCoordinatorCore = async (
       reason: 'no_inference',
       message: `IOC Hunt: ${tier1Raw.status}. Behavior Hunt skipped (no model available for the ${missingTiers}).`,
       nextStep: `Behavior Hunt needs a model for the ${missingTiers}. Create a GenAI connector if there is none, then pick it for the tier in Stack Management → Feature Settings.`,
+      missingModel: true,
     });
   }
 
@@ -1020,6 +1027,7 @@ const huntCoordinatorCore = async (
         reason: 'no_inference',
         message: `IOC Hunt: ${tier1Raw.status}. Behavior Hunt skipped (no model available for the ${missingTier} to choose where to hunt).`,
         nextStep: `Behavior Hunt could not choose where to hunt because the ${missingTier} has no model. Create a GenAI connector if there is none, then pick it for the tier in Stack Management → Feature Settings.`,
+        missingModel: true,
       });
     }
     return tier1Only({

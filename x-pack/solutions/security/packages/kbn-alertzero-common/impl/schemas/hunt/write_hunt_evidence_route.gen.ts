@@ -108,13 +108,13 @@ export const WriteHuntEvidenceResponse = lazySchema(() =>
         'True when this run confirmed no hit but the report still carries a confirmed hit an earlier run recorded. A give-up that retires the report keeps that hit, so the hunt child reports it instead of a hit-free retirement.'
       ),
     /**
-     * False when the write left the report as it was, either because the run had nothing to record or because a give-up hit a report an earlier run already settled. The hunt child then says nothing was recorded rather than that the attempt counts toward retiring the report.
+     * False when the write left the report as it was, because the run had nothing to record, because it had no result and an earlier run already settled the report, or because it finished with only its attempt to record and the report carries a confirmed hit. The hunt child then says nothing was recorded rather than that the attempt counts toward retiring the report.
      */
     recorded: z
       .boolean()
       .optional()
       .describe(
-        'False when the write left the report as it was, either because the run had nothing to record or because a give-up hit a report an earlier run already settled. The hunt child then says nothing was recorded rather than that the attempt counts toward retiring the report.'
+        'False when the write left the report as it was, because the run had nothing to record, because it had no result and an earlier run already settled the report, or because it finished with only its attempt to record and the report carries a confirmed hit. The hunt child then says nothing was recorded rather than that the attempt counts toward retiring the report.'
       ),
   })
 );

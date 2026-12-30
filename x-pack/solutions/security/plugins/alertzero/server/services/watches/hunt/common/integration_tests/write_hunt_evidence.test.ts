@@ -657,8 +657,8 @@ describe('writeHuntEvidence against Elasticsearch', () => {
     });
   });
 
-  // The coordinator reports a Behavior Hunt that threw, had no model, or had no report text as a
-  // `generation_failed` gap with no technique ids.
+  // The coordinator reports a Behavior Hunt that threw, could not choose where to hunt because its
+  // model call failed, or had no report text as a `generation_failed` gap with no technique ids.
   describe('a run where Behavior Hunt could not run and IOC Hunt found nothing', () => {
     const behaviorHuntFailed = (runId: string) => ({
       runId,
@@ -726,27 +726,109 @@ describe('writeHuntEvidence against Elasticsearch', () => {
       );
     });
 
-    it('starts a fresh count on a settled report, like any other retryable run, keeping its result', async () => {
-      const settled: StoredElement = {
+    it.each(['clean', 'hit', 'incomplete'])(
+      'leaves a settled %s report as it was, like a give-up, so a failed replay cannot reopen it',
+      async (status) => {
+        const settled: StoredElement = {
+          space_id: SPACE,
+          last_hunted_at: '2026-01-01T00:00:00.000Z',
+          last_hunt_status: status,
+          last_hunt_run_id: 'run-settled',
+          last_hunt_event_hit_count: status === 'hit' ? 4 : 0,
+          hunted_technique_ids: ['T1001'],
+          pending_technique_ids: [],
+          coverage_pending: false,
+          hunt_retry_count: 0,
+        };
+        const reportId = await newReport([settled]);
+
+        const result = await write(reportId, behaviorHuntFailed('replay'));
+
+        expect(result).toEqual({
+          settledByCap: false,
+          keptHit: status === 'hit',
+          recorded: false,
+        });
+        expect(await element(reportId)).toEqual(settled);
+      }
+    );
+
+    it('never retires a report whose hit still has coverage pending, so its Investigation stays open', async () => {
+      const pendingHit: StoredElement = {
         space_id: SPACE,
         last_hunted_at: '2026-01-01T00:00:00.000Z',
-        last_hunt_status: 'clean',
-        last_hunt_run_id: 'run-settled',
-        last_hunt_event_hit_count: 0,
+        last_hunt_status: 'hit',
+        last_hunt_run_id: 'run-hit',
+        last_hunt_event_hit_count: 4,
         hunted_technique_ids: ['T1001'],
-        pending_technique_ids: [],
-        coverage_pending: false,
+        pending_technique_ids: ['T1002'],
+        coverage_pending: true,
         hunt_retry_count: 0,
       };
-      const reportId = await newReport([settled]);
+      const reportId = await newReport([pendingHit]);
 
-      await write(reportId, behaviorHuntFailed('replay'));
+      for (let run = 1; run <= MAX_HUNT_RETRY_ATTEMPTS; run++) {
+        expect(await write(reportId, behaviorHuntFailed(`run-${run}`))).toEqual({
+          settledByCap: false,
+          keptHit: true,
+          recorded: false,
+        });
+      }
 
-      expect(await element(reportId)).toEqual({
-        ...settled,
-        coverage_pending: true,
-        hunt_retry_count: 1,
-      });
+      expect(await element(reportId)).toEqual(pendingHit);
+    });
+
+    it('still counts on a clean report an earlier run reopened, and keeps its result at the bound', async () => {
+      const reportId = await newReport([
+        {
+          space_id: SPACE,
+          last_hunted_at: '2026-01-01T00:00:00.000Z',
+          last_hunt_status: 'clean',
+          last_hunt_run_id: 'run-clean',
+          last_hunt_event_hit_count: 0,
+          hunted_technique_ids: ['T1001'],
+          pending_technique_ids: ['T1002'],
+          coverage_pending: true,
+          hunt_retry_count: MAX_HUNT_RETRY_ATTEMPTS - 1,
+        },
+      ]);
+
+      const result = await write(reportId, behaviorHuntFailed('run-over'));
+
+      expect(result).toEqual({ settledByCap: true, keptHit: false, recorded: true });
+      expect(await element(reportId)).toEqual(
+        expect.objectContaining({
+          coverage_pending: false,
+          last_hunt_status: 'clean',
+          last_hunt_run_id: 'run-clean',
+        })
+      );
+    });
+
+    it('counts on a report the technology gate skipped, since no hunt has settled it', async () => {
+      const reportId = await newReport([
+        {
+          space_id: SPACE,
+          last_hunted_at: new Date().toISOString(),
+          last_hunt_status: 'not_applicable',
+          last_hunt_run_id: 'run-gate',
+          last_hunt_event_hit_count: 0,
+          hunted_technique_ids: [],
+          pending_technique_ids: [],
+          coverage_pending: false,
+          hunt_retry_count: 0,
+          hunt_skip_reason: TECHNOLOGY_GATE_SKIP_REASON,
+          hunt_skip_detail: 'no data',
+          hunt_skip_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+        },
+      ]);
+
+      const result = await write(reportId, behaviorHuntFailed('replay'));
+
+      expect(result.recorded).toBe(true);
+      expect(await element(reportId)).toEqual(
+        expect.objectContaining({ hunt_retry_count: 1, coverage_pending: true })
+      );
     });
 
     it('leaves the report as it was when every retryable gap came from the environment', async () => {
