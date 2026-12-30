@@ -25,15 +25,15 @@ test.describe('Rules list - sticky app header', { tag: testData.UI_TAG }, () => 
       items: [
         {
           id: unrelatedRuleId,
+          enabled: false,
           ...buildCreateRuleData({
-            enabled: false,
             metadata: { name: UNRELATED_RULE_NAME, tags: [UNRELATED_RULE_TAG] },
           }),
         },
         ...ruleIds.map((id, index) => ({
           id,
+          enabled: false,
           ...buildCreateRuleData({
-            enabled: false,
             metadata: { name: `Sticky header rule ${RULE_TAG} ${index}`, tags: [RULE_TAG] },
           }),
         })),
