@@ -11,10 +11,10 @@ import type { AlertEventDocument } from '@kbn/alerting-v2-schemas';
 import { getIngestTimestampPipeline } from './ingest_timestamp_pipeline';
 import type { ResourceDefinition } from './types';
 
-// v12 adds the `reason.text` sub-field and `ignore_above` to `reason`. v11 adds `routing.tags`. v10
-// adds `reason`. Increment whenever `ALERT_EVENTS_MAPPINGS` changes so the update is applied to the
-// current write index.
-export const ALERT_EVENTS_DATA_STREAM_VERSION = 12;
+// v13 adds the `config` object. v12 adds the `reason.text` sub-field and `ignore_above` to `reason`.
+// v11 adds `routing.tags`. v10 adds `reason`. Increment whenever `ALERT_EVENTS_MAPPINGS` changes so
+// the update is applied to the current write index.
+export const ALERT_EVENTS_DATA_STREAM_VERSION = 13;
 export const ALERT_EVENTS_BACKING_INDEX = '.ds-.rule-events-*';
 export const ALERT_EVENTS_RESOURCE_KEY = `data_stream:${ALERT_EVENTS_DATA_STREAM}`;
 

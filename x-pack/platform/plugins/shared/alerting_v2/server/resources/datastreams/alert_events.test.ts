@@ -45,6 +45,17 @@ describe('getAlertEventsResourceDefinition', () => {
     });
   });
 
+  it('maps the config object with type, id, and version', () => {
+    expect(getAlertEventsResourceDefinition().mappings.properties?.config).toEqual({
+      type: 'object',
+      properties: {
+        type: { type: 'keyword' },
+        id: { type: 'keyword' },
+        version: { type: 'long' },
+      },
+    });
+  });
+
   it('has no retention by default', () => {
     expect(getAlertEventsResourceDefinition().lifecycle).toEqual({});
   });
@@ -144,6 +155,13 @@ describe('buildRuleEventDocument', () => {
 
     expect(buildRuleEventDocument({ ...baseParams, severity: 'high' }).severity).toBe('high');
   });
+
+  it('passes config through when provided', () => {
+    expect(buildRuleEventDocument(baseParams)).not.toHaveProperty('config');
+
+    const config = { type: 'external_source' as const, id: 'source-1', version: 2 };
+    expect(buildRuleEventDocument({ ...baseParams, config }).config).toEqual(config);
+  });
 });
 
 describe('alertEventSchema', () => {
@@ -182,6 +200,29 @@ describe('alertEventSchema', () => {
 
     const result = alertEventSchema.safeParse(externalEvent);
     expect(result.success).toBe(true);
+  });
+
+  it('validates an external event document with a config object', () => {
+    const event = {
+      '@timestamp': '2026-07-01T12:00:00.000Z',
+      config: { type: 'external_source' as const, id: 'source-1', version: 2 },
+      group_hash: 'pd-group-hash',
+      data: {},
+      status: 'breached' as const,
+      source: 'pagerduty',
+      type: 'alert' as const,
+      space_id: 'default',
+    };
+
+    expect(alertEventSchema.safeParse(event).success).toBe(true);
+    expect(
+      alertEventSchema.safeParse({ ...event, config: { ...event.config, type: 'pagerduty' } })
+        .success
+    ).toBe(false);
+    expect(
+      alertEventSchema.safeParse({ ...event, config: { type: 'external_source', id: 'source-1' } })
+        .success
+    ).toBe(true);
   });
 
   it('validates routing tags on an event document and rejects an empty list', () => {

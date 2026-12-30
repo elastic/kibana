@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import { createAlertEventDataSchema } from './create_alert_event_data_schema';
+import {
+  createAlertEventDataSchema,
+  createAlertEventInternalDataSchema,
+} from './create_alert_event_data_schema';
 import {
   ID_MAX_LENGTH,
   MAX_ALERT_EVENT_DATA_KEYS,
@@ -105,6 +108,58 @@ describe('create alert event body schemas', () => {
         routing: { tags: ['a'.repeat(129)] },
       }).success
     ).toBe(false);
+  });
+
+  it('rejects config on the workflow step schema, so only server code can set it', () => {
+    expect(
+      createAlertEventDataSchema.safeParse({
+        ...baseWithSource,
+        config: { type: 'external_source', id: 'source-1', version: 3 },
+      }).success
+    ).toBe(false);
+  });
+
+  it('accepts an optional external_source config on the internal schema, with or without a version', () => {
+    const config = { type: 'external_source', id: 'source-1', version: 3 };
+
+    expect(
+      createAlertEventInternalDataSchema.safeParse({ ...baseWithSource, config }).data?.config
+    ).toEqual(config);
+    expect(
+      createAlertEventInternalDataSchema.safeParse({
+        ...baseWithSource,
+        config: { type: 'external_source', id: 'source-1' },
+      }).success
+    ).toBe(true);
+    expect(createAlertEventInternalDataSchema.safeParse(baseWithSource).success).toBe(true);
+  });
+
+  it('applies the same identity and source rules on the internal schema', () => {
+    expect(createAlertEventInternalDataSchema.safeParse({ source: 'datadog' }).success).toBe(false);
+    expect(
+      createAlertEventInternalDataSchema.safeParse({ ...baseWithSource, monitor_id: '55501' })
+        .success
+    ).toBe(false);
+  });
+
+  it('rejects a config with an unknown type, a missing or oversized id, a bad version, or extra keys', () => {
+    const config = { type: 'external_source', id: 'source-1', version: 3 };
+    const invalidConfigs = [
+      { ...config, type: 'datadog' },
+      { type: 'external_source', version: 3 },
+      { ...config, id: '' },
+      { ...config, id: 'x'.repeat(ID_MAX_LENGTH + 1) },
+      { ...config, version: 0 },
+      { ...config, version: 1.5 },
+      { ...config, extra: true },
+    ];
+
+    for (const invalidConfig of invalidConfigs) {
+      expect(
+        createAlertEventInternalDataSchema.safeParse({ ...baseWithSource, config: invalidConfig })
+          .success
+      ).toBe(false);
+    }
   });
 
   it('rejects top-level routing_tags', () => {
