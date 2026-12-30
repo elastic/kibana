@@ -28,7 +28,7 @@
     "@kbn/ml-trained-models-utils",
     "@kbn/analytics",
     "@kbn/i18n-react",
-    "@kbn/core-doc-links-browser-mocks",
+    "@kbn/core-doc-links-browser",
     "@kbn/core-execution-context-browser-mocks",
     "@kbn/config-schema",
     "@kbn/shared-ux-router",

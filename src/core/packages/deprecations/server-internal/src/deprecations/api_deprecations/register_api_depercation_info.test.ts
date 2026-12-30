@@ -24,7 +24,7 @@ import {
   coreUsageDataServiceMock,
   coreUsageStatsClientMock,
 } from '@kbn/core-usage-data-server-mocks';
-import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
+import { docLinksServiceMock } from '@kbn/core-doc-links-server/mocks';
 import _ from 'lodash';
 import type { DocLinksServiceSetup } from '@kbn/core-doc-links-server';
 import type { CoreDeprecatedApiUsageStats } from '@kbn/core-usage-data-server';
