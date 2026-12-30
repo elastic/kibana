@@ -39,7 +39,6 @@ import {
   runSetup,
   setupSlos,
   simVars,
-  waitForData,
 } from './runner.mjs';
 
 const RECIPE = {
@@ -220,7 +219,10 @@ test('agent commands queue only for running recipes and manage chaos configurati
   assert.equal(controls.length, 2);
   assert.ok(controls.every(({ incident }) => incident === 'postgres-timeout'));
   assert.ok(controls.some(({ minutes }) => minutes === 5));
-  assert.match(messages[0], /Queued claims\/postgres-timeout for 5 min/);
+  assert.deepEqual(messages, [
+    'Queued claims/postgres-timeout for 5 min (swap incidents start at the next interval boundary)',
+    'Queued claims/postgres-timeout for 15 min (swap incidents start at the next interval boundary)',
+  ]);
   await main(['chaos', 'on', '--every', '1-2'], options);
   const chaos = fileStore(root, 'chaos');
   assert.deepEqual(await chaos.readConfig(), { everyMin: 1, everyMax: 2 });
@@ -900,7 +902,7 @@ test('setup retries unavailable Kibana and records success or eventual failure',
   assert.equal(harness().runner.setup.status, 'none');
 });
 
-test('setup waits for fresh data and gives up without creating SLOs if the backfill times out', async () => {
+test('setup waits for fresh data and creates SLOs if the freshness wait times out', async () => {
   const h = harness({ recipe: { ...RECIPE, setup: { waitFor: WAIT_FOR, slos: [SLO] } } });
   const order = [];
   let polls = 0;
@@ -940,30 +942,40 @@ test('setup waits for fresh data and gives up without creating SLOs if the backf
     'es POST /demo-*/_search',
     'kibana GET',
   ]);
-  const never = async () => ({ status: 200, body: { aggregations: { latest: { value: null } } } });
-  let now = 0;
-  assert.equal(
-    await waitForData({
-      waitFor: WAIT_FOR,
-      request: never,
-      now: () => now,
-      wait: async (ms) => {
-        now += ms;
-      },
-      interval: 60000,
-      timeout: 120000,
-    }),
-    false
-  );
+  const fallback = harness({ recipe: h.runner.recipe });
+  const fallbackRequests = [];
   assert.equal(
     await runSetup(
-      h.runner,
-      { request: () => assert.fail('called Kibana without fresh data'), esRequest: never },
-      { timeout: 0 }
+      fallback.runner,
+      {
+        request: async (method, path) => {
+          fallbackRequests.push([method, path]);
+          return { status: method === 'GET' ? 404 : 200, body: {} };
+        },
+        esRequest: async () => ({
+          status: 200,
+          body: { aggregations: { latest: { value: null } } },
+        }),
+      },
+      {
+        wait: async (ms) => {
+          assert.deepEqual(fallbackRequests, []);
+          fallback.clock.now += ms;
+        },
+        interval: 60000,
+        timeout: 120000,
+      }
     ),
-    false
+    true
   );
-  assert.match(h.runner.setup.error, /no fresh data in demo-\*/);
+  assert.deepEqual(fallbackRequests, [
+    ['GET', `/api/observability/slos/${SLO.id}`],
+    ['POST', '/api/observability/slos'],
+  ]);
+  assert.equal(fallback.runner.setup.status, 'ok');
+  assert.ok(
+    fallback.logs.includes('setup: no fresh data in demo-* after 2 min; creating the SLOs anyway')
+  );
   assert.equal(loadRecipes()['fake-stack'].setup.waitFor.index, 'kbn-data-forge-fake_stack.*');
 });
 

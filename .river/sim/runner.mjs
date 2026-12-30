@@ -662,7 +662,9 @@ export async function waitForData({
       return true;
     }
     if (now() >= end) {
-      log(`setup: no fresh data in ${waitFor.index} after ${timeout / 60000} min`);
+      log(
+        `setup: no fresh data in ${waitFor.index} after ${timeout / 60000} min; creating the SLOs anyway`
+      );
       return false;
     }
     await wait(interval);
@@ -677,20 +679,15 @@ export async function runSetup(
   const { waitFor } = runner.recipe.setup;
   if (waitFor && esRequest) {
     runner.setup = { status: 'waiting-for-data' };
-    if (
-      !(await waitForData({
-        waitFor,
-        request: esRequest,
-        now: runner.now,
-        wait,
-        log: runner.log,
-        interval,
-        timeout,
-      }))
-    ) {
-      runner.setup = { status: 'failed', error: `no fresh data in ${waitFor.index}` };
-      return false;
-    }
+    await waitForData({
+      waitFor,
+      request: esRequest,
+      now: runner.now,
+      wait,
+      log: runner.log,
+      interval,
+      timeout,
+    });
   }
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
@@ -1059,9 +1056,9 @@ export async function main(
         throw new Error(`${recipe} is not running; run river service start sim-${recipe}`);
       }
       await store.writeControl(recipe, { action: 'trigger', incident, minutes: options.minutes });
-      print(
-        `Queued ${recipe}/${incident} for ${options.minutes ?? recipes[recipe].incidents[incident].minutes} min`
-      );
+      const { minutes, resumeFrom } = recipes[recipe].incidents[incident];
+      const start = resumeFrom ? ' (swap incidents start at the next interval boundary)' : '';
+      print(`Queued ${recipe}/${incident} for ${options.minutes ?? minutes} min${start}`);
       return;
     }
     case 'chaos':
