@@ -14,7 +14,7 @@ import { useRequestFlyoutContext } from '../request_flyout_context';
 export function useRequestFlyoutOperations() {
   const {
     connection: { sourceServiceName, dependencyName, dependencies },
-    filters: { environment, start, end },
+    filters: { environment, start, end, kuery },
   } = useRequestFlyoutContext();
 
   // The operations route takes a single dependency.
@@ -33,12 +33,12 @@ export function useRequestFlyoutOperations() {
             environment,
             start,
             end,
-            kuery: '',
+            kuery: kuery ?? '',
           },
         },
       });
     },
-    [resolvedDependencyName, sourceServiceName, environment, start, end]
+    [resolvedDependencyName, sourceServiceName, environment, start, end, kuery]
   );
 
   const items = useMemo(() => data?.operations ?? [], [data]);
