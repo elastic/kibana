@@ -1114,7 +1114,11 @@ export abstract class RunReportTask<
             // count the next occurrence from this run instead of from the occurrence.
             if (
               taskInstance.schedule &&
-              (isSpent || (isLastAttempt && this.isRescheduledOccurrence(taskInstance)))
+              (isSpent ||
+                (isLastAttempt &&
+                  // Another run of the interrupted report may have saved its own outcome.
+                  ((!isFailureSaved && !isInterrupted) ||
+                    this.isRescheduledOccurrence(taskInstance))))
             ) {
               const unsavedFailureResult = isFailureSaved
                 ? undefined

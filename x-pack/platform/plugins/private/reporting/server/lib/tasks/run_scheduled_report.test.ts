@@ -1131,7 +1131,10 @@ describe('Run Scheduled Report Task', () => {
         const retryAt = occurrence.getTime() + 40_000;
         expect(result).toEqual({
           runAt: new Date(retryAt),
-          state: pendingState({ resumeAt: retryAt }),
+          state: pendingState({
+            resumeAt: retryAt,
+            nextRunAt: occurrence.getTime() + 3_600_000,
+          }),
           taskRunError: expect.any(Error),
         });
         expect(store.addReport).not.toHaveBeenCalled();
@@ -1233,11 +1236,8 @@ describe('Run Scheduled Report Task', () => {
         });
       });
 
-      it.each([
-        ['the report', () => (store.setReportFailed = jest.fn().mockRejectedValue(unavailable()))],
-        ['the schedule', () => (soClient.get = jest.fn().mockRejectedValue(unavailable()))],
-      ])('keeps an occurrence that is 55 minutes old when %s is unavailable', async (_, fail) => {
-        fail();
+      it('keeps an occurrence that is 55 minutes old', async () => {
+        store.setReportFailed = jest.fn().mockRejectedValue(unavailable());
         jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + 55 * 60_000);
 
         const result = await (await createRunner({ state: pendingState() })).run();
@@ -1250,6 +1250,42 @@ describe('Run Scheduled Report Task', () => {
           },
         });
         expect(runTask).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['that is 55 minutes old', 55, {}],
+        [
+          'that failed before',
+          20,
+          { unsavedFailure: { code: 'unknown_error', failedAt: occurrence.getTime() } },
+        ],
+      ])('fails a report %s when the schedule can not be read', async (_, minutes, state) => {
+        soClient.get = jest.fn().mockRejectedValue(unavailable());
+        jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + minutes * 60_000);
+
+        const result = await (await createRunner({ state: pendingState(state) })).run();
+
+        expect(store.setReportFailed).toHaveBeenCalledTimes(1);
+        expect(result).toEqual({
+          state: {},
+          runAt: new Date(occurrence.getTime() + 3_600_000),
+          taskRunError: expect.any(Error),
+        });
+      });
+
+      it('saves an ordinary failure of a first run on the next run', async () => {
+        runTask.mockReset().mockRejectedValue(new Error('stream failure'));
+        store.setReportFailed = jest
+          .fn()
+          .mockRejectedValueOnce(unavailable())
+          .mockResolvedValue({});
+
+        const result = (await (await createRunner({ state: {} })).run()) as RetryResult;
+        expect(result.state).toMatchObject({ unsavedFailure: { details: 'stream failure' } });
+
+        await (await createRunner({ ...result })).run();
+        expect(runTask).toHaveBeenCalledTimes(1);
+        expect(store.setReportFailed).toHaveBeenCalledTimes(2);
       });
 
       it('gives up after 5 minutes and waits for the next occurrence', async () => {
@@ -1265,36 +1301,6 @@ describe('Run Scheduled Report Task', () => {
         expect(result).toEqual({ state: {}, runAt: new Date(occurrence.getTime() + 3_600_000) });
       });
 
-      it.each([
-        ['tries again within', 4, false],
-        ['gives up after', 5, true],
-      ])(
-        '%s 5 minutes when the schedule can not be read either',
-        async (_, minutesSinceFailure, isGivenUp) => {
-          soClient.get = jest.fn().mockRejectedValue(unavailable());
-          // Well within the 55 minutes, which do not apply once the report has failed.
-          const now = occurrence.getTime() + 20 * 60_000;
-          jest.spyOn(Date, 'now').mockReturnValue(now);
-          const nextRunAt = occurrence.getTime() + 3_600_000;
-          const state = pendingState({
-            unsavedFailure: {
-              code: 'unknown_error',
-              failedAt: now - minutesSinceFailure * 60_000,
-            },
-            nextRunAt,
-          });
-
-          const result = await (await createRunner({ state })).run();
-
-          expect(result).toEqual({
-            ...(isGivenUp
-              ? { state: {}, runAt: new Date(nextRunAt) }
-              : { state: { ...state, resumeAt: now + 10_000 }, runAt: new Date(now + 10_000) }),
-            taskRunError: expect.any(Error),
-          });
-        }
-      );
-
       it('returns the occurrence after the new one when the schedule can not be read for 55 minutes', async () => {
         soClient.get = jest.fn().mockRejectedValue(unavailable());
         const now = occurrence.getTime() + 55 * 60_000;
@@ -1307,7 +1313,7 @@ describe('Run Scheduled Report Task', () => {
               occurrenceRunAt: occurrence.getTime() - 3_600_000,
               dueRunAt: occurrence.getTime(),
               unsavedFailure: { code: 'unknown_error', failedAt: now - 5 * 60_000 },
-              nextRunAt: occurrence.getTime(),
+              nextRunAt: occurrence.getTime() + 3_600_000,
             }),
           })
         ).run();
@@ -1368,7 +1374,12 @@ describe('Run Scheduled Report Task', () => {
         const retryAt = occurrence.getTime() + 40_000;
         expect(result).toEqual({
           runAt: new Date(retryAt),
-          state: { ...state, resumeAt: retryAt, dueRunAt: occurrence.getTime() },
+          state: {
+            ...state,
+            resumeAt: retryAt,
+            dueRunAt: occurrence.getTime(),
+            nextRunAt: occurrence.getTime() + 3_600_000,
+          },
           taskRunError: expect.any(Error),
         });
         expect(store.addReport).not.toHaveBeenCalled();
@@ -1428,7 +1439,7 @@ describe('Run Scheduled Report Task', () => {
 
         expect(result).toEqual({
           runAt: occurrence,
-          state: pendingState(),
+          state: pendingState({ nextRunAt: occurrence.getTime() + 3_600_000 }),
         });
         expect(store.setReportFailed).not.toHaveBeenCalled();
       });
@@ -1512,6 +1523,30 @@ describe('Run Scheduled Report Task', () => {
       // Retried within the run, then failed for good without handing back or deleting anything.
       expect(runTask).toHaveBeenCalledTimes(2);
       expect(store.setReportFailed).toHaveBeenCalled();
+    });
+
+    it('does not skip an occurrence that comes due while the report waits', async () => {
+      runTask = jest
+        .fn()
+        .mockRejectedValueOnce(new RenderServiceSaturatedError('busy'))
+        .mockRejectedValueOnce(new RenderServiceUnavailableError('down'))
+        .mockResolvedValue({ content_type: 'application/pdf', metrics: {} });
+      await registerExportType();
+      let result: Record<string, unknown> = { runAt: occurrence, state: {} };
+
+      for (const minutes of [52, 53, 54]) {
+        jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + minutes * 60_000);
+        if (minutes === 54) {
+          runTask.mockImplementationOnce(async () => {
+            jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + 61 * 60_000);
+            return { content_type: 'application/pdf', metrics: {} };
+          });
+        }
+        result = (await (await createRunner({ ...result })).run()) as typeof result;
+      }
+
+      expect(store.addReport).toHaveBeenCalledTimes(1);
+      expect(result).toEqual({ state: {}, runAt: new Date(occurrence.getTime() + 3_600_000) });
     });
 
     it('returns the next occurrence of the schedule when a rescheduled run finishes', async () => {
