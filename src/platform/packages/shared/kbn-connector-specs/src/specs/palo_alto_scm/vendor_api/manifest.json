@@ -165,8 +165,7 @@
             "sizeParam": "limit"
           },
           "response": {
-            "itemsPath": "data",
-            "totalPath": "total"
+            "itemsPath": "data"
           },
           "style": "offset"
         },
