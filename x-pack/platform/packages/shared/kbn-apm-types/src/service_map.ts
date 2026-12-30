@@ -239,11 +239,29 @@ export type ConnectionNodeLegacy =
   | Omit<ServiceConnectionNode, 'id'>
   | Omit<ExternalConnectionNode, 'id'>;
 
+/**
+ * One member connection a closed service-group edge stands for, captured before the members
+ * are remapped onto the group. The row's flyout is built from this, so `source` is the member
+ * and not the group id.
+ */
+export type ServiceGroupConnection = Pick<
+  ServiceMapEdgeData,
+  'sourceData' | 'targetData' | 'resources' | 'isGrouped' | 'groupedConnections'
+> & {
+  source: string;
+  target: string;
+  sourceLabel: string;
+  targetLabel: string;
+};
+
 /** The other direction of a bidirectional edge, kept so the flyout can show it. */
 export type ServiceMapEdgeDirection = Pick<
   ConnectionEdge,
   'sourceLabel' | 'targetLabel' | 'sourceData' | 'targetData' | 'resources'
->;
+> & {
+  /** Member pairs in this direction of a closed service-group edge. Absent for a no-metrics direction. */
+  serviceGroupConnections?: ServiceGroupConnection[];
+};
 
 export interface ConnectionEdge {
   id: string;
@@ -396,6 +414,11 @@ export interface ServiceGroupNodeData extends BaseNodeData {
   isService: false;
   isServiceGroup: true;
   groupKind: ServiceMapGroup['kind'];
+  /**
+   * The strategy the group comes from. Group ids only name one group within a strategy: the
+   * `noValue` catch-all, for one, is in every attribute strategy.
+   */
+  groupingSource: ServiceGroupingSource;
   memberServiceIds: string[];
   memberCount: number;
   /** True when a selected / highlighted service is a member of this closed group */
@@ -418,6 +441,8 @@ export interface ServiceGroupBoxNodeData extends BaseNodeData {
   isService: false;
   isServiceGroupBox: true;
   groupKind: ServiceMapGroup['kind'];
+  /** The strategy the group comes from, as in `ServiceGroupNodeData`. */
+  groupingSource: ServiceGroupingSource;
   memberServiceIds: string[];
   memberCount: number;
 }
@@ -451,6 +476,8 @@ export interface ServiceMapEdgeData extends Record<string, unknown> {
   resources?: string[];
   /** The other direction, present when `isBidirectional` and that direction was kept. */
   reverse?: ServiceMapEdgeDirection;
+  /** Member pairs in the drawn direction of a closed service-group edge. */
+  serviceGroupConnections?: ServiceGroupConnection[];
   /** The resources behind a grouped edge (edge to a "N resources" node). */
   groupedConnections?: GroupedConnectionInfo[];
 }

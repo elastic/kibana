@@ -89,9 +89,12 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
       {
         placeholder: '__SLACK_CONNECTOR_ID__',
         name: 'scout-rebuild-slack',
-        connectorTypeId: '.slack',
+        connectorTypeId: '.slack2',
         // Creating a connector does not call out, so the URL is never reached.
-        secrets: { webhookUrl: 'https://hooks.slack.com/services/T000/B000/scout' },
+        secrets: {
+          authType: 'webhook',
+          webhookUrl: 'https://hooks.slack.com/services/T000/B000/scout',
+        },
       },
       {
         placeholder: '__MIMECAST_CONNECTOR_ID__',
@@ -135,6 +138,27 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         secrets: { authType: 'api_key_header_with_tls', apiKey: 'scout' },
       },
       {
+        placeholder: '__CHECK_POINT_FIREWALL_CONNECTOR_ID__',
+        name: 'scout-rebuild-check-point-firewall',
+        connectorTypeId: '.check_point_firewall',
+        config: { url: 'https://scout.example.com' },
+        // Creating a connector does not call out, so the management server is never reached.
+        secrets: { authType: 'api_key_header_with_tls', apiKey: 'scout' },
+      },
+      {
+        placeholder: '__PALO_ALTO_SCM_CONNECTOR_ID__',
+        name: 'scout-rebuild-palo-alto-scm',
+        connectorTypeId: '.palo_alto_scm',
+        config: {},
+        // Creating a connector does not call out, so the token URL is never reached.
+        secrets: {
+          authType: 'oauth_client_credentials',
+          clientId: 'scout',
+          clientSecret: 'scout',
+          scope: 'tsg_id:1234567890',
+        },
+      },
+      {
         placeholder: '__MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__',
         name: 'scout-rebuild-microsoft-exchange-online',
         connectorTypeId: '.microsoft_exchange_online',
@@ -142,6 +166,35 @@ export const GRAPH_REBUILD_FIXTURES = defineFixtures({
         secrets: {
           authType: 'oauth_client_credentials',
           tokenUrl: 'https://login.microsoftonline.com/scout/oauth2/v2.0/token',
+          clientId: 'scout',
+          clientSecret: 'scout',
+        },
+      },
+      {
+        placeholder: '__QUALYS_CONNECTOR_ID__',
+        name: 'scout-rebuild-qualys',
+        connectorTypeId: '.qualys',
+        config: { region: 'US1' },
+        // Creating a connector does not call out, so the platform is never reached.
+        secrets: { authType: 'basic', username: 'scout', password: 'scout' },
+      },
+      {
+        placeholder: '__NVD_CONNECTOR_ID__',
+        name: 'scout-rebuild-nvd',
+        connectorTypeId: '.nvd',
+        // Creating a connector does not call out, so NVD is never reached.
+        secrets: { authType: 'none' },
+      },
+      {
+        placeholder: '__UPWIND_CONNECTOR_ID__',
+        name: 'scout-rebuild-upwind',
+        connectorTypeId: '.upwind',
+        config: { organizationId: 'org_scout' },
+        // Creating a connector does not call out, so the token URL and the API URL are never reached.
+        secrets: {
+          authType: 'oauth_client_credentials',
+          tokenUrl: 'https://auth.upwind.io/oauth/token',
+          audience: 'https://api.upwind.io',
           clientId: 'scout',
           clientSecret: 'scout',
         },
