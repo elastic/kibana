@@ -7,7 +7,7 @@
 
 import { lazySchema, z } from '@kbn/zod/v4';
 import { tagsSchema } from './common';
-import { MAX_REASON_TEMPLATE_LENGTH } from './constants';
+import { ID_MAX_LENGTH, MAX_REASON_TEMPLATE_LENGTH } from './constants';
 import { alertEventSeveritySchema } from './severity';
 
 const alertEventStatusSchema = lazySchema(() => z.enum(['breached', 'recovered', 'no_data']));
@@ -16,25 +16,35 @@ const alertEpisodeStatusSchema = lazySchema(() =>
   z.enum(['inactive', 'pending', 'active', 'recovering'])
 );
 const alertEpisodeStatusCountSchema = lazySchema(() => z.number().int().optional());
-export const alertEventConfigTypeSchema = lazySchema(() => z.enum(['alerting_external_source']));
 
 export const alertEventStatus = alertEventStatusSchema.enum;
 export const alertEventType = alertEventTypeSchema.enum;
 export const alertEpisodeStatus = alertEpisodeStatusSchema.enum;
-export const alertEventConfigType = alertEventConfigTypeSchema.enum;
+
+/**
+ * The config that produced an event with no rule, e.g. an external source. Shared by the stored
+ * event document and the internal alert and signal creation schemas so they validate the same way.
+ */
+export const eventConfigSchema = lazySchema(() =>
+  z
+    .object({
+      type: z
+        .string()
+        .min(1)
+        .max(128)
+        .regex(/^[a-z][a-z0-9_]*$/),
+      id: z.string().min(1).max(ID_MAX_LENGTH),
+      version: z.number().int().min(1),
+    })
+    .strict()
+);
 
 export const alertEventSchema = lazySchema(() =>
   z.object({
     '@timestamp': z.string(),
     scheduled_timestamp: z.string().optional(),
     rule: z.object({ id: z.string().optional(), version: z.number().optional() }).optional(),
-    config: z
-      .object({
-        type: alertEventConfigTypeSchema,
-        id: z.string(),
-        version: z.number().int().optional(),
-      })
-      .optional(),
+    config: eventConfigSchema.optional(),
     group_hash: z.string(),
     data: z.record(z.string(), z.unknown()),
     status: alertEventStatusSchema,
@@ -68,4 +78,3 @@ export type AlertEvent = z.infer<typeof alertEventSchema>;
 export type AlertEventDocument = Omit<AlertEvent, '@timestamp'> & { '@timestamp'?: string };
 export type AlertEventStatus = z.infer<typeof alertEventStatusSchema>;
 export type AlertEventType = z.infer<typeof alertEventTypeSchema>;
-export type AlertEventConfigType = z.infer<typeof alertEventConfigTypeSchema>;
