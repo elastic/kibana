@@ -1,9 +1,3 @@
 # @kbn/core-doc-links-browser
 
-Plugins use `coreStart.docLinks` to access documentation links for the running Kibana version.
-
-## Entry points
-
-- `@kbn/core-doc-links-browser`: The [DocLinksStart](src/types.ts) type.
-- `@kbn/core-doc-links-browser/internal`: The [DocLinksService](src/doc_links_service.ts) implementation.
-- `@kbn/core-doc-links-browser/mocks`: `docLinksServiceMock` for tests.
+Plugins use `coreStart.docLinks` for version-specific documentation URLs. To [add a link](/src/platform/packages/shared/kbn-doc-links/README.md#how-to-add-new-links), edit `@kbn/doc-links`, not this service.
