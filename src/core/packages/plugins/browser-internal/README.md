@@ -8,6 +8,10 @@ During setup and start, each plugin gets contracts already returned by its requi
 
 Core calls stop in reverse setup order. To test Core's behavior with a missing optional plugin, use [pluginsServiceMock](mocks.ts) to supply just the contracts present on that page.
 
+## Why this package is separate
+
+The plugin implementation depends on `@kbn/core-di-browser`, which already references `@kbn/core-plugins-browser`. Merging this implementation into the public package would create a TypeScript project cycle between Plugins and dependency injection.
+
 ## Entry points
 
 - `@kbn/core-plugins-browser-internal`: Core implementation.

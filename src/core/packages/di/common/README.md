@@ -397,5 +397,5 @@ Follow the [example plugin](/examples/dependency_injection) from its [browser se
 ## Entry points
 
 - `@kbn/core-di`: shared tokens, contracts and `KibanaContainerModule`.
-- `@kbn/core-di/internal`: Core-only implementation, including `Global`.
+- `@kbn/core-di/internal`: Core-private implementation. The `alerting_v2` plugin has an existing exception for `Global`; don't use this import in new plugins.
 - `@kbn/core-di/mocks`: `injectionServiceMock` and [helpers](src/utils.mock.ts) to trigger setup and start hooks in tests.
