@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { listAgentConnectors } from './agent_connectors';
+import { getAgentConnectorDetail, listAgentConnectors } from './agent_connectors';
 import { createConnectorSpecProvider, type ConnectorSpecInfo } from './connector_spec_provider';
 
 const buildSummary = (id: string, displayName: string): ConnectorSpecInfo => ({
@@ -83,6 +83,79 @@ describe('agent connectors', () => {
       );
 
       expect(result).toEqual([]);
+    });
+  });
+
+  describe('getAgentConnectorDetail', () => {
+    const summary: ConnectorSpecInfo = {
+      ...buildSummary('.pagerduty', 'PagerDuty'),
+      actions: [
+        { name: 'listIncidents', isTool: true, scope: 'read', supportedAuthTypes: ['api_key'] },
+        {
+          name: 'sendEvent',
+          isTool: true,
+          scope: 'destroy',
+          supportedAuthTypes: ['integration_key'],
+        },
+        { name: 'ping', isTool: true, scope: 'read' },
+      ],
+    };
+    const detailProvider = createConnectorSpecProvider({
+      actionsStart: { listTypes: () => [{ id: '.pagerduty', specSummary: summary }] },
+      actionsClient: {
+        getConnectorSpec: async () => ({
+          actions: summary.actions.map((action) => ({
+            ...action,
+            inputSchema: { type: 'object', properties: {} },
+          })),
+        }),
+      },
+    });
+
+    const getSubActionNames = async (connector: {
+      authType?: string;
+      config?: Record<string, unknown>;
+    }) => {
+      const detail = await getAgentConnectorDetail(
+        buildClient([{ id: 'pd', name: 'PD', actionTypeId: '.pagerduty', ...connector }]),
+        'pd',
+        { specProvider: detailProvider }
+      );
+      return detail?.subActions.map(({ name }) => name);
+    };
+
+    it('lists only actions the auth type of the connector can run', async () => {
+      expect(await getSubActionNames({ config: { authType: 'integration_key' } })).toEqual([
+        'sendEvent',
+        'ping',
+      ]);
+      expect(await getSubActionNames({ config: { authType: 'api_key' } })).toEqual([
+        'listIncidents',
+        'ping',
+      ]);
+    });
+
+    it('uses the auth type of preconfigured connectors, which can hide their config', async () => {
+      expect(await getSubActionNames({ authType: 'integration_key' })).toEqual([
+        'sendEvent',
+        'ping',
+      ]);
+    });
+
+    it('applies the selected actions on top of the auth type', async () => {
+      expect(
+        await getSubActionNames({
+          config: { authType: 'integration_key', selectedActions: ['listIncidents', 'sendEvent'] },
+        })
+      ).toEqual(['sendEvent']);
+    });
+
+    it('lists every action when the auth type is unknown', async () => {
+      expect(await getSubActionNames({ config: {} })).toEqual([
+        'listIncidents',
+        'sendEvent',
+        'ping',
+      ]);
     });
   });
 });

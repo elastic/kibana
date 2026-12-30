@@ -570,7 +570,7 @@ export function getConnectorAuthType({
 }
 
 export function isActionSupportedForAuthType(
-  action: ActionDefinition,
+  action: Pick<ActionDefinition, 'supportedAuthTypes'>,
   authType: string | undefined
 ): boolean {
   return (

@@ -87,4 +87,27 @@ describe('transformConnectorSpecResponse', () => {
       { name: 'getIncident', isTool: true },
     ]);
   });
+
+  it('maps the auth types that can run an action', () => {
+    const { actions } = transformConnectorSpecResponse({
+      metadata: {
+        id: '.test',
+        display_name: 'Test',
+        description: 'Test connector',
+        minimum_license: 'basic',
+        supported_feature_ids: ['workflows'],
+      },
+      schema: {},
+      is_testable: false,
+      actions: [
+        { name: 'send', is_tool: true, supported_auth_types: ['basic'] },
+        { name: 'list', is_tool: true },
+      ],
+    });
+
+    expect(actions).toEqual([
+      { name: 'send', isTool: true, supportedAuthTypes: ['basic'] },
+      { name: 'list', isTool: true },
+    ]);
+  });
 });

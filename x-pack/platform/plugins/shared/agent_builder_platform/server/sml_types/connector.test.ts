@@ -23,6 +23,7 @@ interface TestAction {
   name: string;
   isTool: boolean;
   description?: string;
+  supportedAuthTypes?: string[];
 }
 
 /** Makes the actions registry serve a spec summary for the connector type. */
@@ -369,6 +370,44 @@ describe('connectorSmlType', () => {
       expect(result!.content).not.toContain('internalAction');
     });
 
+    it('includes only sub-actions the auth type can run', async () => {
+      mockSavedObjectsClient.get.mockResolvedValue({
+        id: 'conn-1',
+        type: 'action',
+        attributes: {
+          name: 'My Slack',
+          actionTypeId: '.slack2',
+          config: { authType: 'webhook' },
+        },
+        references: [],
+      });
+
+      givenSpec({
+        id: '.slack2',
+        displayName: 'Slack',
+        description: 'Slack connector',
+        actions: [
+          {
+            name: 'searchMessages',
+            isTool: true,
+            description: 'Search',
+            supportedAuthTypes: ['bearer'],
+          },
+          {
+            name: 'sendMessage',
+            isTool: true,
+            description: 'Send',
+            supportedAuthTypes: ['bearer', 'webhook'],
+          },
+        ],
+      });
+
+      const result = await connectorSmlType.getSmlEntry!('conn-1', createContext() as never);
+
+      expect(result!.content).toContain('sendMessage: Send');
+      expect(result!.content).not.toContain('searchMessages');
+    });
+
     it('handles missing optional fields gracefully', async () => {
       mockSavedObjectsClient.get.mockResolvedValue({
         id: 'conn-1',
@@ -421,6 +460,22 @@ describe('connectorSmlType', () => {
           connector_type: '.mcp',
         },
       });
+    });
+
+    it('includes the auth type of the connector', async () => {
+      mockSavedObjectsClient.get.mockResolvedValue({
+        id: 'conn-1',
+        type: 'action',
+        attributes: { name: 'Slack', actionTypeId: '.slack2', config: { authType: 'webhook' } },
+        references: [],
+      });
+
+      const result = await connectorSmlType.toAttachment!(
+        { references: [{ uri: 'connector://conn-1', relation: 'derived_from' }] } as never,
+        createAttachmentContext() as never
+      );
+
+      expect(result).toMatchObject({ data: { auth_type: 'webhook' } });
     });
 
     it('returns undefined and logs warning when connector is not found', async () => {

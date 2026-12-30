@@ -422,6 +422,15 @@ export const getConnectorSpecResponseBodySchema = ({ includeSpecVersionField = f
             }
           )
         ),
+        supported_auth_types: schema.maybe(
+          schema.arrayOf(schema.string(), {
+            maxSize: 100,
+            meta: {
+              description:
+                'The auth types that can run this action. Omitted when every auth type can.',
+            },
+          })
+        ),
       }),
       {
         maxSize: 500,

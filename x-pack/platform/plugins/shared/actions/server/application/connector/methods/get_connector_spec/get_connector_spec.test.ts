@@ -483,6 +483,18 @@ describe('getConnectorSpecAsJsonSchema', () => {
     }
   });
 
+  it('returns the auth types that can run an action', async () => {
+    const result = await getConnectorSpecAsJsonSchema({
+      context: createContext(),
+      id: '.slack2',
+      configurationUtilities,
+    });
+
+    expect(result.actions.find(({ name }) => name === 'sendMessage')?.supportedAuthTypes).toEqual(
+      connectorsSpecs.Slack.actions.sendMessage.supportedAuthTypes
+    );
+  });
+
   it('returns isTestable true when the spec opts in to testing', async () => {
     const result = await getConnectorSpecAsJsonSchema({
       context: createContext(),

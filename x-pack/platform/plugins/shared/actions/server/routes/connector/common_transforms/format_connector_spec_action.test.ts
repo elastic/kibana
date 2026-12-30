@@ -24,6 +24,22 @@ describe('formatConnectorSpecAction', () => {
     });
   });
 
+  it('includes the auth types that can run the action', () => {
+    expect(
+      formatConnectorSpecAction({
+        name: 'sendEvent',
+        isTool: true,
+        scope: 'destroy',
+        supportedAuthTypes: ['integration_key'],
+      })
+    ).toEqual({
+      name: 'sendEvent',
+      is_tool: true,
+      scope: 'destroy',
+      supported_auth_types: ['integration_key'],
+    });
+  });
+
   it('omits description when undefined', () => {
     expect(formatConnectorSpecAction({ name: 'ping', isTool: false, scope: 'read' })).toEqual({
       name: 'ping',

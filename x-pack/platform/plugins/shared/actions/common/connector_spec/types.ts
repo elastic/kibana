@@ -22,6 +22,8 @@ export interface ConnectorSpecActionSummary {
   description?: string;
   isTool: boolean;
   scope: ActionScope;
+  /** Auth types that can run the action; absent when every auth type can. */
+  supportedAuthTypes?: readonly string[];
 }
 
 /** Action listing plus the JSON Schema of the action input. */

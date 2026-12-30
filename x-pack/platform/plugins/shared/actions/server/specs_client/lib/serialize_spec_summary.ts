@@ -42,6 +42,7 @@ export const serializeSpecActionSummary = (
   ...(def.description !== undefined ? { description: def.description } : {}),
   isTool: Boolean(def.isTool),
   scope: resolveActionScope(def),
+  ...(def.supportedAuthTypes !== undefined ? { supportedAuthTypes: def.supportedAuthTypes } : {}),
 });
 
 export const serializeSpecSummary = ({ spec, type }: RegisteredSpec): ConnectorSpecSummary => ({

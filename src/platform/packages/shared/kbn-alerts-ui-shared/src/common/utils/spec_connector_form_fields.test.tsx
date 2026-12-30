@@ -8,11 +8,11 @@
  */
 
 import React, { Suspense } from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nProvider } from '@kbn/i18n-react';
 import { docLinksServiceMock } from '@kbn/core/public/mocks';
-import { connectorsSpecs } from '@kbn/connector-specs';
+import { connectorsSpecs, getSupportedActionNames } from '@kbn/connector-specs';
 import { serializeConnectorSpec } from '@kbn/connector-specs/src/lib/serialize_connector_spec';
 import { Form, useForm } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
 import type { ConnectorFormHiddenSection } from '../types/action_types';
@@ -95,5 +95,61 @@ describe('SpecConnectorFormFields hiddenSections', () => {
     expect(onFormData).toHaveBeenCalledWith(
       expect.objectContaining({ config: expect.objectContaining({ selectedActions: ['first'] }) })
     );
+  });
+});
+
+describe('SpecConnectorFormFields auth type', () => {
+  const { Slack } = connectorsSpecs;
+  const { actionConnectorFields: SlackFields } = transformSpecToActionTypeModel(
+    {
+      ...spec,
+      metadata: Slack.metadata,
+      schema: serializeConnectorSpec(Slack).schema as Record<string, unknown>,
+      actions: Object.entries(Slack.actions).map(
+        ([name, { isTool = false, scope, supportedAuthTypes }]) => ({
+          name,
+          isTool,
+          scope,
+          ...(supportedAuthTypes ? { supportedAuthTypes: [...supportedAuthTypes] } : {}),
+        })
+      ),
+    },
+    docLinks
+  );
+
+  const SlackForm = () => {
+    const { form } = useForm({ defaultValue: { secrets: { authType: 'webhook' } } });
+    if (!SlackFields) return null;
+    return (
+      <Form form={form}>
+        <Suspense fallback={null}>
+          <SlackFields readOnly={false} isEdit={false} registerPreSubmitValidator={() => {}} />
+        </Suspense>
+        <button data-test-subj="readFormData" onClick={() => onFormData(form.getFormData())} />
+      </Form>
+    );
+  };
+
+  const readSelectedActions = async (): Promise<string[]> => {
+    await userEvent.click(screen.getByTestId('readFormData'));
+    return onFormData.mock.lastCall[0].config.selectedActions;
+  };
+
+  it('selects only actions the auth type can run, also after the auth type changes', async () => {
+    render(
+      <I18nProvider>
+        <SlackForm />
+      </I18nProvider>
+    );
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Custom' }));
+    expect(await readSelectedActions()).toEqual(getSupportedActionNames(Slack, 'webhook'));
+
+    await userEvent.click(screen.getByRole('radio', { name: /bot token/i }));
+    await waitFor(async () => {
+      const selected = await readSelectedActions();
+      expect(selected.length).toBeGreaterThan(0);
+      expect(getSupportedActionNames(Slack, 'bearer')).toEqual(expect.arrayContaining(selected));
+    });
   });
 });

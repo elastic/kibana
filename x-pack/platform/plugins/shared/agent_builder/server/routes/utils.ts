@@ -9,7 +9,7 @@ import type { Connector } from '@kbn/actions-plugin/server';
 import type { ConnectorSpecSummaryProvider } from '@kbn/agent-builder-server';
 import { filterSpecActionsBySelection } from '@kbn/agent-builder-server';
 import { CONNECTOR_ID as MCP_CONNECTOR_ID } from '@kbn/connector-schemas/mcp/constants';
-import type { SelectedActions } from '@kbn/connector-specs';
+import { getConnectorAuthType, type SelectedActions } from '@kbn/connector-specs';
 import type { ConnectorItem, ConnectorSubAction, OAuthStatus } from '../../common/http_api/tools';
 
 export const getTechnicalPreviewWarning = (featureName: string) => {
@@ -34,13 +34,17 @@ export const getSSEResponseHeaders = (): Record<string, string> => ({
 
 export const getConnectorSubActions = (
   specProvider: ConnectorSpecSummaryProvider,
-  actionTypeId: string,
-  selectedActions?: SelectedActions
+  {
+    actionTypeId,
+    config,
+    authType = getConnectorAuthType({ config }),
+  }: Pick<Connector, 'actionTypeId' | 'config' | 'authType'>
 ): ConnectorSubAction[] => {
   const spec = specProvider.getSpec(actionTypeId);
   if (!spec) return [];
 
-  return filterSpecActionsBySelection(spec.actions, selectedActions).map(
+  const selectedActions = config?.selectedActions as SelectedActions;
+  return filterSpecActionsBySelection(spec.actions, selectedActions, { authType }).map(
     ({ name, description }) => ({ name, description })
   );
 };
@@ -52,7 +56,6 @@ export const toConnectorItem = (
     oauthStatus?: OAuthStatus;
   }
 ): ConnectorItem => {
-  const selectedActions = connector.config?.selectedActions as SelectedActions;
   const spec = options.specProvider.getSpec(connector.actionTypeId);
   return {
     id: connector.id,
@@ -66,11 +69,7 @@ export const toConnectorItem = (
     config: connector.config,
     authMode: connector.authMode,
     oauthStatus: options.oauthStatus,
-    subActions: getConnectorSubActions(
-      options.specProvider,
-      connector.actionTypeId,
-      selectedActions
-    ),
+    subActions: getConnectorSubActions(options.specProvider, connector),
     chatCallable: connector.actionTypeId === MCP_CONNECTOR_ID || !!spec,
     ...(spec
       ? {

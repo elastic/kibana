@@ -206,6 +206,28 @@ describe('serializeSpecSummary', () => {
     });
   });
 
+  it('keeps the auth types that can run an action', () => {
+    const summary = serializeSpecSummary({
+      spec: createSpec({
+        metadata: { id: '.stub-auth-actions' },
+        actions: {
+          send: {
+            isTool: true,
+            scope: 'write',
+            supportedAuthTypes: ['basic'],
+            input: z4.object({}),
+            handler: async () => ({}),
+          },
+        },
+      }),
+      type: listRow('.stub-auth-actions'),
+    });
+
+    expect(summary.actions).toEqual([
+      { name: 'send', isTool: true, scope: 'write', supportedAuthTypes: ['basic'] },
+    ]);
+  });
+
   it('defaults isTechnicalPreview to false when the spec omits it', () => {
     const summary = serializeSpecSummary({
       spec: stubNoPreview,
