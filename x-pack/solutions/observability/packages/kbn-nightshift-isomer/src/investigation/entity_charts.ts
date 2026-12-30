@@ -5,134 +5,117 @@
  * 2.0.
  */
 
-import type { EvidenceChart } from '@kbn/agentic-investigations-impact';
+import { chunk } from 'lodash';
+import type { EvidenceChart, EvidenceChartAnnotation } from '@kbn/agentic-investigations-impact';
 import { SLACK_LIMITS, clampSlackText } from '@elastic/isomer-sdk/slack';
 import { oneLine } from '../lib';
-
-const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/** Matches an entity's whole name, so `db` is not found in "mongodb" or `web` in "web-frontend". */
-const wholeName = (name: string): RegExp =>
-  new RegExp(`(?<![\\p{L}\\p{N}_-])${escapeRegExp(name)}(?![\\p{L}\\p{N}_-])`, 'giu');
-
-/** Prefixes the names that the text does not already mention. */
-const withNames = (names: string[], text: string): string => {
-  const missing = names.filter((name) => !wholeName(name).test(text));
-  return [missing.join(', '), text].filter(Boolean).join(' · ');
-};
-
-/** What a chart measures: its title without the entity's name, or else its y axis label. */
-const metricOf = (name: string, { title, y_axis: { label = '' } }: EvidenceChart): string =>
-  oneLine(title.replace(wholeName(name), ' ')).replace(/^[\s·:–—-]+|[\s·:–—-]+$/g, '') ||
-  oneLine(label);
-
-const normalized = (value: string | undefined): string => oneLine(value ?? '').toLowerCase();
-
-// Charts merge only when they plot one metric over the same x values, so Slack can draw them natively.
-const mergeKey = (name: string, chart: EvidenceChart): string | undefined => {
-  const [series, ...rest] = chart.series;
-  const metric = metricOf(name, chart);
-  // Each entity names a series, which Slack draws natively only up to its label limit.
-  if (
-    !series ||
-    rest.length > 0 ||
-    !metric ||
-    name.length > SLACK_LIMITS.dataVisualizationLabelChars
-  ) {
-    return undefined;
-  }
-  return JSON.stringify([
-    chart.type,
-    chart.x_axis.type,
-    normalized(chart.x_axis.label),
-    chart.y_axis.unit ?? '',
-    normalized(chart.y_axis.label),
-    normalized(metric),
-    series.points.map(({ x }) => x),
-  ]);
-};
+import { withNames, withoutName } from './entity_names';
 
 interface EntityChart {
   name: string;
+  /** What the chart measures, such as "P95 latency"; empty when it does not say. */
+  metric: string;
   chart: EvidenceChart;
 }
 
-type Annotation = NonNullable<EvidenceChart['annotations']>[number];
+const toEntityChart = (entityName: string, chart: EvidenceChart): EntityChart => {
+  const name = oneLine(entityName);
+  return {
+    name,
+    metric: withoutName(name, chart.title) || oneLine(chart.y_axis.label ?? ''),
+    chart,
+  };
+};
 
-/** Each distinct annotation once, naming its entities unless every member has it. */
-const mergedAnnotations = (members: EntityChart[]): Annotation[] => {
-  const byKey = new Map<string, { annotation: Annotation; names: Set<string> }>();
-  for (const { name, chart } of members) {
-    for (const annotation of chart.annotations ?? []) {
-      const key = JSON.stringify(annotation);
-      const entry = byKey.get(key) ?? { annotation, names: new Set<string>() };
-      entry.names.add(name);
-      byKey.set(key, entry);
+/** A merged chart draws each entity as one series, labeled with its name. */
+const canMerge = ({ name, metric, chart }: EntityChart): boolean =>
+  metric !== '' &&
+  chart.series.length === 1 &&
+  name.length <= SLACK_LIMITS.dataVisualizationLabelChars;
+
+const normalized = (value: string = ''): string => oneLine(value).toLowerCase();
+
+/** Equal for charts that plot the same metric, the same way, over the same x values. */
+const signatureOf = ({ metric, chart }: EntityChart): string =>
+  JSON.stringify([
+    normalized(metric),
+    chart.type,
+    chart.x_axis.type,
+    normalized(chart.x_axis.label),
+    normalized(chart.y_axis.label),
+    chart.y_axis.unit,
+    chart.series[0].points.map(({ x }) => x),
+  ]);
+
+/** Groups the charts to merge. A chart that merges with no other is a group of its own. */
+const groupCharts = (charts: readonly EntityChart[]): EntityChart[][] => {
+  const groups: EntityChart[][] = [];
+  const mergeable = new Map<string, EntityChart[]>();
+  for (const entityChart of charts) {
+    const signature = canMerge(entityChart) ? signatureOf(entityChart) : undefined;
+    const matching = signature === undefined ? undefined : mergeable.get(signature);
+    // Series names must be unique, so an entity's second chart of a metric stays apart.
+    if (matching && !matching.some(({ name }) => name === entityChart.name)) {
+      matching.push(entityChart);
+      continue;
+    }
+    const group = [entityChart];
+    groups.push(group);
+    if (signature !== undefined && !matching) {
+      mergeable.set(signature, group);
     }
   }
-  return [...byKey.values()].map(({ annotation, names }) =>
-    names.size === members.length
+  return groups;
+};
+
+/** Each distinct annotation once, naming its entities unless every entity has it. */
+const mergeAnnotations = (group: readonly EntityChart[]): EvidenceChartAnnotation[] => {
+  const distinct = new Map<string, { annotation: EvidenceChartAnnotation; names: Set<string> }>();
+  for (const { name, chart } of group) {
+    for (const annotation of chart.annotations ?? []) {
+      const key = JSON.stringify(annotation);
+      const entry = distinct.get(key) ?? { annotation, names: new Set<string>() };
+      entry.names.add(name);
+      distinct.set(key, entry);
+    }
+  }
+  return [...distinct.values()].map(({ annotation, names }) =>
+    names.size === group.length
       ? annotation
       : { ...annotation, label: withNames([...names], annotation.label) }
   );
 };
 
-const merged = (members: EntityChart[]): EvidenceChart => {
-  const [{ name, chart }] = members;
-  // Stacking would add up separate entities' values.
-  const { stacked, annotations: _, ...shared } = chart;
-  const annotations = mergedAnnotations(members);
+/** One chart titled with the metric, never stacked: that would add up separate entities' values. */
+const mergeCharts = (group: readonly EntityChart[]): EvidenceChart => {
+  const [{ metric, chart }] = group;
+  const annotations = mergeAnnotations(group);
   return {
-    ...shared,
-    title: metricOf(name, chart),
-    series: members.map(
-      ({
-        name: series,
-        chart: {
-          series: [{ points }],
-        },
-      }) => ({
-        name: series,
-        points,
-      })
-    ),
+    type: chart.type,
+    title: metric,
+    x_axis: chart.x_axis,
+    y_axis: chart.y_axis,
+    series: group.map(({ name, chart: { series } }) => ({ name, points: series[0].points })),
     ...(annotations.length > 0 && { annotations }),
   };
 };
 
-const chunks = <T>(items: T[], size: number): T[][] =>
-  Array.from({ length: Math.ceil(items.length / size) }, (_, index) =>
-    items.slice(index * size, (index + 1) * size)
-  );
+const nameChart = ({ name, chart }: EntityChart): EvidenceChart => ({
+  ...chart,
+  title: withNames([name], oneLine(chart.title)),
+});
 
 /**
- * Affected entities' charts in order, each title naming its entity. Charts of one metric over the
- * same x values merge into one, with a series per entity.
+ * The affected entities' charts, in order. Entities whose charts plot one metric over the same x
+ * values share a chart with a series each; every other chart names its entity in its title.
  */
 export const entityCharts = (
   entities: ReadonlyArray<{ name: string; chart?: EvidenceChart }>,
   maxTitleLength: number
 ): EvidenceChart[] => {
-  const groups = new Map<string, EntityChart[]>();
-  entities.forEach(({ name, chart }, index) => {
-    if (chart) {
-      const label = oneLine(name);
-      const merging = mergeKey(label, chart);
-      const key =
-        merging && !groups.get(merging)?.some((member) => member.name === label)
-          ? merging
-          : `unmerged:${index}`;
-      groups.set(key, [...(groups.get(key) ?? []), { name: label, chart }]);
-    }
-  });
-  return [...groups.values()].flatMap((members) =>
-    chunks(members, SLACK_LIMITS.dataVisualizationSeries).map((chunk) => {
-      const [{ name, chart }] = chunk;
-      const drawn =
-        chunk.length > 1
-          ? merged(chunk)
-          : { ...chart, title: withNames([name], oneLine(chart.title)) };
-      return { ...drawn, title: clampSlackText(drawn.title, maxTitleLength) };
-    })
-  );
+  const charts = entities.flatMap(({ name, chart }) => (chart ? [toEntityChart(name, chart)] : []));
+  return groupCharts(charts)
+    .flatMap((group) => chunk(group, SLACK_LIMITS.dataVisualizationSeries))
+    .map((group) => (group.length > 1 ? mergeCharts(group) : nameChart(group[0])))
+    .map((chart) => ({ ...chart, title: clampSlackText(chart.title, maxTitleLength) }));
 };

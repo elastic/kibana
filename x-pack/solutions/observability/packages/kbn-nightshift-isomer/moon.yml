@@ -24,6 +24,7 @@ dependsOn:
   - '@kbn/nightshift-shared'
   - '@kbn/proposals-common'
   - '@kbn/significant-events-schema'
+  - '@kbn/ui-theme'
   - '@kbn/utility-types'
 tags:
   - shared-common

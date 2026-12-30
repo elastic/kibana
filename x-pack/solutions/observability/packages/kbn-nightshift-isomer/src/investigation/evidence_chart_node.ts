@@ -5,6 +5,10 @@
  * 2.0.
  */
 
+// `losses` describe, for developers, what a chart leaves out or changes. They stay on the node: no
+// surface shows them to a person using Kibana or Slack.
+
+import moment from 'moment';
 import type {
   Cell,
   ChartColumn,
@@ -12,10 +16,18 @@ import type {
   PortableFormat,
   XyChartNode,
 } from '@elastic/isomer-primitives-charts/schema';
-import type { EvidenceChart } from '@kbn/agentic-investigations-impact';
+import type {
+  EvidenceChart,
+  EvidenceChartAnnotation,
+  EvidenceChartSeries,
+} from '@kbn/agentic-investigations-impact';
+import { euiDarkVars, euiLightVars } from '@kbn/ui-theme';
 
 type EvidenceUnit = NonNullable<EvidenceChart['y_axis']['unit']>;
-type Annotation = Extract<XyChartNode['layers'][number], { kind: 'annotations' }>['events'][number];
+type AnnotationEvent = Extract<
+  XyChartNode['layers'][number],
+  { kind: 'annotations' }
+>['events'][number];
 
 const Y_FORMATS: Record<EvidenceUnit, PortableFormat> = {
   number: { kind: 'number' },
@@ -37,148 +49,171 @@ const TIME_FORMAT: PortableFormat = {
   timeZoneName: 'short',
 };
 
-const ISO_DATE_TIME =
-  /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?))?(Z|[+-]\d{2}:\d{2})?$/i;
+// The investigation flyout's annotation colors: the accent, and the accent at 10% opacity for a range.
+const POINT_COLOR = { light: euiLightVars.euiColorAccent, dark: euiDarkVars.euiColorAccent };
+const RANGE_COLOR = { light: `${POINT_COLOR.light}1A`, dark: `${POINT_COLOR.dark}1A` };
 
 /** Epoch milliseconds for an ISO 8601 date or date-time, read as UTC when it states no offset. */
 const toTime = (value: string): number | undefined => {
-  const match = ISO_DATE_TIME.exec(value.trim());
-  if (!match) {
-    return undefined;
-  }
-  const [, date, time = '00:00', offset = 'Z'] = match;
-  const parsed = Date.parse(`${date}T${time}${offset.toUpperCase()}`);
-  return Number.isFinite(parsed) ? parsed : undefined;
+  const time = moment.utc(value.trim(), moment.ISO_8601, true);
+  return time.isValid() ? time.valueOf() : undefined;
 };
 
-// Borealis `accent`, the investigation flyout's annotation color; Isomer has no accent token.
-const ANNOTATION_COLOR = { light: '#BC1E70', dark: '#EE72A6' };
-// The flyout fills a range with the accent at 10% opacity.
-const RANGE_COLOR = { light: '#BC1E701A', dark: '#EE72A61A' };
+const lossOf = (count: number, loss: Loss): Loss[] =>
+  count > 0 ? [{ ...loss, note: `${count} ${loss.note}` }] : [];
 
-const timeAnnotations = (
-  annotations: EvidenceChart['annotations'] = []
-): { events: Annotation[]; dropped: number; openRanges: number } => {
-  let openRanges = 0;
-  const events = annotations.flatMap(({ x, x_end: xEnd, label }): Annotation[] => {
-    const at = toTime(x);
-    if (at === undefined) {
-      return [];
-    }
-    const end = xEnd ? toTime(xEnd) : undefined;
-    if (end === undefined) {
-      if (xEnd) {
-        openRanges++;
-      }
-      return [{ kind: 'point', at, label, icon: 'circle', color: ANNOTATION_COLOR }];
-    }
-    return [
-      {
-        kind: 'range',
-        from: Math.min(at, end),
-        to: Math.max(at, end),
-        label,
-        color: RANGE_COLOR,
-      },
-    ];
-  });
-  return { events, dropped: annotations.length - events.length, openRanges };
+/** Whether to draw a time axis: the chart asks for one, and not every x value is unreadable. */
+const hasTimeAxis = ({ x_axis: { type }, series }: EvidenceChart): boolean => {
+  const points = series.flatMap((each) => each.points);
+  return (
+    type === 'time' && (points.length === 0 || points.some(({ x }) => toTime(x) !== undefined))
+  );
 };
 
-/**
- * An evidence chart as an `xyChart` node: one row per x value, one column per series, a missing
- * point as `null`. A `time` axis leaves out points not at ISO 8601 times, and is drawn as categories
- * when no point is at one.
- */
-export const evidenceChartToXyChart = (chart: EvidenceChart): XyChartNode => {
-  const { type, title, x_axis: xAxis, y_axis: yAxis, stacked, series, annotations = [] } = chart;
-  const losses: Loss[] = [];
-
-  const times =
-    xAxis.type === 'time' ? series.flatMap(({ points }) => points.map(({ x }) => toTime(x))) : [];
-  const temporal =
-    xAxis.type === 'time' && (times.length === 0 || times.some((time) => time !== undefined));
-  if (xAxis.type === 'time' && !temporal) {
-    losses.push({
-      path: 'x_axis.type',
-      kind: 'approximated',
-      note: 'No x value is an ISO 8601 time, so the x axis is drawn as categories.',
-    });
-  }
-
-  const untimed = temporal ? times.filter((time) => time === undefined).length : 0;
-  if (untimed > 0) {
-    losses.push({
-      path: 'series',
-      kind: 'dropped',
-      note: `${untimed} point(s) are not at ISO 8601 times.`,
-    });
-  }
-
-  const byKey = new Map<string | number, Cell[]>();
-  let duplicates = 0;
-  series.forEach(({ points }, index) => {
+/** One row per x value: the x value, then each series' y value, or `null` where it has no point. */
+const toRows = (
+  series: readonly EvidenceChartSeries[],
+  isTimeAxis: boolean
+): { rows: Cell[][]; losses: Loss[] } => {
+  const rowsByX = new Map<string | number, Cell[]>();
+  let untimed = 0;
+  let repeated = 0;
+  series.forEach(({ points }, seriesIndex) => {
+    const column = seriesIndex + 1;
     for (const { x, y } of points) {
-      const key = temporal ? toTime(x) : x;
+      const key = isTimeAxis ? toTime(x) : x;
       if (key === undefined) {
+        untimed++;
         continue;
       }
-      const row = byKey.get(key) ?? [key, ...series.map((): Cell => null)];
-      if (row[index + 1] !== null) {
-        duplicates++;
+      const row = rowsByX.get(key) ?? [key, ...series.map((): Cell => null)];
+      if (row[column] !== null) {
+        repeated++;
       }
-      row[index + 1] = y;
-      byKey.set(key, row);
+      row[column] = y;
+      rowsByX.set(key, row);
     }
   });
-  if (duplicates > 0) {
-    losses.push({
-      path: 'series',
-      kind: 'dropped',
-      note: `${duplicates} point(s) repeat an x value in their series; the last one is kept.`,
-    });
-  }
-  const rows = [...byKey.values()];
-  if (temporal) {
-    rows.sort(([a], [b]) => Number(a) - Number(b));
-  }
 
-  const { events, dropped, openRanges } = temporal
-    ? timeAnnotations(annotations)
-    : { events: [], dropped: annotations.length, openRanges: 0 };
-  if (dropped > 0) {
-    losses.push({
-      path: 'annotations',
-      kind: 'dropped',
-      note: temporal
-        ? `${dropped} annotation(s) are not at ISO 8601 times.`
-        : 'Annotations mark times, and the x axis is not a time axis.',
-    });
-  }
-
-  if (openRanges > 0) {
-    losses.push({
-      path: 'annotations',
-      kind: 'approximated',
-      note: `${openRanges} range(s) do not end at an ISO 8601 time, so each is marked at its start.`,
-    });
-  }
-
-  const xColumn: ChartColumn = {
-    id: 'x',
-    label: xAxis.label || (xAxis.type === 'time' ? 'Time' : 'Category'),
-    type: temporal ? 'date' : 'string',
-    role: 'dimension',
-    ...(temporal && { format: TIME_FORMAT }),
+  const rows = [...rowsByX.values()];
+  return {
+    rows: isTimeAxis ? rows.sort(([a], [b]) => Number(a) - Number(b)) : rows,
+    losses: [
+      ...lossOf(untimed, {
+        path: 'series',
+        kind: 'dropped',
+        note: 'point(s) are not at ISO 8601 times.',
+      }),
+      ...lossOf(repeated, {
+        path: 'series',
+        kind: 'dropped',
+        note: 'point(s) repeat an x value in their series; the last one is kept.',
+      }),
+    ],
   };
-  const format = yAxis.unit ? Y_FORMATS[yAxis.unit] : undefined;
-  const yColumns = series.map(({ name }, index): ChartColumn => ({
+};
+
+/** A range, or a point when there is no readable end; `undefined` when it does not start at a time. */
+const toEvent = ({
+  x,
+  x_end: xEnd,
+  label,
+}: EvidenceChartAnnotation): AnnotationEvent | undefined => {
+  const start = toTime(x);
+  const end = xEnd ? toTime(xEnd) : undefined;
+  if (start === undefined) {
+    return undefined;
+  }
+  if (end === undefined) {
+    return { kind: 'point', at: start, label, icon: 'circle', color: POINT_COLOR };
+  }
+  return {
+    kind: 'range',
+    from: Math.min(start, end),
+    to: Math.max(start, end),
+    label,
+    color: RANGE_COLOR,
+  };
+};
+
+/** Annotations mark times, so only a time axis has them. */
+const toEvents = (
+  annotations: readonly EvidenceChartAnnotation[],
+  isTimeAxis: boolean
+): { events: AnnotationEvent[]; losses: Loss[] } => {
+  if (!isTimeAxis) {
+    return {
+      events: [],
+      losses: lossOf(annotations.length, {
+        path: 'annotations',
+        kind: 'dropped',
+        note: 'annotation(s) mark times, and the x axis is not a time axis.',
+      }),
+    };
+  }
+  const events = annotations.flatMap((annotation) => toEvent(annotation) ?? []);
+  const openRanges = annotations.filter(
+    ({ x, x_end: xEnd }) => xEnd && toTime(x) !== undefined && toTime(xEnd) === undefined
+  );
+  return {
+    events,
+    losses: [
+      ...lossOf(annotations.length - events.length, {
+        path: 'annotations',
+        kind: 'dropped',
+        note: 'annotation(s) are not at ISO 8601 times.',
+      }),
+      ...lossOf(openRanges.length, {
+        path: 'annotations',
+        kind: 'approximated',
+        note: 'range(s) do not end at an ISO 8601 time, so each is marked at its start.',
+      }),
+    ],
+  };
+};
+
+const toXColumn = (
+  { x_axis: { type, label } }: EvidenceChart,
+  isTimeAxis: boolean
+): ChartColumn => ({
+  id: 'x',
+  label: label || (type === 'time' ? 'Time' : 'Category'),
+  role: 'dimension',
+  ...(isTimeAxis ? { type: 'date', format: TIME_FORMAT } : { type: 'string' }),
+});
+
+const toYColumns = ({ y_axis: { unit }, series }: EvidenceChart): ChartColumn[] =>
+  series.map(({ name }, index) => ({
     id: `series${index}`,
     label: name || `Series ${index + 1}`,
     type: 'number',
     role: 'metric',
-    ...(format && { format }),
+    ...(unit && { format: Y_FORMATS[unit] }),
   }));
+
+/**
+ * An evidence chart as an `xyChart` node. A time axis leaves out points that are not at ISO 8601
+ * times; when no point is at one, the x values are drawn as categories instead.
+ */
+export const evidenceChartToXyChart = (chart: EvidenceChart): XyChartNode => {
+  const { type, title, x_axis: xAxis, y_axis: yAxis, stacked, series, annotations = [] } = chart;
+  const isTimeAxis = hasTimeAxis(chart);
+  const { rows, losses: rowLosses } = toRows(series, isTimeAxis);
+  const { events, losses: eventLosses } = toEvents(annotations, isTimeAxis);
+  const xColumn = toXColumn(chart, isTimeAxis);
+  const yColumns = toYColumns(chart);
+
+  const axisLosses: Loss[] =
+    xAxis.type === 'time' && !isTimeAxis
+      ? [
+          {
+            path: 'x_axis.type',
+            kind: 'approximated',
+            note: 'No x value is an ISO 8601 time, so the x axis is drawn as categories.',
+          },
+        ]
+      : [];
+  const losses = [...axisLosses, ...rowLosses, ...eventLosses];
 
   return {
     type: 'xyChart',
@@ -195,7 +230,7 @@ export const evidenceChartToXyChart = (chart: EvidenceChart): XyChartNode => {
       ...(events.length > 0 ? [{ kind: 'annotations' as const, events }] : []),
     ],
     axes: {
-      x: { scale: temporal ? 'temporal' : 'ordinal', ...(xAxis.label && { title: xAxis.label }) },
+      x: { scale: isTimeAxis ? 'temporal' : 'ordinal', ...(xAxis.label && { title: xAxis.label }) },
       ...(yAxis.label && { y: { title: yAxis.label } }),
     },
     legend: { position: 'bottom' },

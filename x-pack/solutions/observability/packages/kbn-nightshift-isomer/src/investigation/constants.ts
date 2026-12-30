@@ -5,5 +5,8 @@
  * 2.0.
  */
 
-/** Slack draws two charts in a message and turns the rest into tables. */
+/**
+ * Slack draws at most two charts in a message.
+ * https://docs.slack.dev/reference/block-kit/blocks/data-visualization-block
+ */
 export const DEFAULT_SHOWN_CHARTS: readonly number[] = [0, 1];

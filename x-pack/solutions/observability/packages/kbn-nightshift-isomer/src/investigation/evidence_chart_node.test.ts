@@ -9,6 +9,7 @@ import { chartsPack } from '@elastic/isomer-primitives-charts';
 import type { XyChartNode } from '@elastic/isomer-primitives-charts/schema';
 import { createKibanaIsomerRuntime } from '@kbn/isomer';
 import { componentsPack } from '@kbn/isomer-components';
+import { euiDarkVars, euiLightVars } from '@kbn/ui-theme';
 import type { EvidenceChart } from '@kbn/agentic-investigations-impact';
 import {
   MAX_EVIDENCE_CHART_POINTS,
@@ -177,8 +178,8 @@ describe('evidenceChartToXyChart', () => {
   });
 
   it('marks annotations at their times in the accent color, a point with a dot, a range at 10% opacity, a reversed range in order, and drops one not at a time', () => {
-    const accent = { light: '#BC1E70', dark: '#EE72A6' };
-    const translucentAccent = { light: '#BC1E701A', dark: '#EE72A61A' };
+    const accent = { light: euiLightVars.euiColorAccent, dark: euiDarkVars.euiColorAccent };
+    const translucentAccent = { light: `${accent.light}1A`, dark: `${accent.dark}1A` };
     const node = toNode(
       errorRate({
         annotations: [
