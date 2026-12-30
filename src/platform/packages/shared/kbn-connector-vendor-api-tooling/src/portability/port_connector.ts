@@ -216,11 +216,10 @@ export const specYaml = (document: object): string =>
  * ones with a handler's own fallback only decide when there are no others.
  */
 const decidingActions = <T extends Pick<PortedAction, 'handlerDefaults'>>(
-  actions: Readonly<Record<string, T>>
-): T[] => {
-  const all = Object.values(actions);
-  const portable = all.filter(({ handlerDefaults }) => handlerDefaults.length === 0);
-  return portable.length > 0 ? portable : all;
+  actions: readonly T[]
+): readonly T[] => {
+  const portable = actions.filter(({ handlerDefaults }) => handlerDefaults.length === 0);
+  return portable.length > 0 ? portable : actions;
 };
 
 const authKeyOf = ({ authRewrite }: Pick<PortedAction, 'authRewrite'>): string =>
@@ -236,7 +235,7 @@ export const pickAuth = (
   const byAuth = new Map<string, { rewrite: AuthRewrite | undefined; count: number }>([
     ['', { rewrite: undefined, count: 0 }],
   ]);
-  for (const action of decidingActions(actions)) {
+  for (const action of decidingActions(Object.values(actions))) {
     const key = authKeyOf(action);
     const { count } = byAuth.get(key) ?? { count: 0 };
     byAuth.set(key, { rewrite: action.authRewrite, count: count + 1 });
@@ -339,9 +338,11 @@ export const portConnector = async (spec: ConnectorSpec): Promise<ConnectorPort>
       },
     };
   }
-  // One base URL: the config URL most actions start from; the others' actions are left out.
+  // One base URL: the config URL most actions start from; the others' actions are left out. Actions
+  // with a literal URL have no say in it.
   const byField = new Map<string, number>();
-  for (const { baseUrlField: field } of decidingActions(actions)) {
+  const fromConfig = Object.values(actions).filter(({ baseUrlField: field }) => field);
+  for (const { baseUrlField: field } of decidingActions(fromConfig)) {
     if (field) {
       byField.set(field, (byField.get(field) ?? 0) + 1);
     }

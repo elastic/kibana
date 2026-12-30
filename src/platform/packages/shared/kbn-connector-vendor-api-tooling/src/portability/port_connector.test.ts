@@ -108,5 +108,18 @@ describe('portConnector', () => {
       one: { code: 'multiple_urls' },
       two: { code: 'multiple_urls' },
     });
+
+    // A portable action with a literal URL has no say in the base URL.
+    const literal = {
+      input: z.object({}),
+      handler: async ({ client }: Context) =>
+        (await client.get('https://api.example.com/items')).data,
+    };
+    const withLiteral = await portConnector({
+      ...spec,
+      actions: { one, literal },
+    } as unknown as ConnectorSpec);
+    expect(Object.keys(withLiteral.actions)).toEqual(['literal']);
+    expect(withLiteral.skippedActions).toMatchObject({ one: { code: 'handler_default' } });
   });
 });
