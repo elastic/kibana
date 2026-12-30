@@ -21,26 +21,32 @@ const outcomes = [
   'capped',
   'deferred',
   'supporting',
-  'unmatched_supporting',
-  'stale',
 ] as const;
 
+const eventOutcomes: ReadonlySet<(typeof outcomes)[number]> = new Set([
+  'continued',
+  'joined',
+  'new_event',
+  'reopened',
+  'held_by_dismissal',
+  'supporting',
+]);
+
 export const signalTriageSchema = lazySchema(() =>
-  z.object({
-    comparison: z.enum(BASELINE_COMPARISONS),
-    outcome: z.enum(outcomes).optional(),
-    outcome_reason: z
-      .enum([
-        ...FALLBACK_REASONS,
-        'no_candidate',
-        'join_target_unavailable',
-        'pending_owner',
-        'unknown_status',
-        'stale_bucket',
-      ])
-      .optional(),
-    event_id: z.string().max(512).optional(),
-  })
+  z
+    .object({
+      comparison: z.enum(BASELINE_COMPARISONS),
+      outcome: z.enum(outcomes).optional(),
+      outcome_reason: z
+        .enum([...FALLBACK_REASONS, 'join_target_unavailable', 'pending_owner', 'unknown_status'])
+        .optional(),
+      event_id: z.string().min(1).max(512).optional(),
+    })
+    .refine(
+      ({ outcome, event_id: eventId }) =>
+        !outcome || !eventOutcomes.has(outcome) || eventId !== undefined,
+      { message: 'an event outcome needs an event ID', path: ['event_id'] }
+    )
 );
 
 export type SignalTriage = z.infer<typeof signalTriageSchema>;

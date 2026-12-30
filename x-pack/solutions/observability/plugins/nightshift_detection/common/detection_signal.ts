@@ -193,9 +193,18 @@ export const detectionSignalSchema = lazySchema(() =>
 /**
  * A detection signal as read back from `.rule-events`. Unlike {@link detectionSignalSchema} it
  * drops unknown fields instead of failing: Alerting v2 owns the document, and a field it adds to
- * every stored signal must not make the history read skip all of them.
+ * every stored signal must not make the history read skip all of them. Unknown triage metadata
+ * is dropped so history consumers still get the measurement.
  */
-export const storedDetectionSignalSchema = lazySchema(() => withReadingChecks(signalObjectSchema));
+export const storedDetectionSignalSchema = lazySchema(() =>
+  withReadingChecks(
+    signalObjectSchema.extend({
+      data: signalObjectSchema.shape.data.extend({
+        triage: signalTriageSchema.optional().catch(undefined),
+      }),
+    })
+  )
+);
 
 /** One reading of one series in one bucket, as stored. */
 export type DetectionSignal = z.infer<typeof detectionSignalSchema>;

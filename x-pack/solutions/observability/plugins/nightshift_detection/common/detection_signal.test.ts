@@ -72,7 +72,9 @@ describe('detectionSignalSchema', () => {
   });
 
   it.each([
-    ['breached', { comparison: 'not_compared', outcome: 'new_event' }, true],
+    ['breached', { comparison: 'not_compared', outcome: 'new_event', event_id: 'event-1' }, true],
+    ['breached', { comparison: 'not_compared', outcome: 'joined' }, false],
+    ['breached', { comparison: 'not_compared', outcome: 'stale' }, false],
     ['breached', { comparison: 'not_compared' }, false],
     ['recovered', { comparison: 'not_compared' }, true],
     ['no_data', { comparison: 'not_compared', outcome: 'joined' }, false],
@@ -115,6 +117,28 @@ describe('detectionSignalSchema', () => {
 });
 
 describe('storedDetectionSignalSchema', () => {
+  it.each([
+    { comparison: 'not_compared', outcome: 'future_outcome' },
+    {
+      comparison: 'not_compared',
+      outcome: 'new_event',
+      event_id: 'event-1',
+      outcome_reason: 'future_reason',
+    },
+  ])('keeps the measurement when a newer writer adds triage metadata %j', (triage) => {
+    const stored = { ...SIGNAL, data: { ...SIGNAL.data, triage } };
+    expect(detectionSignalSchema.safeParse(stored).success).toBe(false);
+    const parsed = storedDetectionSignalSchema.parse(stored);
+    expect(parsed.data.value).toBe(SIGNAL.data.value);
+    expect(parsed.data.triage).toBeUndefined();
+  });
+
+  it('retains recognized triage metadata on a stored signal', () => {
+    const triage = { comparison: 'not_compared', outcome: 'joined', event_id: 'event-1' };
+    const stored = { ...SIGNAL, data: { ...SIGNAL.data, triage } };
+    expect(storedDetectionSignalSchema.parse(stored).data.triage).toEqual(triage);
+  });
+
   it('reads a stored signal that has a field Alerting v2 added, dropping the field', () => {
     const parsed = storedDetectionSignalSchema.parse({ ...SIGNAL, tags: ['added-later'] });
 

@@ -12,7 +12,7 @@ import type { JoinEvent } from '../../../common/join_candidates';
 import { decideSignalTriage } from './decide_signal_triage';
 import { JOIN_DECISION_SETTINGS } from './joins/constants';
 
-const signal: DetectionSignal = {
+const signal = {
   scheduled_timestamp: '2026-11-13T10:00:00.000Z',
   group_hash: 'abc',
   status: 'breached',
@@ -37,7 +37,7 @@ const signal: DetectionSignal = {
     compare_with_normal: false,
     details: {},
   },
-};
+} satisfies DetectionSignal;
 
 const input = {
   signal,
@@ -110,6 +110,30 @@ describe(decideSignalTriage, () => {
     });
   });
 
+  it('skips an inactive owner that has already seen a newer bucket', () => {
+    const event: IdentityEvent = {
+      ...owner,
+      status: 'inactive',
+      members: [{ ...owner.members[0], last_seen: signal.data.bucket_end + 1 }],
+    };
+    expect(
+      decideSignalTriage({ ...input, events: [event], openEvents: [candidate] })
+    ).toMatchObject({
+      kind: 'skip',
+      reason: 'stale_bucket',
+    });
+  });
+
+  it('defers a reading whose series already has a pending owner', () => {
+    const event: IdentityEvent = { ...owner, status: 'pending' };
+    expect(
+      decideSignalTriage({ ...input, events: [event], openEvents: [candidate] })
+    ).toMatchObject({
+      kind: 'complete',
+      triage: { outcome: 'deferred', outcome_reason: 'pending_owner' },
+    });
+  });
+
   it('accepts a confident supporting join on an existing service', () => {
     expect(
       decideSignalTriage({
@@ -155,8 +179,8 @@ describe(decideSignalTriage, () => {
   it('proposes new events only for primary signals', () => {
     expect(decideSignalTriage(input)).toMatchObject({ kind: 'new_event' });
     expect(decideSignalTriage({ ...input, signal: supportingSignal })).toMatchObject({
-      kind: 'complete',
-      triage: { outcome: 'unmatched_supporting', outcome_reason: 'no_candidate' },
+      kind: 'skip',
+      reason: 'unmatched_supporting',
     });
   });
 });

@@ -29,6 +29,7 @@ interface TriageDecisionContext {
 type SignalTriageDecision = TriageDecisionContext &
   (
     | { kind: 'complete'; triage: SignalTriage; memberPatch?: MemberPatch }
+    | { kind: 'skip'; reason: 'stale_bucket' | 'unmatched_supporting' }
     | { kind: 'new_event' }
     | { kind: 'new_episode'; event: IdentityEvent }
     | { kind: 'join'; join: Exclude<JoinDecision, { decision: 'new' }> }
@@ -99,7 +100,7 @@ export function decideSignalTriage({
     return { ...context, kind: 'new_episode', event: identity.event };
   }
   if (identity.reason === 'stale_bucket') {
-    return complete({ outcome: 'stale', outcome_reason: identity.reason });
+    return { ...context, kind: 'skip', reason: identity.reason };
   }
   if (identity.reason === 'pending_owner' || identity.reason === 'unknown_status') {
     return complete({ outcome: 'deferred', outcome_reason: identity.reason });
@@ -122,7 +123,7 @@ export function decideSignalTriage({
   const supporting = data.role === 'supporting';
   if (join.decision === 'new') {
     return supporting
-      ? complete({ outcome: 'unmatched_supporting', outcome_reason: 'no_candidate' })
+      ? { ...context, kind: 'skip', reason: 'unmatched_supporting' }
       : { ...context, kind: 'new_event' };
   }
   if (join.decision === 'ask') {
