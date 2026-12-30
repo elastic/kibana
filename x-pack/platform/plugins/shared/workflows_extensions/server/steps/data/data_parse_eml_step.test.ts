@@ -241,8 +241,11 @@ describe('dataParseEmlStepDefinition', () => {
     }
   );
 
-  it('rejects a source over the size limit', async () => {
-    const { error } = await parse('a'.repeat(10 * 1024 * 1024 + 1));
+  it.each([
+    ['ASCII', 'a'.repeat(10 * 1024 * 1024 + 1)],
+    ['multibyte', '€'.repeat(4 * 1024 * 1024)],
+  ])('rejects a %s source over the size limit', async (_name, source) => {
+    const { error } = await parse(source);
 
     expect(error?.message).toBe('Source exceeds maximum allowed size of 10 MB');
   });

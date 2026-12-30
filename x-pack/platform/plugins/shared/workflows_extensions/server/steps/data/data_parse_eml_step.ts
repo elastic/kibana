@@ -9,7 +9,7 @@ import { parseEml } from './eml_utils';
 import { dataParseEmlStepCommonDefinition } from '../../../common/steps/data';
 import { createServerStepDefinition } from '../../step_registry/types';
 
-const MAX_SOURCE_LENGTH = 10 * 1024 * 1024; // 10 MB
+const MAX_SOURCE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export const dataParseEmlStepDefinition = createServerStepDefinition({
   ...dataParseEmlStepCommonDefinition,
@@ -21,10 +21,10 @@ export const dataParseEmlStepDefinition = createServerStepDefinition({
       return { error: new Error('Source must be a string') };
     }
 
-    if (source.length > MAX_SOURCE_LENGTH) {
+    if (Buffer.byteLength(source) > MAX_SOURCE_BYTES) {
       return {
         error: new Error(
-          `Source exceeds maximum allowed size of ${MAX_SOURCE_LENGTH / 1024 / 1024} MB`
+          `Source exceeds maximum allowed size of ${MAX_SOURCE_BYTES / 1024 / 1024} MB`
         ),
       };
     }
