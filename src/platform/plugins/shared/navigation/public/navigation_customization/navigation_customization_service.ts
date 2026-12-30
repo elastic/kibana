@@ -43,8 +43,6 @@ const NAV_SNAPSHOT_TIMEOUT_MS = 5_000;
  */
 const CUSTOMIZABLE_TIMEOUT_MS = 10_000;
 
-const EMPTY_CUSTOMIZATION: NavigationCustomization = { moves: [], hidden: [] };
-
 /** `hidden`: the item was moved under More; `skipped`: it was left where it was. */
 export type HideItemByDefaultResult = 'hidden' | 'skipped';
 
@@ -52,20 +50,9 @@ export type HideItemByDefaultResult = 'hidden' | 'skipped';
  * What `hideItemByDefault` did with each item it ran for: `hidden` it, or `skipped` it because the
  * user had already moved or hid it.
  */
-type AutoHiddenItems = Record<string, HideItemByDefaultResult>;
+export type AutoHiddenItems = Record<string, HideItemByDefaultResult>;
 
 type UserStorage = CoreStart['userStorage'];
-
-// Both keys are preloaded, so these read this page's copy: another tab's later writes aren't seen.
-const readAutoHidden = (userStorage: UserStorage): Promise<AutoHiddenItems> =>
-  userStorage.get<AutoHiddenItems>(NAV_AUTO_HIDDEN_STORAGE_KEY, {});
-
-const readCustomization = (userStorage: UserStorage): Promise<NavigationCustomization> =>
-  userStorage.get<NavigationCustomization>(NAV_CUSTOMIZATION_STORAGE_KEY, EMPTY_CUSTOMIZATION);
-
-// `hidden` is typed as deep link ids but holds node ids (`id ?? link`), so compare as strings.
-const isHidden = ({ hidden }: NavigationCustomization, id: string): boolean =>
-  hidden.some((hiddenId) => hiddenId === id);
 
 /** The user's own customization: without the items `hideItemByDefault` hid. */
 const withoutAutoHidden = (
@@ -244,32 +231,27 @@ export class NavigationCustomizationService {
 
   private async runHideItemByDefault(id: string): Promise<HideItemByDefaultResult> {
     const userStorage = await this.getWritableUserStorage();
-    if (!userStorage) return 'skipped';
+    if (!userStorage || !this.deps) return 'skipped';
+    const { core, chrome } = this.deps;
 
-    const autoHidden = await readAutoHidden(userStorage);
-    if (Object.hasOwn(autoHidden, id)) return 'skipped';
+    // The hide is loaded on first use, like the modal, to keep it out of the page-load bundle.
+    const [{ runHideItemByDefault }, nav] = await Promise.all([
+      import('./hide_item_by_default'),
+      firstValueFrom(
+        chrome.project
+          .getNavigation$()
+          .pipe(take(1), timeout({ first: NAV_SNAPSHOT_TIMEOUT_MS, with: () => of(undefined) }))
+      ),
+    ]);
+    // Without the nav's default order, an item the user placed can't be told apart: try later.
+    if (!nav) return 'skipped';
 
-    const customization = await readCustomization(userStorage);
-    const { moves, hidden } = customization;
-    const isCustomizedByUser = isHidden(customization, id) || moves.some((move) => move.id === id);
-
-    if (!isCustomizedByUser) {
-      await userStorage.set<NavigationCustomization>(NAV_CUSTOMIZATION_STORAGE_KEY, {
-        moves,
-        // Node ids, not only deep links (see `isHidden`); the modal casts the same way.
-        hidden: [...hidden, id] as NavigationCustomization['hidden'],
-      });
-    }
-
-    const result: HideItemByDefaultResult = isCustomizedByUser ? 'skipped' : 'hidden';
-    // Marked last: if the write above fails, the next call tries again. If this write fails, the
-    // next call finds the item already hidden and records it as skipped.
-    await userStorage.set<AutoHiddenItems>(NAV_AUTO_HIDDEN_STORAGE_KEY, {
-      ...autoHidden,
-      [id]: result,
+    return runHideItemByDefault({
+      id,
+      http: core.http,
+      userStorage,
+      defaultItemIds: nav.defaultItemIds,
     });
-
-    return result;
   }
 
   private openModal(core: CoreStart, chrome: InternalChromeStart): void {

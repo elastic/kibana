@@ -28,6 +28,7 @@ jest.mock('@kbn/navigation-customization-components', () => ({
 
 // The modal opener dynamically imports computeMoves; stub it so the import resolves.
 jest.mock('@kbn/core-chrome-navigation-customization', () => ({
+  ...jest.requireActual('@kbn/core-chrome-navigation-customization'),
   computeMoves: jest.fn().mockReturnValue([]),
 }));
 
@@ -440,6 +441,9 @@ describe('NavigationCustomizationService', () => {
   });
 
   /** Starts the service on an in-memory user storage holding the given values. */
+  /** The active nav's default order in these tests. */
+  const DEFAULT_ITEM_IDS = ['a', 'b', 'c', 'discover', 'dashboards'];
+
   const startWithStorage = ({
     autoHidden,
     customization,
@@ -453,12 +457,16 @@ describe('NavigationCustomizationService', () => {
     isCustomizable?: boolean | 'unknown';
   }) => {
     const deps = makeDeps({ isUnauthenticated });
+    // What the server holds; the hide reads it fresh, not from the page's preloaded copy.
     const stored: Record<string, unknown> = {
       [NAV_AUTO_HIDDEN_STORAGE_KEY]: autoHidden,
       [NAV_CUSTOMIZATION_STORAGE_KEY]: customization,
     };
-    (deps.core.userStorage.get as jest.Mock).mockImplementation(
-      (key: string, defaultValue: unknown) => Promise.resolve(stored[key] ?? defaultValue)
+    (deps.core.http.get as jest.Mock).mockImplementation((path: string) =>
+      Promise.resolve({ value: stored[decodeURIComponent(path.split('/').pop() ?? '')] })
+    );
+    (deps.chrome.project.getNavigation$ as jest.Mock).mockReturnValue(
+      of({ renderableNodes: [], overflowItemIds: [], defaultItemIds: DEFAULT_ITEM_IDS })
     );
     (deps.core.userStorage.set as jest.Mock).mockImplementation((key: string, value: unknown) => {
       stored[key] = value;
@@ -478,13 +486,13 @@ describe('NavigationCustomizationService', () => {
     it('hides the item, keeps the existing customization, and marks it as done', async () => {
       const { core, service } = startWithStorage({
         autoHidden: { other: 'skipped' },
-        customization: { moves: [{ id: 'b', afterId: null }], hidden: ['discover'] },
+        customization: { moves: [{ id: 'c', afterId: 'a' }], hidden: ['discover'] },
       });
 
       await expect(service.hideItemByDefault('a')).resolves.toBe('hidden');
 
       expect(core.userStorage.set).toHaveBeenCalledWith(NAV_CUSTOMIZATION_STORAGE_KEY, {
-        moves: [{ id: 'b', afterId: null }],
+        moves: [{ id: 'c', afterId: 'a' }],
         hidden: ['discover', 'a'],
       });
       expect(core.userStorage.set).toHaveBeenLastCalledWith(NAV_AUTO_HIDDEN_STORAGE_KEY, {
@@ -537,6 +545,43 @@ describe('NavigationCustomizationService', () => {
         });
       }
     );
+
+    // Dragging `a` one slot down can be saved as `b` moving to the top, which names only `b`.
+    it('leaves an item the user dragged alone, even when the saved move names its neighbour', async () => {
+      const { core, service } = startWithStorage({
+        customization: { moves: [{ id: 'b', afterId: null }], hidden: [] },
+      });
+
+      await expect(service.hideItemByDefault('a')).resolves.toBe('skipped');
+
+      expect(core.userStorage.set).not.toHaveBeenCalledWith(
+        NAV_CUSTOMIZATION_STORAGE_KEY,
+        expect.anything()
+      );
+    });
+
+    it('keeps nav changes another tab saved after this page loaded', async () => {
+      const { core, service } = startWithStorage({
+        customization: { moves: [{ id: 'c', afterId: 'a' }], hidden: ['discover'] },
+      });
+      // This page's preloaded copy predates the other tab's save.
+      core.userStorage.peek.mockReturnValue({ moves: [], hidden: [] });
+
+      await service.hideItemByDefault('a');
+
+      expect(core.userStorage.set).toHaveBeenCalledWith(NAV_CUSTOMIZATION_STORAGE_KEY, {
+        moves: [{ id: 'c', afterId: 'a' }],
+        hidden: ['discover', 'a'],
+      });
+    });
+
+    it('leaves an id that is not in the active nav alone', async () => {
+      const { core, service } = startWithStorage({});
+
+      await expect(service.hideItemByDefault('not-in-this-nav')).resolves.toBe('skipped');
+
+      expect(core.userStorage.set).not.toHaveBeenCalled();
+    });
 
     it('still hides the item when another item was moved after it', async () => {
       const { service } = startWithStorage({

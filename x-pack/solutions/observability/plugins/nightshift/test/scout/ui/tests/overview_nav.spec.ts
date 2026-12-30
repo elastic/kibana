@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { getPlaywrightTagsFor } from '@kbn/scout-oblt';
+import { getPlaywrightTagsFor, type KibanaUrl, type ScoutPage } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
 import { OBSERVABILITY_NIGHTSHIFT_SET_UP } from '@kbn/management-settings-ids';
 import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
@@ -13,8 +13,22 @@ import { test } from '../fixtures';
 
 /** The Observability nav's Overview item, by the deep link it has on both architectures. */
 const OVERVIEW_DEEP_LINK_ID = 'observability-overview';
-/** The browser user's nav state the feature writes, cleared so every run starts from scratch. */
+/**
+ * The browser user's nav state the feature writes. Cleared before the test, so it starts from
+ * scratch, and after it, so later suites on the same server get the default nav for this user.
+ */
 const NAV_USER_STORAGE_KEYS = ['navigation:autoHidden', 'navigation:customization'];
+
+/** Stored per user, so cleared as the browser user rather than through kbnClient. */
+const clearNavUserStorage = async (page: ScoutPage, kbnUrl: KibanaUrl) => {
+  for (const key of NAV_USER_STORAGE_KEYS) {
+    const response = await page.request.delete(kbnUrl.get(`/internal/user_storage/${key}`), {
+      headers: { 'kbn-xsrf': 'scout', 'x-elastic-internal-origin': 'Kibana' },
+    });
+    // A leftover entry would stop the hide, which then shows up only as the toast timing out.
+    expect(response.ok()).toBe(true);
+  }
+};
 /** The nav updates after the page loads, once Nightshift's availability check returns. */
 const NAV_UPDATE_TIMEOUT = 60_000;
 
@@ -40,14 +54,11 @@ test.describe(
 
     test.beforeEach(async ({ browserAuth, kbnUrl, page }) => {
       await browserAuth.loginAsViewer();
-      // Stored per user, so cleared as the browser user rather than through kbnClient.
-      for (const key of NAV_USER_STORAGE_KEYS) {
-        const response = await page.request.delete(kbnUrl.get(`/internal/user_storage/${key}`), {
-          headers: { 'kbn-xsrf': 'scout', 'x-elastic-internal-origin': 'Kibana' },
-        });
-        // A leftover entry would stop the hide, which then shows up only as the toast timing out.
-        expect(response.ok()).toBe(true);
-      }
+      await clearNavUserStorage(page, kbnUrl);
+    });
+
+    test.afterEach(async ({ kbnUrl, page }) => {
+      await clearNavUserStorage(page, kbnUrl);
     });
 
     test.afterAll(async ({ apiServices, config, kbnClient }) => {

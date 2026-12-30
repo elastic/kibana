@@ -403,11 +403,17 @@ describe('Navigation Plugin', () => {
   });
 
   describe('hideItemByDefault()', () => {
+    /** Nothing stored yet, and a nav whose default order holds the item. */
+    const mockNavForHide = (coreStart: ReturnType<typeof setup>['coreStart']) => {
+      (coreStart.http.get as jest.Mock).mockResolvedValue({ value: undefined });
+      (coreStart.chrome.project.getNavigation$ as jest.Mock).mockReturnValue(
+        of({ renderableNodes: [], overflowItemIds: [], defaultItemIds: ['a'] })
+      );
+    };
+
     const startStateful = (solution: string, { isSolutionViewEnabled = true } = {}) => {
       const { plugin, coreStart, unifiedSearch, cloud, spaces } = setup();
-      (coreStart.userStorage.get as jest.Mock).mockImplementation(
-        (_key: string, defaultValue: unknown) => Promise.resolve(defaultValue)
-      );
+      mockNavForHide(coreStart);
       spaces.isSolutionViewEnabled = isSolutionViewEnabled;
       spaces.getActiveSpace$ = jest
         .fn()
@@ -438,9 +444,7 @@ describe('Navigation Plugin', () => {
 
     it('hides the item on Serverless once the solution registers its navigation', async () => {
       const { plugin, coreStart, unifiedSearch, cloud } = setup({ buildFlavor: 'serverless' });
-      (coreStart.userStorage.get as jest.Mock).mockImplementation(
-        (_key: string, defaultValue: unknown) => Promise.resolve(defaultValue)
-      );
+      mockNavForHide(coreStart);
       (coreStart.security.authc.getCurrentUser as jest.Mock).mockResolvedValue({
         username: 'test-user',
       });
