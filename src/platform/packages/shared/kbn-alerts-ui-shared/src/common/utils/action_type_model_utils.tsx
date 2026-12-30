@@ -89,25 +89,15 @@ function getDocsUrlFromSpec(spec: ConnectorSpecResponse, docLinks: DocLinksStart
   return `${connectorsDocs}/${slug}-action-type`;
 }
 
-/**
- * Resolves the icon for a connector based on the spec metadata.
- */
-function getIconFromSpec(spec: ConnectorSpecResponse): IconType {
-  const { id: actionTypeId, icon: iconUrl } = spec.metadata;
-  const icon = resolveConnectorTypeIcon({ actionTypeId, iconUrl });
-
-  if (!icon || (typeof icon === 'string' && (icon.startsWith('/') || URL.canParse(icon)))) {
-    return (iconProps: Omit<EuiIconProps, 'type'>) => (
-      <ConnectorTypeIcon
-        {...iconProps}
-        size="original"
-        actionTypeId={actionTypeId}
-        iconUrl={iconUrl}
-      />
-    );
+function getIconFromSpec(actionTypeId: string): IconType {
+  const bundledIcon = resolveConnectorTypeIcon({ actionTypeId });
+  if (bundledIcon) {
+    return bundledIcon;
   }
 
-  return icon;
+  return (iconProps: Omit<EuiIconProps, 'type'>) => (
+    <ConnectorTypeIcon {...iconProps} size="original" actionTypeId={actionTypeId} />
+  );
 }
 
 /**
@@ -127,7 +117,7 @@ export function transformSpecToActionTypeModel(
     id: spec.metadata.id,
     actionTypeTitle: spec.metadata.displayName,
     selectMessage: spec.metadata.description,
-    iconClass: getIconFromSpec(spec),
+    iconClass: registeredSpec?.metadata.icon ?? getIconFromSpec(spec.metadata.id),
     subtype: undefined,
     isTestable: spec.isTestable,
     isExperimental: spec.metadata.isTechnicalPreview ?? false,

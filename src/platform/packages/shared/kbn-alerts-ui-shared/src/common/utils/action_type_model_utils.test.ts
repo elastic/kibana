@@ -8,6 +8,7 @@
  */
 import { httpServiceMock, docLinksServiceMock } from '@kbn/core/public/mocks';
 import { connectorsSpecs } from '@kbn/connector-specs';
+import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
 import { serializeConnectorSpec } from '@kbn/connector-specs/src/lib/serialize_connector_spec';
 import type { ConnectorSpecWireResponse } from '../apis/fetch_connector_spec';
 import {
@@ -151,15 +152,34 @@ describe('action_type_model_utils', () => {
       expect(modelPreview.isExperimental).toBe(true);
     });
 
-    it('uses the metadata icon and defers missing icons to render time', () => {
-      const withIcon = transformSpecToActionTypeModel(
+    it('returns the bundled icon directly even when the response includes a catalog URL', () => {
+      const { id } = connectorsSpecs.AlienVaultOTXConnector.metadata;
+      const model = transformSpecToActionTypeModel(
         {
           ...baseSpec,
-          metadata: { ...baseSpec.metadata, icon: 'custom-icon' },
+          metadata: {
+            ...baseSpec.metadata,
+            id,
+            icon: `/internal/actions/connector_types/${id}/icon`,
+          },
         },
         docLinks
       );
-      expect(withIcon.iconClass).toBe('custom-icon');
+      expect(model.iconClass).toBe(ConnectorIconsMap.get(id));
+    });
+
+    it.each([
+      ['.ssf', 'key'],
+      ['.inboundWebhook', 'plugs'],
+    ])('preserves the EUI icon declared by the bundled spec for %s', (id, icon) => {
+      const model = transformSpecToActionTypeModel(
+        { ...baseSpec, metadata: { ...baseSpec.metadata, id } },
+        docLinks
+      );
+      expect(model.iconClass).toBe(icon);
+    });
+
+    it('defers catalog-only icons to render time', () => {
       expect(transformSpecToActionTypeModel(baseSpec, docLinks).iconClass).toEqual(
         expect.any(Function)
       );

@@ -136,10 +136,12 @@ describe('ConnectorTypeIcon', () => {
   });
 
   it.each([
-    { source: 'the connector ID alone', metadata: {} },
-    { source: 'an explicit icon URL', metadata: { icon: relativeUrl } },
+    { source: 'no metadata icon', metadata: {} },
+    { source: 'the catalog URL in metadata', metadata: { icon: relativeUrl } },
+    { source: 'a different metadata URL', metadata: { icon: '/other.svg' } },
+    { source: 'an EUI name in the response', metadata: { icon: 'logoSlack' } },
   ])(
-    'handles a failed catalog image in the action type model using $source',
+    'loads the catalog image by ID and handles a failed request with $source',
     async ({ metadata }) => {
       const { iconClass } = transformSpecToActionTypeModel(
         {
