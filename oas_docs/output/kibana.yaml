@@ -51501,6 +51501,7 @@ paths:
                       type: string
                 batchSize:
                   description: When passing agents by KQL query, the number of agents processed per batch.
+                  maximum: 10000
                   minimum: 1
                   type: number
                 delay_seconds:
