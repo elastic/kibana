@@ -26,7 +26,10 @@ import {
 } from '../../../lib/workflow_history_pagination_error';
 import { ManagedWorkflowUpdateForbiddenError } from '../../managed_workflow_errors';
 import type { RouteDependencies } from '../types';
-import { WORKFLOW_READ_WITH_MANAGED_SECURITY } from '../utils/route_security';
+import {
+  WORKFLOW_READ_WITH_MANAGED_SECURITY,
+  WORKFLOW_UPDATE_SECURITY,
+} from '../utils/route_security';
 
 describe('Internal Routes', () => {
   type MockRouteHandler = (
@@ -55,6 +58,7 @@ describe('Internal Routes', () => {
     getReadableWorkflowIds: jest.Mock;
     getWorkflowDependentsImpact: jest.Mock;
     getWorkflowRemovalImpact: jest.Mock;
+    repairRunAs: jest.Mock;
     restoreWorkflowVersion: jest.Mock;
   };
   let mockAudit: {
@@ -119,6 +123,7 @@ describe('Internal Routes', () => {
       getReadableWorkflowIds: jest.fn(),
       getWorkflowDependentsImpact: jest.fn(),
       getWorkflowRemovalImpact: jest.fn(),
+      repairRunAs: jest.fn(),
       restoreWorkflowVersion: jest.fn(),
     };
     mockAudit = {
@@ -162,11 +167,10 @@ describe('Internal Routes', () => {
           routeSecurity[`GET:${config.path}`] = config.security;
           return createVersionedRoute('GET', config.path);
         }),
-        post: jest
-          .fn()
-          .mockImplementation((config: { path: string }) =>
-            createVersionedRoute('POST', config.path)
-          ),
+        post: jest.fn().mockImplementation((config: { path: string; security?: unknown }) => {
+          routeSecurity[`POST:${config.path}`] = config.security;
+          return createVersionedRoute('POST', config.path);
+        }),
       },
     };
 
@@ -190,6 +194,19 @@ describe('Internal Routes', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+  });
+
+  it('requires update privileges and returns no credential metadata on repair', async () => {
+    const path = 'POST:/internal/workflows/{id}/_repair_run_as';
+    const request = httpServerMock.createKibanaRequest({
+      params: { id: 'wf' },
+      spaceId: 'space',
+    });
+    const response = httpServerMock.createResponseFactory();
+    expect(routeSecurity[path]).toEqual(WORKFLOW_UPDATE_SECURITY);
+    await routeHandlers[path].handler(mockContext, request, response);
+    expect(mockApi.repairRunAs).toHaveBeenCalledWith('wf', 'space', request);
+    expect(response.noContent).toHaveBeenCalled();
   });
 
   it('should register the config route handler', () => {
