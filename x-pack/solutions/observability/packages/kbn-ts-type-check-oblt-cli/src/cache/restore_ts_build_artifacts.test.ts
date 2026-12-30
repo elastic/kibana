@@ -14,7 +14,7 @@ import {
   selectBestArchive,
 } from './restore_ts_build_artifacts';
 import { PR_OVERHEAD } from './gcs_archive_resolver';
-import { computeEffectiveRebuildSet } from './dependency_graph';
+import { computeEffectiveRebuildSet, computeProjectClosure } from './dependency_graph';
 import { LocalFileSystem } from './file_system/local_file_system';
 import { GcsFileSystem } from './file_system/gcs_file_system';
 import {
@@ -266,7 +266,11 @@ describe('resolveRestoreStrategy', () => {
   // Returns a readFile mock that returns a sha from the state file and a valid
   // tsconfig list from the config-paths.json file.
   const makeReadFileMock =
-    (stateSha: string | null, configPaths = ['some/tsconfig.json']) =>
+    (
+      stateSha: string | null,
+      configPaths = ['some/tsconfig.json'],
+      scopedState?: { sha: string; projects: string[] } | null
+    ) =>
     async (filePath: Parameters<typeof Fs.promises.readFile>[0]) => {
       const p = filePath.toString();
       if (p.endsWith('kbn-ts-type-check-oblt-artifacts.sha')) {
@@ -274,6 +278,12 @@ describe('resolveRestoreStrategy', () => {
           throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
         }
         return stateSha;
+      }
+      if (p.endsWith('kbn-ts-type-check-oblt-scoped-artifacts.json')) {
+        if (!scopedState) {
+          throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+        }
+        return JSON.stringify(scopedState);
       }
       return JSON.stringify(configPaths);
     };
@@ -565,6 +575,115 @@ describe('resolveRestoreStrategy', () => {
       await resolveRestoreStrategy(log, []);
 
       expect(unlinkSpy).not.toHaveBeenCalled();
+    });
+
+    it('skips GCS and invalidation when all stale projects are outside --project scope', async () => {
+      accessSpy.mockResolvedValue(undefined);
+      readFileSpy.mockImplementation(makeReadFileMock('known-sha', ['some/tsconfig.json']));
+      const unrelatedStale = Array.from(
+        { length: 15 },
+        (_, i) => `/repo/other${i}/tsconfig.type_check.json`
+      );
+      detectStaleArtifacts.mockResolvedValue(new Set(unrelatedStale));
+
+      const log = createLog();
+      const result = await resolveRestoreStrategy(log, [], {
+        projectScope: new Set(['/repo/dex/tsconfig.type_check.json']),
+      });
+
+      expect(result.shouldRestore).toBe(false);
+      expect(gcsListMock).not.toHaveBeenCalled();
+      expect(unlinkSpy).not.toHaveBeenCalled();
+    });
+
+    it('only invalidates stale projects inside --project scope', async () => {
+      accessSpy.mockResolvedValue(undefined);
+      readFileSpy.mockImplementation(makeReadFileMock('known-sha', ['some/tsconfig.json']));
+      detectStaleArtifacts.mockResolvedValue(
+        new Set([
+          '/repo/in-scope/tsconfig.type_check.json',
+          '/repo/out-of-scope/tsconfig.type_check.json',
+        ])
+      );
+
+      const log = createLog();
+      const result = await resolveRestoreStrategy(log, [], {
+        projectScope: new Set(['/repo/in-scope/tsconfig.type_check.json']),
+      });
+
+      expect(result.shouldRestore).toBe(false);
+      expect(unlinkSpy).toHaveBeenCalledTimes(1);
+      expect(unlinkSpy).toHaveBeenCalledWith(
+        '/repo/in-scope/target/types/tsconfig.type_check.tsbuildinfo'
+      );
+    });
+
+    it('skips GCS and invalidation on repeat --project run at the same HEAD SHA', async () => {
+      accessSpy.mockResolvedValue(undefined);
+      const staleInScope = Array.from(
+        { length: 15 },
+        (_, i) => `/repo/p${i}/tsconfig.type_check.json`
+      );
+      readFileSpy.mockImplementation(
+        makeReadFileMock('known-sha', ['some/tsconfig.json'], {
+          sha: 'head-sha',
+          projects: staleInScope,
+        })
+      );
+      detectStaleArtifacts.mockResolvedValue(new Set(staleInScope));
+
+      const log = createLog();
+      const result = await resolveRestoreStrategy(log, [], {
+        projectScope: new Set(staleInScope),
+      });
+
+      expect(result.shouldRestore).toBe(false);
+      expect(gcsListMock).not.toHaveBeenCalled();
+      expect(unlinkSpy).not.toHaveBeenCalled();
+    });
+
+    it('re-invalidates when scoped freshness state belongs to an older HEAD SHA', async () => {
+      accessSpy.mockResolvedValue(undefined);
+      readFileSpy.mockImplementation(
+        makeReadFileMock('known-sha', ['some/tsconfig.json'], {
+          sha: 'previous-head-sha',
+          projects: ['/repo/p1/tsconfig.type_check.json'],
+        })
+      );
+      detectStaleArtifacts.mockResolvedValue(new Set(['/repo/p1/tsconfig.type_check.json']));
+
+      const log = createLog();
+      const result = await resolveRestoreStrategy(log, [], {
+        projectScope: new Set(['/repo/p1/tsconfig.type_check.json']),
+      });
+
+      expect(result.shouldRestore).toBe(false);
+      expect(unlinkSpy).toHaveBeenCalledTimes(1);
+      expect(unlinkSpy).toHaveBeenCalledWith(
+        '/repo/p1/target/types/tsconfig.type_check.tsbuildinfo'
+      );
+    });
+
+    it('subtracts already-rebuilt scoped projects on a subsequent full run at the same HEAD', async () => {
+      accessSpy.mockResolvedValue(undefined);
+      readFileSpy.mockImplementation(
+        makeReadFileMock('known-sha', ['some/tsconfig.json'], {
+          sha: 'head-sha',
+          projects: ['/repo/p1/tsconfig.type_check.json'],
+        })
+      );
+      detectStaleArtifacts.mockResolvedValue(
+        new Set(['/repo/p1/tsconfig.type_check.json', '/repo/p2/tsconfig.type_check.json'])
+      );
+
+      const log = createLog();
+      const result = await resolveRestoreStrategy(log, []);
+
+      expect(result.shouldRestore).toBe(false);
+      expect(unlinkSpy).toHaveBeenCalledTimes(1);
+      expect(unlinkSpy).toHaveBeenCalledWith(
+        '/repo/p2/target/types/tsconfig.type_check.tsbuildinfo'
+      );
     });
   });
 
@@ -943,5 +1062,40 @@ describe('selectBestArchive', () => {
       .find((msg: string) => msg.includes('PR overhead'));
     expect(logCall).toContain(`${PR_OVERHEAD} PR overhead`);
     expect(logCall).toContain('1 source-stale');
+  });
+});
+
+describe('computeProjectClosure', () => {
+  it('returns the project and all transitive kbn_references', () => {
+    const leaf = {
+      path: 'a/tsconfig.json',
+      typeCheckConfigPath: '/repo/a/tsconfig.type_check.json',
+      getKbnRefs: () => [],
+    } as unknown as TsProject;
+    const mid = {
+      path: 'b/tsconfig.json',
+      typeCheckConfigPath: '/repo/b/tsconfig.type_check.json',
+      getKbnRefs: () => [leaf],
+    } as unknown as TsProject;
+    const root = {
+      path: 'c/tsconfig.json',
+      typeCheckConfigPath: '/repo/c/tsconfig.type_check.json',
+      getKbnRefs: () => [mid],
+    } as unknown as TsProject;
+    const unrelated = {
+      path: 'd/tsconfig.json',
+      typeCheckConfigPath: '/repo/d/tsconfig.type_check.json',
+      getKbnRefs: () => [],
+    } as unknown as TsProject;
+
+    const closure = computeProjectClosure(root, [leaf, mid, root, unrelated]);
+
+    expect(closure).toEqual(
+      new Set([
+        '/repo/c/tsconfig.type_check.json',
+        '/repo/b/tsconfig.type_check.json',
+        '/repo/a/tsconfig.type_check.json',
+      ])
+    );
   });
 });

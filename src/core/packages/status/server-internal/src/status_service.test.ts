@@ -14,7 +14,7 @@ import { type ServiceStatus, ServiceStatusLevels, type CoreStatus } from '@kbn/c
 import type { ILoggingSystem } from '@kbn/core-logging-server-internal';
 import { first, take, toArray } from 'rxjs';
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
-import { environmentServiceMock } from '@kbn/core-environment-server-mocks';
+import { environmentServiceMock } from '@kbn/core-environment-server/mocks';
 import type { RouterMock } from '@kbn/core-http-router-server-mocks';
 import { mockRouter } from '@kbn/core-http-router-server-mocks';
 import { httpServiceMock } from '@kbn/core-http-server-mocks';

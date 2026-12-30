@@ -8,6 +8,10 @@ import { get, pick } from 'lodash';
 import type { MonitorTypeEnum, MonitorFields } from '../types';
 import { ConfigKey, FormMonitorType, ScheduleUnit } from '../types';
 import { DEFAULT_FIELDS } from '../constants';
+import {
+  DEFAULT_CRON_TIMEZONE,
+  resolveCronSchedule,
+} from '../../../../../../common/lib/cron_schedule';
 
 export const serializeNestedFormField = (fields: Record<string, any>) => {
   const monitorType = fields[ConfigKey.MONITOR_TYPE] as MonitorTypeEnum;
@@ -23,7 +27,19 @@ export const serializeNestedFormField = (fields: Record<string, any>) => {
 
 export const ALLOWED_FIELDS = [ConfigKey.ENABLED, ConfigKey.ALERT_CONFIG];
 
-const formatSchedule = (schedule: { number: string; unit: ScheduleUnit }) => {
+const formatSchedule = (schedule: MonitorFields[ConfigKey.SCHEDULE]) => {
+  const { cron, timezone } = schedule;
+  if (cron) {
+    // The cadence is derived from the cron schedule, the server keeps it in step as well.
+    const cronSchedule = { cron, timezone: timezone || DEFAULT_CRON_TIMEZONE };
+    return (
+      resolveCronSchedule(cronSchedule).value?.schedule ?? {
+        number: schedule.number,
+        unit: schedule.unit,
+        ...cronSchedule,
+      }
+    );
+  }
   const isFrequencyInSeconds = schedule.number.endsWith('s');
   return {
     number: isFrequencyInSeconds ? schedule.number.slice(0, -1) : schedule.number,

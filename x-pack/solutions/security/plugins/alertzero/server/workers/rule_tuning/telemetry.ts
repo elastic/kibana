@@ -27,6 +27,7 @@ import {
   ENVELOPE_SCHEMA,
   flagField,
   optionalInvestigationIdField,
+  optionalProposalIdField,
   optionalVocabularyField,
   vocabularyField,
   type AlertZeroEnvelope,
@@ -46,6 +47,7 @@ export interface AlertZeroRuleTuningReviewCompletedPayload extends AlertZeroEnve
   decision: WorkerReviewDecision;
   entry_gate: RuleReviewEntryGate;
   investigation_id?: string;
+  proposal_id?: string;
   rule_source?: DetectionRuleSource;
   rule_type?: DetectionRuleType;
   rule_unavailable: boolean;
@@ -87,6 +89,9 @@ export const ALERTZERO_RULE_TUNING_REVIEW_COMPLETED_EVENT: EventTypeOpts<AlertZe
       ),
       investigation_id: optionalInvestigationIdField(
         'The Investigation the review opened; joins to its close. Absent only when `rule_unavailable` is true, because the review opens none for a rule it cannot read or that is disabled'
+      ),
+      proposal_id: optionalProposalIdField(
+        'The proposal to update the rule that the review asked about. Absent when the review made none, including when the entry gate ended it'
       ),
       rule_source: optionalVocabularyField(
         'Whether the reviewed rule is an Elastic prebuilt rule or a custom one; absent when the rule could not be read',

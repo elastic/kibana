@@ -37,7 +37,7 @@ const renderPanel = (document: KiDocument, references?: KiReferenceView[]) =>
 
 beforeEach(() => {
   mockUseSelectedKi.mockReturnValue({
-    selectedKi: { kiId: 'ki-1', index: 'idx' },
+    selectedKi: { kiId: 'ki-1' },
     selectKi: jest.fn(),
     getKiLinkProps: jest.fn(() => ({ href: '', onClick: jest.fn() })),
     clearSelectedKi: jest.fn(),

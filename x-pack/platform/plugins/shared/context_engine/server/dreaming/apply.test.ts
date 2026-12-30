@@ -1012,7 +1012,6 @@ describe('applyOperations', () => {
     const relationship = {
       op: 'upsert_relationship' as const,
       id: 'relationship-1',
-      key: 'entity-person--bob|member_of|entity-team--ops',
       relation: 'member_of',
       from: { id: 'entity-person--bob', title: 'Bob' },
       to: { id: 'entity-team--ops', title: 'Ops' },
@@ -1020,26 +1019,23 @@ describe('applyOperations', () => {
       sourceMemoryIds: ['m-1'],
     };
 
-    it('writes a relationship with its type, key, ends and memories', async () => {
+    it('writes a relationship with its type, ends and memories', async () => {
       const counts = await applyOperations(context(), [relationship]);
 
       expect(counts).toEqual({ created: 1, updated: 0, deleted: 0, rejected: [] });
       expect(written()[0]).toEqual(
         expect.objectContaining({
           id: 'relationship-1',
-          type: 'memory.relationship',
+          type: 'relationship',
           title: 'Bob member of Ops',
           description: 'Bob joined Ops in March.',
           content: 'Bob member of Ops.\nBob joined Ops in March.',
           attributes: {
+            'relationship.from': 'entity-person--bob',
             'relationship.relation': 'member_of',
-            'memory.key': 'entity-person--bob|member_of|entity-team--ops',
+            'relationship.to': 'entity-team--ops',
           },
-          references: [
-            { uri: 'ki://entity-person--bob', relation: 'relates_to' },
-            { uri: 'ki://entity-team--ops', relation: 'relates_to' },
-            { uri: 'ki://m-1', relation: 'derived_from' },
-          ],
+          references: [{ uri: 'ki://m-1', relation: 'derived_from' }],
         })
       );
     });
@@ -1060,7 +1056,7 @@ describe('applyOperations', () => {
       });
     });
 
-    it('drops the old labels of the ends of a stored relationship, keeping its other links', async () => {
+    it('keeps the other links of a stored relationship', async () => {
       const otherLink = {
         uri: 'ki://entity-team--search',
         relation: 'relates_to' as const,
@@ -1068,25 +1064,21 @@ describe('applyOperations', () => {
       };
       stored.set('relationship-1', {
         id: 'relationship-1',
-        type: 'memory.relationship',
+        type: 'relationship',
         title: 'Bob member of Ops',
         description: 'Bob joined Ops in March.',
-        references: [
-          { uri: 'ki://entity-person--bob', relation: 'relates_to', description: 'from' },
-          { uri: 'ki://entity-team--ops', relation: 'relates_to', description: 'to' },
-          otherLink,
-          { uri: 'ki://m-1', relation: 'derived_from' },
-        ],
+        references: [otherLink, { uri: 'ki://m-1', relation: 'derived_from' }],
       });
 
-      const counts = await applyOperations(context(), [relationship]);
+      const counts = await applyOperations(context(), [
+        { ...relationship, sourceMemoryIds: ['m-2'] },
+      ]);
 
       expect(counts).toEqual({ created: 0, updated: 1, deleted: 0, rejected: [] });
       expect(written()[0].references).toEqual([
-        { uri: 'ki://entity-person--bob', relation: 'relates_to' },
-        { uri: 'ki://entity-team--ops', relation: 'relates_to' },
         otherLink,
         { uri: 'ki://m-1', relation: 'derived_from' },
+        { uri: 'ki://m-2', relation: 'derived_from' },
       ]);
     });
 
@@ -1114,7 +1106,7 @@ describe('applyOperations', () => {
     it('rejects an update to a relationship with different permissions than its memories', async () => {
       stored.set('relationship-1', {
         id: 'relationship-1',
-        type: 'memory.relationship',
+        type: 'relationship',
         title: 'Bob member of Ops',
         permissions: restrictedTo({ space: 'team-a', name: ['ai_index:a/read'] }),
       });
@@ -1133,7 +1125,7 @@ describe('applyOperations', () => {
     it("rejects a delete of a relationship with different permissions than the batch's memories", async () => {
       stored.set('relationship-1', {
         id: 'relationship-1',
-        type: 'memory.relationship',
+        type: 'relationship',
         title: 'Bob member of Ops',
         permissions: restrictedTo({ space: 'team-a', name: ['ai_index:a/read'] }),
       });
@@ -1157,7 +1149,7 @@ describe('applyOperations', () => {
     it('does not look for linked relationships when it deletes a relationship', async () => {
       stored.set('relationship-1', {
         id: 'relationship-1',
-        type: 'memory.relationship',
+        type: 'relationship',
         title: 'Bob member of Ops',
       });
 
@@ -1195,15 +1187,13 @@ describe('applyOperations', () => {
       };
       const linking = (id: string): DreamedKi => ({
         id,
-        type: 'memory.relationship',
+        type: 'relationship',
         title: `Bob member of ${id}`,
-        references: [
-          {
-            uri: 'ki://entity-person--bob',
-            relation: 'relates_to',
-            description: 'from',
-          },
-        ],
+        attributes: {
+          'relationship.from': 'entity-person--bob',
+          'relationship.relation': 'member_of',
+          'relationship.to': id,
+        },
       });
 
       beforeEach(() => {
@@ -1249,7 +1239,6 @@ describe('applyOperations', () => {
           {
             op: 'upsert_relationship',
             id: 'relationship-1',
-            key: 'k',
             relation: 'member_of',
             from: { id: bob.id, title: 'Bob' },
             to: { id: 'entity-team--ops', title: 'Ops' },
@@ -1449,7 +1438,13 @@ describe('applyOperations', () => {
           .mocked(findKiRevision)
           .mockImplementationOnce(async () => revisionOf(bob))
           .mockImplementationOnce(async () =>
-            revisionOf({ ...linking('relationship-1'), references: [] })
+            revisionOf({
+              ...linking('relationship-1'),
+              attributes: {
+                'relationship.from': 'entity-person--carol',
+                'relationship.to': 'entity-team--ops',
+              },
+            })
           );
 
         await applyOperations(context(), [{ op: 'delete', id: bob.id }]);
@@ -1546,12 +1541,12 @@ describe('applyOperations', () => {
         const carol: DreamedKi = { ...bob, id: 'entity-person--carol', title: 'Carol' };
         const linksBoth: DreamedKi = {
           ...linking('relationship-1'),
-          references: [
-            { uri: `ki://${bob.id}`, relation: 'relates_to', description: 'from' },
-            { uri: `ki://${carol.id}`, relation: 'relates_to', description: 'to' },
-          ],
+          attributes: { 'relationship.from': bob.id, 'relationship.to': carol.id },
         };
-        const linksCarol: DreamedKi = { ...linksBoth, references: linksBoth.references?.slice(1) };
+        const linksCarol: DreamedKi = {
+          ...linksBoth,
+          attributes: { ...linksBoth.attributes, 'relationship.from': 'entity-person--dave' },
+        };
         esClient.bulk.mockResolvedValueOnce(bulkResult(200, 200) as never);
         esClient.bulk.mockResolvedValueOnce(bulkResult(409) as never);
         jest

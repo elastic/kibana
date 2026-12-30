@@ -19,10 +19,12 @@ const renderCredentials = ({
   publicBaseUrl = PUBLIC_BASE_URL,
   ingestToken,
   isGeneratingToken = false,
+  withIngestToken = true,
 }: {
   publicBaseUrl?: string;
   ingestToken?: string;
   isGeneratingToken?: boolean;
+  withIngestToken?: boolean;
 } = {}) => {
   const onGenerateToken = jest.fn();
   const http = httpServiceMock.createStartContract({ publicBaseUrl });
@@ -34,9 +36,11 @@ const renderCredentials = ({
     <ExternalSourceCredentials
       type="datadog"
       connectorId="connector-1"
-      ingestToken={ingestToken}
-      isGeneratingToken={isGeneratingToken}
-      onGenerateToken={onGenerateToken}
+      ingestToken={
+        withIngestToken
+          ? { value: ingestToken, isGenerating: isGeneratingToken, onGenerate: onGenerateToken }
+          : undefined
+      }
     />,
     { wrapper: Wrapper }
   );
@@ -118,5 +122,17 @@ describe('ExternalSourceCredentials', () => {
     await user.click(screen.getByTestId('externalSourceGenerateToken'));
 
     expect(onGenerateToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows only the webhook URL when the ingest token section is omitted', () => {
+    renderCredentials({ withIngestToken: false });
+
+    expect(screen.getByTestId('externalSourceWebhookUrl')).toHaveValue(
+      `${PUBLIC_BASE_URL}/api/actions/events/.datadog/connector-1`
+    );
+    expect(screen.queryByTestId('externalSourceIngestToken')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('externalSourceTokenCopyNow')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('externalSourceTokenLoading')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('externalSourceTokenMissing')).not.toBeInTheDocument();
   });
 });

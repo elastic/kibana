@@ -15,15 +15,11 @@ import type {
   GetPersistedAiSummaryResponse,
   PersistedEntityAiSummary,
 } from '@kbn/entity-store/common';
-import {
-  AI_SUMMARY_EVENT_ACTION,
-  AI_SUMMARY_RESOLVED_GROUP_VARIANT_ID,
-} from '@kbn/entity-store/common';
+import { AI_SUMMARY_EVENT_ACTION, buildAiSummaryVariantFilter } from '@kbn/entity-store/common';
 import {
   MAX_ENTITY_ID_LENGTH,
   MAX_ENTITY_TYPE_LENGTH,
 } from '@kbn/entity-store/common/entity_summary';
-import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import { EntityViewMode } from '../../../../../common/api/entity_analytics/common/common.gen';
 import { ENTITY_DETAILS_AI_SUMMARY_INTERNAL_URL } from '../../../../../common/entity_analytics/entity_analytics/constants';
 import { APP_ID, API_VERSIONS } from '../../../../../common/constants';
@@ -39,17 +35,6 @@ const GetAiSummaryRequestQuery = lazySchema(() =>
     mode: EntityViewMode.optional().default('single'),
   })
 );
-
-const AI_SUMMARY_VARIANT_ID_FIELD = 'Ai_summary.variant_id';
-
-/**
- * Single-entity summaries are written without a variant id; resolution-group summaries are
- * tagged, so each mode reads only its own latest doc.
- */
-export const buildAiSummaryVariantFilter = (mode: EntityViewMode): QueryDslQueryContainer[] =>
-  mode === 'resolved'
-    ? [{ term: { [AI_SUMMARY_VARIANT_ID_FIELD]: AI_SUMMARY_RESOLVED_GROUP_VARIANT_ID } }]
-    : [{ bool: { must_not: { exists: { field: AI_SUMMARY_VARIANT_ID_FIELD } } } }];
 
 /**
  * Maps a raw metadata datastream doc (Ai_summary.* prefixed fields) to the flat

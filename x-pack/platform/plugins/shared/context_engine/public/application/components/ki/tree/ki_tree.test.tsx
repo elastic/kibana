@@ -209,7 +209,7 @@ describe('KiTree', () => {
 
   it('marks the selected document and makes it the tab stop', () => {
     renderTree({
-      selectedKi: { kiId: 'ingest', index: 'idx' },
+      selectedKi: { kiId: 'ingest' },
       serviceOverrides: { isExpanded: true, docs: SERVICE_DOCS },
     });
 

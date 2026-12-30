@@ -13,6 +13,7 @@ import {
   isSource,
   isSubQuery,
   synth,
+  Walker,
 } from '@elastic/esql';
 import {
   esqlCommandRegistry,
@@ -129,6 +130,177 @@ export function getIndexPatternsFromESQLQuery(esql?: string): ESQLIndexPatterns 
       ...new Set(indexPatternWithoutRemoteClusterPrefix),
     ].join(','),
   };
+}
+
+/** The index pattern a PROMQL command reads when it has no `index` parameter. */
+export const PROMQL_DEFAULT_INDEX_PATTERN = 'metrics-*';
+
+/**
+ * The sources a FROM, TS or EQL query reads, with the sources of each subquery nested under it. A
+ * `LET` binding the source command reads is one of its subqueries, and a binding read more than
+ * once is the same object.
+ */
+export interface ESQLSourceTree {
+  /**
+   * Source names as written, with exclusions, `cluster:` prefixes and `::` selectors. A quoted
+   * list (`"logs-*,-logs-old"`) counts as each of its sources.
+   */
+  sources: string[];
+  /** The subqueries of the source command, in query order. */
+  subqueries: ESQLSourceTree[];
+  /**
+   * The subqueries of the other commands, such as `WHERE id IN (FROM allowed-*)`, in query order.
+   * They filter rows rather than add them, so they are kept apart from `subqueries`.
+   */
+  processingSubqueries: ESQLSourceTree[];
+}
+
+/** Returns the tree of the LET binding a source reads, or undefined when it reads none. */
+type ReadBinding = (source: ESQLSource) => ESQLSourceTree | undefined;
+
+const createEmptySourceTree = (): ESQLSourceTree => ({
+  sources: [],
+  subqueries: [],
+  processingSubqueries: [],
+});
+
+/** The FROM, TS or EQL command whose sources a query or subquery reads rows from. */
+const findIndexSourceCommand = (commands: ESQLCommand[]): ESQLCommand | undefined =>
+  commands.find(({ name }) => INDEX_PATTERN_COMMANDS.includes(name.toLowerCase()));
+
+const splitSourceName = (name: string): string[] =>
+  name
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
+
+/** The tree of a query or subquery, or undefined when it has no FROM, TS or EQL command. */
+function buildSourceTree(
+  commands: ESQLCommand[],
+  readBinding: ReadBinding
+): ESQLSourceTree | undefined {
+  const sourceCommand = findIndexSourceCommand(commands);
+  if (!sourceCommand) {
+    return undefined;
+  }
+
+  const tree = createEmptySourceTree();
+  for (const arg of sourceCommand.args) {
+    if (isSubQuery(arg)) {
+      const subquery = buildSourceTree(arg.child.commands, readBinding);
+      if (subquery) {
+        tree.subqueries.push(subquery);
+      }
+    } else if (isSource(arg) && arg.sourceType === 'index') {
+      const binding = readBinding(arg);
+      if (binding) {
+        tree.subqueries.push(binding);
+      } else {
+        tree.sources.push(...splitSourceName(arg.name));
+      }
+    }
+  }
+
+  // A subquery with a source command is read as its own tree, with the subqueries of its own
+  // pipeline; a FORK branch has none, so the walk goes on inside it.
+  for (const command of commands) {
+    if (command !== sourceCommand) {
+      Walker.walk(command, {
+        visitParens: (node, _parent, walker) => {
+          const subquery = isSubQuery(node)
+            ? buildSourceTree(node.child.commands, readBinding)
+            : undefined;
+          if (subquery) {
+            tree.processingSubqueries.push(subquery);
+            walker.skipChildren();
+          }
+        },
+      });
+    }
+  }
+  return tree;
+}
+
+/**
+ * Builds the tree of every LET binding in declaration order, each reading the trees already
+ * built, so a LET chain as long as the query needs no recursion. Returns how the source command
+ * reads them: by an unqualified name, the first declaration of a name winning.
+ */
+function getBindingReader(namedSubqueries: readonly NamedSubquery[]): ReadBinding {
+  const indexByName = new Map<string, number>();
+  namedSubqueries.forEach(({ name }, index) => {
+    if (!indexByName.has(name)) {
+      indexByName.set(name, index);
+    }
+  });
+
+  const trees: ESQLSourceTree[] = [];
+  // A binding reads only those declared before it; Elasticsearch rejects any other reference.
+  const readBindingsBefore =
+    (scope: number): ReadBinding =>
+    ({ name, prefix, selector }) => {
+      const index = prefix || selector ? undefined : indexByName.get(name);
+      if (index === undefined) {
+        return undefined;
+      }
+      return index < scope ? trees[index] : createEmptySourceTree();
+    };
+
+  namedSubqueries.forEach(({ query }, index) => {
+    trees.push(
+      buildSourceTree(query.commands, readBindingsBefore(index)) ?? createEmptySourceTree()
+    );
+  });
+  return readBindingsBefore(namedSubqueries.length);
+}
+
+/**
+ * Returns the sources of a FROM, TS or EQL query as a tree, so subqueries at any depth, in the source
+ * command or in other commands (`WHERE id IN (FROM allowed-*)`), and the LET bindings they read
+ * keep their own sources and exclusions. For PROMQL, the sources of its `index` parameter, or
+ * {@link PROMQL_DEFAULT_INDEX_PATTERN} without one. Undefined when the query has no source command.
+ */
+export function getSourceTreeFromESQLQuery(esql?: string): ESQLSourceTree | undefined {
+  if (!esql?.trim()) {
+    return undefined;
+  }
+
+  const { root } = parseEsqlCached(esql);
+  if (findIndexSourceCommand(root.commands)) {
+    return buildSourceTree(root.commands, getBindingReader(getNamedSubqueries(root.header)));
+  }
+
+  if (!root.commands.some(({ name }) => name === 'promql')) {
+    return undefined;
+  }
+  const [promqlIndex] = getPromQLSources(root.commands);
+  return {
+    ...createEmptySourceTree(),
+    sources: promqlIndex ? splitSourceName(promqlIndex) : [PROMQL_DEFAULT_INDEX_PATTERN],
+  };
+}
+
+/**
+ * The sources a {@link ESQLSourceTree} reads rows from, once, in query order: those of its source
+ * command and of its subqueries at any depth. The sources of `processingSubqueries`, which only
+ * filter the rows, are left out.
+ */
+export function flattenESQLSourceTree(tree: ESQLSourceTree): string[] {
+  const sources = new Set<string>();
+  const visited = new Set<ESQLSourceTree>();
+  // Depth-first with an explicit stack, as a LET chain can be as long as the query.
+  const pending = [tree];
+  for (let next = pending.pop(); next; next = pending.pop()) {
+    if (!visited.has(next)) {
+      visited.add(next);
+      next.sources.forEach((source) => sources.add(source));
+      // Pushed in reverse, so the subqueries are visited in query order.
+      for (let i = next.subqueries.length - 1; i >= 0; i--) {
+        pending.push(next.subqueries[i]);
+      }
+    }
+  }
+  return [...sources];
 }
 
 /**

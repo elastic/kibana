@@ -24,6 +24,7 @@ export class RuleMigrationsTaskService {
     currentUser,
     dataClient,
     dependencies,
+    spaceId,
   }: RuleMigrationTaskCreateClientParams): RuleMigrationsTaskClient {
     return new RuleMigrationsTaskClient(
       this.migrationsRunning,
@@ -31,7 +32,8 @@ export class RuleMigrationsTaskService {
       dataClient,
       request,
       currentUser,
-      dependencies
+      dependencies,
+      spaceId
     );
   }
 

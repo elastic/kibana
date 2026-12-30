@@ -20,15 +20,19 @@ export const fetchFieldCaps = async ({
   index,
   esClient,
   includeFrozen = false,
+  projectRouting,
 }: {
   index: string;
   esClient: ElasticsearchClient;
   includeFrozen?: boolean;
+  /** CPS project routing, e.g. the `SET project_routing` of the query the fields are for. */
+  projectRouting?: string;
 }): Promise<FieldCapsResponse> => {
   return esClient.fieldCaps({
     index,
     fields: ['*'],
     ...(includeFrozen ? {} : { index_filter: excludeFrozenTierQuery() }),
+    ...(projectRouting ? { project_routing: projectRouting } : {}),
   });
 };
 

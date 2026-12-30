@@ -6,7 +6,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import type { EsWorkflowExecution } from '@kbn/workflows';
+import type { ConcurrencySettings, EsWorkflowExecution } from '@kbn/workflows';
 import {
   ConcurrencySlotOccupyingExecutionStatuses,
   ExecutionStatus,
@@ -17,6 +17,7 @@ import type {
   WorkflowExecutionSourceProjectionField,
 } from './data_access_layer';
 import { getBulkUpdaterWriteResult } from './data_access_layer/lib/bulk/bulk_updater_write_result';
+import { searchCompleted } from './data_access_layer/lib/read_completeness';
 import {
   getResumeContextRevert,
   getResumeInputTake,
@@ -36,11 +37,73 @@ import {
  */
 const UPDATE_RETRY_ON_CONFLICT = 3;
 
+const QUEUED_CONCURRENCY_GROUPS_LIMIT = 10_000;
+
 const isCreateConflict = (error: { type?: string } | undefined): boolean =>
   error?.type === 'version_conflict_engine_exception';
 
 export class WorkflowExecutionRepository {
   constructor(private workflowExecutionsDataClient: WorkflowExecutionsDataClient) {}
+
+  /** Count admissions in request order, including empty buckets, in one search. */
+  public async countQuotaUsage(
+    buckets: ReadonlyArray<{
+      spaceId: string;
+      workflowId: string;
+      workflowUid?: string;
+      key: string;
+      start: string;
+      resetsAt: string;
+      excludeIds?: readonly string[];
+    }>
+  ): Promise<number[]> {
+    if (!buckets.length) {
+      return [];
+    }
+    const windowStarts = buckets.map(({ start }) => start).sort();
+    const windowResets = buckets.map(({ resetsAt }) => resetsAt).sort();
+    const filters = buckets.map(
+      ({ spaceId, workflowId, workflowUid, key, start, resetsAt, excludeIds }) => ({
+        bool: {
+          filter: [
+            { term: { spaceId } },
+            { term: { workflowId } },
+            ...(workflowUid ? [{ term: { workflowUid } }] : []),
+            { term: { quotaKey: key } },
+            { range: { createdAt: { gte: start, lt: resetsAt } } },
+          ],
+          ...(excludeIds?.length && { must_not: [{ terms: { id: [...excludeIds] } }] }),
+        },
+      })
+    );
+    const response = await this.workflowExecutionsDataClient.search({
+      size: 0,
+      track_total_hits: false,
+      query: {
+        bool: {
+          filter: [
+            { terms: { spaceId: [...new Set(buckets.map(({ spaceId }) => spaceId))] } },
+            { terms: { workflowId: [...new Set(buckets.map(({ workflowId }) => workflowId))] } },
+            { range: { createdAt: { gte: windowStarts[0], lt: windowResets.at(-1) } } },
+            { exists: { field: 'quotaKey' } },
+          ],
+          must_not: [{ term: { status: ExecutionStatus.SKIPPED } }],
+        },
+      },
+      aggs: { usage: { filters: { filters } } },
+    });
+    const usage = response.aggregations?.usage;
+    if (
+      !searchCompleted(response) ||
+      !usage ||
+      !('buckets' in usage) ||
+      !Array.isArray(usage.buckets) ||
+      usage.buckets.length !== buckets.length
+    ) {
+      throw new Error('Incomplete trigger quota usage search');
+    }
+    return usage.buckets.map(({ doc_count }) => doc_count);
+  }
 
   /**
    * Retrieves a workflow execution by its ID from Elasticsearch.
@@ -361,11 +424,13 @@ export class WorkflowExecutionRepository {
    * This is more efficient than individual updates, especially when cancelling multiple executions.
    *
    * @param updates - Array of partial workflow execution objects. Each must include the `id` property.
+   * @param options.refresh - Defaults to `true`, so the updates are searchable when this resolves.
    * @throws {Error} If any execution ID is missing or if the bulk operation has errors.
    * @returns A promise that resolves when all updates are complete.
    */
   public async bulkUpdateWorkflowExecutions(
-    updates: Array<Partial<EsWorkflowExecution>>
+    updates: Array<Partial<EsWorkflowExecution>>,
+    { refresh = true }: { refresh?: boolean } = {}
   ): Promise<void> {
     if (updates.length === 0) {
       return;
@@ -383,7 +448,7 @@ export class WorkflowExecutionRepository {
         document: update as Partial<EsWorkflowExecution> & { id: string },
         retryOnConflict: UPDATE_RETRY_ON_CONFLICT,
       })),
-      refresh: true,
+      refresh,
     });
     if (response.errors) {
       const errorCount = response.items.filter((item) => item.error).length;
@@ -627,6 +692,64 @@ export class WorkflowExecutionRepository {
   }
 
   /**
+   * Concurrency groups with queued executions, each with the concurrency settings of its oldest
+   * queued execution.
+   */
+  public async getQueuedConcurrencyGroups(): Promise<
+    Array<{
+      spaceId: string;
+      concurrencyGroupKey: string;
+      concurrencySettings: ConcurrencySettings;
+    }>
+  > {
+    const response = await this.workflowExecutionsDataClient.search({
+      size: 0,
+      query: { bool: { filter: [{ term: { status: ExecutionStatus.QUEUED } }] } },
+      aggs: {
+        groups: {
+          multi_terms: {
+            terms: [{ field: 'spaceId' }, { field: 'concurrencyGroupKey' }],
+            size: QUEUED_CONCURRENCY_GROUPS_LIMIT,
+          },
+          aggs: {
+            oldest: {
+              top_hits: {
+                size: 1,
+                sort: [{ createdAt: { order: 'asc' } }],
+                _source: [
+                  'spaceId',
+                  'concurrencyGroupKey',
+                  'workflowDefinition.settings.concurrency',
+                ],
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const groups = response.aggregations?.groups as
+      | estypes.AggregationsMultiTermsAggregate
+      | undefined;
+    const buckets = Array.isArray(groups?.buckets) ? groups.buckets : [];
+    return buckets.flatMap((bucket) => {
+      const { hits } = bucket.oldest as estypes.AggregationsTopHitsAggregate;
+      const oldest = hits.hits[0]?._source as Partial<EsWorkflowExecution> | undefined;
+      const concurrencySettings = oldest?.workflowDefinition?.settings?.concurrency;
+      if (!oldest?.spaceId || !oldest.concurrencyGroupKey || !concurrencySettings) {
+        return [];
+      }
+      return [
+        {
+          spaceId: oldest.spaceId,
+          concurrencyGroupKey: oldest.concurrencyGroupKey,
+          concurrencySettings,
+        },
+      ];
+    });
+  }
+
+  /**
    * CAS: promotes `queued` → `pending` only when the document still carries `queued` status.
    * Uses a bulk updater (read-modify-write with OCC) so concurrent drain iterations cannot
    * both promote the same execution (which would allow a concurrency group to exceed maxConcurrency).
@@ -634,9 +757,10 @@ export class WorkflowExecutionRepository {
   public async tryCasPromoteQueuedWorkflowExecutionToPending(params: {
     workflowExecutionId: string;
     spaceId: string;
+    refresh?: true | 'wait_for';
   }): Promise<boolean> {
     const { items } = await this.workflowExecutionsDataClient.bulk({
-      refresh: 'wait_for',
+      refresh: params.refresh ?? 'wait_for',
       items: [
         {
           operation: 'update',

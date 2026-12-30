@@ -7,21 +7,35 @@
 
 import React from 'react';
 import { EuiAvatar } from '@elastic/eui';
-import { UserAvatar, type UserProfileWithAvatar } from '@kbn/user-profile-components';
+import {
+  getUserAvatarColor,
+  getUserAvatarInitials,
+  getUserDisplayName,
+  type UserProfileWithAvatar,
+} from '@kbn/user-profile-components';
 
 interface UserMessageAvatarProps {
   profile?: UserProfileWithAvatar;
   name?: string;
 }
 
+/**
+ * The avatar of a person. It has no tooltip (the name is shown next to it), so `EuiAvatar` gets an
+ * empty `name` and the label goes in `aria-label`.
+ */
 export const UserMessageAvatar: React.FC<UserMessageAvatarProps> = ({ profile, name }) => {
-  if (profile) {
-    return <UserAvatar user={profile.user} avatar={profile.data?.avatar} size="s" />;
-  }
+  const user = profile?.user ?? (name ? { username: name } : undefined);
+  if (!user) return null;
 
-  if (name) {
-    return <EuiAvatar size="s" name={name} />;
-  }
+  const avatar = profile?.data?.avatar;
+  const label = getUserDisplayName(user);
 
-  return null;
+  const imageProps = avatar?.imageUrl
+    ? { imageUrl: avatar.imageUrl, color: 'plain' }
+    : {
+        initials: getUserAvatarInitials(user, avatar),
+        color: getUserAvatarColor(user, avatar),
+      };
+
+  return <EuiAvatar name="" aria-label={label} size="s" {...imageProps} />;
 };

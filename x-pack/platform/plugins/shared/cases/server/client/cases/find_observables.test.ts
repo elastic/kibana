@@ -8,16 +8,12 @@
 import { MAX_OBSERVABLE_VALUE_LENGTH } from '../../../common/constants';
 import type { FindObservablesRequest } from '../../../common/types/api';
 import type { Observable } from '../../../common/types/domain';
+import { buildIncludesIgnoringCase } from '../../../common/observables/includes_ignoring_case';
 import { Operations } from '../../authorization';
 import type { CaseError } from '../../common/error';
 import { mockCases } from '../../mocks';
 import type { FindObservablesPageArgs, ObservableSortValues } from '../../services/observables';
-import {
-  buildIncludesIgnoringCase,
-  compareIds,
-  compareSortValues,
-  getSortValues,
-} from '../../services/observables/utils';
+import { compareIds, compareSortValues, getSortValues } from '../../services/observables/utils';
 import { createCasesClientMockArgs } from '../mocks';
 import { findObservables } from './find_observables';
 

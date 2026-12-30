@@ -7,9 +7,7 @@
 
 import type { DetectionSignal } from '../../../common/detection_signal';
 import type { JoinCandidate } from '../../../common/join_candidates';
-import type { ActivityLog } from '../activity/activity_log';
-import type { EvidenceReader } from './evidence_reader';
-import type { EmptyEvidence, ErroredEvidence } from './evidence_types';
+import type { BaselineComparisonResult } from '../../../common/baseline_comparison';
 
 /** The signal the judge decides on: a reading as stored, with its query in `data.evidence_esql`. */
 export type CaseSignal = DetectionSignal;
@@ -65,8 +63,8 @@ export type CaseSignalView = Omit<CaseSignal, DroppedSignalField | 'data'> &
 export interface CaseMember {
   /**
    * The member's series. In a join a member with the signal's own `group_hash` is not read again;
-   * in a new episode a member of that series is an earlier reading, so it stays unless its query
-   * is already planned.
+   * in a new episode a member of that series is an earlier reading, so it stays. A member whose
+   * query is already planned is shown under that query's evidence id.
    */
   group_hash: DetectionSignal['group_hash'];
   title: string;
@@ -78,6 +76,9 @@ export interface CaseMember {
   strategy: string;
   unit: string;
   importance: number;
+  /** Populate from the event working set when triage is wired into the engine. */
+  measure?: CaseMeasure;
+  baseline?: BaselineComparisonResult;
   /** The knowledge indicator the member's reading came from; it becomes its evidence item's `ki_id`. */
   ki_id?: string;
 }
@@ -111,69 +112,59 @@ export type CaseEventSummary = Omit<CaseEvent, 'members'> & {
  * An existing event the signal could join: join scoring's candidate with the event it names. The
  * judge needs `via` and `minutes_apart` to tell a cascade from a coincidence.
  */
-export type CaseCandidate = Omit<JoinCandidate, 'event_id'> & { event: CaseEvent };
+export type CaseCandidate = Omit<JoinCandidate, 'event_id' | 'relation'> & {
+  /** `linked_signals`: every service between the two has a signal in the batch. Join scoring never gives it. */
+  relation: JoinCandidate['relation'] | 'linked_signals';
+  event: CaseEvent;
+};
 
 /** A candidate as the case shows it. */
 export type CaseCandidateSummary = Omit<CaseCandidate, 'event'> & { event: CaseEventSummary };
 
-/** What identifies an evidence item and where it came from. */
-interface CaseEvidenceBase {
+/** Where an evidence item of a batch was first planned. */
+export interface EvidenceLocation {
+  detection_id: string;
+  evidence_id: string;
+}
+
+/**
+ * One evidence item: a query the judge can ground a claim in, planned and never run by the case. The
+ * judge reads the data with `detection_summarize_logs` and `detection_sample_logs`, by the item's id.
+ */
+export interface CaseEvidence {
   /** `E1` is the signal's own evidence; `E2` to `En` are the members', in candidate and member order. */
   id: string;
   /** A member's own title; E1 has none, because it is the signal's `title`. */
   title?: string;
   /** The knowledge indicator the query comes from; left out when the signal or member has none. */
   ki_id?: string;
+  query: string;
+  /**
+   * E1 of a signal that plans one, whether its evidence is lines or a count query: the same
+   * query's matches per bucket from before the signal's window, read with the evidence. `split_at`
+   * is the window's start, so the buckets before it are the level before the change.
+   */
+  series?: { query: string; split_at: string };
+  /**
+   * E1 of a signal that plans one: the same query's matches per hour over whole hours before the
+   * change. It has no split: the hours end where the hour holding the change starts.
+   */
+  history?: { query: string; data_start_query: string };
+  /**
+   * Another case of the batch planned this query first, so reading it there is reading it here.
+   * Set when the batch is planned; one case alone never has it.
+   */
+  same_as?: EvidenceLocation;
 }
 
-/**
- * A result that returned rows: a pointer, with no values. The judge reads the rows with a tool, by
- * the item's id, every column with a value included.
- */
-export interface FoundRowsCaseEvidence {
-  result: 'found';
-}
-
-/**
- * One evidence item, by status:
- * - `found`: the query returned rows. The case never holds their values: the item is a pointer,
- *   its `id` and `query`, and the judge reads the rows with a tool.
- * - `empty`: the query ran and returned nothing to read. No evidence, never a refutation.
- * - `error`: the query failed, timed out or was aborted. No evidence.
- * - `skipped`: the query was not read, for the run's query cap, or dropped for the case's size
- *   budget (and then it has no `query`; a cap skip dropped for size keeps its reason and loses its
- *   `query` too). Not evidence either way.
- */
-export type CaseEvidence = CaseEvidenceBase &
-  (
-    | ({ query: string } & (FoundRowsCaseEvidence | EmptyEvidence | ErroredEvidence))
-    | { query?: string; result: 'skipped'; reason: 'query_cap' }
-    | { result: 'skipped'; reason: 'case_budget' }
-  );
+/** An evidence item as stored; one dropped for the size budget has no query. */
+export type PlannedEvidence = Omit<CaseEvidence, 'query'> & { query?: string };
 
 /** What the case left out, per kind; for the replay and the UI, not for the judge. */
 export interface CaseOmitted {
   candidates: number;
   members: number;
   reasons: number;
-}
-
-/** The evidence items that were not read, by why, so a caller can defer a case whose E1 was skipped. */
-export interface CaseSkippedEvidence {
-  query_cap: number;
-  case_budget: number;
-}
-
-/**
- * The size of the case's evidence against its budget. The rest of the case is bounded by its own
- * caps (counts and string lengths) and by the signal schema, not by this budget.
- */
-export interface CaseBudget {
-  max_evidence_chars: number;
-  /** Characters of the serialized evidence items, E1 included. */
-  evidence_chars: number;
-  /** The evidence is still over `max_evidence_chars` after every member was dropped: E1 plus the stubs that remain are over it. */
-  over_budget: boolean;
 }
 
 /** What the judge reads for one signal. */
@@ -196,8 +187,6 @@ export interface JudgeCase {
 /** How the case was built, for the replay and the UI; the judge does not read it. */
 export interface CaseDiagnostics {
   omitted: CaseOmitted;
-  skipped_evidence: CaseSkippedEvidence;
-  budget: CaseBudget;
 }
 
 /** What `buildCase` returns: the case the judge reads, and how it was built. */
@@ -208,11 +197,6 @@ export interface BuiltCase {
 
 interface BuildCaseBaseParams {
   signal: CaseSignal;
-  reader: EvidenceReader;
-  /** The evidence size budget; a value that is not a positive integer is ignored. */
-  maxEvidenceChars?: number;
-  /** The run's activity log: a case built with evidence skipped for the query cap is recorded in it. */
-  activity?: ActivityLog;
 }
 
 /** What `buildCase` takes, by the kind of case. */
