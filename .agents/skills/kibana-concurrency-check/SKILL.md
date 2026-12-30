@@ -30,7 +30,7 @@ Run `pnpm es snapshot` and `pnpm start --no-base-path` in separate terminals fro
 | `SETTLE_SECONDS` | 10 seconds for search-based reads in untouched mode. Increase it if the recorded refresh interval needs more time. |
 | `ALLOW_REFRESH_CHANGE` | Set to `1` for refresh changes on a disposable local stateful stack only. |
 
-For a serverless stack, see `AGENTS.md` for `pnpm es serverless --projectType <type>` and `pnpm serverless-<type>`. Use `--mode untouched` on serverless and shared stacks. Reading a restricted index directly may require a test role with `allow_restricted_indices`. Use that access for evidence and authorized local refresh settings only.
+For a serverless stack, see `AGENTS.md` for `pnpm es serverless --projectType <type>` and `pnpm serverless-<type>`. Use `--mode untouched` on serverless and shared stacks. A restricted index may require a test role with `allow_restricted_indices: true`. To tune `.chat-agents` on a disposable local stack, set `ES_AUTH` to a test user with `manage` on that index and its backing indices. The default `elastic` user gets a 403 when updating those settings.
 
 ## Run a scenario
 
@@ -52,7 +52,7 @@ ALLOW_REFRESH_CHANGE=1 "$race" ./scenario.sh --mode default --rounds 1
 
 ## Examples
 
-Pass `scripts/examples/<file>` from this skill's directory as the scenario path. Use a disposable stack for these examples and discard its test data when done. The examples delete their dashboards, custom agents, spaces, or conversations through Kibana. Plugin-managed documents can outlive their space or conversation.
+Pass `.agents/skills/kibana-concurrency-check/scripts/examples/<file>` as the scenario path. Use a disposable stack for these examples and discard its test data when done. The examples delete their dashboards, custom agents, spaces, or conversations through Kibana. Plugin-managed documents can outlive their space or conversation.
 
 - `streams_dashboard_link.sh` reproduces a lost link when two streams attach the same dashboard. Setup enables wired Streams, using `logs.otel` and `logs.ecs`. Use `--parallel 2`. The stale read is fixed by [open PR #313186](https://github.com/elastic/kibana/pull/313186). The unversioned write still allows simultaneous requests to lose a link even with realtime reads.
 - `investigation_impact_attach.sh` reproduces a 409 after retries and an omitted entity. Requires `xpack.agenticInvestigations.enabled: true` and `xpack.agentBuilder.enabled: true` (both default on with stateful Kibana). Fixed by [open PR #313197](https://github.com/elastic/kibana/pull/313197), stacked on #313186.
