@@ -11,7 +11,7 @@ import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 
 interface DiscardDestinationWarningProps {
-  sourceNames: readonly string[];
+  sources: ReadonlyArray<{ id: string; name: string }>;
   isAcknowledged: boolean;
   onAcknowledgedChange: (isAcknowledged: boolean) => void;
   calloutTestSubj: string;
@@ -19,7 +19,7 @@ interface DiscardDestinationWarningProps {
 }
 
 export const DiscardDestinationWarning = ({
-  sourceNames,
+  sources,
   isAcknowledged,
   onAcknowledgedChange,
   calloutTestSubj,
@@ -40,8 +40,8 @@ export const DiscardDestinationWarning = ({
       data-test-subj={calloutTestSubj}
     >
       <ul>
-        {sourceNames.map((name) => (
-          <li key={name}>{name}</li>
+        {sources.map(({ id, name }) => (
+          <li key={id}>{name}</li>
         ))}
       </ul>
       <EuiSpacer size="s" />

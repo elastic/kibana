@@ -8,7 +8,6 @@
 import {
   MAX_STREAMS_UNIT_DESTINATIONS,
   collectUnitComponentIds,
-  streamsSignalSchema,
   type StreamsUnit,
 } from '../models/unit';
 import { isRecord } from '../shared/type_guards';
@@ -19,6 +18,15 @@ type Configuration = StreamsUnit.Configuration;
 /** UI-generated IDs never contain a double hyphen, so a user destination cannot take this one. */
 export const DISCARD_DESTINATION_ID = 'streams--discard';
 
+/** Not read from the signal schema: a new signal there would make every stored Discard a conflict. */
+const DISCARD_SIGNALS: UnitDestination['supported_telemetry'] = [
+  'logs',
+  'metrics',
+  'traces',
+  'docs',
+  'profiles',
+];
+
 /**
  * `dangling` is a pipeline output to the ID without a declaration: declaring it would turn a broken
  * output into one that silently drops records. `conflict` is any other use of the ID.
@@ -28,7 +36,7 @@ export type DiscardState = 'missing' | 'present' | 'dangling' | 'conflict' | 'fu
 const createDiscardDestination = (): UnitDestination => ({
   id: DISCARD_DESTINATION_ID,
   type: 'nop',
-  supported_telemetry: [...streamsSignalSchema.options],
+  supported_telemetry: [...DISCARD_SIGNALS],
 });
 
 export const isDiscardDestination = ({
@@ -40,8 +48,8 @@ export const isDiscardDestination = ({
   id === DISCARD_DESTINATION_ID &&
   type === 'nop' &&
   Array.isArray(signals) &&
-  signals.length === streamsSignalSchema.options.length &&
-  streamsSignalSchema.options.every((signal) => signals.includes(signal)) &&
+  signals.length === DISCARD_SIGNALS.length &&
+  DISCARD_SIGNALS.every((signal) => signals.includes(signal)) &&
   (config === undefined || (Array.isArray(config) && config.length === 0));
 
 const isListOf = <Item>(value: unknown, isItem: (item: unknown) => item is Item): value is Item[] =>

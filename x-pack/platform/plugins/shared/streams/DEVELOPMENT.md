@@ -391,7 +391,7 @@ A successful PUT returns `{ acknowledged: true }`. When config-distributor valid
 
 **Discard destination**
 
-Every unit has one built-in destination that drops the records it receives: `id: streams--discard`, `type: nop`, no `config`, all signals. `GET` adds it to the response without storing anything. `PUT` and `_validate` add it before validation, except when a pipeline already outputs to an undeclared `streams--discard`. They answer 400 when the ID is used in any other way, or when the unit already has 2,000 destinations.
+Every unit has one built-in destination that drops the records it receives: `id: streams--discard`, `type: nop`, no `config`, all signals. `GET` adds it to the response without storing anything. `PUT` and `_validate` add it before validation, except when a pipeline already outputs to an undeclared `streams--discard`. They answer 400 when the ID is used in any other way, or when the unit has 2,000 destinations and none of them is Discard.
 
 Each new remote Elasticsearch destination, and each one whose endpoint or key changed, gets an empty `POST <endpoint>/_prometheus/api/v1/write` with its key before anything is stored. The PUT fails with 400 and stores nothing when:
 

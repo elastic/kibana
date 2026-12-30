@@ -97,6 +97,7 @@ describe('withDiscardDestination', () => {
       'conflict',
       withDestinations({ ...discard, supported_telemetry: ['logs'] }),
     ],
+    ['declared twice', 'conflict', withDestinations(discard, discard)],
     ['a source', 'conflict', { ...legacyUnit, sources: [discard] }],
     [
       'an undeclared direct output',
@@ -118,6 +119,12 @@ describe('withDiscardDestination', () => {
       'malformed',
       { ...legacyUnit, destinations: null } as unknown as Configuration,
     ],
+    [
+      'absent from destinations with a null entry',
+      'malformed',
+      { ...legacyUnit, destinations: [null] } as unknown as Configuration,
+    ],
+    ['absent from a unit that is not an object', 'malformed', 'unit' as unknown as Configuration],
   ])('leaves a unit alone when the ID is %s (%s)', (_, state, unit) => {
     expect(getDiscardState(unit)).toBe(state);
     expect(withDiscardDestination(unit)).toBe(unit);

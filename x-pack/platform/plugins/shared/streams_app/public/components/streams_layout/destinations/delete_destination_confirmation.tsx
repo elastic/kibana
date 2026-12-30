@@ -14,7 +14,7 @@ interface DeleteDestinationConfirmationProps {
   destinationName: string;
   mapRemovalName?: string;
   /** Sources that would send records to Discard once the destination is gone. */
-  discardSourceNames?: readonly string[];
+  discardSources?: ReadonlyArray<{ id: string; name: string }>;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -22,13 +22,13 @@ interface DeleteDestinationConfirmationProps {
 export const DeleteDestinationConfirmation = ({
   destinationName,
   mapRemovalName,
-  discardSourceNames = [],
+  discardSources = [],
   onCancel,
   onConfirm,
 }: DeleteDestinationConfirmationProps) => {
   const titleId = useGeneratedHtmlId({ prefix: 'streamsDeleteDestinationTitle' });
   const [isDiscardAcknowledged, setIsDiscardAcknowledged] = useState(false);
-  const needsAcknowledgement = discardSourceNames.length > 0 && !isDiscardAcknowledged;
+  const needsAcknowledgement = discardSources.length > 0 && !isDiscardAcknowledged;
 
   return (
     <EuiConfirmModal
@@ -63,11 +63,11 @@ export const DeleteDestinationConfirmation = ({
         : i18n.translate('xpack.streams.destinations.deleteDestinationConfirmDescription', {
             defaultMessage: 'This permanently removes the destination from the streams unit.',
           })}
-      {discardSourceNames.length > 0 && (
+      {discardSources.length > 0 && (
         <>
           <EuiSpacer size="m" />
           <DiscardDestinationWarning
-            sourceNames={discardSourceNames}
+            sources={discardSources}
             isAcknowledged={isDiscardAcknowledged}
             onAcknowledgedChange={setIsDiscardAcknowledged}
             calloutTestSubj="streamsDeleteDestinationDiscard"

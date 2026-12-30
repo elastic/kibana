@@ -75,11 +75,11 @@ export const DestinationsTab = () => {
         : [],
     [destinationPendingDeletion, unitDefinition]
   );
-  const discardSourceNames = useMemo(() => {
+  const discardSources = useMemo(() => {
     const names = new Map(
       (unitDefinition.unit.sources ?? []).map(({ id, name }) => [id, name?.trim()])
     );
-    return discardSourceIds.map((id) => names.get(id) || id);
+    return discardSourceIds.map((id) => ({ id, name: names.get(id) || id }));
   }, [discardSourceIds, unitDefinition]);
   const confirmDeletion = useCallback(() => {
     if (destinationPendingDeletion) {
@@ -203,7 +203,7 @@ export const DestinationsTab = () => {
         <DeleteDestinationConfirmation
           key={`${destinationPendingDeletion.id}:${discardSourceIds.join(',')}`}
           destinationName={destinationPendingDeletion.name}
-          discardSourceNames={discardSourceNames}
+          discardSources={discardSources}
           onCancel={cancelDeletion}
           onConfirm={confirmDeletion}
         />

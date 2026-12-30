@@ -35,10 +35,10 @@ type Config = StreamsUnit.Configuration['pipelines'][number]['config'];
 
 const D = DISCARD_DESTINATION_ID;
 
-const makeUnit = (config: Config): Unit => ({
+const makeUnit = (config: Config, processorType = 'add_fields'): Unit => ({
   unit: {
     sources: [{ id: 's1', type: 'otlp', supported_telemetry: ['logs'] }],
-    processors: [{ id: 'p1', type: 'add_fields', supported_telemetry: ['logs'] }],
+    processors: [{ id: 'p1', type: processorType, supported_telemetry: ['logs'] }],
     destinations: [
       { id: 'es', type: 'elasticsearch', supported_telemetry: ['logs'] },
       {
@@ -86,6 +86,9 @@ describe('getDiscardImpact', () => {
     for (const config of changed) {
       expect(getDiscardImpact(before, makeUnit(config))).toEqual(['s1']);
     }
+
+    const processed = rules({ processors: ['p1'], destinations: [D] });
+    expect(getDiscardImpact(makeUnit(processed), makeUnit(processed, 'drop'))).toEqual(['s1']);
   });
 
   it("asks when removing an earlier rule's target exposes a later Discard rule", () => {

@@ -515,11 +515,11 @@ export function UnitReviewModal({
     () => getDiscardImpact(savedUnit, unsavedUnit),
     [savedUnit, unsavedUnit]
   );
-  const discardSourceNames = useMemo(() => {
+  const discardSources = useMemo(() => {
     const names = new Map(
       (unsavedUnit.unit.sources ?? []).map(({ id, name }) => [id, name?.trim()])
     );
-    return discardSourceIds.map((id) => names.get(id) || id);
+    return discardSourceIds.map((id) => ({ id, name: names.get(id) || id }));
   }, [discardSourceIds, unsavedUnit]);
   const [isDiscardAcknowledged, setIsDiscardAcknowledged] = useAcknowledgement({
     savedUnit,
@@ -572,7 +572,7 @@ export function UnitReviewModal({
         {discardSourceIds.length > 0 ? (
           <>
             <DiscardDestinationWarning
-              sourceNames={discardSourceNames}
+              sources={discardSources}
               isAcknowledged={isDiscardAcknowledged}
               onAcknowledgedChange={setIsDiscardAcknowledged}
               calloutTestSubj="streamsCanvasReviewDiscard"
