@@ -5,12 +5,11 @@
  * 2.0.
  */
 
-import { JOURNEY_MAX_SESSIONS } from '../../../common/journeys';
-
 /**
  * A share of an application's sessions, by their ids. EDOT Browser takes them from
  * `crypto.randomUUID()`, so the ids below a bound are a random share of the sessions, and a range on
- * the id is an index lookup: Elasticsearch reads none of the other sessions' events.
+ * the id is an index lookup: Elasticsearch reads none of the other sessions' events. A key that is
+ * not random, such as a user id, is sliced by its hash instead (`hashSliceCondition`).
  */
 export interface SessionSlice {
   /** More than 0, less than 1. */
@@ -36,20 +35,11 @@ export const sessionSlice = (exponent: number): SessionSlice => ({
 export const PROBE_SLICE = sessionSlice(8);
 
 /**
- * The sessions a read aims for when it takes a slice of them: half again the sample, as the
- * sessions in a slice vary around their share.
- */
-export const JOURNEY_SLICE_SESSIONS = JOURNEY_MAX_SESSIONS * 1.5;
-
-/**
  * The slice a read takes for at least `target` sessions, judged from how many `PROBE_SLICE` held:
  * the smallest power of two of them, so a few sessions more or fewer from one request to the next
  * rarely change it. `undefined` to read every session, when they are no more than `target`.
  */
-export const sliceFor = (
-  probed: number,
-  target: number = JOURNEY_SLICE_SESSIONS
-): SessionSlice | undefined => {
+export const sliceFor = (probed: number, target: number): SessionSlice | undefined => {
   const exponent = Math.min(
     MAX_EXPONENT,
     Math.floor(Math.log2(probed / PROBE_SLICE.share / target))
@@ -59,3 +49,12 @@ export const sliceFor = (
 
 /** A count of the sessions of a slice, as many as there are of all of them. */
 export const estimateOf = (count: number, share: number): number => Math.round(count / share);
+
+/**
+ * The ES|QL condition that keeps the rows whose key, an expression, hashes into `slice`: the same
+ * share of the keys as the slice takes of random ids, for keys that are not random. A key is in or
+ * out whole, so what is counted by it (a person's sessions, say) is never cut apart. The hash is
+ * lowercase hex, which the bound of a slice, all digits, splits as it splits ids.
+ */
+export const hashSliceCondition = (keyExpression: string, { below }: SessionSlice): string =>
+  `SUBSTRING(MD5(${keyExpression}), 1, ${SLICE_DIGITS}) < ${JSON.stringify(below)}`;
