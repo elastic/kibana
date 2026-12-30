@@ -69,6 +69,7 @@ export const UNGROUPED_GROUP_KEY = '__ungrouped__';
 
 const DATA_FIELD_PREFIX = 'data.';
 const CLASSIC_GROUPING_FIELD_PREFIX = `${ALERT_GROUPING}.`;
+const KEYWORD_SUFFIX = '.keyword';
 const SHORT_RULE_ID_LENGTH = 7;
 
 type CachedRule = FindRulesResponse['items'][number];
@@ -237,7 +238,10 @@ const getFieldValueWithKeywordFallback = (
     return direct;
   }
   const baseName = stripKeywordSuffix(field);
-  return baseName !== field ? getSourceFieldValue(source, baseName) : undefined;
+  if (baseName !== field) {
+    return getSourceFieldValue(source, baseName);
+  }
+  return getSourceFieldValue(source, `${field}${KEYWORD_SUFFIX}`);
 };
 
 const extractClassicBuiltInFieldValue = (alert: AlertEpisode, field: string): unknown => {
@@ -250,9 +254,9 @@ const extractClassicBuiltInFieldValue = (alert: AlertEpisode, field: string): un
     return alert.source_grouping;
   }
   if (baseName.startsWith(CLASSIC_GROUPING_FIELD_PREFIX) && alert.source_grouping) {
-    return getSourceFieldValue(
+    return getFieldValueWithKeywordFallback(
       alert.source_grouping,
-      baseName.slice(CLASSIC_GROUPING_FIELD_PREFIX.length)
+      field.slice(CLASSIC_GROUPING_FIELD_PREFIX.length)
     );
   }
   return undefined;
@@ -433,24 +437,18 @@ const extractCustomFieldValue = (
         rawValue = getFieldValueWithKeywordFallback(alert.source_grouping, subPath);
       }
       if (rawValue === undefined && alert.custom_fields) {
-        rawValue =
-          alert.custom_fields[subPath] ??
-          getFieldValueWithKeywordFallback(alert.custom_fields, subPath);
+        rawValue = getFieldValueWithKeywordFallback(alert.custom_fields, subPath);
       }
       if (rawValue === undefined) {
         rawValue = extractClassicBuiltInFieldValue(alert, subPath);
       }
     }
   } else if (isSourceEpisode(alert)) {
-    if (alert.custom_fields && Object.hasOwn(alert.custom_fields, field)) {
-      rawValue = alert.custom_fields[field];
-    } else {
-      const baseName = stripKeywordSuffix(field);
-      if (alert.custom_fields && Object.hasOwn(alert.custom_fields, baseName)) {
-        rawValue = alert.custom_fields[baseName];
-      } else {
-        rawValue = extractClassicBuiltInFieldValue(alert, field);
-      }
+    if (alert.custom_fields) {
+      rawValue = getFieldValueWithKeywordFallback(alert.custom_fields, field);
+    }
+    if (rawValue === undefined) {
+      rawValue = extractClassicBuiltInFieldValue(alert, field);
     }
   }
 
