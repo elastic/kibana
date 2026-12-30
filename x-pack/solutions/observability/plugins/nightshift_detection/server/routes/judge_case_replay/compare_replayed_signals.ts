@@ -5,10 +5,6 @@
  * 2.0.
  */
 
-// TEMPORARY: a debugging view of `compareWithNormal` on the replayed cases, so the verdicts can be
-// read in the inspector. #2080 wires the comparison into the run for real; remove this file and its
-// call site then.
-
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { BaselineComparisonResult } from '../../../common/baseline_comparison';
 import type { DetectionSignal } from '../../../common/detection_signal';
@@ -19,6 +15,50 @@ import { getSeriesKey } from '../../lib/strategies/series_key';
 import type { DetectionSignalStore } from '../../lib/signals/signal_store';
 import { MINUTE_MS } from '../../../common/time';
 import { readCoveredMinutes } from './read_covered_minutes';
+
+export async function readReplayBaselineInputs({
+  signal,
+  store,
+  esClient,
+  spaceId,
+  abortSignal,
+}: {
+  signal: DetectionSignal;
+  store: DetectionSignalStore;
+  esClient: ElasticsearchClient;
+  spaceId: string;
+  abortSignal?: AbortSignal;
+}): Promise<Pick<Parameters<typeof compareWithNormal>[0], 'history' | 'evaluatedMinutes'>> {
+  const { data } = signal;
+  const to = data.bucket_start;
+  const from = to - BASELINE_SETTINGS.history_buckets * MINUTE_MS;
+  const series = { fingerprint: data.fingerprint, source_id: data.source_id };
+  const history = await store.readHistory({
+    spaceId,
+    strategy: data.strategy,
+    strategyVersion: data.strategy_version,
+    series: [series],
+    from,
+    to,
+    abortSignal,
+  });
+
+  // Only minutes the strategy evaluated can fill a gap with zero.
+  const evaluatedMinutes = getUnitProfile(data.unit).zero_fill
+    ? await readCoveredMinutes({
+        esClient,
+        spaceId,
+        strategy: data.strategy,
+        from,
+        to,
+        abortSignal,
+      })
+    : Array.from(
+        { length: BASELINE_SETTINGS.history_buckets },
+        (_, index) => from + index * MINUTE_MS
+      );
+  return { history: history.get(getSeriesKey(series)) ?? [], evaluatedMinutes };
+}
 
 /**
  * Compares each signal with the last hour of its own series. Assumes no event was open: the real
@@ -45,22 +85,14 @@ export const compareReplayedSignals = async ({
   Promise.all(
     signals.map(async (signal) => {
       const { data } = signal;
-      const to = data.bucket_start;
-      const from = to - BASELINE_SETTINGS.history_buckets * MINUTE_MS;
-      const series = { fingerprint: data.fingerprint, source_id: data.source_id };
-      const { zero_fill: isZeroFill } = getUnitProfile(data.unit);
-
       try {
-        const history = await store.readHistory({
+        const inputs = await readReplayBaselineInputs({
+          signal,
+          store,
+          esClient,
           spaceId,
-          strategy: data.strategy,
-          strategyVersion: data.strategy_version,
-          series: [series],
-          from,
-          to,
           abortSignal,
         });
-
         return compareWithNormal({
           signal: {
             bucket_start: data.bucket_start,
@@ -71,24 +103,8 @@ export const compareReplayedSignals = async ({
             // compares itself, which would make each one `not_compared`.
             compare_with_normal: true,
           },
-          history: history.get(getSeriesKey(series)) ?? [],
+          ...inputs,
           excludeWindows: [],
-          // A count unit fills a missing minute with zero, so only minutes the strategy really
-          // evaluated may count: they are read back from the activity log, and without any the
-          // series shows `warming_up`.
-          evaluatedMinutes: isZeroFill
-            ? await readCoveredMinutes({
-                esClient,
-                spaceId,
-                strategy: data.strategy,
-                from,
-                to,
-                abortSignal,
-              })
-            : Array.from(
-                { length: BASELINE_SETTINGS.history_buckets },
-                (_, index) => from + index * MINUTE_MS
-              ),
           settings: BASELINE_SETTINGS,
         });
       } catch (error) {

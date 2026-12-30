@@ -76,6 +76,7 @@ export const buildTemplate = ({
   baseline?: BaselineComparisonResult;
 }): TemplateAnswer => {
   const { signal } = judgeCase;
+  const establishedRelationship = judgeCase.assigned_event?.relationship;
   const relatedEvents = getRelatedEvents(judgeCase);
   const relatedMembers = relatedEvents.flatMap(({ members }) => members);
   const worst = getWorstMember([signal, ...relatedMembers]);
@@ -91,6 +92,10 @@ export const buildTemplate = ({
     );
   const omitted = relatedMembers.length - listed.length;
 
+  const relationship = {
+    joined: 'Triage joined the signal to the event.',
+    reopened: 'Triage reopened the event for this series.',
+  };
   const lines = [
     `${signal.title} on ${signal.entity.type} ${signal.entity.name}: ${describeMeasure(
       signal,
@@ -98,15 +103,19 @@ export const buildTemplate = ({
     )}.`,
     ...(relatedEvents.length > 0
       ? [
-          `It may relate to ${relatedEvents.map(({ title }) => title).join('; ')}${
+          `${establishedRelationship ? 'Related event' : 'It may relate to'} ${relatedEvents
+            .map(({ title }) => title)
+            .join('; ')}${
             listed.length > 0
               ? `, whose members are ${listed.join('; ')}${omitted > 0 ? ` and ${omitted} more` : ''}`
               : ''
-          }. The join was not confirmed.`,
+          }. ${establishedRelationship ? relationship[establishedRelationship] : 'The join was not confirmed.'}`,
         ]
       : []),
   ];
-  const disclosure = ' Written without a model: the severity and any join are not confirmed.';
+  const disclosure = establishedRelationship
+    ? ' Written without a model: the severity is not confirmed.'
+    : ' Written without a model: the severity and any join are not confirmed.';
   return {
     title: `${worst.title.slice(0, titleLimit - serviceSuffix.length)}${serviceSuffix}`,
     summary: lines.join(' ').slice(0, summaryLimit - disclosure.length) + disclosure,

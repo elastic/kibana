@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { BaselineComparison } from './baseline_comparison';
+import type { SignalTriage } from './signal_triage';
 import type { ActivityJudge, ActivityRecord } from './activity';
 import { DETECTION_ENGINE_API_PATH } from './constants';
 import type { FallbackReason, TriagerMode, TriagerResult } from './detection_triage';
@@ -28,6 +30,7 @@ export type TriagerActivityContext =
       batch: {
         caseIds: string[];
         status: 'completed' | 'timeout' | 'error';
+        groundingFailure?: 'plan_mismatch' | 'unavailable';
         elapsedMs: number;
         modelCalls?: number;
         lastCallInputTokens?: number;
@@ -37,7 +40,7 @@ export type TriagerActivityContext =
 
 type TriagerReplayActivity = Omit<ActivityRecord, 'judge'> & {
   judge?: Omit<ActivityJudge, 'answer'>;
-} & TriagerActivityContext;
+} & (TriagerActivityContext | { caseId?: never; batch?: never });
 
 /** What `_triager_replay` made of the newest stored signals of the space. */
 export interface TriagerReplayResponse {
@@ -52,5 +55,23 @@ export interface TriagerReplayResponse {
   /** One result per planned candidate, in batch order. */
   results: TriagerResult[];
   /** The replay timeline. Full answers are in `results`. */
+  activity: TriagerReplayActivity[];
+}
+
+export interface SequentialTriageReplayResponse {
+  mode: TriagerMode;
+  calls: number;
+  signals: Array<{
+    caseId: string;
+    title: string;
+    bucketStart: number;
+    comparison?: BaselineComparison;
+    decision: 'complete' | 'skip' | 'join' | 'new_event' | 'new_episode' | 'error';
+    error?: 'baseline_read_failed';
+    triage?: SignalTriage;
+    skipReason?: string;
+    judgeResult?: TriagerResult;
+  }>;
+  events: Array<{ id: string; title: string; members: string[] }>;
   activity: TriagerReplayActivity[];
 }

@@ -240,10 +240,14 @@ export const buildCase = (params: BuildCaseParams): BuiltCase => {
       omitted.reasons += Math.max(0, candidate.reasons.length - MAX_REASONS);
       return {
         event: plan.summary,
-        relation: candidate.relation,
-        via: candidate.via,
-        minutes_apart: candidate.minutes_apart,
-        score: candidate.score,
+        ...(candidate.relation === 'working_set'
+          ? { relation: candidate.relation }
+          : {
+              relation: candidate.relation,
+              via: candidate.via,
+              minutes_apart: candidate.minutes_apart,
+              score: candidate.score,
+            }),
         reasons: candidate.reasons.slice(0, MAX_REASONS).map(cutFreeText),
       };
     });

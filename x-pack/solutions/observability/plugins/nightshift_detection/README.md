@@ -163,7 +163,7 @@ signal links nothing. The engine's own scoring does not do this.
 
 #### The triager service
 
-**Triage newest signals** runs the judge on the current space's signals through
+**Triage → Run batch triage** runs the judge on the current space's signals through
 `POST /internal/nightshift/detection/_triager_replay`. Replay waits under Agent Builder's limits
 and returns validated answers in `results` and diagnostics in `activity`. Scheduled ticks still
 generate signals. Replay uses GPT-6 Luna by default, like Discovery. To select a different endpoint
@@ -174,6 +174,18 @@ Only the connector saved for Detection triager is used: its saved reasoning effo
 
 The service batches up to ten cases, keeps the newest case per series, and falls back to a
 medium-severity template when the judge cannot answer or exceeds its budget.
+
+**Triage → Run sequential triage (dry run)** on `/app/nightshiftDetectionDebug` replays
+the latest stored signal per series, up to ten series,
+oldest minute first and highest importance first within a minute. It starts with an empty working
+set and applies each outcome before judging the next signal. Like batch replay, it waits under
+Agent Builder's limits. Each replay starts its judge and new-event counts at zero. The result
+shows the signal outcomes and simulated event membership.
+Expand **Raw response** to inspect judge answers and activity, or use **Cancel dry run** to stop
+an in-progress replay. The replay writes no signals or events.
+
+Both replay modes ground cases against stored readings in the current space and use the space's
+bound detection agent.
 
 Setup returns `triagerBindingWarning` if judge binding fails. The engine stays enabled and replay
 uses the template until the judge is bound. An Agent Builder admin with `manage_security` and

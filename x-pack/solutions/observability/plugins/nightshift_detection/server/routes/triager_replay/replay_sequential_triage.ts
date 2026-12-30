@@ -1,0 +1,228 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { Logger } from '@kbn/core/server';
+import type { DetectionSignal } from '../../../common/detection_signal';
+import type { SequentialTriageReplayResponse } from '../../../common/triager_replay';
+import { MINUTE_MS } from '../../../common/time';
+import { memoizeDependencyMap } from '../../lib/dependency_map/memoize_dependency_map';
+import { DependencyMap } from '../../lib/dependency_map/tokens';
+import type { AccountScopeContainer } from '../../lib/engine/account_scope';
+import { DetectionEngineSystemClient } from '../../lib/engine/tokens';
+import type { CaseEvent, CaseMember } from '../../lib/judge_case/judge_case_types';
+import { DetectionSignalStore } from '../../lib/signals/signal_store';
+import { StrategyCatalog } from '../../lib/strategies/strategy_catalog';
+import { decideSignalTriage } from '../../lib/triage/decide_signal_triage';
+import { readJoinDependencies } from '../../lib/triage/joins/read_join_dependencies';
+import { resolveNodes } from '../../lib/triage/joins/resolve_nodes';
+import { toJoinMember, toJoinSignal } from '../../lib/triage/joins/to_join_inputs';
+import { createSignalTriageResolver } from '../../lib/triage/resolve_signal_triage';
+import type { RunTriagerDeps } from '../../lib/triage/triager/run_triager';
+import { readReplayBaselineInputs } from '../judge_case_replay/compare_replayed_signals';
+
+interface ReplayMember {
+  signal: DetectionSignal;
+  peakValue: number;
+  firstSeen: number;
+}
+
+interface ReplayEvent {
+  id: string;
+  title: string;
+  summary: string;
+  createdAt: number;
+  members: Map<string, ReplayMember>;
+}
+
+const toCaseMember = ({ signal: { group_hash: groupHash, data } }: ReplayMember): CaseMember => ({
+  group_hash: groupHash,
+  title: data.title,
+  evidence_esql: data.evidence_esql,
+  entity: data.entity,
+  strategy: data.strategy,
+  source_id: data.source_id ?? '',
+  unit: data.unit,
+  importance: data.importance,
+  measure: { value: data.value, unit: data.unit },
+  window: {
+    from: new Date(data.bucket_start).toISOString(),
+    to: new Date(data.bucket_end).toISOString(),
+  },
+});
+
+const toCaseEvent = ({ id, title, summary, members }: ReplayEvent): CaseEvent => ({
+  id,
+  title,
+  summary,
+  status: 'active',
+  members: Array.from(members.values(), toCaseMember),
+});
+
+/** Evaluates stored signals against an initially empty working set for the debug page. */
+export async function replaySequentialTriage({
+  signals,
+  spaceId,
+  scope,
+  deps,
+  abortSignal,
+  logger,
+}: {
+  signals: DetectionSignal[];
+  spaceId: string;
+  scope: AccountScopeContainer;
+  deps: RunTriagerDeps;
+  abortSignal: AbortSignal;
+  logger: Logger;
+}): Promise<Pick<SequentialTriageReplayResponse, 'signals' | 'events'>> {
+  const dependencyMap = memoizeDependencyMap(scope.get(DependencyMap));
+  const store = scope.get(DetectionSignalStore);
+  const catalog = scope.get(StrategyCatalog);
+  const nodes = await resolveNodes({ signals, dependencyMap, logger });
+  const resolve = createSignalTriageResolver(spaceId, deps);
+  const workingSet = new Map<string, ReplayEvent>();
+  const opensByStrategy = new Map<string, number>();
+  const results: SequentialTriageReplayResponse['signals'] = [];
+  const minute = (signal: DetectionSignal): number =>
+    Math.floor(signal.data.bucket_start / MINUTE_MS);
+  const ordered = [...signals].sort(
+    (a, b) =>
+      minute(a) - minute(b) ||
+      b.data.importance - a.data.importance ||
+      a.data.bucket_start - b.data.bucket_start ||
+      a.group_hash.localeCompare(b.group_hash)
+  );
+
+  for (const signal of ordered) {
+    abortSignal.throwIfAborted();
+    const { data, group_hash: groupHash } = signal;
+    const caseId = groupHash;
+    const events = Array.from(workingSet.values());
+    const openEvents = events.map(({ id, createdAt, members }) => ({
+      event_id: id,
+      created_at: createdAt,
+      members: Array.from(members.values(), (member) => toJoinMember(member.signal, nodes)),
+    }));
+    let baseline: Awaited<ReturnType<typeof readReplayBaselineInputs>>;
+    try {
+      baseline =
+        signal.status === 'breached' && data.compare_with_normal
+          ? await readReplayBaselineInputs({
+              signal,
+              store,
+              spaceId,
+              esClient: scope.get(DetectionEngineSystemClient),
+              abortSignal,
+            })
+          : { history: [], evaluatedMinutes: [] };
+    } catch (error) {
+      abortSignal.throwIfAborted();
+      logger.debug(
+        `Could not read the replay baseline for [${caseId}]: ${error instanceof Error ? error.message : String(error)}`
+      );
+      results.push({
+        caseId,
+        title: data.title,
+        bucketStart: data.bucket_start,
+        decision: 'error',
+        error: 'baseline_read_failed',
+      });
+      continue;
+    }
+    const dependencies =
+      signal.status === 'breached'
+        ? await readJoinDependencies({
+            map: dependencyMap,
+            signal: toJoinSignal(signal, nodes),
+            openEvents,
+          })
+        : undefined;
+    const decision = decideSignalTriage({
+      signal,
+      baseline: {
+        ...baseline,
+        excludeWindows: events.flatMap(({ members }) => {
+          const member = members.get(groupHash);
+          return member ? [{ from: member.firstSeen }] : [];
+        }),
+      },
+      events: events.map(({ id, createdAt, members }) => ({
+        event_id: id,
+        created_at: createdAt,
+        status: 'active',
+        members: Array.from(members.values(), (member) => ({
+          group_hash: member.signal.group_hash,
+          last_seen: member.signal.data.bucket_end,
+          value: member.signal.data.value ?? 0,
+          peak_value: member.peakValue,
+        })),
+      })),
+      nodes,
+      openEvents,
+      dependencies,
+    });
+    const result = await resolve({
+      signal,
+      decision,
+      caseId,
+      timeoutPolicy: 'agent',
+      events: new Map(events.map((event) => [event.id, toCaseEvent(event)])),
+      reserveNewEvent: () => {
+        const opened = opensByStrategy.get(data.strategy) ?? 0;
+        const cap = catalog.get(data.strategy)?.descriptor.daily_new_event_cap ?? signals.length;
+        if (opened >= cap) return undefined;
+        opensByStrategy.set(data.strategy, opened + 1);
+        return `dry-run-event-${workingSet.size + 1}`;
+      },
+    });
+    const triage = result.kind === 'complete' ? result.triage : undefined;
+    const eventId = triage?.event_id;
+    const narrative = result.judgeResult?.answer ?? result.judgeResult?.template;
+    if (triage?.outcome === 'new_event' && eventId) {
+      workingSet.set(eventId, {
+        id: eventId,
+        title: narrative?.title ?? data.title,
+        summary: narrative?.summary ?? data.description,
+        createdAt: data.bucket_start,
+        members: new Map(),
+      });
+    }
+    const event = eventId && workingSet.get(eventId);
+    if (event) {
+      const answer = result.judgeResult?.answer;
+      if (triage?.outcome === 'joined' && answer) {
+        event.title = answer.title;
+        event.summary = answer.summary;
+      }
+      const current = event.members.get(groupHash);
+      const newest = !current || data.bucket_end >= current.signal.data.bucket_end;
+      event.members.set(groupHash, {
+        signal: newest ? signal : current.signal,
+        firstSeen: Math.min(current?.firstSeen ?? data.bucket_start, data.bucket_start),
+        peakValue: Math.max(current?.peakValue ?? data.value ?? 0, data.value ?? 0),
+      });
+    }
+    results.push({
+      caseId,
+      title: data.title,
+      bucketStart: data.bucket_start,
+      comparison: result.baseline.comparison,
+      decision: decision.kind,
+      triage,
+      skipReason: result.kind === 'skip' ? result.reason : undefined,
+      judgeResult: result.judgeResult,
+    });
+  }
+
+  return {
+    signals: results,
+    events: Array.from(workingSet.values(), ({ id, title, members }) => ({
+      id,
+      title,
+      members: Array.from(members.values(), ({ signal }) => signal.data.title),
+    })),
+  };
+}

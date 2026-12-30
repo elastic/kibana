@@ -12,7 +12,7 @@ import { InMemoryActivityLog } from '../../test_utils/in_memory_activity_log';
 import { triagerAnswer } from '../../test_utils/triager_fixtures';
 import type { CaseEvent } from '../judge_case/judge_case_types';
 import { decideSignalTriage } from './decide_signal_triage';
-import { resolveSignalTriage } from './resolve_signal_triage';
+import { createSignalTriageResolver } from './resolve_signal_triage';
 import { createCircuitBreaker } from './triager/circuit_breaker';
 import { createTriagerBudget, createTriagerSettings } from './triager/triager_policy';
 import type { AgentRunOutput, ToolStepSummary } from './triager/types';
@@ -74,7 +74,7 @@ function setup({
   toolSteps?: ToolStepSummary[];
   newEventId?: string | null;
 } = {}) {
-  const values = { mode, maxCallsPerRun: 1, maxCallsPerDay: 10, timeoutMs: 1000 };
+  const values = { mode, maxCallsPerRun: 2, maxCallsPerDay: 10, timeoutMs: 1000 };
   const budget = createTriagerBudget({ settings: values, callsToday: 0 });
   const run = jest.fn(async (): Promise<AgentRunOutput> => ({
     status: 'completed',
@@ -93,31 +93,30 @@ function setup({
   }));
   const activity = new InMemoryActivityLog();
   const reserveNewEvent = jest.fn(() => newEventId ?? undefined);
-  const resolve = (overrides: Partial<Parameters<typeof resolveSignalTriage>[0]> = {}) =>
-    resolveSignalTriage(
-      {
-        signal,
-        caseId,
-        events: new Map([[event.id, event]]),
-        decision: decideSignalTriage(decisionInput),
-        reserveNewEvent,
-        ...overrides,
-      },
-      {
-        judge: { runner: { run }, ensureAgent: async () => {} },
-        settings: createTriagerSettings({ ...values, spaceModes: {} }),
-        budget,
-        breaker: createCircuitBreaker(),
-        activity,
-        logger: { error: jest.fn() },
-        now: () => 0,
-      }
-    );
+  const ensureAgent = jest.fn().mockResolvedValue(undefined);
+  const resolveInTick = createSignalTriageResolver('default', {
+    judge: { runner: { run }, ensureAgent },
+    settings: createTriagerSettings({ ...values, spaceModes: {} }),
+    budget,
+    breaker: createCircuitBreaker(),
+    activity,
+    logger: { error: jest.fn() },
+    now: () => 0,
+  });
+  const resolve = (overrides: Partial<Parameters<typeof resolveInTick>[0]> = {}) =>
+    resolveInTick({
+      signal,
+      caseId,
+      events: new Map([[event.id, event]]),
+      decision: decideSignalTriage(decisionInput),
+      reserveNewEvent,
+      ...overrides,
+    });
 
-  return { resolve, run, reserveNewEvent };
+  return { resolve, run, reserveNewEvent, ensureAgent, budget, activity };
 }
 
-describe(resolveSignalTriage, () => {
+describe(createSignalTriageResolver, () => {
   it('passes through a deterministic decision without using the judge or a cap slot', async () => {
     const { resolve, run, reserveNewEvent } = setup();
     const recovered = { ...signal, status: 'recovered' } satisfies DetectionSignal;
@@ -139,6 +138,25 @@ describe(resolveSignalTriage, () => {
       triage: { outcome: 'joined', event_id: event.id },
     });
     expect(reserveNewEvent).not.toHaveBeenCalled();
+  });
+
+  it('lets the judge join an open working-set event that scoring missed', async () => {
+    const { resolve, reserveNewEvent } = setup({ answer: { join_event_id: event.id } });
+    await expect(resolve()).resolves.toMatchObject({
+      kind: 'complete',
+      triage: { outcome: 'joined', event_id: event.id },
+    });
+    expect(reserveNewEvent).not.toHaveBeenCalled();
+  });
+
+  it('prepares the agent once while charging each call to the tick budget', async () => {
+    const { resolve, ensureAgent, budget } = setup();
+    await resolve();
+    await resolve();
+    const result = await resolve();
+    expect(ensureAgent).toHaveBeenCalledTimes(1);
+    expect(budget.callsMade).toBe(2);
+    expect(result.judgeResult?.reason).toBe('budget');
   });
 
   it('gives a grounded refutation precedence over a join', async () => {
@@ -169,8 +187,8 @@ describe(resolveSignalTriage, () => {
     });
   });
 
-  it('reopens the previous event without using a new-event slot', async () => {
-    const { resolve, reserveNewEvent } = setup({ mode: 'template' });
+  it.each(['judge', 'template'] as const)('reopens the prior event in %s mode', async (mode) => {
+    const { resolve, run, reserveNewEvent, activity } = setup({ mode });
     const decision = decideSignalTriage({
       ...decisionInput,
       events: [
@@ -182,13 +200,36 @@ describe(resolveSignalTriage, () => {
         },
       ],
     });
-    await expect(
-      resolve({ decision, events: new Map([[event.id, { ...event, status: 'inactive' }]]) })
-    ).resolves.toMatchObject({
-      kind: 'complete',
-      triage: { outcome: 'reopened', event_id: event.id, outcome_reason: 'mode' },
+    const result = await resolve({
+      decision,
+      events: new Map([[event.id, { ...event, status: 'inactive' }]]),
     });
+    expect(result).toMatchObject({
+      kind: 'complete',
+      triage: { outcome: 'reopened', event_id: event.id },
+    });
+    if (mode === 'judge') {
+      expect(run).toHaveBeenCalledWith(
+        expect.objectContaining({
+          cases: [
+            expect.objectContaining({
+              judgeCase: expect.objectContaining({
+                assigned_event: { event_id: event.id, relationship: 'reopened' },
+              }),
+            }),
+          ],
+        })
+      );
+      expect(result.judgeResult?.answer).toBeDefined();
+    } else {
+      expect(result.judgeResult?.template?.summary).toContain('Triage reopened the event');
+    }
     expect(reserveNewEvent).not.toHaveBeenCalled();
+    expect(activity.recorded).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ step: 'identity', action: 'reopened', event_id: event.id }),
+      ])
+    );
   });
 
   it.each(['judge', 'template'] as const)('caps a new event in %s mode', async (mode) => {

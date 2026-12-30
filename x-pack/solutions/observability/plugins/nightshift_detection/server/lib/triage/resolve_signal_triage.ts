@@ -8,10 +8,15 @@
 import type { DetectionSignal } from '../../../common/detection_signal';
 import type { TriagerResult } from '../../../common/detection_triage';
 import { buildCase } from '../judge_case/build_case';
-import { SIGNAL_EVIDENCE_ID } from '../judge_case/constants';
-import type { BuildCaseParams, CaseEvent } from '../judge_case/judge_case_types';
+import { JUDGE_CASE_SETTINGS, SIGNAL_EVIDENCE_ID } from '../judge_case/constants';
+import type {
+  BuildCaseParams,
+  CaseCandidate,
+  CaseEvent,
+  JudgeCase,
+} from '../judge_case/judge_case_types';
 import type { decideSignalTriage } from './decide_signal_triage';
-import { runTriager, type RunTriagerDeps } from './triager/run_triager';
+import { runTriager, type RunTriagerDeps, type RunTriagerParams } from './triager/run_triager';
 import type { TriageCase } from './triager/types';
 
 type SignalTriageDecision = ReturnType<typeof decideSignalTriage>;
@@ -31,6 +36,7 @@ interface ResolveSignalTriageParams {
   /** Returns a new event ID only when the strategy has a slot left. The caller owns run accounting. */
   reserveNewEvent: () => string | undefined;
   deadline?: number;
+  timeoutPolicy?: RunTriagerParams['timeoutPolicy'];
 }
 
 function buildCaseInput(
@@ -46,30 +52,56 @@ function buildCaseInput(
     return event;
   };
 
-  switch (decision.kind) {
-    case 'new_event':
-      return { kind: 'new_event', signal };
-    case 'new_episode':
-      return { kind: 'new_episode', signal, event: getEvent(decision.event.event_id) };
-    case 'join': {
-      const { join } = decision;
-      const candidates = join.decision === 'join' ? [join.candidate] : join.candidates;
-      return {
-        kind: 'join',
-        signal,
-        candidates: candidates.map(({ event_id: eventId, ...candidate }) => ({
-          ...candidate,
-          event: getEvent(eventId),
-        })),
-        omittedCandidates: join.decision === 'ask' ? join.omitted : undefined,
-      };
-    }
+  if (decision.kind === 'new_episode') {
+    return { kind: 'new_episode', signal, event: getEvent(decision.event.event_id) };
   }
+  if (decision.kind === 'join' && decision.join.decision === 'join') {
+    const { event_id: eventId, ...candidate } = decision.join.candidate;
+    return { kind: 'join', signal, candidates: [{ ...candidate, event: getEvent(eventId) }] };
+  }
+
+  const ask =
+    decision.kind === 'join' && decision.join.decision === 'ask' ? decision.join : undefined;
+  const ranked = ask?.candidates ?? [];
+  const omitted = ask?.omitted ?? 0;
+  const rankedIds = new Set(ranked.map(({ event_id: id }) => id));
+  // The working set supplies open events in priority order. Leave one place for an event the scan missed.
+  const extra = Array.from(events.values()).find(
+    ({ id, status }) => !rankedIds.has(id) && (status === 'active' || status === 'recovering')
+  );
+  const limit = JUDGE_CASE_SETTINGS.max_candidates - (extra ? 1 : 0);
+  const candidates: CaseCandidate[] = ranked
+    .slice(0, limit)
+    .map(({ event_id: eventId, ...candidate }) => ({ ...candidate, event: getEvent(eventId) }));
+  if (extra) {
+    candidates.push({
+      event: extra,
+      relation: 'working_set',
+      reasons: ['An open event offered for investigation without a ranked relation.'],
+    });
+  }
+  if (candidates.length === 0) {
+    return { kind: 'new_event', signal };
+  }
+  return {
+    kind: 'join',
+    signal,
+    candidates,
+    omittedCandidates: omitted + Math.max(0, ranked.length - limit),
+  };
 }
 
 /** Resolves one reading so the caller can apply its outcome before judging the next. */
-export async function resolveSignalTriage(
-  { signal, decision, caseId, events, reserveNewEvent, deadline }: ResolveSignalTriageParams,
+async function resolveSignalTriage(
+  {
+    signal,
+    decision,
+    caseId,
+    events,
+    reserveNewEvent,
+    deadline,
+    timeoutPolicy,
+  }: ResolveSignalTriageParams,
   deps: RunTriagerDeps
 ): Promise<ResolvedSignalTriage> {
   const { baseline, activity } = decision;
@@ -86,10 +118,17 @@ export async function resolveSignalTriage(
     queue: data.source_id ?? data.strategy,
     at: data.bucket_start,
   };
+  let assignedEvent: JudgeCase['assigned_event'];
+  if (decision.kind === 'new_episode') {
+    assignedEvent = { event_id: decision.event.event_id, relationship: 'reopened' };
+  } else if (decision.kind === 'join' && decision.join.decision === 'join') {
+    assignedEvent = { event_id: decision.join.candidate.event_id, relationship: 'joined' };
+  }
+  const { case: judgeCase } = buildCase(buildCaseInput(signal, decision, events));
   const triageCase: TriageCase = {
     candidate,
     baseline,
-    judgeCase: buildCase(buildCaseInput(signal, decision, events)).case,
+    judgeCase: assignedEvent ? { ...judgeCase, assigned_event: assignedEvent } : judgeCase,
   };
   // Each case uses the working set left by the preceding signal, so batch supersession does not apply.
   const [judgeResult] = await runTriager(
@@ -99,6 +138,7 @@ export async function resolveSignalTriage(
       templated: [],
       cases: new Map([[caseId, triageCase]]),
       deadline,
+      timeoutPolicy,
     },
     deps
   );
@@ -128,17 +168,26 @@ export async function resolveSignalTriage(
   ) {
     return complete('refuted');
   }
-  if (decision.kind === 'new_episode') {
-    return complete('reopened', decision.event.event_id);
+  if (assignedEvent?.relationship === 'reopened') {
+    const { event_id: eventId } = assignedEvent;
+    deps.activity.record(
+      {
+        step: 'identity',
+        action: 'reopened',
+        message: `Reopened event ${eventId} for the same series.`,
+        strategy: data.strategy,
+        signal_group_hash: groupHash,
+        event_id: eventId,
+      },
+      { caseId }
+    );
+    return complete('reopened', eventId);
   }
 
   const supporting = data.role === 'supporting';
-  if (decision.kind === 'join') {
-    const { join } = decision;
-    const target = join.decision === 'join' ? join.candidate.event_id : answer?.join_event_id;
-    if (target !== undefined) {
-      return complete(supporting ? 'supporting' : 'joined', target);
-    }
+  const target = assignedEvent?.event_id ?? answer?.join_event_id;
+  if (target !== undefined) {
+    return complete(supporting ? 'supporting' : 'joined', target);
   }
   if (supporting) {
     return { ...context, kind: 'skip', reason: 'unmatched_supporting' };
@@ -162,5 +211,35 @@ export async function resolveSignalTriage(
     ...context,
     kind: 'complete',
     triage: { comparison: baseline.comparison, outcome: 'capped', outcome_reason: 'daily_cap' },
+  };
+}
+
+/** Shares successful agent preparation and the supplied budget across readings in one space tick. */
+export function createSignalTriageResolver(
+  spaceId: string,
+  deps: RunTriagerDeps
+): (params: ResolveSignalTriageParams) => Promise<ResolvedSignalTriage> {
+  const { judge } = deps;
+  let preparation: Promise<void> | undefined;
+  const tickDeps = judge
+    ? {
+        ...deps,
+        judge: {
+          ...judge,
+          ensureAgent: () => {
+            preparation ??= judge.ensureAgent(spaceId).catch((error) => {
+              preparation = undefined;
+              throw error;
+            });
+            return preparation;
+          },
+        },
+      }
+    : deps;
+  return async (params) => {
+    if (params.signal.space_id !== spaceId) {
+      throw new Error('Triage signal belongs to another space');
+    }
+    return resolveSignalTriage(params, tickDeps);
   };
 }
