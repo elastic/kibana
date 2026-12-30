@@ -113,6 +113,7 @@ const enrichReportCorePayload = {
   context: { mode: 'full', original_chars: 1_000, selected_chars: 1_000, coverage: 1 },
   model_id: 'test-connector',
   technologies: null,
+  adversary_activity: null,
 };
 
 const classifySeverityPayload = {
@@ -207,6 +208,24 @@ describe('threat intel response schemas', () => {
     expect(enrichReportCoreResponseSchema.validate(enrichReportCorePayload)).toEqual(
       enrichReportCorePayload
     );
+  });
+
+  describe('enrich_report_core adversary_activity', () => {
+    const read = (fields: Record<string, unknown>) =>
+      enrichReportCoreResponseSchema.validate({ ...enrichReportCorePayload, ...fields })
+        .adversary_activity;
+
+    it.each(['observed', 'potential', null])('accepts %s', (value) => {
+      expect(read({ adversary_activity: value })).toBe(value);
+    });
+
+    it('rejects a value outside the closed set', () => {
+      expect(() => read({ adversary_activity: 'likely' })).toThrow();
+    });
+
+    it('reads a payload that leaves it out as null, so the persisted write is never absent', () => {
+      expect(read({ adversary_activity: undefined })).toBeNull();
+    });
   });
 
   describe('enrich_report_core technologies', () => {

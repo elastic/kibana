@@ -58,8 +58,8 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
   };
 
   // Installed spaces only pick up YAML edits when managedVersion goes up (WF-12).
-  it('bumps the managed definition version for writing extracted.technologies', () => {
-    expect(THREAT_INTEL_ENRICH_REPORT_WORKFLOW.version).toBe(9);
+  it('bumps the managed definition version for writing extracted.adversary_activity', () => {
+    expect(THREAT_INTEL_ENRICH_REPORT_WORKFLOW.version).toBe(10);
   });
 
   /** Steps whose failure must leave the report retryable. */
@@ -259,6 +259,16 @@ describe('THREAT_INTEL_ENRICH_REPORT_WORKFLOW yaml', () => {
     };
     const extracted = step.with?.body?.doc?.extracted;
     expect(extracted?.technologies).toBeNull();
+  });
+
+  it.each([
+    ['persist_extractions', '${{ steps.enrich_report_core.output.adversary_activity }}'],
+    ['persist_gate_rejection', null],
+  ])('writes extracted.adversary_activity in %s', (stepName, expected) => {
+    const step = findStepByName(workflow.steps, stepName) as {
+      with?: { body?: { doc?: { extracted?: { adversary_activity?: unknown } } } };
+    };
+    expect(step.with?.body?.doc?.extracted?.adversary_activity).toBe(expected);
   });
 
   it('gates find_related_reports on enrich_report_core succeeding too', () => {

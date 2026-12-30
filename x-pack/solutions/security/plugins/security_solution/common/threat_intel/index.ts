@@ -13,6 +13,7 @@ export type {
   ThreatCategory,
   ThreatRegion,
   TechnologyKind,
+  AdversaryActivity,
 } from './constants';
 export {
   GLOBAL_SPACE_ID,
@@ -33,6 +34,7 @@ export {
   THREAT_REGIONS,
   TECHNOLOGY_KINDS,
   DEVICE_TECHNOLOGY_KINDS,
+  ADVERSARY_ACTIVITY,
   THREAT_INTEL_API_BASE,
   CREATE_THREAT_REPORT_API_PATH,
   ATTRIBUTE_ALERTS_EVIDENCE_API_PATH,
