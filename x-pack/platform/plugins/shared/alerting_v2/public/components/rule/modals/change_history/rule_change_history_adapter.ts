@@ -5,14 +5,16 @@
  * 2.0.
  */
 
-import type {
-  ChangeHistoryAdapter,
-  ChangeHistoryDetail,
-  ChangeHistoryListItem,
-  ListChangeHistoryResult,
+import {
+  mapChangeHistoryHttpError,
+  type ChangeHistoryAdapter,
+  type ChangeHistoryDetail,
+  type ChangeHistoryListItem,
+  type ListChangeHistoryResult,
 } from '@kbn/change-history-ui';
-import type { RuleChangeHistoryListItem } from '@kbn/alerting-v2-schemas';
+import type { RuleChangeHistoryListItem, RuleResponse } from '@kbn/alerting-v2-schemas';
 import type { RuleChangeHistoryApi } from '../../../../services/rule_change_history_api';
+import { waitForRestoredHistoryEntry } from './wait_for_restored_history_entry';
 
 const toChangeHistoryItem = (item: RuleChangeHistoryListItem): ChangeHistoryListItem => ({
   id: item.id,
@@ -28,14 +30,20 @@ const toChangeHistoryItem = (item: RuleChangeHistoryListItem): ChangeHistoryList
   isCurrent: item.is_current,
 });
 
+interface RuleChangeHistoryAdapterOptions {
+  /** Called with the restored rule once its history entry is listed or the wait ends. */
+  onRestored?: (rule: RuleResponse) => void;
+}
+
 /**
  * Builds the {@link ChangeHistoryAdapter} for alerting v2 rules from
- * the HTTP read API. Maps the API DTOs to the change-history UI
+ * the HTTP API. Maps the API DTOs to the change-history UI
  * row/detail types, and adapts 1-based pagination (the package uses a
  * 0-based `page.index`; the API is 1-based).
  */
 export const createRuleChangeHistoryAdapter = (
-  api: RuleChangeHistoryApi
+  api: RuleChangeHistoryApi,
+  { onRestored }: RuleChangeHistoryAdapterOptions = {}
 ): ChangeHistoryAdapter => ({
   listChanges: async ({ objectId, page, signal }): Promise<ListChangeHistoryResult> => {
     const { items, total } = await api.listRuleChanges({
@@ -57,5 +65,28 @@ export const createRuleChangeHistoryAdapter = (
       snapshot,
       reason,
     };
+  },
+  /*
+   * Resolves once the restore's history entry is listed, so the package's
+   * post-restore refetch shows and selects it. A failed or timed-out wait still
+   * resolves, since the rule is already restored.
+   */
+  restoreChange: async ({ changeId, signal }): Promise<void> => {
+    const rule = await api
+      .restoreRuleChange({ eventId: changeId, signal })
+      .catch((error: unknown) => {
+        throw mapChangeHistoryHttpError(error);
+      });
+    try {
+      await waitForRestoredHistoryEntry({
+        api,
+        ruleId: rule.id,
+        version: rule.version,
+        signal,
+      });
+    } catch {
+      // The rule is already restored; only the list refresh may miss the new entry.
+    }
+    onRestored?.(rule);
   },
 });
