@@ -6,9 +6,9 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import { eventConfigSchema } from './alert_event_schema';
 import {
   createAlertEventBodyBaseObjectSchema,
-  eventConfigSchema,
   eventSourceSchema,
   externalEventSourceSchema,
 } from './create_alert_event_data_schema';

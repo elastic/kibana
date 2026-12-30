@@ -114,23 +114,17 @@ describe('create alert event body schemas', () => {
     expect(
       createAlertEventDataSchema.safeParse({
         ...baseWithSource,
-        config: { type: 'alerting_external_source', id: 'source-1', version: 3 },
+        config: { type: 'external_source', id: 'source-1', version: 3 },
       }).success
     ).toBe(false);
   });
 
-  it('accepts an optional external_source config on the internal schema, with or without a version', () => {
-    const config = { type: 'alerting_external_source', id: 'source-1', version: 3 };
+  it('accepts an optional config on the internal schema', () => {
+    const config = { type: 'external_source', id: 'source-1', version: 3 };
 
     expect(
       createAlertEventInternalDataSchema.safeParse({ ...baseWithSource, config }).data?.config
     ).toEqual(config);
-    expect(
-      createAlertEventInternalDataSchema.safeParse({
-        ...baseWithSource,
-        config: { type: 'alerting_external_source', id: 'source-1' },
-      }).success
-    ).toBe(true);
     expect(createAlertEventInternalDataSchema.safeParse(baseWithSource).success).toBe(true);
   });
 
@@ -142,13 +136,14 @@ describe('create alert event body schemas', () => {
     ).toBe(false);
   });
 
-  it('rejects a config with an unknown type, a missing or oversized id, a bad version, or extra keys', () => {
-    const config = { type: 'alerting_external_source', id: 'source-1', version: 3 };
+  it('rejects a config with a malformed type, a missing or oversized id, a missing or bad version, or extra keys', () => {
+    const config = { type: 'external_source', id: 'source-1', version: 3 };
     const invalidConfigs = [
-      { ...config, type: 'datadog' },
-      { type: 'alerting_external_source', version: 3 },
+      { ...config, type: 'External-Source' },
+      { type: 'external_source', version: 3 },
       { ...config, id: '' },
       { ...config, id: 'x'.repeat(ID_MAX_LENGTH + 1) },
+      { type: 'external_source', id: 'source-1' },
       { ...config, version: 0 },
       { ...config, version: 1.5 },
       { ...config, extra: true },

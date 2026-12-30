@@ -337,7 +337,7 @@ describe('AlertEventsClient.createAlertEvent episode lifecycle', () => {
 
   it('writes config onto the event and omits the field when none is sent', async () => {
     const { client, storageService } = createClient([]);
-    const config = { type: 'alerting_external_source' as const, id: 'source-1', version: 3 };
+    const config = { type: 'external_source', id: 'source-1', version: 3 };
 
     await client.createAlertEvent({ source: 'datadog', fingerprint: 'config-fp', config });
 
@@ -561,7 +561,7 @@ describe('AlertEventsClient.createSignalEvent', () => {
 
   it('writes config onto the signal when one is sent', async () => {
     const { client, storageService } = createClient([]);
-    const config = { type: 'alerting_external_source' as const, id: 'source-1', version: 3 };
+    const config = { type: 'external_source', id: 'source-1', version: 3 };
 
     await client.createSignalEvent({ source: 'datadog', config });
 

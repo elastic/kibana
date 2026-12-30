@@ -77,7 +77,7 @@ describe('createSignalEventDataSchema', () => {
     expect(
       createSignalEventDataSchema.safeParse({
         source: 'datadog',
-        config: { type: 'alerting_external_source', id: 'source-1', version: 3 },
+        config: { type: 'external_source', id: 'source-1', version: 3 },
       }).success
     ).toBe(false);
   });
@@ -132,39 +132,27 @@ describe('createSignalEventInternalDataSchema', () => {
     ).toBe(false);
   });
 
-  it('accepts an optional external_source config, with or without a version', () => {
-    const config = { type: 'alerting_external_source', id: 'source-1', version: 3 };
+  it('accepts an optional config', () => {
+    const config = { type: 'external_source', id: 'source-1', version: 3 };
 
     expect(
       createSignalEventInternalDataSchema.safeParse({ source: 'datadog', config }).data?.config
     ).toEqual(config);
-    expect(
-      createSignalEventInternalDataSchema.safeParse({
-        source: 'datadog',
-        config: { type: 'alerting_external_source', id: 'source-1' },
-      }).success
-    ).toBe(true);
   });
 
-  it('rejects a config with an unknown type, a missing id or extra keys', () => {
-    expect(
-      createSignalEventInternalDataSchema.safeParse({
-        source: 'datadog',
-        config: { type: 'datadog', id: 'source-1' },
-      }).success
-    ).toBe(false);
-    expect(
-      createSignalEventInternalDataSchema.safeParse({
-        source: 'datadog',
-        config: { type: 'alerting_external_source' },
-      }).success
-    ).toBe(false);
-    expect(
-      createSignalEventInternalDataSchema.safeParse({
-        source: 'datadog',
-        config: { type: 'alerting_external_source', id: 'source-1', extra: true },
-      }).success
-    ).toBe(false);
+  it('rejects a config with a malformed type, a missing id or version, or extra keys', () => {
+    const invalidConfigs = [
+      { type: 'External-Source', id: 'source-1', version: 1 },
+      { type: 'external_source', version: 1 },
+      { type: 'external_source', id: 'source-1' },
+      { type: 'external_source', id: 'source-1', version: 1, extra: true },
+    ];
+
+    for (const config of invalidConfigs) {
+      expect(
+        createSignalEventInternalDataSchema.safeParse({ source: 'datadog', config }).success
+      ).toBe(false);
+    }
   });
 
   it('accepts the same status values as the external schema', () => {

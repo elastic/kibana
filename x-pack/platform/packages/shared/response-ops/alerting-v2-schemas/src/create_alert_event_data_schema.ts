@@ -7,7 +7,7 @@
 
 import { z, isoDateTime, lazySchema } from '@kbn/zod/v4';
 import { ALERT_EPISODE_STATUS } from './alert_action_schema';
-import { alertEventConfigTypeSchema } from './alert_event_schema';
+import { eventConfigSchema } from './alert_event_schema';
 import { tagsSchema } from './common';
 import {
   ID_MAX_LENGTH,
@@ -132,22 +132,9 @@ export const createAlertEventDataSchema = lazySchema(() =>
 );
 
 /**
- * The Kibana config that produced an alert or signal event, e.g. an external source. Only the
- * internal (client) schemas accept it: the workflow steps reject it, so a workflow cannot
- * attribute its events to a config it does not own.
- */
-export const eventConfigSchema = lazySchema(() =>
-  z
-    .object({
-      type: alertEventConfigTypeSchema,
-      id: z.string().min(1).max(ID_MAX_LENGTH),
-      version: z.number().int().min(1).optional(),
-    })
-    .strict()
-);
-
-/**
- * Used by `AlertEventsClient.createAlertEvent`. Adds `config` ({@link eventConfigSchema}).
+ * Used by `AlertEventsClient.createAlertEvent`. Adds `config` ({@link eventConfigSchema}). Only
+ * the internal (client) schemas accept `config`: the workflow steps reject it, so a workflow
+ * cannot attribute its events to a config it does not own.
  */
 export const createAlertEventInternalDataSchema = lazySchema(() =>
   createAlertEventObjectSchema
