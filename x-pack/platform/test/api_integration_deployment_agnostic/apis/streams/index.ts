@@ -34,5 +34,6 @@ export default function ({ loadTestFile }: DeploymentAgnosticFtrProviderContext)
     loadTestFile(require.resolve('./settings'));
     loadTestFile(require.resolve('./deferred_data_stream'));
     loadTestFile(require.resolve('./otel_metrics_processing'));
+    loadTestFile(require.resolve('./failure_store_selector'));
   });
 }
