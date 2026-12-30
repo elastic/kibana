@@ -2324,11 +2324,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "4cc27a49cc48e263e94ca624bfdfe5c5730fa3f17d8161ac1ce3979ce72d7600"
+      "sha256": "8e3f4d1c596c4ef5767cfb6f5726d4c06d92bd137ed6ca9ca56635d5dfc28063"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "73f1b4d42401e14a8d901debac8d99b3265aee3f79c6e00a9af33e1e6f9d5e90"
+      "sha256": "42dab16baf2cfe526c7629c0799b13ddf20163f7ffe4f75b7d280b1db4cb78dd"
     }
   }
 }
