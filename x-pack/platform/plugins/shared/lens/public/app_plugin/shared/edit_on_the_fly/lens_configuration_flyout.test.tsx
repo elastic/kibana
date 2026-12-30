@@ -608,6 +608,41 @@ describe('LensEditConfigurationFlyout', () => {
       expect(funnelSteps(reportEvent)).toEqual(['opened', 'not_clicked']);
     });
 
+    it('reports not_clicked once when the flyout goes away without Apply or Cancel', async () => {
+      const reportEvent = jest.fn();
+      const coreStart = coreMock.createStart();
+      coreStart.analytics.reportEvent = reportEvent;
+      const { unmount } = await renderConfigFlyout({ coreStart, displayFlyoutHeader: true });
+
+      unmount();
+
+      expect(funnelSteps(reportEvent)).toEqual(['opened', 'not_clicked']);
+    });
+
+    it('reports not_clicked once when the page is hidden, and not again on unmount', async () => {
+      const reportEvent = jest.fn();
+      const coreStart = coreMock.createStart();
+      coreStart.analytics.reportEvent = reportEvent;
+      const { unmount } = await renderConfigFlyout({ coreStart, displayFlyoutHeader: true });
+
+      window.dispatchEvent(new Event('pagehide'));
+      unmount();
+
+      expect(funnelSteps(reportEvent)).toEqual(['opened', 'not_clicked']);
+    });
+
+    it('does not report not_clicked on unmount after the flyout was cancelled', async () => {
+      const reportEvent = jest.fn();
+      const coreStart = coreMock.createStart();
+      coreStart.analytics.reportEvent = reportEvent;
+      const { unmount } = await renderConfigFlyout({ coreStart, displayFlyoutHeader: true });
+
+      await userEvent.click(screen.getByTestId('cancelFlyoutButton'));
+      unmount();
+
+      expect(funnelSteps(reportEvent)).toEqual(['opened', 'not_clicked']);
+    });
+
     it('does not report not_clicked once the convert button was clicked', async () => {
       const reportEvent = await renderWithAnalytics();
 

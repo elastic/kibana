@@ -12,7 +12,7 @@ Tracks the DSL → ES|QL conversion funnel of the "Convert to ES|QL" button in t
 | `event_name` | When it is reported |
 | ------------ | ------------------- |
 | `opened` | The editor flyout was opened with the convert button shown. Once per flyout session, after loading. |
-| `not_clicked` | The flyout was closed (applied or cancelled) without the convert button ever being clicked. `is_available` tells whether the button was enabled at that point, `failure_reason` why not. |
+| `not_clicked` | The flyout went away (applied, cancelled, closed, the host navigated away or the page was hidden) without the convert button ever being clicked. A closed browser tab is only reported on a best-effort basis (`pagehide`). `is_available` tells whether the button was enabled at that point, `failure_reason` why not. |
 | `initiated` | The user clicked the convert button and the confirmation modal opened. |
 | `cancelled` | The user dismissed the modal without converting. |
 | `completed` | The user confirmed the conversion. |

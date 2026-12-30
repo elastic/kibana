@@ -231,6 +231,19 @@ export function LensEditConfigurationFlyout({
     });
   }, [coreStart.analytics, visualization.activeId, isNewPanel]);
 
+  // The flyout can also go away without Apply/Cancel: the page navigates, the host closes the
+  // flyout or the tab is closed. Report those too, using the latest callback from a stable effect.
+  const reportClosedRef = useRef(reportClosedWithoutConversionClick);
+  reportClosedRef.current = reportClosedWithoutConversionClick;
+  useEffect(() => {
+    const onPageHide = () => reportClosedRef.current();
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+      reportClosedRef.current();
+    };
+  }, []);
+
   const onCancel = useCallback(() => {
     reportClosedWithoutConversionClick();
     setIsInlineFlyoutVisible(false);
