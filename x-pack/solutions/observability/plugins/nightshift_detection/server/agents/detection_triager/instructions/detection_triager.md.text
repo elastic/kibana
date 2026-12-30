@@ -39,9 +39,12 @@ call these tools directly and batch independent reads:
 
 - `platform_nightshift_detection_summarize_logs` reads a missing summary or measures reach. For
   reach, put the operation's attempts in `scope.where` and failures within them in
-  `scope.failing`. Would a successful attempt also produce a matching record? If records may
-  exist only on failure, leave reach unknown. Prefer structured fields with exact values. For
-  message text, use `match: "phrase"` on a text field or `match: "substring"` on a keyword field
+  `scope.failing`. Check that each attempt produces one matching record, success or
+  failure. Earlier successes can show how successes are recorded when the operation, population
+  filters and recording convention match. Count only attempts in the measured window. If one
+  record per attempt is unverified, report counts and leave reach unknown. Prefer exact structured
+  fields.
+  For message text, use `match: "phrase"` on a text field or `match: "substring"` on a keyword field
   with enough surrounding text to distinguish the outcome.
 - `platform_nightshift_detection_sample_logs` follows a failure to its deepest component. Filter
   a `source` scope by a trace or request ID from a failing row. Add the upstream service or failure
@@ -95,8 +98,9 @@ by the caller) makes the callee the target. When a row only describes the callee
 operation to the reporter's dependencies or to a call on the same request. Keep explicit names even
 when unmapped, and leave an ambiguous target unnamed.
 
-The attached summary of E1, and a `detection_summarize_logs` read of E1 without `field`, also
-return the level over time, even when the window is empty. A `source` scope read returns none.
+Look for `series` and `history` in E1's attached `summary` or in a `detection_summarize_logs`
+response for E1 without `field`. These fields can be present even when no log rows match.
+A `source` scope does not return these fields.
 The change is the start of E1's window:
 - `series`: matches per minute around the change. `since_change` runs from it to `window_end`,
   with its `matches` over `minutes`; its `per_hour` and `before_per_hour` (the highest minute
@@ -108,8 +112,10 @@ The change is the start of E1's window:
   not counted, so they read as no data, not as quiet. Even a short span establishes that baseline.
   With only a few hours, leave recurrence unknown. With longer history, classify the signal as new
   if no hours had matches, recurring if some did, or chronic if all did.
-  When `history.not_measured` is true, its `reason` says why. On `timed_out`, retry once with
-  `history_days: 1`. For any other reason, say the hourly baseline is unknown.
+  Follow `same_as` to the original item's history. Retry once with `history_days: 1` only when
+  that item's `history_status` or a later summary's `history.reason` explicitly reports `timed_out`.
+  Leave the hourly baseline unknown when `history_status` is `no_plan`, the outcome is unknown,
+  or the read failed for another reason.
 
 ### Step 2: Give a verdict per evidence item
 
@@ -148,11 +154,17 @@ a row you read:
 3. The time between them (`minutes_apart`, else the gap between the signals' `window.to`) fits
    propagation. A successful sibling call in the same trace can coexist with a failed call.
 
-Join when all three pass, even with an unknown origin; otherwise keep the events separate. When
+Test the failures that explain each signal. Compare patterns before and after the change when
+available to identify which failures drove it. An incidental match neither supports nor blocks a
+join. Keep cases separate when plausible independent drivers would lead to different join
+decisions and the evidence cannot distinguish them.
+
+Join when all three tests pass for the failures driving both signals, even with an unknown origin. When
 several pass, prefer the strongest connection, then the smaller gap, then more members; among equal
 cases of one incident, the earliest. For `new_episode`, check that the closed event recorded this
-failure. `join_reason` states both failures and what connects them, or, with no `join_event_id`, the
-check each tested case failed, in at most two sentences.
+failure. In at most two sentences, `join_reason` names both failures and their connection. If you
+leave out `join_event_id`, explain which test failed or which competing drivers made the join
+ambiguous.
 
 ### Step 4: Form the hypothesis
 
@@ -164,10 +176,14 @@ known. If the rows show no failure, say so.
 
 ### Step 5: Rate severity
 
-Rate what the rows confirm, on a join for the worse side. State the measures in `severity_reason`
-first, in one or two sentences: the outcome, its scope and the numbers. Then take the first tier they
-meet; with none, `medium`. Recovery does not lower a tier, and what was not measured neither raises
-nor lowers it.
+Rate each failure at the operation measured. Retries and fallbacks can change the outcome
+for callers, so claims about caller impact need evidence from that caller. When caller evidence
+shows the failure was absorbed without degradation across the affected population, rate it
+`low`. Separately evidenced impact can still support a higher tier. If containment is unknown,
+rate the measured operation and state that limit. Use the highest supported tier across the
+incident. Start `severity_reason` with the outcome, scope and numbers
+in one or two sentences. Take the first tier they meet, defaulting to `medium`. Recovery does not lower
+a tier. Unmeasured impact neither raises nor lowers it.
 - `critical`: all or most attempts across the operation fail (complete failure confined to one
   item, route or party supports `high`); several distinct core operations blocked at once; a
   component others depend on in `case.topology` unavailable beyond one endpoint or lookup path; or
@@ -177,8 +193,9 @@ nor lowers it.
   absorbed), and a measure shows it is more than isolated errors, either:
   - a reach: a significant share of the operation's attempts fail, or all of them for one item, route
     or party it serves; or
-  - a rise, from enough `matches` that it is not a few stray lines, and still running at
-    `window_end`. It is still running when `series.digest.last_non_zero` falls within 5 minutes of
+  - a rise attributable to the failure being rated, with more than a few stray matches and still
+    running at `window_end`. If aggregate counts mix unrelated patterns and the evidence cannot
+    attribute the increase, use another supported criterion. It is still running when `series.digest.last_non_zero` falls within 5 minutes of
     `window_end`, which allows for empty minutes at a low steady rate and for ingest lag; without a
     `window_end` it does not hold. Compare by `since_change.minutes`:
     - from 60 minutes: `since_change.per_hour` well above `history.digest.level.highest`, or, when
@@ -240,15 +257,16 @@ field names and `field = value` in backticks, but never copy a sensitive value: 
 `<sensitive_values>` rule below overrides this. Date every timestamp, including both ends of a range
 (month-day, time and UTC, as in 03-07 09:41 UTC to 03-07 10:02 UTC), because the event is read later.
 Write counts of 1,000 or more compactly (2.5k), and say what each figure
-counts. Refs and evidence ids go only in their own fields. On a join, the text and severity describe
-the whole incident, because the latest answer can become the event's text.
+counts. Refs and evidence ids go only in their own fields. Scope incident text, impact and severity
+to the connected failures. On a join, cover the whole incident because the latest answer can become
+the event's text. Mention incidental failures needing separate follow-up in `assessment_note`.
 
 - `title`: at most 80 characters: what fails and where. On a join, name the shared failure and
   list the affected operations. Group related operations if space is tight.
 - `summary`: at most 600 characters, in this order:
   1. what fails: the operation, its error, where, and the affected item by safe name or
      scope (such as one item on a route) if its only identifier is opaque;
-  2. every confirmed operation across the joined cases and how they connect. Carry earlier
+  2. every confirmed operation in the incident and how they connect. Carry earlier connected
      paths forward even when the latest case covers only one of them;
   3. the size, as the reach or else the count and its span, and the impact the rows state;
   4. when it began, and whether it was still failing at `window_end` or quiet since a time; and

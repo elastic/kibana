@@ -1,0 +1,1338 @@
+{
+  "components": {
+    "parameters": {
+      "device": {
+        "in": "query",
+        "name": "device",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "folder": {
+        "in": "query",
+        "name": "folder",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "limit": {
+        "in": "query",
+        "name": "limit",
+        "required": false,
+        "schema": {
+          "default": 200,
+          "type": "integer"
+        }
+      },
+      "name": {
+        "in": "query",
+        "name": "name",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "offset": {
+        "in": "query",
+        "name": "offset",
+        "required": false,
+        "schema": {
+          "default": 0,
+          "type": "integer"
+        }
+      },
+      "position": {
+        "in": "query",
+        "name": "position",
+        "required": true,
+        "schema": {
+          "default": "pre",
+          "enum": [
+            "pre",
+            "post"
+          ]
+        }
+      },
+      "snippet": {
+        "in": "query",
+        "name": "snippet",
+        "required": false,
+        "schema": {
+          "type": "string"
+        }
+      },
+      "uuid": {
+        "in": "path",
+        "name": "id",
+        "required": true,
+        "schema": {
+          "format": "uuid",
+          "type": "string"
+        }
+      }
+    },
+    "responses": {
+      "access_errors": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "auth_errors": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "bad_request_errors_basic": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "bad_request_errors_basic_with_body": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "conflict_errors": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "default_errors": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      },
+      "http_ok": {},
+      "not_found": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/generic_error"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "SecurityRuleListResponse": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/security-rules"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "default": 200,
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "base-rule-properties": {
+        "properties": {
+          "action": {
+            "enum": [
+              "allow",
+              "deny",
+              "drop",
+              "reset-client",
+              "reset-server",
+              "reset-both"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "destination": {
+            "items": {
+              "default": "any",
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "disabled": {
+            "default": false,
+            "type": "boolean"
+          },
+          "enabled_devices": {
+            "items": {
+              "properties": {
+                "name": {
+                  "maxLength": 63,
+                  "pattern": "^[0-9a-zA-Z]([0-9a-zA-Z_\\-. :]*[0-9a-zA-Z_\\-.])?$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "from": {
+            "items": {
+              "default": "any",
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "id": {
+            "format": "uuid",
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "negate_source": {
+            "default": false,
+            "type": "boolean"
+          },
+          "policy_type": {
+            "default": "Security",
+            "type": "string"
+          },
+          "schedule": {
+            "type": "string"
+          },
+          "service": {
+            "items": {
+              "default": "any",
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "source": {
+            "items": {
+              "default": "any",
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "source_user": {
+            "items": {
+              "default": "any",
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "tag": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "to": {
+            "items": {
+              "default": "any",
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "error_detail_cause_info": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "details": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object"
+              }
+            ]
+          },
+          "help": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "title": "Cause Info",
+        "type": "object"
+      },
+      "error_detail_cause_infos": {
+        "items": {
+          "$ref": "#/components/schemas/error_detail_cause_info"
+        },
+        "type": "array"
+      },
+      "generic_error": {
+        "properties": {
+          "_errors": {
+            "$ref": "#/components/schemas/error_detail_cause_infos"
+          },
+          "_request_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "internet-rule-type": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/base-rule-properties"
+          },
+          {
+            "properties": {
+              "action": {
+                "default": "allow",
+                "enum": [
+                  "allow",
+                  "deny"
+                ]
+              },
+              "allow_url_category": {
+                "items": {
+                  "properties": {
+                    "additional_action": {
+                      "default": "none",
+                      "enum": [
+                        "none",
+                        "continue",
+                        "redirect",
+                        "isolate"
+                      ],
+                      "type": "string"
+                    },
+                    "credential_enforcement": {
+                      "default": "enabled",
+                      "enum": [
+                        "enabled",
+                        "disabled"
+                      ],
+                      "type": "string"
+                    },
+                    "decryption": {
+                      "default": "enabled",
+                      "enum": [
+                        "enabled",
+                        "disabled"
+                      ],
+                      "type": "string"
+                    },
+                    "dlp": {
+                      "type": "string"
+                    },
+                    "file_control": {
+                      "properties": {
+                        "download": {
+                          "enum": [
+                            "allow-all-file-types",
+                            "best-practice",
+                            "block-all-file-types"
+                          ],
+                          "type": "string"
+                        },
+                        "upload": {
+                          "enum": [
+                            "allow-all-file-types",
+                            "best-practice",
+                            "block-all-file-types"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "isolation_profiles": {
+                      "default": "none",
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "allow_web_application": {
+                "items": {
+                  "properties": {
+                    "application_function": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "dlp": {
+                      "type": "string"
+                    },
+                    "file_control": {
+                      "properties": {
+                        "download": {
+                          "enum": [
+                            "allow-all-file-types",
+                            "best-practice",
+                            "block-all-file-types"
+                          ],
+                          "type": "string"
+                        },
+                        "upload": {
+                          "enum": [
+                            "allow-all-file-types",
+                            "best-practice",
+                            "block-all-file-types"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "saas_enterprise_control": {
+                      "properties": {
+                        "consumer_access": {
+                          "properties": {
+                            "enable": {
+                              "enum": [
+                                "yes",
+                                "no"
+                              ],
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "enterprise_access": {
+                          "properties": {
+                            "enable": {
+                              "enum": [
+                                "yes",
+                                "no"
+                              ],
+                              "type": "string"
+                            },
+                            "tenant_restrictions": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "saas_tenant_list": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "saas_user_list": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "tenant_control": {
+                      "properties": {
+                        "allowed_activities": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "blocked_activities": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        "parent_application": {
+                          "type": "string"
+                        },
+                        "tenants": {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "block_url_category": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "block_web_application": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "default_profile_settings": {
+                "properties": {
+                  "dlp": {
+                    "type": "string"
+                  },
+                  "file_control": {
+                    "properties": {
+                      "download": {
+                        "enum": [
+                          "allow-all-file-types",
+                          "best-practice",
+                          "block-all-file-types"
+                        ],
+                        "type": "string"
+                      },
+                      "upload": {
+                        "enum": [
+                          "allow-all-file-types",
+                          "best-practice",
+                          "block-all-file-types"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "devices": {
+                "default": [
+                  "any"
+                ],
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "log_settings": {
+                "properties": {
+                  "log_sessions": {
+                    "default": true,
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              "negate_user": {
+                "default": false,
+                "type": "boolean"
+              },
+              "security_settings": {
+                "properties": {
+                  "anti_spyware": {
+                    "default": "yes",
+                    "enum": [
+                      "yes",
+                      "no"
+                    ],
+                    "type": "string"
+                  },
+                  "virus_and_wildfire_analysis": {
+                    "default": "yes",
+                    "enum": [
+                      "yes",
+                      "no"
+                    ],
+                    "type": "string"
+                  },
+                  "vulnerability": {
+                    "default": "yes",
+                    "enum": [
+                      "yes",
+                      "no"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        ],
+        "type": "object"
+      },
+      "security-rule-type": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/base-rule-properties"
+          },
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "allow",
+                  "deny",
+                  "drop",
+                  "reset-client",
+                  "reset-server",
+                  "reset-both"
+                ]
+              },
+              "application": {
+                "items": {
+                  "default": "any",
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "category": {
+                "items": {
+                  "default": "any",
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "destination_hip": {
+                "items": {
+                  "default": "any",
+                  "type": "string"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              "log_end": {
+                "type": "boolean"
+              },
+              "log_setting": {
+                "type": "string"
+              },
+              "log_start": {
+                "type": "boolean"
+              },
+              "negate_destination": {
+                "default": false,
+                "type": "boolean"
+              },
+              "profile_setting": {
+                "properties": {
+                  "group": {
+                    "items": {
+                      "default": "best-practice",
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "source_hip": {
+                "items": {
+                  "default": "any",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "tenant_restrictions": {
+                "items": {
+                  "default": "any",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "category",
+              "application"
+            ],
+            "type": "object"
+          }
+        ],
+        "required": [
+          "from",
+          "to",
+          "source",
+          "source_user",
+          "destination",
+          "service",
+          "action"
+        ],
+        "type": "object"
+      },
+      "security-rules": {
+        "allOf": [
+          {
+            "discriminator": {
+              "mapping": {
+                "Internet": "#/components/schemas/internet-rule-type",
+                "Security": "#/components/schemas/security-rule-type"
+              },
+              "propertyName": "policy_type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/security-rule-type"
+              },
+              {
+                "$ref": "#/components/schemas/internet-rule-type"
+              }
+            ]
+          },
+          {
+            "oneOf": [
+              {
+                "properties": {
+                  "folder": {
+                    "maxLength": 64,
+                    "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "folder"
+                ],
+                "title": "folder",
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "snippet": {
+                    "maxLength": 64,
+                    "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "snippet"
+                ],
+                "title": "snippet",
+                "type": "object"
+              },
+              {
+                "properties": {
+                  "device": {
+                    "maxLength": 64,
+                    "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "device"
+                ],
+                "title": "device",
+                "type": "object"
+              }
+            ]
+          }
+        ],
+        "type": "object"
+      },
+      "url-categories": {
+        "oneOf": [
+          {
+            "properties": {
+              "folder": {
+                "maxLength": 64,
+                "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "folder"
+            ],
+            "title": "folder",
+            "type": "object"
+          },
+          {
+            "properties": {
+              "snippet": {
+                "maxLength": 64,
+                "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "snippet"
+            ],
+            "title": "snippet",
+            "type": "object"
+          },
+          {
+            "properties": {
+              "device": {
+                "maxLength": 64,
+                "pattern": "^[a-zA-Z\\d\\-_\\. ]+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "device"
+            ],
+            "title": "device",
+            "type": "object"
+          }
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "list": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "default": "URL List",
+            "enum": [
+              "URL List",
+              "Category Match"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "url-filtering-categories": {
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "scmToken": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "Security Services"
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/security-rules": {
+      "get": {
+        "operationId": "ListRules",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          },
+          {
+            "$ref": "#/components/parameters/position"
+          },
+          {
+            "$ref": "#/components/parameters/folder"
+          },
+          {
+            "$ref": "#/components/parameters/snippet"
+          },
+          {
+            "$ref": "#/components/parameters/device"
+          },
+          {
+            "$ref": "#/components/parameters/offset"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SecurityRuleListResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      },
+      "post": {
+        "operationId": "CreateSecurityRules",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/position"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/security-rules"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/security-rules"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic_with_body"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    },
+    "/security-rules/{id}": {
+      "delete": {
+        "operationId": "DeleteSecurityRulesByID",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/uuid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/http_ok"
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      },
+      "put": {
+        "operationId": "UpdateSecurityRulesByID",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/uuid"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/security-rules"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/security-rules"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic_with_body"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    },
+    "/url-categories": {
+      "get": {
+        "operationId": "ListURLCategories",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          },
+          {
+            "$ref": "#/components/parameters/folder"
+          },
+          {
+            "$ref": "#/components/parameters/snippet"
+          },
+          {
+            "$ref": "#/components/parameters/device"
+          },
+          {
+            "$ref": "#/components/parameters/offset"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "allOf": [
+                        {
+                          "items": {
+                            "$ref": "#/components/schemas/url-categories"
+                          },
+                          "type": "array"
+                        }
+                      ]
+                    },
+                    "limit": {
+                      "default": 200,
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "default": 0,
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      },
+      "post": {
+        "operationId": "CreateURLCategories",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/url-categories"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/url-categories"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic_with_body"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    },
+    "/url-categories/{id}": {
+      "delete": {
+        "operationId": "DeleteURLCategoriesByID",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/uuid"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/http_ok"
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      },
+      "put": {
+        "operationId": "UpdateURLCategoriesByID",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/uuid"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/url-categories"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/url-categories"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic_with_body"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "409": {
+            "$ref": "#/components/responses/conflict_errors"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    },
+    "/url-filtering-categories": {
+      "get": {
+        "operationId": "ListURLFilteringCategories",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          },
+          {
+            "$ref": "#/components/parameters/folder"
+          },
+          {
+            "$ref": "#/components/parameters/snippet"
+          },
+          {
+            "$ref": "#/components/parameters/device"
+          },
+          {
+            "$ref": "#/components/parameters/offset"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "data": {
+                      "allOf": [
+                        {
+                          "items": {
+                            "$ref": "#/components/schemas/url-filtering-categories"
+                          },
+                          "type": "array"
+                        }
+                      ]
+                    },
+                    "limit": {
+                      "default": 200,
+                      "type": "integer"
+                    },
+                    "offset": {
+                      "default": 0,
+                      "type": "integer"
+                    },
+                    "total": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/bad_request_errors_basic"
+          },
+          "401": {
+            "$ref": "#/components/responses/auth_errors"
+          },
+          "403": {
+            "$ref": "#/components/responses/access_errors"
+          },
+          "404": {
+            "$ref": "#/components/responses/not_found"
+          },
+          "default": {
+            "$ref": "#/components/responses/default_errors"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "scmToken": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://api.strata.paloaltonetworks.com/config/security/v1"
+    },
+    {
+      "url": "https://api.sase.paloaltonetworks.com/sse/config/v1"
+    }
+  ]
+}
