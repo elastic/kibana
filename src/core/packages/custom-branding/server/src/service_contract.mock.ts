@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { CustomBrandingService } from '../internal';
+import type { CustomBrandingService } from './custom_branding_service';
 import { lazyObject } from '@kbn/lazy-object';
 
 export const serviceContractMock = (): jest.Mocked<CustomBrandingService> => {

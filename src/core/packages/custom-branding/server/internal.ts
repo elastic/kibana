@@ -7,5 +7,5 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { CustomBrandingService } from './custom_branding_service';
-export type { InternalCustomBrandingSetup } from './custom_branding_service';
+export { CustomBrandingService } from './src/custom_branding_service';
+export type { InternalCustomBrandingSetup } from './src/custom_branding_service';
