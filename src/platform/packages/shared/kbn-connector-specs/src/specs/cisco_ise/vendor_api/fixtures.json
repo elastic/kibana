@@ -1,0 +1,106 @@
+{
+  "clearAncPolicy": {
+    "input": {
+      "macAddress": "00:00:5E:00:53:11",
+      "policyName": "quarantine"
+    }
+  },
+  "getEndpoint": {
+    "input": [
+      {
+        "macAddress": "00:00:5E:00:53:11"
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000000"
+      }
+    ]
+  },
+  "getSession": {
+    "input": [
+      {
+        "macAddress": "00:00:5E:00:53:11"
+      },
+      {
+        "ip": "192.0.2.1"
+      }
+    ]
+  },
+  "applyAncPolicy": {
+    "input": {
+      "macAddress": "00:00:5E:00:53:11",
+      "policyName": "quarantine"
+    }
+  },
+  "reauthenticateEndpoint": {
+    "input": [
+      {
+        "macAddress": "00:00:5E:00:53:11",
+        "psnHostname": "ise-psn-1",
+        "reauthType": 0
+      },
+      {
+        "macAddress": "00:00:5E:00:53:11",
+        "reauthType": 0
+      }
+    ],
+    "responses": [
+      {
+        "source": "mnt",
+        "method": "GET",
+        "path": "/Session/MACAddress/{mac}",
+        "status": 200,
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><sessionParameters><acs_server>ise-psn-1</acs_server><nas_ip_address>192.0.2.10</nas_ip_address><framed_ip_address>192.0.2.1</framed_ip_address><calling_station_id>00:00:5E:00:53:11</calling_station_id></sessionParameters>",
+        "headers": {
+          "content-type": "application/xml"
+        }
+      },
+      {
+        "source": "mnt",
+        "method": "GET",
+        "path": "/CoA/Reauth/{node}/{mac}/{type}",
+        "status": 200,
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><remoteCoA requestType=\"reauth\"><results>true</results></remoteCoA>",
+        "headers": {
+          "content-type": "application/xml"
+        }
+      }
+    ]
+  },
+  "terminateSession": {
+    "input": [
+      {
+        "macAddress": "00:00:5E:00:53:11",
+        "psnHostname": "ise-psn-1",
+        "portOption": 0,
+        "nasIp": "192.0.2.10",
+        "destinationIp": "192.0.2.1"
+      },
+      {
+        "macAddress": "00:00:5E:00:53:11",
+        "portOption": 0
+      }
+    ],
+    "responses": [
+      {
+        "source": "mnt",
+        "method": "GET",
+        "path": "/Session/MACAddress/{mac}",
+        "status": 200,
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><sessionParameters><acs_server>ise-psn-1</acs_server><nas_ip_address>192.0.2.10</nas_ip_address><framed_ip_address>192.0.2.1</framed_ip_address><calling_station_id>00:00:5E:00:53:11</calling_station_id></sessionParameters>",
+        "headers": {
+          "content-type": "application/xml"
+        }
+      },
+      {
+        "source": "mnt",
+        "method": "GET",
+        "path": "/CoA/Disconnect/{node}/{mac}/{option}/{nasIp}/{destinationIp}",
+        "status": 200,
+        "body": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><remoteCoA requestType=\"disconnect\"><results>true</results></remoteCoA>",
+        "headers": {
+          "content-type": "application/xml"
+        }
+      }
+    ]
+  }
+}
