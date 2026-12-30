@@ -69,6 +69,7 @@ export async function replaySequentialTriage({
   scope,
   deps,
   abortSignal,
+  stopped,
   logger,
 }: {
   signals: DetectionSignal[];
@@ -76,12 +77,18 @@ export async function replaySequentialTriage({
   scope: AccountScopeContainer;
   deps: RunTriagerDeps;
   abortSignal: AbortSignal;
+  stopped: Promise<undefined>;
   logger: Logger;
 }): Promise<Pick<SequentialTriageReplayResponse, 'signals' | 'events'>> {
+  if (abortSignal.aborted) return { signals: [], events: [] };
+
   const dependencyMap = memoizeDependencyMap(scope.get(DependencyMap));
   const store = scope.get(DetectionSignalStore);
   const catalog = scope.get(StrategyCatalog);
-  const nodes = await resolveNodes({ signals, dependencyMap, logger });
+  const nodes = await Promise.race([stopped, resolveNodes({ signals, dependencyMap, logger })]);
+  if (!nodes || abortSignal.aborted) {
+    return { signals: [], events: [] };
+  }
   const resolve = createSignalTriageResolver(spaceId, deps);
   const workingSet = new Map<string, ReplayEvent>();
   const opensByStrategy = new Map<string, number>();
@@ -97,7 +104,7 @@ export async function replaySequentialTriage({
   );
 
   for (const signal of ordered) {
-    abortSignal.throwIfAborted();
+    if (abortSignal.aborted) break;
     const { data, group_hash: groupHash } = signal;
     const caseId = groupHash;
     const events = Array.from(workingSet.values());
@@ -106,20 +113,23 @@ export async function replaySequentialTriage({
       created_at: createdAt,
       members: Array.from(members.values(), (member) => toJoinMember(member.signal, nodes)),
     }));
-    let baseline: Awaited<ReturnType<typeof readReplayBaselineInputs>>;
+    let baseline: Awaited<ReturnType<typeof readReplayBaselineInputs>> | undefined;
     try {
       baseline =
         signal.status === 'breached' && data.compare_with_normal
-          ? await readReplayBaselineInputs({
-              signal,
-              store,
-              spaceId,
-              esClient: scope.get(DetectionEngineSystemClient),
-              abortSignal,
-            })
+          ? await Promise.race([
+              stopped,
+              readReplayBaselineInputs({
+                signal,
+                store,
+                spaceId,
+                esClient: scope.get(DetectionEngineSystemClient),
+                abortSignal,
+              }),
+            ])
           : { history: [], evaluatedMinutes: [] };
     } catch (error) {
-      abortSignal.throwIfAborted();
+      if (abortSignal.aborted) break;
       logger.debug(
         `Could not read the replay baseline for [${caseId}]: ${error instanceof Error ? error.message : String(error)}`
       );
@@ -132,14 +142,19 @@ export async function replaySequentialTriage({
       });
       continue;
     }
+    if (!baseline || abortSignal.aborted) break;
     const dependencies =
       signal.status === 'breached'
-        ? await readJoinDependencies({
-            map: dependencyMap,
-            signal: toJoinSignal(signal, nodes),
-            openEvents,
-          })
+        ? await Promise.race([
+            stopped,
+            readJoinDependencies({
+              map: dependencyMap,
+              signal: toJoinSignal(signal, nodes),
+              openEvents,
+            }),
+          ])
         : undefined;
+    if (abortSignal.aborted) break;
     const decision = decideSignalTriage({
       signal,
       baseline: {
@@ -164,20 +179,25 @@ export async function replaySequentialTriage({
       openEvents,
       dependencies,
     });
-    const result = await resolve({
-      signal,
-      decision,
-      caseId,
-      timeoutPolicy: 'agent',
-      events: new Map(events.map((event) => [event.id, toCaseEvent(event)])),
-      reserveNewEvent: () => {
-        const opened = opensByStrategy.get(data.strategy) ?? 0;
-        const cap = catalog.get(data.strategy)?.descriptor.daily_new_event_cap ?? signals.length;
-        if (opened >= cap) return undefined;
-        opensByStrategy.set(data.strategy, opened + 1);
-        return `dry-run-event-${workingSet.size + 1}`;
-      },
-    });
+    const result = await Promise.race([
+      stopped,
+      resolve({
+        signal,
+        decision,
+        caseId,
+        timeoutPolicy: 'agent',
+        events: new Map(events.map((event) => [event.id, toCaseEvent(event)])),
+        reserveNewEvent: () => {
+          if (abortSignal.aborted) return undefined;
+          const opened = opensByStrategy.get(data.strategy) ?? 0;
+          const cap = catalog.get(data.strategy)?.descriptor.daily_new_event_cap ?? signals.length;
+          if (opened >= cap) return undefined;
+          opensByStrategy.set(data.strategy, opened + 1);
+          return `dry-run-event-${workingSet.size + 1}`;
+        },
+      }),
+    ]);
+    if (!result || abortSignal.aborted) break;
     const triage = result.kind === 'complete' ? result.triage : undefined;
     const eventId = triage?.event_id;
     const narrative = result.judgeResult?.answer ?? result.judgeResult?.template;

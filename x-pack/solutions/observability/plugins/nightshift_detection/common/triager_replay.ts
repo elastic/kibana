@@ -61,6 +61,7 @@ export interface TriagerReplayResponse {
 export interface SequentialTriageReplayResponse {
   mode: TriagerMode;
   calls: number;
+  stopped?: 'deadline';
   signals: Array<{
     caseId: string;
     title: string;

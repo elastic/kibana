@@ -16,6 +16,7 @@ import {
 } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import type { SequentialTriageReplayResponse } from '../../common/triager_replay';
 import { formatMinute } from './format_minute';
 
@@ -183,6 +184,17 @@ export function SequentialTriageView({ result }: { result: SequentialTriageRepla
   ).length;
   return (
     <>
+      {result.stopped === 'deadline' && (
+        <>
+          <KbnWarningCallout
+            announceOnMount
+            title={i18n.translate('xpack.nightshiftDetection.inspector.dryRun.deadlineReached', {
+              defaultMessage: 'The dry run timed out. Only completed results are shown.',
+            })}
+          />
+          <EuiSpacer size="s" />
+        </>
+      )}
       <EuiText size="s">
         {i18n.translate('xpack.nightshiftDetection.inspector.dryRun.summary', {
           defaultMessage:
@@ -199,9 +211,15 @@ export function SequentialTriageView({ result }: { result: SequentialTriageRepla
         itemId="caseId"
         columns={signalColumns}
         compressed
-        noItemsMessage={i18n.translate('xpack.nightshiftDetection.inspector.dryRun.noSignals', {
-          defaultMessage: 'No stored signals to replay.',
-        })}
+        noItemsMessage={
+          result.stopped === 'deadline'
+            ? i18n.translate('xpack.nightshiftDetection.inspector.dryRun.noCompletedResults', {
+                defaultMessage: 'No results completed before the deadline.',
+              })
+            : i18n.translate('xpack.nightshiftDetection.inspector.dryRun.noSignals', {
+                defaultMessage: 'No stored signals to replay.',
+              })
+        }
       />
       {result.events.length > 0 && (
         <>

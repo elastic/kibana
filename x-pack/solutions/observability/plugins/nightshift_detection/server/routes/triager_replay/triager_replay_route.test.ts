@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { delay, of } from 'rxjs';
+import { delay, NEVER, of } from 'rxjs';
 import { ChatEventType } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { PluginInitializerContext } from '@kbn/core/server';
@@ -290,6 +290,84 @@ describe('TriagerReplayRoute', () => {
             title: updatedNarrative.title,
             members: [first.data.title, second.data.title, third.data.title],
           },
+        ],
+      }),
+    });
+  });
+
+  it('returns completed rows and aborts the active judge at the replay deadline', async () => {
+    const executeAgent = jest
+      .fn()
+      .mockResolvedValueOnce({
+        events$: of({
+          type: ChatEventType.roundComplete,
+          data: {
+            round: {
+              steps: [],
+              response: {
+                structured_output: {
+                  answers: [{ ...replayAnswer, detection_id: signal.group_hash }],
+                },
+              },
+            },
+          },
+        }),
+      })
+      .mockResolvedValueOnce({ events$: NEVER });
+    const { route, readNewest, response } = setup(
+      'judge',
+      {
+        agents: {
+          getRegistry: async () => ({
+            get: async () => ({ service_account_id: ACCOUNT_ID, configuration: { tools: [] } }),
+          }),
+        },
+        execution: { executeAgent },
+      } as unknown as AgentBuilderPluginStart,
+      undefined,
+      true
+    );
+    readNewest.mockResolvedValue(
+      [signal.group_hash, 'second-series', 'third-series'].map((groupHash, index) => ({
+        ...signal,
+        group_hash: groupHash,
+        data: {
+          ...signal.data,
+          fingerprint: groupHash,
+          bucket_start: bucketStart + index * 60_000,
+          bucket_end: bucketStart + (index + 1) * 60_000,
+          compare_with_normal: false,
+        },
+      }))
+    );
+
+    jest.useFakeTimers();
+    try {
+      await Promise.all([
+        route.handle(),
+        (async () => {
+          await jest.advanceTimersByTimeAsync(14 * 60_000 - 1);
+          expect(response.ok).not.toHaveBeenCalled();
+          await jest.advanceTimersByTimeAsync(1);
+        })(),
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
+
+    expect(executeAgent).toHaveBeenCalledTimes(2);
+    expect(executeAgent.mock.calls[1][0].abortSignal.aborted).toBe(true);
+    expect(response.ok).toHaveBeenCalledWith({
+      body: expect.objectContaining({
+        stopped: 'deadline',
+        signals: [
+          expect.objectContaining({
+            caseId: signal.group_hash,
+            triage: expect.objectContaining({ outcome: 'new_event', event_id: 'dry-run-event-1' }),
+          }),
+        ],
+        events: [
+          { id: 'dry-run-event-1', title: replayAnswer.title, members: [signal.data.title] },
         ],
       }),
     });

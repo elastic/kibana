@@ -55,6 +55,7 @@ import { replaySequentialTriage } from './replay_sequential_triage';
 
 /** Match the idle connection timeout of Agent Builder's execution routes. */
 const TRIAGER_REPLAY_IDLE_SOCKET_MS = 15 * 60_000;
+const SEQUENTIAL_REPLAY_TIMEOUT_MS = TRIAGER_REPLAY_IDLE_SOCKET_MS - 60_000;
 
 /** The newest stored signals a replay triages: one batch. */
 const REPLAY_SIGNAL_LIMIT = 10;
@@ -156,9 +157,18 @@ export class TriagerReplayRoute extends BaseEngineRoute<ReplayBody> {
     const { agentBuilder } = this;
     const activity: TriagerReplayResponse['activity'] = [];
     const sequential = this.request.body?.sequential;
-    return this.runAsAccount<TriagerReplayResponse | SequentialTriageReplayResponse>({
+    const replayController = sequential ? new AbortController() : undefined;
+    let deadlineReached = false;
+    let removeRequestListener: (() => void) | undefined;
+    const timer =
+      replayController &&
+      setTimeout(() => {
+        deadlineReached = true;
+        replayController.abort();
+      }, SEQUENTIAL_REPLAY_TIMEOUT_MS);
+    const response = this.runAsAccount<TriagerReplayResponse | SequentialTriageReplayResponse>({
       account: this.account,
-      fn: ({ accountRequest, accountId, spaceId, abortSignal }) =>
+      fn: ({ accountRequest, accountId, spaceId, abortSignal: requestSignal }) =>
         this.accountScope.run({
           accountRequest,
           spaceId,
@@ -174,9 +184,47 @@ export class TriagerReplayRoute extends BaseEngineRoute<ReplayBody> {
               this.config.get<NightshiftDetectionConfig>().triager
             );
             const values = settings.get(spaceId);
-            const signals = await scope
-              .get(DetectionSignalStore)
-              .readNewest({ spaceId, limit: REPLAY_SIGNAL_LIMIT, abortSignal });
+            if (replayController) {
+              const abortReplay = () => replayController.abort(requestSignal.reason);
+              if (requestSignal.aborted) {
+                abortReplay();
+              } else {
+                requestSignal.addEventListener('abort', abortReplay, { once: true });
+                removeRequestListener = () =>
+                  requestSignal.removeEventListener('abort', abortReplay);
+              }
+            }
+            const abortSignal = replayController?.signal ?? requestSignal;
+            const stopped =
+              replayController &&
+              new Promise<undefined>((resolve) => {
+                if (abortSignal.aborted) {
+                  resolve(undefined);
+                } else {
+                  abortSignal.addEventListener('abort', () => resolve(undefined), { once: true });
+                }
+              });
+            const readSignals = () =>
+              scope
+                .get(DetectionSignalStore)
+                .readNewest({ spaceId, limit: REPLAY_SIGNAL_LIMIT, abortSignal });
+            let signals: DetectionSignal[] | undefined;
+            if (!stopped) {
+              signals = await readSignals();
+            } else if (!abortSignal.aborted) {
+              signals = await Promise.race([stopped, readSignals()]);
+            }
+            if (!signals) {
+              requestSignal.throwIfAborted();
+              return {
+                mode: values.mode,
+                calls: 0,
+                signals: [],
+                events: [],
+                activity,
+                stopped: 'deadline',
+              };
+            }
             const refs = new Map(signals.map((signal) => [signal.group_hash, toSignalRef(signal)]));
             const budget = createTriagerBudget({ settings: values, callsToday: 0 });
             let judge: RunTriagerDeps['judge'];
@@ -263,16 +311,24 @@ export class TriagerReplayRoute extends BaseEngineRoute<ReplayBody> {
               logger: this.logger,
               now: Date.now,
             };
-            if (sequential) {
+            if (stopped) {
               const replay = await replaySequentialTriage({
                 signals,
                 spaceId,
                 scope,
                 deps,
                 abortSignal,
+                stopped,
                 logger: this.logger,
               });
-              return { mode: values.mode, calls: budget.callsMade, ...replay, activity };
+              requestSignal.throwIfAborted();
+              return {
+                mode: values.mode,
+                calls: budget.callsMade,
+                ...replay,
+                activity: [...activity],
+                ...(deadlineReached && { stopped: 'deadline' as const }),
+              };
             }
 
             const replayed = replayCases({ signals, now: Date.now() });
@@ -326,6 +382,10 @@ export class TriagerReplayRoute extends BaseEngineRoute<ReplayBody> {
             };
           },
         }),
+    });
+    return response.finally(() => {
+      clearTimeout(timer);
+      removeRequestListener?.();
     });
   }
 }
