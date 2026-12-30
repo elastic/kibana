@@ -67,6 +67,17 @@ export class Placeholders {
     return token;
   }
 
+  /** The placeholders whose template path `keep` accepts. */
+  only(keep: (templatePath: string) => boolean): Placeholders {
+    const kept = new Placeholders();
+    for (const [token, templatePath] of this.byToken) {
+      if (keep(templatePath)) {
+        kept.byToken.set(token, templatePath);
+      }
+    }
+    return kept;
+  }
+
   /** A unique number for a field, within its bounds and other than its default. */
   number(templatePath: string, schema: Partial<DeclarativeSchema> = {}): number {
     this.counter += 1;

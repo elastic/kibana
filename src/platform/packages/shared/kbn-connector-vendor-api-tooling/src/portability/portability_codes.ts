@@ -12,7 +12,8 @@ export type PortabilityState = 'ported' | 'portable' | 'not_portable';
 
 /**
  * The sub-issue of elastic/kibana#310028 that would unlock a `not_portable` action, `'never'` when
- * no declarative format can express it, or `null` for a portable one and an `unclassified` one.
+ * no declarative format can express it, or `null` for a portable one, and for a `handler_default` or
+ * `unclassified` one, which no planned format change unlocks.
  */
 export type PortabilityBlocker = string | 'never' | null;
 
@@ -41,6 +42,12 @@ export const PORTABILITY_CODES = {
     blocker: '313077',
     description:
       'The handler sends a value, or a different value, depending on an input or only when an optional input is set.',
+  },
+  handler_default: {
+    state: 'not_portable',
+    blocker: null,
+    description:
+      "Only the handler's own fallback for an input is in the way. A fixed one can become the input's `default` in the connector's schema; one that comes from config or another input needs a format change that isn't planned.",
   },
   request_variant: {
     state: 'not_portable',

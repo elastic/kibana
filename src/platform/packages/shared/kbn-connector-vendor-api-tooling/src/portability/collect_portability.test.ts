@@ -47,7 +47,7 @@ describe('collectPortability', () => {
     const documents = await collectPortability({ connectorIds: ['abuseipdb', 'slack2'] });
 
     for (const { state, blocker, code } of documents) {
-      if (state === 'portable') {
+      if (state === 'portable' || code === 'handler_default') {
         expect(blocker).toBeNull();
       } else {
         expect(code).not.toBeNull();

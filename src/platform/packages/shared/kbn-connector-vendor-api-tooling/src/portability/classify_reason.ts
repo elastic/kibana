@@ -35,6 +35,7 @@ const RULES: ReadonlyArray<readonly [RegExp, PortabilityReasonCode | 'AWS']> = [
     /it sends this only when an optional input is set|it sends ".*" only when input\.|it sends a different value when/,
     'conditional_value',
   ],
+  [/^it has its own fallback for an input/, 'handler_default'],
   [/^its input isn't an object/, 'input_constraint'],
 
   // The vendor's documents.

@@ -14,6 +14,7 @@ describe('classifyReason', () => {
   it.each([
     ['its URL depends on which inputs are set', 'request_variant'],
     ['body: it sends this only when an optional input is set', 'conditional_value'],
+    ['it has its own fallback for an input: input.limit falls back to 50', 'handler_default'],
     ['it builds text from part of an input (body.q)', 'template_filter'],
     ['its URL host comes from an input', 'multiple_urls'],
     ['it makes 2 requests', 'chained_requests'],
@@ -77,7 +78,7 @@ describe('PORTABILITY_CODES', () => {
     '%s has a blocker that matches its state',
     (name, code) => {
       // What unlocks an action left out for an unknown reason is unknown too.
-      if (code.state === 'not_portable' && name !== 'unclassified') {
+      if (code.state === 'not_portable' && !['unclassified', 'handler_default'].includes(name)) {
         expect(code.blocker === 'never' || (code.blocker ?? '') in FORMAT_ISSUES).toBe(true);
       } else {
         expect(code.blocker).toBeNull();

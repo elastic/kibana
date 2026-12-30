@@ -76,13 +76,18 @@ export const overlay = (base: unknown, layer: unknown): unknown => {
 /** What an input holds in the required-only run, `undefined` when it is left out. */
 export type InputLookup = (templatePath: string) => unknown;
 
+const templatePathOf = (value: unknown): string | undefined =>
+  typeof value === 'string' ? /^\{\{ ([^}]+) \}\}$/.exec(value)?.[1] : undefined;
+
+const MAX_FALLBACK_LENGTH = 80;
+
 const render = (value: unknown, inputOf: InputLookup): unknown => {
   if (typeof value !== 'string') {
     return value;
   }
-  const exact = /^\{\{ ([^}]+) \}\}$/.exec(value);
-  return exact
-    ? inputOf(exact[1])
+  const exact = templatePathOf(value);
+  return exact !== undefined
+    ? inputOf(exact)
     : value.replace(/\{\{ ([^}]+) \}\}/g, (_match, templatePath) => String(inputOf(templatePath)));
 };
 
@@ -94,27 +99,42 @@ const isSameValue = (a: unknown, b: unknown): boolean =>
 
 /**
  * Fields of the full run that the required-only run leaves out become optional templates. The
- * others must be what their templates give for the inputs of the required-only run: a handler's own
- * fallback for an input, or a value that depends on which inputs are set, has no declarative form.
+ * others must be what their templates give for the inputs of the required-only run: a value that
+ * depends on which inputs are set has no declarative form. Where the handler sends its own fallback
+ * for an input that is left out, the template is kept and the fallback added to `handlerDefaults`.
  */
 export const markOptional = (
   full: unknown,
   minimal: unknown,
   where: string,
-  inputOf: InputLookup
+  inputOf: InputLookup,
+  handlerDefaults: string[]
 ): unknown => {
   if (Array.isArray(full) && Array.isArray(minimal) && full.length === minimal.length) {
     return full.map((item, index) =>
-      markOptional(item, minimal[index], `${where}.${index}`, inputOf)
+      markOptional(item, minimal[index], `${where}.${index}`, inputOf, handlerDefaults)
     );
   }
   if (!isRecord(full) || (minimal !== undefined && !isRecord(minimal))) {
-    return isSameValue(render(full, inputOf), minimal)
-      ? full
-      : fail(
-          `${where}: it sends a different value when an optional input is left out`,
-          'conditional_value'
-        );
+    if (isSameValue(render(full, inputOf), minimal)) {
+      return full;
+    }
+    const templatePath = templatePathOf(full);
+    if (
+      templatePath !== undefined &&
+      minimal !== undefined &&
+      inputOf(templatePath) === undefined
+    ) {
+      const fallback = templatePathOf(minimal) ?? JSON.stringify(minimal);
+      handlerDefaults.push(
+        `${templatePath} falls back to ${fallback.slice(0, MAX_FALLBACK_LENGTH)}`
+      );
+      return full;
+    }
+    return fail(
+      `${where}: it sends a different value when an optional input is left out`,
+      'conditional_value'
+    );
   }
   const sent = minimal ?? {};
   const extra = Object.keys(sent).find((key) => sent[key] !== undefined && !(key in full));
@@ -136,7 +156,7 @@ export const markOptional = (
       out[key] = value.replace(/ \}\}$/, '? }}');
       continue;
     }
-    out[key] = markOptional(value, sent[key], `${where}.${key}`, inputOf);
+    out[key] = markOptional(value, sent[key], `${where}.${key}`, inputOf, handlerDefaults);
   }
   return out;
 };

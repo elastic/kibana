@@ -47,14 +47,40 @@ describe('portActions', () => {
       actions: {
         declared: { input: z.object({ limit: z.number().default(50) }), handler: get },
         undeclared: { input: z.object({ limit: z.number().optional() }), handler: get },
+        conditional: {
+          input: z.object({ limit: z.number().optional() }),
+          handler: async ({ client }: Context, { limit }: { limit?: number }) =>
+            client.get(`https://x.test/items?limit=${limit ?? 50}&all=${limit ? 'no' : 'yes'}`),
+        },
       },
     } as unknown as ConnectorSpec;
 
     const { actions, skippedActions } = await portActions(spec, ['bearer'], {}, false);
     expect(actions.declared.declarative.request.query).toEqual({ limit: '{{ input.limit }}' });
     expect(skippedActions.undeclared).toMatchObject({
-      code: 'conditional_value',
-      reason: expect.stringContaining('query.limit: it sends a different value'),
+      code: 'handler_default',
+      reason: 'it has its own fallback for an input: input.limit falls back to "50"',
+    });
+    // Moving the default to the schema wouldn't make this one portable.
+    expect(skippedActions.conditional.code).toBe('conditional_value');
+  });
+
+  it("names a handler's fallback that is also the first value of an enum", async () => {
+    const spec = {
+      metadata: { id: '.test' },
+      actions: {
+        list: {
+          input: z.object({ view: z.enum(['FULL', 'BASIC']).optional() }),
+          handler: async ({ client }: Context, { view }: { view?: string }) =>
+            client.get(`https://x.test/items?view=${view ?? 'FULL'}`),
+        },
+      },
+    } as unknown as ConnectorSpec;
+
+    const { skippedActions } = await portActions(spec, ['bearer'], {}, false);
+    expect(skippedActions.list).toEqual({
+      code: 'handler_default',
+      reason: 'it has its own fallback for an input: input.view falls back to "FULL"',
     });
   });
 

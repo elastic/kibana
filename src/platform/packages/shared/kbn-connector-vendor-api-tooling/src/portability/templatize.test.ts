@@ -95,13 +95,13 @@ describe('merging runs', () => {
       b: 'y',
     });
     const none = () => undefined;
-    expect(markOptional({ a: '{{ input.a }}', b: 'fixed' }, { b: 'fixed' }, 'query', none)).toEqual(
-      {
-        a: '{{ input.a? }}',
-        b: 'fixed',
-      }
-    );
-    expect(() => markOptional({ a: 'fixed' }, {}, 'query', none)).toThrow(
+    expect(
+      markOptional({ a: '{{ input.a }}', b: 'fixed' }, { b: 'fixed' }, 'query', none, [])
+    ).toEqual({
+      a: '{{ input.a? }}',
+      b: 'fixed',
+    });
+    expect(() => markOptional({ a: 'fixed' }, {}, 'query', none, [])).toThrow(
       'query.a: it sends this only when an optional input is set'
     );
   });
@@ -109,23 +109,32 @@ describe('merging runs', () => {
   it("keeps a template whose input's own default is what the required-only run sent", () => {
     const inputOf = (templatePath: string) => (templatePath === 'input.limit' ? 50 : undefined);
     const full = { limit: '{{ input.limit }}', text: 'top {{ input.limit }}' };
-    expect(markOptional(full, { limit: '50', text: 'top 50' }, 'query', inputOf)).toEqual(full);
+    expect(markOptional(full, { limit: '50', text: 'top 50' }, 'query', inputOf, [])).toEqual(full);
   });
 
   it('keeps a template of a whole object that leaves out its optional fields', () => {
     const minimal = { filter: { id: '{{ input.filter.id }}' } };
     expect(
-      markOptional({ filter: '{{ input.filter }}' }, minimal, 'body', () => minimal.filter)
+      markOptional({ filter: '{{ input.filter }}' }, minimal, 'body', () => minimal.filter, [])
     ).toEqual({ filter: '{{ input.filter }}' });
   });
 
+  it("collects a handler's own fallbacks for inputs that are left out", () => {
+    const full = { limit: '{{ input.limit }}', at: ['{{ input.location }}'] };
+    const handlerDefaults: string[] = [];
+    const minimal = { limit: 50, at: ['{{ config.location }}'] };
+    expect(markOptional(full, minimal, 'body', () => undefined, handlerDefaults)).toEqual(full);
+    expect(handlerDefaults).toEqual([
+      'input.limit falls back to 50',
+      'input.location falls back to config.location',
+    ]);
+  });
+
   it.each([
-    ["a handler's own fallback", { a: '{{ input.a }}' }, { a: 50 }, 'body.a: it sends a different'],
     ['a value that depends on an input', { a: 'x' }, { a: 'y' }, 'body.a: it sends a different'],
-    ['a fallback in a list', { a: ['{{ input.a }}'] }, { a: [50] }, 'body.a.0: it sends a differ'],
     ['a field only sent without an input', {}, { a: 1 }, 'body.a: it sends this only when an opt'],
   ])('refuses %s', (_name, full, minimal, message) => {
-    expect(() => markOptional(full, minimal, 'body', () => undefined)).toThrow(message);
+    expect(() => markOptional(full, minimal, 'body', () => undefined, [])).toThrow(message);
   });
 });
 

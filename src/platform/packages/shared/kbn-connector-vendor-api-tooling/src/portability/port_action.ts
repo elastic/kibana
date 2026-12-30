@@ -169,7 +169,11 @@ export const portAction = async (
     });
   }
   config.currentBaseField = undefined;
-  const { request: ported, dropped } = toRequest(
+  const {
+    request: ported,
+    dropped,
+    handlerDefaults,
+  } = toRequest(
     { full: full.run, minimal: minimal.run, minimalInput: minimal.input, flipped },
     full.context,
     config
@@ -186,6 +190,13 @@ export const portAction = async (
     fail(
       'it sends an input that overrides a config field in the URL elsewhere too',
       'multiple_urls'
+    );
+  }
+  // Last, so the code means that nothing else keeps the action from being portable.
+  if (handlerDefaults.length > 0) {
+    fail(
+      `it has its own fallback for an input: ${[...new Set(handlerDefaults)].join(', ')}`,
+      'handler_default'
     );
   }
   const { response, reshaped }: { response?: ResponseMapping; reshaped: boolean } = toResponse(

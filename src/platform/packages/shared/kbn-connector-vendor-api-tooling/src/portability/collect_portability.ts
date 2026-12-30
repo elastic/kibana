@@ -30,7 +30,8 @@ export interface PortabilityDocument {
   readonly reason: string | null;
   /**
    * For a `not_portable` action: the sub-issue of elastic/kibana#310028 whose format change would
-   * unlock it, or `never`. `null` for a portable action, and for one whose port failed.
+   * unlock it, or `never`. `null` for a portable action, for one whose port failed, and for a
+   * `handler_default`, which no planned format change unlocks.
    */
   readonly blocker: string | null;
   /**

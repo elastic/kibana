@@ -135,12 +135,32 @@ const inputLookup =
     return templatize(get(input, segments), context, where);
   };
 
-/** The declarative request for an action, from its runs, and the inputs the URL takes from config. */
+/**
+ * The context of the required-only run, without the inputs it left out: a handler's fallback that
+ * equals one of their sampled values, such as the first of an enum, is a value of its own.
+ */
+const withoutOmitted = (context: TemplateContext, input: unknown): TemplateContext => {
+  const isGiven = (templatePath: string): boolean => {
+    const [root, ...segments] = templatePath.replace(/(\[\]|\{\}).*$/, '').split('.');
+    return root !== 'input' || segments.length === 0 || get(input, segments) !== undefined;
+  };
+  return {
+    placeholders: context.placeholders.only(isGiven),
+    objects: context.objects.filter(({ templatePath }) => isGiven(templatePath)),
+  };
+};
+
+/**
+ * The declarative request for an action, from its runs, the inputs the URL takes from config, and the
+ * fallbacks the handler has for inputs that are left out.
+ */
 export const toRequest = (
   runs: RequestRuns,
   context: TemplateContext,
   config: UrlConfig
-): { request: DeclarativeRequest; dropped: DroppedInput[] } => {
+): { request: DeclarativeRequest; dropped: DroppedInput[]; handlerDefaults: string[] } => {
+  const handlerDefaults: string[] = [];
+  const givenContext = withoutOmitted(context, runs.minimalInput);
   const full = normalizeCall(runs.full.call);
   const minimal = normalizeCall(runs.minimal.call);
   const flipped = runs.flipped.map(({ booleanPath, run }) => ({
@@ -168,16 +188,17 @@ export const toRequest = (
         )
       );
     }
-    const minimalContext = formContext(name, minimal);
+    const where = formContext(name, minimal);
     return markOptional(
       templated,
-      templatize(minimal[name], context, minimalContext),
+      templatize(minimal[name], givenContext, where),
       name,
-      inputLookup(runs.minimalInput, context, minimalContext)
+      inputLookup(runs.minimalInput, givenContext, where),
+      handlerDefaults
     );
   };
   let url = urlTemplate(full.url, context, config);
-  const minimalUrl = urlTemplate(minimal.url, context, config);
+  const minimalUrl = urlTemplate(minimal.url, givenContext, config);
   let dropped: DroppedInput[] = [];
   if (minimalUrl !== url) {
     dropped = findDroppedInputs(url, minimalUrl);
@@ -219,5 +240,5 @@ export const toRequest = (
     );
   }
   // Inputs the request doesn't send are ones the handler only used to decide something.
-  return { request, dropped };
+  return { request, dropped, handlerDefaults };
 };
