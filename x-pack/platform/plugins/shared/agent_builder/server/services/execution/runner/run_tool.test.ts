@@ -189,7 +189,7 @@ describe('runTool', () => {
       toolParams: { foo: 'bar' },
     };
 
-    // Handler returns a result whose serialized size far exceeds the 2 MB storage limit.
+    // Handler returns a result whose serialized size far exceeds the storage limit.
     toolHandler.mockReturnValue({
       results: [{ type: ToolResultType.other, data: { text: 'x'.repeat(3 * 1024 * 1024) } }],
     });
@@ -934,6 +934,60 @@ describe('runInternalTool - telemetry', () => {
       })
     );
     expect(analyticsService.reportToolCallError).not.toHaveBeenCalled();
+  });
+
+  it('reports the size of the results the tool returned', async () => {
+    await runInternalTool({
+      toolExecutionParams: {
+        tool,
+        toolParams: { foo: 'bar' },
+        toolCallId: 'call-1',
+        source: 'agent',
+      },
+      parentManager: runnerManager,
+    });
+
+    const [report] = analyticsService.reportToolCallSuccess.mock.calls[0];
+    expect(report.resultTruncated).toBe(false);
+    expect(report.resultBytes).toBeGreaterThan(0);
+    expect(report.resultBytes).toBeLessThan(1024);
+  });
+
+  it('reports the original size of results cut by the storage limit', async () => {
+    const originalLength = 3 * 1024 * 1024;
+    toolHandler.mockReturnValue({
+      results: [{ type: ToolResultType.other, data: { text: 'x'.repeat(originalLength) } }],
+    });
+
+    await runInternalTool({
+      toolExecutionParams: {
+        tool,
+        toolParams: { foo: 'bar' },
+        toolCallId: 'call-1',
+        source: 'agent',
+      },
+      parentManager: runnerManager,
+    });
+
+    const [report] = analyticsService.reportToolCallSuccess.mock.calls[0];
+    expect(report.resultTruncated).toBe(true);
+    expect(report.resultBytes).toBeGreaterThan(originalLength);
+  });
+
+  it('reports no size for MCP-initiated calls, whose results are not stored', async () => {
+    await runInternalTool({
+      toolExecutionParams: {
+        tool,
+        toolParams: { foo: 'bar' },
+        toolCallId: 'call-1',
+        source: 'mcp',
+      },
+      parentManager: runnerManager,
+    });
+
+    const [report] = analyticsService.reportToolCallSuccess.mock.calls[0];
+    expect(report.resultBytes).toBeUndefined();
+    expect(report.resultTruncated).toBeUndefined();
   });
 
   it('reports an error event when all results are of type error', async () => {

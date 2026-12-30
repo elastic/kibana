@@ -614,6 +614,33 @@ describe('conversations utils', () => {
       );
     };
 
+    it('hands the stored conversation to onPersisted', async () => {
+      const conversationClient = createConversationClientMock();
+      const conversation = withOperation(createEmptyConversation({ id: 'conv-1' }), 'UPDATE');
+      const stored = createEmptyConversation({ id: 'conv-1', title: 'as stored' });
+      conversationClient.replaceRoundEvents.mockResolvedValue(stored);
+      const onPersisted = jest.fn();
+
+      await lastValueFrom(
+        appendRoundTerminated$({
+          conversation,
+          conversationClient,
+          roundCompletedEvents$: of({
+            type: ChatEventType.roundComplete,
+            data: {
+              round: createRound({ id: 'round-1', status: ConversationRoundStatus.completed }),
+              resumed: false,
+            },
+          } as RoundCompleteEvent),
+          releaseExecutionId: 'exec-1',
+          onPersisted,
+        }).pipe(toArray())
+      );
+
+      expect(onPersisted).toHaveBeenCalledTimes(1);
+      expect(onPersisted).toHaveBeenCalledWith(stored);
+    });
+
     it('passes releaseExecutionId to the round rewrite', async () => {
       const conversationClient = createConversationClientMock();
       const conversation = withOperation(createEmptyConversation({ id: 'conv-1' }), 'UPDATE');
@@ -1008,6 +1035,35 @@ describe('conversations utils', () => {
         }).pipe(toArray())
       );
 
+    it('hands the stored conversation to onPersisted', async () => {
+      const conversationClient = createConversationClientMock();
+      const conversation = pausedConversation();
+      const stored = createEmptyConversation({ id: conversation.id, title: 'as stored' });
+      conversationClient.appendEvents.mockResolvedValue(stored);
+      const onPersisted = jest.fn();
+
+      await lastValueFrom(
+        appendResumeExecution$({
+          conversation,
+          conversationClient,
+          roundCompletedEvents$: of({
+            type: ChatEventType.roundComplete,
+            data: {
+              round: createRound({ id: 'round-1', status: ConversationRoundStatus.completed }),
+              resumed: true,
+              resume_execution: { follow_up_round: followUpRound() },
+            },
+          } as RoundCompleteEvent),
+          input: { prompts: { 'tools.my_tool.confirmation': { allow: true } } },
+          releaseExecutionId: 'exec-1',
+          onPersisted,
+        }).pipe(toArray())
+      );
+
+      expect(onPersisted).toHaveBeenCalledTimes(1);
+      expect(onPersisted).toHaveBeenCalledWith(stored);
+    });
+
     it('passes releaseExecutionId to the resume append', async () => {
       const conversationClient = createConversationClientMock();
       const conversation = pausedConversation();
@@ -1381,6 +1437,43 @@ describe('conversations utils', () => {
         },
       });
       expect(written.map((e) => e.type)).toEqual([TimelineEventType.executionFailed]);
+    });
+
+    it('hands the stored conversation to onPersisted when the interruption is written', async () => {
+      const conversationClient = createConversationClientMock();
+      echoWrite(conversationClient);
+      const onPersisted = jest.fn();
+
+      await persistExecutionInterruption({
+        ...baseParams(conversationClient),
+        error: new Error('boom'),
+        interrupted: interruptedData(),
+        onPersisted,
+      });
+
+      const stored = await conversationClient.replaceRoundEvents.mock.results[0].value;
+      expect(onPersisted).toHaveBeenCalledTimes(1);
+      expect(onPersisted).toHaveBeenCalledWith(stored);
+    });
+
+    it('does not call onPersisted when the interruption write is skipped', async () => {
+      const conversationClient = createConversationClientMock();
+      // another terminal already won: the stored events hold none of this write's
+      conversationClient.replaceRoundEvents.mockResolvedValue({
+        ...createEmptyConversation({ id: 'c1' }),
+        schema_version: CONVERSATION_SCHEMA_VERSION,
+        events: [],
+      });
+      const onPersisted = jest.fn();
+
+      await persistExecutionInterruption({
+        ...baseParams(conversationClient),
+        error: new Error('boom'),
+        interrupted: interruptedData(),
+        onPersisted,
+      });
+
+      expect(onPersisted).not.toHaveBeenCalled();
     });
 
     it('passes releaseExecutionId to the fresh-round rewrite', async () => {

@@ -137,6 +137,7 @@ const createTelemetryMocks = () => ({
     reportRoundComplete: jest.fn(),
     reportExecutionComplete: jest.fn(),
     reportRoundError: jest.fn(),
+    reportConversationSize: jest.fn(),
   },
 });
 type TelemetryMocks = ReturnType<typeof createTelemetryMocks>;
@@ -2300,6 +2301,53 @@ describe('handleAgentExecution — interrupted executions', () => {
       expect.objectContaining({ roundOrigin: undefined })
     );
   });
+
+  it.each([
+    { outcome: 'completes', events: [makeRoundStartedEvent(), makeRoundCompleteEvent()] },
+    {
+      outcome: 'fails',
+      events: [makeRoundStartedEvent(), makeRoundInterruptedEvent()],
+      error: new Error('llm exploded'),
+    },
+  ])(
+    'reports the size of the stored conversation once when the run $outcome',
+    async ({ events, error }) => {
+      const conversationClient = echoingClient();
+      stubResolveServices(conversationClient);
+      mockAgentStream(events, 'asyncShared', error);
+      const telemetry = createTelemetryMocks();
+
+      const events$ = await handleAgentExecution({
+        execution: {
+          executionId: 'execution-1',
+          executionMode: AgentExecutionMode.conversation,
+          owner: { id: 'owner-1', username: 'owner' },
+          agentParams: {
+            agentId: 'test-agent',
+            conversationId: 'conversation-1',
+            roundId: 'round-1',
+            conversationOperation: 'UPDATE',
+            receivedAt: '2024-01-01T00:00:00.000Z',
+            nextInput: { message: 'Hello' },
+          },
+        } as never,
+        deps: createDeps({ conversationClient, telemetry }),
+        request: { headers: {} } as never,
+        abortSignal: new AbortController().signal,
+      });
+      await collect(events$);
+
+      const { reportConversationSize } = telemetry.analyticsService;
+      expect(reportConversationSize).toHaveBeenCalledTimes(1);
+      expect(reportConversationSize).toHaveBeenCalledWith(
+        expect.objectContaining({
+          agentId: 'test-agent',
+          conversationId: 'conversation-1',
+          executionId: 'execution-1',
+        })
+      );
+    }
+  );
 
   it('storeConversation=false: nothing is written and the error surfaces unchanged in kind', async () => {
     const conversationClient = createConversationClientMock();

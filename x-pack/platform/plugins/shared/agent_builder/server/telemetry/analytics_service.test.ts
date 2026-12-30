@@ -1326,7 +1326,78 @@ describe('AnalyticsService', () => {
     });
   });
 
+  describe('reportConversationSize', () => {
+    const size = {
+      rounds: 100,
+      events: 200,
+      attachments: 30,
+      state: 4,
+      total: 334,
+    };
+
+    it('reports the ConversationSize event with correct field mapping', () => {
+      service.reportConversationSize({
+        agentId: 'my_custom_agent',
+        conversationId: 'conv-1',
+        executionId: 'exec-1',
+        roundCount: 3,
+        attachmentVersionCount: 7,
+        size,
+      });
+
+      expect(analytics.reportEvent).toHaveBeenCalledWith(
+        AGENT_BUILDER_EVENT_TYPES.ConversationSize,
+        {
+          agent_id: 'custom-da3031a511e7fadf',
+          conversation_id: 'conv-1',
+          execution_id: 'exec-1',
+          round_count: 3,
+          attachment_version_count: 7,
+          rounds_bytes: 100,
+          events_bytes: 200,
+          attachments_bytes: 30,
+          state_bytes: 4,
+          total_bytes: 334,
+        }
+      );
+    });
+
+    it('does not throw when reporting throws', () => {
+      analytics.reportEvent.mockImplementation(() => {
+        throw new Error('boom');
+      });
+
+      expect(() =>
+        service.reportConversationSize({
+          agentId: 'my_custom_agent',
+          conversationId: 'conv-1',
+          executionId: 'exec-1',
+          roundCount: 1,
+          attachmentVersionCount: 0,
+          size,
+        })
+      ).not.toThrow();
+    });
+  });
+
   describe('reportToolCallSuccess', () => {
+    it('reports the size of the results when it was measured', () => {
+      service.reportToolCallSuccess({
+        toolId: 'my_custom_tool',
+        toolCallId: 'tc-1',
+        source: 'agent',
+        resultTypes: ['other'],
+        duration: 150,
+        resultBytes: 300_000,
+        resultTruncated: true,
+      });
+
+      expect(analytics.reportEvent).toHaveBeenCalledWith(
+        AGENT_BUILDER_EVENT_TYPES.ToolCallSuccess,
+        expect.objectContaining({ result_bytes: 300_000, result_truncated: true })
+      );
+    });
+
     it('reports the ToolCallSuccess event with normalized IDs', () => {
       service.reportToolCallSuccess({
         agentId: agentBuilderDefaultAgentId,

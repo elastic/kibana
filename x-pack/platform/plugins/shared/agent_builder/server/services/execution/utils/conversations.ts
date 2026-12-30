@@ -250,6 +250,7 @@ export const appendRoundTerminated$ = ({
   roundCompletedEvents$,
   title$,
   releaseExecutionId,
+  onPersisted,
 }: {
   conversation: ConversationWithOperation;
   conversationClient: ConversationClient;
@@ -258,6 +259,8 @@ export const appendRoundTerminated$ = ({
   title$?: Observable<string>;
   /** The execution this terminal write releases as the conversation's active execution. */
   releaseExecutionId: string;
+  /** Called with the stored conversation once the terminal write has landed. Must not throw. */
+  onPersisted?: (conversation: Conversation) => void;
 }): Observable<ChatEvent> => {
   return roundCompletedEvents$.pipe(
     switchMap((roundCompletedEvent) => {
@@ -299,6 +302,7 @@ export const appendRoundTerminated$ = ({
             { access: 'converse', source: 'execution' }
           );
 
+          onPersisted?.(persisted);
           return { persisted, events, round };
         })()
       );
@@ -336,6 +340,7 @@ export const appendResumeExecution$ = ({
   author,
   title$,
   releaseExecutionId,
+  onPersisted,
 }: {
   conversation: ConversationWithOperation;
   conversationClient: ConversationClient;
@@ -347,6 +352,8 @@ export const appendResumeExecution$ = ({
   title$?: Observable<string>;
   /** The execution this terminal write releases as the conversation's active execution. */
   releaseExecutionId: string;
+  /** Called with the stored conversation once the terminal write has landed. Must not throw. */
+  onPersisted?: (conversation: Conversation) => void;
 }): Observable<ChatEvent> => {
   return roundCompletedEvents$.pipe(
     switchMap((roundCompletedEvent) =>
@@ -430,6 +437,7 @@ export const appendResumeExecution$ = ({
             { access: 'converse', source: 'execution' }
           );
 
+          onPersisted?.(persisted);
           return { persisted, executionEvents, round, resumeIndex };
         })()
       )
@@ -498,6 +506,8 @@ export interface PersistExecutionInterruptionParams {
   completed?: RoundCompleteEventData;
   /** The execution this terminal write releases as the conversation's active execution. */
   releaseExecutionId: string;
+  /** Called with the stored conversation once the terminal write has landed. Must not throw. */
+  onPersisted?: (conversation: Conversation) => void;
   logger: Logger;
 }
 
@@ -531,6 +541,7 @@ export const persistExecutionInterruption = async (
     interrupted,
     completed,
     releaseExecutionId,
+    onPersisted,
     logger,
   } = params;
 
@@ -605,6 +616,7 @@ export const persistExecutionInterruption = async (
         );
         return [];
       }
+      onPersisted?.(persisted);
       return terminals;
     };
 

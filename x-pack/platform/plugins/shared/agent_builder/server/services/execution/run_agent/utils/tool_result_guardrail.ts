@@ -19,6 +19,7 @@ import {
   getToolCallDirPath,
   getToolCallEntryAbsolutePath,
 } from '../../runner/store/volumes/tool_results/utils';
+import { hasSizeLimitedResult } from '../../runner/utils/enforce_result_size_limit';
 
 /**
  * Default per-tool-call token budget, used when no explicit value has been
@@ -68,6 +69,9 @@ const getRecoveryInstructions = ({
 
   if (results.length === 1) {
     const filePath = getToolCallEntryAbsolutePath(`${dirPath}/${getResultFileName(results[0])}`);
+    if (hasSizeLimitedResult(results)) {
+      return `Only the first part of the result was saved, because it exceeded the storage limit. It is in the virtual filesystem at ${filePath} — use the \`read_file\` tool on that path to access it. To get the rest, call the tool again with a narrower request.`;
+    }
     return `The full, untruncated result was saved to the virtual filesystem at ${filePath} — use the \`read_file\` tool on that path to access it.`;
   }
 

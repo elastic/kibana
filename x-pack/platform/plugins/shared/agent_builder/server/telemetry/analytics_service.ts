@@ -28,6 +28,7 @@ import type {
   ReportAgentUpdatedParams,
   ReportCompactionTriggeredParams,
   ReportConversationFieldsChangedParams,
+  ReportConversationSizeParams,
   ReportPluginImportedParams,
   ReportExecutionCompleteParams,
   ReportRoundCompleteParams,
@@ -47,6 +48,7 @@ import type {
   ThreadEntryPoint,
 } from '@kbn/agent-builder-common/telemetry/agent_builder_events';
 import type { ModelProvider } from '@kbn/inference-common';
+import type { ConversationSize } from '../services/execution/utils/report_conversation_size';
 import type { ExecutionTelemetry } from '../services/execution/utils/report_round_telemetry';
 import { normalizeErrorType, sanitizeForCounterName } from './error_utils';
 import {
@@ -587,6 +589,42 @@ export class AnalyticsService {
     }
   }
 
+  reportConversationSize({
+    agentId,
+    conversationId,
+    executionId,
+    roundCount,
+    attachmentVersionCount,
+    size,
+  }: {
+    agentId: string;
+    conversationId: string;
+    executionId: string;
+    roundCount: number;
+    attachmentVersionCount: number;
+    size: ConversationSize;
+  }): void {
+    try {
+      this.analytics.reportEvent<ReportConversationSizeParams>(
+        AGENT_BUILDER_EVENT_TYPES.ConversationSize,
+        {
+          agent_id: normalizeAgentIdForTelemetry(agentId) ?? 'unknown',
+          conversation_id: conversationId,
+          execution_id: executionId,
+          round_count: roundCount,
+          attachment_version_count: attachmentVersionCount,
+          rounds_bytes: size.rounds,
+          events_bytes: size.events,
+          attachments_bytes: size.attachments,
+          state_bytes: size.state,
+          total_bytes: size.total,
+        }
+      );
+    } catch (error) {
+      this.logger.debug('Failed to report ConversationSize telemetry event', { error });
+    }
+  }
+
   reportToolCallSuccess({
     agentId,
     conversationId,
@@ -597,6 +635,8 @@ export class AnalyticsService {
     toolCallId,
     source,
     resultTypes,
+    resultBytes,
+    resultTruncated,
     duration,
   }: {
     agentId?: string;
@@ -608,6 +648,9 @@ export class AnalyticsService {
     toolCallId: string;
     source: string;
     resultTypes: string[];
+    /** Size of the results before the storage limit, when it was measured. */
+    resultBytes?: number;
+    resultTruncated?: boolean;
     duration: number;
   }): void {
     try {
@@ -622,6 +665,8 @@ export class AnalyticsService {
           tool_call_id: toolCallId,
           source,
           result_types: resultTypes,
+          result_bytes: resultBytes,
+          result_truncated: resultTruncated,
           duration_ms: duration,
         }
       );

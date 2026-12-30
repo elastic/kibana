@@ -33,7 +33,12 @@ import type { ElasticsearchServiceStart } from '@kbn/core-elasticsearch-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { ExecutionConversationAccess } from '@kbn/agent-builder-server';
 import type { ConversationOperation } from '@kbn/agent-builder-server/execution';
-import type { ChatEvent, ConverseInput, ConversationRoundAuthor } from '@kbn/agent-builder-common';
+import type {
+  ChatEvent,
+  Conversation,
+  ConverseInput,
+  ConversationRoundAuthor,
+} from '@kbn/agent-builder-common';
 import {
   agentBuilderDefaultAgentId,
   isRoundCompleteEvent,
@@ -79,6 +84,7 @@ import {
   mergeAdjacentChunkEvents,
   type ConversationWithOperation,
 } from './utils';
+import { reportConversationSize } from './utils/report_conversation_size';
 import { reportRoundTelemetry } from './utils/report_round_telemetry';
 import { buildExecutionTelemetryMetadata } from './utils/build_execution_telemetry_metadata';
 import type { AnalyticsService, TrackingService } from '../../telemetry';
@@ -267,6 +273,15 @@ const handleConversationExecution = async ({
   const roundOrigin = origin ? { type: origin.type } : undefined;
   const telemetryOrigin = resolveTelemetryOrigin({ conversation, requestOrigin: origin?.type });
 
+  const onPersisted = (persisted: Conversation) =>
+    reportConversationSize({
+      conversation: persisted,
+      agentId,
+      executionId: execution.executionId,
+      analyticsService,
+      logger,
+    });
+
   // From here on the receipt-time `user_message` is stored (fresh round) or a pending round is
   // being resumed: any rejection before the stream exists would leave it dangling, so the setup
   // window is guarded and its failure recorded as an interrupted execution. Service/connector
@@ -402,6 +417,7 @@ const handleConversationExecution = async ({
           nextInput,
           author,
           releaseExecutionId: execution.executionId,
+          onPersisted,
         })
       : EMPTY;
 
@@ -460,6 +476,7 @@ const handleConversationExecution = async ({
                     interrupted,
                     completed,
                     releaseExecutionId: execution.executionId,
+                    onPersisted,
                     logger,
                   }),
               })
@@ -519,6 +536,7 @@ const handleConversationExecution = async ({
           origin: roundOrigin,
           error: normalized,
           releaseExecutionId: execution.executionId,
+          onPersisted,
           logger,
         })
       : [];
@@ -646,6 +664,7 @@ const buildPersistenceEvents = ({
   nextInput,
   author,
   releaseExecutionId,
+  onPersisted,
 }: {
   conversation: ConversationWithOperation;
   conversationClient: ConversationClient;
@@ -654,6 +673,7 @@ const buildPersistenceEvents = ({
   nextInput: ConverseInput;
   author?: ConversationRoundAuthor;
   releaseExecutionId: string;
+  onPersisted: (conversation: Conversation) => void;
 }): Observable<ChatEvent> => {
   const roundCompletedEvents$ = agentEvents$.pipe(filter(isRoundCompleteEvent));
 
@@ -675,6 +695,7 @@ const buildPersistenceEvents = ({
           ),
           title$: endTitle$,
           releaseExecutionId,
+          onPersisted,
         })
       )
     );
@@ -691,6 +712,7 @@ const buildPersistenceEvents = ({
     author,
     title$: conversationNeedsTitle(conversation) ? title$ : undefined,
     releaseExecutionId,
+    onPersisted,
   });
 };
 

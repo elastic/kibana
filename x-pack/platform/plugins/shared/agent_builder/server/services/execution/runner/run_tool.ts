@@ -222,8 +222,8 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
         }) as ToolResult
     );
     // Storage guardrail: cap the total persisted size for non-MCP calls
-    const guardedResults =
-      source === 'mcp' ? resultsWithIds : enforceResultSizeLimit(resultsWithIds);
+    const limited = source === 'mcp' ? undefined : enforceResultSizeLimit(resultsWithIds);
+    const guardedResults = limited?.results ?? resultsWithIds;
     runToolReturn = { results: guardedResults };
 
     reportToolCallTelemetry({
@@ -233,6 +233,8 @@ export const runInternalTool = async <TParams = Record<string, unknown>>({
       toolCallId,
       source,
       results: guardedResults,
+      resultBytes: limited?.originalBytes,
+      resultTruncated: limited?.truncated,
       duration,
     });
   } else {
@@ -378,6 +380,8 @@ const reportToolCallTelemetry = ({
   toolCallId,
   source,
   results,
+  resultBytes,
+  resultTruncated,
   duration,
 }: {
   parentManager: RunnerManager;
@@ -386,6 +390,9 @@ const reportToolCallTelemetry = ({
   toolCallId: string;
   source: string;
   results: ToolResult[];
+  /** Size of the results before the storage limit; not measured for MCP calls. */
+  resultBytes?: number;
+  resultTruncated?: boolean;
   duration: number;
 }): void => {
   const { analyticsService } = parentManager.deps;
@@ -427,6 +434,8 @@ const reportToolCallTelemetry = ({
         toolCallId,
         source,
         resultTypes: results.map((r) => r.type),
+        resultBytes,
+        resultTruncated,
         duration,
       });
     }

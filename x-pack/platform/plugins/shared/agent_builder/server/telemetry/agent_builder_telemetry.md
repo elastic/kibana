@@ -377,6 +377,8 @@ Fired after a tool call completes successfully.
 | `origin` | keyword | no | External system the conversation came from. See [Conversation origin](#conversation-origin). |
 | `model` | keyword | no | LLM model that requested the tool call. |
 | `result_types` | keyword[] | yes | Types of result entries returned by the tool. |
+| `result_bytes` | long | no | Serialized size of the results the tool returned, before the storage limit. Absent for calls from MCP clients, whose results are not stored. |
+| `result_truncated` | boolean | no | Whether the results exceeded the storage limit (`MAX_TOOL_RESULT_BYTES`) and were truncated. Absent for calls from MCP clients. |
 | `duration_ms` | integer | yes | Tool execution time in milliseconds. |
 
 ### `agent_builder_tool_call_error`
@@ -396,6 +398,29 @@ Fired when a tool call fails.
 | `error_type` | keyword | yes | Sanitized/normalized error type or code. |
 | `error_message` | keyword | yes | Error message (truncated to 500 chars). |
 | `duration_ms` | integer | yes | Tool execution time in milliseconds. |
+
+### `agent_builder_conversation_size`
+
+Fired once per **execution** of a stored conversation, after its terminal write has landed: when
+the round completes, pauses, resumes, fails or is aborted. It carries sizes only, never content.
+
+Sizes are estimates. They are computed without serializing the conversation, and leave out the
+characters JSON escaping adds, so the stored document is larger, `conversation_rounds` most of all
+because it holds tool results as JSON strings. Kibana also logs a warning when `total_bytes`
+exceeds `CONVERSATION_SIZE_WARNING_BYTES`.
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `agent_id` | keyword | yes | Normalized agent ID. |
+| `conversation_id` | keyword | yes | Conversation ID. |
+| `execution_id` | keyword | yes | Agent execution ID. Joins to `agent_builder_tool_call_success` for the size of each tool result. |
+| `round_count` | integer | yes | Number of rounds in the conversation. |
+| `attachment_version_count` | integer | yes | Number of stored attachment versions, across all attachments. |
+| `rounds_bytes` | long | yes | Estimated size of the rounds. |
+| `events_bytes` | long | yes | Estimated size of the timeline events. |
+| `attachments_bytes` | long | yes | Estimated size of the attachments, all versions included. |
+| `state_bytes` | long | yes | Estimated size of the conversation state. |
+| `total_bytes` | long | yes | Sum of the four sizes above. |
 
 ### `agent_builder_conversation_fields_changed`
 
