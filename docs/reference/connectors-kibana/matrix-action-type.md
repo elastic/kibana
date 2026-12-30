@@ -23,12 +23,12 @@ Before you create a connector:
 
 * On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
 * On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
-* The homeserver must run Synapse 1.153 or later, or another server that supports Matrix 1.15 or later.
+* The homeserver must run [Synapse](https://github.com/element-hq/synapse) 1.153 or later, or another server that supports Matrix 1.15 or later.
 * You need a Matrix account dedicated to the connector. It doesn't need to be a server administrator.
 * The rooms you plan to use must not be encrypted. Create them without encryption, because Element can't turn off the encryption of a room.
 * The homeserver must be served over `https`, and {{kib}} must be able to reach it over the network.
 
-To use Tchap, also refer to [Use the connector with Tchap](#matrix-tchap).
+If you don't run the homeserver yourself, or if it isn't Synapse, also refer to [Use the connector with products based on Matrix](#matrix-products).
 
 ## Create connectors in {{kib}} [define-matrix-ui]
 
@@ -43,7 +43,8 @@ What the connector can do depends on its account and on the power level of that 
 | `listRooms`, `searchUsers`, `createRoom`, and the connector test | A valid access token |
 | `getRoom` | To be a member of the room or invited to it, unless the room is public |
 | `joinRoom` | An invitation, or a public room |
-| `listMessages`, `listMembers`, `sendMessage`, `inviteUser` | To be a member of the room |
+| `listMessages`, `listMembers`, `sendMessage` | To be a member of the room |
+| `inviteUser` | To be a member of the room, with the power level 50 (moderator) in a public room |
 | `sendMessage` with `mentionRoom` | To be a member of the room with the power level 50 (moderator) |
 | `removeUser` | To be a member of the room with the power level 50 (moderator), and a higher level than the person to remove |
 
@@ -248,21 +249,35 @@ Keep `alertId` in the required inputs. Without a value, every alert would have t
 
 When a number such as `limit` or a value such as `mentionRoom` comes from a template, write it with `${{ }}` to keep its type. With `{{ }}`, it becomes text and the action fails. For a text input such as `roomId`, use `{{ }}`.
 
-## Use the connector with Tchap [matrix-tchap]
+## Use the connector with products based on Matrix [matrix-products]
 
-Tchap, the messaging service of the French public sector, uses Matrix. Before you rely on the connector with Tchap, test it with the account that you create for it, and keep the following points in mind:
+The connector works with the homeserver, so it isn't tied to one application. The following products use Matrix:
 
-* Ask the Tchap team before you use the connector. Tchap [doesn't recommend or support third-party software](https://aide.tchap.numerique.gouv.fr/fr/article/puis-je-utiliser-le-logiciel-element-ou-dautres-clients-pour-me-connecter-a-tchap-1ye7wj/).
-* Tchap has no service accounts. Create an ordinary account by hand, with an email address that Tchap accepts and that your team reads. Tchap [advises an address that starts with `bot-`](https://aide.tchap.numerique.gouv.fr/fr/article/documentation-technique-bot-et-integrations-tchap-1z3dfx/).
-* In **Homeserver URL**, enter the address of the Tchap server that holds the account. It [has the form](https://aide.tchap.numerique.gouv.fr/fr/article/nouveau-service-de-login-de-tchap-matrix-authentication-service-mas-msibh/) `https://matrix.agent.<server>.tchap.gouv.fr`.
-* To [get the token](#matrix-api-credentials), [use the Matrix ID of the account](https://aide.tchap.numerique.gouv.fr/fr/article/nouveau-service-de-login-de-tchap-matrix-authentication-service-mas-msibh/), not its email address. An account that signs in with ProConnect must create a Tchap password first. Keep the token, and don't sign in again for each run.
-* Send at most about one request per second.
-* [Renew the account](https://aide.tchap.numerique.gouv.fr/fr/article/renouvellement-de-votre-compte-tchap-expiration-1g4e6xh/) when Tchap asks for it by email. An account is valid for 13 months, and the connector stops working when it expires.
-* A room without encryption [must not contain personal data](https://aide.tchap.numerique.gouv.fr/fr/article/les-differents-types-de-conversations-sur-tchap-1axf7sn/). Send a link to the alert in {{kib}}, not names, addresses, or accounts.
-* Tchap encrypts new private rooms by default. `createRoom` asks for a room without encryption. Check the room with `getRoom` before you send a message.
-* In a private room, only a moderator can invite people. `inviteUser` works in the rooms that the account created, or where it's a moderator.
-* An external account can't create rooms or search the directory.
-* The older mobile application, **Tchap Classique**, doesn't show private rooms without encryption.
+* [BundesMessenger](https://gitlab.opencode.de/bwi/bundesmessenger/info)
+* [BwMessenger](https://messenger.bwi.de/bwmessenger)
+* [Element Server Suite](https://element.io/server-suite)
+* [Luxchat4Gov](https://mindigital.gouvernement.lu/fr/luxchat4gov.html)
+* [Luxchat4Pro](https://www.luxchat.lu/luxchat4pro/)
+* [openDesk](https://docs.opendesk.eu/operations/architecture/#elementsynapse-chat--call)
+* [Tchap](https://tchap.numerique.gouv.fr/)
+* [Tuwunel](https://github.com/matrix-construct/tuwunel)
+
+The Matrix.org Foundation lists other [servers](https://matrix.org/ecosystem/servers/) and [applications](https://matrix.org/ecosystem/clients/).
+
+The connector has been tested only with Synapse, and with none of the products in this list. Before you rely on it with a product based on Matrix, check the following points with the people who run the service:
+
+* **Encryption:** Ask whether you can use rooms without encryption. If the service encrypts every room, don't use the connector with it. If the service encrypts new rooms by default, check each room with `getRoom` before you send a message.
+* **Version:** Ask which homeserver the service runs, and compare its version with the [prerequisites](#matrix-prerequisites).
+* **Approval:** Ask before you connect {{kib}}. Some services advise against third-party software or don't support it.
+* **Account:** Use a service account if the service offers one. Otherwise, create an ordinary account with an email address that the service accepts and that your team reads. On some services, the account of an external person can't create rooms or search for people.
+* **Homeserver URL:** Enter the address of the homeserver that holds the account. A service can have several homeservers. To find the address, open `https://<server-name>/.well-known/matrix/client`, where `<server-name>` is the part of the Matrix ID after the first colon. The address is the value of `base_url`. Not every service publishes this page.
+* **Access token:** To [get the token](#matrix-api-credentials), use the Matrix ID of the account, not its email address. If the account signs in with single sign-on (SSO), it can need a password first. If the service doesn't accept passwords, ask for an access token that lasts.
+* **Expiration:** Ask whether the account or the token expires, and renew them in time. The connector stops working when one of them expires.
+* **Message content:** A service can forbid personal data in rooms without encryption. Send a link to the alert in {{kib}}, not names, addresses, or accounts.
+* **Invitations:** To use `inviteUser` in a room that the account didn't create, ask whether the account must be a moderator of the room.
+* **Rate limits:** Ask for the limits of the service. They can be lower than the Synapse limits in [Usage notes](#matrix-usage-notes).
+
+Then run `createRoom`, `getRoom`, `inviteUser`, and `sendMessage` in a test room. Ask the person you invited to confirm that the room and the message appear in their application, because an application can hide private rooms without encryption.
 
 ## Usage notes [matrix-usage-notes]
 
