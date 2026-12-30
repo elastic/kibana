@@ -488,11 +488,13 @@ export function NightshiftOnboarding({
       <EuiSpacer size="l" />
       <EuiPanel
         hasBorder
+        borderRadius="none"
         paddingSize="none"
         data-test-subj="nightshiftOnboardingCard"
         css={css`
           display: grid;
           grid-template-columns: ${stepsColumns};
+          border-radius: ${euiTheme.border.radius.frame};
           overflow: ${showSetupPrompt ? 'hidden' : 'visible'};
         `}
       >
