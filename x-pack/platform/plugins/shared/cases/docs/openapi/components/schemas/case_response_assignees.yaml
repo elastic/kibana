@@ -2,7 +2,8 @@ type: array
 description: >-
   An array containing users that are assigned to the case.
   The server fills in `username`, `full_name`, and `email` from the user profile when the assignee is saved.
-  They are missing or null for assignees saved before Kibana 9.5.1, when the profile could not be found, or when `xpack.cases.assigneeIdentity.enabled` is `false`.
+  A field is null when the user profile has no value for it.
+  All three fields are missing if the assignee was saved before Kibana 9.5.1, while `xpack.cases.assigneeIdentity.enabled` was `false`, or when the user profile could not be found.
 maxItems: 10
 nullable: true
 items:

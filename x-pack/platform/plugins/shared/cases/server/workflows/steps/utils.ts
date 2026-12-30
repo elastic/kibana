@@ -13,6 +13,10 @@ import { ActionSourceTypes, isActionSource, toActionSource } from '../../../comm
 import type { CasesClient } from '../../client';
 import type { GetCasesClientFn } from '../../client/types';
 import { ACTION_SOURCE_STEP_CONFIG_KEY } from '../../common/constants';
+import {
+  Assignees as AssigneesSchema,
+  type Assignees as AssigneesInput,
+} from '../../../common/bundled-types.gen';
 import type { CreateCaseStepOutput } from '../../../common/workflows/steps/create_case';
 import type { UpdateCaseStepInput } from '../../../common/workflows/steps/update_case';
 
@@ -25,12 +29,27 @@ interface PushableCase {
   };
 }
 
+/**
+ * Reduces assignees to `uid`, the only assignee field case requests accept.
+ *
+ * Step input is not parsed against `inputSchema` at run time, so assignees taken from another
+ * step's output or from a stored case still carry `username`, `full_name` and `email`, which the
+ * request schemas reject. Invalid values are returned as is, so that the request schema reports them.
+ */
+export const toUidOnlyAssignees = (
+  assignees: NonNullable<AssigneesInput>
+): NonNullable<AssigneesInput> => {
+  const parsed = AssigneesSchema.safeParse(assignees);
+
+  return parsed.success && parsed.data ? parsed.data : assignees;
+};
+
 export const normalizeCaseStepUpdatesForBulkPatch = (updates: WorkflowUpdatePayload) => {
   const { assignees, connector, ...restUpdates } = updates;
 
   return {
     ...restUpdates,
-    ...(assignees ? { assignees } : {}),
+    ...(assignees ? { assignees: toUidOnlyAssignees(assignees) } : {}),
     ...(connector ? { connector } : {}),
   };
 };

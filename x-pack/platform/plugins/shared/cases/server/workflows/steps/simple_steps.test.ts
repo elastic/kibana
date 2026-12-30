@@ -17,7 +17,11 @@ import {
   setStatusStepDefinition,
   setTitleStepDefinition,
 } from './simple_steps';
-import { createBulkUpdateCasesClientMock, createStepHandlerContext } from './test_utils';
+import {
+  assigneesWithIdentity,
+  createBulkUpdateCasesClientMock,
+  createStepHandlerContext,
+} from './test_utils';
 
 type GetCasesClient = (request: KibanaRequest) => Promise<CasesClient>;
 
@@ -49,6 +53,15 @@ const simpleStepTestCases: SimpleStepTestCase[] = [
     input: { case_id: 'case-1', version: 'provided-version', assignees },
     updateExpectation: { assignees },
     updatedCase: { ...createCaseResponseFixture, assignees },
+  },
+  {
+    name: 'sends only the uid of assignees taken from another step output',
+    stepType: 'cases.assignCase',
+    expectedId: 'cases.assignCase',
+    createDefinition: assignCaseStepDefinition,
+    input: { case_id: 'case-1', version: 'provided-version', assignees: assigneesWithIdentity },
+    updateExpectation: { assignees: [{ uid: 'user-1' }, { uid: 'user-2' }] },
+    updatedCase: { ...createCaseResponseFixture, assignees: assigneesWithIdentity },
   },
   {
     name: 'closes case by setting status to closed',

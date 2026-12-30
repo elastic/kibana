@@ -7,7 +7,11 @@
 
 import { createCaseResponseFixture } from '../../../common/fixtures/create_case';
 import { unassignCaseStepDefinition } from './unassign_case';
-import { createBulkUpdateCasesClientMock, createStepHandlerContext } from './test_utils';
+import {
+  assigneesWithIdentity,
+  createBulkUpdateCasesClientMock,
+  createStepHandlerContext,
+} from './test_utils';
 
 const createContext = (input: unknown) =>
   createStepHandlerContext({ input, stepType: 'cases.unassignCase' });
@@ -69,6 +73,33 @@ describe('unassignCaseStepDefinition', () => {
         case: { ...createCaseResponseFixture, assignees: [] },
       },
     });
+  });
+
+  it('unassigns one user when the remaining assignees have identity fields', async () => {
+    const [remainingAssignee, assigneeToRemove] = assigneesWithIdentity;
+    const updatedCase = { ...createCaseResponseFixture, assignees: [remainingAssignee] };
+    const { get, bulkUpdate, getCasesClient } = createBulkUpdateCasesClientMock(updatedCase);
+    get.mockResolvedValue({ ...createCaseResponseFixture, assignees: assigneesWithIdentity });
+    const definition = unassignCaseStepDefinition(getCasesClient);
+
+    const result = await definition.handler(
+      createContext({
+        case_id: 'case-1',
+        version: 'provided-version',
+        assignees: [{ uid: assigneeToRemove.uid }],
+      })
+    );
+
+    expect(bulkUpdate).toHaveBeenCalledWith({
+      cases: [
+        {
+          id: 'case-1',
+          version: 'provided-version',
+          assignees: [{ uid: remainingAssignee.uid }],
+        },
+      ],
+    });
+    expect(result).toEqual({ output: { case: updatedCase } });
   });
 
   it('unassigns only the requested users when assignees are provided', async () => {

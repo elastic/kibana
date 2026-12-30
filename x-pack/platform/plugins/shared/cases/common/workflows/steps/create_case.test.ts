@@ -120,7 +120,7 @@ describe('create_case common step definition', () => {
     expect(result.case.assignees).toEqual(assignees);
   });
 
-  it('drops assignee identity fields from the input because the server fills them in', () => {
+  it('accepts assignees with identity fields in the input schema and keeps only uid', () => {
     const result = InputSchema.parse({
       ...createCaseRequestFixture,
       assignees: [
