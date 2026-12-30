@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useKibana } from '../../../../hooks/use_kibana';
 import type { UnitChange } from '../../../../services/unit_changes';
 import type { UnitProblem } from '../../../../services/unit_problems';
@@ -25,52 +25,40 @@ const getCheckErrorCodes = (check: Extract<UnitReviewCheck, { status: 'invalid' 
 };
 
 /**
- * Opening a review with changes is the first save attempt, and each accepted retry adds one. A
- * review that blocks Save reports its failure once, after the attempt. Returns the tracked save.
+ * Reports each opening of the review once, and once more when the review blocks Save. The canvas
+ * machine reports the save attempts, because only it knows which Save clicks are accepted.
  */
 export const useTrackReview = ({
   isReviewOpen,
   changes,
   problems,
   check,
-  saveFromReview,
 }: {
   isReviewOpen: boolean;
   changes: UnitChange[];
   problems: UnitProblem[];
   check: UnitReviewCheck;
-  saveFromReview: () => boolean;
-}): (() => void) => {
+}): void => {
   const {
     services: { telemetryClient },
   } = useKibana();
-  const latestChanges = useRef(changes);
-  latestChanges.current = changes;
   const hasReportedOpen = useRef(false);
   const hasReportedBlocked = useRef(false);
-  const hasSaveStarted = useRef(false);
-
-  const reportAttempt = useCallback(
-    () =>
-      safeTrack(() =>
-        telemetryClient.trackConfigSaveAttempted({
-          surface: 'canvas',
-          changed_node_types: toChangedNodeTypes(latestChanges.current),
-        })
-      ),
-    [telemetryClient]
-  );
 
   useEffect(() => {
     if (!isReviewOpen) {
       hasReportedOpen.current = false;
       hasReportedBlocked.current = false;
-      hasSaveStarted.current = false;
       return;
     }
-    if (!hasReportedOpen.current && changes.length > 0) {
+    if (!hasReportedOpen.current) {
       hasReportedOpen.current = true;
-      reportAttempt();
+      safeTrack(() =>
+        telemetryClient.trackConfigReviewOpened({
+          surface: 'canvas',
+          changed_node_types: toChangedNodeTypes(changes),
+        })
+      );
     }
     if (hasReportedBlocked.current) {
       return;
@@ -96,16 +84,5 @@ export const useTrackReview = ({
         })
       );
     }
-  }, [changes, check, isReviewOpen, problems, reportAttempt, telemetryClient]);
-
-  return useCallback(() => {
-    if (!saveFromReview()) {
-      return;
-    }
-    // The first accepted Save is the attempt that opening the review counted.
-    if (hasSaveStarted.current) {
-      reportAttempt();
-    }
-    hasSaveStarted.current = true;
-  }, [reportAttempt, saveFromReview]);
+  }, [changes, check, isReviewOpen, problems, telemetryClient]);
 };

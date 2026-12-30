@@ -52,6 +52,7 @@ import { getFormattedError } from '../../../../../util/errors';
 import {
   createTrackProcessingStepAddedAction,
   createTrackRoutingNodeAddedAction,
+  createTrackSaveAttemptedAction,
   createTrackSaveFailedAction,
   createTrackUnitDiscardedAction,
   createTrackUnitSavedAction,
@@ -347,6 +348,7 @@ export const canvasStateMachine = setup({
     notifyUnitSaved: getPlaceholderFor(createNotifyUnitSavedAction),
     trackRoutingNodeAdded: getPlaceholderFor(createTrackRoutingNodeAddedAction),
     trackProcessingStepAdded: getPlaceholderFor(createTrackProcessingStepAddedAction),
+    trackSaveAttempted: getPlaceholderFor(createTrackSaveAttemptedAction),
     trackUnitSaved: getPlaceholderFor(createTrackUnitSavedAction),
     trackSaveFailed: getPlaceholderFor(createTrackSaveFailedAction),
     trackUnitDiscarded: getPlaceholderFor(createTrackUnitDiscardedAction),
@@ -684,6 +686,7 @@ export const canvasStateMachine = setup({
                 'unit.save': {
                   guard: 'canSaveUnit',
                   target: 'validating',
+                  actions: 'trackSaveAttempted',
                 },
                 'unit.discard': DISCARD_TRANSITIONS,
                 'unit.reload': { target: 'reloading' },
@@ -796,6 +799,7 @@ export const canvasStateMachine = setup({
                 'unit.save': {
                   guard: 'canSaveUnit',
                   target: 'validating',
+                  actions: 'trackSaveAttempted',
                 },
                 'unit.discard': DISCARD_TRANSITIONS,
                 'unit.reload': { target: 'reloading' },
@@ -874,6 +878,7 @@ export function createCanvasMachineImplementations({
       notifyUnitSaved: createNotifyUnitSavedAction({ core }),
       trackRoutingNodeAdded: createTrackRoutingNodeAddedAction({ telemetryClient }),
       trackProcessingStepAdded: createTrackProcessingStepAddedAction({ telemetryClient }),
+      trackSaveAttempted: createTrackSaveAttemptedAction({ telemetryClient }),
       trackUnitSaved: createTrackUnitSavedAction({ telemetryClient }),
       trackSaveFailed: createTrackSaveFailedAction({ telemetryClient }),
       trackUnitDiscarded: createTrackUnitDiscardedAction({ telemetryClient }),

@@ -17,6 +17,7 @@ export const UNIT_EVENT_TYPES = {
   destinationCreated: 'streams-destination-created',
   routingNodeAdded: 'streams-routing-node-added',
   processingStepAdded: 'streams-processing-step-added',
+  configReviewOpened: 'streams-config-review-opened',
   configSaveAttempted: 'streams-config-save-attempted',
   configSaved: 'streams-config-saved',
   configSaveFailed: 'streams-config-save-failed',

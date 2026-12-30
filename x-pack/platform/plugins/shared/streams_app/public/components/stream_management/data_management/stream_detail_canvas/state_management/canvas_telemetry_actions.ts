@@ -73,6 +73,16 @@ export const createTrackProcessingStepAddedAction =
       });
     });
 
+export const createTrackSaveAttemptedAction =
+  ({ telemetryClient }: TelemetryDeps) =>
+  (args: CanvasActionArgs): void =>
+    safeTrack(() =>
+      telemetryClient.trackConfigSaveAttempted({
+        surface: 'canvas',
+        changed_node_types: getChangedNodeTypes(args),
+      })
+    );
+
 export const createTrackUnitSavedAction =
   ({ telemetryClient }: TelemetryDeps) =>
   (args: CanvasActionArgs): void => {

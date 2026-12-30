@@ -83,6 +83,8 @@ interface StreamsConfigChangeProps {
   changed_node_types: string[];
 }
 
+export type StreamsConfigReviewOpenedProps = StreamsConfigChangeProps;
+
 export type StreamsConfigSaveAttemptedProps = StreamsConfigChangeProps;
 
 export type StreamsConfigSavedProps = StreamsConfigChangeProps;

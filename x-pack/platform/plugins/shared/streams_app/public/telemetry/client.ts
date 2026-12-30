@@ -54,6 +54,7 @@ import {
 
 import type {
   StreamsConfigDiscardedProps,
+  StreamsConfigReviewOpenedProps,
   StreamsConfigSaveAttemptedProps,
   StreamsConfigSaveFailedProps,
   StreamsConfigSavedProps,
@@ -180,6 +181,10 @@ export class StreamsTelemetryClient {
 
   public trackProcessingStepAdded(props: StreamsProcessingStepAddedProps) {
     this.report(UNIT_EVENT_TYPES.processingStepAdded, props);
+  }
+
+  public trackConfigReviewOpened(props: StreamsConfigReviewOpenedProps) {
+    this.report(UNIT_EVENT_TYPES.configReviewOpened, props);
   }
 
   public trackConfigSaveAttempted(props: StreamsConfigSaveAttemptedProps) {

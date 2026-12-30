@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { act, renderHook } from '@testing-library/react';
 import { createMemoryHistory } from 'history';
 import type { TimeState } from '@kbn/es-query';
 import type { AnalyticsServiceSetup } from '@kbn/core/public';
@@ -26,6 +27,7 @@ import type { ProcessingNodeRef } from '../../../../../services/unit_graph';
 import { createDefaultUnit, type Unit } from '../../../../../services/unit_repository';
 import type { UnitDestination } from '@kbn/streams-schema';
 import { diffUnits } from '../../../../../services/unit_changes';
+import type { UnitProblem } from '../../../../../services/unit_problems';
 import {
   getUnitDestinations,
   withUnitDestinations,
@@ -46,6 +48,13 @@ import { StreamsTelemetryClient } from '../../../../../telemetry/client';
 import * as unitValueSets from '../../../../../telemetry/unit_value_sets';
 import { waitForUnitSettled } from './wait_for_unit_settled';
 import { selectIsDiscardRunning } from './use_canvas_state';
+import { useTrackReview } from '../use_track_review';
+import { useUnitReview } from '../use_unit_review';
+
+const mockServices: { telemetryClient?: StreamsTelemetryClient } = {};
+jest.mock('../../../../../hooks/use_kibana', () => ({
+  useKibana: () => ({ services: mockServices }),
+}));
 
 const timeState: TimeState = {
   timeRange: { from: 'now-15m', to: 'now' },
@@ -93,6 +102,7 @@ const reportEvent = jest.fn();
 const telemetryClient = new StreamsTelemetryClient({
   reportEvent,
 } as unknown as AnalyticsServiceSetup);
+mockServices.telemetryClient = telemetryClient;
 
 const reported = (eventType: string) =>
   reportEvent.mock.calls.filter(([type]) => type === eventType).map(([, props]) => props);
@@ -1479,7 +1489,9 @@ describe('canvas saves and discards with local destinations and new sources', ()
     await save(ready);
 
     expect(persist).toHaveBeenLastCalledWith(unitWithLocal, undefined);
-    expect(reported('streams-config-save-attempted')).toEqual([]);
+    expect(reported('streams-config-save-attempted')).toEqual([
+      { surface: 'canvas', changed_node_types: ['destination'] },
+    ]);
     expect(reported('streams-config-saved')).toEqual([
       { surface: 'canvas', changed_node_types: ['destination'] },
     ]);
@@ -1502,6 +1514,81 @@ describe('canvas saves and discards with local destinations and new sources', ()
     expect(context().error).toBeDefined();
     expect(core.notifications.toasts.addError).toHaveBeenCalledTimes(1);
     expect(context().saveOutcomeUnknown).toBe(false);
+  });
+
+  describe('review telemetry', () => {
+    const openReview = (problems: UnitProblem[] = []) => {
+      stageLocal(unitWithLocal, 'local-es');
+      const { unit: saved, nextUnit } = context();
+      const changes = diffUnits(saved, nextUnit);
+      const { result } = renderHook(() => {
+        const review = useUnitReview({
+          saveUnit: () => {
+            actor.send({ type: 'unit.save' });
+            return true;
+          },
+          isSaving: true,
+          hasUnsavedChanges: true,
+          discardBeforeLeaving: jest.fn(),
+        });
+        useTrackReview({
+          isReviewOpen: review.isReviewOpen,
+          changes,
+          problems,
+          check: { status: 'idle' },
+        });
+        return review;
+      });
+      act(() => result.current.openReview());
+      return {
+        click: () =>
+          act(() => {
+            result.current.saveFromReview();
+          }),
+        cancel: () => act(() => result.current.closeReview()),
+      };
+    };
+    const counts = () => ({
+      opened: reported('streams-config-review-opened').length,
+      attempted: reported('streams-config-save-attempted').length,
+      failed: reported('streams-config-save-failed').map(({ stage }) => stage),
+      saved: reported('streams-config-saved').length,
+    });
+
+    it('counts no attempt when the review is cancelled', () => {
+      openReview().cancel();
+
+      expect(counts()).toEqual({ opened: 1, attempted: 0, failed: [], saved: 0 });
+    });
+
+    it('counts one attempt for a save, also on a double click', async () => {
+      const { click } = openReview();
+      click();
+      click();
+      await waitFor(actor, ready);
+
+      expect(counts()).toEqual({ opened: 1, attempted: 1, failed: [], saved: 1 });
+      expect(reported('streams-config-save-attempted')).toEqual(
+        reported('streams-config-review-opened')
+      );
+    });
+
+    it('counts a retry after a failed save in the same review', async () => {
+      persist.mockRejectedValueOnce(kibanaError(400));
+      const { click } = openReview();
+      click();
+      await waitFor(actor, failed);
+      click();
+      await waitFor(actor, ready);
+
+      expect(counts()).toEqual({ opened: 1, attempted: 2, failed: ['persist'], saved: 1 });
+    });
+
+    it('counts a blocked review with no attempt', () => {
+      openReview([{ code: 'rule_without_target', message: 'private message' }]);
+
+      expect(counts()).toEqual({ opened: 1, attempted: 0, failed: ['validate'], saved: 0 });
+    });
   });
 
   it('knows nothing was stored when Kibana refuses the Save before any write', async () => {

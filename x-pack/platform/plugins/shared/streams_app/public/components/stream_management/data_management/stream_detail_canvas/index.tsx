@@ -300,12 +300,11 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     validate: validateUnit,
     onDiagnostics: markCheckDiagnostics,
   });
-  const saveFromReviewTracked = useTrackReview({
+  useTrackReview({
     isReviewOpen,
     changes: unitChanges,
     problems: reviewProblems,
     check: reviewCheck,
-    saveFromReview,
   });
   const [isDiscardOpen, setIsDiscardOpen] = useState(false);
   const [discardStarted, setDiscardStarted] = useState(false);
@@ -956,7 +955,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
           diagnostics={reviewSaveStarted ? saveDiagnostics : []}
           check={reviewCheck}
           onCancel={closeReview}
-          onSave={saveFromReviewTracked}
+          onSave={saveFromReview}
         />
       )}
       {isDiscardOpen && (

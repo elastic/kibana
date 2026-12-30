@@ -9,6 +9,7 @@ import type { AnalyticsServiceSetup } from '@kbn/core-analytics-browser';
 import { UNIT_EVENT_TYPES } from './unit_constants';
 import {
   streamsConfigDiscardedSchema,
+  streamsConfigReviewOpenedSchema,
   streamsConfigSaveAttemptedSchema,
   streamsConfigSaveFailedSchema,
   streamsConfigSavedSchema,
@@ -72,6 +73,10 @@ export const registerUnitEventTypes = (analytics: AnalyticsServiceSetup): void =
   analytics.registerEventType({
     eventType: UNIT_EVENT_TYPES.processingStepAdded,
     schema: streamsProcessingStepAddedSchema,
+  });
+  analytics.registerEventType({
+    eventType: UNIT_EVENT_TYPES.configReviewOpened,
+    schema: streamsConfigReviewOpenedSchema,
   });
   analytics.registerEventType({
     eventType: UNIT_EVENT_TYPES.configSaveAttempted,

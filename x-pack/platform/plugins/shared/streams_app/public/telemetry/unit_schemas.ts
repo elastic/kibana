@@ -8,6 +8,7 @@
 import type { RootSchema } from '@elastic/ebt';
 import type {
   StreamsConfigDiscardedProps,
+  StreamsConfigReviewOpenedProps,
   StreamsConfigSaveAttemptedProps,
   StreamsConfigSaveFailedProps,
   StreamsConfigSavedProps,
@@ -128,13 +129,16 @@ export const streamsProcessingStepAddedSchema: RootSchema<StreamsProcessingStepA
   processor_count: long('The number of processors in the applied draft'),
 };
 
-const configChangeSchema = (action: 'save' | 'discard') => ({
+const configChangeSchema = (action: 'review' | 'save' | 'discard') => ({
   surface: keyword(`The surface the ${action} came from: canvas`),
   changed_node_types: keywordArray(
     CHANGED_NODE_TYPES_DESCRIPTION,
     CHANGED_NODE_TYPE_ITEM_DESCRIPTION
   ),
 });
+
+export const streamsConfigReviewOpenedSchema: RootSchema<StreamsConfigReviewOpenedProps> =
+  configChangeSchema('review');
 
 export const streamsConfigSaveAttemptedSchema: RootSchema<StreamsConfigSaveAttemptedProps> =
   configChangeSchema('save');

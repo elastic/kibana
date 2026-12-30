@@ -13,7 +13,7 @@ import { useTrackReview } from './use_track_review';
 import type { UnitReviewCheck } from './use_unit_review_check';
 
 const mockTelemetryClient = {
-  trackConfigSaveAttempted: jest.fn(),
+  trackConfigReviewOpened: jest.fn(),
   trackConfigSaveFailed: jest.fn(),
 };
 
@@ -34,7 +34,6 @@ const invalidCheck = (overrides: Partial<Extract<UnitReviewCheck, { status: 'inv
 
 type Props = Parameters<typeof useTrackReview>[0];
 
-const saveFromReview = jest.fn<boolean, []>();
 const renderReview = (initialProps: Partial<Props> = {}, options = {}) =>
   renderHook((props: Props) => useTrackReview(props), {
     initialProps: {
@@ -42,60 +41,35 @@ const renderReview = (initialProps: Partial<Props> = {}, options = {}) =>
       changes,
       problems: [],
       check: { status: 'idle' } as UnitReviewCheck,
-      saveFromReview,
       ...initialProps,
     },
     ...options,
   });
 
 describe('useTrackReview', () => {
-  const { trackConfigSaveAttempted: attempt, trackConfigSaveFailed: failed } = mockTelemetryClient;
+  const { trackConfigReviewOpened: opened, trackConfigSaveFailed: failed } = mockTelemetryClient;
 
   beforeEach(() => {
-    attempt.mockReset();
+    opened.mockReset();
     failed.mockReset();
-    saveFromReview.mockReset().mockReturnValue(true);
   });
 
-  it('counts each review and accepted retry once, including under StrictMode', () => {
-    const { result, rerender } = renderReview({}, { wrapper: React.StrictMode });
-    expect(attempt).toHaveBeenCalledWith({ surface: 'canvas', changed_node_types: ['source'] });
+  it('reports each opening once, including under StrictMode', () => {
+    const idle: UnitReviewCheck = { status: 'idle' };
+    const { rerender } = renderReview({}, { wrapper: React.StrictMode });
+    rerender({ isReviewOpen: true, changes: [...changes], problems: [], check: idle });
+    expect(opened.mock.calls).toEqual([[{ surface: 'canvas', changed_node_types: ['source'] }]]);
 
-    result.current();
-    expect(attempt).toHaveBeenCalledTimes(1);
-
-    saveFromReview.mockReturnValueOnce(false);
-    result.current();
-    expect(attempt).toHaveBeenCalledTimes(1);
-
-    result.current();
-    expect(attempt).toHaveBeenCalledTimes(2);
-
-    rerender({
-      isReviewOpen: false,
-      changes,
-      problems: [],
-      check: { status: 'idle' },
-      saveFromReview,
-    });
-    rerender({
-      isReviewOpen: true,
-      changes,
-      problems: [],
-      check: { status: 'idle' },
-      saveFromReview,
-    });
-    result.current();
-    expect(attempt).toHaveBeenCalledTimes(3);
-    result.current();
-    expect(attempt).toHaveBeenCalledTimes(4);
+    rerender({ isReviewOpen: false, changes, problems: [], check: idle });
+    rerender({ isReviewOpen: true, changes, problems: [], check: idle });
+    expect(opened).toHaveBeenCalledTimes(2);
   });
 
-  it('reports the attempt before the validate failure of a blocked review', () => {
+  it('reports the opening before the validate failure of a blocked review', () => {
     const problem: UnitProblem = { code: 'duplicate_source_ids', message: 'private message' };
     renderReview({ problems: [problem] });
 
-    expect(attempt).toHaveBeenCalledTimes(1);
+    expect(opened).toHaveBeenCalledTimes(1);
     expect(failed.mock.calls).toEqual([
       [
         {
@@ -106,7 +80,7 @@ describe('useTrackReview', () => {
         },
       ],
     ]);
-    expect(attempt.mock.invocationCallOrder[0]).toBeLessThan(failed.mock.invocationCallOrder[0]);
+    expect(opened.mock.invocationCallOrder[0]).toBeLessThan(failed.mock.invocationCallOrder[0]);
   });
 
   it('reports a failed check once, counting errors before deduplicating their messages', () => {
@@ -114,10 +88,10 @@ describe('useTrackReview', () => {
     expect(failed).not.toHaveBeenCalled();
 
     const check = invalidCheck({ codes: ['E034_SCHEMA_VIOLATION', 'private code'], errorCount: 2 });
-    rerender({ isReviewOpen: true, changes, problems: [], check, saveFromReview });
-    rerender({ isReviewOpen: true, changes, problems: [], check: { ...check }, saveFromReview });
+    rerender({ isReviewOpen: true, changes, problems: [], check });
+    rerender({ isReviewOpen: true, changes, problems: [], check: { ...check } });
 
-    expect(attempt).toHaveBeenCalledTimes(1);
+    expect(opened).toHaveBeenCalledTimes(1);
     expect(failed.mock.calls).toEqual([
       [
         {
