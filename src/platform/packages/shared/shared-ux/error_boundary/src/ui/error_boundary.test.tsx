@@ -138,4 +138,39 @@ describe('<KibanaErrorBoundary>', () => {
       { labels: { error_type: 'PageFatalReactError' } }
     );
   });
+
+  it('copies the full error message and component stack to the clipboard', async () => {
+    let copiedText = '';
+    const originalExecCommand = document.execCommand;
+    document.execCommand = jest.fn((command: string) => {
+      if (command === 'copy') {
+        copiedText = window.getSelection()?.toString() ?? '';
+        return true;
+      }
+      return false;
+    });
+
+    try {
+      const { findByRole, findByTestId } = render(
+        <Template>
+          <BadComponent />
+        </Template>
+      );
+      await userEvent.click(await findByTestId('clickForErrorBtn'));
+      await userEvent.click(await findByTestId('errorBoundaryFatalShowDetailsBtn'));
+
+      const detailsText = (await findByTestId('errorBoundaryFatalDetailsErrorString')).textContent;
+      const copyButton = await findByRole('button', {
+        name: strings.details.copyToClipboardButton(),
+      });
+      await userEvent.click(copyButton);
+
+      expect(copiedText).toBe(detailsText);
+      expect(copiedText).toContain('Error: This is an error to show the test user!');
+      expect(copiedText).toContain('The above error occurred in BadComponent:');
+      expect(copiedText).toContain('at BadComponent');
+    } finally {
+      document.execCommand = originalExecCommand;
+    }
+  });
 });

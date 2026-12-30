@@ -182,6 +182,34 @@ describe('<RolesGridPage />', () => {
     }
   );
 
+  it('refreshes with the current filters when a pending delete finishes', async () => {
+    const deletion = Promise.withResolvers<void>();
+    apiClientMock.deleteRole.mockReturnValue(deletion.promise);
+    renderGrid();
+    await screen.findByTestId('rolesTable');
+    fireEvent.click(screen.getAllByTestId('euiCollapsedItemActionsButton')[0]);
+    fireEvent.click(await screen.findByTestId('delete-role-action-test-role-1'));
+    fireEvent.click(screen.getByTestId('confirmModalConfirmButton'));
+    await waitFor(() => expect(apiClientMock.deleteRole).toHaveBeenCalledWith('test-role-1'));
+
+    // dismiss the dialog while the delete is pending, then change the filter
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('showReservedRolesSwitch'));
+    await waitFor(() =>
+      expect(apiClientMock.queryRoles).toHaveBeenLastCalledWith(
+        expect.objectContaining({ filters: { showReservedRoles: false } })
+      )
+    );
+    apiClientMock.queryRoles.mockClear();
+
+    await act(async () => deletion.resolve());
+    expect(apiClientMock.queryRoles).toHaveBeenCalledTimes(1);
+    expect(apiClientMock.queryRoles).toHaveBeenCalledWith(
+      expect.objectContaining({ filters: { showReservedRoles: false } })
+    );
+  });
+
   it(`renders reserved roles as such`, async () => {
     const wrapper = mountWithIntl(
       <RolesGridPage

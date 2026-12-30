@@ -18,7 +18,7 @@ import type { PackageSpecTags } from '../../../../types';
 import { appContextService } from '../../../app_context';
 
 import type { ArchiveAsset } from './install';
-import { KibanaSavedObjectTypeMapping } from './install';
+import { KibanaSavedObjectTypeMapping } from './saved_object_type_mapping';
 
 interface ObjectReference {
   type: string;

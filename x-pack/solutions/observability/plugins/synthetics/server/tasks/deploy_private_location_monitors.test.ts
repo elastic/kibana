@@ -79,7 +79,6 @@ describe('DeployPrivateLocationMonitors.getAllMonitorConfigs', () => {
 
     // verify returned structure contains expected keys
     expect(res).toHaveProperty('configsBySpaces');
-    expect(res).toHaveProperty('paramsBySpace');
     expect(res).toHaveProperty('maintenanceWindows');
   });
 });
@@ -120,8 +119,95 @@ describe('DeployPrivateLocationMonitors.mixParamsWithMonitors', () => {
 
     expect(monitorSpaceIds.has('space1')).toBe(true);
     expect(configsBySpaces.space1).toHaveLength(1);
-    expect(JSON.parse(configsBySpaces.space1[0].params as string)).toEqual({
+    expect(JSON.parse(configsBySpaces.space1[0].config.params as string)).toEqual({
       GLOBAL_KEY: 'global_value',
     });
+    expect(configsBySpaces.space1[0].globalParams).toEqual({ GLOBAL_KEY: 'global_value' });
+  });
+});
+
+describe('DeployPrivateLocationMonitors.syncAllPackagePolicies monitor params', () => {
+  const privateLocation = { id: 'pl-1', label: 'Private Location 1', agentPolicyId: 'ap-1' };
+
+  const httpMonitor = (id: string, url: string, monitorParams: Record<string, string>) => ({
+    id,
+    type: 'synthetics-monitor-multi-space',
+    namespaces: ['space1'],
+    attributes: {
+      type: 'http',
+      name: `HTTP ${id}`,
+      urls: url,
+      schedule: { number: '3', unit: 'm' },
+      locations: [{ id: privateLocation.id, isServiceManaged: false }],
+      // project monitors pushed with `--params` keep them in the monitor's secrets
+      secrets: JSON.stringify({ params: JSON.stringify(monitorParams) }),
+    },
+  });
+
+  const syncWithMonitors = async (
+    monitors: unknown[],
+    paramsBySpace: Record<string, Record<string, string>>
+  ) => {
+    (MonitorConfigRepository as unknown as jest.Mock).mockImplementation(() => ({
+      findDecryptedMonitors: jest.fn().mockResolvedValue(monitors),
+    }));
+    const editMonitors = jest.fn().mockResolvedValue({ failedUpdates: [], failedCreates: [] });
+    const deployer = new DeployPrivateLocationMonitors(mockServerSetup, {
+      syntheticsService: {
+        getSyntheticsParams: jest.fn().mockResolvedValue(paramsBySpace),
+        getMaintenanceWindows: jest.fn().mockResolvedValue([]),
+      },
+      privateLocationAPI: { editMonitors },
+    } as any);
+
+    await deployer.syncAllPackagePolicies({
+      allPrivateLocations: [privateLocation] as any,
+      soClient: mockSoClient as any,
+      encryptedSavedObjects: mockEncryptedSo,
+    });
+
+    expect(editMonitors).toHaveBeenCalledTimes(1);
+    return editMonitors.mock.calls[0][0] as Array<{
+      config: { id: string; urls: string };
+      globalParams: Record<string, string>;
+    }>;
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('resolves lightweight monitor fields against params defined only on the monitor', async () => {
+    const [{ config, globalParams }] = await syncWithMonitors(
+      [httpMonitor('m1', 'https://${host}/health', { host: 'example.com' })],
+      { space1: { GLOBAL_KEY: 'global_value' } }
+    );
+
+    expect(config.urls).toBe('https://${host}/health');
+    expect(globalParams).toEqual({ GLOBAL_KEY: 'global_value', host: 'example.com' });
+  });
+
+  it('lets a monitor param override a global param with the same key', async () => {
+    const [{ globalParams }] = await syncWithMonitors(
+      [httpMonitor('m1', 'https://${host}/health', { host: 'monitor.example.com' })],
+      { space1: { host: 'global.example.com' } }
+    );
+
+    expect(globalParams).toEqual({ host: 'monitor.example.com' });
+  });
+
+  it('keeps each monitor its own params', async () => {
+    const configs = await syncWithMonitors(
+      [
+        httpMonitor('m1', 'https://${host}/health', { host: 'one.example.com' }),
+        httpMonitor('m2', 'https://${host}/health', { host: 'two.example.com' }),
+      ],
+      { space1: {} }
+    );
+
+    expect(configs.map(({ globalParams }) => globalParams)).toEqual([
+      { host: 'one.example.com' },
+      { host: 'two.example.com' },
+    ]);
   });
 });

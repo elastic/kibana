@@ -248,4 +248,50 @@ describe('AlertsClient', () => {
       `);
     });
   });
+
+  describe('ensureAllAlertsAuthorizedRead', () => {
+    const index = '.alerts-security.alerts-default';
+
+    const mockAlert = (spaceIds: string[]) => {
+      esClientMock.mget.mockResponseOnce({
+        docs: [
+          {
+            found: true,
+            _id: 'alert-1',
+            _index: index,
+            _source: {
+              'kibana.alert.rule.rule_type_id': 'test-rule-type-1',
+              'kibana.alert.rule.consumer': 'foo',
+              'kibana.space_ids': spaceIds,
+            },
+          },
+        ],
+      });
+    };
+
+    it('authorizes an alert of the current space', async () => {
+      mockAlert(['space-1']);
+
+      await alertsClient.ensureAllAlertsAuthorizedRead({ alerts: [{ id: 'alert-1', index }] });
+
+      expect(alertingAuthMock.ensureAuthorized).toHaveBeenCalledWith({
+        ruleTypeId: 'test-rule-type-1',
+        consumer: 'foo',
+        operation: 'get',
+        entity: 'alert',
+      });
+    });
+
+    it('rejects an alert of another space', async () => {
+      mockAlert(['space-2']);
+
+      await expect(
+        alertsClient.ensureAllAlertsAuthorizedRead({ alerts: [{ id: 'alert-1', index }] })
+      ).rejects.toMatchInlineSnapshot(
+        `[Error: Unable to find alerts with id of "alert-1" in the current space and operation get]`
+      );
+
+      expect(alertingAuthMock.ensureAuthorized).not.toHaveBeenCalled();
+    });
+  });
 });

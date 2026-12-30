@@ -9,12 +9,17 @@ import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
 
+import {
+  getAllMissingPrivileges,
+  getMissingPrivilegesErrorMessage,
+} from '../../../../../common/entity_analytics/privileges';
 import { buildInitRequestBodyValidation } from './validation';
 import type { InitEntityStoreResponse } from '../../../../../common/api/entity_analytics/entity_store/enable.gen';
 import { API_VERSIONS, APP_ID } from '../../../../../common/constants';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
 import { checkAndInitAssetCriticalityResources } from '../../asset_criticality/check_and_init_asset_criticality_resources';
 import { InitEntityStoreRequestBody } from '../../../../../common/api/entity_analytics/entity_store/enable.gen';
+import { buildIndexPatterns, mergeEntityStoreIndices } from '../utils';
 
 export const enableEntityStoreRoute = (
   router: EntityAnalyticsRoutesDeps['router'],
@@ -45,13 +50,38 @@ export const enableEntityStoreRoute = (
         const siemResponse = buildSiemResponse(response);
         const secSol = await context.securitySolution;
         const { pipelineDebugMode } = config.entityAnalytics.entityStore.developer;
-
-        await checkAndInitAssetCriticalityResources(context, logger);
+        const { getSpaceId, getAppClient, getDataViewsService } = secSol;
+        const entityStoreClient = secSol.getEntityStoreDataClient();
 
         try {
-          const body: InitEntityStoreResponse = await secSol
-            .getEntityStoreDataClient()
-            .enable(request.body, { pipelineDebugMode });
+          // Enabling creates indices, transforms, pipelines and an API key, so it requires the
+          // same Elasticsearch privileges as initializing the entity engines. The Kibana feature
+          // privilege alone does not gate this, so enforce the init privileges before doing any work.
+          const securitySolutionIndices = await buildIndexPatterns(
+            getSpaceId(),
+            getAppClient(),
+            getDataViewsService()
+          );
+          const privileges = await entityStoreClient.getEntityStoreInitPrivileges(
+            mergeEntityStoreIndices(securitySolutionIndices, request.body.indexPattern)
+          );
+
+          if (!privileges.has_all_required) {
+            const missingPrivilegesMsg = getMissingPrivilegesErrorMessage(
+              getAllMissingPrivileges(privileges)
+            );
+
+            return siemResponse.error({
+              statusCode: 403,
+              body: `User does not have the required privileges to enable the entity store\n${missingPrivilegesMsg}`,
+            });
+          }
+
+          await checkAndInitAssetCriticalityResources(context, logger);
+
+          const body: InitEntityStoreResponse = await entityStoreClient.enable(request.body, {
+            pipelineDebugMode,
+          });
 
           return response.ok({ body });
         } catch (e) {

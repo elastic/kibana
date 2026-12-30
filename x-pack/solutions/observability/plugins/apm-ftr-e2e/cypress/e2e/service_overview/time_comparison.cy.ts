@@ -179,7 +179,7 @@ describe.skip('Service overview: Time Comparison', () => {
       const offset = `offset=1d`;
 
       // When the page loads it fetches all APIs with comparison time range
-      cy.wait(apisToIntercept.map(({ name }) => `@${name}`)).then((interceptions) => {
+      cy.wait(apisToIntercept.map(({ name }) => `@${name}` as const)).then((interceptions) => {
         interceptions.map((interception) => {
           expect(interception.request.url).include(offset);
         });
@@ -191,7 +191,7 @@ describe.skip('Service overview: Time Comparison', () => {
       cy.contains('Comparison').click();
       cy.getByTestSubj('comparisonSelect').should('be.disabled');
       // When comparison is disabled APIs are called withou comparison time range
-      cy.wait(apisToIntercept.map(({ name }) => `@${name}`)).then((interceptions) => {
+      cy.wait(apisToIntercept.map(({ name }) => `@${name}` as const)).then((interceptions) => {
         interceptions.map((interception) => {
           expect(interception.request.url).not.include(offset);
         });

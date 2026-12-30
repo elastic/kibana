@@ -11,8 +11,14 @@ import { ElasticsearchAssetType, PACKAGES_SAVED_OBJECT_TYPE } from '../../../../
 import { packagePolicyService } from '../..';
 import { auditLoggingService } from '../../audit_logging';
 import { deleteTransforms } from '../elasticsearch/transform/remove';
+import { deleteIlms } from '../elasticsearch/datastream_ilm/remove';
 
-import { deleteESAssets, deletePrerequisiteAssets, removeInstallation } from './remove';
+import {
+  deleteESAsset,
+  deleteESAssets,
+  deletePrerequisiteAssets,
+  removeInstallation,
+} from './remove';
 
 jest.mock('../..', () => {
   return {
@@ -39,6 +45,7 @@ jest.mock('../..', () => {
   };
 });
 jest.mock('../../audit_logging');
+jest.mock('../elasticsearch/datastream_ilm/remove');
 
 jest.mock('../elasticsearch/transform/remove', () => ({
   deleteTransforms: jest.fn().mockResolvedValue(undefined),
@@ -129,7 +136,8 @@ describe('deleteESAsset', () => {
             type: ElasticsearchAssetType.componentTemplate,
           },
         ],
-        esClient
+        esClient,
+        'my_package'
       )
     );
 
@@ -146,7 +154,8 @@ describe('deleteESAsset', () => {
             type: ElasticsearchAssetType.componentTemplate,
           },
         ],
-        esClient
+        esClient,
+        'my_package'
       )
     );
 
@@ -154,6 +163,63 @@ describe('deleteESAsset', () => {
       { name: 'logs-nginx.access@package' },
       expect.anything()
     );
+  });
+
+  describe('ILM policies are deleted on behalf of a package', () => {
+    beforeEach(() => {
+      jest.mocked(deleteIlms).mockClear();
+    });
+
+    it.each([
+      ElasticsearchAssetType.ilmPolicy,
+      ElasticsearchAssetType.dataStreamIlmPolicy,
+    ] as const)('passes the package name when deleting a %s', async (type) => {
+      const esClient = elasticsearchServiceMock.createInternalClient();
+
+      await deleteESAsset({ id: 'policy-1', type }, esClient, 'my_package');
+
+      expect(deleteIlms).toHaveBeenCalledWith(esClient, ['policy-1'], 'my_package');
+    });
+
+    it.each([
+      ElasticsearchAssetType.ilmPolicy,
+      ElasticsearchAssetType.dataStreamIlmPolicy,
+    ] as const)('refuses to delete a %s without the name of the package', async (type) => {
+      const esClient = elasticsearchServiceMock.createInternalClient();
+
+      await expect(deleteESAsset({ id: 'policy-1', type }, esClient)).rejects.toThrow(
+        `Cannot delete ${type} policy-1 without the name of its package`
+      );
+      expect(deleteIlms).not.toHaveBeenCalled();
+    });
+
+    it('deleteESAssets passes the package name on to every asset', async () => {
+      const esClient = elasticsearchServiceMock.createInternalClient();
+
+      await Promise.all(
+        deleteESAssets(
+          [
+            { id: 'policy-1', type: ElasticsearchAssetType.ilmPolicy },
+            { id: 'ds-policy', type: ElasticsearchAssetType.dataStreamIlmPolicy },
+          ],
+          esClient,
+          'my_package'
+        )
+      );
+
+      expect(deleteIlms).toHaveBeenCalledWith(esClient, ['policy-1'], 'my_package');
+      expect(deleteIlms).toHaveBeenCalledWith(esClient, ['ds-policy'], 'my_package');
+    });
+
+    it('does not need the package name for assets that are not ILM policies', async () => {
+      const esClient = elasticsearchServiceMock.createInternalClient();
+
+      await deleteESAsset(
+        { id: 'pipeline-1', type: ElasticsearchAssetType.ingestPipeline },
+        esClient
+      );
+      expect(deleteIlms).not.toHaveBeenCalled();
+    });
   });
 });
 

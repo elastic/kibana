@@ -557,6 +557,7 @@ export default ({ getService }: FtrProviderContext): void => {
         afterEach(async () => {
           await deleteAllAlerts(supertest, log, es);
           await deleteAllRules(supertest, log);
+          await deleteAllRules(supertest, log, 'space1');
           await esArchiver.unload(
             'x-pack/solutions/security/test/fixtures/es_archives/auditbeat/hosts'
           );
@@ -632,7 +633,8 @@ export default ({ getService }: FtrProviderContext): void => {
             auth: caseAuth,
           });
 
-          const signals = await createSecuritySolutionAlerts(supertest, log);
+          const alertSpace = caseAuth?.space ?? undefined;
+          const signals = await createSecuritySolutionAlerts(supertest, log, 1, alertSpace);
 
           const alert = signals.hits.hits[0];
           expect(alert._source?.[ALERT_WORKFLOW_STATUS]).eql('open');
@@ -645,7 +647,7 @@ export default ({ getService }: FtrProviderContext): void => {
             auth: attachmentAuth,
           });
 
-          const updatedAlert = await getSecuritySolutionAlerts(supertest, [alert._id!]);
+          const updatedAlert = await getSecuritySolutionAlerts(supertest, [alert._id!], alertSpace);
 
           expect(updatedAlert.hits.hits[0]._source?.[ALERT_WORKFLOW_STATUS]).eql(
             expectedAlertStatus
@@ -786,7 +788,7 @@ export default ({ getService }: FtrProviderContext): void => {
             { user: superUser, space: 'space1' }
           );
 
-          const signals = await createSecuritySolutionAlerts(supertest, log);
+          const signals = await createSecuritySolutionAlerts(supertest, log, 1, 'space1');
           const alert = signals.hits.hits[0];
 
           await createCommentAndRefreshIndex({
@@ -809,7 +811,7 @@ export default ({ getService }: FtrProviderContext): void => {
             { user: superUser, space: 'space1' }
           );
 
-          const signals = await createSecuritySolutionAlerts(supertest, log);
+          const signals = await createSecuritySolutionAlerts(supertest, log, 1, 'space1');
           const alert = signals.hits.hits[0];
 
           await createCommentAndRefreshIndex({
@@ -832,7 +834,7 @@ export default ({ getService }: FtrProviderContext): void => {
             { user: superUser, space: 'space1' }
           );
 
-          const signals = await createSecuritySolutionAlerts(supertest, log);
+          const signals = await createSecuritySolutionAlerts(supertest, log, 1, 'space1');
           const alert = signals.hits.hits[0];
 
           await createCommentAndRefreshIndex({
@@ -842,6 +844,32 @@ export default ({ getService }: FtrProviderContext): void => {
             expectedHttpCode: 200,
             auth: { user: secSolutionOnlyReadNoIndexAlerts, space: 'space1' },
           });
+        });
+
+        it('should NOT attach an alert from another space to the case', async () => {
+          const postedCase = await createCase(
+            supertestWithoutAuth,
+            {
+              ...postCaseReq,
+              settings: { syncAlerts: false },
+            },
+            200,
+            { user: superUser, space: 'space2' }
+          );
+
+          const signals = await createSecuritySolutionAlerts(supertest, log, 1, 'space1');
+          const alert = signals.hits.hits[0];
+
+          await createCommentAndRefreshIndex({
+            caseId: postedCase.id,
+            alertId: alert._id!,
+            alertIndex: alert._index,
+            expectedHttpCode: 404,
+            auth: { user: superUser, space: 'space2' },
+          });
+
+          const updatedAlert = await getSecuritySolutionAlerts(supertest, [alert._id!], 'space1');
+          expect(updatedAlert.hits.hits[0]._source?.[ALERT_CASE_IDS]).eql(undefined);
         });
       });
 
@@ -857,20 +885,26 @@ export default ({ getService }: FtrProviderContext): void => {
           await esArchiver.unload('x-pack/platform/test/fixtures/es_archives/rule_registry/alerts');
         });
 
+        // The alert belongs to space1 and space2, so the cases that attach it live in space1.
         const bulkCreateAlertsAndVerifyCaseIdsInAlertSchema = async (totalCases: number) => {
           const cases = await Promise.all(
             [...Array(totalCases).keys()].map((index) =>
-              createCase(supertest, {
-                ...postCaseReq,
-                owner: 'observabilityFixture',
-                settings: { syncAlerts: false },
-              })
+              createCase(
+                supertestWithoutAuth,
+                {
+                  ...postCaseReq,
+                  owner: 'observabilityFixture',
+                  settings: { syncAlerts: false },
+                },
+                200,
+                superUserSpace1Auth
+              )
             )
           );
 
           for (const theCase of cases) {
             await createComment({
-              supertest,
+              supertest: supertestWithoutAuth,
               caseId: theCase.id,
               params: {
                 alertId,
@@ -882,6 +916,7 @@ export default ({ getService }: FtrProviderContext): void => {
                 owner: 'observabilityFixture',
                 type: AttachmentType.alert,
               },
+              auth: superUserSpace1Auth,
             });
           }
 
@@ -912,7 +947,7 @@ export default ({ getService }: FtrProviderContext): void => {
           const postedCase = cases[0];
 
           await createComment({
-            supertest,
+            supertest: supertestWithoutAuth,
             caseId: postedCase.id,
             params: {
               alertId,
@@ -924,6 +959,7 @@ export default ({ getService }: FtrProviderContext): void => {
               owner: 'observabilityFixture',
               type: AttachmentType.alert,
             },
+            auth: superUserSpace1Auth,
           });
 
           const alert = await getAlertById({
@@ -939,13 +975,19 @@ export default ({ getService }: FtrProviderContext): void => {
         it('should not add more than 10 cases to an alert', async () => {
           await bulkCreateAlertsAndVerifyCaseIdsInAlertSchema(10);
 
-          const postedCase = await createCase(supertest, {
-            ...postCaseReq,
-            settings: { syncAlerts: false },
-          });
+          const postedCase = await createCase(
+            supertestWithoutAuth,
+            {
+              ...postCaseReq,
+              settings: { syncAlerts: false },
+            },
+            200,
+            superUserSpace1Auth
+          );
 
           await createComment({
-            supertest,
+            supertest: supertestWithoutAuth,
+            auth: superUserSpace1Auth,
             caseId: postedCase.id,
             params: {
               alertId,

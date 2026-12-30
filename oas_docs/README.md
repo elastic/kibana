@@ -1,6 +1,6 @@
 # Kibana API reference documentation
 
-Documentation about our OpenAPI bundling workflow and configuration. See Kibana's hosted [stateful](https://www.elastic.co/docs/api/doc/kibana) and [serverless](https://www.elastic.co/docs/api/doc/serverless) docs.
+Documentation about our OpenAPI bundling workflow and configuration. See Kibana's hosted [stateful](https://www.elastic.co/docs/api/kibana) and [serverless](https://www.elastic.co/docs/api/kibana-serverless) docs.
 
 ## Workflow
 

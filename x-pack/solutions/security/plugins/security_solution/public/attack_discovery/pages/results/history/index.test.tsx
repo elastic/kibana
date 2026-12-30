@@ -13,6 +13,7 @@ import React from 'react';
 import { History } from '.';
 import { ATTACK_DISCOVERY_PATH } from '../../../../../common/constants';
 import { TestProviders } from '../../../../common/mock';
+import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { mockHistory } from '../../../../common/utils/route/mocks';
 import { getMockAttackDiscoveryAlerts } from '../../mock/mock_attack_discovery_alerts';
 import { useFindAttackDiscoveries } from '../../use_find_attack_discoveries';
@@ -78,6 +79,10 @@ jest.mock('../../../../common/lib/kibana', () => ({
     addInfo: jest.fn(),
     remove: jest.fn(),
   })),
+}));
+
+jest.mock('../../../../common/hooks/use_space_id', () => ({
+  useSpaceId: jest.fn(),
 }));
 
 jest.mock('../../use_dismiss_attack_discovery_generations', () => ({
@@ -154,6 +159,8 @@ const defaultProps = {
 describe('History', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    localStorage.clear();
+    (useSpaceId as jest.Mock).mockReturnValue('default');
 
     // Reset mocks to their default state
     (useFindAttackDiscoveries as jest.Mock).mockReturnValue({
@@ -235,6 +242,37 @@ describe('History', () => {
 
     await waitFor(() => {
       expect(refetchMock).toHaveBeenCalled();
+    });
+  });
+
+  describe('space isolation', () => {
+    const defaultSpaceKey = 'elasticAssistantDefault.attackDiscovery.historyQuery.default';
+    const customSpaceKey = 'elasticAssistantDefault.attackDiscovery.historyQuery.custom-space';
+
+    it('does not write the default space history query into a custom space once the space id resolves', () => {
+      localStorage.setItem(defaultSpaceKey, JSON.stringify('default-space-query'));
+      (useSpaceId as jest.Mock).mockReturnValue(undefined);
+
+      const { rerender } = render(
+        <TestProviders>
+          <Router history={historyMock}>
+            <History {...defaultProps} />
+          </Router>
+        </TestProviders>
+      );
+
+      (useSpaceId as jest.Mock).mockReturnValue('custom-space');
+      rerender(
+        <TestProviders>
+          <Router history={historyMock}>
+            <History {...defaultProps} />
+          </Router>
+        </TestProviders>
+      );
+
+      fireEvent.click(screen.getByTestId('superDatePickerApplyTimeButton'));
+
+      expect(JSON.parse(localStorage.getItem(customSpaceKey) ?? '""')).toBe('');
     });
   });
 

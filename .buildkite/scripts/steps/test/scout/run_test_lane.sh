@@ -8,8 +8,13 @@ SCOUT_SERVER_LOG=""
 PLAYWRIGHT_BIN="./node_modules/.bin/playwright"
 PLAYWRIGHT_WATCHDOG=".buildkite/scripts/steps/test/scout/run_playwright_with_watchdog.ts"
 HANG_DIAGNOSTICS_DIR=".scout/hang-diagnostics"
-# Hard cap per config, in case the watchdog itself fails. Slowest config is ~21m.
-CONFIG_RUN_TIMEOUT="30m"
+# Per-config run deadlines, see "Test run timeouts" in the kbn-scout README
+PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS="${PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS:-1800}"
+if [[ ! "$PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS" =~ ^[1-9][0-9]*$ ]]; then
+  echo "PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS must be a positive integer, got '$PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS'" >&2
+  exit 1
+fi
+CONFIG_RUN_TIMEOUT_SECONDS=$(( PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS + 600 ))
 
 LOAD_IDS=()
 LOAD_CONFIG_SETS=()
@@ -72,6 +77,13 @@ all_tests_passed() {
   [[ -f "$report" ]] && jq -e '.stats.unexpected == 0 and (.errors | length) == 0' "$report" > /dev/null 2>&1
 }
 
+# True if a config's JSON report records that Playwright stopped the run at its --global-timeout
+report_hit_global_timeout() {
+  local report
+  report="$(json_report_path "$1")"
+  [[ -f "$report" ]] && jq -e 'any(.errors[]?; (.message // "") | contains("Timed out waiting"))' "$report" > /dev/null 2>&1
+}
+
 # After a config fails, persist its failed spec files so the next attempt can re-run only those.
 # Spec-file level (not per-test) so state-sharing blocks (e.g. describe.serial) re-run together.
 snapshot_failed_specs() {
@@ -86,7 +98,15 @@ snapshot_failed_specs() {
 
   # `|| true`: a non-zero jq exit (e.g. truncated report after a crash) must not abort the lane.
   local failed_specs
-  failed_specs="$(jq -r '[.suites[]? | recurse(.suites[]?) | .specs[]? | select(.ok == false) | .file] | unique[]?' "$report" 2>/dev/null)" || true
+  # Also retry specs with tests that never got a verdict: after a timeout Playwright reports them as
+  # ok (skipped). Tests skipped on purpose have expectedStatus "skipped".
+  failed_specs="$(jq -r '
+    [.suites[]? | recurse(.suites[]?) | .specs[]?
+      | select(
+          .ok == false
+          or any(.tests[]?; .expectedStatus != "skipped" and all(.results[]?; .status == "skipped"))
+        )
+      | .file] | unique[]?' "$report" 2>/dev/null)" || true
 
   if [[ -z "$failed_specs" ]]; then
     echo "No failed spec files parsed for index $idx; whole config will re-run on retry"
@@ -257,6 +277,7 @@ run_scout_tests() {
     "--grep=$PLAYWRIGHT_GREP_TAG"
     "${PLAYWRIGHT_GREP_INVERT_ARGS[@]+"${PLAYWRIGHT_GREP_INVERT_ARGS[@]}"}"
     "--project=$PLAYWRIGHT_PROJECT"
+    "--global-timeout=$(( PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS * 1000 ))"
   )
 
   local pw_env=(
@@ -276,7 +297,7 @@ run_scout_tests() {
   mkdir -p "$HANG_DIAGNOSTICS_DIR"
 
   set +e
-  timeout --kill-after=1m "$CONFIG_RUN_TIMEOUT" \
+  timeout --kill-after=1m "${CONFIG_RUN_TIMEOUT_SECONDS}s" \
     node "$PLAYWRIGHT_WATCHDOG" "$(json_report_path "$idx")" env "${pw_env[@]}" "$PLAYWRIGHT_BIN" "${pw_args[@]}"
   local exit_code=$?
   set -e
@@ -290,6 +311,9 @@ run_scout_tests() {
       echo "Playwright hung after finishing $config_path, all tests passed"
       exit_code=0
     fi
+  elif [[ $exit_code -ne 0 ]] && report_hit_global_timeout "$idx"; then
+    # Playwright exits 1, not 124, when it stops itself at the global timeout
+    timed_out=true
   fi
 
   local elapsed=$(( $(date +%s) - start_time ))

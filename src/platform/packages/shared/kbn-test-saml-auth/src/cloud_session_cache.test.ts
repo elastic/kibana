@@ -88,6 +88,22 @@ describe('cloud_session_cache', () => {
       expect(await createCloudSessionCache({ log, dir })?.get(key)).toBe('mocked_token');
     });
 
+    test('keeps a default cached token for 30 minutes but not beyond', async () => {
+      const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(0);
+      try {
+        const cache = createCloudSessionCache({ log, dir });
+        await cache?.set(key, 'mocked_token');
+        nowSpy.mockReturnValue(29 * MINUTE_MS);
+
+        expect(await createCloudSessionCache({ log, dir })?.get(key)).toBe('mocked_token');
+
+        nowSpy.mockReturnValue(DEFAULT_TTL_MS + MINUTE_MS);
+        expect(await createCloudSessionCache({ log, dir })?.get(key)).toBeUndefined();
+      } finally {
+        nowSpy.mockRestore();
+      }
+    });
+
     test('does not share the session between users or Cloud hosts', async () => {
       const cache = createCloudSessionCache({ log, dir });
       await cache?.set(key, 'mocked_token');

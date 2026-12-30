@@ -190,6 +190,27 @@ describe('RuleExecutionStatus', () => {
       expect(status.warning).toBe(undefined);
     });
 
+    test('task state with lastRun error and lastRun warning keeps the error status', () => {
+      const ruleResultService = new RuleResultService();
+      const lastRunSetters = ruleResultService.getLastRunSetters();
+      lastRunSetters.addLastRunError('an error');
+      lastRunSetters.addLastRunWarning('a rule execution warning');
+
+      const { status } = executionStatusFromState({
+        stateWithMetrics: {
+          alertInstances: {},
+          metrics: executionMetrics,
+        },
+        ruleResultService,
+      });
+      expect(status.status).toBe('error');
+      expect(status.error).toEqual({ message: 'an error', reason: 'unknown' });
+      expect(status.warning).toEqual({
+        message: 'a rule execution warning',
+        reason: RuleExecutionStatusWarningReasons.EXECUTION,
+      });
+    });
+
     test('task state with framework warning and rule execution warning - only show framework warning', () => {
       const ruleResultService = new RuleResultService();
       const lastRunSetters = ruleResultService.getLastRunSetters();

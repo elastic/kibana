@@ -45,7 +45,8 @@ export const installIlmForDataStream = async (
   // delete all previous ilm
   await deleteIlms(
     esClient,
-    previousInstalledIlmEsAssets.map((asset) => asset.id)
+    previousInstalledIlmEsAssets.map((asset) => asset.id),
+    registryPackage.name
   );
 
   if (previousInstalledIlmEsAssets.length > 0) {

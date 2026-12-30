@@ -19,6 +19,10 @@ import {
 import { appContextService } from '../app_context';
 
 import { getNormalizedDataStreams } from '../../../common/services';
+import {
+  inputNotAllowedInAgentless,
+  isAgentlessIntegration,
+} from '../../../common/services/agentless_policy_helper';
 
 import type {
   FullAgentPolicyOutputPermissions,
@@ -310,7 +314,7 @@ export function storedPackagePoliciesToAgentPermissions(
         );
     }
 
-    return maybeAddAgentlessPermissions(packagePolicy, {
+    return maybeAddAgentlessPermissions(packagePolicy, pkg, {
       indices: dataStreamsWithValidNamespace.map((ds) => getDataStreamPrivileges(ds, namespace)),
       ...clusterRoleDescriptor,
     });
@@ -393,9 +397,33 @@ function universalProfilingPermissions(packagePolicyId: string): [string, Securi
 
 function maybeAddAgentlessPermissions(
   packagePolicy: PackagePolicy,
+  pkg: PackageInfo,
   existing: SecurityRoleDescriptor
 ): [string, SecurityRoleDescriptor] {
+  // Grant agentless index permissions only for a policy that is genuinely an agentless deployment,
+  // not when the stored flag alone says so: the package must be agentless-eligible and no enabled
+  // input may be one that agentless mode disallows. A valid agentless policy keeps the grant while
+  // an ineligible one does not.
   if (!packagePolicy.supports_agentless) {
+    return [packagePolicy.id, existing];
+  }
+
+  const isPackageEligible = isAgentlessIntegration(pkg);
+  const disallowedInputTypes = packagePolicy.inputs
+    .filter((input) => input.enabled && inputNotAllowedInAgentless(input.type, true))
+    .map((input) => input.type);
+
+  if (!isPackageEligible || disallowedInputTypes.length > 0) {
+    // The policy is marked agentless but is not a valid agentless deployment, so it does not get
+    // agentless index permissions. Log it so an affected policy can be found and fixed.
+    const reason = !isPackageEligible
+      ? `package "${pkg.name}" does not support agentless deployment mode`
+      : `input(s) not allowed in agentless deployment mode: ${disallowedInputTypes.join(', ')}`;
+    appContextService
+      .getLogger()
+      .warn(
+        `Package policy "${packagePolicy.id}" has agentless enabled but is not eligible (${reason}); agentless index permissions are not granted.`
+      );
     return [packagePolicy.id, existing];
   }
   existing.indices!.push({

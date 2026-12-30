@@ -28,6 +28,7 @@ interface UpdateGapsBatchParams {
   alertingEventLogger: AlertingEventLogger;
   logger: Logger;
   ruleId: string;
+  namespace?: string;
   eventLogClient: IEventLogClient;
 }
 
@@ -41,6 +42,7 @@ export const updateGapsBatch = async ({
   alertingEventLogger,
   logger,
   ruleId,
+  namespace,
   eventLogClient,
 }: UpdateGapsBatchParams): Promise<boolean> => {
   const prepareGaps = async (gapsToUpdate: Gap[]) => {
@@ -66,6 +68,7 @@ export const updateGapsBatch = async ({
           backfillClient,
           actionsClient,
           ruleId,
+          namespace,
         });
       }
     });

@@ -66,7 +66,7 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
       expect(currentURL.path).to.eql('/authentication/app?one=two');
     });
 
-    it('resets invalid target URL', async () => {
+    it('resets invalid target URL', async function () {
       this.timeout(120000);
 
       for (const targetURL of [

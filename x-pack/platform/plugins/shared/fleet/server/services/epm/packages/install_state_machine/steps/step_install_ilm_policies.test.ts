@@ -498,7 +498,7 @@ describe('cleanupILMPoliciesStep', () => {
       },
       esClient
     );
-    expect(mockDeleteILMPolicies).toBeCalledWith(installedEs, esClient);
+    expect(mockDeleteILMPolicies).toHaveBeenCalledWith(installedEs, esClient, 'test-package');
   });
 
   it('should not clean up assets if force is passed', async () => {

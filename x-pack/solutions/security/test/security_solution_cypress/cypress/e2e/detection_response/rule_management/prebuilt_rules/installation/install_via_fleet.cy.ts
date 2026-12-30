@@ -62,7 +62,7 @@ describe(
           });
 
           // Install some prebuilt rules
-          cy.get<JQuery<HTMLElement>>(RULE_NAME).then(($ruleNames) => {
+          cy.get(RULE_NAME).then(($ruleNames) => {
             const ruleNames = $ruleNames.get().map((x) => x.innerText);
 
             installSinglePrebuiltRule(ruleNames[0]);

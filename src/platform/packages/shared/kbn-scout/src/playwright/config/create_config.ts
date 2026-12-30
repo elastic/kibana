@@ -15,9 +15,18 @@ import {
 } from '@kbn/scout-reporting';
 import { SCOUT_SERVERS_ROOT } from '@kbn/scout-info';
 import { ScoutPlaywrightOptions, ScoutTestOptions, VALID_CONFIG_MARKER } from '../types';
+import { CLOUD_LOGIN_RETRY_BUDGET_MS } from '../../common/constants';
 import { getBrowserEnvWithoutProxy } from '../utils/browser_env';
 
 const DEFAULT_CI_RETRIES = 1;
+const DEFAULT_CI_GLOBAL_TIMEOUT_MS = 30 * 60 * 1000;
+
+/**
+ * Cloud SAML auth hits a real service and is slower than the local mock. The test body keeps its
+ * default 60 s and the Cloud login gets its own retry budget on top, so a login waiting out a rate
+ * limit does not use up the time of the test or hook that triggered it.
+ */
+const CLOUD_TEST_TIMEOUT_MS = 60_000 + CLOUD_LOGIN_RETRY_BUDGET_MS;
 
 const isBuildkiteStepRetry = (): boolean => {
   const retryCount = Number.parseInt(process.env.BUILDKITE_RETRY_COUNT ?? '', 10);
@@ -44,6 +53,28 @@ const resolveRetries = (): number => {
   return parsed;
 };
 
+/**
+ * Deadline for a whole config run in ms: 30 min on CI, none locally. Reports are only written when
+ * Playwright finishes, so a deadline it enforces itself keeps them where an outside kill would not.
+ * `PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS` overrides it, and 0 turns it off.
+ */
+const resolveGlobalTimeoutMs = (): number => {
+  const override = process.env.PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS;
+
+  if (!override) {
+    return process.env.CI ? DEFAULT_CI_GLOBAL_TIMEOUT_MS : 0;
+  }
+
+  const parsed = Number(override);
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new Error(
+      `PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS must be a non-negative integer, got '${override}'`
+    );
+  }
+
+  return parsed * 1000;
+};
+
 export function createPlaywrightConfig(options: ScoutPlaywrightOptions): PlaywrightTestConfig {
   /**
    * Playwright loads the config file multiple times, so we need to generate a unique run id
@@ -62,10 +93,12 @@ export function createPlaywrightConfig(options: ScoutPlaywrightOptions): Playwri
     },
     {
       name: 'ech',
+      timeout: CLOUD_TEST_TIMEOUT_MS,
       use: { ...devices['Desktop Chrome'], configName: 'cloud_ech' },
     },
     {
       name: 'mki',
+      timeout: CLOUD_TEST_TIMEOUT_MS,
       use: { ...devices['Desktop Chrome'], configName: 'cloud_mki' },
     },
   ];
@@ -119,6 +152,7 @@ export function createPlaywrightConfig(options: ScoutPlaywrightOptions): Playwri
     forbidOnly: !!process.env.CI,
     /* Retries happen immediately, in a fresh worker. See resolveRetries(). */
     retries: resolveRetries(),
+    globalTimeout: resolveGlobalTimeoutMs(),
     /* Opt out of parallel tests on CI. */
     workers: options.workers ?? 1,
     /* Reporter to use. See https://playwright.dev/docs/test-reporters */
@@ -126,7 +160,10 @@ export function createPlaywrightConfig(options: ScoutPlaywrightOptions): Playwri
       ['html', { outputFolder: './.scout/reports', open: 'never' }], // HTML report configuration
       ['json', { outputFile: './.scout/reports/test-results.json' }], // JSON report
       scoutPlaywrightReporter({ name: 'scout-playwright', runId }), // Scout events report
-      scoutFailedTestsReporter({ name: 'scout-playwright-failed-tests', runId }), // Scout failed test report
+      scoutFailedTestsReporter({
+        name: 'scout-playwright-failed-tests',
+        runId,
+      }), // Scout failed test report
     ],
     /* Shared settings for all the projects below. See https://playwright.dev/docs/api/class-testoptions. */
     use: {

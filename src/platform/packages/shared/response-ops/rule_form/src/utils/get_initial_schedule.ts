@@ -19,6 +19,21 @@ const getInitialInterval = (interval: string) => {
   return DEFAULT_RULE_INTERVAL;
 };
 
+// Start from the rule type default, but never below the minimum (enforced or not),
+// otherwise a new form would show the minimum interval warning right away.
+const getRuleTypeDefaultInterval = (
+  defaultInterval: string,
+  minimumScheduleInterval?: MinimumScheduleInterval
+) => {
+  if (
+    minimumScheduleInterval?.value &&
+    parseDuration(defaultInterval) < parseDuration(minimumScheduleInterval.value)
+  ) {
+    return minimumScheduleInterval.value;
+  }
+  return defaultInterval;
+};
+
 export const getInitialSchedule = ({
   ruleType,
   minimumScheduleInterval,
@@ -32,12 +47,17 @@ export const getInitialSchedule = ({
     return initialSchedule;
   }
 
-  if (minimumScheduleInterval?.value) {
-    return { interval: getInitialInterval(minimumScheduleInterval.value) };
+  if (ruleType.defaultScheduleInterval) {
+    return {
+      interval: getRuleTypeDefaultInterval(
+        ruleType.defaultScheduleInterval,
+        minimumScheduleInterval
+      ),
+    };
   }
 
-  if (ruleType.defaultScheduleInterval) {
-    return { interval: ruleType.defaultScheduleInterval };
+  if (minimumScheduleInterval?.value) {
+    return { interval: getInitialInterval(minimumScheduleInterval.value) };
   }
 
   return { interval: DEFAULT_RULE_INTERVAL };
