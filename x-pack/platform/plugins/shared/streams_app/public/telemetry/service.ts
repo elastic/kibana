@@ -31,6 +31,7 @@ import { UNIT_CONTEXT_PROVIDER_NAME } from './unit_constants';
 import type { StreamsUnitContext } from './unit_types';
 
 const STREAMS_APP_ID = 'streams';
+const UNIT_EVENTS_MAX_WAIT_MS = 2000;
 
 export class StreamsTelemetryService {
   private analytics?: AnalyticsServiceSetup;
@@ -102,6 +103,12 @@ export class StreamsTelemetryService {
       .catch(() => {
         this.unitEventsRegistration = undefined;
       });
-    return this.unitEventsRegistration;
+
+    // Telemetry must not delay opening Streams. A slow download finishes in the background.
+    let timer: ReturnType<typeof setTimeout>;
+    const maxWait = new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, UNIT_EVENTS_MAX_WAIT_MS);
+    });
+    return Promise.race([this.unitEventsRegistration, maxWait]).finally(() => clearTimeout(timer));
   }
 }

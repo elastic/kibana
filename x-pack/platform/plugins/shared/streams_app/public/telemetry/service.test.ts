@@ -10,6 +10,12 @@ import type { AnalyticsServiceSetup } from '@kbn/core-analytics-browser';
 import { hashUnitId } from './hash_unit_id';
 import { StreamsTelemetryService } from './service';
 import { UNIT_EVENT_TYPES } from './unit_constants';
+import { registerUnitEventTypes } from './unit_events';
+
+jest.mock('./unit_events', () => {
+  const actual = jest.requireActual('./unit_events');
+  return { ...actual, registerUnitEventTypes: jest.fn(actual.registerUnitEventTypes) };
+});
 
 const setup = () => {
   const analytics = {
@@ -36,6 +42,39 @@ describe('StreamsTelemetryService', () => {
     await service.loadUnitEvents();
     expect(getTypes()).toEqual(types);
     expect(new Set(types).size).toBe(types.length);
+  });
+
+  it('does not block or throw when loading fails, and retries on the next mount', async () => {
+    const { analytics, service } = setup();
+    jest.mocked(registerUnitEventTypes).mockImplementationOnce(() => {
+      throw new Error('ChunkLoadError');
+    });
+    analytics.reportEvent.mockImplementation(() => {
+      throw new Error('before registering it');
+    });
+
+    await expect(service.loadUnitEvents()).resolves.toBeUndefined();
+    expect(() => service.getClient().trackPageViewed({ page: 'map' })).not.toThrow();
+    expect(analytics.reportEvent).toHaveBeenCalledTimes(1);
+
+    await service.loadUnitEvents();
+    expect(analytics.registerEventType).toHaveBeenCalledWith(
+      expect.objectContaining({ eventType: UNIT_EVENT_TYPES.pageViewed })
+    );
+  });
+
+  it('stops waiting when loading hangs', async () => {
+    jest.useFakeTimers();
+    try {
+      const { service } = setup();
+      jest.mocked(registerUnitEventTypes).mockImplementationOnce(() => new Promise<void>(() => {}));
+
+      const loaded = service.loadUnitEvents();
+      await jest.advanceTimersByTimeAsync(2000);
+      await expect(loaded).resolves.toBeUndefined();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('keeps the unit ID on the first page view of every mount', async () => {
