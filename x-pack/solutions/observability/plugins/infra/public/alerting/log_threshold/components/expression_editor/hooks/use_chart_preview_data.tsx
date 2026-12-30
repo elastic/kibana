@@ -45,7 +45,6 @@ export const useChartPreviewData = ({
   const [chartPreviewData, setChartPreviewData] = useState<
     GetLogAlertsChartPreviewDataSuccessResponsePayload['data']['series']
   >([]);
-  const [totalGroups, setTotalGroups] = useState<number | undefined>(undefined);
   const [hasError, setHasError] = useState<boolean>(false);
   const [getChartPreviewDataRequest, getChartPreviewData] = useTrackedPromise(
     {
@@ -111,10 +110,9 @@ export const useChartPreviewData = ({
           groupSort
         );
       },
-      onResolve: ({ data }) => {
+      onResolve: ({ data: { series } }) => {
         setHasError(false);
-        setChartPreviewData(data.series);
-        setTotalGroups('totalGroups' in data ? data.totalGroups : undefined);
+        setChartPreviewData(series);
       },
       onReject: (error) => {
         setHasError(true);
@@ -130,7 +128,6 @@ export const useChartPreviewData = ({
 
   return {
     chartPreviewData,
-    totalGroups,
     hasError,
     isLoading,
     getChartPreviewData,

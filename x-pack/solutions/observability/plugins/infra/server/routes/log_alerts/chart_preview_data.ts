@@ -48,7 +48,7 @@ export const initGetLogAlertsChartPreviewDataRoute = ({
           .getResolvedLogView(logView);
 
         try {
-          const { series, totalGroups } = await getChartPreviewData(
+          const { series } = await getChartPreviewData(
             requestContext,
             resolvedLogView,
             framework.callWithRequest,
@@ -60,7 +60,7 @@ export const initGetLogAlertsChartPreviewDataRoute = ({
 
           return response.ok({
             body: logAlertsV1.getLogAlertsChartPreviewDataSuccessResponsePayloadRT.encode({
-              data: { series, totalGroups },
+              data: { series },
             }),
           });
         } catch (error) {

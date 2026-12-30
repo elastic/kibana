@@ -45,15 +45,9 @@ const seriesRT = rt.array(serieRT);
 export type Series = rt.TypeOf<typeof seriesRT>;
 
 export const getLogAlertsChartPreviewDataSuccessResponsePayloadRT = rt.type({
-  data: rt.intersection([
-    rt.type({
-      series: seriesRT,
-    }),
-    rt.partial({
-      // The number of groups found, of which only the first LOG_ALERTS_CHART_PREVIEW_GROUP_LIMIT are returned.
-      totalGroups: rt.number,
-    }),
-  ]),
+  data: rt.type({
+    series: seriesRT,
+  }),
 });
 
 export type GetLogAlertsChartPreviewDataSuccessResponsePayload = rt.TypeOf<

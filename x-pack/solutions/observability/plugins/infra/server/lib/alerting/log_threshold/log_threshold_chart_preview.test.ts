@@ -24,13 +24,11 @@ interface FakeAggregation {
   };
   terms?: { size: number; order?: object };
   multi_terms?: { size: number; order?: object };
-  cardinality?: object;
   aggregations?: Record<string, object>;
   aggs?: Record<string, object>;
 }
 
 interface FakeSearchRequest {
-  runtime_mappings?: Record<string, { script?: { source: string } }>;
   aggregations?: Record<string, FakeAggregation>;
   aggs?: Record<string, FakeAggregation>;
 }
@@ -43,8 +41,7 @@ const searchResponseFields = {
 };
 
 // A minimal Elasticsearch that answers the grouped preview searches the way the real one does:
-// composite pages in key order with an after_key, terms and multi_terms ordered by count, and
-// cardinality with the number of distinct groups.
+// composite pages in key order with an after_key, and terms and multi_terms ordered by count.
 const createFakeGroupedSearch = (groups: FakeGroup[]) => {
   const requests: FakeSearchRequest[] = [];
 
@@ -72,12 +69,6 @@ const createFakeGroupedSearch = (groups: FakeGroup[]) => {
         : { key, doc_count: group.count, ...histogram };
     };
 
-    const cardinalityResults = Object.fromEntries(
-      Object.entries(aggs)
-        .filter(([, agg]) => agg.cardinality !== undefined)
-        .map(([name]) => [name, { value: groups.length }])
-    );
-
     // A group's name holds the values of each group by field, joined with ', '.
     const valuesOf = (group: FakeGroup) => group.name.split(', ');
 
@@ -95,7 +86,6 @@ const createFakeGroupedSearch = (groups: FakeGroup[]) => {
       return {
         ...searchResponseFields,
         aggregations: {
-          ...cardinalityResults,
           groups: {
             buckets: page.map((group) => toBucket(group, compositeKey(group))),
             ...afterKey,
@@ -123,7 +113,6 @@ const createFakeGroupedSearch = (groups: FakeGroup[]) => {
     return {
       ...searchResponseFields,
       aggregations: {
-        ...cardinalityResults,
         groups: {
           buckets: sorted
             .slice(0, termsAgg.size)
@@ -163,7 +152,7 @@ describe('getChartPreviewData', () => {
     groupBy: ['endpoint'],
   });
 
-  it('fetches only the highest-count groups in one search and reports the total number of groups', async () => {
+  it('fetches only the highest-count groups in one search', async () => {
     const { search, requests } = createFakeGroupedSearch(manyGroups);
 
     const result = await getChartPreviewData(
@@ -178,7 +167,6 @@ describe('getChartPreviewData', () => {
     expect(result.series.map((serie) => serie.id)).toEqual(
       namesWithCounts([2500, 2499, 2498, 2497, 2496])
     );
-    expect(result.totalGroups).toBe(TOTAL_GROUPS);
   });
 
   it('fetches only the lowest-count groups in one search when asked for the lowest groups', async () => {
@@ -196,7 +184,6 @@ describe('getChartPreviewData', () => {
 
     expect(requests).toHaveLength(1);
     expect(result.series.map((serie) => serie.id)).toEqual(namesWithCounts([1, 2, 3, 4, 5]));
-    expect(result.totalGroups).toBe(TOTAL_GROUPS);
   });
 
   it('joins the values of several group by fields into one series name', async () => {
@@ -213,25 +200,6 @@ describe('getChartPreviewData', () => {
     expect(result.series).toEqual([
       { id: 'host-a, checkout', points: [{ timestamp: 0, value: 3 }] },
     ]);
-  });
-
-  it('skips group by fields that are not mapped in an index when combining several fields', async () => {
-    const { search, requests } = createFakeGroupedSearch([{ name: 'host-a, checkout', count: 3 }]);
-
-    await getChartPreviewData(
-      requestContext,
-      resolvedLogView,
-      search as unknown as KibanaFramework['callWithRequest'],
-      { ...groupedParams(Comparator.GT), groupBy: ['host.name', 'service.name'] },
-      5
-    );
-
-    // `doc[field]` throws for a field that is not in the mapping, which would fail every shard
-    // of such an index, so the script has to check the mapping before reading the field.
-    const [{ runtime_mappings: runtimeMappings }] = requests;
-    const scripts = Object.values(runtimeMappings ?? {}).map(({ script }) => script?.source);
-    expect(scripts).toHaveLength(1);
-    expect(scripts[0]).toContain('!doc.containsKey(field) || doc[field].size() == 0');
   });
 
   it('returns one series for all log entries when there is no group by', async () => {

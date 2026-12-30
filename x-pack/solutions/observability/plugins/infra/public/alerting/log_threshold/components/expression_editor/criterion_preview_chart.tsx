@@ -163,7 +163,6 @@ const CriterionPreviewChart: React.FC<ChartProps> = ({
     isLoading,
     hasError,
     chartPreviewData: series,
-    totalGroups,
   } = useChartPreviewData({
     logViewReference,
     ruleParams: chartAlertParams,
@@ -351,13 +350,12 @@ const CriterionPreviewChart: React.FC<ChartProps> = ({
             <EuiText size="xs" color="subdued">
               <FormattedMessage
                 id="xpack.infra.logs.alerts.dataTimeRangeLabelWithGrouping"
-                defaultMessage="Last {lookback} {timeLabel} of data, grouped by {groupByLabel}. Showing {displayedGroups, number} of {totalGroups, number} groups."
+                defaultMessage="Last {lookback} {timeLabel} of data, grouped by {groupByLabel}. Showing {displayedGroups, plural, one {# group} other {# groups}}."
                 values={{
                   groupByLabel,
                   timeLabel,
                   lookback,
                   displayedGroups: filteredSeries.length,
-                  totalGroups: totalGroups ?? series.length,
                 }}
               />
             </EuiText>

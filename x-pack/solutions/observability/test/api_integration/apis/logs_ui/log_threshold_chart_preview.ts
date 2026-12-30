@@ -25,6 +25,13 @@ const UNMAPPED_ONLY_LOG_VIEW_ID = 'log-threshold-chart-preview-test-unmapped-onl
 const groupName = (index: number) => `endpoint-${String(index).padStart(2, '0')}`;
 const regionName = (index: number) => (index % 2 === 0 ? 'east' : 'west');
 
+// The groups with the fewest error log entries, plus a group with no error log entries, also have
+// more info log entries than any group has error log entries. Ranking the groups by every log
+// entry instead of by the matching ones would then pick different groups.
+const NOISY_GROUP_COUNT = 5;
+const INFO_ENTRIES_PER_NOISY_GROUP = 100;
+const QUIET_GROUP_NAME = 'endpoint-quiet';
+
 interface PreviewSeries {
   id: string;
   points: Array<{ timestamp: number; value: number }>;
@@ -46,7 +53,7 @@ export default function ({ getService }: FtrProviderContext) {
       })
       .send({ data: body })
       .expect(200);
-    return response.body.data as { series: PreviewSeries[]; totalGroups?: number };
+    return response.body.data as { series: PreviewSeries[] };
   };
 
   const previewRequest = (
@@ -80,18 +87,19 @@ export default function ({ getService }: FtrProviderContext) {
       });
 
       const timestamp = new Date(Date.now() - 5 * 60 * 1000).toISOString();
-      const operations = Array.from({ length: GROUP_COUNT }).flatMap((_, groupIndex) =>
-        Array.from({ length: groupIndex + 1 }).flatMap(() => [
+      const logEntries = (count: number, level: string, endpoint: string, region: string) =>
+        Array.from({ length: count }).flatMap(() => [
           { index: { _index: INDEX_NAME } },
-          {
-            '@timestamp': timestamp,
-            log: { level: 'error' },
-            endpoint: groupName(groupIndex),
-            region: regionName(groupIndex),
-          },
-        ])
+          { '@timestamp': timestamp, log: { level }, endpoint, region },
+        ]);
+      const errorEntries = Array.from({ length: GROUP_COUNT }).flatMap((_, groupIndex) =>
+        logEntries(groupIndex + 1, 'error', groupName(groupIndex), regionName(groupIndex))
       );
-      await esClient.bulk({ operations, refresh: 'wait_for' });
+      const infoEntries = [
+        ...Array.from({ length: NOISY_GROUP_COUNT }, (_, groupIndex) => groupName(groupIndex)),
+        QUIET_GROUP_NAME,
+      ].flatMap((endpoint) => logEntries(INFO_ENTRIES_PER_NOISY_GROUP, 'info', endpoint, 'east'));
+      await esClient.bulk({ operations: [...errorEntries, ...infoEntries], refresh: 'wait_for' });
 
       await logViewsService.putLogView(LOG_VIEW_ID, {
         attributes: {
@@ -106,34 +114,31 @@ export default function ({ getService }: FtrProviderContext) {
       await kibanaServer.savedObjects.clean({ types: [logViewSavedObjectName] });
     });
 
-    it('returns only the five groups with the most log entries and the total number of groups', async () => {
-      const { series, totalGroups } = await requestPreview(
-        previewRequest(Comparator.GT, ['endpoint'])
-      );
+    it('returns only the five groups with the most log entries', async () => {
+      const { series } = await requestPreview(previewRequest(Comparator.GT, ['endpoint']));
 
       expect(series.map(({ id }) => id).sort()).to.eql([29, 28, 27, 26, 25].map(groupName).sort());
-      expect(totalGroups).to.be(GROUP_COUNT);
     });
 
-    it('returns only the five groups with the fewest log entries when the lowest groups are requested', async () => {
-      const { series, totalGroups } = await requestPreview({
+    it('returns only the five groups with the fewest matching log entries when the lowest groups are requested', async () => {
+      const { series } = await requestPreview({
         ...previewRequest(Comparator.LT, ['endpoint']),
         groupSort: 'lowest',
       });
 
-      expect(series.map(({ id }) => id).sort()).to.eql([0, 1, 2, 3, 4].map(groupName).sort());
-      expect(totalGroups).to.be(GROUP_COUNT);
+      expect(series.map(({ id }) => id).sort()).to.eql(
+        [QUIET_GROUP_NAME, ...[0, 1, 2, 3].map(groupName)].sort()
+      );
     });
 
-    it('returns the five groups with the most log entries and counts the groups across several group by fields', async () => {
-      const { series, totalGroups } = await requestPreview(
+    it('returns the five groups with the most log entries across several group by fields', async () => {
+      const { series } = await requestPreview(
         previewRequest(Comparator.GT, ['endpoint', 'region'])
       );
 
       expect(series.map(({ id }) => id).sort()).to.eql(
         [29, 28, 27, 26, 25].map((index) => `${groupName(index)}, ${regionName(index)}`).sort()
       );
-      expect(totalGroups).to.be(GROUP_COUNT);
     });
 
     it('returns one series with every log entry when there is no group by', async () => {
@@ -207,21 +212,19 @@ export default function ({ getService }: FtrProviderContext) {
       });
 
       it('returns only the groups where every group by field is mapped and has a value', async () => {
-        const { series, totalGroups } = await requestPreview(
+        const { series } = await requestPreview(
           previewRequest(Comparator.GT, ['endpoint', 'region'], MIXED_LOG_VIEW_ID)
         );
 
         expect(series.map(({ id }) => id)).to.eql(['mapped-endpoint, east']);
-        expect(totalGroups).to.be(1);
       });
 
       it('returns no groups instead of failing when no index maps every group by field', async () => {
-        const { series, totalGroups } = await requestPreview(
+        const { series } = await requestPreview(
           previewRequest(Comparator.GT, ['endpoint', 'region'], UNMAPPED_ONLY_LOG_VIEW_ID)
         );
 
         expect(series).to.eql([]);
-        expect(totalGroups ?? 0).to.be(0);
       });
     });
   });

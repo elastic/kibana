@@ -33,9 +33,6 @@ import {
   type LogThresholdSearchResponseErrorContext,
 } from './format_search_response_error';
 
-const TOTAL_GROUPS_AGGREGATION = 'total_groups';
-const GROUP_KEY_RUNTIME_FIELD = 'log_threshold_chart_preview_group_key';
-
 export async function getChartPreviewData(
   requestContext: InfraPluginRequestHandlerContext,
   resolvedLogView: ResolvedLogView,
@@ -44,7 +41,7 @@ export async function getChartPreviewData(
   buckets: number,
   executionTimeRange?: ExecutionTimeRange,
   groupSort: ChartPreviewGroupSort = 'highest'
-): Promise<{ series: Series; totalGroups?: number }> {
+): Promise<{ series: Series }> {
   const { indices, timestampField, runtimeMappings } = resolvedLogView;
   const { groupBy, timeSize, timeUnit } = alertParams;
   const isGrouped = groupBy && groupBy.length > 0 ? true : false;
@@ -109,7 +106,7 @@ export async function getChartPreviewData(
 
 // The grouped query that powers the executor pages through every group with a composite
 // aggregation. The preview only displays a few groups, so it asks Elasticsearch for the
-// top groups by log entry count instead, and counts the groups separately.
+// top groups by log entry count instead.
 const toTopGroupsQuery = (
   query: estypes.SearchRequest,
   groupBy: string[],
@@ -138,39 +135,11 @@ const toTopGroupsQuery = (
           aggregations: subAggregations,
         };
 
-  // A single group by field is counted directly. Several fields are combined into one
-  // runtime field, emitted only when every field has a value, like the groups themselves.
-  const totalGroupsAggregation: estypes.AggregationsAggregationContainer = {
-    cardinality: { field: groupBy.length === 1 ? groupBy[0] : GROUP_KEY_RUNTIME_FIELD },
-  };
-  const groupKeyRuntimeMapping: estypes.MappingRuntimeFields =
-    groupBy.length === 1
-      ? {}
-      : {
-          [GROUP_KEY_RUNTIME_FIELD]: {
-            type: 'keyword',
-            script: {
-              source: `
-                StringBuilder key = new StringBuilder();
-                for (def field : params.fields) {
-                  if (!doc.containsKey(field) || doc[field].size() == 0) { return; }
-                  if (key.length() > 0) { key.append('|'); }
-                  key.append(doc[field].value);
-                }
-                emit(key.toString());
-              `,
-              params: { fields: groupBy },
-            },
-          },
-        };
-
   return {
     ...query,
-    runtime_mappings: { ...query.runtime_mappings, ...groupKeyRuntimeMapping },
     aggregations: {
       ...query.aggregations,
       groups: groupsAggregation,
-      [TOTAL_GROUPS_AGGREGATION]: totalGroupsAggregation,
     },
   };
 };
@@ -280,31 +249,26 @@ const groupKeyValueRT = rt.union([rt.string, rt.number, rt.boolean]);
 const TopGroupsSearchQueryResponseRT = rt.intersection([
   commonSearchSuccessResponseFieldsRT,
   rt.type({
-    aggregations: rt.intersection([
-      rt.type({
-        groups: rt.type({
-          buckets: rt.array(
-            rt.intersection([
-              rt.type({
-                // A terms bucket key is one value, a multi_terms bucket key is one value per field.
-                key: rt.union([groupKeyValueRT, rt.array(groupKeyValueRT)]),
-                doc_count: rt.number,
-              }),
-              histogramBucketsRT,
-              rt.partial({
-                filtered_results: rt.intersection([
-                  rt.type({ doc_count: rt.number }),
-                  histogramBucketsRT,
-                ]),
-              }),
-            ])
-          ),
-        }),
+    aggregations: rt.type({
+      groups: rt.type({
+        buckets: rt.array(
+          rt.intersection([
+            rt.type({
+              // A terms bucket key is one value, a multi_terms bucket key is one value per field.
+              key: rt.union([groupKeyValueRT, rt.array(groupKeyValueRT)]),
+              doc_count: rt.number,
+            }),
+            histogramBucketsRT,
+            rt.partial({
+              filtered_results: rt.intersection([
+                rt.type({ doc_count: rt.number }),
+                histogramBucketsRT,
+              ]),
+            }),
+          ])
+        ),
       }),
-      rt.partial({
-        [TOTAL_GROUPS_AGGREGATION]: rt.type({ value: rt.number }),
-      }),
-    ]),
+    }),
   }),
 ]);
 
@@ -315,7 +279,7 @@ const getTopGroupsResults = async (
   requestContext: InfraPluginRequestHandlerContext,
   callWithRequest: KibanaFramework['callWithRequest'],
   errorContext: LogThresholdSearchResponseErrorContext = {}
-): Promise<{ series: Series; totalGroups?: number }> => {
+): Promise<{ series: Series }> => {
   const searchResponse = await callWithRequest(requestContext, 'search', query);
   const decoded = TopGroupsSearchQueryResponseRT.decode(searchResponse);
 
@@ -330,11 +294,7 @@ const getTopGroupsResults = async (
     );
   }
 
-  const { aggregations } = decoded.right;
-  return {
-    series: processTopGroupsResults(aggregations.groups.buckets),
-    totalGroups: aggregations[TOTAL_GROUPS_AGGREGATION]?.value,
-  };
+  return { series: processTopGroupsResults(decoded.right.aggregations.groups.buckets) };
 };
 
 const processTopGroupsResults = (
