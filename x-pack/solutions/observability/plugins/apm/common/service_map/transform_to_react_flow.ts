@@ -103,6 +103,7 @@ function toReactFlowEdge(edge: ConnectionEdge): ServiceMapEdge {
       sourceLabel: edge.sourceLabel,
       targetLabel: edge.targetLabel,
       resources: edge.resources,
+      reverse: edge.reverse,
     },
   };
 }

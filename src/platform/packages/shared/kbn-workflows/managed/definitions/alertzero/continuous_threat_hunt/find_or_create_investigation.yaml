@@ -18,6 +18,11 @@ triggers:
           description: >-
             Optional run id the Worker's fan-out minted for this sweep, named
             in the trigger message narrative when present.
+        skip:
+          type: boolean
+          description: >-
+            True when the technology gate ruled the report not applicable. The child does no work and
+            answers `not_applicable`. Absent or false hunts as before.
       required:
         - reportId
       additionalProperties: false
@@ -36,8 +41,11 @@ consts:
   author_name: "Continuous Threat Hunt worker"
 
 steps:
+  # A report the technology gate ruled not applicable gets no Investigation: this step is skipped,
+  # so every step below that reads its output is skipped too, and the result says `not_applicable`.
   - name: find_or_create
     type: kibana.request
+    if: "${{ inputs.skip != true }}"
     with:
       method: POST
       path: "/s/{{ workflow.spaceId }}/internal/alertzero/hunt/find_or_create_investigation"
@@ -152,7 +160,9 @@ steps:
     type: data.set
     with:
       result_status: |-
-        {%- if steps.find_or_create.output.investigationConversationId != nil -%}
+        {%- if inputs.skip == true -%}
+        not_applicable
+        {%- elsif steps.find_or_create.output.investigationConversationId != nil -%}
         success
         {%- else -%}
         failed

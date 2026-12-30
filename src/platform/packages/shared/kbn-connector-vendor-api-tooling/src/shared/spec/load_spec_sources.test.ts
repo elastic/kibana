@@ -99,7 +99,7 @@ describe('loadSpecSources', () => {
     [
       'pages of a source that is no Markdown reference',
       { pages: { api: ['jobs/'] } },
-      '--pages only applies to Markdown and JSON-RPC references',
+      '--pages only applies to Markdown, Tenable.sc, Qualys and JSON-RPC references',
     ],
     [
       'flags naming a source that was not given',

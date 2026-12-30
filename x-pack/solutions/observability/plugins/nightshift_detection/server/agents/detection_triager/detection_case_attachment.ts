@@ -14,21 +14,36 @@ import {
   NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE,
   caseDetectionSchema,
 } from '../../../common/detection_case';
+import { MAX_TEXT_LENGTH } from '../../../common/detection_signal';
 import {
   TRIAGER_ANSWER_LIMITS,
   TRIAGER_BATCH_MAX,
   getTriagerBatchOutputSchema,
 } from '../../../common/detection_triager_answer';
-import { getInvalidCaseOriginMessage } from '../../lib/error_messages';
+import {
+  DETECTION_GROUNDING_FAILURE,
+  DETECTION_PLAN_MISMATCH,
+  getInvalidCaseOriginMessage,
+} from '../../lib/error_messages';
+import type { HistoryRead } from '../../lib/grounding/types';
+import { EvidencePlanMismatchError } from '../../lib/errors/evidence_plan_mismatch_error';
 import { UNMAPPED_REASON_MAX_LENGTH } from '../../lib/judge_case/detection_case_builder';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
-import type { JudgeCase } from '../../lib/judge_case/judge_case_types';
+import type { CaseEvidence, JudgeCase } from '../../lib/judge_case/judge_case_types';
 
 /** One case, with its planned evidence queries, and the answer schema fit under it. */
 const MAX_CASE_CONTENT_LENGTH = 120_000;
 /** A batch holds up to `TRIAGER_BATCH_MAX` cases, each within its own limit. */
 const MAX_CONTENT_LENGTH = MAX_CASE_CONTENT_LENGTH * TRIAGER_BATCH_MAX;
 const MAX_ID_LENGTH = 1_024;
+
+const getHistoryStatus = (
+  read: HistoryRead['history']
+): 'unknown' | 'measured' | 'timed_out' | 'unavailable' => {
+  if (!read) return 'unknown';
+  if ('digest' in read) return 'measured';
+  return read.reason === 'timed_out' ? 'timed_out' : 'unavailable';
+};
 
 /**
  * A case as the builder writes it: a kind, a signal and evidence items with an id and a query.
@@ -38,11 +53,48 @@ const judgeCaseShape = lazySchema(() =>
   z.looseObject({
     kind: z.string().max(64),
     signal: z.looseObject({}),
+    candidates: z
+      .array(
+        z.looseObject({
+          event: z.looseObject({
+            members: z
+              .array(
+                z.looseObject({
+                  evidence_id: z
+                    .string()
+                    .max(TRIAGER_ANSWER_LIMITS.evidence_id_max_length)
+                    .optional(),
+                })
+              )
+              .max(TRIAGER_ANSWER_LIMITS.max_verdicts),
+          }),
+        })
+      )
+      .max(TRIAGER_ANSWER_LIMITS.max_verdicts)
+      .optional(),
     evidence: z
       .array(
         z.looseObject({
           id: z.string().max(TRIAGER_ANSWER_LIMITS.evidence_id_max_length),
+          same_as: z
+            .object({
+              detection_id: z.string().max(TRIAGER_ANSWER_LIMITS.event_id_max_length),
+              evidence_id: z.string().max(TRIAGER_ANSWER_LIMITS.evidence_id_max_length),
+            })
+            .optional(),
           query: z.string().max(MAX_CASE_CONTENT_LENGTH).optional(),
+          series: z
+            .object({
+              query: z.string().max(MAX_CASE_CONTENT_LENGTH),
+              split_at: z.iso.datetime(),
+            })
+            .optional(),
+          history: z
+            .object({
+              query: z.string().max(MAX_CASE_CONTENT_LENGTH),
+              data_start_query: z.string().max(MAX_CASE_CONTENT_LENGTH),
+            })
+            .optional(),
         })
       )
       .max(TRIAGER_ANSWER_LIMITS.max_verdicts),
@@ -50,12 +102,18 @@ const judgeCaseShape = lazySchema(() =>
 );
 
 type AttachedJudgeCase = Omit<JudgeCase, 'evidence'> & {
-  evidence: Array<{ id: string; query?: string }>;
+  evidence: Array<{
+    same_as?: CaseEvidence['same_as'];
+    id: string;
+    query?: string;
+    series?: CaseEvidence['series'];
+    history?: CaseEvidence['history'];
+  }>;
 };
 
 const detectionCaseDataSchema = lazySchema(() =>
   z.object({
-    source_id: z.string().min(1).max(MAX_ID_LENGTH),
+    source_id: z.string().min(1).max(MAX_ID_LENGTH).optional(),
     detection_id: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.event_id_max_length),
     case: z.custom<AttachedJudgeCase>((value) => judgeCaseShape.safeParse(value).success, {
       message: 'case is not a judge case',
@@ -70,6 +128,26 @@ const caseDetectionsSchema = lazySchema(() =>
 const detectionBatchDataSchema = lazySchema(() =>
   z
     .object({
+      plan: z
+        .union([
+          z.object({ detections: caseDetectionsSchema, asOf: z.number().int().nonnegative() }),
+          z.object({
+            signals: z
+              .array(
+                z.object({
+                  caseId: z.string().min(1).max(TRIAGER_ANSWER_LIMITS.event_id_max_length),
+                  strategy: z.string().min(1).max(MAX_TEXT_LENGTH),
+                  strategyVersion: z.number().int().min(1),
+                  fingerprint: z.string().min(1).max(MAX_TEXT_LENGTH),
+                  source_id: z.string().min(1).max(MAX_ID_LENGTH).optional(),
+                  bucketStart: z.number().int(),
+                })
+              )
+              .min(1)
+              .max(TRIAGER_BATCH_MAX),
+          }),
+        ])
+        .optional(),
       cases: z.array(detectionCaseDataSchema).min(1).max(TRIAGER_BATCH_MAX),
       unmapped: z
         .array(
@@ -130,11 +208,8 @@ export const getBatchCase = (
 };
 
 /**
- * The triager's input. A caller adds it with its detections as its `origin`: a JSON array of up to
- * `TRIAGER_BATCH_MAX` detections, or one detection, which is a batch of one. The server builds
- * each case then and runs no query: the evidence items are plans, and the triager reads their data
- * with the grounding tools, as the caller. Read-only: nothing in a run may change the cases it is
- * judged on.
+ * The triager's input. Callers can attach built cases or supply detections as JSON in `origin`.
+ * Evidence is read as the viewer when rendering the batch.
  */
 export const createDetectionCaseAttachmentType = ({
   getBuilder,
@@ -161,21 +236,56 @@ export const createDetectionCaseAttachmentType = ({
     }
     return getBuilder().buildBatch({ request, spaceId, detections: detections.data });
   },
-  format: ({ data }) => ({
-    getRepresentation: () => ({
-      type: 'text',
-      value: [
-        `Triage ${data.cases.length} cases. Each evidence item is a query, not a result. Use the native log tools with its case's detection_id. same_as marks a repeated query.`,
-        JSON.stringify(
-          data.cases.map(({ detection_id: detectionId, source_id: sourceId, case: judgeCase }) => ({
-            detection_id: detectionId,
-            source_id: sourceId,
-            case: judgeCase,
-          }))
-        ),
-        `Return one JSON object with an answers array, including joined cases. Expected detection_ids in order: ${JSON.stringify(data.cases.map(({ detection_id: id }) => id))}. Schema:`,
-        JSON.stringify(getTriagerBatchOutputSchema()),
-      ].join('\n\n'),
-    }),
+  format: ({ data }, { request, spaceId }) => ({
+    getRepresentation: async () => {
+      const parsed = detectionBatchDataSchema.safeParse(data);
+      if (!parsed.success) return { type: 'text', value: 'Invalid detection batch.' };
+      const summaries = await getBuilder()
+        .groundBatch({ request, spaceId, ...parsed.data })
+        .catch((error: unknown) =>
+          error instanceof EvidencePlanMismatchError
+            ? DETECTION_PLAN_MISMATCH
+            : DETECTION_GROUNDING_FAILURE
+        );
+      if (typeof summaries === 'string') {
+        return { type: 'text', value: summaries };
+      }
+      return {
+        type: 'text',
+        value: JSON.stringify({
+          task: `Triage ${data.cases.length} cases. Use attached summaries and follow same_as to shared evidence. Use the native log tools with the case's detection_id for gaps.`,
+          version: 1,
+          cases: parsed.data.cases.map(
+            ({ detection_id: detectionId, source_id: sourceId, case: judgeCase }) => ({
+              detection_id: detectionId,
+              source_id: sourceId,
+              case: {
+                ...judgeCase,
+                evidence: judgeCase.evidence.map((item) => {
+                  const { series: _series, history, query, ...metadata } = item;
+                  const summary = summaries.get(item);
+                  const historyRead = summary && 'history' in summary ? summary.history : undefined;
+                  const historyState = {
+                    ...metadata,
+                    ...(!item.same_as && {
+                      history_status: history ? getHistoryStatus(historyRead) : 'no_plan',
+                    }),
+                  };
+                  if (summary?.status === 'found') {
+                    const { columns: _columns, columns_omitted: _omitted, ...compact } = summary;
+                    return { ...historyState, summary: compact };
+                  }
+                  return { ...historyState, summary, query: item.same_as ? undefined : query };
+                }),
+              },
+            })
+          ),
+          response:
+            'Return one JSON object with an answers array in detection order, including joined cases.',
+          detection_ids: parsed.data.cases.map(({ detection_id: id }) => id),
+          schema: getTriagerBatchOutputSchema(),
+        }),
+      };
+    },
   }),
 });

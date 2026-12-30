@@ -64,6 +64,32 @@ describe('ExecutionListFilters', () => {
     expect(screen.getByText('Status')).toBeInTheDocument();
   });
 
+  it('selects a recorded profile or account independently of starter and mode', async () => {
+    const onFiltersChange = jest.fn();
+    const filters = { ...defaultFilters, executedBy: ['bob'] };
+    renderComponent({
+      filters,
+      onFiltersChange,
+      showExecutor: true,
+      ranAsOptions: [
+        { text: 'Alice (u_alice)', value: 'user:u_alice' },
+        { text: 'kibana/reader', value: 'account:kibana/reader' },
+      ],
+    });
+    await openPopover();
+    fireEvent.change(screen.getByLabelText('Ran as'), { target: { value: 'user:u_alice' } });
+    expect(onFiltersChange).toHaveBeenCalledWith({ ...filters, ranAsProfileUid: 'u_alice' });
+    fireEvent.change(screen.getByLabelText('Ran as'), {
+      target: { value: 'account:kibana/reader' },
+    });
+    expect(onFiltersChange).toHaveBeenCalledWith({
+      ...filters,
+      ranAsServiceAccountId: 'kibana/reader',
+    });
+    fireEvent.change(screen.getByLabelText('Run as mode'), { target: { value: 'initiator' } });
+    expect(onFiltersChange).toHaveBeenCalledWith({ ...filters, runAsMode: 'initiator' });
+  });
+
   it('shows Run type options with Production and Test run labels', async () => {
     renderComponent();
     await openPopover();

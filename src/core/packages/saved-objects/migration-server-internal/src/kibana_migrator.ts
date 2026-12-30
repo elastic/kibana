@@ -22,6 +22,7 @@ import type {
   ElasticsearchClient,
 } from '@kbn/core-elasticsearch-server';
 import type { SavedObjectUnsanitizedDoc } from '@kbn/core-saved-objects-server';
+import { ALL_SAVED_OBJECT_INDICES } from '@kbn/core-saved-objects-server';
 import {
   type IKibanaMigrator,
   type IndexMapping,
@@ -39,6 +40,7 @@ import { DocumentMigrator } from './document_migrator';
 import { runZeroDowntimeMigration } from './zdt';
 import { ALLOWED_CONVERT_VERSION } from './kibana_migrator_constants';
 import { runV2Migration } from './run_v2_migration';
+import { cleanupOutdatedIndices } from './cleanup_outdated_indices';
 
 export interface KibanaMigratorOptions {
   client: ElasticsearchClient;
@@ -69,6 +71,7 @@ export class KibanaMigrator implements IKibanaMigrator {
   private readonly hashToVersionMap: Record<string, string>;
   private readonly serializer: SavedObjectsSerializer;
   private migrationResult?: Promise<MigrationResult[]>;
+  private outdatedIndicesCleanupStarted = false;
   private readonly status$ = new BehaviorSubject<KibanaMigratorStatus>({
     status: 'waiting_to_start',
   });
@@ -152,6 +155,7 @@ export class KibanaMigrator implements IKibanaMigrator {
         // Similar to above, don't publish status updates when rerunning in CI.
         if (!rerun) {
           this.status$.next({ status: 'completed', result });
+          this.startOutdatedIndicesCleanup();
         }
 
         return result;
@@ -159,6 +163,39 @@ export class KibanaMigrator implements IKibanaMigrator {
     }
 
     return this.migrationResult;
+  }
+
+  /**
+   * Looks for saved object indices left behind by past upgrades, once per process, in the
+   * background so it never delays startup.
+   */
+  private startOutdatedIndicesCleanup() {
+    const {
+      algorithm,
+      cleanupOutdatedIndices: mode,
+      cleanupOutdatedIndicesMinAgeDays: minAgeDays,
+    } = this.soMigrationsConfig;
+    if (
+      this.outdatedIndicesCleanupStarted ||
+      algorithm !== 'v2' ||
+      mode === false ||
+      // only the nodes that actively run the migration clean up
+      this.waitForMigrationCompletion
+    ) {
+      return;
+    }
+    this.outdatedIndicesCleanupStarted = true;
+
+    void cleanupOutdatedIndices({
+      client: this.client.child({ requestTimeout: 30_000, maxRetries: 1 }),
+      logger: this.log,
+      mode,
+      indexPrefixes: ALL_SAVED_OBJECT_INDICES,
+      kibanaVersion: this.kibanaVersion,
+      minAgeDays,
+    }).catch((error) => {
+      this.log.warn(`Failed to clean up outdated saved object indices: ${error.message}`);
+    });
   }
 
   public prepareMigrations() {
