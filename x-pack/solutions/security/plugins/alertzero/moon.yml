@@ -23,6 +23,7 @@ dependsOn:
   - '@kbn/security-plugin'
   - '@kbn/agentic-investigations-common'
   - '@kbn/core'
+  - '@kbn/core-saved-objects-server'
   - '@kbn/config-schema'
   - '@kbn/safer-lodash-set'
   - '@kbn/datemath'

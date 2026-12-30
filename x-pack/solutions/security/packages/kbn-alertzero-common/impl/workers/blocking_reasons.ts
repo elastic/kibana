@@ -7,6 +7,6 @@
 
 import type { WorkerBlockingReason } from '../schemas';
 
-/** Whether a Worker with these blocking reasons may not be switched on. Switching it off is always allowed. */
+/** Whether a Worker with these blocking reasons may not be switched on (any reason blocks); switching it off is always allowed. */
 export const isWorkerEnableBlocked = (blockingReasons: readonly WorkerBlockingReason[]): boolean =>
-  blockingReasons.includes('no_model');
+  blockingReasons.length > 0;

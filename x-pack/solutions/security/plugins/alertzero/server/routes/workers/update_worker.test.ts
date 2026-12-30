@@ -8,7 +8,9 @@
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
 import {
+  SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID,
   SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID,
+  SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID,
   SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID,
 } from '@kbn/alertzero-common';
 import { WorkflowsManagementOperationPrivileges } from '@kbn/workflows';
@@ -117,33 +119,47 @@ describe('registerUpdateWorkerRoute', () => {
     });
   });
 
-  it('maps a no-model block to 400 naming the Worker and Feature settings', async () => {
-    const update = jest.fn().mockResolvedValue({ outcome: 'blocked', reason: 'noModel' });
-    const { handler } = setupRoute(update);
-    const response = httpServerMock.createResponseFactory();
+  it.each([
+    [
+      'noModel',
+      TRIAGE,
+      'Alert Triage cannot be turned on because no AI model is available to you in this space. Configure one in Feature settings, or ask an administrator for access to connectors.',
+    ],
+    [
+      'contextEngineDisabled',
+      SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID,
+      'Rule Coverage needs Context Engine. Turn on contextEngine:enabled in Advanced Settings.',
+    ],
+    [
+      'elasticDefendMissing',
+      SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID,
+      'Endpoint Analysis needs Elastic Defend. Add its integration in Fleet.',
+    ],
+  ])(
+    'maps a %s block to a 400 naming the Worker and where to fix it',
+    async (reason, workerId, message) => {
+      const update = jest.fn().mockResolvedValue({ outcome: 'blocked', reason });
+      const { handler } = setupRoute(update);
+      const response = httpServerMock.createResponseFactory();
 
-    await handler(
-      createRouteContextMock(),
-      httpServerMock.createKibanaRequest({
-        params: { workerId: TRIAGE },
-        body: { enabled: true },
-        kibanaRequestState: {
-          requestId: '123',
-          requestUuid: '123e4567-e89b-12d3-a456-426614174000',
-          startTime: new Date('2025-01-01T00:00:00.000Z').getTime(),
-          authzResult: managedUpdateAuthzResult,
-        },
-      }),
-      response
-    );
+      await handler(
+        createRouteContextMock(),
+        httpServerMock.createKibanaRequest({
+          params: { workerId },
+          body: { enabled: true },
+          kibanaRequestState: {
+            requestId: '123',
+            requestUuid: '123e4567-e89b-12d3-a456-426614174000',
+            startTime: new Date('2025-01-01T00:00:00.000Z').getTime(),
+            authzResult: managedUpdateAuthzResult,
+          },
+        }),
+        response
+      );
 
-    expect(response.badRequest).toHaveBeenCalledWith({
-      body: {
-        message:
-          'Alert Triage cannot be turned on because no AI model is available to you in this space. Configure one in Feature settings, or ask an administrator for access to connectors.',
-      },
-    });
-  });
+      expect(response.badRequest).toHaveBeenCalledWith({ body: { message } });
+    }
+  );
 
   it('returns 403 when enabling a worker without managed-update privileges', async () => {
     const update = jest.fn();
