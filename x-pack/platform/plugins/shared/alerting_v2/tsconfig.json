@@ -39,7 +39,6 @@
     "@kbn/response-ops-retry-service",
     "@kbn/core-application-browser",
     "@kbn/shared-ux-router",
-    "@kbn/management-plugin",
     "@kbn/i18n-react",
     "@kbn/core-http-server-mocks",
     "@kbn/core-elasticsearch-server-mocks",

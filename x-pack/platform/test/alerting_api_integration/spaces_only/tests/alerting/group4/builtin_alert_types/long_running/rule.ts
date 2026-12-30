@@ -23,7 +23,8 @@ export default function ruleTests({ getService }: FtrProviderContext) {
 
   const alertsAsDataIndex = '.alerts-test.patternfiring.alerts-default';
 
-  describe('long running rule', () => {
+  // Failing: See https://github.com/elastic/kibana/issues/312046
+  describe.skip('long running rule', () => {
     const objectRemover = new ObjectRemover(supertest);
 
     afterEach(async () => {

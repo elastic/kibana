@@ -24,6 +24,7 @@ import {
   markModulesAffectedStatusFromSet,
 } from '../tests_discovery/affected_modules';
 import { readScoutTestingScope } from '../tests_discovery/testing_scope';
+import { UPGRADE_CONFIG_PATH_PATTERN } from '../upgrade/constants';
 import {
   filterModulesByScoutCiConfig,
   getScoutCiExcludedConfigs,
@@ -162,6 +163,18 @@ const filterModulesByCustomServerPaths = (
     }))
     .filter((module) => module.configs.length > 0);
 };
+
+// Upgrade scenarios need a real upgrade between their two spec files, which only the upgrade runner
+// does. No lane that starts one stack can run them, whatever its flags say.
+const filterOutUpgradeConfigs = (modules: ModuleDiscoveryInfo[]): ModuleDiscoveryInfo[] =>
+  modules
+    .map((module) => ({
+      ...module,
+      configs: module.configs.filter(
+        (config) => !UPGRADE_CONFIG_PATH_PATTERN.test(`/${config.path}`)
+      ),
+    }))
+    .filter((module) => module.configs.length > 0);
 
 const filterModulesByExcludedConfigPaths = (
   modules: ModuleDiscoveryInfo[],
@@ -428,7 +441,10 @@ export const runDiscoverPlaywrightConfigs = (flagsReader: FlagsReader, log: Tool
   // the caller named these paths on purpose, so honor them regardless of CI defaults.
   const filteredModules = hasRequestedConfigs
     ? filteredModulesByTags
-    : filterModulesByCustomServerPaths(filteredModulesByTags, includeCustomServers);
+    : filterModulesByCustomServerPaths(
+        filterOutUpgradeConfigs(filteredModulesByTags),
+        includeCustomServers
+      );
   const filteredModulesWithExcludedConfigs =
     process.env.CI && !hasRequestedConfigs
       ? filterModulesByExcludedConfigPaths(filteredModules, getScoutCiExcludedConfigs())

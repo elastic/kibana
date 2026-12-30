@@ -34,6 +34,7 @@ import { TestTrack } from '../execution/test_track';
 import { getPlaywrightLimitOptions } from '../playwright/tags';
 import type { SerializedScoutTestingScope } from '../tests_discovery/testing_scope';
 import { readScoutTestingScope } from '../tests_discovery/testing_scope';
+import { UPGRADE_CONFIG_PATH_PATTERN } from '../upgrade/constants';
 import {
   isTestAllowedForTargetAttributes,
   resolveTargetAttributes,
@@ -139,6 +140,8 @@ export function identifyTestLoads(
 
   const testLoads = testConfigs.all
     .filter((config) => !scoutCIConfig.excluded_configs.includes(config.path))
+    // Upgrade scenarios only make sense with a real upgrade between their two spec files.
+    .filter((config) => !UPGRADE_CONFIG_PATH_PATTERN.test(`/${config.path}`))
     .filter((config) =>
       config.manifest.tests.find((test) => {
         return test.tags.includes(testTarget.playwrightTag);
