@@ -22,9 +22,10 @@ import type { TriageCase } from './triager/types';
 type SignalTriageDecision = ReturnType<typeof decideSignalTriage>;
 type Complete = Extract<SignalTriageDecision, { kind: 'complete' }>;
 type Skip = Extract<SignalTriageDecision, { kind: 'skip' }>;
-type JudgeRequest = Exclude<SignalTriageDecision, Complete | Skip>;
+type DismissalPending = Extract<SignalTriageDecision, { kind: 'dismissal_pending' }>;
+type JudgeRequest = Exclude<SignalTriageDecision, Complete | Skip | DismissalPending>;
 
-type ResolvedSignalTriage = (Complete | Skip) & {
+type ResolvedSignalTriage = (Complete | Skip | DismissalPending) & {
   judgeResult?: TriagerResult;
 };
 
@@ -106,7 +107,11 @@ async function resolveSignalTriage(
 ): Promise<ResolvedSignalTriage> {
   const { baseline, activity } = decision;
   activity.forEach((entry) => deps.activity.record(entry, { caseId }));
-  if (decision.kind === 'complete' || decision.kind === 'skip') {
+  if (
+    decision.kind === 'complete' ||
+    decision.kind === 'skip' ||
+    decision.kind === 'dismissal_pending'
+  ) {
     return decision;
   }
 

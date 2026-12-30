@@ -66,7 +66,14 @@ export interface SequentialTriageReplayResponse {
     title: string;
     bucketStart: number;
     comparison?: BaselineComparison;
-    decision: 'complete' | 'skip' | 'join' | 'new_event' | 'new_episode' | 'error';
+    decision:
+      | 'complete'
+      | 'skip'
+      | 'join'
+      | 'new_event'
+      | 'new_episode'
+      | 'dismissal_pending'
+      | 'error';
     error?: 'baseline_read_failed';
     triage?: SignalTriage;
     skipReason?: string;

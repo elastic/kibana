@@ -130,6 +130,34 @@ describe(createSignalTriageResolver, () => {
     expect(reserveNewEvent).not.toHaveBeenCalled();
   });
 
+  it('passes a pending dismissal through without judging or reserving an event', async () => {
+    const { resolve, run, reserveNewEvent } = setup();
+    const decision = decideSignalTriage({
+      ...decisionInput,
+      events: [
+        {
+          event_id: event.id,
+          status: 'inactive',
+          created_at: 0,
+          members: [{ group_hash: signal.group_hash, last_seen: 1000, value: 1, peak_value: 1 }],
+          dismissal: {
+            reason: 'known',
+            deactivated_at: new Date(signal.data.bucket_start).toISOString(),
+            values: { [signal.group_hash]: 1 },
+          },
+        },
+      ],
+    });
+
+    await expect(resolve({ decision })).resolves.toMatchObject({
+      kind: 'dismissal_pending',
+      event: { event_id: event.id },
+      values: { [signal.group_hash]: 1 },
+    });
+    expect(run).not.toHaveBeenCalled();
+    expect(reserveNewEvent).not.toHaveBeenCalled();
+  });
+
   it('judges a join against real event IDs without using a cap slot', async () => {
     const { resolve, reserveNewEvent } = setup({ answer: { join_event_id: event.id } });
     const decision = decideSignalTriage({ ...decisionInput, openEvents: [candidateEvent] });
