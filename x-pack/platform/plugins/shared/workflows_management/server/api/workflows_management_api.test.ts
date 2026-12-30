@@ -84,9 +84,11 @@ describe('WorkflowsManagementApi', () => {
     mockWorkflowsExecutionEngine = workflowsExecutionEngineMock.createStart();
     mockWorkflowsExecutionEngine.executeWorkflow.mockResolvedValue({
       workflowExecutionId: 'test-exec-id',
+      status: 'scheduled',
     });
     mockWorkflowsExecutionEngine.scheduleWorkflow.mockResolvedValue({
       workflowExecutionId: 'sched-exec-id',
+      status: 'scheduled',
     });
     mockWorkflowsExecutionEngine.bulkScheduleWorkflow.mockResolvedValue([]);
     mockPreprocessTriggerInputs.mockImplementation(async (inputs) => inputs);
@@ -1561,6 +1563,7 @@ steps:
       });
       mockWorkflowsExecutionEngine.executeWorkflowStep.mockResolvedValue({
         workflowExecutionId: 'test-step-exec-id',
+        status: 'scheduled',
       });
 
       const result = await api.testStep(
@@ -1614,6 +1617,7 @@ steps:
       } as WorkflowDetailDto);
       mockWorkflowsExecutionEngine.executeWorkflowStep.mockResolvedValue({
         workflowExecutionId: 'test-step-exec-id',
+        status: 'scheduled',
       });
 
       await api.testStep(
@@ -1669,6 +1673,7 @@ steps:
       } as WorkflowDetailDto);
       mockWorkflowsExecutionEngine.executeWorkflowStep.mockResolvedValue({
         workflowExecutionId: 'test-step-exec-id',
+        status: 'scheduled',
       });
 
       await api.testStep(
