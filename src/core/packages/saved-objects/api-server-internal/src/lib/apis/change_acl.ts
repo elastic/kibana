@@ -98,6 +98,11 @@ export const performChangeAcl = async (
   // caller who cannot view the object, or who lacks the privileges for it, that the object exists.
   // The write is bound to the document that was read, as every write that OLS checks is: a
   // malformed version is a 400, and the version of another document is the stale 409.
+  if (!options.version) {
+    // The version is required. `getWriteVersion` skips an empty one, as for writes whose version
+    // is optional, so the change would apply to whatever document was read.
+    throw SavedObjectsErrorHelpers.createBadRequestError('A version is required to change access');
+  }
   const { versionProperties } = olsHelper.getWriteVersion({
     type,
     id,

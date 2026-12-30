@@ -1581,6 +1581,37 @@ describe('object-level security in the repository', () => {
         expectNoWrites();
       });
 
+      it.each([
+        ['an empty version', ''],
+        ['no version', undefined],
+      ])(
+        'refuses %s as a bad request, rather than changing the object it read',
+        async (_, version) => {
+          client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'visible', { acl: RUN_ONLY_ACL }));
+          mockAuthorizedChange();
+
+          await expect(
+            createRepository().changeAcl(ACL_TYPE, 'visible', CHANGE, {
+              // @ts-expect-error a caller that breaks the contract
+              version,
+            })
+          ).rejects.toMatchObject({ output: { statusCode: 400 } });
+
+          expectNoWrites();
+        }
+      );
+
+      it('reports a hidden object as missing, even without a version', async () => {
+        client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'hidden', { acl: PRIVATE_ACL }));
+
+        await expect(
+          // @ts-expect-error a caller that breaks the contract
+          createRepository().changeAcl(ACL_TYPE, 'hidden', CHANGE, {})
+        ).rejects.toMatchObject({ output: { statusCode: 404 } });
+
+        expectNoWrites();
+      });
+
       it('reports a hidden object as missing, even when the version is malformed', async () => {
         client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'hidden', { acl: PRIVATE_ACL }));
 
