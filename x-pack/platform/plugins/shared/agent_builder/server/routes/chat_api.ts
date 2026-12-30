@@ -110,7 +110,7 @@ export const chatMessageResponseSchema = () =>
           minSize: 1,
           meta: {
             description:
-              'The prompts that the endpoint declined. In an interactive conversation, these prompts pause the agent until the user answers. Examples are tool confirmations, questions to the user, and destructive API approvals. This endpoint has no user, so it declines each prompt and tells the agent why. The property is absent if the agent raised no prompts.',
+              'The prompts that the endpoint declined. In an interactive conversation, these prompts pause the agent until the user answers. Examples are tool confirmations, questions to the user, and write API approvals. This endpoint has no user, so it declines each prompt and tells the agent why. The property is absent if the agent raised no prompts.',
           },
         }
       )
@@ -140,7 +140,7 @@ export function registerChatApiRoutes({
       summary: 'Send a message and get the answer',
       description:
         'Send a message to an agent and get its text answer. Use this synchronous endpoint in scripts and command-line tools. The response contains only the answer and the conversation ID. To continue the conversation, include the returned `conversation_id` in the next request.\n\n' +
-        'The agent runs without a user, so the endpoint declines every prompt that the agent raises, such as a tool confirmation, a question, or a destructive API approval. The `declined_prompts` property lists these prompts. This endpoint does not support attachments.',
+        'The agent runs without a user, so the endpoint declines every prompt that the agent raises, such as a tool confirmation, a question, or a write API approval. The `declined_prompts` property lists these prompts. This endpoint does not support attachments.',
       options: {
         timeout: {
           idleSocket: AGENT_SOCKET_TIMEOUT_MS,
