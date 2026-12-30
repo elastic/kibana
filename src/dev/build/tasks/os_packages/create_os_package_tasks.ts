@@ -15,6 +15,15 @@ import { createOSPackageKibanaYML } from './create_os_package_kibana_yml';
 const X64 = '[x64]';
 const ARM64 = '[ARM64]';
 
+// System directories the RPM stages files into that are missing from fpm's built-in
+// filesystem list, so `--rpm-auto-add-directories` would otherwise claim them.
+const RPM_AUTO_ADD_EXCLUDE_DIRECTORIES = [
+  '/run',
+  '/usr/lib/systemd',
+  '/usr/lib/systemd/system',
+  '/usr/lib/tmpfiles.d',
+] as const;
+
 export const CreatePackageConfig: Task = {
   description: 'Creating OS package kibana.yml',
 
@@ -63,6 +72,12 @@ export const CreateRpmPackage = (platform: Platform): Task => ({
       platform.getArchitecture() === 'x64' ? 'x86_64' : 'aarch64',
       '--rpm-os',
       'linux',
+      // Own every packaged directory so upgrades remove directories that a release no longer ships
+      '--rpm-auto-add-directories',
+      ...RPM_AUTO_ADD_EXCLUDE_DIRECTORIES.flatMap((dir) => [
+        '--rpm-auto-add-exclude-directories',
+        dir,
+      ]),
     ]);
   },
 });

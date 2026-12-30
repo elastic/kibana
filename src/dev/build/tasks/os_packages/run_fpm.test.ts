@@ -35,6 +35,21 @@ it.each([
   expect(args).toContain(`${build.resolvePathForPlatform(platform)}/=/usr/share/kibana/`);
 });
 
+it('makes the RPM own its directories without claiming system directories', async () => {
+  await CreateRpmPackage(config.getPlatform('linux', 'x64')).run(config, log, build);
+  const args = jest.mocked(exec).mock.calls[0][2];
+  expect(args).toContain('--rpm-auto-add-directories');
+  const excluded = args.flatMap((arg, i) =>
+    arg === '--rpm-auto-add-exclude-directories' ? [args[i + 1]] : []
+  );
+  expect(excluded).toEqual([
+    '/run',
+    '/usr/lib/systemd',
+    '/usr/lib/systemd/system',
+    '/usr/lib/tmpfiles.d',
+  ]);
+});
+
 it('preserves the regular RPM metadata', async () => {
   await runFpm(config, log, build, 'rpm', config.getPlatform('linux', 'x64'), []);
   const args = jest.mocked(exec).mock.calls[0][2];
