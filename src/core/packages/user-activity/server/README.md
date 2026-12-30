@@ -1,26 +1,29 @@
 # @kbn/core-user-activity-server
 
-This package contains the public types for Core's server-side user activity service.
+Server plugins can call `core.userActivity.trackUserAction` during setup and start to record deliberate user actions.
 
----
+## Entry points
 
-# Technical Reference
+- `@kbn/core-user-activity-server`: Service contracts, action types and `userActivityActions`.
+- `@kbn/core-user-activity-server/internal`: `UserActivityService` and its configuration.
+- `@kbn/core-user-activity-server/mocks`: `userActivityServiceMock` for tests.
 
+## Technical reference
 
-## Usage
+### Usage
 
 Use `trackUserAction` to record user actions:
 
 ```ts
 core.userActivity.trackUserAction({
   event: {
-    action: 'create_alerting_rule',
+    action: 'dashboard_create',
     type: ['creation'],
     start: new Date().toISOString(),
     end: new Date().toISOString(),
     duration: 250000000, // 250ms in ns
   },
-  object: { id: 'production-rule', name: 'My rule', type: 'rule', tags: ['production'] },
+  object: { id: 'dash-123', name: 'Web traffic', type: 'dashboard', tags: ['production'] },
 });
 ```
 
@@ -28,7 +31,7 @@ You can optionally provide a custom message, ECS `event.outcome`, top-level ECS 
 
 ```ts
 core.userActivity.trackUserAction({
-  message: 'User refreshed dashboard "Web traffic"',
+  message: 'User refreshed dashboard "Web traffic" (id: dash-123).',
   event: { action: 'dashboard_refresh', type: ['access'], outcome: 'success' },
   object: { id: 'dash-123', name: 'Web traffic', type: 'dashboard', tags: ['production'] },
   kibana: {
@@ -42,15 +45,15 @@ core.userActivity.trackUserAction({
 
 For failed actions, set `event.outcome` to `failure` and populate `error` with ECS fields (`type`, `message`, `stack_trace`, `code`) instead of stuffing failure detail only into the metadata bucket. When `event.outcome` is omitted, the emitted event defaults to `unknown`.
 
-## Registering new actions
+### Registering new actions
 
 Every action must be registered in `userActivityActions` ([`src/user_activity_actions.ts`](./src/user_activity_actions.ts)).
-Each entry requires a `description`, an `ownerTeam` (GitHub team handle), and a `versionAddedAt` (Stack version when the action was introduced).
+Each entry requires a `description`, an `ownerTeam` (GitHub team handle), a `groupName`, and a `versionAddedAt` (Stack version when the action was introduced).
 
 ```ts
 export const userActivityActions = {
   // ... existing actions ...
-  create_cases_case: {
+  cases_case_create: {
     description: 'Create a case',
     ownerTeam: '@elastic/kibana-cases',
     groupName: 'Cases',
@@ -63,7 +66,7 @@ When an action is removed, move it from `userActivityActions` to `removedUserAct
 
 After adding an action, regenerate the docs snippet by running `node scripts/generate user-activity-actions-docs`. This updates the action list shown in the docs.
 
-## Configuration
+### Configuration
 
 Configure the service in `kibana.yml`:
 
@@ -71,7 +74,7 @@ Configure the service in `kibana.yml`:
 user_activity:
   enabled: true
   appenders:
-    # If you don't provide any appender, this is the default we'll use if enabled 
+    # If you don't provide any appender, this is the default we'll use if enabled
     console:
       type: console
       layout:
@@ -84,12 +87,12 @@ user_activity:
         type: json
   filters:
     - policy: keep
-      actions: [create_security_rule]
+      actions: [dashboard_create]
 ```
 
 The `appenders` option uses the same schema as the core logging service.
 
-### Filters
+#### Filters
 
 You can optionally configure `user_activity.filters` to control which `event.action` values are logged.
 
@@ -100,9 +103,9 @@ For an activity to be logged, its `event.action` must pass **all** configured fi
 
 If `filters` is not configured (or empty), all actions are eligible to be logged.
 
-## Injected Context
+### Injected Context
 
-The following context is automatically added to every log entry by Kibana's HTTP middleware:
+During an HTTP request, middleware stores request-scoped context in `AsyncLocalStorage`. The [service](src/user_activity_service.ts) includes the following fields when available:
 
 | Field | Description |
 |-------|-------------|
@@ -118,7 +121,7 @@ The following context is automatically added to every log entry by Kibana's HTTP
 | `kibana.space.id` | Current space ID |
 | `http.request.referrer` | Referrer |
 
-## Log schema
+### Log schema
 
 Here's the current schema reference: [`docs/reference/user-activity.md`](../../../../../docs/reference/user-activity.md#logs-schema).
 
@@ -133,20 +136,18 @@ Some of the fields in the schema come from:
 >
 > If you need to extend this schema, reach out to the Core team (`@elastic/kibana-core`).
 
-
-
 ---
 
-# Instrumentation Guidelines
+## Instrumentation Guidelines
 
 The sections below are aimed at **teams deciding what to instrument and how to name it**. They complement the technical API reference above and apply to everyone contributing actions to `userActivityActions`.
 
-## 1. What to Instrument
+### 1. What to Instrument
 
 The user activity log captures **deliberate user decisions**, not system behavior or passive navigation. Every event must answer yes to this question: _If a user saw this entry in their own activity log, would they recognize it as something they consciously did?_
-**Check if an action already exist before instrumenting a new one.**
+**Check if an action already exists before instrumenting a new one.**
 
-### Instrument these
+#### Instrument these
 
 | Category | Examples |
 | --- | --- |
@@ -158,7 +159,7 @@ The user activity log captures **deliberate user decisions**, not system behavio
 | Bulk operations | Bulk-deleting alerts, bulk-enabling rules |
 | Integration triggers | Pushing a case to Jira, running a connector action |
 
-### Do not instrument these
+#### Do not instrument these
 
 | Anti-pattern | Reason |
 | --- | --- |
@@ -170,9 +171,9 @@ The user activity log captures **deliberate user decisions**, not system behavio
 | Redundant sub-events | If the parent event covers the action, don't also emit the child |
 | System-generated actions | `rule_auto_recovered`, `session_expired` |
 
-## 2. Event Naming Format
+### 2. Event Naming Format
 
-### Base Structure: `{context}_{noun}_{verb}`
+#### Base Structure: `{context}_{noun}_{verb}`
 
 | Part | Role | Constraints |
 | --- | --- | --- |
@@ -184,7 +185,7 @@ All lowercase, snake\_case. No camelCase, no hyphens.
 
 For bulk variants, append `_bulk` to the noun: `cases_comment_bulk_delete`.
 
-### Examples
+#### Examples
 
 | Event name | Context | Noun | Verb |
 | --- | --- | --- | --- |
@@ -195,7 +196,7 @@ For bulk variants, append `_bulk` to the noun: `cases_comment_bulk_delete`.
 | `ai_assistant_prompt_submit` | `ai_assistant` | `prompt` | `submit` |
 | `fleet_integration_install` | `fleet` | `integration` | `install` |
 
-## 3. Approved Verb List
+### 3. Approved Verb List
 
 Use only verbs from this list. If a new verb is genuinely needed, propose it with the Kibana Core team.
 
@@ -235,9 +236,9 @@ Use only verbs from this list. If a new verb is genuinely needed, propose it wit
 | `log_in` | User logs in | `authenticate`,`logged in` |
 | `log_out` | User logs out | `unauthenticate`,`logged out` |
 
-## 4. Language for Human-Readable Fields
+### 4. Language for Human-Readable Fields
 
-### The `message` field
+#### The `message` field
 
 Format: `{Subject} {past-tense verb} {object} [{qualifier}].`
 
@@ -250,7 +251,7 @@ Format: `{Subject} {past-tense verb} {object} [{qualifier}].`
 - Use the product name for objects, not internal type keys: `User created a detection rule.` not `User created a siem.queryRule.`
 - Use active voice, sentence case, end with a period.
 
-### Tense matches outcome
+#### Tense matches outcome
 
 | `event.outcome` | Tense | Example |
 | --- | --- | --- |
@@ -258,14 +259,14 @@ Format: `{Subject} {past-tense verb} {object} [{qualifier}].`
 | `success` | Simple past | `User created a connector.` |
 | `failure` | Simple past with reason | `User failed to create a connector. Reason: Not authorized.` |
 
-### Qualifier patterns
+#### Qualifier patterns
 
 - Object name and ID: `"My Rule" (id: abc123)`
 - Bulk count: `User deleted 14 alerts.`
 - Target system: `User pushed case "Login Failure Spike" to ServiceNow (id: case-xyz).`
 - Failure reason: `Reason: Rule contains invalid query syntax.`
 
-### Other fields
+#### Other fields
 
 | Field | Rule |
 | --- | --- |
@@ -274,9 +275,9 @@ Format: `{Subject} {past-tense verb} {object} [{qualifier}].`
 | Error `reason` | Capital first letter, no period: `Reason: Not authorized to delete this object` |
 | Outcome labels in UI | Title case, no verb: `Rule Created`, `Case Escalated` |
 
-## 5. Kibana-Specific Examples
+### 5. Kibana-Specific Examples
 
-### Alerting
+#### Alerting
 | Event action | Outcome | `message` |
 | --- | --- | --- |
 | `alerting_rule_create` | `unknown` | `User is creating a rule.` |
@@ -285,7 +286,7 @@ Format: `{Subject} {past-tense verb} {object} [{qualifier}].`
 | `alerting_rule_snooze` | `unknown` | `User is snoozing rule "High CPU Alert" (id: 1a2b3c) for 8 hours.` |
 | `alerting_rule_run` | `success` | `User ran rule "High CPU Alert" (id: 1a2b3c) on demand.` |
 
-### Cases
+#### Cases
 | Event action | Outcome | `message` |
 | --- | --- | --- |
 | `cases_case_create` | `success` | `User created case "Login Failure Spike" (id: case-001).` |
@@ -293,17 +294,14 @@ Format: `{Subject} {past-tense verb} {object} [{qualifier}].`
 | `cases_case_push` | `unknown` | `User is pushing case "Login Failure Spike" (id: case-001) to ServiceNow.` |
 | `cases_case_close` | `success` | `User closed case "Login Failure Spike" (id: case-001).` |
 
-### Security / Detection
+#### Security / Detection
 | Event action | Outcome | `message` |
 | --- | --- | --- |
 | `security_rule_create` | `success` | `User created detection rule "Potential Credential Dumping" (id: rule-sec-001).` |
 | `security_rule_enable` | `unknown` | `User is enabling detection rule "Potential Credential Dumping" (id: rule-sec-001).` |
 | `security_alert_acknowledge` | `success` | `User acknowledged alert (id: alert-sec-999) for rule "Potential Credential Dumping".` |
 
-
-
-
-## 6. Pre-Ship Checklist
+### 6. Pre-Ship Checklist
 
 - [ ] The action is user-initiated, not system-triggered or auto-fired
 - [ ] The action changes state or represents a high-intent interaction, not a passive read
@@ -315,10 +313,3 @@ Format: `{Subject} {past-tense verb} {object} [{qualifier}].`
 - [ ] `message` uses "User" as the subject in active voice
 - [ ] No duplicate sub-event is emitted for the same user action
 - [ ] Bulk operations, append  `_bulk` to the noun
-
-
-## Entry points
-
-- `@kbn/core-user-activity-server`: public API.
-- `@kbn/core-user-activity-server/internal`: Core implementation.
-- `@kbn/core-user-activity-server/mocks`: test doubles.

@@ -33,6 +33,8 @@ const injectedMetadata = createInjectedMetadata({
 - `elasticsearchClusterUuid` - ES cluster UUID
 - `elasticsearchClusterName` - ES cluster name
 - `elasticsearchClusterVersion` - ES version
+- `spaceId` - Space ID (default: 'default')
+- `locale` - Language code (default: 'en')
 - `themeDarkMode` - Theme mode: 'light' or 'dark'
 - `themeName` - Theme name (default: 'default')
 
@@ -68,13 +70,13 @@ Creates a UI metrics tracker for standalone use.
 import { createTrackUiMetric } from './services';
 
 const trackUiMetric = createTrackUiMetric({
-  onCount: (type, event) => {
+  onCount: (event) => {
     // Send to your own analytics
-    console.log('UI Metric:', type, event);
+    console.log('UI Metric:', event);
   },
-  onLoad: (type, event) => {
+  onLoad: (event) => {
     // Track load events
-    console.log('Load Metric:', type, event);
+    console.log('Load Metric:', event);
   },
 });
 ```
@@ -83,72 +85,22 @@ const trackUiMetric = createTrackUiMetric({
 - `onCount` - Callback for count metrics (default: no-op)
 - `onLoad` - Callback for load metrics (default: no-op)
 
-## Complete Example
+## Starting Doc Links outside Kibana
 
-Here's how to use these services in the Console standalone package:
+Standalone Console initializes Core services itself. In a Kibana plugin, use `coreStart.docLinks` instead.
 
-```typescript
-import React from 'react';
-import {
-  createInjectedMetadata,
-  createCoreContext,
-  createTrackUiMetric,
-} from './services';
+```ts
 import { DocLinksService } from '@kbn/core-doc-links-browser/internal';
-import { HttpService } from '@kbn/core-http-browser-internal';
+import { createCoreContext, createInjectedMetadata } from './services';
 
-// Create services for standalone use
-const injectedMetadata = createInjectedMetadata({
-  kibanaVersion: '8.12.0',
-  themeDarkMode: 'light',
-});
-
-const coreContext = createCoreContext({
-  version: '8.12.0',
-  mode: 'production',
-  enableConsoleLogging: false,
-});
-
-const trackUiMetric = createTrackUiMetric({
-  onCount: (type, event) => {
-    // Integrate with your analytics service
-  },
-});
-
-// Initialize Kibana services
+const coreContext = createCoreContext({ mode: 'production' });
+const injectedMetadata = createInjectedMetadata({ kibanaBranch: 'main' });
 const docLinksService = new DocLinksService(coreContext);
 docLinksService.setup();
 const docLinks = docLinksService.start({ injectedMetadata });
-
-const httpService = new HttpService();
-const http = httpService.setup({
-  injectedMetadata,
-  fatalErrors,
-  executionContext,
-});
-
-// Use in your React component
-export const MyStandaloneComponent = () => {
-  return (
-    <ServicesContextProvider
-      value={{
-        docLinks: docLinks.links,
-        http,
-        trackUiMetric,
-        // ... other services
-      }}
-    >
-      <YourComponent />
-    </ServicesContextProvider>
-  );
-};
 ```
 
-## Real-World Usage
-
-These services are used in the Console plugin's standalone build. See:
-- Service initialization: `index.ts` (this file)
-- Implementation: `../index.tsx`
+See [the service instances](./index.ts) and [Console initialization](../index.tsx) for the full setup.
 
 ## Adding New Service Implementations
 

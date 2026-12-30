@@ -1,8 +1,8 @@
 # @kbn/core-base-browser
 
-Package containing base browser internal types of Core
+Core uses these types to initialize browser services. The package is private and has no public root exports.
 
 ## Entry points
 
-- `@kbn/core-base-browser/internal`: Core implementation.
-- `@kbn/core-base-browser/mocks`: test doubles.
+- `@kbn/core-base-browser/internal`: `CoreContext`, `CoreEnv` and `CoreService` types.
+- `@kbn/core-base-browser/mocks`: `coreContextMock` for tests.

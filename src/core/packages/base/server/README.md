@@ -1,11 +1,10 @@
 # @kbn/core-base-server
 
-Package containing base server internal types of Core
-
-It also contains the state-action machine driver (`run`); see
-[state_action_machine.md](./src/state_action_machine.md) for how to write a machine on it.
+Core uses this private package to initialize server services. It has no public root exports.
 
 ## Entry points
 
-- `@kbn/core-base-server/internal`: Core implementation.
-- `@kbn/core-base-server/mocks`: test doubles.
+- `@kbn/core-base-server/internal`: Service and context types, configuration helpers, `CriticalError`, the state-action machine driver and the virtual clock.
+- `@kbn/core-base-server/mocks`: `mockCoreContext` for tests.
+
+See [State-action machines in Kibana Core](./src/state_action_machine.md) for how to write a machine using `run`.

@@ -1,5 +1,9 @@
 # @kbn/core-theme-browser
 
-[ThemeService](src/theme_service.ts) exposes the active theme and handles live color mode changes.
-The public entry exports types only. Core uses `/internal` for the service and
-its extended start contract. Use `/mocks` for test doubles.
+Plugins use the public `ThemeServiceStart` contract to observe theme changes. Only the [internal start contract](src/internal_types.ts) exposes `setDarkMode()` to switch modes without reloading the page.
+
+## Entry points
+
+- `@kbn/core-theme-browser`: [Public types](src/types.ts) only: `CoreTheme`, `ThemeServiceSetup` and `ThemeServiceStart`.
+- `@kbn/core-theme-browser/internal`: [ThemeService](src/theme_service.ts), `InternalThemeServiceStart`, setup dependencies and system theme detection.
+- `@kbn/core-theme-browser/mocks`: `themeServiceMock` for tests.

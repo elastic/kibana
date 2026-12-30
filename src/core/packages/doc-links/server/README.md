@@ -1,11 +1,9 @@
 # @kbn/core-doc-links-server
 
-This package contains the public types for Core's server-side docLinks service.
-
-The server-side doc links service is accessible from `coreStart`.
+Plugins use `coreStart.docLinks` to access documentation links for the running Kibana version.
 
 ## Entry points
 
-- `@kbn/core-doc-links-server`: public API.
-- `@kbn/core-doc-links-server/internal`: Core implementation.
-- `@kbn/core-doc-links-server/mocks`: test doubles.
+- `@kbn/core-doc-links-server`: The [preboot, setup and start types](src/types.ts).
+- `@kbn/core-doc-links-server/internal`: The [DocLinksService](src/doc_links_service.ts) implementation.
+- `@kbn/core-doc-links-server/mocks`: `docLinksServiceMock` for tests.

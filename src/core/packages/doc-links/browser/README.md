@@ -1,11 +1,9 @@
 # @kbn/core-doc-links-browser
 
-This package contains the public types for Core's browser-side docLinks service.
-
-The browser-side doc links service is accessible from coreStart.
+Plugins use `coreStart.docLinks` to access documentation links for the running Kibana version.
 
 ## Entry points
 
-- `@kbn/core-doc-links-browser`: public API.
-- `@kbn/core-doc-links-browser/internal`: Core implementation.
-- `@kbn/core-doc-links-browser/mocks`: test doubles.
+- `@kbn/core-doc-links-browser`: The [DocLinksStart](src/types.ts) type.
+- `@kbn/core-doc-links-browser/internal`: The [DocLinksService](src/doc_links_service.ts) implementation.
+- `@kbn/core-doc-links-browser/mocks`: `docLinksServiceMock` for tests.
