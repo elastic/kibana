@@ -17,7 +17,7 @@ import {
 } from './api';
 
 /** The execution, or undefined while its status is transient. */
-const getExecution = async ({
+export const getExecution = async ({
   apiClient,
   headers,
   spaceId,
@@ -32,6 +32,15 @@ const getExecution = async ({
   }
   expectStatus(`Read execution ${executionId}`, response);
   return response.body;
+};
+
+/** The id of the investigation the review opened, once it has. */
+export const readInvestigationId = (review: WorkflowExecutionDto): string | undefined => {
+  const conversationId = findStepOutputObject(
+    review,
+    'find_or_create_investigation'
+  )?.investigationConversationId;
+  return typeof conversationId === 'string' ? conversationId : undefined;
 };
 
 /** Waits for the review the worker starts in the space, and returns its execution id. */
@@ -89,6 +98,11 @@ export const waitForInvestigation = ({
       if (!execution) {
         return undefined;
       }
+      // A review that proposes nothing can end before the first poll, with its investigation open.
+      const conversationId = readInvestigationId(execution);
+      if (conversationId) {
+        return conversationId;
+      }
       if (isTerminalStatus(execution.status)) {
         throw new Error(
           `Review ${executionId} ended ${
@@ -96,16 +110,12 @@ export const waitForInvestigation = ({
           } before it opened an investigation: ${JSON.stringify(execution.error)}`
         );
       }
-      const conversationId = findStepOutputObject(
-        execution,
-        'find_or_create_investigation'
-      )?.investigationConversationId;
-      return typeof conversationId === 'string' ? conversationId : undefined;
+      return undefined;
     },
     { timeoutMs, onPoll }
   );
 
-const cancelExecution = async ({
+export const cancelExecution = async ({
   apiClient,
   headers,
   spaceId,
@@ -115,7 +125,7 @@ const cancelExecution = async ({
     spaceUrl(`api/workflows/executions/${executionId}/cancel`, spaceId),
     { headers, responseType: 'json' }
   );
-  expectStatus(`Cancel review ${executionId}`, response);
+  expectStatus(`Cancel execution ${executionId}`, response);
 };
 
 /**

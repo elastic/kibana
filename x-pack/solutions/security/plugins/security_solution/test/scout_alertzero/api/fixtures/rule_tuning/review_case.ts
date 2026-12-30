@@ -124,7 +124,7 @@ export const runScriptedReviewCase = async (
       setUpModel: async (space) => {
         await pinModelToProxy({ ...space, proxyPort: proxy.getPort() });
         // The tuning schema has no root type, so Agent Builder expects the answer under `response`.
-        return scripted.start({ response: proposal });
+        return scripted.start(() => ({ response: proposal }));
       },
       onPoll: scripted.onPoll,
       // The entry gate comes before the diagnosis, so the agent must not have been asked yet.

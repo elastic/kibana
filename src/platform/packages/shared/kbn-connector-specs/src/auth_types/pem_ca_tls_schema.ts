@@ -26,6 +26,8 @@ export const pemCaTlsSchemaFields = () => ({
       label: i18n.BEARER_WITH_TLS_AUTH_CA_LABEL,
       helpText: i18n.BEARER_WITH_TLS_AUTH_CA_HELP_TEXT,
       sensitive: true,
+      widget: 'fileUpload',
+      widgetOptions: { accept: '.pem,.crt' },
     })
     .optional(),
   verificationMode: z

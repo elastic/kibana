@@ -16,7 +16,7 @@ import { createApiLogic } from '../api_logic/create_api_logic';
 export interface PostConnectorConfigurationArgs {
   configuration: Record<string, string | number | boolean | null>;
   connectorId: string;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export interface PostConnectorConfigurationResponse {
@@ -32,7 +32,7 @@ export const postConnectorConfiguration = async ({
     connectorId
   )}/configuration`;
 
-  const responseConfig = await http?.post<ConnectorConfiguration>(route, {
+  const responseConfig = await http.post<ConnectorConfiguration>(route, {
     body: JSON.stringify(configuration),
   });
   return { configuration: responseConfig };

@@ -591,6 +591,25 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       ]);
     });
 
+    // Models whose connector requires an EIS template never see the inline `message`.
+    // Version 2 carries the Writing instructions and the `process_parent` masquerade
+    // rule that the inline prompt has. Pinning an older version silently drops both.
+    it('pins version 2 of the FP/TP EIS template', () => {
+      expect(analyze?.with?.template_id).toBe('.attack-discovery-fp-tp');
+      expect(analyze?.with?.template_version).toBe(2);
+    });
+
+    it('sends the template the evidence the inline prompt reads', () => {
+      expect(Object.keys(analyze?.with?.template_variables as Record<string, unknown>)).toEqual([
+        'discovery',
+        'cited_alerts',
+        'entities',
+        'events',
+        'entities_failed',
+        'events_failed',
+      ]);
+    });
+
     it('uses the thin agent', () => {
       expect(analyze?.['agent-id']).toBe('alertzero-thin-agent');
     });
@@ -622,6 +641,50 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
           .replace(/\s+/g, ' ')
           .trim()
       );
+    });
+
+    describe('the writing instructions', () => {
+      const message = (): string => String(analyze?.with?.message).replace(/\s+/g, ' ');
+
+      it('limits the summary to three sentences with no heading', () => {
+        expect(message()).toContain('at most three sentences, no heading');
+      });
+
+      it('has the summary say which findings backed the attack, which found nothing, and why', () => {
+        expect(message()).toContain(
+          'which findings backed the attack, which could not be checked or found nothing, and why that adds up to the verdict'
+        );
+      });
+
+      it('asks an inconclusive summary for one line on what would settle it', () => {
+        expect(message()).toContain('what would settle it');
+        expect(message()).toContain('A forensic run on HOST-1 would settle it.');
+      });
+
+      it('puts the findings that decided the verdict first in the rationale', () => {
+        expect(message()).toContain('the findings that decided the verdict first');
+      });
+
+      it('keeps check names, result words, and full ids out of the text analysts read', () => {
+        expect(message()).toContain(
+          'Use plain words in summary_markdown and rationale_markdown. Do not use check names'
+        );
+        expect(message()).toContain('full ids');
+      });
+
+      it('does not repeat a banned word when describing what was not checked', () => {
+        expect(message()).not.toContain('which were skipped or found nothing');
+      });
+
+      it('names the empty sources in plain words', () => {
+        expect(message()).toContain(
+          '"host and user records" for the entity store, "endpoint events" for the raw events'
+        );
+      });
+
+      it('no longer asks the summary to quote the id it rests on', () => {
+        expect(message()).not.toContain('the id it rests on');
+      });
     });
 
     it('tells the agent a truncated entity or event list cannot clear the attack', () => {
@@ -1205,7 +1268,7 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
 
       it('says why in the summary', () => {
         expect(renderIncomplete('summary_markdown', 'false_positive', true)).toBe(
-          'Some endpoint events could not be read from every cluster, so this cannot be cleared as a false positive.'
+          'Some endpoint events could not be read, so this cannot be cleared as a false positive. Running the analysis again once the events can be read should settle it.'
         );
       });
 
@@ -1249,13 +1312,15 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
               },
             }
           )
-        ).toBe('Evidence was truncated, so this cannot be cleared as a false positive.');
+        ).toBe(
+          'Only part of the related host, user, and event data could be reviewed, so this cannot be cleared as a false positive.'
+        );
       });
     });
 
     it('replaces the summary when truncation blocks a clear', () => {
       expect(render('summary_markdown', 51, 10, 'false_positive', 'Cleared.')).toBe(
-        'Evidence was truncated, so this cannot be cleared as a false positive.'
+        'Only part of the related host, user, and event data could be reviewed, so this cannot be cleared as a false positive.'
       );
     });
 
@@ -1483,7 +1548,9 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
             },
           }
         )
-      ).toBe('A cited world-check id is not in the evidence, so this cannot be classified.');
+      ).toBe(
+        'The analysis pointed to evidence that was not among the data reviewed, so it cannot be classified. Running the analysis again may settle it.'
+      );
     });
 
     it('returns the model summary when every cited id was returned', () => {

@@ -350,22 +350,23 @@ Attack Discovery 2.0 follows a **least-privilege** authorization model. It requi
 Rather than requiring the same broad grant on every route, each route declares only the privileges it actually needs:
 
 - **`workflowsManagement:execute`** is required **only** on routes that trigger a workflow run (`_generate` and schedule create / update / enable).
-- **`workflowsManagement:read`** is required **only** on routes that read workflow data (the execution-monitoring routes).
+- **`workflowsManagement:read`** is required **only** on routes that read workflow data (the execution-monitoring routes). Running a workflow loads its definition internally to build the run, but never returns it to the caller, so the routes that trigger runs do not require `read`.
+- The Workflows privileges each route requires come from the shared `WorkflowsManagementOperationPrivileges` map in `@kbn/workflows`, composed with Attack Discovery's own actions.
 - **No workflows privilege** is required elsewhere (schedule disable / delete, schedule get / find, and the default ES|QL query route).
 
 The **same privilege ids** shown in the table below are what users see in two places:
 
 - the UI **"Insufficient privileges"** callout (rendered when the caller is missing the required workflows capability), and
-- the core **403 API error**, e.g. `API [POST /internal/attack_discovery/_generate] is unauthorized for user, this action is granted by the Kibana privileges [workflowsManagement:read, workflowsManagement:execute]`.
+- the core **403 API error**, e.g. `API [POST /internal/attack_discovery/_generate] is unauthorized for user, this action is granted by the Kibana privileges [workflowsManagement:execute]`.
 
 ### Per-route privileges
 
 | Route (method + path) | Required Kibana privileges (ids) | Notes |
 |---|---|---|
-| `POST /internal/attack_discovery/_generate` | `securitySolution-attackDiscoveryAll`, `alerts-read`, `workflowsManagement:read`, `workflowsManagement:execute` | Triggers a workflow run. `assertAuthorizedToExecuteWorkflows` remains in-handler as defense-in-depth for the fire-and-forget async pipeline. |
-| `POST /internal/attack_discovery/schedules` (create) | `securitySolution-attackDiscoveryAll`, `alerts-read`, `securitySolution-updateAttackDiscoverySchedule`, `workflowsManagement:read`, `workflowsManagement:execute` | Schedule mutation that runs a workflow. |
-| `PUT /internal/attack_discovery/schedules/{id}` (update) | `securitySolution-attackDiscoveryAll`, `alerts-read`, `securitySolution-updateAttackDiscoverySchedule`, `workflowsManagement:read`, `workflowsManagement:execute` | Schedule mutation that runs a workflow. |
-| `POST /internal/attack_discovery/schedules/{id}/_enable` | `securitySolution-attackDiscoveryAll`, `alerts-read`, `securitySolution-updateAttackDiscoverySchedule`, `workflowsManagement:read`, `workflowsManagement:execute` | Schedule mutation that runs a workflow. |
+| `POST /internal/attack_discovery/_generate` | `securitySolution-attackDiscoveryAll`, `alerts-read`, `workflowsManagement:execute` | Triggers a workflow run. `assertAuthorizedToExecuteWorkflows` remains in-handler as defense-in-depth for the fire-and-forget async pipeline. |
+| `POST /internal/attack_discovery/schedules` (create) | `securitySolution-attackDiscoveryAll`, `alerts-read`, `securitySolution-updateAttackDiscoverySchedule`, `workflowsManagement:execute` | Schedule mutation that runs a workflow. |
+| `PUT /internal/attack_discovery/schedules/{id}` (update) | `securitySolution-attackDiscoveryAll`, `alerts-read`, `securitySolution-updateAttackDiscoverySchedule`, `workflowsManagement:execute` | Schedule mutation that runs a workflow. |
+| `POST /internal/attack_discovery/schedules/{id}/_enable` | `securitySolution-attackDiscoveryAll`, `alerts-read`, `securitySolution-updateAttackDiscoverySchedule`, `workflowsManagement:execute` | Schedule mutation that runs a workflow. |
 | `POST /internal/attack_discovery/schedules/{id}/_disable` | `securitySolution-attackDiscoveryAll`, `alerts-read`, `securitySolution-updateAttackDiscoverySchedule` | Stops runs; no workflow interaction, so no workflows privilege. |
 | `DELETE /internal/attack_discovery/schedules/{id}` | `securitySolution-attackDiscoveryAll`, `alerts-read`, `securitySolution-updateAttackDiscoverySchedule` | No workflow interaction. |
 | `GET /internal/attack_discovery/schedules/_find` | `securitySolution-attackDiscoveryAll`, `alerts-read` | Read-only; no workflow interaction. |

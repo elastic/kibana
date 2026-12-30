@@ -78,6 +78,8 @@ export interface WorkerReviewCase<TSeeded> {
   beforeDecision?: (gate: ReviewGate) => void | Promise<void>;
   /** Checks the ended review, before its status is asserted. */
   verifyReview?: (review: WorkflowExecutionDto) => void;
+  /** The status the review ends with. Defaults to completed. */
+  reviewStatus?: ExecutionStatus;
 }
 
 /**
@@ -117,6 +119,7 @@ export const runWorkerReviewCase = async <TSeeded>(
     onPoll,
     beforeDecision,
     verifyReview,
+    reviewStatus = ExecutionStatus.COMPLETED,
   }: WorkerReviewCase<TSeeded>,
   check: (result: {
     review: WorkflowExecutionDto;
@@ -163,7 +166,7 @@ export const runWorkerReviewCase = async <TSeeded>(
     });
 
     verifyReview?.(review);
-    expect(review.status, JSON.stringify(review.error)).toBe(ExecutionStatus.COMPLETED);
+    expect(review.status, JSON.stringify(review.error)).toBe(reviewStatus);
     await check({ review, seeded, space });
   } finally {
     stopModel?.();

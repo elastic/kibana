@@ -14,10 +14,8 @@ import {
   type WorkflowExecutionDto,
   type WorkflowStepExecutionDto,
 } from '@kbn/workflows';
-import { API_VERSIONS, buildRespondToActionUrl, buildWorkflowSourceId } from '@kbn/inbox-common';
 import {
   DRAFT_STEP_ID,
-  REVIEW_STEP_ID,
   RULE_CREATION_WORKFLOW_ID,
   SCORING_INVESTIGATION_ID,
   WORKFLOWS_API_VERSION,
@@ -188,60 +186,6 @@ export class RuleCreationClient {
       stepExecutions: execution.stepExecutions ?? [],
     };
     return result;
-  }
-
-  /**
-   * Responds to the review_creation approval gate for a paused workflow execution, then polls
-   * until the execution reaches a terminal state. Call this after run() returns pendingApproval:true.
-   */
-  async respond({
-    workflowExecutionId,
-    stepExecutions,
-    approved,
-    maxWaitMs = 5 * 60_000,
-    pollIntervalMs = 5_000,
-  }: {
-    workflowExecutionId: string;
-    stepExecutions: WorkflowStepExecutionDto[];
-    approved: boolean;
-    maxWaitMs?: number;
-    pollIntervalMs?: number;
-  }): Promise<WorkflowExecutionDto> {
-    const reviewStep = stepExecutions.find((s) => s.stepId === REVIEW_STEP_ID && s.output == null);
-    if (!reviewStep) {
-      throw new Error(
-        `${REVIEW_STEP_ID} step not found in waiting state for execution ${workflowExecutionId}`
-      );
-    }
-
-    const sourceId = buildWorkflowSourceId(
-      RULE_CREATION_WORKFLOW_ID,
-      workflowExecutionId,
-      reviewStep.id
-    );
-    await this.respondToApprovalGate({ sourceId, approved });
-
-    return this.pollExecution({
-      workflowExecutionId,
-      isDone: (status) => TerminalExecutionStatuses.includes(status),
-      maxWaitMs,
-      pollIntervalMs,
-    });
-  }
-
-  private async respondToApprovalGate({
-    sourceId,
-    approved,
-  }: {
-    sourceId: string;
-    approved: boolean;
-  }): Promise<void> {
-    this.log.info(`Sending approval=${approved} for inbox source ${sourceId}`);
-    await this.fetch(buildRespondToActionUrl('workflows', sourceId), {
-      method: 'POST',
-      headers: { 'elastic-api-version': API_VERSIONS.internal.v1, 'kbn-xsrf': 'true' },
-      body: JSON.stringify({ input: { approved } }),
-    });
   }
 
   async cancelPending(): Promise<void> {

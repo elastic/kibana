@@ -74,6 +74,7 @@ plugins:
     - maps
     - ml
     - monitoring
+    - monitoring_collection
     - navigation
     - nightshift
     - nightshift_investigations

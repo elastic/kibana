@@ -143,7 +143,9 @@ steps:
   #
   # A failed batch is a gap, not a run failure — the child runs `mode: settled`.
   # A failed CHILD still fails the run, which is why there is no `on-failure`
-  # here: `continue: true` would fan out over a partial result.
+  # here: `continue: true` would fan out over a partial result. Because the child
+  # completes even when every batch failed, `resolve_run_verdict` below is what ends
+  # such a run failed.
   - name: run_generation
     type: workflow.execute
     # Bounds the whole batched child, not one pipeline. A fast 10k scan (100
@@ -406,6 +408,31 @@ steps:
                 autonomy: "${{ inputs.autonomy }}"
                 parent_run_id: "{{ execution.id }}"
 
+  # How this run ended, decided once from the batch counts. A failed batch is a gap and the
+  # child still completes, so without this a run where EVERY batch failed would end `completed`
+  # with no attacks: the Worker stays `ok`, and the failed-scan callout, which lists failed
+  # executions, never names it. Resolved after the reviews and attaches have dispatched, so a
+  # failed run still hands on whatever its successful batches found.
+  #
+  # Some batches failing is not a failed run: the engine has no partial status, so that run keeps
+  # `completed` and reports `degraded_partial` through the shared telemetry event below. Set
+  # `fail_on_partial: true` here to end it failed as well.
+  #
+  # `on-failure: continue`: the verdict only adds a status. If the step cannot run, the run ends
+  # with the status it had before it existed, and `worker_run_completed` is not sent.
+  - name: resolve_run_verdict
+    type: alertzero.resolveWorkerRunVerdict
+    on-failure:
+      continue: true
+    with:
+      items_total: "${{ steps.run_generation.output.batches_total | default: 0 }}"
+      items_failed: "${{ steps.run_generation.output.batches_failed | default: 0 }}"
+      results_produced: "${{ steps.resolve_fanout.output.attack_count | default: 0 }}"
+      item_label: generation batches
+      # The failed Worker and runner executions carry only the failure message. The per-batch
+      # errors are in the batched child's output, which stays `completed`.
+      where_to_look: the batch_errors output of the Attack Discovery Batched Generation execution
+
   # Telemetry: Attack Discovery's own run event (alerts, batches, attacks), once every batch has
   # dispatched, before `emit_result` ends the run.
   - name: report_run_completed
@@ -451,22 +478,25 @@ steps:
       items_dispatched: "${{ steps.run_generation.output.batches_total | default: 0 }}"
       items_failed: "${{ steps.run_generation.output.batches_failed | default: 0 }}"
       items_in_flight: 0
-      degraded_reason: "{% if steps.run_generation.output.batches_failed > 0 %}dependency_unavailable{% else %}none{% endif %}"
-      run_outcome: |-
-        {%- assign batches_total = steps.run_generation.output.batches_total | default: 0 -%}
-        {%- assign batches_failed = steps.run_generation.output.batches_failed | default: 0 -%}
-        {%- assign persisted = steps.resolve_fanout.output.attack_count | default: 0 -%}
-        {%- if batches_total == 0 -%}
-        empty_nothing_pending
-        {%- elsif batches_failed >= batches_total -%}
-        failed_all_items
-        {%- elsif batches_failed > 0 -%}
-        degraded_partial
-        {%- elsif persisted > 0 -%}
-        produced
-        {%- else -%}
-        empty_nothing_found
-        {%- endif -%}
+      # From the verdict, so the outcome reported here is the one that decided the run's status.
+      degraded_reason: "{{ steps.resolve_run_verdict.output.degraded_reason }}"
+      run_outcome: "{{ steps.resolve_run_verdict.output.run_outcome }}"
+
+  # The run ends failed when the verdict says so, with the same outputs as a completed run. This
+  # is the status the failed-scan callout reads, and `workflow.execute` hands it on to the
+  # per-space Worker, which fails with it. `status` must be a literal, so failure and success are
+  # two steps. Every batch has already dispatched above; nothing is lost by ending here.
+  - name: emit_failed_result
+    type: workflow.output
+    if: "${{ steps.resolve_run_verdict.output.should_fail == true }}"
+    status: failed
+    with:
+      message: "{{ steps.resolve_run_verdict.output.message }}"
+      attacks_generated: "{{ steps.run_generation.output.discoveries_generated | default: 0 }}"
+      reviews_requested: "{{ steps.resolve_fanout.output.attack_count }}"
+      alerts_analyzed: "{{ steps.run_generation.output.alerts_analyzed | default: 0 }}"
+      schedule_interval: "{{ inputs.schedule_interval }}"
+      execution_uuids: "{{ steps.run_generation.output.execution_uuids | join: ',' }}"
 
   # Every batch has dispatched. This is not a fan-in: the reviews are still running
   # on their own executions, and this run reports only what it did itself.

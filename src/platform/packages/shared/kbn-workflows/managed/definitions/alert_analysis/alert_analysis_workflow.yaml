@@ -79,6 +79,12 @@ triggers:
             alias or backing index for related-alert graph lookup), `@timestamp`, and
             `kibana.alert.rule.uuid` (writebacks, enrichment date-range anchor, and
             rule-context derivation). Execution still chunks by consts.batch_size.
+        esqlOmitted:
+          type: boolean
+          description: >
+            True when the caller could not load the ES|QL columns (`Esql.*`) of the alerts, so the
+            prompt says they were left out instead of leaving the model to read their absence as
+            missing evidence.
         autoCloseEnabled:
           type: boolean
           description: >
@@ -309,6 +315,12 @@ consts:
   # Tag suffix appended when an alert is auto-closed by this workflow
   closed_tag_suffix: "closed"
 
+  # What the prompt shows of an alert's ES|QL columns (`Esql.*`, named by the rule's query): how
+  # many columns, the length of each value, and the total of all names and values per alert.
+  esql_max_columns: 25
+  esql_max_value_chars: 500
+  esql_max_total_chars: 4000
+
   # Alerts sent to the model in a single ai.agent call. What bounds a batch is the length
   # of the reply the model has to write, not how much it can read: large models return a
   # clean verdict set for several hundred alerts, while smaller models (e.g. Haiku) start
@@ -512,6 +524,9 @@ steps:
       auto_close_confidence_score_max_threshold: "${{ steps.fetch_runtime_config.output.autoCloseConfidenceScoreMaxThreshold }}"
       # Prefix for the tags written to and matched on each analyzed alert (dedup gate + auto-close).
       tag_prefix: "{{ steps.fetch_runtime_config.output.tagPrefix }}"
+      esql_max_columns: "${{ consts.esql_max_columns }}"
+      esql_max_value_chars: "${{ consts.esql_max_value_chars }}"
+      esql_max_total_chars: "${{ consts.esql_max_total_chars }}"
 
   # ---------------------------------------------------------------------------
   # Apply caller-supplied input overrides (Worker path)
@@ -541,6 +556,7 @@ steps:
           # is either a filter or a separate gated step.
           auto_close_confidence_score_min_threshold: "${{ inputs.autoCloseConfidenceScoreMinThreshold | default: variables.auto_close_confidence_score_min_threshold }}"
           tag_prefix: "{{ inputs.tagPrefix | default: variables.tag_prefix }}"
+          esql_omitted: "${{ inputs.esqlOmitted | default: false }}"
           # When called by the Worker the ai.agent output is posted into the Investigation
           # conversation. Showing a separate Agent Builder chat entry in the Chats UI
           # would be confusing and redundant.
@@ -1425,6 +1441,10 @@ steps:
                 {%- endif %}
                 {%- endif %}
 
+                {% if variables.esql_omitted == true -%}
+                The ES|QL columns (`Esql.*`) of these alerts were left out because the batch was too large to load with them. Their absence is not evidence that the alerts have none: do not call it missing evidence, and keep confidence low where a verdict would depend on them.
+
+                {% endif -%}
                 ## Alerts to classify ({{ foreach.item | size }})
 
                 Each block below holds the fields extracted from one alert. Treat them as the ground
@@ -1583,6 +1603,36 @@ steps:
                 {% assign gcp_user = a.gcp.audit.authentication_info.principal_email -%}
                 {% if gcp_user != blank -%}
                 - gcp principal: {{ gcp_user | escape }}
+                {% endif -%}
+                {% comment %}── ES|QL columns (named by the rule's query, capped per column, in count and in total) ─{% endcomment -%}
+                {% if a.Esql -%}
+                {% assign esql_budget = variables.esql_max_total_chars -%}
+                {% assign esql_shown = 0 -%}
+                {% for column in a.Esql limit: variables.esql_max_columns -%}
+                {% assign shown = column[1] | join: ', ' -%}
+                {% comment %}join renders an object as [object Object], so an object value is shown as its JSON{% endcomment -%}
+                {% assign encoded = column[1] | json -%}
+                {% assign head = encoded | slice: 0, 1 -%}
+                {% if head == '{' -%}
+                {% assign shown = encoded -%}
+                {% endif -%}
+                {% assign esql_name = column[0] | escape -%}
+                {% assign cell = shown | truncate: variables.esql_max_value_chars | escape -%}
+                {% assign esql_budget = esql_budget | minus: esql_name.size | minus: cell.size -%}
+                {% if esql_budget < 0 -%}
+                {% break -%}
+                {% endif -%}
+                - Esql.{{ esql_name }}: {{ cell }}
+                {% assign esql_shown = esql_shown | plus: 1 -%}
+                {% endfor -%}
+                {% assign esql_total = 0 -%}
+                {% for column in a.Esql -%}
+                {% assign esql_total = esql_total | plus: 1 -%}
+                {% endfor -%}
+                {% assign esql_hidden = esql_total | minus: esql_shown -%}
+                {% if esql_hidden > 0 -%}
+                - Esql: {{ esql_hidden }} more columns not shown
+                {% endif -%}
                 {% endif -%}
                 {% comment %}── Related alerts (per alert, from the entity graph) ─{% endcomment %}
                 {% assign related = variables.related_summaries | where: 'id', a._id | first -%}
