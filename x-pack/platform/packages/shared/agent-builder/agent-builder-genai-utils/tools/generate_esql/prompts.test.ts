@@ -53,8 +53,8 @@ const datasetWithoutDateField: ResolvedResourceWithSampling = {
   name: 'employees',
   type: EsResourceType.dataset,
   fields: [
-    { path: 'emp_no', type: 'integer', meta: {}, stats: { values: [] } },
-    { path: 'department', type: 'keyword', meta: {}, stats: { values: [] } },
+    { path: 'emp_no', type: 'integer', meta: {}, stats: { filledDocCount: 0, emptyDocCount: 0, values: [] } },
+    { path: 'department', type: 'keyword', meta: {}, stats: { filledDocCount: 0, emptyDocCount: 0, values: [] } },
   ] as ResolvedResourceWithSampling['fields'],
   isTsdb: false,
 };
