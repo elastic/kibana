@@ -261,7 +261,9 @@ lost, the hunt stays measured but has no clean-validity score. `catalog_disabled
 it is a fixed configuration, so clean validity scores 0.
 Known limit: on a report that needs Tier 2, `generation_failed`, `execute_failed` and
 `query_ungrounded` on single behaviours are still scored.
-The sweep needs the eval runner's step-based Playwright deadline.
+On CI, the seeded recall config turns off Scout's 30 minute run limit unless
+`PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS` is set. A run that hangs outside the test itself is then stopped
+only by the Buildkite step's own timeout.
 
 Other known limits of the sweep:
 
