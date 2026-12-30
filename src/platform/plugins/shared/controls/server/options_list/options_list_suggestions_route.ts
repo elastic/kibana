@@ -15,6 +15,7 @@ import type { CoreSetup, ElasticsearchClient } from '@kbn/core/server';
 import { UI_SETTINGS } from '@kbn/data-plugin/common';
 import { getKbnServerError, reportServerError } from '@kbn/kibana-utils-plugin/server';
 import type { PluginSetup as KqlPluginSetup } from '@kbn/kql/server';
+import type { ISearchGeneric } from '@kbn/search-types';
 
 import { SELECTIONS_MAX } from '@kbn/controls-constants';
 import type { StartDeps } from '../plugin';
@@ -230,7 +231,9 @@ const getOptionsListEsqlSuggestions = async ({
 
   const result = await getESQLSingleColumnValues({
     query: request.esql,
-    search: searchAsScoped.search,
+    // The search polls here until it completes, so an aborted request cancels it
+    search: ((searchRequest, options) =>
+      searchAsScoped.search(searchRequest, { ...options, cancelOnAbort: true })) as ISearchGeneric,
     signal: abortController.signal,
     timeRange: request.timeRange,
     filter: request.filter,

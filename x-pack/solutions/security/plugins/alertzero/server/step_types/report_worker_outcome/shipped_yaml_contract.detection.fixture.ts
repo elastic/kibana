@@ -102,7 +102,12 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
             },
           },
           record_proposal_action_decision: {
-            output: { applied: true, approved: true, dismissed: false },
+            output: {
+              applied: true,
+              approved: true,
+              dismissed: false,
+              proposal_id: '0b6c1f9e-3a2d-4c5e-8f7a-9d1b2c3e4f5a',
+            },
           },
         },
       },
@@ -172,7 +177,14 @@ export const SHIPPED_YAML_CONTRACTS: WorkerWorkflowContract[] = [
           find_or_create_investigation: FOUND_INVESTIGATION,
           mark_processed: { output: { result: 'updated' } },
           propose_enable: { output: { decision: 'approved', status: 'succeeded' } },
-          record_decision: { output: { applied: true, approved: true, dismissed: false } },
+          record_decision: {
+            output: {
+              applied: true,
+              approved: true,
+              dismissed: false,
+              proposal_id: '3c5e7a9b-2d4f-4b6a-8c1e-5f7a9b1c3d5e',
+            },
+          },
           refetch_rule: { output: { enabled: true, type: 'eql' } },
           resolve_rule: { output: { enabled: false, immutable: false, type: 'eql' } },
           resolve_outcome: {

@@ -370,11 +370,67 @@ describe('saved query route handler context', () => {
         type: 'query',
         page: 1,
         perPage: 50,
-        filter: 'query.attributes.title:(*Foo AND \\And AND Bar*)',
+        filter:
+          'query.attributes.title:((*Foo* OR "Foo") AND (*And* OR "And") AND (*Bar* OR "Bar"))',
         sortField: 'titleKeyword',
         sortOrder: 'asc',
       });
       expect(response.savedQueries).toEqual([{ id: 'foo', attributes: savedQueryAttributes }]);
+    });
+
+    describe('with non-ASCII search text (#309038)', () => {
+      const mockResponse: SavedObjectsFindResponse<SavedQueryAttributes> = {
+        page: 0,
+        per_page: 0,
+        saved_objects: [],
+        total: 0,
+      };
+
+      beforeEach(() => {
+        mockSavedObjectsClient.find.mockResolvedValue(mockResponse);
+      });
+
+      const findFilterFor = async (search: string) => {
+        mockSavedObjectsClient.find.mockClear();
+        await context.find({ search });
+        const [{ filter }] = mockSavedObjectsClient.find.mock.calls[0];
+        return filter;
+      };
+
+      it('should filter by an ideographic-only search instead of dropping the filter', async () => {
+        expect(await findFilterFor('通信障害')).toBe(
+          'query.attributes.title:((*通信障害* OR "通信障害"))'
+        );
+      });
+
+      it('should combine an ideographic word and an ASCII word', async () => {
+        expect(await findFilterFor('通信障害 OUT')).toBe(
+          'query.attributes.title:((*通信障害* OR "通信障害") AND (*OUT* OR "OUT"))'
+        );
+      });
+
+      it('should keep letters of other scripts', async () => {
+        expect(await findFilterFor('Привет')).toBe(
+          'query.attributes.title:((*Привет* OR "Привет"))'
+        );
+      });
+
+      it('should search words with accents in both precomposed and decomposed forms', async () => {
+        const expected =
+          'query.attributes.title:((*caf\u00e9* OR "caf\u00e9" OR *cafe\u0301* OR "cafe\u0301"))';
+        expect(await findFilterFor('caf\u00e9')).toBe(expected);
+        expect(await findFilterFor('cafe\u0301')).toBe(expected);
+      });
+
+      it('should not read standalone and/or words as operators', async () => {
+        expect(await findFilterFor('foo and bar')).toBe(
+          'query.attributes.title:((*foo* OR "foo") AND (*and* OR "and") AND (*bar* OR "bar"))'
+        );
+      });
+
+      it('should not add a filter when the search only has punctuation', async () => {
+        expect(await findFilterFor('<> !?')).toBeUndefined();
+      });
     });
 
     it('should find and return parsed filters and timefilters items', async () => {

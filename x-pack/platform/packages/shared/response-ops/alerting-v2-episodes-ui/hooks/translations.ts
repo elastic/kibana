@@ -6,7 +6,6 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import type { EpisodeFetchErrorSurface } from '../types/episode_data_source';
 
 export const RELATED_EPISODES_LOAD_ERROR = i18n.translate(
   'xpack.alertingV2EpisodesUi.relatedEpisodes.loadError',
@@ -14,28 +13,6 @@ export const RELATED_EPISODES_LOAD_ERROR = i18n.translate(
     defaultMessage: 'Failed to load related alerts',
   }
 );
-
-/** Fetch error toast title per surface, naming the failing alerting system. */
-export const EPISODES_FETCH_ERROR_TOAST_TITLE: Record<
-  EpisodeFetchErrorSurface,
-  (sourceLabel: string) => string
-> = {
-  list: (sourceLabel) =>
-    i18n.translate('xpack.alertingV2EpisodesUi.episodes.list.fetchErrorToastTitle', {
-      defaultMessage: 'Failed to fetch alerts for {sourceLabel}',
-      values: { sourceLabel },
-    }),
-  kpis: (sourceLabel) =>
-    i18n.translate('xpack.alertingV2EpisodesUi.episodes.kpis.fetchErrorToastTitle', {
-      defaultMessage: 'Failed to fetch KPIs for {sourceLabel}',
-      values: { sourceLabel },
-    }),
-  histogram: (sourceLabel) =>
-    i18n.translate('xpack.alertingV2EpisodesUi.episodes.histogram.fetchErrorToastTitle', {
-      defaultMessage: 'Failed to fetch histogram data for {sourceLabel}',
-      values: { sourceLabel },
-    }),
-};
 
 export const RULE_FIELD_LABEL = i18n.translate('xpack.alertingV2EpisodesUi.ruleFieldLabel', {
   defaultMessage: 'Rule',

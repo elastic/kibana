@@ -18,8 +18,9 @@ import type {
   DashboardConfig,
 } from '../../../../common/types/domain_zod/attachment/dashboard/v2';
 import type { UnifiedReferenceAttachmentViewProps } from '../../../client/attachment_framework/types';
+import { useKibana } from '../../../common/lib/kibana';
 
-type DashboardViewProps = UnifiedReferenceAttachmentViewProps<
+export type DashboardViewProps = UnifiedReferenceAttachmentViewProps<
   DashboardAttachmentMetadata,
   string,
   DashboardAttachmentData
@@ -64,19 +65,28 @@ export type DashboardConfigMatchesAttachmentData = (
  */
 const DashboardEmbedAttachmentImpl: React.FC<DashboardViewProps> = ({ attachmentId, data }) => {
   const id = attachmentId as string;
-  const initialInput = useMemo(
-    () =>
-      data
-        ? {
-            // Local `DashboardConfig` is a permissive structural subset of the
-            // upstream API type; the tripwire above guarantees field parity.
-            ...attachmentDataToDashboardState(data.config as DashboardAttachmentApiData),
-            ...(data.timeRange ? { timeRange: data.timeRange } : {}),
-            viewMode: 'view' as const,
-          }
-        : { viewMode: 'view' as const },
-    [data]
-  );
+  const {
+    data: {
+      query: { timefilter },
+    },
+  } = useKibana().services;
+  const initialInput = useMemo(() => {
+    if (!data) {
+      return { viewMode: 'view' as const };
+    }
+    // Local `DashboardConfig` is a permissive structural subset of the
+    // upstream API type; the tripwire above guarantees field parity.
+    const config = data.config as DashboardAttachmentApiData;
+    const state = attachmentDataToDashboardState(config);
+    return {
+      ...state,
+      // Panels such as ML's "Detect anomalies" need a time range, and the embed doesn't
+      // sync with global time, so a dashboard saved without one falls back to global time.
+      // `state.time_range` always has a default here, so read the saved one from `config`.
+      time_range: data.timeRange ?? config.time_range ?? timefilter.timefilter.getTime(),
+      viewMode: 'view' as const,
+    };
+  }, [data, timefilter]);
   const getCreationOptions = useCallback(
     async () => ({ getInitialInput: () => initialInput }),
     [initialInput]

@@ -74,7 +74,7 @@ export interface SyncJobsViewValues {
 }
 
 export interface SyncJobsViewProps {
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export const SyncJobsViewLogic = kea<

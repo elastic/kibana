@@ -272,6 +272,12 @@ function createNavTree({
             title: i18n.translate('xpack.observability.obltNav.infrastructure.universalProfiling', {
               defaultMessage: 'Profiling',
             }),
+            // The "add data instructions" and "profiling not enabled" pages are shown instead of the
+            // three links below when there is no profiling data (or profiling is disabled). They are
+            // not nav deep links, so without this the Infrastructure panel would close on them.
+            getIsActive: ({ pathNameSerialized, prepend }) =>
+              pathNameSerialized.startsWith(prepend('/app/profiling/add-data-instructions')) ||
+              pathNameSerialized.startsWith(prepend('/app/profiling/profiling-not-enabled')),
             children: [
               {
                 link: 'profiling:stacktraces',

@@ -169,6 +169,7 @@ export interface AlertZeroRuleTuningReviewCompletedPayload extends AlertZeroEnve
   decision: WorkerReviewDecision;
   entry_gate: RuleReviewEntryGate;
   investigation_id?: string;
+  proposal_id?: string;
   rule_source?: DetectionRuleSource;
   rule_type?: DetectionRuleType;
   rule_unavailable: boolean;
@@ -184,6 +185,7 @@ export interface AlertZeroRuleCoverageReviewCompletedPayload extends AlertZeroEn
   entry_gate: RuleReviewEntryGate;
   investigation_id?: string;
   ki_processed: boolean;
+  proposal_id?: string;
   proposal_kind: RuleCoverageProposalKind;
   rule_created: boolean;
   rule_source?: DetectionRuleSource;
@@ -248,6 +250,9 @@ const IS_DEFAULT_SPACE_DESCRIPTION =
   'Whether the event happened in the default space. The space id itself is never sent';
 const INVESTIGATION_ID_DESCRIPTION =
   "It is the Investigation's Agent Builder conversation id, a UUID, and the same value already ships raw as Agent Builder `conversation_id`. Most Workers' Investigations get a random id. Two are derived from a customer record, so they are stable ids for that record, not for a person: an Attack Discovery Worker Investigation's id is the first 120 bits of the attack's `kibana.alert.uuid` (the review's `attack_discovery_id`, a SHA-256 hex) with the UUID version and variant characters set to `8`, and a Hunt Worker Investigation's id is a UUID v5 of the threat report id";
+
+const PROPOSAL_ID_DESCRIPTION =
+  'It is the id the proposal gate returned, a random UUID from the Proposals plugin. After an approval or a dismissal it is the decided revision, so it equals `proposal_id` on `proposals_proposal_decided` for that decision';
 
 const ENVELOPE_SCHEMA: RootSchema<AlertZeroEnvelope> = {
   autonomy_level: {
@@ -510,6 +515,13 @@ const optionalInvestigationIdField = (description: string) =>
     _meta: { description: `${description}. ${INVESTIGATION_ID_DESCRIPTION}`, optional: true },
   }) as const;
 
+/** The id of the proposal a review asked about, absent when the review made none. */
+const optionalProposalIdField = (description: string) =>
+  ({
+    type: 'keyword',
+    _meta: { description: `${description}. ${PROPOSAL_ID_DESCRIPTION}`, optional: true },
+  }) as const;
+
 export const ALERTZERO_WORKER_RUN_COMPLETED_EVENT: EventTypeOpts<AlertZeroWorkerRunCompletedPayload> =
   {
     eventType: ALERTZERO_TELEMETRY_EVENTS.WorkerRunCompleted,
@@ -661,6 +673,9 @@ export const ALERTZERO_RULE_TUNING_REVIEW_COMPLETED_EVENT: EventTypeOpts<AlertZe
       investigation_id: optionalInvestigationIdField(
         'The Investigation the review opened; joins to its close. Absent only when `rule_unavailable` is true, because the review opens none for a rule it cannot read or that is disabled'
       ),
+      proposal_id: optionalProposalIdField(
+        'The proposal to update the rule that the review asked about. Absent when the review made none, including when the entry gate ended it'
+      ),
       rule_source: optionalVocabularyField(
         'Whether the reviewed rule is an Elastic prebuilt rule or a custom one; absent when the rule could not be read',
         DETECTION_RULE_SOURCES
@@ -702,6 +717,9 @@ export const ALERTZERO_RULE_COVERAGE_REVIEW_COMPLETED_EVENT: EventTypeOpts<Alert
         'The Investigation the review opened; joins to its close. Absent only when `check_failed` is true, because the review opens none when the indicator is not found'
       ),
       ki_processed: flagField('Whether the knowledge indicator was marked processed'),
+      proposal_id: optionalProposalIdField(
+        'The coverage proposal the review asked about: an enable, install, confirm, report or create-rule proposal. Absent when the review made none, including when the entry gate ended it'
+      ),
       proposal_kind: vocabularyField('What the review proposed', RULE_COVERAGE_PROPOSAL_KINDS),
       rule_created: flagField('Whether a new rule was created for the gap'),
       rule_source: optionalVocabularyField(

@@ -61,21 +61,12 @@ const createAttachments = async (
       });
     });
 
-    const [attachmentsWithIds, entities]: [
-      Array<{ id: string } & UnifiedAttachmentPayload>,
-      OwnerEntity[],
-    ] = decodedAttachments.reduce<
-      [Array<{ id: string } & UnifiedAttachmentPayload>, OwnerEntity[]]
-    >(
-      ([a, e], attachment) => {
-        const savedObjectID = SavedObjectsUtils.generateId();
-        return [
-          [...a, { id: savedObjectID, ...attachment }],
-          [...e, { owner: attachment.owner, id: savedObjectID }],
-        ];
-      },
-      [[], []]
-    );
+    const attachmentsWithIds: Array<{ id: string } & UnifiedAttachmentPayload> =
+      decodedAttachments.map((attachment) => ({
+        id: SavedObjectsUtils.generateId(),
+        ...attachment,
+      }));
+    const entities: OwnerEntity[] = attachmentsWithIds.map(({ id, owner }) => ({ owner, id }));
 
     if (entities.length > 0) {
       await authorization.ensureAuthorized({

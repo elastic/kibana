@@ -55,6 +55,9 @@ export const casesQueriesKeys = {
     [...casesQueriesKeys.userActions, 'conversation-access', conversationId] as const,
   caseUserActions: (id: string, params: unknown) =>
     [...casesQueriesKeys.case(id), ...casesQueriesKeys.userActions, params] as const,
+  // Separate from `caseUserActions`: the two queries cache different data shapes.
+  caseUserActionsInfinite: (id: string, params: unknown) =>
+    [...casesQueriesKeys.case(id), ...casesQueriesKeys.userActions, 'infinite', params] as const,
   caseUserActionsStats: (id: string) => [
     ...casesQueriesKeys.case(id),
     ...casesQueriesKeys.userActions,
@@ -72,6 +75,9 @@ export const casesQueriesKeys = {
     [...casesQueriesKeys.alerts, 'features', alertIds] as const,
   configuration: (params: unknown) => [...casesQueriesKeys.all, 'configuration', params] as const,
   workflowTagAggs: () => [...casesQueriesKeys.all, 'workflow-tag-aggs'] as const,
+  savedObjectInAppUrlsAll: () => [...casesQueriesKeys.all, 'saved-object-in-app-url'] as const,
+  savedObjectInAppUrls: (soType: string, idsKey: string) =>
+    [...casesQueriesKeys.savedObjectInAppUrlsAll(), soType, idsKey] as const,
 };
 
 export const casesMutationsKeys = {

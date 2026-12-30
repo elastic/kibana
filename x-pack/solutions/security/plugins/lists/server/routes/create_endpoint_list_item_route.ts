@@ -59,9 +59,12 @@ export const createEndpointListItemRoute = (router: ListsPluginRouter): void => 
             type,
           } = request.body;
           const exceptionLists = await getExceptionListClient(context);
-          const exceptionListItem = await exceptionLists.getEndpointListItem({
+          // The item_id must be unique across all agnostic lists, so this lookup deliberately
+          // does not use getEndpointListItem, which ignores items of other lists.
+          const exceptionListItem = await exceptionLists.getExceptionListItem({
             id: undefined,
             itemId,
+            namespaceType: 'agnostic',
           });
           if (exceptionListItem != null) {
             return siemResponse.error({

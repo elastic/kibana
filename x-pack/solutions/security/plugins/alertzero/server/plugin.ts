@@ -64,6 +64,7 @@ import { WatchWorkflowsManagementClientImpl } from './services/watches/watch_wor
 import { ScanFailuresService } from './services/scan_failures/scan_failures_service';
 import { ActionsService } from './services/actions/actions_service';
 import type { HuntServices } from './services/watches/hunt';
+import { MATCH_VALIDATION_FEATURE_FLAG } from './services/watches/hunt/validation/validate_unlinked_matches';
 import { listActionsTool } from './agent_builder_tools/list_actions_tool';
 import { isSpaceSupported } from './lib/is_space_supported';
 import { createAssertAlertZeroAccess } from './agent_builder_tools/assert_alertzero_access';
@@ -73,6 +74,7 @@ import { registerAttachments } from './agent_builder/attachments/register_attach
 import type { StoryProposal } from './services/investigation_summary/format_story';
 import { resolveScopedModel } from './routes/hunt/lib/scoped_model';
 import { makeIsContextEngineEnabled } from './step_types/is_context_engine_enabled';
+import { makeReadDefaultIndex } from './step_types/read_default_index';
 import { makeScopedResolveHostEnrollment } from './services/fleet/resolve_host_enrollment';
 import { enumerateSpaceIds } from './lib/enumerate_space_ids';
 import { ThreatIntelSupplyService } from './services/threat_intel_supply';
@@ -96,6 +98,7 @@ export class AlertZeroPlugin implements Plugin<
   private readonly logger: Logger;
   private readonly config: AlertZeroConfig;
   private readonly isServerless: boolean;
+  private readonly kibanaVersion: string;
   private serverlessTierAvailable = false;
 
   private readonly setServerlessTierAvailable = (available: boolean): void => {
@@ -126,6 +129,8 @@ export class AlertZeroPlugin implements Plugin<
   private coreStart?: CoreStart;
   private triageGroupingEnabled = true;
   private triageGroupingFlagSubscription?: Subscription;
+  private matchValidationEnabled = MATCH_VALIDATION_FEATURE_FLAG.fallback;
+  private matchValidationFlagSubscription?: Subscription;
   private scanFailuresService?: ScanFailuresService;
   private threatIntelSupplyService?: ThreatIntelSupplyService;
 
@@ -141,6 +146,7 @@ export class AlertZeroPlugin implements Plugin<
   constructor(context: PluginInitializerContext<AlertZeroConfig>) {
     this.logger = context.logger.get();
     this.config = context.config.get();
+    this.kibanaVersion = context.env.packageInfo.version;
     this.isServerless = context.env.packageInfo.buildFlavor === 'serverless';
   }
 
@@ -274,6 +280,7 @@ export class AlertZeroPlugin implements Plugin<
       // Decisions are paused: no flag or setting turns them on, so a deployment cannot start
       // storing, tagging or closing alerts by decision. Restore a flag here to bring them back.
       getDecisionAutoCloseMode: async (): Promise<DecisionAutoCloseMode> => 'off',
+      readDefaultIndex: makeReadDefaultIndex(() => this.requireCoreStart(), this.kibanaVersion),
       logger: stepsLogger,
     });
 
@@ -359,6 +366,11 @@ export class AlertZeroPlugin implements Plugin<
       .getBooleanValue$(TRIAGE_GROUPING_FLAG, true)
       .subscribe((enabled) => {
         this.triageGroupingEnabled = enabled;
+      });
+    this.matchValidationFlagSubscription = core.featureFlags
+      .getBooleanValue$(MATCH_VALIDATION_FEATURE_FLAG.key, MATCH_VALIDATION_FEATURE_FLAG.fallback)
+      .subscribe((enabled) => {
+        this.matchValidationEnabled = enabled;
       });
     this.fleetAgentService = plugins.fleet?.agentService;
     this.proposals = plugins.proposals;
@@ -473,6 +485,7 @@ export class AlertZeroPlugin implements Plugin<
       getProposalPrivileges: () => this.requireProposals().getProposalPrivileges(),
       getInference: () => plugins.inference,
       getSearchInferenceEndpoints: () => plugins.searchInferenceEndpoints,
+      isMatchValidationEnabled: () => this.matchValidationEnabled,
       mitreDataClient,
     };
 
@@ -590,5 +603,6 @@ export class AlertZeroPlugin implements Plugin<
 
   stop() {
     this.triageGroupingFlagSubscription?.unsubscribe();
+    this.matchValidationFlagSubscription?.unsubscribe();
   }
 }

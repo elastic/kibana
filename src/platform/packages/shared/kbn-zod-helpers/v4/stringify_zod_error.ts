@@ -14,27 +14,30 @@ const MAX_ERRORS = 5;
 export function stringifyZodError(err: ZodError<any>) {
   const errorMessages: string[] = [];
 
-  const issues = [...err.issues];
+  const queue: QueuedIssue[] = err.issues.map((issue) => ({ issue, parentPath: [] }));
 
   // Recursively traverse all issues
-  while (issues.length > 0) {
-    const issue = issues.shift()!;
+  while (queue.length > 0) {
+    const { issue, parentPath } = queue.shift()!;
+    const path = [...parentPath, ...issue.path];
 
     // If the issue is an invalid union, we need to traverse all issues in the
-    // "errors" array. When errors is empty (e.g. no matching discriminator in a
+    // "errors" array. Their paths are relative to the union, so the union's path
+    // is carried along. When errors is empty (e.g. no matching discriminator in a
     // discriminated union), use the issue's own message instead.
-    if (issue.code === 'invalid_union') {
-      if (issue.errors.length > 0) {
-        issues.push(...issue.errors.flat());
-        continue;
-      }
-      // Fall through to stringifyIssue for empty errors (no matching discriminator)
+    if (issue.code === 'invalid_union' && issue.errors.length > 0) {
+      queue.push(
+        ...issue.errors.flat().map((childIssue) => ({ issue: childIssue, parentPath: path }))
+      );
+
+      continue;
     }
 
-    errorMessages.push(stringifyIssue(issue));
+    errorMessages.push(stringifyIssue(path, issue.message));
   }
 
   const extraErrorCount = errorMessages.length - MAX_ERRORS;
+
   if (extraErrorCount > 0) {
     errorMessages.splice(MAX_ERRORS);
     errorMessages.push(`and ${extraErrorCount} more`);
@@ -43,9 +46,15 @@ export function stringifyZodError(err: ZodError<any>) {
   return errorMessages.join(', ');
 }
 
-function stringifyIssue(issue: z.core.$ZodIssue) {
-  if (issue.path.length === 0) {
-    return issue.message;
+interface QueuedIssue {
+  issue: z.core.$ZodIssue;
+  parentPath: PropertyKey[];
+}
+
+function stringifyIssue(path: PropertyKey[], message: string) {
+  if (path.length === 0) {
+    return message;
   }
-  return `${issue.path.join('.')}: ${issue.message}`;
+
+  return `${path.map(String).join('.')}: ${message}`;
 }

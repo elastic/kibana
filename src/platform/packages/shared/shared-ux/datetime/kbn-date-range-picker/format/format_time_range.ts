@@ -28,6 +28,7 @@ import {
   DATE_TYPE_RELATIVE,
 } from '../constants';
 import type { TimePrecision, TimeRange, TimeRangeFormatOptions, TimeUnit } from '../types';
+import { resolveDateFormat } from './resolve_date_format';
 
 /**
  * Trims a moment format string to the requested sub-minute precision.
@@ -44,7 +45,9 @@ export function applyTimePrecision(format: string, precision: TimePrecision = 's
 
 /**
  * Converts a parsed TimeRange into a human-readable display string.
- * Absolute dates always use the picker's own format, never a consumer's input format.
+ * Absolute dates use the picker's own format, or a custom `dateFormat` as
+ * written: without hiding the year, shortening a same-day end or trimming to
+ * `timePrecision`.
  */
 export function timeRangeToDisplayText(
   timeRange: TimeRange,
@@ -55,8 +58,10 @@ export function timeRangeToDisplayText(
     timePrecision = 's',
     locale,
     presets = [],
+    dateFormat,
   } = options ?? {};
   const grammar = getActiveGrammar(locale ?? i18n.getLocale());
+  const customFormat = resolveDateFormat(dateFormat);
 
   if (timeRange.isInvalid) {
     return timeRange.value;
@@ -90,7 +95,7 @@ export function timeRangeToDisplayText(
   let endDateFormat: string = DEFAULT_DATE_FORMAT;
 
   // Abbreviate absolute dates a little
-  if (timeRange.type.includes(DATE_TYPE_ABSOLUTE)) {
+  if (!customFormat && timeRange.type.includes(DATE_TYPE_ABSOLUTE)) {
     const currentYear = new Date().getFullYear();
     const startYear = timeRange.startDate?.getFullYear();
     const endYear = timeRange.endDate?.getFullYear();
@@ -118,13 +123,13 @@ export function timeRangeToDisplayText(
   const startDisplay = formatDateInstant(
     timeRange.start,
     timeRange.startDate,
-    applyTimePrecision(startDateFormat, timePrecision),
+    customFormat?.display ?? applyTimePrecision(startDateFormat, timePrecision),
     grammar
   );
   const endDisplay = formatDateInstant(
     timeRange.end,
     timeRange.endDate,
-    applyTimePrecision(endDateFormat, timePrecision),
+    customFormat?.display ?? applyTimePrecision(endDateFormat, timePrecision),
     grammar
   );
 
@@ -133,19 +138,25 @@ export function timeRangeToDisplayText(
 
 /**
  * Converts a parsed TimeRange into a fully formatted date string,
- * always rendering both start and end as absolute dates in the given format.
+ * always rendering both start and end as absolute dates. A custom
+ * `dateFormat` is extended to millisecond precision, whatever `timePrecision` is.
  */
 export function timeRangeToFullFormattedText(
   timeRange: TimeRange,
   options?: TimeRangeFormatOptions
 ): string {
-  const { delimiter = DATE_RANGE_DISPLAY_DELIMITER, timePrecision = 'ms' } = options ?? {};
+  const {
+    delimiter = DATE_RANGE_DISPLAY_DELIMITER,
+    timePrecision = 'ms',
+    dateFormat,
+  } = options ?? {};
 
   if (timeRange.isInvalid) {
     return timeRange.value;
   }
 
-  const format = applyTimePrecision(DEFAULT_DATE_FORMAT, timePrecision);
+  const format =
+    resolveDateFormat(dateFormat)?.input ?? applyTimePrecision(DEFAULT_DATE_FORMAT, timePrecision);
   const formattedStart = timeRange.startDate
     ? formatAbsoluteInstant(timeRange.startDate, format)
     : timeRange.start;

@@ -10,6 +10,8 @@ import { set } from '@kbn/safer-lodash-set';
 import type { AgentlessAgentPolicyConfig, GlobalDataTag } from '../../../common/types';
 import { getSettings } from '../../services/form_settings';
 
+import { UpdateAgentPolicyRequestSchema } from '../rest_spec/agent_policy';
+
 import {
   AgentPolicyBaseSchema,
   AgentPolicyOverridesRequestSchema,
@@ -66,6 +68,51 @@ describe('AgentPolicyBaseSchema', () => {
       }).toThrow(
         `Found tag names with spaces: [' testName', 'test Name'], tag names with spaces are not allowed.`
       );
+    });
+
+    it('should still accept an empty tag name in the base schema', () => {
+      expect(() => {
+        AgentPolicyBaseSchema.global_data_tags.validate([{ name: '', value: 'testValue' }]);
+      }).not.toThrow();
+    });
+
+    it.each([[''], ['   ']])(
+      'should reject an empty tag name in the new agent policy schema (%j)',
+      (name) => {
+        expect(() => {
+          NewAgentPolicySchema.validate({
+            name: 'policy',
+            namespace: 'default',
+            global_data_tags: [
+              { name: 'testName', value: 'testValue' },
+              { name, value: 'testValue2' },
+            ],
+          });
+        }).toThrow('Found 1 tag(s) with an empty name, tag names cannot be empty.');
+      }
+    );
+
+    it('should reject an empty tag name in the update agent policy request body', () => {
+      expect(() => {
+        UpdateAgentPolicyRequestSchema.body.validate({
+          name: 'policy',
+          namespace: 'default',
+          global_data_tags: [{ name: '', value: 'testValue' }],
+        });
+      }).toThrow('tag names cannot be empty');
+    });
+
+    it('should still accept an empty tag name in preconfigured agent policies', () => {
+      expect(() => {
+        PreconfiguredAgentPoliciesSchema.validate([
+          {
+            id: 'policy-1',
+            name: 'policy',
+            namespace: 'default',
+            global_data_tags: [{ name: '', value: 'testValue' }],
+          },
+        ]);
+      }).not.toThrow();
     });
 
     it('should throw an error showing all validation errors', () => {

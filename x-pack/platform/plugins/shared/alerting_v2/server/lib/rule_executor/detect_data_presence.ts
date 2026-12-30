@@ -66,6 +66,7 @@ export const detectDataPresence = async ({
       params: queryPayload.params,
       abortSignal: input.executionContext.signal,
       maxResponseSize,
+      normalizeDates: true,
     });
 
     return collectGroupHashesFromRows({ rule, rows });

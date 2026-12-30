@@ -35,6 +35,7 @@ const markdownIt = new MarkdownIt({
   html: false,
   linkify: true,
 });
+markdownIt.linkify.set({ fuzzyLink: true, urlAuth: true });
 
 const convertToTimestamp = (date) => {
   return parseInt(moment(date).format('x'));

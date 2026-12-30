@@ -6,7 +6,6 @@
  */
 
 import pMap from 'p-map';
-import { parse } from 'yaml';
 
 import type { ElasticsearchClient, Logger, SavedObjectsClientContract } from '@kbn/core/server';
 
@@ -21,6 +20,8 @@ import { getAssetFromAssetsMap, getPathParts } from '../../archive';
 import { updateEsAssetReferences } from '../../packages/es_assets_reference';
 import { retryTransientEsErrors } from '../retry';
 import { MAX_CONCURRENT_ESQL_VIEWS_OPERATIONS } from '../../../../constants';
+
+import { parseEsqlViewAsset } from './parse';
 
 export async function installEsqlViews({
   packageInstallContext,
@@ -53,9 +54,8 @@ export async function installEsqlViews({
 
   const esqlViews = esqlViewPaths.map((path) => {
     const assetData = getAssetFromAssetsMap(esqlViewAssetsMap, path).toString('utf-8');
-    const data = path.endsWith('.yml') ? parse(assetData) : JSON.parse(assetData);
 
-    return { name: data.name, query: data.query };
+    return parseEsqlViewAsset(path, assetData);
   });
 
   esReferences = await updateEsAssetReferences(savedObjectsClient, packageInfo.name, esReferences, {

@@ -24,4 +24,8 @@ export {
   ALERTZERO_HUNT_PROPOSAL_GATE_WORKFLOW,
   ALERTZERO_HUNT_PROPOSAL_GATE_WORKFLOW_ID,
 } from './hunt_proposal_gate';
+export {
+  ALERTZERO_HUNT_TECHNOLOGY_GATE_WORKFLOW,
+  ALERTZERO_HUNT_TECHNOLOGY_GATE_WORKFLOW_ID,
+} from './hunt_technology_gate';
 export { type HuntWorkerTemplateValues, renderHuntWorkerYaml } from './hunt_worker_template';

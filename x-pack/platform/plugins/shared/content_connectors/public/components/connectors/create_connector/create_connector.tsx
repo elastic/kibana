@@ -30,7 +30,6 @@ import { AppHeader } from '@kbn/app-header';
 
 import type { EuiContainedStepProps } from '@elastic/eui/src/components/steps/steps';
 import { i18n } from '@kbn/i18n';
-import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useUnsavedChangesPrompt } from '@kbn/unsaved-changes-prompt';
 
 import type { ChromeBreadcrumb, ScopedHistory } from '@kbn/core/public';
@@ -74,7 +73,7 @@ const CreateConnector: React.FC = () => {
   const filter = query.get('filter');
   const {
     services: { overlays, http, application },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
 
   const history = useHistory();
   const { isAgentlessEnabled } = useAppContext();

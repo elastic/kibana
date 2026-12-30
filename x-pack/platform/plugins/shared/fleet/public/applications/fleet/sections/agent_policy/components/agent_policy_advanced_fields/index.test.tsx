@@ -59,6 +59,7 @@ describe('Agent policy advanced options content', () => {
     newAgentPolicy = false,
     packagePolicy = [createPackagePolicyMock()],
     spaceIds = ['default'],
+    isSavedPolicyProtected = undefined as boolean | undefined,
   } = {}) => {
     if (newAgentPolicy) {
       mockAgentPolicy = generateNewAgentPolicyWithDefaults();
@@ -80,6 +81,7 @@ describe('Agent policy advanced options content', () => {
         }}
         updateAgentPolicy={mockUpdateAgentPolicy}
         validation={mockValidation}
+        isSavedPolicyProtected={isSavedPolicyProtected}
       />
     );
   };
@@ -135,6 +137,24 @@ describe('Agent policy advanced options content', () => {
         'false'
       );
       expect(renderResult.getByTestId('uninstallCommandLink')).toBeDisabled();
+    });
+    it('keeps the token actions disabled while tamper protection is switched on but not yet saved', () => {
+      usePlatinumLicense();
+      render({ isProtected: true, isSavedPolicyProtected: false });
+      expect(renderResult.getByTestId('uninstallCommandLink')).toBeDisabled();
+      expect(renderResult.getByTestId('rotateUninstallTokenButton')).toBeDisabled();
+    });
+    it('enables the token actions once tamper protection is saved', () => {
+      usePlatinumLicense();
+      render({ isProtected: true, isSavedPolicyProtected: true });
+      expect(renderResult.getByTestId('uninstallCommandLink')).toBeEnabled();
+      expect(renderResult.getByTestId('rotateUninstallTokenButton')).toBeEnabled();
+    });
+    it('disables the token actions while tamper protection is switched off but not yet saved', () => {
+      usePlatinumLicense();
+      render({ isProtected: false, isSavedPolicyProtected: true });
+      expect(renderResult.getByTestId('uninstallCommandLink')).toBeDisabled();
+      expect(renderResult.getByTestId('rotateUninstallTokenButton')).toBeDisabled();
     });
     it('when there is no policy id, the uninstall command link is not displayed', async () => {
       usePlatinumLicense();

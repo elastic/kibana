@@ -44,7 +44,7 @@ export interface SyncsLogicActions {
 }
 
 export interface SyncsLogicProps {
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export const SyncsLogic = kea<MakeLogicType<{}, SyncsLogicActions, SyncsLogicProps>>({

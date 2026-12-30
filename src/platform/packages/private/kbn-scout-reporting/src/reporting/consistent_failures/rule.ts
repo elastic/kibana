@@ -20,10 +20,7 @@ export interface BuildRun {
   /** Runs that failed, then passed on an in-run retry. */
   recovered: number;
   skipped: number;
-  /**
-   * Whether the job's last allowed attempt reported the test. A failure no retry has reported on
-   * is pending, and a pending build does not count.
-   */
+  /** Whether the job's last allowed attempt reported the test; a failure before that is pending. */
   settled: boolean;
 }
 
@@ -32,7 +29,7 @@ export type BuildVerdict = 'passed' | 'recovered' | 'failed' | 'pending' | 'skip
 /**
  * What one build says about the test. A build in which the test has only failed so far is
  * pending until it settles: a retry may still decide whether it failed every attempt or
- * recovered, and a build that never settles is left out rather than counted either way.
+ * recovered.
  */
 export const verdictOf = (run: BuildRun): BuildVerdict => {
   if (run.passed > 0) {
@@ -47,71 +44,91 @@ export const verdictOf = (run: BuildRun): BuildVerdict => {
   return 'skipped';
 };
 
+/** Failed every attempt, passed on retry, or not retried yet. */
+const isFailing = (verdict: BuildVerdict): boolean =>
+  verdict === 'failed' || verdict === 'recovered' || verdict === 'pending';
+
 export interface ConsistentFailureRule {
-  /** Builds in a row, at least one, in which the test failed every attempt. */
-  consecutiveBuilds: number;
-  /** Runs before those that must all have passed; fewer when the test has not run that often. */
+  /** Builds a break shows in, counting its first failing one; as many passed in a row end it. */
+  withinBuilds: number;
+  /** Runs before the break that must all have passed; fewer when the test has run less often. */
   cleanRunsBefore: number;
 }
 
 /**
- * Two builds tell a break from a flaky test, which rarely fails every attempt twice in a row,
- * and a clean history tells it from a test that was already failing now and then.
+ * A build that failed every attempt plus another failing build close by tell a break from a
+ * flaky test, and a clean history tells it from a test that was already failing now and then.
  */
 export const DEFAULT_CONSISTENT_FAILURE_RULE: ConsistentFailureRule = {
-  consecutiveBuilds: 2,
+  withinBuilds: 5,
   cleanRunsBefore: 20,
 };
 
 export interface ConsistentFailure {
-  /** The builds of the streak, oldest first. */
+  /** The builds the test failed in since the break began, oldest first. */
   failingBuilds: BuildRun[];
-  /** The last build in which the test passed, when it did within the runs given. */
+  /** The last build the test passed in before those, when it did within the runs given. */
   lastPassingBuild?: BuildRun;
 }
 
 /**
- * Finds a break in a test's runs in one setup: the latest builds all failed every attempt, and
- * the test passed in the builds before.
+ * Finds a break in a test's runs in one setup: after passing build after build, the test failed
+ * every attempt of one build and failed in another one close by.
  *
- * Builds are sorted oldest first and each gets a verdict. Pending builds, a failure no retry has
- * reported on, are left out: they neither count as failures nor break the clean history. The
- * latest builds that are `failed`, back to the first one that is not, form the streak; it must
- * be at least `consecutiveBuilds` long. The `cleanRunsBefore` builds before the streak, skipped
- * builds left out, must all be `passed`; fewer builds are fine, so a new test can break too.
+ * Builds are sorted oldest first and each gets a verdict, skipped builds left out. The break
+ * begins at the latest failing build that follows `cleanRunsBefore` passed builds; fewer builds
+ * are fine, so a new test can break too. The `withinBuilds` builds from there on must hold a
+ * `failed` build and one more failing build, in any order. A pending build may still pass on
+ * retry: it counts as the other failing build and against the clean history, never as the
+ * `failed` one.
  *
- * The same break is found again on every later build while it lasts; callers tell a new break
- * from a known one by the issue they filed.
+ * The same break is found again on later builds until `withinBuilds` builds in a row passed;
+ * callers tell a new break from a known one by the issue they filed.
  */
 export const findConsistentFailure = (
   runs: readonly BuildRun[],
   rule: ConsistentFailureRule = DEFAULT_CONSISTENT_FAILURE_RULE
 ): ConsistentFailure | undefined => {
-  // a build with a failure but no final result yet counts neither way
-  const verdicts = [...runs]
+  const sorted = [...runs]
     .sort((a, b) => a.build - b.build)
-    .map((run) => ({ run, verdict: verdictOf(run) }))
-    .filter(({ verdict }) => verdict !== 'pending');
-
-  // walk back over the failed builds: that is the streak
-  let start = verdicts.length;
-  while (start > 0 && verdicts[start - 1].verdict === 'failed') {
-    start--;
+    .map((run) => ({ run, verdict: verdictOf(run) }));
+  // a test skipped in its latest build has been dealt with
+  if (sorted.at(-1)?.verdict === 'skipped') {
+    return undefined;
   }
-  const streak = verdicts.slice(start);
-  if (streak.length < rule.consecutiveBuilds) {
+  const verdicts = sorted.filter(({ verdict }) => verdict !== 'skipped');
+
+  const isCleanBefore = (index: number): boolean =>
+    verdicts
+      .slice(Math.max(0, index - rule.cleanRunsBefore), index)
+      .every(({ verdict }) => verdict === 'passed');
+  const holdsBreak = (index: number): boolean => {
+    const failing = verdicts
+      .slice(index, index + rule.withinBuilds)
+      .filter(({ verdict }) => isFailing(verdict));
+    return failing.length > 1 && failing.some(({ verdict }) => verdict === 'failed');
+  };
+  const start = verdicts.findLastIndex(
+    ({ verdict }, index) => isFailing(verdict) && isCleanBefore(index) && holdsBreak(index)
+  );
+  if (start === -1) {
     return undefined;
   }
 
-  // the builds before the streak must all have passed
-  const history = verdicts.slice(0, start).filter(({ verdict }) => verdict !== 'skipped');
-  const before = history.slice(Math.max(0, history.length - rule.cleanRunsBefore));
-  if (before.some(({ verdict }) => verdict !== 'passed')) {
-    return undefined;
+  // the test passing build after build again means the break is over
+  let passedInARow = 0;
+  for (const { verdict } of verdicts.slice(start)) {
+    passedInARow = verdict === 'passed' ? passedInARow + 1 : 0;
+    if (passedInARow >= rule.withinBuilds) {
+      return undefined;
+    }
   }
 
   return {
-    failingBuilds: streak.map(({ run }) => run),
-    lastPassingBuild: history.findLast(({ verdict }) => verdict === 'passed')?.run,
+    failingBuilds: verdicts
+      .slice(start)
+      .filter(({ verdict }) => isFailing(verdict))
+      .map(({ run }) => run),
+    lastPassingBuild: verdicts.slice(0, start).findLast(({ verdict }) => verdict === 'passed')?.run,
   };
 };

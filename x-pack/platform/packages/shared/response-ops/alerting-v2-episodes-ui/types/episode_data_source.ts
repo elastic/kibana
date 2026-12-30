@@ -84,8 +84,6 @@ export interface EpisodeSourceHistogram {
   isCapHit: boolean;
 }
 
-export type EpisodeFetchErrorSurface = 'list' | 'kpis' | 'histogram';
-
 export interface SourceActionResult {
   succeeded: number;
   failed: number;

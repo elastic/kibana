@@ -70,7 +70,7 @@ Two helper sources of codes:
 
 - `server/lib/errors/error_codes.ts` — `ALERTING_ERROR_CODES`: the
   authoritative catalog of domain-specific codes.
-- `server/routes/derive_error_code.ts` — `deriveErrorCodeFromStatus(statusCode)`:
+- `server/lib/errors/derive_error_code.ts` — `deriveErrorCodeFromStatus(statusCode)`:
   the floor mapping from HTTP status to a generic code (`NOT_FOUND`,
   `CONFLICT`, …). Used only when a domain code is not attached.
 

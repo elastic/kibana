@@ -109,4 +109,19 @@ describe('getAlertFieldsFromIndexFetcher', () => {
       getAlertFieldsFromIndexFetcher(indexPatternsFetcher, ['.alerts-security.alerts-default'])
     ).rejects.toMatchObject({ meta: { statusCode: 500 }, message: 'Something went wrong' });
   });
+
+  test('should include mapped fields without recent data and skip the time filter when includeEmptyFields is true', async () => {
+    await getAlertFieldsFromIndexFetcher(
+      indexPatternsFetcher,
+      ['.alerts-security.alerts-default'],
+      true
+    );
+
+    expect(IndexPatternsFetcher.prototype.getFieldsForWildcard).toHaveBeenCalledWith({
+      fieldCapsOptions: { allow_no_indices: true },
+      includeEmptyFields: true,
+      pattern: ['.alerts-security.alerts-default'],
+      metaFields: ['_id', '_index'],
+    });
+  });
 });

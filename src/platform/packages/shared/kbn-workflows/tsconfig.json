@@ -15,6 +15,7 @@
     "@kbn/repo-info",
     "@kbn/human-readable-id",
     "@kbn/std",
+    "@kbn/crypto",
     "@kbn/oxfmt"
   ],
   "exclude": ["target/**/*"]

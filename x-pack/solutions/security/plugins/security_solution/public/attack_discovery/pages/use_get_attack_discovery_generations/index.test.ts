@@ -6,6 +6,7 @@
  */
 
 import type { HttpSetup } from '@kbn/core/public';
+import datemath from '@kbn/datemath';
 import '@kbn/react-query/mock';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@kbn/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
@@ -88,6 +89,42 @@ describe('useGetAttackDiscoveryGenerations', () => {
     await waitFor(() => {
       expect(result.current.error).toBeDefined();
     });
+  });
+
+  it('resolves relative date math to ISO timestamps, rounding the end bound up', async () => {
+    (mockHttp.fetch as jest.Mock).mockResolvedValueOnce({ generations: [] });
+
+    renderHook(
+      () => useGetAttackDiscoveryGenerations({ ...defaultProps, end: 'now/d', start: 'now/d' }),
+      { wrapper }
+    );
+
+    await waitFor(() => {
+      expect(mockHttp.fetch).toHaveBeenCalled();
+    });
+
+    const { end, start } = (mockHttp.fetch as jest.Mock).mock.calls[0][1].query;
+
+    expect(start).toBe(datemath.parse('now/d')?.toISOString());
+    expect(end).toBe(datemath.parse('now/d', { roundUp: true })?.toISOString());
+  });
+
+  it('leaves start and end undefined so the server defaults apply', async () => {
+    (mockHttp.fetch as jest.Mock).mockResolvedValueOnce({ generations: [] });
+
+    renderHook(
+      () => useGetAttackDiscoveryGenerations({ ...defaultProps, end: undefined, start: undefined }),
+      { wrapper }
+    );
+
+    await waitFor(() => {
+      expect(mockHttp.fetch).toHaveBeenCalled();
+    });
+
+    const { end, start } = (mockHttp.fetch as jest.Mock).mock.calls[0][1].query;
+
+    expect(start).toBeUndefined();
+    expect(end).toBeUndefined();
   });
 
   it('returns data when the request succeeds', async () => {

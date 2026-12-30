@@ -1,5 +1,5 @@
 {
-  "sha1": "ed93d458246fc2a1a5de145795749a6ed6939d57",
+  "sha1": "3564c30bdf8f70a93baa0039516c905080840367",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -657,6 +657,45 @@
       }
     },
     {
+      "id": "e0df3955f2b1995-aa6b30e96d6a778",
+      "title": "inspectSyntheticsMonitor - minimal_all inspects managed locations with redacted credentials",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/inspect_monitor_managed_locations.spec.ts",
+        "line": 42,
+        "column": 7
+      }
+    },
+    {
+      "id": "e0df3955f2b1995-fc33473b3359e84",
+      "title": "inspectSyntheticsMonitor - minimal_all allows inspecting a private-location-only monitor when Elastic managed locations is disabled",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/inspect_monitor_managed_locations.spec.ts",
+        "line": 61,
+        "column": 14
+      }
+    },
+    {
+      "id": "b8735ab162ade7c-e3801b8c96cd47b",
+      "title": "inspectSyntheticsMonitor - Read requires write access to inspect a monitor",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/inspect_monitor_read.spec.ts",
+        "line": 31,
+        "column": 66
+      }
+    },
+    {
       "id": "534a6582e7c28ed-1c2550d2e2c1854",
       "title": "inspectSyntheticsMonitor inspect http monitor",
       "expectedStatus": "passed",
@@ -680,7 +719,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/inspect_monitor.spec.ts",
-        "line": 163,
+        "line": 164,
         "column": 22
       }
     },
@@ -694,7 +733,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/inspect_monitor.spec.ts",
-        "line": 241,
+        "line": 243,
         "column": 31
       }
     },

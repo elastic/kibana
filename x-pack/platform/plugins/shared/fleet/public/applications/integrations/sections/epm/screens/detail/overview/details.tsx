@@ -80,7 +80,10 @@ export const Details: React.FC<Props> = memo(({ packageInfo, integrationInfo }) 
   const config = useConfig();
   const { data: settings } = useGetSettingsQuery({ enabled: authz.fleet.readSettings });
   const integrationKnowledgeEnabled = Boolean(settings?.item.integration_knowledge_enabled);
-  const { data: categoriesData, isLoading: isLoadingCategories } = useGetCategoriesQuery();
+  // Include prerelease so categories that only contain prerelease packages can still be resolved to a title
+  const { data: categoriesData, isLoading: isLoadingCategories } = useGetCategoriesQuery({
+    prerelease: true,
+  });
   const {
     changelog,
     isLoading: isChangelogLoading,

@@ -13,6 +13,7 @@ import { alertEventSeverity } from '@kbn/alerting-v2-schemas';
 import type { AlertEventDocument, AlertEventType } from '../../resources/datastreams/alert_events';
 import { alertEventType, buildRuleEventDocument } from '../../resources/datastreams/alert_events';
 import type { ActiveAlertGroupHash } from './queries';
+import { toRows } from '../services/query_service/row_coercion';
 
 /**
  * Maps a `rule.kind` to the `AlertEventType` its events should be stamped
@@ -312,17 +313,6 @@ export function buildNoDataAlertEvents({
   }));
 }
 
-export function rowToDocument(
-  columns: EsqlQueryResponse['columns'],
-  row: unknown[]
-): Record<string, unknown> {
-  const doc: Record<string, unknown> = {};
-  for (let i = 0; i < columns.length; i++) {
-    doc[columns[i].name] = row[i];
-  }
-  return doc;
-}
-
 export interface BuildQueryRecoveryAlertEventsOpts {
   ruleId: string;
   ruleVersion: number;
@@ -367,8 +357,11 @@ export function buildQueryRecoveryAlertEvents({
   // Keep the first matching row's data per group hash.
   const recoveredByGroupHash = new Map<string, Record<string, unknown>>();
 
-  for (let i = 0; i < values.length; i++) {
-    const rowDoc = rowToDocument(columns, values[i]);
+  // Date columns become epoch millis, as in the streamed breach rows, so a date
+  // grouping field hashes to the breach group hash.
+  const rows = toRows({ ...esqlResponse, columns, values }, { normalizeDates: true });
+
+  for (const rowDoc of rows) {
     const groupHash = buildGroupHash({ rowDoc, groupKeyFields: groupingFields });
 
     if (

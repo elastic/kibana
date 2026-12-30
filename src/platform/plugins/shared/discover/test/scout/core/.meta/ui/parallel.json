@@ -1,5 +1,5 @@
 {
-  "sha1": "e64016e4ac2a626dfa8c2a24dbff047e432e0fff",
+  "sha1": "10eaacb3094c6bc44231ab05e857b75f1567d9aa",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -513,7 +513,7 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/discover/test/scout/core/ui/parallel_tests/error_handling.spec.ts",
-        "line": 22,
+        "line": 21,
         "column": 23
       }
     },

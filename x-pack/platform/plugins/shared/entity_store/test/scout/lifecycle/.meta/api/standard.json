@@ -1,5 +1,5 @@
 {
-  "sha1": "68a6a5ffa5bf2956e4ad9281f7dbc09fc8dee30f",
+  "sha1": "6dd6098870d9de6778fd65835df66d549db98ed7",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -529,7 +529,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/lifecycle/api/tests/install_update.spec.ts",
         "line": 257,
-        "column": 13
+        "column": 7
       }
     },
     {
@@ -545,7 +545,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/entity_store/test/scout/lifecycle/api/tests/install_update.spec.ts",
         "line": 267,
-        "column": 13
+        "column": 7
       }
     },
     {

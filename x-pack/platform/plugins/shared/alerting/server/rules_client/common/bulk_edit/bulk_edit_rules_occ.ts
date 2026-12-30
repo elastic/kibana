@@ -30,6 +30,7 @@ import {
   type RawRule,
 } from '../../../types';
 import { API_KEY_GENERATE_CONCURRENCY } from '../constants';
+import { getActionIds, prefetchConnectors } from '../../lib/prefetch_connectors';
 import type { BulkEditOperationResult } from './retry_if_bulk_edit_conflicts';
 import { bulkMarkApiKeysForInvalidation } from '../../../invalidate_pending_api_keys/bulk_mark_api_keys_for_invalidation';
 import type {
@@ -47,6 +48,7 @@ export interface BulkEditOccOptions<Params extends RuleParams> {
   paramsModifier?: ParamsModifier<Params>;
   shouldIncrementRevision?: ShouldIncrementRevision<Params>;
   changeTracking?: RuleChangeTracking;
+  connectorIds?: string[];
 }
 
 const isValidInterval = (interval: string | undefined): interval is string => {
@@ -75,6 +77,7 @@ export async function bulkEditRulesOcc<Params extends RuleParams>(
   const profileUid = await context.getProfileUid();
   const prevInterval: string[] = [];
   const migratedRuleIds = new Set<string>();
+  const actionsClient = await context.getActionsClient();
 
   for await (const response of rulesFinder.find()) {
     if (options.shouldValidateSchedule) {
@@ -92,6 +95,16 @@ export async function bulkEditRulesOcc<Params extends RuleParams>(
     });
     migratedIds.forEach((id) => migratedRuleIds.add(id));
 
+    // After the legacy migration above: it rewrites the rules' actions
+    const connectors = await prefetchConnectors(
+      actionsClient,
+      [
+        ...response.saved_objects.map((rule) => ({ actions: getActionIds(rule) })),
+        { actions: (options.connectorIds ?? []).map((id) => ({ id })) },
+      ],
+      context.logger
+    );
+
     await pMap(
       response.saved_objects,
       async (rule: SavedObjectsFindResult<RawRule>) =>
@@ -104,6 +117,7 @@ export async function bulkEditRulesOcc<Params extends RuleParams>(
           username,
           profileUid,
           hasMigratedLegacyActions: migratedRuleIds.has(rule.id),
+          connectors,
         }),
       { concurrency: API_KEY_GENERATE_CONCURRENCY }
     );

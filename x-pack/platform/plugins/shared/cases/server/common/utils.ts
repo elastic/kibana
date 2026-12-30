@@ -308,7 +308,7 @@ const getAndValidateIndexedAttachmentInfo = (
     return [];
   }
 
-  return ids.map((id, index) => ({ id, index: isBroadcastIndex ? indices[0] : indices[index] }));
+  return ids.map((id, index) => ({ id, index: indices[index] }));
 };
 
 /**

@@ -16,6 +16,7 @@ Run reliability (started, completed, failed, cancelled, timed out) is not duplic
   - `investigation_id` is the Investigation's Agent Builder conversation id, which already ships raw as Agent Builder's `conversation_id`. Most Workers' Investigations get a random id, but two are derived from a customer record, so each is stable for that record. Neither names a person or carries alert content:
     - Attack Discovery: the review's `resolve_investigation_id` step takes the first 120 bits of the attack's `kibana.alert.uuid` (a SHA-256 hex) and sets the UUID version and variant characters to `8`.
     - Hunt: `buildHuntInvestigationConversationId` takes a UUID v5 of the threat report id.
+  - `proposal_id` is a random UUID that the Proposals plugin generates.
   - Workflow ids ship only as a Worker catalog id; anything else is `other`.
 - **Closed schemas.** No field is `pass_through`. In dev mode, a payload with an undeclared key throws, and the schema tests check this.
 - **Never throw.** Every emission goes through `safeReportEvent`, which catches everything and logs at debug level. Emitters report after their write resolves, never inside an optimistic-concurrency callback, and only on a real transition.
@@ -27,6 +28,7 @@ The ids above add no content of their own, but they join to events other plugins
 - `run_id` and `execution_id` join to the Workflows engine's run events (`workflows_execution_workflow_completed`, `_failed` and `_cancelled`) on `workflowExecutionId`. Those carry the raw `spaceId`, the `workflowId` (for a custom workflow, usually built from its name), `ruleId` on an alert-triggered run, and the free-text `errorMessage` and `cancellationReason`.
 - They also join to Agent Builder's round events (`agent_builder_round_complete` and `_round_error`) on `workflow_execution_id`, for the rounds an `ai.agent` step of that run started ([#297574](https://github.com/elastic/kibana/pull/297574)). A child run's rounds reach the Worker through the engine's `executionChain`.
 - `investigation_id` joins to Agent Builder's events on `conversation_id`: `agent_builder_round_error`, whose `error_message` is free text truncated to 500 characters, and `agent_builder_conversation_fields_changed` ([#297578](https://github.com/elastic/kibana/pull/297578)), which reports every change to the Investigation's status and close reason.
+- `proposal_id` joins to the Proposals plugin's `proposals_proposal_decided`. That event carries no free text and no space id.
 
 The schema tests (`event_types.test.ts`) enforce the following:
 - every field has a description;
@@ -264,6 +266,7 @@ Emitted by a Rule Tuning review for one rule, when it ends: after the manual ent
 | `rule_type` | keyword | no | The reviewed rule's type: `query`, `eql`, `esql`, `threshold`, `new_terms`, `ml`, `threat_match` or `other` (`ml` is machine learning; `query` includes saved query). The YAML passes the rule's own `type` and the step maps it, so the vocabulary lives in one place. Absent when the rule could not be read |
 | `rule_source` | keyword | no | `prebuilt` (an Elastic prebuilt rule) or `custom`. Absent when the rule could not be read |
 | `investigation_id` | keyword | no | The Investigation the review opened. It joins to the close. Absent only when `rule_unavailable` is true, because the review opens none for a rule it cannot read or that is disabled |
+| `proposal_id` | keyword | no | The proposal to update the rule that the review asked about. It joins to `proposals_proposal_decided`, see [Matching a review to its decision](#matching-a-review-to-its-decision). Absent when the review made none, including when the entry gate ended it |
 
 ### `alertzero_rule_coverage_review_completed`
 
@@ -286,6 +289,7 @@ Emitted by a Rule Coverage review for one detection gap (a knowledge indicator),
 | `check_failed` | boolean | yes | Whether the indicator was not found or the check returned no verdict |
 | `ki_processed` | boolean | yes | Whether the indicator was marked processed |
 | `investigation_id` | keyword | no | The Investigation the review opened. It joins to the close. Absent only when `check_failed` is true, because the review opens none when the indicator is not found |
+| `proposal_id` | keyword | no | The coverage proposal the review asked about: an enable, install, confirm, report or create-rule proposal. It joins to `proposals_proposal_decided`, see [Matching a review to its decision](#matching-a-review-to-its-decision). Absent when the review made none, including when the entry gate ended it |
 
 The review's free-text outputs (`check_error`, `creation_error`, `creation_skip_reason`, rule names) are reported only as the booleans above.
 
@@ -328,3 +332,11 @@ Emitted by one Endpoint Analysis run for one indicator, once it has reached its 
 | `proposals_dispatched` | long | yes | Containment proposals dispatched to the queue |
 | `proposals_dispatch_failed` | long | yes | Containment proposals that did not reach the queue |
 | `auto_approve_requested` | boolean | yes | Whether the proposals ask the gate to auto-approve (supervised autonomy) |
+
+## Matching a review to its decision
+
+A Rule Tuning or Rule Coverage review sends `proposal_id` for the proposal that offers a change, never for the proposal to allow analysis. The Proposals plugin sends the same id on `proposals_proposal_decided` when an analyst approves or dismisses the proposal.
+
+- An edit in chat creates a new revision with a new id. The review sends the id of the revision the analyst decided, so the two events still match. A review never revises a proposal itself, so `revision` above 1 on that decision means an edit in chat.
+- When nobody decides, the review sends an id that has no decision event.
+- When an approved change fails and is offered again, the review sends the id of the second proposal. The first approval matches no review.
