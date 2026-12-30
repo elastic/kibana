@@ -15,4 +15,3 @@ export type {
 } from './src/internal_types';
 // only used by integration tests
 export { registerRouteForBundle, FileHashCache } from './src/bundle_routes';
-// only used by integration tests
