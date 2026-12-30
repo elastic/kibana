@@ -89,7 +89,8 @@ export interface PubSubSetup {
   /**
    * Subscribes during plugin setup.
    * Events published on the topic are queued for the consumer; delivery is best effort,
-   * see {@link PubSubStart.publish} for the drop conditions.
+   * see {@link PubSubStart.publish} for the drop conditions. Handlers run only once every plugin
+   * started: events published during plugin start wait in the queue until then.
    */
   subscribe<TData>(topic: Topic<TData>, subscription: PubSubSubscription<NoInfer<TData>>): void;
 }

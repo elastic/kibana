@@ -18,12 +18,17 @@ import {
   type Topic,
 } from '@kbn/core-pubsub-server';
 import { scopeConsumerName } from './consumer_name';
+import { supervise, type SupervisedMachine } from './delivery/supervisor';
+import { createBroadcastDrain } from './durable/broadcast/broadcast_drain';
+import { createIO, type EventsIO } from './durable/io';
+import { readStartCheckpoint } from './durable/start_checkpoint';
 import { createEventStore, type EventStore } from './durable/event_store';
 import { findJsonRoundTripMismatch } from './json_round_trip';
 import { runWithoutRequestContext } from './run_without_request_context';
 import type {
   InternalPubSubSetup,
   InternalPubSubStart,
+  InternalPubSubSubscriptionOptions,
   InternalPubSubTopicOptions,
   PubSubStartDeps,
 } from './internal_contracts';
@@ -52,6 +57,7 @@ interface Subscription {
   /** Full consumer name, `${pluginId}.${consumer}`. */
   readonly consumer: string;
   readonly handler: SubscriptionHandler;
+  readonly mode: InternalPubSubSubscriptionOptions['mode'];
   readonly queue: AcceptedEvent[];
   running: boolean;
   /** Events dropped since this queue last drained, while it was at the cap. */
@@ -73,9 +79,17 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
   private readonly checkJsonRoundTrip: boolean;
   /** Only set when a durable topic is registered. */
   private eventStore?: EventStore;
+  /** Aborted by `stop`: ends the drains of durable topics and cancels their requests. */
+  private readonly lifetime = new AbortController();
+  /** Resolved by `startDelivery`, rejected by `stop`. Durable consumers start once it resolves. */
+  private readonly delivery = Promise.withResolvers<void>();
+  /** Set by `startDelivery`: no handler runs before every plugin started. */
+  private delivering = false;
   private phase: Phase = 'created';
 
   constructor(coreContext: CoreContext) {
+    // Nothing waits on delivery when it is rejected before any drain started.
+    this.delivery.promise.catch(() => {});
     this.logger = coreContext.logger.get('pubsub');
     this.checkJsonRoundTrip = coreContext.env.mode.dev;
   }
@@ -92,8 +106,8 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
       registerTopic: (pluginId, topic, options) => {
         this.registerTopic(pluginId, topic, options);
       },
-      subscribe: (pluginId, topic, subscription) => {
-        this.subscribe(pluginId, topic, subscription);
+      subscribe: (pluginId, topic, subscription, options) => {
+        this.subscribe(pluginId, topic, subscription, options);
       },
     };
   }
@@ -106,7 +120,7 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
       throw new Error('Pubsub cannot start before setup.');
     }
 
-    this.assertNoInMemorySubscriptionsOnDurableTopics();
+    this.assertSubscriptionModes();
 
     const hasDurableTopics = [...this.topics.values()].some(({ durable }) => durable);
     if (hasDurableTopics) {
@@ -117,6 +131,7 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
       );
       await eventStore.ensureIndex();
       this.eventStore = eventStore;
+      this.startDrains(elasticsearchClient);
     }
 
     this.subscriptions
@@ -134,8 +149,23 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
     };
   }
 
+  /**
+   * Called by Core once every plugin started. Until then, events are accepted but no handler
+   * runs, so no consumer receives an event before its plugin started.
+   */
+  public startDelivery(): void {
+    if (this.phase !== 'started' || this.delivering) {
+      return;
+    }
+    this.delivering = true;
+    this.delivery.resolve();
+    this.subscriptions.forEach((subscription) => this.schedule(subscription));
+  }
+
   public stop(): void {
     this.phase = 'stopped';
+    this.delivery.reject(new Error('Pubsub stopped before delivery started.'));
+    this.lifetime.abort();
   }
 
   private async publish<TData>(
@@ -192,21 +222,66 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
   }
 
   /**
-   * Durable topics are delivered from the events index only. Topics and subscriptions can be
-   * registered in any plugin order, so this can only be checked once setup is over.
+   * Durable topics are delivered from the events index only, so their subscriptions must pick a
+   * mode that reads it, and only they can. Topics and subscriptions can be registered in any plugin
+   * order, so this can only be checked once setup is over.
    */
-  private assertNoInMemorySubscriptionsOnDurableTopics(): void {
-    const invalid = this.subscriptions.filter(
-      ({ topic }) => this.topics.get(topic)?.durable === true
-    );
-    if (invalid.length === 0) {
-      return;
+  private assertSubscriptionModes(): void {
+    const invalid = this.subscriptions
+      .filter(({ topic }) => this.topics.has(topic))
+      .flatMap(({ consumer, topic, mode }) => {
+        const durable = this.topics.get(topic)?.durable === true;
+        if (durable && mode === undefined) {
+          return [`"${consumer}" on durable topic "${topic}" needs mode "broadcast"`];
+        }
+        if (!durable && mode !== undefined) {
+          return [
+            `"${consumer}" on topic "${topic}" uses mode "${mode}", which needs a durable topic`,
+          ];
+        }
+        return [];
+      });
+    if (invalid.length > 0) {
+      throw new Error(`Pubsub subscriptions are invalid: ${invalid.join('; ')}.`);
     }
+  }
 
-    const listed = invalid.map(({ consumer, topic }) => `"${consumer}" on "${topic}"`).join(', ');
-    throw new Error(
-      `Pubsub consumers cannot subscribe to durable topics in memory: ${listed}. Durable topics only store their events for now.`
+  /**
+   * Every node delivers each event of a durable topic to its own broadcast consumers, from the
+   * checkpoint it read at start. The read does not wait for the plugins to start, so the events
+   * they publish while starting get delivered; the drains start once both are done.
+   */
+  private startDrains(client: PubSubStartDeps['elasticsearchClient']): void {
+    const { signal } = this.lifetime;
+    const io = createIO({ client, signal });
+    const logger = this.logger.get('durable');
+    Promise.all([readStartCheckpoint({ io, logger, signal }), this.delivery.promise]).then(
+      ([from]) => {
+        logger.debug(`Delivering durable topics after global checkpoint ${from}.`);
+        this.superviseDrains(io, from);
+      },
+      // Kibana stopped first: no drain starts.
+      () => {}
     );
+  }
+
+  /** Runs one drain per broadcast consumer of a registered durable topic, until Kibana stops. */
+  private superviseDrains(io: EventsIO, from: number): void {
+    const logger = this.logger.get('durable', 'drain');
+    const machines = this.subscriptions
+      .filter(({ mode, topic }) => mode === 'broadcast' && this.topics.get(topic)?.durable === true)
+      .map(({ topic, consumer, handler }) =>
+        createBroadcastDrain({ io, handler, topic, consumer, logger, from })
+      )
+      .map((drain): SupervisedMachine => ({
+        ...drain,
+        run: (signal) => runWithoutRequestContext(() => drain.run(signal)),
+      }));
+    supervise({
+      machines,
+      logger: this.logger.get('durable', 'supervisor'),
+      signal: this.lifetime.signal,
+    });
   }
 
   private registerTopic<TData>(
@@ -232,7 +307,8 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
   private subscribe<TData>(
     pluginId: string,
     topic: Topic<TData>,
-    { consumer, handler }: PubSubSubscription<TData>
+    { consumer, handler }: PubSubSubscription<TData>,
+    { mode }: InternalPubSubSubscriptionOptions = {}
   ): void {
     if (this.phase !== 'setup') {
       throw new Error(
@@ -258,6 +334,7 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
       topic: topic.name,
       consumer: scopedConsumer,
       handler: (event) => handler(event as PubSubEvent<TData>),
+      mode,
       queue: [],
       running: false,
       droppedWhileFull: 0,
@@ -279,7 +356,7 @@ export class PubSubService implements CoreService<InternalPubSubSetup, InternalP
   }
 
   private schedule(subscription: Subscription): void {
-    if (subscription.running || this.phase !== 'started') {
+    if (subscription.running || this.phase !== 'started' || !this.delivering) {
       return;
     }
 

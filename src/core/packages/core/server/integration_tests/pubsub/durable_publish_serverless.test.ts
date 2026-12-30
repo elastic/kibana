@@ -64,4 +64,45 @@ describe('durable pubsub topics on serverless Elasticsearch', () => {
 
     service.stop();
   });
+
+  it('delivers a stored event to a consumer of the topic', async () => {
+    const received: string[] = [];
+    const service = new PubSubService(mockCoreContext.create());
+    const setup = service.setup();
+    setup.registerTopic('ordersPlugin', ordersTopic, { durable: true });
+    setup.subscribe(
+      'auditPlugin',
+      ordersTopic,
+      {
+        consumer: 'audit',
+        handler: ({ id }) => {
+          received.push(id);
+        },
+      },
+      { mode: 'broadcast' }
+    );
+    const client = serverlessKibana.coreStart.elasticsearch.client.asInternalUser;
+    const globalCheckpoints = jest.spyOn(client.fleet, 'globalCheckpoints');
+    try {
+      const { publish } = await service.start({
+        elasticsearchClient: client,
+        esCapabilities: serverlessKibana.coreStart.elasticsearch.getCapabilities(),
+      });
+      service.startDelivery();
+      // The consumer starts at the checkpoint it first reads: wait until it is polling.
+      while (!globalCheckpoints.mock.calls.some(([params]) => params?.wait_for_advance === true)) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+
+      await publish('ordersPlugin', ordersTopic, { id: 'order-2', data: { amount: 5 } });
+      while (received.length === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+
+      expect(received).toEqual(['order-2']);
+    } finally {
+      globalCheckpoints.mockRestore();
+      service.stop();
+    }
+  }, 30_000);
 });

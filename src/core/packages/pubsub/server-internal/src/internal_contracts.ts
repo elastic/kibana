@@ -22,9 +22,22 @@ import type { PubSubEventInit, PubSubSubscription, Topic } from '@kbn/core-pubsu
 export interface InternalPubSubTopicOptions {
   /**
    * Store the topic's events in Elasticsearch before `publish` resolves. Defaults to `false`.
-   * Durable topics are not delivered in memory: subscribing to one fails `start`.
    */
   readonly durable?: boolean;
+}
+
+/**
+ * Subscription options not exposed to plugins yet, like durable topics.
+ *
+ * @internal
+ */
+export interface InternalPubSubSubscriptionOptions {
+  /**
+   * `broadcast`: every node handles each event of a durable topic. Required on durable topics, and
+   * rejected on the others. Without it, the subscription is delivered in memory, on the publishing
+   * node, which durable topics do not accept.
+   */
+  readonly mode?: 'broadcast';
 }
 
 /**
@@ -43,7 +56,8 @@ export interface InternalPubSubSetup {
   subscribe<TData>(
     pluginId: string,
     topic: Topic<TData>,
-    subscription: PubSubSubscription<TData>
+    subscription: PubSubSubscription<TData>,
+    options?: InternalPubSubSubscriptionOptions
   ): void;
 }
 
