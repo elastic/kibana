@@ -9,6 +9,7 @@
 
 export type {
   PublicUiSettingsParams,
+  ValueValidation,
   UiSettingsMetadataState,
   UiSettingsRuntimeState,
   IUiSettingsClient,

@@ -14,8 +14,7 @@ import type {
   UnsavedFieldChange,
 } from '@kbn/management-settings-types';
 import type { ToastsStart } from '@kbn/core-notifications-browser';
-import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';
-import type { ValueValidation } from '@kbn/core-ui-settings-browser/src/types';
+import type { IUiSettingsClient, ValueValidation } from '@kbn/core-ui-settings-browser';
 
 /**
  * Contextual services used by a {@link FieldInput} component.

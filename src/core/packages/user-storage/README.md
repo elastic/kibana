@@ -313,12 +313,17 @@ To reset a key or observe HTTP errors, get the client at the top level of your c
 ```tsx
 const client = useUserStorageClient();
 
-const onResetTour = () => client.remove('myPlugin:tour-dismissed');
+const onResetTour = async () => {
+  const key = 'myPlugin:tour-dismissed';
+  await client.remove(key);
+  // Removing clears the cache. Fetch the registered default for mounted subscribers.
+  await client.get(key);
+};
 ```
 
 ## Testing
 
-Use the mocks in `@kbn/core-user-storage-browser/mocks` (browser) and `@kbn/core-user-storage-server/mocks` (server) instead of stubbing `core.userStorage` by hand.
+Browser tests can use `@kbn/core-user-storage-browser/mocks`. In server plugin tests, use the `userStorage` mock on Core's start contract.
 
 ```tsx
 // Browser:
@@ -336,9 +341,9 @@ render(
 
 ```typescript
 // Server:
-import { userStorageServiceMock } from '@kbn/core-user-storage-server/mocks';
+import { coreMock } from '@kbn/core/server/mocks';
 
-const userStorage = userStorageServiceMock.createStartContract();
+const { userStorage } = coreMock.createStart();
 userStorage.asScoped.mockReturnValue({
   get: jest.fn().mockResolvedValue({ hidden: ['discover'], order: [] }),
   getForInjection: jest.fn().mockResolvedValue({}),
