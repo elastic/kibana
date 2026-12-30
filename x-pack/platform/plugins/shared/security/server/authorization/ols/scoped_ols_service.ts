@@ -835,14 +835,19 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
   }
 
   /**
-   * Tells whether the request is a fake request without an `Authorization` header, such as the one
-   * a plugin builds for a public route or for incoming events. Elasticsearch can't authenticate
-   * it, so a privilege check would fail, and the request holds no privileges, recovery included.
+   * Tells whether the request carries no credentials that Kibana authenticated: a fake request
+   * without an `Authorization` header, such as the one a plugin builds for a public route or for
+   * incoming events, or a real request that Kibana did not authenticate, such as one to a route
+   * without authentication. Such a request holds no privileges, recovery included. A privilege
+   * check would fail for a fake request, and for a real one it would use credentials that
+   * principal resolution ignores.
    *
-   * @returns Whether the request carries no credentials.
+   * @returns Whether the request carries no credentials that Kibana authenticated.
    */
   private hasNoCredentials() {
-    return this.request.isFakeRequest && !HTTPAuthorizationHeader.parseFromRequest(this.request);
+    return this.request.isFakeRequest
+      ? !HTTPAuthorizationHeader.parseFromRequest(this.request)
+      : this.request.auth.isAuthenticated === false;
   }
 
   private async hasRecovery(type: string, spaceId: string) {

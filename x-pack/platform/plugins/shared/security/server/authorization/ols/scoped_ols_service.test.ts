@@ -616,6 +616,45 @@ describe('ScopedOlsService', () => {
       expect(authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
       expect(getAuditActions()).toEqual(['ols_denied']);
     });
+
+    it.each([
+      ['without credentials', {}],
+      // Kibana did not authenticate the header, so it does not count, as for the principal.
+      [
+        'with an Authorization header that Kibana did not authenticate',
+        { authorization: `Basic ${Buffer.from('elastic:changeme').toString('base64')}` },
+      ],
+    ])(
+      'hides an object from a real request that Kibana did not authenticate, %s',
+      async (_, headers) => {
+        grantedActions.add(RECOVERY_ACTION);
+        request = httpServerMock.createKibanaRequest({ headers, auth: { isAuthenticated: false } });
+        const olsService = createOlsService({
+          getAuthenticatedPrincipal: jest.fn().mockReturnValue(null),
+        });
+
+        await expect(authorize('view', PRIVATE_ACL, olsService)).resolves.toEqual(
+          new Map([['widget-1', { status: 'not_found' }]])
+        );
+        expect(authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
+      }
+    );
+
+    it('still checks recovery for a fake request that carries an API key', async () => {
+      // A background task runs with a fake request and its API key. The key has no profile here,
+      // so recovery decides.
+      grantedActions.add(RECOVERY_ACTION);
+      userProfiles.getApiKeyProfileId.mockResolvedValue(undefined);
+      request = kibanaRequestFactory({
+        headers: { authorization: `ApiKey ${Buffer.from('some-key:secret').toString('base64')}` },
+        auth: { isAuthenticated: true },
+      });
+
+      await expect(authorize('view', PRIVATE_ACL)).resolves.toEqual(
+        new Map([['widget-1', { status: 'allowed' }]])
+      );
+      expect(authz.checkPrivilegesWithRequest).toHaveBeenCalledWith(request);
+    });
   });
 
   describe('#ensureObjectAccess', () => {
