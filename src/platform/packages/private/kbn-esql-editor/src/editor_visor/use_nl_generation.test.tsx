@@ -266,14 +266,19 @@ describe('useNlGeneration', () => {
 
     it.each([
       {
-        name: 'applied, with the server status and attempts',
+        name: 'generated, with the server status and attempts',
         request: () =>
           Promise.resolve({
             content: 'FROM logs | LIMIT 10',
             status: 'invalid',
             pipeline: { attempts: 3 },
           }),
-        expected: { outcome: 'applied', status: 'invalid', attempts: 3, generatedQueryLength: 20 },
+        expected: {
+          outcome: 'generated',
+          status: 'invalid',
+          attempts: 3,
+          generatedQueryLength: 20,
+        },
         handsOn: true,
       },
       {
@@ -379,7 +384,7 @@ describe('useNlGeneration', () => {
 
       await submit(result);
 
-      expectOneEvent(telemetry, { outcome: 'applied', generatedQueryLength: 9 });
+      expectOneEvent(telemetry, { outcome: 'generated', generatedQueryLength: 9 });
       expect(coreStart.notifications.toasts.addDanger).toHaveBeenCalledTimes(1);
     });
   });

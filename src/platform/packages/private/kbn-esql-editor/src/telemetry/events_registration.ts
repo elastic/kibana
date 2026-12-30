@@ -307,7 +307,7 @@ export const registerESQLEditorAnalyticsEvents = once((analytics: AnalyticsServi
         type: 'boolean',
         _meta: {
           description:
-            'Whether a query came back: true for the applied and unchanged outcomes. Not whether it is valid, see status.',
+            'Whether a query came back: true for the generated and unchanged outcomes. Not whether it is valid, see status.',
         },
       },
       error_code: {
@@ -332,7 +332,7 @@ export const registerESQLEditorAnalyticsEvents = once((analytics: AnalyticsServi
         type: 'keyword',
         _meta: {
           description:
-            'What the user got. applied|unchanged|empty|failed|network_error|aborted. unchanged: the generated query equals the current one.',
+            'What the user got. generated|unchanged|empty|failed|network_error|aborted. generated: a new query was shown for review or submitted; unchanged: it equals the current query.',
         },
       },
       status: {

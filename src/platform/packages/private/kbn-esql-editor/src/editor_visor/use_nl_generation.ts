@@ -9,7 +9,7 @@
 
 import { useCallback, useRef, useState } from 'react';
 import { NL_TO_ESQL_ROUTE } from '@kbn/esql-types';
-import type { NlToEsqlResponse } from '@kbn/esql-types';
+import type { NlToEsqlErrorAttributes, NlToEsqlResponse } from '@kbn/esql-types';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { reportEsqlError } from '../report_error';
 import { nlErrorMessage } from './visor_i18n';
@@ -24,21 +24,21 @@ type SubmissionDetails = Omit<
 >;
 
 /**
- * Reads the HTTP status (absent for network errors) and the server's error code from a failed
- * request. The status comes from the response first, so a proxy error without a JSON body has one.
+ * Reads a failed request: its HTTP status (absent for network errors), the server's error code and
+ * its message. The status comes from the response first, so a proxy error without a JSON body has one.
  */
-const getRequestErrorDetails = (
+const readRequestError = (
   error: unknown
-): Pick<SubmissionDetails, 'errorCode' | 'serverCode'> => {
+): Pick<SubmissionDetails, 'errorCode' | 'serverCode'> & { message?: string } => {
   const { response, body } = (error ?? {}) as {
-    response?: { status?: unknown };
-    body?: { statusCode?: unknown; attributes?: { code?: unknown } };
+    response?: { status?: number };
+    body?: { statusCode?: number; message?: string; attributes?: Partial<NlToEsqlErrorAttributes> };
   };
   const status = response?.status ?? body?.statusCode;
-  const code = body?.attributes?.code;
   return {
-    errorCode: typeof status === 'number' ? String(status) : undefined,
-    serverCode: typeof code === 'string' ? code : undefined,
+    errorCode: status === undefined ? undefined : String(status),
+    serverCode: body?.attributes?.code,
+    message: body?.message,
   };
 };
 
@@ -107,7 +107,7 @@ export const useNlGeneration = ({
         return;
       }
       trackSubmission(
-        content.trim() === query.trim() ? VisorNlOutcome.UNCHANGED : VisorNlOutcome.APPLIED,
+        content.trim() === query.trim() ? VisorNlOutcome.UNCHANGED : VisorNlOutcome.GENERATED,
         { ...resultDetails, generatedQueryLength: content.length }
       );
       if (onNlResult) {
@@ -123,13 +123,12 @@ export const useNlGeneration = ({
         return;
       }
       reportEsqlError(error, { errorType: 'NlToEsql' });
-      const errorDetails = getRequestErrorDetails(error);
+      const { message, ...errorDetails } = readRequestError(error);
       trackSubmission(
         errorDetails.errorCode === undefined ? VisorNlOutcome.NETWORK_ERROR : VisorNlOutcome.FAILED,
         errorDetails
       );
-      const message = (error as { body?: { message?: string } })?.body?.message ?? nlErrorMessage;
-      core.notifications.toasts.addDanger({ title: message });
+      core.notifications.toasts.addDanger({ title: message ?? nlErrorMessage });
     } finally {
       if (abortControllerRef.current === abortController) {
         abortControllerRef.current = null;

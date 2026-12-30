@@ -189,7 +189,7 @@ describe('ESQLEditorTelemetryService', () => {
       telemetryService.trackVisorNlSubmitted({
         nlLength: 42,
         contextQueryLength: 100,
-        outcome: VisorNlOutcome.APPLIED,
+        outcome: VisorNlOutcome.GENERATED,
         durationMs: 1500,
         generatedQueryLength: 80,
         status: 'invalid',
@@ -201,7 +201,7 @@ describe('ESQLEditorTelemetryService', () => {
         context_query_length: 100,
         success: true,
         duration_ms: 1500,
-        outcome: 'applied',
+        outcome: 'generated',
         generated_query_length: 80,
         status: 'invalid',
         attempts: 3,
@@ -230,7 +230,7 @@ describe('ESQLEditorTelemetryService', () => {
     });
 
     it.each([
-      [VisorNlOutcome.APPLIED, true],
+      [VisorNlOutcome.GENERATED, true],
       [VisorNlOutcome.UNCHANGED, true],
       [VisorNlOutcome.EMPTY, false],
       [VisorNlOutcome.FAILED, false],
