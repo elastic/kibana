@@ -264,6 +264,30 @@ describe('WorkflowCrudService', () => {
       });
       afterEach(() => jest.restoreAllMocks());
 
+      it('commits owner create and logs structured labels when post-write activation fails', async () => {
+        const { deps, request, service } = setup();
+        jest
+          .spyOn(OwnerCredentialProvider.prototype, 'afterWrite')
+          .mockRejectedValueOnce(new Error('The workflow owner credential is unavailable.'));
+
+        const created = await service.createWorkflow({ id: 'wf-owner', yaml }, 'default', request);
+
+        expect(created.id).toBe('wf-owner');
+        expect(deps.logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining(
+            'Could not reconcile the owner credential after saving workflow wf-owner'
+          ),
+          expect.objectContaining({
+            labels: expect.objectContaining({
+              workflow_id: 'wf-owner',
+              space_id: 'default',
+              workflow_uid: expect.any(String),
+              next_activation_id: expect.any(String),
+            }),
+          })
+        );
+      });
+
       it.each([false, true])(
         'creates Owner with explicit public access=%s in one write',
         async (share) => {

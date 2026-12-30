@@ -108,6 +108,7 @@ import {
   getTriggerTypesFromDefinition,
   keepEnabledUnlessDeclared,
   prepareWorkflowDocumentFromYaml,
+  readYamlRunAs,
 } from '../api/lib/workflow_prepare';
 import type { DeleteWorkflowsResponse } from '../api/workflows_management_api';
 import { assertGlobalWorkflowUsesNoSecrets } from '../lib/assert_global_workflow_uses_no_secrets';
@@ -247,6 +248,11 @@ export class WorkflowCrudService {
       this.deps.authz,
       this.identities
     ));
+  }
+
+  async getSavedWorkflowRunAs(id: string, spaceId: string): Promise<string | undefined> {
+    const source = await this.getWorkflowDocumentSource(id, spaceId);
+    return getSavedRunAs(source);
   }
 
   async repairRunAs(id: string, spaceId: string, request: KibanaRequest): Promise<void> {
@@ -1150,34 +1156,40 @@ export class WorkflowCrudService {
         if (customId) {
           validateWorkflowId(customId);
         }
-        const prepared = await prepareWorkflowDocumentFromYaml({
-          id: workflows[i].id,
-          yaml: workflows[i].yaml,
-          zodSchema,
-          authenticatedUser,
-          now,
-          spaceId,
-          triggerDefinitions,
-          logger: this.deps.logger,
-          isManaged: false,
-          secretsEnabled: this.deps.secretsEnabled,
-          compareRunAsOnWrite: Boolean(options?.overwrite || this.identities.runAsModesEnabled),
-        });
-
-        Object.assign(prepared.workflowData, creationFields);
-
-        if (customId) {
-          if (seenCustomIds.has(customId))
-            throw new Error(`Duplicate workflow id '${customId}' in batch`);
-          seenCustomIds.add(customId);
-        }
 
         if (
           !options?.overwrite &&
-          (getSavedRunAs(prepared.workflowData) || workflows[i].access_control)
+          (readYamlRunAs(workflows[i].yaml) || workflows[i].access_control)
         ) {
+          if (customId) {
+            if (seenCustomIds.has(customId))
+              throw new Error(`Duplicate workflow id '${customId}' in batch`);
+            seenCustomIds.add(customId);
+          }
           singleCreates.push({ idx: i, command: workflows[i] });
         } else {
+          const prepared = await prepareWorkflowDocumentFromYaml({
+            id: workflows[i].id,
+            yaml: workflows[i].yaml,
+            zodSchema,
+            authenticatedUser,
+            now,
+            spaceId,
+            triggerDefinitions,
+            logger: this.deps.logger,
+            isManaged: false,
+            secretsEnabled: this.deps.secretsEnabled,
+            compareRunAsOnWrite: Boolean(options?.overwrite || this.identities.runAsModesEnabled),
+          });
+
+          Object.assign(prepared.workflowData, creationFields);
+
+          if (customId) {
+            if (seenCustomIds.has(customId))
+              throw new Error(`Duplicate workflow id '${customId}' in batch`);
+            seenCustomIds.add(customId);
+          }
+
           validWorkflows.push({
             accessControl: workflows[i].access_control,
             idx: i,
@@ -2381,7 +2393,7 @@ export class WorkflowCrudService {
               index: entry.idx,
               id: entry.id,
               error:
-                'A bound workflow cannot be overwritten across spaces. Create it with a new ID in the destination space.',
+                'Run as and access cannot be transferred across spaces. Create it with a new ID in the destination space.',
             });
           } else {
             crossSpaceOverwriteEntries.push({ entry, occHit });

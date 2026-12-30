@@ -24,7 +24,7 @@ import type { WorkflowProperties } from '../storage/workflow_storage';
 
 export const getSavedRunAs = (
   workflow?:
-    | (Pick<WorkflowDetailDto, 'definition' | 'yaml'> & {
+    | (Partial<Pick<WorkflowDetailDto, 'definition' | 'yaml'>> & {
         run_as_activation_id?: string;
       })
     | null
@@ -44,10 +44,23 @@ export const getSavedRunAs = (
 };
 
 export const assertDraftRunAsUnchanged = (
-  workflow: WorkflowDetailDto | null,
-  next?: string
+  workflow:
+    | (Pick<WorkflowDetailDto, 'definition' | 'yaml'> & { run_as_activation_id?: string })
+    | null,
+  next?: string,
+  options?: { savedRunAs?: string }
 ): void => {
-  if (getSavedRunAs(workflow) !== (next && (findRunAsMode(next) ?? next))) {
+  const normalizedNext = next ? (findRunAsMode(next) ?? next) : undefined;
+  if (!workflow) {
+    // Unsaved service-account drafts are rejected by the execution engine with its own message;
+    // block unsaved Run as mode drafts here.
+    if (findRunAsMode(normalizedNext ?? '')) {
+      throw Boom.badRequest('Save the Run as change before testing this workflow.');
+    }
+    return;
+  }
+  const current = options && 'savedRunAs' in options ? options.savedRunAs : getSavedRunAs(workflow);
+  if (current !== normalizedNext) {
     throw Boom.badRequest('Save the Run as change before testing this workflow.');
   }
 };

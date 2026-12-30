@@ -11,6 +11,7 @@ import { InvalidAccessControlError } from '@kbn/entity-access-control';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { WorkflowsManagementApiActions } from '@kbn/workflows';
 import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
+import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import { WorkflowConflictError } from '@kbn/workflows-yaml';
 import {
   assertWorkflowOperation,
@@ -221,6 +222,32 @@ describe('WorkflowAccessControlService', () => {
       expect(corruptOwnerMode.run_as_permissions?.owner).toEqual({
         allowed: false,
         reason: 'owner_has_no_profile',
+      });
+
+      const corruptInvalidDraft = await enabled.toDto(
+        {
+          ...legacy,
+          definition: null,
+          yaml: 'name: Draft\nsettings:\n  run_as: owner\n',
+        },
+        request
+      );
+      expect(corruptInvalidDraft.run_as_permissions?.owner).toEqual({
+        allowed: false,
+        reason: 'owner_has_no_profile',
+      });
+
+      const globalWorkflow = await enabled.toDto(
+        {
+          ...legacy,
+          spaceId: GLOBAL_WORKFLOW_SPACE_ID,
+        },
+        request
+      );
+      expect(globalWorkflow.run_as_permissions).toEqual({
+        owner: { allowed: false },
+        initiator: { allowed: false },
+        service_account: { allowed: false },
       });
 
       const missingUid = await enabled.toDto({ ...legacy, workflowUid: undefined }, request);

@@ -50,7 +50,9 @@ export function registerGetWorkflowRoute(deps: RouteDependencies) {
           }
           const { id } = request.params;
           const spaceId = request.spaceId;
-          const workflow = await api.getWorkflow(id, spaceId, request);
+          const workflow = await api.getWorkflow(id, spaceId, request, {
+            includeRunAsStatus: true,
+          });
           if (!workflow) {
             audit.logWorkflowAccessed(request, {
               id,

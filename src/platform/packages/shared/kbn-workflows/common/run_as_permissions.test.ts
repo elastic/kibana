@@ -128,6 +128,17 @@ describe('getRunAsPermissions', () => {
       initiator: noProfile,
       service_account: allowed,
     });
+    expect(
+      getRunAsPermissions({
+        ...input,
+        workflow: { workflowUid: 'uid', owner_id: creator.profile_uid, definition: null },
+        savedRunAs: 'owner',
+      })
+    ).toEqual({
+      owner: noProfile,
+      initiator: noProfile,
+      service_account: allowed,
+    });
   });
 
   it('disables user modes with missing_workflow_uid when workflowUid is absent', () => {

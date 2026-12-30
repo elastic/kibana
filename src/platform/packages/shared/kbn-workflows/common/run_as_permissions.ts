@@ -60,10 +60,10 @@ interface RunAsSubject {
   } | null;
 }
 
-const canClaimLegacyOwner = (workflow: RunAsSubject): boolean =>
+const canClaimLegacyOwner = (workflow: RunAsSubject, savedRunAs?: string): boolean =>
   !workflow.run_as_owner &&
   Boolean(workflow.owner_id) &&
-  !findRunAsMode(workflow.definition?.settings?.run_as ?? '');
+  !findRunAsMode(savedRunAs ?? workflow.definition?.settings?.run_as ?? '');
 
 const initiatorRestriction = (
   definition: RunAsSubject['definition']
@@ -81,15 +81,18 @@ export const getRunAsPermissions = ({
   caller,
   canEdit,
   canBind,
+  savedRunAs,
 }: {
   workflow: RunAsSubject;
   caller?: RunAsOwner;
   canEdit: boolean;
   canBind: boolean;
+  savedRunAs?: string;
 }): RunAsPermissions => {
   const { run_as_owner: creator, owner_id: legacyOwnerId } = workflow;
   let owner: RunAsPermission;
-  const hasOwnerProfile = Boolean(creator?.profile_uid) || canClaimLegacyOwner(workflow);
+  const hasOwnerProfile =
+    Boolean(creator?.profile_uid) || canClaimLegacyOwner(workflow, savedRunAs);
   if (!hasOwnerProfile) {
     owner = { allowed: false, reason: 'owner_has_no_profile' };
   } else {

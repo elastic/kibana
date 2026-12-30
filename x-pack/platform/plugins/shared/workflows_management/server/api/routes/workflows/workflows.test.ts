@@ -377,7 +377,9 @@ describe('Workflow routes', () => {
 
       await routeHandlers[key].handler(context, request, response);
 
-      expect(mockApi.getWorkflow).toHaveBeenCalledWith('wf-1', 'default-space', request);
+      expect(mockApi.getWorkflow).toHaveBeenCalledWith('wf-1', 'default-space', request, {
+        includeRunAsStatus: true,
+      });
       expect(response.ok).toHaveBeenCalledWith({ body: workflow });
     });
 

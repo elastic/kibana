@@ -70,16 +70,11 @@ export class OwnerCredentialProvider {
     if (!this.deps.runAsModesEnabled || !request || document.deleted_at) return;
     const params = resolveOwnerActivation(document);
     if (!params) return;
-    try {
-      await this.assertCreator(params, request);
-      const access = await this.checkAccess(document, params);
-      if (access === 'unavailable') throw unavailable();
-      if (access === 'access_denied') throw accessDenied();
-      await this.store(params, request, false);
-    } catch {
-      // The workflow is already committed. Status distinguishes a missing credential from an outage.
-      this.deps.logger.warn('Could not activate the workflow owner credential.');
-    }
+    await this.assertCreator(params, request);
+    const access = await this.checkAccess(document, params);
+    if (access === 'unavailable') throw unavailable();
+    if (access === 'access_denied') throw accessDenied();
+    await this.store(params, request, false);
   }
 
   async invalidate(document: WorkflowProperties): Promise<void> {
@@ -187,6 +182,18 @@ export class OwnerCredentialProvider {
       if (repair && SavedObjectsErrorHelpers.isConflictError(error)) {
         conflict = true;
       } else {
+        this.deps.logger.warn(
+          `Failed to store workflow owner credential: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+          {
+            labels: {
+              workflow_uid: params.workflowUid,
+              space_id: params.spaceId,
+              activation_id: params.activationId,
+            },
+          }
+        );
         throw unavailable();
       }
     }
@@ -249,7 +256,18 @@ export class OwnerCredentialProvider {
     if (!ownerCredentials) throw unavailable();
     try {
       await ownerCredentials.removeIfExists(getOwnerCredentialId(params));
-    } catch {
+    } catch (error) {
+      this.deps.logger.warn(
+        `Failed to remove workflow owner credential: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        {
+          labels: {
+            workflow_uid: params.workflowUid,
+            activation_id: params.activationId,
+          },
+        }
+      );
       throw unavailable();
     }
   }

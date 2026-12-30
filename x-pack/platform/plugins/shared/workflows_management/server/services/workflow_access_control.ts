@@ -40,6 +40,7 @@ import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import { WorkflowAccessDeniedError } from './workflow_access_denied_error';
 import type { WorkflowCrudService } from './workflow_crud_service';
 import { WorkflowIdentities } from './workflow_identities';
+import { getSavedRunAs } from './workflow_run_as';
 import { isIndexNotFoundError } from '../api/lib/es_error_helpers';
 import { applyWorkflowVersion, nextWorkflowUpdatedAt } from '../lib/workflow_version';
 import type { WorkflowProperties } from '../storage/workflow_storage';
@@ -167,9 +168,10 @@ export class WorkflowAccessControlService {
   }
 
   private async runAsPermissions(
-    workflow: Partial<WorkflowDetailDto>,
+    workflow: Partial<WorkflowDetailDto> & { spaceId?: string; run_as_activation_id?: string },
     request: KibanaRequest,
-    edit: boolean
+    edit: boolean,
+    spaceId?: string
   ): Promise<RunAsPermissions> {
     let check = this.runAsPrivileges.get(request);
     if (!check) {
@@ -185,11 +187,14 @@ export class WorkflowAccessControlService {
       workflow.run_as_owner || workflow.owner_id
         ? await this.identities.resolveCreatorIdentity(request).catch(() => undefined)
         : undefined;
+    const effectiveSpaceId = workflow.spaceId ?? spaceId;
     const permissions = getRunAsPermissions({
       workflow,
       caller,
-      canEdit: edit && canUpdate && !workflow.managed,
+      canEdit:
+        edit && canUpdate && !workflow.managed && effectiveSpaceId !== GLOBAL_WORKFLOW_SPACE_ID,
       canBind,
+      savedRunAs: getSavedRunAs(workflow),
     });
     // A stored mode stays readable across rollbacks, but cannot be selected while disabled.
     if (!this.identities.runAsModesEnabled && permissions.owner.allowed) {
@@ -232,14 +237,20 @@ export class WorkflowAccessControlService {
     return toWorkflowPermissions(decisions);
   }
 
-  async toDto<T extends Partial<WorkflowDetailDto>>(
+  async toDto<T extends Partial<WorkflowDetailDto> & { spaceId?: string }>(
     workflow: T,
-    request?: KibanaRequest
+    request?: KibanaRequest,
+    spaceId?: string
   ): Promise<T & { permissions: WorkflowPermissions; run_as_permissions?: RunAsPermissions }> {
     const permissions = await this.permissions(workflow, request);
     const result = { ...workflow, permissions };
     if (request && (this.identities.runAsModesEnabled || workflow.run_as_owner)) {
-      result.run_as_permissions = await this.runAsPermissions(workflow, request, permissions.edit);
+      result.run_as_permissions = await this.runAsPermissions(
+        workflow,
+        request,
+        permissions.edit,
+        spaceId
+      );
     }
     if (!permissions.manage) {
       delete result.owner_id;

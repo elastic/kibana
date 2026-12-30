@@ -543,6 +543,23 @@ describe('WorkflowsManagementApi', () => {
     }
   );
 
+  it('defaults includeRunAsStatus to false on getWorkflow and loads it when requested', async () => {
+    const stored = await mockWorkflowsService.getWorkflow('workflow-123', 'default');
+    if (!stored) throw new Error('Missing workflow fixture');
+    mockWorkflowsService.getWorkflow.mockClear();
+    mockWorkflowsService.getWorkflow.mockResolvedValue(stored);
+
+    await api.getWorkflow(stored.id, 'default', mockRequest);
+    expect(mockWorkflowsService.getWorkflow).toHaveBeenLastCalledWith(stored.id, 'default');
+
+    await api.getWorkflow(stored.id, 'default', mockRequest, {
+      includeRunAsStatus: true,
+    });
+    expect(mockWorkflowsService.getWorkflow).toHaveBeenLastCalledWith(stored.id, 'default', {
+      runAsStatusFor: mockRequest,
+    });
+  });
+
   it('includes ACL permissions in workflow list results', async () => {
     const workflow = await mockWorkflowsService.getWorkflow('workflow-123', 'default');
     if (!workflow) throw new Error('Missing workflow fixture');
@@ -1259,6 +1276,104 @@ steps:
           expect(mockWorkflowsExecutionEngine.executeWorkflowStep).not.toHaveBeenCalled();
         }
       );
+
+      it('resolves stored owner Run as for an unparseable saved draft in workflow and step tests', async () => {
+        Object.defineProperty(mockWorkflowsService, 'runAsModesEnabled', {
+          value: true,
+          configurable: true,
+        });
+        mockWorkflowsService.getWorkflow.mockResolvedValue({
+          ...mockWorkflowDetailDto,
+          definition: null,
+          yaml: 'name: broken\nsettings: [',
+        });
+        mockWorkflowsService.getSavedWorkflowRunAs = jest.fn().mockResolvedValue('owner');
+        const workflowId = mockWorkflowDetailDto.id;
+
+        await expect(
+          api.testWorkflow({
+            workflowId,
+            workflowYaml: mockWorkflowYaml,
+            inputs,
+            spaceId,
+            request: mockRequest,
+          })
+        ).rejects.toThrow('Save the Run as change');
+        await expect(
+          api.testStep(
+            mockWorkflowYaml,
+            'step-one',
+            workflowId,
+            undefined,
+            {},
+            spaceId,
+            mockRequest
+          )
+        ).rejects.toThrow('Save the Run as change');
+
+        mockWorkflowsService.validateWorkflow.mockResolvedValue({
+          valid: true,
+          diagnostics: [],
+          parsedWorkflow: { ...parsedMockWorkflow, settings: { run_as: 'owner' } } as any,
+        });
+        await expect(
+          api.testWorkflow({
+            workflowId,
+            workflowYaml: `${mockWorkflowYaml}\nsettings:\n  run_as: owner`,
+            inputs,
+            spaceId,
+            request: mockRequest,
+          })
+        ).resolves.toBe('test-exec-id');
+        mockWorkflowsExecutionEngine.executeWorkflowStep.mockResolvedValue({
+          workflowExecutionId: 'test-step-exec-id',
+        } as any);
+        await expect(
+          api.testStep(
+            `${mockWorkflowYaml}\nsettings:\n  run_as: owner`,
+            'step-one',
+            workflowId,
+            undefined,
+            {},
+            spaceId,
+            mockRequest
+          )
+        ).resolves.toBe('test-step-exec-id');
+      });
+
+      it('blocks unsaved Run as mode drafts but lets unsaved service-account drafts reach execution', async () => {
+        Object.defineProperty(mockWorkflowsService, 'runAsModesEnabled', {
+          value: true,
+          configurable: true,
+        });
+        mockWorkflowsService.validateWorkflow.mockResolvedValueOnce({
+          valid: true,
+          diagnostics: [],
+          parsedWorkflow: { ...parsedMockWorkflow, settings: { run_as: 'owner' } } as any,
+        });
+        await expect(
+          api.testWorkflow({
+            workflowYaml: `${mockWorkflowYaml}\nsettings:\n  run_as: owner`,
+            inputs,
+            spaceId,
+            request: mockRequest,
+          })
+        ).rejects.toThrow('Save the Run as change before testing this workflow.');
+
+        mockWorkflowsService.validateWorkflow.mockResolvedValueOnce({
+          valid: true,
+          diagnostics: [],
+          parsedWorkflow: { ...parsedMockWorkflow, settings: { run_as: 'account-a' } } as any,
+        });
+        await expect(
+          api.testWorkflow({
+            workflowYaml: `${mockWorkflowYaml}\nsettings:\n  run_as: account-a`,
+            inputs,
+            spaceId,
+            request: mockRequest,
+          })
+        ).resolves.toBe('test-exec-id');
+      });
 
       it('requires manage_security to debug a service-account workflow', async () => {
         mockWorkflowsService.getWorkflow.mockResolvedValue(mockWorkflowDetailDto);
@@ -3126,6 +3241,43 @@ steps:
       expect(mockSmlIndex).toHaveBeenCalledWith(
         expect.objectContaining({ originId: 'wf-existing', action: 'create' })
       );
+    });
+
+    it('treats SML deletion as best-effort on fresh private creates and strict on overwrite', async () => {
+      mockSmlDelete.mockRejectedValue(new Error('SML unavailable'));
+      const privateWorkflow = createWorkflowDto({
+        id: 'wf-private',
+        access_control: { access_mode: 'private', entries: [] },
+      });
+      mockWorkflowsService.createWorkflow.mockResolvedValue(privateWorkflow);
+
+      await expect(
+        api.createWorkflow({ yaml: 'name: Private' }, 'default', mockRequest)
+      ).resolves.toBe(privateWorkflow);
+      await expect(api.cloneWorkflow(privateWorkflow, 'default', mockRequest)).resolves.toBe(
+        privateWorkflow
+      );
+
+      mockWorkflowsService.bulkCreateWorkflows.mockResolvedValue({
+        created: [privateWorkflow],
+        failed: [],
+      });
+      const bulkResult = await api.bulkCreateWorkflows(
+        [{ yaml: 'name: Private' }],
+        'default',
+        mockRequest
+      );
+      expect(bulkResult.created.map((wf) => wf.id)).toEqual(['wf-private']);
+      expect(bulkResult.failed).toEqual([]);
+      expect(mockSmlLogger.warn).toHaveBeenCalledWith(
+        "Failed to delete SML index for private workflow 'wf-private': SML unavailable"
+      );
+
+      await expect(
+        api.bulkCreateWorkflows([{ yaml: 'name: Private' }], 'default', mockRequest, {
+          overwrite: true,
+        })
+      ).rejects.toThrow('SML unavailable');
     });
 
     it('logs warning when SML indexing fails but does not throw', async () => {

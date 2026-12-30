@@ -478,6 +478,11 @@ export class WorkflowsService {
     return this.crudService.access;
   }
 
+  public async getSavedWorkflowRunAs(id: string, spaceId: string): Promise<string | undefined> {
+    await this.ensureInitialized();
+    return this.crudService.getSavedWorkflowRunAs(id, spaceId);
+  }
+
   public async repairRunAs(id: string, spaceId: string, request: KibanaRequest): Promise<void> {
     await this.ensureInitialized();
     return this.crudService.repairRunAs(id, spaceId, request);
@@ -594,7 +599,7 @@ export class WorkflowsService {
     const created = await this.crudService.createWorkflow(workflow, spaceId, request, options);
     if (!this.runAsModesEnabled) return created;
     const access = await this.getAccessControl();
-    return access.toDto(created, request);
+    return access.toDto(created, request, spaceId);
   }
 
   public async bulkCreateWorkflows(
