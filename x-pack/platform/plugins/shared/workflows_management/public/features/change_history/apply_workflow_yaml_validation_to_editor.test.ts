@@ -13,6 +13,7 @@ jest.mock('../../widgets/workflow_yaml_editor/lib/esql_validation/validate_esql_
 
 import type { YamlValidationResult } from '@kbn/workflows-yaml';
 import { BATCHED_CUSTOM_MARKER_OWNER } from '@kbn/workflows-yaml';
+import { z } from '@kbn/zod/v4';
 import {
   applyValidationHighlightsToEditor,
   applyWorkflowYamlValidationFromComputed,
@@ -31,6 +32,7 @@ const emptyRegistry = createMockWorkflowContextRegistry();
 
 const testValidationContext: WorkflowYamlValidationContext = {
   registry: emptyRegistry,
+  workflowZodSchema: z.object({}),
   isManaged: false,
   connectorTypes: { status: 'ready', value: {} },
   connectorsManagementUrl: 'http://test/connectors',
