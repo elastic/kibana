@@ -446,7 +446,6 @@ export function LensEditConfigurationFlyout({
     isConvertToEsqlButtonDisabled,
     convertToEsqlButtonTooltip,
     convertibleLayers,
-    attributes: esqlConvertAttributes,
     buildAttributes,
   } = useEsqlConversionCheck(
     showConvertToEsqlButton,
@@ -463,8 +462,7 @@ export function LensEditConfigurationFlyout({
     (queryChoiceByLayerId: QueryChoiceByLayerId) => {
       closeModal();
 
-      // This is just to satisfy TS, in practice we don't make the handler available
-      // unless esqlConvertAttributes is defined
+      // buildAttributes is undefined when conversion is not possible, and then the modal is not shown.
       const convertedAttributes = buildAttributes?.(queryChoiceByLayerId);
       if (!convertedAttributes) return;
 
@@ -744,7 +742,7 @@ export function LensEditConfigurationFlyout({
               </EuiFlexItem>
             )}
           </EuiFlexGroup>
-          {isModalVisible && esqlConvertAttributes ? (
+          {isModalVisible && buildAttributes ? (
             <ConvertToEsqlModal
               layers={convertibleLayers}
               onCancel={closeModal}

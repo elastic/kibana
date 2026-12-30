@@ -48,9 +48,7 @@ interface EsqlConversionSettings {
   isConvertToEsqlButtonDisabled: boolean;
   convertToEsqlButtonTooltip: string;
   convertibleLayers: ConvertibleLayer[];
-  /** Converted attributes with the exact queries; undefined when conversion is not possible. */
-  attributes?: TypedLensSerializedState['attributes'];
-  /** Converted attributes with the query picked for each layer. */
+  /** Converted attributes with the query picked for each layer; undefined when conversion is not possible. */
   buildAttributes?: (
     queryChoiceByLayerId: QueryChoiceByLayerId
   ) => TypedLensSerializedState['attributes'] | undefined;
@@ -382,7 +380,6 @@ export const useEsqlConversionCheck = (
         defaultMessage: 'Convert visualization to ES|QL',
       }),
       convertibleLayers: layersWithQueryChoice,
-      attributes: newAttributes,
       buildAttributes,
     };
   }, [
