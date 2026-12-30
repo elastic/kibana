@@ -151,6 +151,45 @@ describe('identifyTestLoads', () => {
     mockTestConfigs = [];
   });
 
+  it('filters out upgrade scenario configs, which need a real upgrade to run', () => {
+    const upgradeConfigPath = 'x-pack/plugins/foo/test/scout_upgrade/api/playwright.config.ts';
+    mockTestConfigs = [
+      createMockConfig({
+        path: upgradeConfigPath,
+        manifest: {
+          path: 'x-pack/plugins/foo/test/scout_upgrade/.meta/api/standard.json',
+          exists: true,
+          sha1: 'abc',
+          testChannels: [],
+          tests: [
+            {
+              id: 't1',
+              title: 'Test',
+              expectedStatus: 'passed',
+              tags: ['@local-stateful-classic'],
+              location: { file: 'prepare.spec.ts', line: 1, column: 1 },
+            },
+          ],
+        },
+      }),
+    ];
+
+    const ciConfig: ScoutCIConfig = {
+      plugins: { enabled: [], disabled: [] },
+      packages: { enabled: [], disabled: [] },
+      excluded_configs: [],
+    };
+
+    const stats = new ScoutTestConfigStats({
+      lastUpdated: new Date(),
+      lookbackDays: 3,
+      buildkite: {},
+      configs: [],
+    });
+
+    expect(identifyTestLoads(ciConfig, stats, testTarget, [], log)).toHaveLength(0);
+  });
+
   it('filters out excluded configs', () => {
     const config = createMockConfig({ path: 'excluded/config.ts' });
     mockTestConfigs = [config];

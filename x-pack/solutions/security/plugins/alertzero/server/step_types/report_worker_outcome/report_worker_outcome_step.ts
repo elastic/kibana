@@ -23,7 +23,7 @@ import { describeErrorKind } from '../../lib/describe_error';
 import { isEventFromItsWorker } from './event_worker_ids';
 import { findOutcomeContradictions } from './find_outcome_contradictions';
 import { reportOutcome } from './report_outcome';
-import { runWithinDeadline } from './run_within_deadline';
+import { runWithinDeadline } from '../../lib/run_within_deadline';
 import type { ReportWorkerOutcomeSkipReason } from './skip_reasons';
 import { WARN_SKIP_REASONS } from './skip_reasons';
 import { verifyWorkerChain } from './verify_worker_chain';
