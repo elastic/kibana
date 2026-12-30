@@ -18,6 +18,7 @@ import { ActivityLog, DataStreamActivityLog } from '../activity/activity_log';
 import { DependencyMapCache } from '../dependency_map/dependency_map_cache';
 import { DependencyMapReader } from '../dependency_map/dependency_map_reader';
 import { DependencyMap } from '../dependency_map/tokens';
+import { TriageQueue, TriageQueueStore } from '../triage/triage_queue_store';
 import { EngineHttpError } from '../errors/engine_http_error';
 import { getTooManySourcesMessage } from '../error_messages';
 import { ManagedRuleReader } from '../rules/managed_rule_reader';
@@ -115,6 +116,7 @@ export class AccountScope {
 
     scope.bind(Request).toConstantValue(accountRequest);
     scope.bind(ScopeSpaceId).toConstantValue(space);
+    scope.bind(TriageQueue).toConstantValue(new TriageQueueStore(this.dataStreams, spaceId));
     // One log per run: its entries carry the run id, and `run` flushes it once the work ends.
     scope.bind(ActivityLog).toConstantValue(
       activityLog ??

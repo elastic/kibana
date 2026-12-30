@@ -45,6 +45,7 @@ import { resolveNodes } from '../triage/joins/resolve_nodes';
 import type { NodesByGroup } from '../triage/joins/resolve_nodes';
 import { scoreJoinCandidates } from '../triage/joins/score_join_candidates';
 import { toJoinMember, toJoinSignal } from '../triage/joins/to_join_inputs';
+import { TriageQueue } from '../triage/triage_queue_store';
 import { groundBatchEvidence } from './ground_batch_evidence';
 import type { GroundingCase } from './ground_batch_evidence';
 import { buildCase } from './build_case';
@@ -74,6 +75,7 @@ export interface SignalEvidenceRef {
   fingerprint: string;
   source_id?: string;
   bucketStart: number;
+  fromQueue?: true;
 }
 
 /**
@@ -336,6 +338,20 @@ export class DetectionCaseBuilder {
           const store = scope.get(DetectionSignalStore);
           const readEvidence = async (ref: SignalEvidenceRef) => {
             const { caseId, strategy, strategyVersion, bucketStart } = ref;
+            if (ref.fromQueue) {
+              const signal = await scope.get(TriageQueue).readSignal(caseId, bucketStart);
+              if (signal) {
+                if (
+                  signal.data.strategy !== strategy ||
+                  signal.data.strategy_version !== strategyVersion ||
+                  signal.data.fingerprint !== ref.fingerprint ||
+                  signal.data.source_id !== ref.source_id
+                ) {
+                  throw new EvidencePlanMismatchError();
+                }
+                return [caseId, buildCase({ kind: 'new_event', signal }).case.evidence[0]] as const;
+              }
+            }
             const readings = await store.readHistory({
               spaceId,
               strategy,

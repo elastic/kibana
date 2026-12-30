@@ -6,7 +6,7 @@
  */
 
 import type { RunStatus, RunSummary } from '../../../common/run_summary';
-import type { TickResult } from '../../../common/tick';
+import type { TickResult, TickTriageResult } from '../../../common/tick';
 import { getErrorMessage } from '../errors/get_error_message';
 
 /** The tick results a summary is written for: an unavailable engine writes nothing. */
@@ -83,6 +83,7 @@ export const createRunSummary = ({
   endedAt,
   result,
   error,
+  judge,
 }: {
   runId: string;
   spaceId: string;
@@ -90,6 +91,7 @@ export const createRunSummary = ({
   endedAt: number;
   result?: SummarizedTickResult;
   error?: unknown;
+  judge?: TickTriageResult['judge'];
 }): RunSummary => ({
   '@timestamp': new Date(endedAt).toISOString(),
   run_id: runId,
@@ -98,6 +100,8 @@ export const createRunSummary = ({
   duration_ms: endedAt - startedAt,
   status: getRunStatus(result),
   ...(result === undefined ? { error: getErrorMessage(error) } : {}),
+  ...(result?.status === 'completed' && result.triage),
+  ...(judge && (judge.calls > 0 || judge.template_fallbacks > 0) && { judge }),
   // Field by field: the mapping is strict, so a field added to the tick result must not reach the
   // summary before it is mapped.
   strategies: (result?.strategies ?? []).map(

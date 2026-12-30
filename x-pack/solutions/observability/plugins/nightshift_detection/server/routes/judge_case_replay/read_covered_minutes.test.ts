@@ -8,7 +8,7 @@
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { MINUTE_MS } from '../../../common/time';
 import { ACTIVITY_DATA_STREAM } from '../../lib/activity/activity_data_stream';
-import { readCoveredMinutes } from './read_covered_minutes';
+import { readCoveredMinutes } from '../../lib/triage/baseline/read_covered_minutes';
 
 const T0 = Date.parse('2026-01-01T12:00:00.000Z');
 

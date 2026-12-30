@@ -12,6 +12,8 @@ import { DetectionStateClient } from '../state/detection_state_client';
 import { StrategyCatalog } from '../strategies/strategy_catalog';
 import type { DetectionStrategy } from '../strategies/detection_strategy';
 import { InMemoryActivityLog } from '../../test_utils/in_memory_activity_log';
+import { createInMemoryTickTriage } from '../../test_utils/in_memory_tick_triage';
+import type { ScheduledTriage } from '../triage/scheduled_triage';
 import { InMemorySignalStore } from '../../test_utils/in_memory_signal_store';
 import { InMemorySavedObjectsRepository } from '../../test_utils/in_memory_saved_objects_repository';
 import { createTestStrategy, TEST_STRATEGY_ID } from '../../test_utils/test_strategy';
@@ -55,6 +57,7 @@ function createRunner({
   availability = { getUnavailableReason: async () => unavailableReason },
   state = createStateClient(),
   signals = new InMemorySignalStore(),
+  triage = createInMemoryTickTriage({ store: signals }),
   lock = createSpaceRunLock().lock,
   activity = new InMemoryActivityLog(),
   logger = loggingSystemMock.createLogger(),
@@ -64,6 +67,7 @@ function createRunner({
   availability?: ConstructorParameters<typeof EngineRunner>[1];
   state?: DetectionStateClient;
   signals?: InMemorySignalStore;
+  triage?: Pick<ScheduledTriage, 'enqueue' | 'run'>;
   lock?: Pick<SpaceRunLock, 'run'>;
   activity?: InMemoryActivityLog;
   logger?: ReturnType<typeof loggingSystemMock.createLogger>;
@@ -86,6 +90,7 @@ function createRunner({
     { write: async () => {} } as unknown as RuleEventsWriter,
     activity,
     { write: async (summary: RunSummary) => void summaries.push(summary) },
+    triage,
     logger,
     undefined
   );
@@ -118,7 +123,7 @@ describe('EngineRunner', () => {
 
     expect(activity.recorded).toEqual([
       expect.objectContaining({ step: 'generate', action: 'covered', count: 2 }),
-      expect.objectContaining({ step: 'write', action: 'stored', count: 2 }),
+      expect.objectContaining({ step: 'write', action: 'queued', count: 2 }),
     ]);
 
     expect(result).toMatchObject({
@@ -162,17 +167,19 @@ describe('EngineRunner', () => {
     expect([...processedUntil.keys()]).toEqual([TEST_STRATEGY_ID]);
   });
 
-  it('keeps the generator state when the store rejects a signal', async () => {
-    // The breached signal is stored; the rejected one must still leave `breached` at 0.
+  it('keeps the generator state when the queue rejects a signal', async () => {
     const logger = loggingSystemMock.createLogger();
     const { runner, state, activity } = createRunner({
-      signals: new InMemorySignalStore(['test-series-recovered']),
+      triage: createInMemoryTickTriage({
+        store: new InMemorySignalStore(),
+        rejects: (signal) => signal.status === 'recovered',
+      }),
       logger,
     });
 
     const result = await runner.run({ now: NOW });
 
-    expect(activity.recorded.at(-1)).toMatchObject({ step: 'write', action: 'failed', count: 1 });
+    expect(activity.recorded.at(-1)).toMatchObject({ step: 'write', action: 'failed' });
     // The reason reaches the server log with the run id, not the notes readers see.
     expect(logger.warn).toHaveBeenCalledWith(
       expect.stringMatching(/run run-1: test-series-recovered: rejected by the test/)
@@ -180,7 +187,7 @@ describe('EngineRunner', () => {
     expect(result.strategies[0].notes.join()).not.toContain('rejected by the test');
 
     expect(result).toMatchObject({
-      strategies: [{ id: TEST_STRATEGY_ID, signals: 1, breached: 0, error: expect.any(String) }],
+      strategies: [{ id: TEST_STRATEGY_ID, signals: 1, breached: 1, error: expect.any(String) }],
     });
     expect(
       await state.readGeneratorStates({ spaceId: SPACE_ID, strategyIds: [TEST_STRATEGY_ID] })
@@ -215,7 +222,7 @@ describe('EngineRunner', () => {
       expect.objectContaining({ step: 'generate', action: 'backlog_skipped', count: 29 }),
       expect.objectContaining({ step: 'generate', action: 'covered', count: 2 }),
       expect.objectContaining({ step: 'write', action: 'dropped', count: 1 }),
-      expect.objectContaining({ step: 'write', action: 'stored', count: 1 }),
+      expect.objectContaining({ step: 'write', action: 'queued', count: 1 }),
     ]);
   });
 
@@ -227,7 +234,7 @@ describe('EngineRunner', () => {
     await runner.run({ now: NOW });
 
     expect(activity.recorded.slice(-2)).toMatchObject([
-      { step: 'write', action: 'stored', count: 2 },
+      { step: 'write', action: 'queued', count: 2 },
       {
         step: 'write',
         action: 'failed',
@@ -238,15 +245,12 @@ describe('EngineRunner', () => {
 
   it('keeps the generator state when the run ends while its signals are being stored', async () => {
     const signals = new InMemorySignalStore();
-    const write = signals.write.bind(signals);
     const controller = new AbortController();
-    // The run ends mid-write, as when the budget runs out and another node can take the space.
-    jest.spyOn(signals, 'write').mockImplementationOnce(async (batch) => {
-      const outcome = await write(batch);
-      controller.abort('the run ended');
-      return outcome;
+    const triage = createInMemoryTickTriage({
+      store: signals,
+      onEnqueue: () => controller.abort('the run ended'),
     });
-    const { runner, state, activity, summaries } = createRunner({ signals });
+    const { runner, state, activity, summaries } = createRunner({ signals, triage });
 
     const result = await runner.run({ now: NOW, abortSignal: controller.signal });
 
@@ -258,7 +262,7 @@ describe('EngineRunner', () => {
     // The signals went in, so the log must not call it a failed write.
     expect(activity.recorded.at(-1)).toMatchObject({
       action: 'failed',
-      message: expect.stringContaining('Stored 2 signal(s)'),
+      message: expect.stringContaining('Queued 2 signal(s)'),
     });
     expect(
       await state.readGeneratorStates({ spaceId: SPACE_ID, strategyIds: [TEST_STRATEGY_ID] })

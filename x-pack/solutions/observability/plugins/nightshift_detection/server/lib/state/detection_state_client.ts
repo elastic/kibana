@@ -17,6 +17,8 @@ function getGeneratorStateId(strategyId: string) {
   return `generator_state:${strategyId}`;
 }
 
+const TRIAGE_QUEUE_STATE_ID = 'triage_queue_scan';
+
 /** A write that lost to another writer, or whose object is gone since it was read. */
 function isLostWrite(error: unknown, { updating }: { updating: boolean }) {
   return (
@@ -27,7 +29,7 @@ function isLostWrite(error: unknown, { updating }: { updating: boolean }) {
 }
 
 /**
- * The engine's state in hidden saved objects: the generator state of each strategy of a space. The
+ * The engine's checkpoints in hidden saved objects, for generator windows and the triage queue. The
  * space is the namespace of the saved object, so a space's state goes with the space. A conditional
  * write is a saved object `version` match, and creating an object that exists is a conflict.
  */
@@ -90,7 +92,35 @@ export class DetectionStateClient {
     strategyId: string;
     processedUntil: number;
   }): Promise<void> {
-    const id = getGeneratorStateId(strategyId);
+    await this.advanceCheckpoint({
+      spaceId,
+      id: getGeneratorStateId(strategyId),
+      processedUntil,
+    });
+  }
+
+  public async readTriageQueueScanStart(spaceId: string): Promise<number | undefined> {
+    const state = await this.getObject<GeneratorStateAttributes>({
+      spaceId,
+      id: TRIAGE_QUEUE_STATE_ID,
+    });
+    return state?.attributes.processed_until;
+  }
+
+  /** Saves the start of a completed scan so late revisions are eligible on the next tick. */
+  public async advanceTriageQueueScanStart(spaceId: string, scanStart: number): Promise<void> {
+    await this.advanceCheckpoint({ spaceId, id: TRIAGE_QUEUE_STATE_ID, processedUntil: scanStart });
+  }
+
+  private async advanceCheckpoint({
+    spaceId,
+    id,
+    processedUntil,
+  }: {
+    spaceId: string;
+    id: string;
+    processedUntil: number;
+  }): Promise<void> {
     const current = await this.getObject<GeneratorStateAttributes>({ spaceId, id });
 
     if (current && current.attributes.processed_until >= processedUntil) {

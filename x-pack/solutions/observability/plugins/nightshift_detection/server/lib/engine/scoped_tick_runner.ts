@@ -9,6 +9,7 @@ import { inject, injectable } from 'inversify';
 import type { KibanaRequest } from '@kbn/core/server';
 import { AccountScope } from './account_scope';
 import { EngineRunner } from './run_engine';
+import { ScheduledTriage } from '../triage/scheduled_triage';
 import type { TickResult } from '../../../common/tick';
 import { RunContext } from './tokens';
 import { MINUTE_MS } from '../../../common/time';
@@ -30,6 +31,7 @@ export class ScopedTickRunner {
    */
   public async run({
     accountRequest,
+    accountId,
     spaceId,
     runId,
     skipBacklog,
@@ -37,6 +39,7 @@ export class ScopedTickRunner {
     onRunnerStart,
   }: {
     accountRequest: KibanaRequest;
+    accountId: string;
     spaceId: string;
     runId: string;
     skipBacklog: boolean;
@@ -55,9 +58,11 @@ export class ScopedTickRunner {
         scope.bind(RunContext).toConstantValue({
           spaceId,
           runId,
+          accountId,
           scheduledMinute: Math.floor(now / MINUTE_MS) * MINUTE_MS,
         });
         scope.bind(EngineRunner).toSelf();
+        scope.bind(ScheduledTriage).toSelf();
 
         const runner = scope.get(EngineRunner);
         onRunnerStart();

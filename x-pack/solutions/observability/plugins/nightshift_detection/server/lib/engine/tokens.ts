@@ -19,6 +19,8 @@ export interface RunContext {
   spaceId: string;
   /** Unique per tick; reported back and stamped on what the run records. */
   runId: string;
+  /** The bound detection account that the tick invokes the triager as. */
+  accountId?: string;
   /**
    * The minute the tick runs in, in epoch milliseconds. Stamped on every signal as its schedule
    * time. It is the run's time, not the window's: history reads filter and order by it, so a window

@@ -6,12 +6,24 @@
  */
 
 import { createHash } from 'crypto';
+import { createToken } from '@kbn/core-di';
 import type { DataStreamsStart } from '@kbn/core-data-streams-server';
 import { withTimeout } from '@kbn/std';
 import type { DetectionSignal } from '../../../common/detection_signal';
+import type { SignalTriage } from '../../../common/signal_triage';
 import { MINUTE_MS } from '../../../common/time';
 import { StateConflictError } from '../errors/state_conflict_error';
+import type { StoredEvent } from '../events/event_store';
 import { triageQueueDataStream, type TriageQueueMappings } from './triage_queue_data_stream';
+
+export interface TriagePublication {
+  triage?: SignalTriage;
+  event?: StoredEvent['event'];
+  version?: StoredEvent['version'];
+}
+
+export type TriageQueue = TriageQueueStore<TriagePublication>;
+export const TriageQueue = createToken<TriageQueue>('nightshiftDetection.TriageQueue');
 
 type TriageQueueStatus<Decision extends object> =
   | { phase: 'pending'; last_deferred_run_id?: string }
@@ -41,6 +53,9 @@ type QueueCursor = Array<string | number | boolean | null>;
 const PHASE_ORDER = { pending: 0, decided: 1, published: 2 } as const;
 const SETUP_TIMEOUT_MS = 10_000;
 
+const getQueueId = (groupHash: string, bucketStart: number): string =>
+  JSON.stringify([groupHash, bucketStart]);
+
 /** Appends space-scoped revisions for the triage queue. */
 export class TriageQueueStore<Decision extends object> {
   constructor(
@@ -53,17 +68,79 @@ export class TriageQueueStore<Decision extends object> {
     return this.append({ signal, status: { phase: 'pending' }, retries: 0 });
   }
 
+  public async enqueueMany(signals: DetectionSignal[]): Promise<void> {
+    if (signals.length === 0) {
+      return;
+    }
+    const documents = signals.map((signal) =>
+      this.toDocument({ signal, status: { phase: 'pending' }, retries: 0 })
+    );
+    const client = await this.client();
+    const { items } = await client.create({ space: this.spaceId, refresh: 'wait_for', documents });
+    for (const { create } of items) {
+      if (create?.error && create.status !== 409) {
+        throw new Error(create.error.reason ?? 'Triage queue enqueue failed');
+      }
+    }
+  }
+
+  /** Supplies the immutable reading to verify a judge case before it is published. */
+  public async readSignal(
+    groupHash: string,
+    bucketStart: number
+  ): Promise<DetectionSignal | undefined> {
+    const client = await this.client();
+    const { hits, timed_out: timedOut } = await client.search({
+      space: this.spaceId,
+      ignore_unavailable: true,
+      allow_partial_search_results: false,
+      size: 1,
+      query: { term: { queue_id: getQueueId(groupHash, bucketStart) } },
+      sort: [
+        { phase_order: 'desc' },
+        { retries: 'desc' },
+        { '@timestamp': 'asc' },
+        { revision_id: 'asc' },
+      ],
+    });
+    if (timedOut) {
+      throw new Error('Triage queue reading search timed out');
+    }
+    const signal = hits.hits[0]?._source?.signal;
+    if (signal && signal.space_id !== this.spaceId) {
+      throw new Error('Triage reading belongs to another space');
+    }
+    return signal;
+  }
+
   /** Pages by priority. A replay with changed priority can surface the same queue ID again. */
-  public async readReady({ limit, after }: { limit: number; after?: QueueCursor }): Promise<{
+  public async readReady({
+    limit,
+    after,
+    phase,
+    addedSince,
+  }: {
+    limit: number;
+    after?: QueueCursor;
+    phase?: 'pending' | 'decided';
+    addedSince?: number;
+  }): Promise<{
     entries: Array<TriageQueueEntry<Decision>>;
     after?: QueueCursor;
   }> {
     const client = await this.client();
+    const filters = [
+      ...(phase ? [{ term: { phase_order: PHASE_ORDER[phase] } }] : []),
+      ...(addedSince !== undefined
+        ? [{ range: { '@timestamp': { gte: addedSince, format: 'epoch_millis' } } }]
+        : []),
+    ];
     const page = await client.search({
       space: this.spaceId,
       ignore_unavailable: true,
       allow_partial_search_results: false,
       size: limit,
+      ...(filters.length > 0 && { query: { bool: { filter: filters } } }),
       search_after: after,
       // Revisions with the same priority share a cursor, even after the first revision expires.
       _source: ['queue_id'],
@@ -108,7 +185,9 @@ export class TriageQueueStore<Decision extends object> {
     );
     const entries = [...ids].flatMap((id) => {
       const entry = byId.get(id);
-      return entry && entry.status.phase !== 'published' ? [entry] : [];
+      return entry && entry.status.phase !== 'published' && (!phase || entry.status.phase === phase)
+        ? [entry]
+        : [];
     });
     return { entries, after: hits.length === limit ? hits.at(-1)?.sort : undefined };
   }
@@ -116,25 +195,32 @@ export class TriageQueueStore<Decision extends object> {
   /** Throws StateConflictError when the transition is invalid or a competing revision wins. */
   public async transition(
     entry: TriageQueueEntry<Decision>,
-    action: TriageQueueAction<Decision>
+    action: TriageQueueAction<Decision>,
+    refresh: boolean | 'wait_for' = 'wait_for'
   ): Promise<void> {
     const { signal, status, retries } = entry;
     if (signal.space_id !== this.spaceId) throw new Error('Signal belongs to another space');
     if (status.phase === 'pending' && action.type === 'defer') {
       if (status.last_deferred_run_id === action.runId) return;
-      await this.append({
-        signal,
-        status: { phase: 'pending', last_deferred_run_id: action.runId },
-        retries: retries + 1,
-      });
+      await this.append(
+        {
+          signal,
+          status: { phase: 'pending', last_deferred_run_id: action.runId },
+          retries: retries + 1,
+        },
+        refresh
+      );
     } else if (status.phase === 'pending' && action.type === 'decide') {
-      await this.append({
-        signal,
-        status: { phase: 'decided', decision: action.decision },
-        retries,
-      });
+      await this.append(
+        {
+          signal,
+          status: { phase: 'decided', decision: action.decision },
+          retries,
+        },
+        refresh
+      );
     } else if (status.phase === 'decided' && action.type === 'publish') {
-      await this.append({ signal, status: { phase: 'published' }, retries });
+      await this.append({ signal, status: { phase: 'published' }, retries }, refresh);
     } else {
       throw new StateConflictError(entry.queue_id);
     }
@@ -151,7 +237,7 @@ export class TriageQueueStore<Decision extends object> {
     return setup.value;
   }
 
-  private async append({
+  private toDocument({
     signal,
     status,
     retries,
@@ -159,36 +245,43 @@ export class TriageQueueStore<Decision extends object> {
     signal: DetectionSignal;
     status: TriageQueueStatus<Decision>;
     retries: number;
-  }): Promise<string> {
+  }): TriageQueueEntry<Decision> & { _id: string } {
     if (signal.space_id !== this.spaceId) throw new Error('Signal belongs to another space');
 
     const { bucket_start: bucketStart, importance } = signal.data;
-    const queueId = JSON.stringify([signal.group_hash, bucketStart]);
+    const queueId = getQueueId(signal.group_hash, bucketStart);
     const documentId = createHash('sha256')
       .update(JSON.stringify([queueId, status.phase, status.phase === 'pending' ? retries : 0]))
       .digest('hex');
     const revisionId = createHash('sha256')
       .update(JSON.stringify([signal, status]))
       .digest('hex');
+    return {
+      _id: documentId,
+      revision_id: revisionId,
+      '@timestamp': new Date().toISOString(),
+      queue_id: queueId,
+      bucket_minute: Math.floor(bucketStart / MINUTE_MS) * MINUTE_MS,
+      bucket_start: bucketStart,
+      importance,
+      phase_order: PHASE_ORDER[status.phase],
+      retries,
+      signal,
+      status,
+    };
+  }
+
+  private async append(
+    entry: Pick<TriageQueueEntry<Decision>, 'signal' | 'status' | 'retries'>,
+    refresh: boolean | 'wait_for' = 'wait_for'
+  ): Promise<string> {
+    const document = this.toDocument(entry);
+    const { queue_id: queueId, revision_id: revisionId, status, retries } = document;
     const client = await this.client();
     const { errors, items } = await client.create({
       space: this.spaceId,
-      refresh: 'wait_for',
-      documents: [
-        {
-          _id: documentId,
-          revision_id: revisionId,
-          '@timestamp': new Date().toISOString(),
-          queue_id: queueId,
-          bucket_minute: Math.floor(bucketStart / MINUTE_MS) * MINUTE_MS,
-          bucket_start: bucketStart,
-          importance,
-          phase_order: PHASE_ORDER[status.phase],
-          retries,
-          signal,
-          status,
-        },
-      ],
+      refresh,
+      documents: [document],
     });
     if (errors) {
       const result = items[0]?.create;

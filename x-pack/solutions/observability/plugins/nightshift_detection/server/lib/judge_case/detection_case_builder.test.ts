@@ -20,6 +20,7 @@ import { GROUNDING_BOUNDS } from '../grounding/grounding_limits';
 import type { DetectionAccountService } from '../service_account/detection_account';
 import { summarizeLogs } from '../grounding/summarize/summarize_logs';
 import { DetectionSignalStore } from '../signals/signal_store';
+import { TriageQueue } from '../triage/triage_queue_store';
 import { wrapReading } from '../signals/wrap_reading';
 import { getSeriesKey } from '../strategies/series_key';
 import type { DetectionSignalReading } from '../strategies/types';
@@ -165,11 +166,13 @@ const setup = ({
     neighborhoodOf: jest.fn(),
   };
   const readHistory = jest.fn();
+  const readSignal = jest.fn();
   const tokens = new Map<unknown, unknown>([
     [KnowledgeIndicators, knowledge],
     [DependencyMap, dependencyMap],
     [Sources, { list: async () => [{ id: 'source-1', view_name: '$.view-1' }] }],
     [DetectionSignalStore, { readHistory }],
+    [TriageQueue, { readSignal }],
   ]);
   const accountScope = {
     run: jest.fn(({ fn }) => fn({ get: (token: unknown) => tokens.get(token) })),
@@ -191,13 +194,15 @@ const setup = ({
     asDetectionEngineAccount,
     dependencyMap,
     readHistory,
+    readSignal,
     knowledge,
   };
 };
 
 describe('DetectionCaseBuilder', () => {
-  it('grounds a join case only when its signal and member evidence match stored readings', async () => {
-    const { builder, request, readHistory } = setup();
+  const evidenceStores = ['signals', 'queue'] as const;
+  it.each(evidenceStores)('grounds a join only from trusted %s readings', async (store) => {
+    const { builder, request, readHistory, readSignal } = setup();
     const start = Date.parse('2026-11-13T10:00:00.000Z');
     const reading: DetectionSignalReading = {
       fingerprint: 'checkout-errors',
@@ -281,6 +286,7 @@ describe('DetectionCaseBuilder', () => {
             strategyVersion: 1,
             fingerprint: reading.fingerprint,
             bucketStart: start,
+            ...(store === 'queue' && { fromQueue: true as const }),
           },
         ],
         memberSignals: [
@@ -298,6 +304,10 @@ describe('DetectionCaseBuilder', () => {
       [getSeriesKey(reading), [reading]],
       [getSeriesKey(member), [member]],
     ]);
+    if (store === 'queue') {
+      readings.delete(getSeriesKey(reading));
+      readSignal.mockResolvedValue(signal.signal);
+    }
     readHistory.mockResolvedValue(readings);
     const read = jest.mocked(summarizeLogs).mockReset().mockResolvedValue({ status: 'empty' });
 
@@ -311,9 +321,15 @@ describe('DetectionCaseBuilder', () => {
       EvidencePlanMismatchError
     );
 
-    readings.set(getSeriesKey(reading), [
-      { ...reading, evidence_esql: 'FROM updated-checkout-logs' },
-    ]);
+    const modified = { ...reading, evidence_esql: 'FROM updated-checkout-logs' };
+    if (store === 'queue') {
+      readSignal.mockResolvedValue({
+        ...signal.signal,
+        data: { ...signal.signal.data, evidence_esql: modified.evidence_esql },
+      });
+    } else {
+      readings.set(getSeriesKey(reading), [modified]);
+    }
     await expect(builder.groundBatch(params)).rejects.toThrow(EvidencePlanMismatchError);
     expect(read).not.toHaveBeenCalled();
   });

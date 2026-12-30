@@ -139,6 +139,10 @@ const signalEvidenceRefSchema = lazySchema(() =>
     fingerprint: z.string().min(1).max(MAX_TEXT_LENGTH),
     source_id: z.string().min(1).max(MAX_ID_LENGTH).optional(),
     bucketStart: z.number().int(),
+    fromQueue: z
+      .literal(true)
+      .optional()
+      .describe('Read a pending engine signal from its space’s triage queue.'),
   })
 );
 
