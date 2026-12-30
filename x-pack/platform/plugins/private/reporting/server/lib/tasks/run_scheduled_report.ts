@@ -303,6 +303,8 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
         occurrenceRunAt,
         nextRunAt: knownNextRunAt,
       });
+      // Kept for a new report too, as the next occurrence can come due while it renders.
+      taskInstance.state = { ...state, nextRunAt };
       try {
         const orphan = await this.findOrphanedOccurrence(
           scheduledReport,

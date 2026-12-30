@@ -1555,6 +1555,31 @@ describe('Run Scheduled Report Task', () => {
       expect(result).toEqual({ state: {}, runAt: new Date(occurrence.getTime() + 3_600_000) });
     });
 
+    it.each([
+      ['hands back', true],
+      ['can not save its failure', false],
+    ])(
+      'does not skip an occurrence that comes due during a first run that %s',
+      async (_, isServiceDown) => {
+        jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + 59 * 60_000);
+        runTask = jest.fn().mockImplementation(async () => {
+          jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + 61 * 60_000);
+          throw isServiceDown ? new RenderServiceUnavailableError('down') : new Error('failure');
+        });
+        await registerExportType();
+        store.setReportFailed = jest.fn().mockRejectedValue(new Error('not saved'));
+
+        const result = await (await createRunner({ state: {} })).run();
+
+        expect(store.addReport).toHaveBeenCalledTimes(1);
+        expect(result).toEqual(
+          expect.objectContaining({
+            state: expect.objectContaining({ nextRunAt: occurrence.getTime() + 3_600_000 }),
+          })
+        );
+      }
+    );
+
     it('returns the next occurrence of the schedule when a rescheduled run finishes', async () => {
       runTask = jest.fn().mockResolvedValue({ content_type: 'application/pdf', metrics: {} });
       await registerExportType();
