@@ -56,8 +56,9 @@ export function rewriteIngestPipeline(
     // "Beats style" uses '{<' and '>}' as delimiters because this is current practice in the beats project
     const matchBeatsStyle = `{<\\s?${templateFunction}\\s+['"]${source}['"]\\s?>}`;
 
-    const regexStandardStyle = new RegExp(matchStandardStyle);
-    const regexBeatsStyle = new RegExp(matchBeatsStyle);
+    // The global flag replaces every reference, not only the first one in the file
+    const regexStandardStyle = new RegExp(matchStandardStyle, 'g');
+    const regexBeatsStyle = new RegExp(matchBeatsStyle, 'g');
     pipeline = pipeline.replace(regexStandardStyle, target).replace(regexBeatsStyle, target);
   });
   return pipeline;
