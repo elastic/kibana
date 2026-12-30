@@ -274,12 +274,11 @@ describe('NightshiftOnboarding', () => {
       fireEvent.click(screen.getByTestId('nightshiftOnboardingAddDataProceedButton'));
     };
 
-    it('is optional while current and skippable while nothing is connected there', () => {
+    it('is skippable while nothing is connected there', () => {
       mockConnectors({ '.new_relic': 1, '.http': 2, '.github': 0 }, { '.github': 1 });
 
       goToSources();
 
-      expect(stepsCard()).toHaveTextContent('Optional');
       expect(isChecked('connectSources')).toBe(false);
       expect(
         screen.getByTestId('nightshiftOnboardingConnectSourcesProceedButton')
@@ -316,7 +315,6 @@ describe('NightshiftOnboarding', () => {
       expect(linkedSteps()).toEqual(['addData']);
       fireEvent.click(screen.getByTestId('nightshiftOnboardingStepLink-addData'));
       expect(currentStep()).toBe('addData');
-      expect(stepsCard()).not.toHaveTextContent('Optional');
     });
 
     it('links forward again from Add data before any run, since Proceed is available', () => {
@@ -365,7 +363,7 @@ describe('NightshiftOnboarding', () => {
         'Looking for signals worth investigating'
       );
       expect(screen.getByTestId('nightshiftOnboardingFindingSignalsDots')).toBeInTheDocument();
-      expect(stepsCard()).toHaveTextContent('Analyzing your data');
+      expect(stepsCard()).not.toHaveTextContent('Analyzing your data');
     });
 
     it('does not let the user jump ahead to Create first automation', () => {
@@ -407,7 +405,9 @@ describe('NightshiftOnboarding', () => {
       mockOnboarding({ execution_id: 'exec-2', status: 'running' });
       rerender();
       expect(currentStep()).toBe('investigate');
-      expect(stepsCard()).toHaveTextContent('Analyzing your data');
+      expect(screen.getByTestId('nightshiftOnboardingStepTitle')).toHaveTextContent(
+        'Looking for signals worth investigating'
+      );
     });
 
     it('blocks both return actions until a connector assignment has settled', () => {
@@ -461,7 +461,7 @@ describe('NightshiftOnboarding', () => {
       expect(screen.getByTestId('nightshiftOnboardingStepTitle')).toHaveTextContent(
         'Run your first investigation'
       );
-      expect(stepsCard()).toHaveTextContent('Agent is investigating…');
+      expect(stepsCard()).not.toHaveTextContent('Agent is investigating');
     });
 
     it('shows the investigation card instead of the suggestions', () => {

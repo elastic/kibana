@@ -90,10 +90,6 @@ const SKIP_LABEL = i18n.translate('xpack.nightshift.onboarding.skipStepButton', 
   defaultMessage: 'Skip this step',
 });
 
-const OPTIONAL_HINT = i18n.translate('xpack.nightshift.onboarding.steps.optionalHint', {
-  defaultMessage: 'Optional',
-});
-
 const INVESTIGATE_SECTION_TITLE = i18n.translate(
   'xpack.nightshift.onboarding.investigate.sectionTitle',
   { defaultMessage: 'Run your first investigation' }
@@ -169,7 +165,6 @@ export function NightshiftOnboarding({
   const investigation = stepOverride === 'investigate' ? undefined : latestInvestigation;
   // The investigation's goal is met once it has finished, not when it starts.
   const isInvestigationDone = investigation != null && !investigation.in_progress;
-  const isInvestigationRunning = investigation != null && investigation.in_progress;
 
   // Before an exploration run exists, Proceed on Add data moves to Connect other sources locally.
   const step: OnboardingStepId = !isEnabled
@@ -293,21 +288,11 @@ export function NightshiftOnboarding({
       onClick: linkTo('connectSources'),
       // Like Add data: the goal is met once another source is connected, before Proceed.
       isComplete: step !== 'enable' && hasAdditionalSource,
-      hint: step === 'connectSources' ? OPTIONAL_HINT : undefined,
     },
     investigate: {
       status: statusOf('investigate'),
       onClick: canReturnToSuggestions ? returnToSuggestions : linkTo('investigate'),
       isDisabled: canReturnToSuggestions && (isAssigningConnectors || startSuggestions.isLoading),
-      hint: isInvestigationRunning
-        ? i18n.translate('xpack.nightshift.onboarding.steps.investigatingHint', {
-            defaultMessage: 'Agent is investigating…',
-          })
-        : step === 'investigate' && execution?.status === 'running'
-          ? i18n.translate('xpack.nightshift.onboarding.steps.analyzingHint', {
-              defaultMessage: 'Analyzing your data…',
-            })
-          : undefined,
     },
     automate: {
       status: hasAutomation ? 'complete' : step === 'automate' ? 'current' : 'disabled',

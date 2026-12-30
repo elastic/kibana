@@ -23,8 +23,6 @@ export interface OnboardingStepState {
   /** Makes the step title a link to that step. */
   onClick?: () => void;
   isDisabled?: boolean;
-  /** Short line under the step title. */
-  hint?: string;
 }
 
 const STEP_TITLES: Record<OnboardingStepId, string> = {
@@ -81,7 +79,7 @@ export function OnboardingSteps({
         `}
       >
         {ONBOARDING_STEP_IDS.map((stepId, index) => {
-          const { status, isComplete: isGoalMet, onClick, isDisabled, hint } = steps[stepId];
+          const { status, isComplete: isGoalMet, onClick, isDisabled } = steps[stepId];
           const isComplete = status === 'complete' || isGoalMet === true;
           const isCurrent = status === 'current';
           const isLast = index === ONBOARDING_STEP_IDS.length - 1;
@@ -151,8 +149,7 @@ export function OnboardingSteps({
                   padding-bottom: ${isLast ? 0 : euiTheme.size.m};
                   display: flex;
                   flex-direction: column;
-                  justify-content: ${hint ? 'flex-start' : 'center'};
-                  padding-top: ${hint ? euiTheme.size.xs : 0};
+                  justify-content: center;
                 `}
               >
                 <EuiText
@@ -182,11 +179,6 @@ export function OnboardingSteps({
                     title
                   )}
                 </EuiText>
-                {hint && (
-                  <EuiText size="xs" color="subdued">
-                    {hint}
-                  </EuiText>
-                )}
               </div>
             </li>
           );

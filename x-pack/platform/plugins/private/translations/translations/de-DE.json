@@ -47283,7 +47283,6 @@
     "xpack.nightshift.onboarding.source.other": "Signal",
     "xpack.nightshift.onboarding.source.slo": "SLO",
     "xpack.nightshift.onboarding.startErrorToastTitle": "Die Suche nach den ersten Untersuchungen konnte nicht gestartet werden",
-    "xpack.nightshift.onboarding.steps.analyzingHint": "Ihre Daten werden analysiert…",
     "xpack.nightshift.onboarding.steps.automate": "Erstellen Sie die erste Automatisierung",
     "xpack.nightshift.onboarding.steps.investigate": "Probieren Sie die erste Untersuchung aus",
     "xpack.nightshift.pageTitle": "Nightshift",
