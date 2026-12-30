@@ -2199,11 +2199,11 @@ describe('ai indices routes', () => {
                   id: 'relationship-1',
                   title: 'Team Search hosts Kibana',
                   type: 'relationship',
-                  attributes: { 'relationship.relation': 'hosts' },
-                  references: [
-                    { uri: 'ki://entity-a', relation: 'relates_to' },
-                    { uri: 'ki://entity-b', relation: 'relates_to' },
-                  ],
+                  attributes: {
+                    'relationship.from': 'entity-a',
+                    'relationship.relation': 'hosts',
+                    'relationship.to': 'entity-b',
+                  },
                 },
               },
             ],
@@ -2252,7 +2252,15 @@ describe('ai indices routes', () => {
             bool: {
               filter: [
                 { term: { type: 'relationship' } },
-                { term: { 'references.uri': 'ki://entity-a' } },
+                {
+                  bool: {
+                    should: [
+                      { terms: { 'attributes.relationship.from': ['entity-a'] } },
+                      { terms: { 'attributes.relationship.to': ['entity-a'] } },
+                    ],
+                    minimum_should_match: 1,
+                  },
+                },
               ],
             },
           },
@@ -2270,6 +2278,7 @@ describe('ai indices routes', () => {
             {
               relationship: { id: 'relationship-1', title: 'Team Search hosts Kibana' },
               relation: 'hosts',
+              direction: 'outgoing',
               ki: {
                 id: 'entity-b',
                 index: 'other-backing-index',
