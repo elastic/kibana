@@ -48,6 +48,8 @@ interface EsqlConversionSettings {
   convertToEsqlButtonTooltip: string;
   convertibleLayers: ConvertibleLayer[];
   attributes?: TypedLensSerializedState['attributes'];
+  /** Why the conversion is unavailable; only set when the button is disabled. */
+  failureReason?: EsqlConversionFailureReason;
 }
 
 const getEsqlConversionDisabledSettings = (
@@ -56,6 +58,7 @@ const getEsqlConversionDisabledSettings = (
   isConvertToEsqlButtonDisabled: true,
   convertToEsqlButtonTooltip: getFailureTooltipText(reason),
   convertibleLayers: [],
+  failureReason: reason,
 });
 
 const getConvertibleLayerName = (layerId: string): string =>

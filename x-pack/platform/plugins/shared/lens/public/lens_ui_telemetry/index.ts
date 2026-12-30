@@ -14,3 +14,13 @@ export {
   getExecutionContextEvents,
 } from './track_counter_events';
 export type { LensTelemetrySource } from './track_counter_events';
+export {
+  LENS_ESQL_CONVERSION_EVENT_TYPE,
+  lensEsqlConversionEventType,
+  registerEsqlConversionEventType,
+  reportEsqlConversionEvent,
+} from './esql_conversion_events';
+export type {
+  LensEsqlConversionEventName,
+  LensEsqlConversionEventParams,
+} from './esql_conversion_events';

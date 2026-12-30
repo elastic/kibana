@@ -1,0 +1,51 @@
+# Lens telemetry
+
+Lens reports product telemetry through two channels:
+
+- **Usage counters** (`track_counter_events.ts`): daily aggregated UI counters such as `render_lens_*`, `save_lens_*` and `create_lens_*`.
+- **Event-based telemetry (EBT)**: raw events. Only the ES|QL conversion funnel below uses custom EBT events today. `lens_chart_es_request_totals` and `lensVisualizationRenderTime` are `performance_metric` events reported with `@kbn/ebt-tools`.
+
+## `lens_esql_conversion` EBT event
+
+Tracks the DSL → ES|QL conversion funnel of the "Convert to ES|QL" button in the Lens inline editing flyout (feature flag `lens.enable_esql_conversion`). The schema is registered in `LensPlugin.setup` and defined in [esql_conversion_events.ts](./esql_conversion_events.ts).
+
+| `event_name` | When it is reported |
+| ------------ | ------------------- |
+| `initiated` | The user clicked the convert button and the confirmation modal opened. |
+| `cancelled` | The user dismissed the modal without converting. |
+| `completed` | The user confirmed the conversion. |
+| `saved` | The user applied the flyout while the chart is ES|QL and was converted in that same flyout session. |
+| `unavailable` | The convert button is shown but disabled. Reported once per `failure_reason` and flyout session. |
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `event_name` | `keyword` | Funnel step, see above. |
+| `visualization_type` | `keyword` (optional) | Lens visualization type id, for example `lnsXY`. |
+| `layer_count` | `short` (optional) | Number of data layers. Not set for `unavailable`. |
+| `has_query_annotations` | `boolean` (optional) | Whether query annotations are converted too. Not set for `unavailable`. |
+| `partial_rows` | `boolean` (optional) | Whether any converted layer can return partial rows. Not set for `unavailable`. |
+| `is_new_panel` | `boolean` (optional) | Whether the chart was created in the same flyout session. |
+| `failure_reason` | `keyword` (optional) | `EsqlConversionFailureReason`. Only set for `unavailable`. |
+
+No query text, field or index names are sent.
+
+### Funnel analysis
+
+In `ebt-kibana-browser`, `properties` is mapped as `flattened`, so every value is a keyword. Steps can be correlated per `context.sessionId`.
+
+```esql
+FROM ebt-kibana-browser
+| WHERE event_type == "lens_esql_conversion"
+| STATS events = COUNT(*) BY properties.event_name
+```
+
+```esql
+FROM ebt-kibana-browser
+| WHERE event_type == "lens_esql_conversion" AND properties.event_name == "unavailable"
+| STATS events = COUNT(*) BY properties.failure_reason
+| SORT events DESC
+```
+
+### Checking the events locally
+
+Set `telemetry.localShipper: true` in `config/kibana.dev.yml` to index every EBT event into the local `ebt-kibana-browser` index. `logging.browser.root.level: DEBUG` logs them in the browser console.
