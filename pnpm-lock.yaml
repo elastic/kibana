@@ -1247,9 +1247,9 @@ importers:
       '@kbn/core-chrome-sidebar-mocks':
         specifier: workspace:*
         version: link:src/core/packages/chrome/sidebar/sidebar-mocks
-      '@kbn/core-config-server-internal':
+      '@kbn/core-config-server':
         specifier: workspace:*
-        version: link:src/core/packages/config/server-internal
+        version: link:src/core/packages/config/server
       '@kbn/core-custom-branding-browser':
         specifier: workspace:*
         version: link:src/core/packages/custom-branding/browser
@@ -1268,12 +1268,6 @@ importers:
       '@kbn/core-data-streams-server':
         specifier: workspace:*
         version: link:src/core/packages/data-streams/server
-      '@kbn/core-data-streams-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/data-streams/server-internal
-      '@kbn/core-data-streams-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/data-streams/server-mocks
       '@kbn/core-deprecations-browser':
         specifier: workspace:*
         version: link:src/core/packages/deprecations/browser
@@ -1331,9 +1325,9 @@ importers:
       '@kbn/core-elasticsearch-server-utils':
         specifier: workspace:*
         version: link:src/core/packages/elasticsearch/server-utils
-      '@kbn/core-environment-server-internal':
+      '@kbn/core-environment-server':
         specifier: workspace:*
-        version: link:src/core/packages/environment/server-internal
+        version: link:src/core/packages/environment/server
       '@kbn/core-execution-context-browser':
         specifier: workspace:*
         version: link:src/core/packages/execution-context/browser
@@ -1439,9 +1433,9 @@ importers:
       '@kbn/core-injected-metadata-common-internal':
         specifier: workspace:*
         version: link:src/core/packages/injected-metadata/common-internal
-      '@kbn/core-integrations-browser-internal':
+      '@kbn/core-integrations-browser':
         specifier: workspace:*
-        version: link:src/core/packages/integrations/browser-internal
+        version: link:src/core/packages/integrations/browser
       '@kbn/core-lifecycle-browser':
         specifier: workspace:*
         version: link:src/core/packages/lifecycle/browser
@@ -1478,15 +1472,9 @@ importers:
       '@kbn/core-mount-utils-browser':
         specifier: workspace:*
         version: link:src/core/packages/mount-utils/browser
-      '@kbn/core-mount-utils-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/mount-utils/browser-internal
       '@kbn/core-node-server':
         specifier: workspace:*
         version: link:src/core/packages/node/server
-      '@kbn/core-node-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/node/server-internal
       '@kbn/core-notifications-browser':
         specifier: workspace:*
         version: link:src/core/packages/notifications/browser
@@ -1559,9 +1547,6 @@ importers:
       '@kbn/core-preboot-server':
         specifier: workspace:*
         version: link:src/core/packages/preboot/server
-      '@kbn/core-preboot-server-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/preboot/server-internal
       '@kbn/core-pricing-browser':
         specifier: workspace:*
         version: link:src/core/packages/pricing/browser
@@ -5496,9 +5481,6 @@ importers:
       '@kbn/core-elasticsearch-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/elasticsearch/server-mocks
-      '@kbn/core-environment-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/environment/server-mocks
       '@kbn/core-execution-context-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/execution-context/browser-mocks
@@ -5532,9 +5514,6 @@ importers:
       '@kbn/core-injected-metadata-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/injected-metadata/browser-mocks
-      '@kbn/core-integrations-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/integrations/browser-mocks
       '@kbn/core-lifecycle-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/lifecycle/browser-mocks
@@ -5553,9 +5532,6 @@ importers:
       '@kbn/core-metrics-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/metrics/server-mocks
-      '@kbn/core-node-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/node/server-mocks
       '@kbn/core-notifications-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/notifications/browser-mocks
@@ -5568,9 +5544,6 @@ importers:
       '@kbn/core-plugins-server-mocks':
         specifier: workspace:*
         version: link:src/core/packages/plugins/server-mocks
-      '@kbn/core-preboot-server-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/preboot/server-mocks
       '@kbn/core-pricing-browser-mocks':
         specifier: workspace:*
         version: link:src/core/packages/pricing/browser-mocks
@@ -7395,7 +7368,7 @@ importers:
 
   src/core/packages/chrome/sidebar/sidebar-mocks: {}
 
-  src/core/packages/config/server-internal: {}
+  src/core/packages/config/server: {}
 
   src/core/packages/core: {}
 
@@ -7415,9 +7388,7 @@ importers:
 
   src/core/packages/data-streams/server: {}
 
-  src/core/packages/data-streams/server-internal: {}
 
-  src/core/packages/data-streams/server-mocks: {}
 
   src/core/packages/deprecations/browser: {}
 
@@ -7471,9 +7442,8 @@ importers:
 
   src/core/packages/elasticsearch/server-utils: {}
 
-  src/core/packages/environment/server-internal: {}
+  src/core/packages/environment/server: {}
 
-  src/core/packages/environment/server-mocks: {}
 
   src/core/packages/execution-context/browser: {}
 
@@ -7563,9 +7533,8 @@ importers:
 
   src/core/packages/injected-metadata/common-internal: {}
 
-  src/core/packages/integrations/browser-internal: {}
+  src/core/packages/integrations/browser: {}
 
-  src/core/packages/integrations/browser-mocks: {}
 
   src/core/packages/lifecycle/browser: {}
 
@@ -7603,13 +7572,10 @@ importers:
 
   src/core/packages/mount-utils/browser: {}
 
-  src/core/packages/mount-utils/browser-internal: {}
 
   src/core/packages/node/server: {}
 
-  src/core/packages/node/server-internal: {}
 
-  src/core/packages/node/server-mocks: {}
 
   src/core/packages/notifications/browser: {}
 
@@ -7643,9 +7609,7 @@ importers:
 
   src/core/packages/preboot/server: {}
 
-  src/core/packages/preboot/server-internal: {}
 
-  src/core/packages/preboot/server-mocks: {}
 
   src/core/packages/pricing/browser: {}
 
@@ -20826,8 +20790,8 @@ packages:
   markdown-table@3.0.4:
     resolution: {integrity: sha512-wiYz4+JrLyb/DqW2hkFJxP7Vd7JuTDm77fvbM8VfEQdmSMqcImWeeRbHwZjBjIFki/VaMK2BhFi7oUUZeM5bqw==}
 
-  markdown-to-jsx@9.11.0:
-    resolution: {integrity: sha512-g9DFUSPOD0HkdY8F2d30w3XxL4OUhJXGO/MzqB8zPnh18AhANsDhr/da+R0idzIcBRpL7MZWi+aiD3x0sOb5LQ==}
+  markdown-to-jsx@9.12.1:
+    resolution: {integrity: sha512-2fF55Cu3xemr7AwBWl8Lk47nk44OMe+1ZOm2Jw2MBgQ+AnaKCgFJLedTAk5pU59pyDo5HY3AdFbm7cHWYEXatQ==}
     engines: {node: '>= 18'}
     peerDependencies:
       react: '>= 16.0.0'
@@ -30013,7 +29977,7 @@ snapshots:
   '@rjsf/core@6.11.1(@rjsf/utils@6.11.1(react@18.2.0))(react@18.2.0)':
     dependencies:
       '@rjsf/utils': 6.11.1(react@18.2.0)
-      markdown-to-jsx: 9.11.0(react@18.2.0)
+      markdown-to-jsx: 9.12.1(react@18.2.0)
       react: 18.2.0
     transitivePeerDependencies:
       - react-native
@@ -37886,7 +37850,7 @@ snapshots:
 
   markdown-table@3.0.4: {}
 
-  markdown-to-jsx@9.11.0(react@18.2.0):
+  markdown-to-jsx@9.12.1(react@18.2.0):
     optionalDependencies:
       react: 18.2.0
 
