@@ -45,8 +45,11 @@ export function lookbackMinutes(value) {
 export async function resumeValue(resume, request, now = Date.now) {
   const { index, filter, initial, max, step } = resume;
   const interval = resumeStepMs(step);
-  const windowStart = (lookback) =>
-    Math.ceil((now() - lookbackMinutes(lookback) * 60000) / interval) * interval;
+  const windowStart = (lookback) => {
+    const end = Math.floor(now() / interval) * interval;
+    const buckets = Math.max(1, Math.floor((lookbackMinutes(lookback) * 60000) / interval));
+    return end - buckets * interval;
+  };
   const initialStart = () => new Date(windowStart(initial)).toISOString();
   const indexOptions = 'allow_no_indices=false&ignore_unavailable=true';
   const missingIndex = ({ status, body }) =>

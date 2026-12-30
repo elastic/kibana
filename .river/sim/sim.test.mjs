@@ -472,7 +472,7 @@ test('resume refreshes and searches the writer’s documents, starts after the m
   ]);
   assert.equal(
     await resumeValue(resume, checkpointRequest(), () => now + 3421),
-    '2026-12-30T17:59:10.000Z'
+    '2026-12-30T17:59:00.000Z'
   );
   for (const offset of [0, 50, 9999]) {
     assert.equal(
@@ -542,6 +542,18 @@ test('restart during backfill retries an unavailable Elasticsearch and resumes f
   available = true;
   await second.tick();
   assert.deepEqual(second.children[0].args.slice(-2), ['--lookback', '2026-12-30T13:00:10.000Z']);
+});
+
+test('the first one-minute start uses a complete bucket when the clock is between boundaries', async () => {
+  const baseline = RECIPE.baseline[0];
+  const recipe = {
+    ...RECIPE,
+    baseline: [{ ...baseline, resume: { ...baseline.resume, initial: 'now-1m', step: '1m' } }],
+  };
+  const h = harness({ recipe });
+  h.clock.now = Date.parse('2026-12-30T18:00:03Z');
+  await h.tick(0);
+  assert.deepEqual(h.children[0].args.slice(-2), ['--lookback', '2026-12-30T17:59:00.000Z']);
 });
 
 test('a future checkpoint waits until a complete interval is available', async () => {
@@ -622,7 +634,7 @@ test('baseline expands arguments, applies heap, redacts passwords, and resumes w
   assert.equal(h.children.length, 2);
   assert.equal(h.store.state.baseline[0].status, 'backoff');
   await h.tick(4000);
-  assert.deepEqual(h.children[2].args.slice(-2), ['--lookback', '1969-12-31T18:16:50.000Z']);
+  assert.deepEqual(h.children[2].args.slice(-2), ['--lookback', '1969-12-31T18:16:40.000Z']);
   assert.equal(h.store.state.baseline[0].restarts, 1);
   h.children[2].exit(1);
   await h.tick(6000);
