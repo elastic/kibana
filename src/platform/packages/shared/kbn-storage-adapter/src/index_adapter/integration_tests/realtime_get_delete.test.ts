@@ -212,4 +212,48 @@ describe('StorageIndexAdapter get and delete with a slow refresh', () => {
     });
     expect([...resolved.indices, ...resolved.aliases]).toEqual([]);
   });
+
+  it('delete and bulk delete fail, and delete nothing, when the alias resolves to 2 indices', async () => {
+    const logger = createLoggerMock();
+    const multi = new StorageIndexAdapter(esClient, logger, {
+      name: 'test_multi_index',
+      schema: { properties: { foo: { type: 'keyword' } } },
+    }).getClient();
+    await multi.index({ id: 'kept', document: { foo: 'bar' } });
+    // Something outside the adapter adds a 2nd index to the alias. Its name is outside the
+    // template's pattern, so the template's write alias does not apply to it.
+    await esClient.indices.create({ index: 'test_multi_index_extra' });
+    await esClient.indices.updateAliases({
+      actions: [
+        {
+          add: {
+            index: 'test_multi_index_extra',
+            alias: 'test_multi_index',
+            is_write_index: false,
+          },
+        },
+      ],
+    });
+
+    await expect(multi.delete({ id: 'kept' })).rejects.toThrow(
+      'Delete refused: Storage alias [test_multi_index] resolves to 2 indices'
+    );
+    await expect(multi.bulk({ operations: [{ delete: { _id: 'kept' } }] })).rejects.toThrow(
+      'Bulk delete refused'
+    );
+    const getError = await multi.get({ id: 'kept' }).catch((e) => e);
+    expect(statusOf(getError)).toBeDefined();
+    expect(statusOf(getError)).not.toBe(404);
+
+    expect(
+      (await esClient.get({ index: 'test_multi_index-000001', id: 'kept' }, { ignore: [404] }))
+        .found
+    ).toBe(true);
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('[test_multi_index-000001, test_multi_index_extra]')
+    );
+
+    await esClient.indices.delete({ index: 'test_multi_index_extra' });
+    await multi.clean();
+  });
 });
