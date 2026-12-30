@@ -6,6 +6,7 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import { eventConfigSchema } from './alert_event_schema';
 import {
   createAlertEventBodyBaseObjectSchema,
   eventSourceSchema,
@@ -39,11 +40,13 @@ const signalEventBaseObjectSchema = lazySchema(() =>
 /**
  * Used by `AlertEventsClient.createSignalEvent`. Any source is accepted, so Kibana plugins
  * can write sources under the reserved `elastic` prefix, as they already can for alerts.
+ * Also accepts `config` ({@link eventConfigSchema}), which the workflow step rejects.
  */
 export const createSignalEventInternalDataSchema = lazySchema(() =>
   signalEventBaseObjectSchema
     .extend({
       source: eventSourceSchema,
+      config: eventConfigSchema.optional(),
     })
     .strict()
 );

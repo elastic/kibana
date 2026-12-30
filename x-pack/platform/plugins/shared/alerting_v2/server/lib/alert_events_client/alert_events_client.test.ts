@@ -335,6 +335,21 @@ describe('AlertEventsClient.createAlertEvent episode lifecycle', () => {
     expect(plainDocs[0]).not.toHaveProperty('routing');
   });
 
+  it('writes config onto the event and omits the field when none is sent', async () => {
+    const { client, storageService } = createClient([]);
+    const config = { type: 'external_source', id: 'source-1', version: 3 };
+
+    await client.createAlertEvent({ source: 'datadog', fingerprint: 'config-fp', config });
+
+    const [{ docs }] = storageService.bulkIndexDocs.mock.calls[0];
+    expect(docs[0]).toEqual(expect.objectContaining({ config }));
+
+    await client.createAlertEvent({ source: 'datadog', fingerprint: 'plain-fp' });
+
+    const [{ docs: plainDocs }] = storageService.bulkIndexDocs.mock.calls[1];
+    expect(plainDocs[0]).not.toHaveProperty('config');
+  });
+
   it('passes a caller-supplied timestamp through as @timestamp and scheduled_timestamp', async () => {
     const { client, storageService } = createClient([]);
     const timestamp = '2026-07-29T12:00:00.000Z';
@@ -539,8 +554,19 @@ describe('AlertEventsClient.createSignalEvent', () => {
     );
     expect(docs[0]).not.toHaveProperty('alert');
     expect(docs[0]).not.toHaveProperty('rule');
+    expect(docs[0]).not.toHaveProperty('config');
     expect(queryService.executeQuery).not.toHaveBeenCalled();
     expect(publisher.publishAlertStatusChanges).not.toHaveBeenCalled();
+  });
+
+  it('writes config onto the signal when one is sent', async () => {
+    const { client, storageService } = createClient([]);
+    const config = { type: 'external_source', id: 'source-1', version: 3 };
+
+    await client.createSignalEvent({ source: 'datadog', config });
+
+    const [{ docs }] = storageService.bulkIndexDocs.mock.calls[0];
+    expect(docs[0]).toEqual(expect.objectContaining({ type: 'signal', config }));
   });
 
   it('fails at once with a retryable 503 when the data stream is not ready', async () => {

@@ -21,23 +21,30 @@ export const alertEventStatus = alertEventStatusSchema.enum;
 export const alertEventType = alertEventTypeSchema.enum;
 export const alertEpisodeStatus = alertEpisodeStatusSchema.enum;
 
+/**
+ * The config that produced an event with no rule, e.g. an external source. Shared by the stored
+ * event document and the internal alert and signal creation schemas so they validate the same way.
+ */
+export const eventConfigSchema = lazySchema(() =>
+  z
+    .object({
+      type: z
+        .string()
+        .min(1)
+        .max(128)
+        .regex(/^[a-z][a-z0-9_]*$/),
+      id: z.string().min(1).max(ID_MAX_LENGTH),
+      version: z.number().int().min(1),
+    })
+    .strict()
+);
+
 export const alertEventSchema = lazySchema(() =>
   z.object({
     '@timestamp': z.string(),
     scheduled_timestamp: z.string().optional(),
     rule: z.object({ id: z.string().optional(), version: z.number().optional() }).optional(),
-    config: z
-      .object({
-        type: z
-          .string()
-          .min(1)
-          .max(128)
-          .regex(/^[a-z][a-z0-9_]*$/),
-        id: z.string().min(1).max(ID_MAX_LENGTH),
-        version: z.number().int().min(1),
-      })
-      .strict()
-      .optional(),
+    config: eventConfigSchema.optional(),
     group_hash: z.string(),
     data: z.record(z.string(), z.unknown()),
     status: alertEventStatusSchema,

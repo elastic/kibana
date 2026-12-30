@@ -174,6 +174,7 @@ export class AlertEventsClient {
       ...(event.routing != null && event.routing.tags.length > 0
         ? { routing: { tags: event.routing.tags } }
         : {}),
+      ...(event.config != null ? { config: event.config } : {}),
     };
 
     // `refresh: 'wait_for'` ensures the written doc is visible to the next
@@ -243,6 +244,7 @@ export class AlertEventsClient {
       type: alertEventType.signal,
       space_id: this.spaceId,
       ...(event.severity != null ? { severity: event.severity } : {}),
+      ...(event.config != null ? { config: event.config } : {}),
     };
 
     // No `refresh: 'wait_for'` as in Create Alert: that is there so the next episode lookup
