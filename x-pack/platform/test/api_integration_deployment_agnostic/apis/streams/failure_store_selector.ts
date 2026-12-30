@@ -6,18 +6,23 @@
  */
 
 import expect from '@kbn/expect';
+import { emptyAssets } from '@kbn/streams-schema';
 import type { DeploymentAgnosticFtrProviderContext } from '../../ftr_provider_context';
-import { executeEsql } from './helpers/requests';
+import type { StreamsSupertestRepositoryClient } from './helpers/repository_client';
+import { createStreamsRepositoryAdminClient } from './helpers/repository_client';
+import { disableStreams, enableStreams, executeEsql, putStream } from './helpers/requests';
 
 export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
+  const roleScopedSupertest = getService('roleScopedSupertest');
   const esClient = getService('es');
 
   // Parentheses are valid in a stream name, and #306971 was reported on a name shaped like this one.
   const STREAM_NAME = 'logs-failure-selector-(gke)-stream';
   const PIPELINE_NAME = 'streams-failure-selector@pipeline';
-  const COMPONENT_TEMPLATE_NAME = 'streams-failure-selector@mappings';
   const QUOTED_QUERY = `FROM "${STREAM_NAME}::failures" | STATS count = COUNT(*)`;
   const UNQUOTED_QUERY = `FROM ${STREAM_NAME}::failures | STATS count = COUNT(*)`;
+
+  let apiClient: StreamsSupertestRepositoryClient;
 
   /**
    * Waits until a document has been rejected into the failure store. Failure store writes and the
@@ -51,34 +56,46 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
 
   describe('Failure store ES|QL selector', () => {
     before(async () => {
+      apiClient = await createStreamsRepositoryAdminClient(roleScopedSupertest);
+      await enableStreams(apiClient);
+
       // The pipeline rejects every document, which is how a document gets routed into the
-      // failure store, and the component template is what enables the failure store itself.
+      // failure store. The failure store itself is enabled through the stream definition, the
+      // same way the preconfigured streams do it, so this works on serverless as well.
       await esClient.ingest.putPipeline({
         id: PIPELINE_NAME,
         processors: [{ fail: { message: 'rejected by the failure store selector test' } }],
       });
-      await esClient.cluster.putComponentTemplate({
-        name: COMPONENT_TEMPLATE_NAME,
-        template: { data_stream_options: { failure_store: { enabled: true } } },
-      });
       await esClient.indices.putIndexTemplate({
         name: STREAM_NAME,
         index_patterns: [STREAM_NAME],
-        priority: 500,
-        composed_of: [COMPONENT_TEMPLATE_NAME, 'logs@mappings', 'logs@settings', 'ecs@mappings'],
-        allow_auto_create: true,
-        data_stream: { hidden: false },
-        template: { settings: { default_pipeline: PIPELINE_NAME } },
+        data_stream: {},
+        template: {
+          mappings: { properties: { count: { type: 'long' } } },
+          settings: { 'index.default_pipeline': PIPELINE_NAME },
+        },
       });
       await esClient.indices.createDataStream({ name: STREAM_NAME });
+      await putStream(apiClient, STREAM_NAME, {
+        ...emptyAssets,
+        stream: {
+          type: 'classic',
+          description: '',
+          ingest: {
+            lifecycle: { inherit: {} },
+            processing: { steps: [] },
+            settings: {},
+            classic: {},
+            failure_store: { lifecycle: { enabled: {} } },
+          },
+        },
+      });
     });
 
     after(async () => {
+      await disableStreams(apiClient);
       await esClient.indices.deleteDataStream({ name: STREAM_NAME }).catch(() => {});
       await esClient.indices.deleteIndexTemplate({ name: STREAM_NAME }).catch(() => {});
-      await esClient.cluster
-        .deleteComponentTemplate({ name: COMPONENT_TEMPLATE_NAME })
-        .catch(() => {});
       await esClient.ingest.deletePipeline({ id: PIPELINE_NAME }).catch(() => {});
     });
 
