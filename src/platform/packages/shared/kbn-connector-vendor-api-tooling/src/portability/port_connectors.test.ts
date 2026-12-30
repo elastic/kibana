@@ -8,6 +8,7 @@
  */
 
 import { parse } from 'yaml';
+import { listConnectors } from '../shared/common/find_connector';
 import { checkDeclarativeSpec } from './check_declarative_spec';
 import * as portConnectorModule from './port_connector';
 import { specYaml } from './port_connector';
@@ -137,6 +138,34 @@ describe('portConnectors', () => {
   it('leaves what is lost empty for an action without a declarative form', () => {
     const [postgresql] = results.filter(({ connector }) => connector === '.postgresql');
     expect(postgresql).toMatchObject({ loosened: null, reshaped: null });
+  });
+
+  it('counts an action with an auth refusal as not portable when its whole connector is', async () => {
+    const rootly = (await listConnectors()).find(
+      ({ connector }) => connector.metadata.id === '.rootly'
+    );
+    if (!rootly) {
+      throw new Error('.rootly is not a connector');
+    }
+    const port = await portConnectorModule.portConnector(rootly.connector);
+    expect(port.actions.createIncident.authRefusal).toBeDefined();
+    const skipping = jest.spyOn(portConnectorModule, 'portConnector').mockResolvedValue({
+      ...port,
+      skipped: {
+        reason: 'every auth type is one its handlers apply themselves',
+        code: 'custom_auth',
+      },
+    });
+    const skipped = await portConnectors({ connectorIds: ['rootly'] });
+    skipping.mockRestore();
+    const createIncident = skipped.find(({ action }) => action === 'createIncident');
+    expect(createIncident).toMatchObject({
+      state: 'not_portable',
+      code: 'custom_auth',
+      loosened: null,
+      reshaped: null,
+    });
+    expect(createIncident).not.toHaveProperty('yaml');
   });
 
   it('counts a connector whose port failed as not portable', async () => {

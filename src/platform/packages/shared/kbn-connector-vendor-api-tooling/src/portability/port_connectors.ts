@@ -112,15 +112,20 @@ const toResults = (
   facts: ConnectorFacts
 ): PortabilityResult[] => {
   const connector = spec.metadata.id;
+  const wholeConnector = connectorLevel(port, facts);
+  // A connector the format can't express takes its actions down, whatever their own ports say.
+  const connectorNotPortable =
+    port.skipped !== undefined &&
+    PORTABILITY_CODES[wholeConnector.code ?? 'unclassified'].state === 'not_portable';
   return Object.keys(spec.actions).map((action): PortabilityResult => {
-    const ported = port.actions[action];
+    const ported = connectorNotPortable ? undefined : port.actions[action];
     const left: Skipped | undefined = port.skippedActions[action];
     const found = left
       ? {
           code: left.code ?? classifyReason(left.reason, { connector: facts.directory }),
           reason: left.reason,
         }
-      : connectorLevel(port, facts);
+      : wholeConnector;
     const yaml = ported ? stringify({ [action]: ported.declarative }, { lineWidth: 0 }) : undefined;
     const { loosened, reshaped } = ported ?? { loosened: null, reshaped: null };
     if (ported?.authRefusal && !left) {
