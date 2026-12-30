@@ -117,6 +117,34 @@ describe('SyntheticsPrivateLocation', () => {
     (serverMock.fleet.packagePolicyService.getByIDs as jest.Mock).mockResolvedValue([]);
   });
 
+  describe('inspectPackagePolicy', () => {
+    const request = {
+      privateConfig: { config: testConfig, globalParams: {} },
+      maintenanceWindows: [],
+      spaceId: 'default',
+    };
+
+    it('skips Fleet template lookup for an unknown private location', async () => {
+      const service = new SyntheticsPrivateLocation(serverMock);
+      await expect(
+        service.inspectPackagePolicy({ ...request, allPrivateLocations: [] })
+      ).resolves.toBeNull();
+      expect(mockBuildPackagePolicy).not.toHaveBeenCalled();
+    });
+
+    it('returns no preview when the package is missing without requesting installation', async () => {
+      const service = new SyntheticsPrivateLocation(serverMock);
+      await expect(
+        service.inspectPackagePolicy({ ...request, allPrivateLocations: [mockPrivateLocation] })
+      ).resolves.toBeNull();
+      expect(mockBuildPackagePolicy).toHaveBeenCalledWith(
+        expect.anything(),
+        'synthetics',
+        expect.objectContaining({ installMissingPackage: false })
+      );
+    });
+  });
+
   describe('getPolicyNamespace', () => {
     it('prioritizes config namespace', async () => {
       const configNamespace = 'nonDefaultSpace';
@@ -1659,6 +1687,30 @@ describe('SyntheticsPrivateLocation', () => {
       expect(failedUpdates.map(({ config }) => config?.id)).toEqual(['bad']);
       expect(bulkCreate.mock.calls[0][0].newPolicies).toEqual([]);
       expect(bulkDelete.mock.calls[0][0].policyIdsToDelete).toEqual([]);
+    });
+
+    it('keeps legacy policies when creating their new-format replacement fails', async () => {
+      const secondOkConfig = { ...okConfig, id: 'ok-2', name: 'ok-2' };
+      const { syntheticsPrivateLocation, bulkCreate, bulkDelete } = setup({
+        existingPolicies: [{ id: 'ok-loc-a-default' }, { id: 'ok-2-loc-a-default' }],
+      });
+      bulkCreate.mockResolvedValueOnce({
+        created: [{ id: 'ok-2-loc-a' } as never],
+        failed: [{ packagePolicy: { id: 'ok-loc-a' } as never, error: new Error('fleet error') }],
+      });
+
+      const { failedCreates } = await syntheticsPrivateLocation.editMonitors(
+        [
+          { config: okConfig, globalParams: {} },
+          { config: secondOkConfig, globalParams: {} },
+        ],
+        [locationA],
+        'default',
+        []
+      );
+
+      expect(failedCreates).toHaveLength(1);
+      expect(bulkDelete.mock.calls[0][0].policyIdsToDelete).toEqual(['ok-2-loc-a-default']);
     });
 
     it('reports a monitor once when it fails in several locations', async () => {

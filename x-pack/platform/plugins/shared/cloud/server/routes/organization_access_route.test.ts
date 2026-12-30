@@ -16,10 +16,13 @@ const getRouteHandler = () => {
   return router.versioned.get.mock.results[0].value.addVersion.mock.calls[0][1];
 };
 
-const callRoute = (core: ReturnType<typeof coreMock.createRequestHandlerContext>) =>
+const callRoute = (
+  core: ReturnType<typeof coreMock.createRequestHandlerContext>,
+  authorization = 'Bearer essu_token'
+) =>
   getRouteHandler()(
     coreMock.createCustomRequestHandlerContext({ core }),
-    httpServerMock.createKibanaRequest({ method: 'get' }),
+    httpServerMock.createKibanaRequest({ method: 'get', headers: { authorization } }),
     kibanaResponseFactory
   );
 
@@ -44,5 +47,16 @@ describe('GET /internal/cloud/organization_access', () => {
 
     expect(response.status).toBe(200);
     expect(response.payload).toEqual({ access: null });
+  });
+
+  it('returns null when the request does not carry a UIAM credential', async () => {
+    const core = coreMock.createRequestHandlerContext();
+
+    const response = await callRoute(core, 'Basic dXNlcjpwYXNz');
+
+    expect(response.status).toBe(200);
+    expect(response.payload).toEqual({ access: null });
+    expect(core.security.authz.uiam!.canViewBillingDetails).not.toHaveBeenCalled();
+    expect(core.security.authz.uiam!.canInviteOrganizationMembers).not.toHaveBeenCalled();
   });
 });

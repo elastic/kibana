@@ -88,7 +88,7 @@ const isRetryable = (error: unknown): boolean =>
   isCloudHttpError(error) ? error.status === 429 || error.status >= 500 : isNetworkError(error);
 
 /**
- * Runs a request to the Cloud console and repeats it while the console is rate limiting or failing,
+ * Runs a request to Elastic Cloud and repeats it while Cloud is rate limiting or failing,
  * until 'deadline'. Waits get longer with every attempt and are randomized, so that test processes
  * started together do not retry together. Anything else, such as a rejected password or session,
  * is thrown right away.
@@ -459,11 +459,21 @@ export const getSecurityProfile = async ({
   return (await meResponse.json()) as UserProfile;
 };
 
+/**
+ * Logs in to Elastic Cloud and trades the token it returns for a Kibana session.
+ *
+ * Two credentials are at play. The Cloud session token, sent as the `ec_session` cookie, is what
+ * Elastic Cloud issues for the user's email and password. It serves one request, fetching a SAML
+ * assertion, since Elastic Cloud is the identity provider for the deployment, and it is shared
+ * between test processes through the disk cache because the login behind it is rate limited. The
+ * Kibana session cookie (`sid`) comes out of the SAML handshake and is never cached on disk, so one
+ * Cloud session token yields as many independent Kibana sessions as there are handshakes.
+ */
 export const createCloudSAMLSession = async (params: CloudSamlSessionParams) => {
   const { hostname, email, password, kbnHost, kbnVersion, log, sessionCache } = params;
   const cacheKey = { hostname, email };
   // One budget for the whole session: a login and the SAML response that follows it are requests to
-  // the same rate limited console, and together they must fit in the time a test has for them.
+  // the same rate limited Cloud host, and together they must fit in the time a test has for them.
   const deadline =
     Date.now() + (params.cloudLoginRetryBudgetMs ?? DEFAULT_CLOUD_LOGIN_RETRY_BUDGET_MS);
 

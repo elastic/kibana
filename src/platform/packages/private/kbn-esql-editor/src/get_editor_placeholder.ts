@@ -12,10 +12,10 @@ import { isMac } from '@kbn/shared-ux-utility';
 
 export const getEditorPlaceholder = ({
   hasExternalVisor,
-  isNlToEsqlEnabled,
+  isAiAvailable,
 }: {
   hasExternalVisor?: boolean;
-  isNlToEsqlEnabled: boolean;
+  isAiAvailable: boolean;
 }): string => {
   // The visor next to the editor is the AI entry point, so only point at the missing source.
   if (hasExternalVisor) {
@@ -23,7 +23,7 @@ export const getEditorPlaceholder = ({
       defaultMessage: 'Start typing ES|QL, beginning with FROM to choose a source',
     });
   }
-  if (isNlToEsqlEnabled) {
+  if (isAiAvailable) {
     return i18n.translate('esqlEditor.placeholder', {
       defaultMessage:
         "Start typing ES|QL, or describe what you're looking for in a // comment, then press {commandKey}+J to generate the query",

@@ -5,36 +5,34 @@
  * 2.0.
  */
 
-import {
-  EuiDescriptionList,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiIcon,
-  EuiPanel,
-  EuiText,
-  useEuiTheme,
-} from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiIcon, EuiPanel, EuiText, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import React from 'react';
 
 import { i18n } from '@kbn/i18n';
+import { useUiSetting } from '@kbn/kibana-react-plugin/public';
 import type {
   WorkflowExecutionDto,
   WorkflowStepExecutionDto,
   WorkflowTokenUsage,
 } from '@kbn/workflows';
+import { WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID } from '@kbn/workflows/common/constants';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
 import { getExecutionStatusIcon } from './shared/status_badge';
 import { TokenUsageBadge } from './shared/token_usage_badge';
 import { StepExecutionDataView } from './step_execution_data_view';
-import { ServiceAccountName } from '../../../entities/service_accounts';
 import { formatDuration } from '../../../shared/lib/format_duration';
 import { getStatusLabel } from '../../../shared/translations/status_translations';
+import { ExecutionIdentity } from '../../../shared/ui/execution_identity';
 import { FormattedRelativeEnhanced } from '../../../shared/ui/formatted_relative_enhanced/formatted_relative_enhanced';
 import {
   type ApprovalLabels,
   ResumeExecutionButton,
 } from '../../workflow_execution_detail/ui/resume_execution_button';
+import {
+  getOverviewExecutedByProfile,
+  redactOverviewStepExecution,
+} from '../../workflow_execution_detail/ui/workflow_pseudo_step_context';
 
 interface WorkflowExecutionOverviewProps {
   stepExecution: WorkflowStepExecutionDto;
@@ -84,15 +82,22 @@ export const WorkflowExecutionOverview = React.memo<WorkflowExecutionOverviewPro
     waitingStepExecutionId,
   }) => {
     const { euiTheme } = useEuiTheme();
+    const showExecutor = useUiSetting<boolean>(WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID, true);
 
     const context = stepExecution.input as Record<string, unknown> | undefined;
+    const dataViewStepExecution = React.useMemo(
+      () => redactOverviewStepExecution(stepExecution, showExecutor),
+      [stepExecution, showExecutor]
+    );
     const executionData = context?.execution as
       | {
           isTestRun?: boolean;
           executedBy?: string;
+          triggeredBy?: string;
           effectiveIdentity?: WorkflowExecutionDto['effectiveIdentity'];
         }
       | undefined;
+    const executedByProfile = getOverviewExecutedByProfile(stepExecution);
     const isTestRun = executionData?.isTestRun === true;
     const executionStarted = stepExecution.startedAt;
     const executionEnded = stepExecution.finishedAt || (context?.now as string | undefined);
@@ -111,28 +116,13 @@ export const WorkflowExecutionOverview = React.memo<WorkflowExecutionOverviewPro
           gutterSize="m"
           css={{ height: '100%', overflow: 'hidden' }}
         >
-          {executionData?.effectiveIdentity?.type === 'service_account' && (
+          {executionData?.effectiveIdentity && (
             <EuiFlexItem grow={false}>
-              <EuiDescriptionList
-                data-test-subj="workflowExecutionIdentity"
-                listItems={[
-                  {
-                    title: i18n.translate('workflows.execution.triggeredByLabel', {
-                      defaultMessage: 'Triggered by',
-                    }),
-                    description: executionData.executedBy ?? '-',
-                  },
-                  {
-                    title: executionData.effectiveIdentity.inheritedFrom
-                      ? i18n.translate('workflows.execution.inheritedRunAsLabel', {
-                          defaultMessage: 'Run as (inherited from parent)',
-                        })
-                      : i18n.translate('workflows.execution.runAsLabel', {
-                          defaultMessage: 'Run as',
-                        }),
-                    description: <ServiceAccountName id={executionData.effectiveIdentity.id} />,
-                  },
-                ]}
+              <ExecutionIdentity
+                identity={executionData.effectiveIdentity}
+                executedBy={executionData.executedBy}
+                executedByProfile={executedByProfile}
+                triggeredBy={executionData.triggeredBy}
               />
             </EuiFlexItem>
           )}
@@ -270,7 +260,7 @@ export const WorkflowExecutionOverview = React.memo<WorkflowExecutionOverviewPro
             </EuiFlexItem>
           )}
           <EuiFlexItem css={{ overflow: 'hidden', minHeight: 0 }}>
-            <StepExecutionDataView stepExecution={stepExecution} mode="input" />
+            <StepExecutionDataView stepExecution={dataViewStepExecution} mode="input" />
           </EuiFlexItem>
         </EuiFlexGroup>
       </EuiPanel>

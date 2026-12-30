@@ -6,7 +6,7 @@
  */
 
 import path from 'path';
-import { UpdateWorkflowCommandSchema } from '@kbn/workflows';
+import { UpdateManagedWorkflowCommandSchema, UpdateWorkflowCommandSchema } from '@kbn/workflows';
 import type { RouteDependencies } from '../types';
 import { API_VERSION, AVAILABILITY, OAS_TAG } from '../utils/route_constants';
 import { handleRouteError } from '../utils/route_error_handlers';
@@ -19,6 +19,10 @@ import { withAvailabilityCheck } from '../utils/with_availability_check';
 
 const MANAGED_UPDATE_AVAILABILITY = { since: '9.5.0', stability: 'stable' } as const;
 
+type UpdateWorkflowBodySchema =
+  | ReturnType<typeof UpdateWorkflowCommandSchema.partial>
+  | ReturnType<typeof UpdateManagedWorkflowCommandSchema.partial>;
+
 interface UpdateWorkflowRouteConfig {
   routePath: string;
   security: typeof WORKFLOW_UPDATE_SECURITY;
@@ -27,6 +31,7 @@ interface UpdateWorkflowRouteConfig {
   oasOperationFile: string;
   availability: typeof AVAILABILITY | typeof MANAGED_UPDATE_AVAILABILITY;
   allowManagedWorkflowMutation: boolean;
+  body: UpdateWorkflowBodySchema;
 }
 
 const registerUpdateWorkflowRouteForPath = (
@@ -39,9 +44,10 @@ const registerUpdateWorkflowRouteForPath = (
     oasOperationFile,
     availability,
     allowManagedWorkflowMutation,
+    body,
   }: UpdateWorkflowRouteConfig
 ) => {
-  const { router, api, spaces, audit } = deps;
+  const { router, api, audit } = deps;
   router.versioned
     .put({
       path: routePath,
@@ -63,14 +69,14 @@ const registerUpdateWorkflowRouteForPath = (
         validate: {
           request: {
             params: idParamSchema,
-            body: UpdateWorkflowCommandSchema.partial(),
+            body,
           },
         },
       },
       withAvailabilityCheck(async (context, request, response) => {
         try {
           const { id } = request.params;
-          const spaceId = spaces.getSpaceId(request);
+          const spaceId = request.spaceId;
           const updated = await api.updateWorkflow(id, request.body, spaceId, request, {
             allowManagedWorkflowMutation,
           });
@@ -97,6 +103,7 @@ export function registerUpdateWorkflowRoute(deps: RouteDependencies) {
     oasOperationFile: '../examples/update_workflow.yaml',
     availability: AVAILABILITY,
     allowManagedWorkflowMutation: false,
+    body: UpdateWorkflowCommandSchema.partial(),
   });
 
   registerUpdateWorkflowRouteForPath(deps, {
@@ -108,5 +115,6 @@ export function registerUpdateWorkflowRoute(deps: RouteDependencies) {
     oasOperationFile: '../examples/update_managed_workflow.yaml',
     availability: MANAGED_UPDATE_AVAILABILITY,
     allowManagedWorkflowMutation: true,
+    body: UpdateManagedWorkflowCommandSchema.partial(),
   });
 }

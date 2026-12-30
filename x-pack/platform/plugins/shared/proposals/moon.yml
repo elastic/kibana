@@ -24,7 +24,6 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/logging-mocks'
   - '@kbn/security-plugin-types-server'
-  - '@kbn/spaces-plugin'
   - '@kbn/storage-adapter'
   - '@kbn/workflows'
   - '@kbn/workflows-execution-engine'

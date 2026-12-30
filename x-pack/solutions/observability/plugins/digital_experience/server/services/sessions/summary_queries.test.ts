@@ -5,15 +5,19 @@
  * 2.0.
  */
 
+import { Parser } from '@elastic/esql';
 import { SESSION_ATTRIBUTE_FIELDS } from '../../../common/session_attribute_fields';
 import {
   SESSIONS_FRUSTRATION_URL_CANDIDATES,
   SESSIONS_FRUSTRATION_VALUES,
+  SESSIONS_JOURNEY_URL_CANDIDATES,
+  SESSIONS_VISIT_CANDIDATES,
 } from '../../../common/sessions';
 import { FULL_HASH_RANGE, HASH_SPACE } from './hash_ranges';
 import {
   SESSION_ATTRIBUTE_GROUPS,
   attributeColumn,
+  attributeQueryParts,
   browserSessionEvents,
   bucketDigitsOf,
   changedSessionIdsQuery,
@@ -23,6 +27,51 @@ import {
 
 const WINDOW = { changedFrom: '2026-11-10T10:00:00.000Z', changedTo: '2026-11-10T10:01:00.000Z' };
 const REBUILD = { changedTo: WINDOW.changedTo, rebuildFrom: '2026-11-09T10:00:00.000Z' };
+
+describe('attributeQueryParts', () => {
+  it('cleans shared raw fields once and coalesces only cleaned columns in priority order', () => {
+    const { cleanedEvals, evals } = attributeQueryParts(
+      { first: ['source.a', 'source.b'], second: ['source.b', 'source.c'] },
+      { group: ['first', 'second'] }
+    );
+
+    expect(cleanedEvals).toEqual(
+      ['a', 'b', 'c'].map(
+        (field) =>
+          `c_raw_source_${field} = CASE(TRIM(TO_STRING(raw_source_${field})) IN ("", "null"), null, TRIM(TO_STRING(raw_source_${field})))`
+      )
+    );
+    expect(evals).toEqual([
+      'attribute_first = COALESCE(c_raw_source_a, c_raw_source_b)',
+      'attribute_second = COALESCE(c_raw_source_b, c_raw_source_c)',
+    ]);
+  });
+});
+
+describe('SESSION_ATTRIBUTE_FIELDS geo', () => {
+  it('reads the ECS names of an ingest pipeline before the OTel names of the collector', () => {
+    expect(SESSION_ATTRIBUTE_FIELDS.countryIso).toEqual([
+      'attributes.client.geo.country_iso_code',
+      'resource.attributes.client.geo.country_iso_code',
+      'attributes.geo.country.iso_code',
+      'resource.attributes.geo.country.iso_code',
+    ]);
+    expect(SESSION_ATTRIBUTE_FIELDS.region).toEqual([
+      'attributes.client.geo.region_name',
+      'resource.attributes.client.geo.region_name',
+      'attributes.geo.region_name',
+      'resource.attributes.geo.region_name',
+      'attributes.geo.region.iso_code',
+      'resource.attributes.geo.region.iso_code',
+    ]);
+    expect(SESSION_ATTRIBUTE_FIELDS.city).toEqual([
+      'attributes.client.geo.city_name',
+      'resource.attributes.client.geo.city_name',
+      'attributes.geo.city_name',
+      'resource.attributes.geo.city_name',
+    ]);
+  });
+});
 
 describe('browserSessionEvents', () => {
   const REPLAY_EVENTS = '(event_name IS NULL OR event_name != "elastic.replay.event")';
@@ -129,6 +178,11 @@ describe('changedSessionIdsQuery', () => {
 });
 
 describe('sessionSummaryQuery', () => {
+  it('produces valid ES|QL with the visit and document load aggregations', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+    expect(Parser.parse(query).errors).toEqual([]);
+  });
+
   it('rebuilds the listed sessions from their earlier events, with the ids as literals', () => {
     const { query, params } = sessionSummaryQuery(REBUILD, ['a', 'b"c']);
 
@@ -150,18 +204,41 @@ describe('sessionSummaryQuery', () => {
     // On the source fields, so that Lucene applies the filter.
     expect(query).toContain('(WHERE event_name IN ("browser.navigation")\n');
     expect(query).toContain(
-      'BY service = resource.attributes.service.name, session = attributes.session.id, page_url = attributes.url.full)'
+      'BY service = resource.attributes.service.name, session = attributes.session.id, page_url = attributes.url.full, page_route = attributes.url.template)'
     );
     expect(query).toContain('start_time = MAX(start_time)');
     expect(query).toContain('event_count = MAX(event_count)');
     expect(query).toContain(
-      'pages = TOP(first_view, 30, "asc", page_url) WHERE page_url IS NOT NULL'
+      `pages = TOP(first_view, ${SESSIONS_JOURNEY_URL_CANDIDATES}, "asc", page_ref) WHERE page_url IS NOT NULL`
     );
-    expect(query).toContain('exit = LAST(page_url, last_view) WHERE page_url IS NOT NULL');
-    expect(query).not.toContain('CONCAT(');
+    expect(query).toContain('exit = LAST(page_ref, last_view) WHERE page_url IS NOT NULL');
+    // A page's route and URL travel together, split by a tab
+    expect(query).toContain(
+      '| EVAL page_ref = CONCAT(COALESCE(TO_STRING(page_route), ""), "\\t", COALESCE(TO_STRING(page_url), ""))'
+    );
     expect(query).toMatch(
-      /BY service, session\n\| EVAL [^|]+\n\| EVAL [^|]+\n\| DROP raw_\*\n\| LIMIT 10000$/
+      /BY service, session\n\| EVAL [^|]+\n\| EVAL [^|]+\n\| EVAL [^|]+\n\| DROP raw_\*, c_raw_\*\n\| LIMIT 10000$/
     );
+  });
+
+  it('keeps the latest visits, including repeats, in timestamp order apart from the distinct journey', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+
+    expect(query).toContain(
+      '(WHERE event_name IN ("browser.navigation") OR name == "documentLoad"'
+    );
+    expect(query).toContain(
+      'visit_url = CONCAT(COALESCE(TO_STRING(attributes.url.template), ""), "\\t", COALESCE(TO_STRING(attributes.url.full), ""))'
+    );
+    expect(query).toContain(
+      `visit_urls = TOP(@timestamp, ${SESSIONS_VISIT_CANDIDATES}, "desc", visit_url) WHERE is_page_view`
+    );
+    expect(query).toContain(
+      `visit_starts = TOP(@timestamp, ${SESSIONS_VISIT_CANDIDATES}, "desc") WHERE is_page_view`
+    );
+    expect(query).toContain('visit_urls = LAST(visit_urls, visit_count)');
+    expect(query).toContain('visit_starts = LAST(visit_starts, visit_count)');
+    expect(query).toContain('visit_count = MAX(visit_count)');
   });
 
   it('counts a page load once, from its navigation log rather than also its documentLoad span', () => {
@@ -169,7 +246,22 @@ describe('sessionSummaryQuery', () => {
 
     expect(query).toContain('is_page_view = event IN ("browser.navigation"),');
     expect(query).toContain('page_view_count = COUNT(*) WHERE is_page_view');
-    expect(query).not.toContain('documentLoad');
+    expect(query).toContain('visit_count = COUNT(*) WHERE is_page_view');
+    expect(query.slice(0, query.indexOf('STATS first_view'))).not.toContain('documentLoad');
+  });
+
+  it('keeps document starts and their URLs apart from full-page navigation times', () => {
+    const { query } = sessionSummaryQuery(REBUILD, ['a']);
+    const top = `TOP(@timestamp, ${SESSIONS_VISIT_CANDIDATES}, "desc"`;
+
+    expect(query).toContain(
+      `load_navigations = ${top}) WHERE is_page_view AND TO_STRING(attributes.browser.navigation.same_document) == "false"`
+    );
+    expect(query).toContain(`document_urls = ${top}, visit_url) WHERE span == "documentLoad"`);
+    expect(query).toContain(`document_starts = ${top}) WHERE span == "documentLoad"`);
+    for (const field of ['load_navigations', 'document_urls', 'document_starts']) {
+      expect(query).toContain(`${field} = LAST(${field}, visit_count)`);
+    }
   });
 
   it('counts the replay start records apart, and leaves them out of the counts and times of the session', () => {
@@ -297,9 +389,10 @@ describe('sessionSummaryQuery', () => {
 
     expect(query.slice(0, lastStage)).not.toContain('TRIM(');
     expect(query.slice(lastStage)).toContain(
-      `${attributeColumn(
-        'browser'
-      )} = COALESCE(CASE(TRIM(TO_STRING(raw_resource_attributes_browser_name))`
+      'c_raw_resource_attributes_browser_name = CASE(TRIM(TO_STRING(raw_resource_attributes_browser_name))'
+    );
+    expect(query.slice(lastStage)).toContain(
+      `${attributeColumn('browser')} = COALESCE(c_raw_resource_attributes_browser_name,`
     );
   });
 

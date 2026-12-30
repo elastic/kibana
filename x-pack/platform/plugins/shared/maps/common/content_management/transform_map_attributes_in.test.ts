@@ -20,6 +20,19 @@ describe('transformMapIn', () => {
     `);
   });
 
+  test('filters are converted from as code filters to stored filters', () => {
+    const { attributes } = transformMapAttributesIn({
+      title: 'my map',
+      filters: [
+        { type: 'condition', condition: { field: 'host.name', operator: 'is', value: 'a' } } as any,
+      ],
+    });
+    const { filters } = JSON.parse(attributes.mapStateJSON as string);
+    expect(filters).toHaveLength(1);
+    expect(filters[0].meta.key).toBe('host.name');
+    expect(filters[0].query.match_phrase).toEqual({ 'host.name': 'a' });
+  });
+
   test('layerListJSON', () => {
     expect(
       transformMapAttributesIn({
@@ -184,5 +197,25 @@ describe('transformMapIn', () => {
         "references": Array [],
       }
     `);
+  });
+
+  test('settings are stored with camelCase keys', () => {
+    const { attributes } = transformMapAttributesIn({
+      title: 'my map',
+      settings: {
+        auto_fit_to_data_bounds: true,
+        custom_icons: [
+          { symbol_id: 'icon1', svg: '<svg/>', label: 'icon', cutoff: 0.25, radius: 0.25 },
+        ],
+        fixed_location: { lat: 1, lon: 2, zoom: 3 },
+      },
+    });
+    expect(JSON.parse(attributes.mapStateJSON!).settings).toEqual({
+      autoFitToDataBounds: true,
+      customIcons: [
+        { symbolId: 'icon1', svg: '<svg/>', label: 'icon', cutoff: 0.25, radius: 0.25 },
+      ],
+      fixedLocation: { lat: 1, lon: 2, zoom: 3 },
+    });
   });
 });

@@ -1,0 +1,25 @@
+overlay: 1.0.0
+info:
+  title: Salesforce REST API corrections
+  version: 1.0.0
+actions:
+  - target: $.servers[?(@.url == 'https://MyDomainName.my.salesforce.com/services/data/v68.0')]
+    description: >-
+      The document names the server of the org it was generated in, at the latest API version, as
+      the beta only generates one (https://developer.salesforce.com/docs/platform/api-rest/guide/openapi-beta.md:
+      "The API version XX.X must be the latest version"). Each org has its own My Domain URL, which
+      the connector takes from its token URL, and REST API versions are served side by side under
+      /services/data/vXX.X, so the connector's pinned version matches too.
+    update:
+      url: https://{instance}/services/data/{version}
+      variables:
+        instance:
+          default: MyDomainName.my.salesforce.com
+        version:
+          default: v68.0
+  - target: $.components.schemas.SObjectType.enum
+    description: >-
+      The document lists the sObjects of the org it was generated in, filtered to the ones the
+      capture asked for. Other orgs have other objects, including custom ones ending in __c, which
+      the connector's actions accept by API name.
+    remove: true

@@ -66,9 +66,8 @@ export const FLEET_SYNCED_INTEGRATIONS_INDEX_CONFIG = {
 };
 
 export const canEnableSyncIntegrations = () => {
-  const { enableSyncIntegrationsOnRemote } = appContextService.getExperimentalFeatures();
   const isServerless = appContextService.getCloud()?.isServerlessEnabled;
-  return enableSyncIntegrationsOnRemote && licenseService.isEnterprise() && !isServerless;
+  return licenseService.isEnterprise() && !isServerless;
 };
 
 export async function createOrUpdateFleetSyncedIntegrationsIndex(esClient: ElasticsearchClient) {

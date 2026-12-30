@@ -40,7 +40,7 @@ describe('isSkipped', () => {
   it('does not skip a file whose first suite is skipped but has a live suite after it', () => {
     // Regression test: isSkipped used to judge the file by its first expression
     // statement, so a leading `describe.skip` discarded the whole file and the
-    // live suites below it never ran. See threat_intelligence/cases.cy.ts.
+    // live suites below it never ran (#293474).
     const filePath = withSource(`
       describe.skip('skipped first', () => {
         it('does not run', () => {});

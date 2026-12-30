@@ -186,4 +186,23 @@ describe('getOAuthPasswordAccessToken', () => {
     expect(connectorTokenClient.updateOrReplace).not.toHaveBeenCalled();
     expect(accessToken).toEqual('Bearer brandnewaccesstoken');
   });
+
+  test('passes the connector TLS settings to the token request', async () => {
+    connectorTokenClient.get.mockResolvedValueOnce({ hasErrors: false, connectorToken: null });
+    (requestOAuthPasswordToken as jest.Mock).mockResolvedValueOnce({
+      tokenType: 'Bearer',
+      accessToken: 'token',
+      expiresIn: 1000,
+    });
+    const sslOverrides = { verificationMode: 'certificate' as const };
+
+    await getOAuthPasswordAccessToken({ ...opts, sslOverrides });
+
+    expect(requestOAuthPasswordToken as jest.Mock).toHaveBeenCalledWith(
+      'https://example.com/oauth/token',
+      logger,
+      expect.objectContaining({ sslOverrides }),
+      configurationUtilities
+    );
+  });
 });

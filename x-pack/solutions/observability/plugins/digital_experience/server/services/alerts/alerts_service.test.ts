@@ -9,7 +9,7 @@ import { ALERTING_V2_ENABLED_SETTING_ID } from '@kbn/alerting-v2-constants';
 import type { AlertingServerStart, RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import type { RuleResponse } from '@kbn/alerting-v2-schemas';
 import type { ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-server-mocks';
 import { buildAlertRuleData } from '../../../common/alert_templates';
 import { DIGITAL_EXPERIENCE_ALERT_TAG } from '../../../common/types/alerts';
@@ -19,7 +19,6 @@ import {
   getAlertRulesStatus,
   listActiveAlerts,
   listAlertRules,
-  previewAlertRule,
   setAlertRuleEnabled,
   type AlertsServices,
 } from './alerts_service';
@@ -175,6 +174,25 @@ describe('alerts_service', () => {
     });
   });
 
+  it.each([1000, 1001])(
+    'reports truncation before filtering %i rules by application',
+    async (total) => {
+      const other = makeRuleResponse('other', {
+        metadata: { name: 'Other', tags: [], routing_tags: [] },
+      });
+      const findRules = jest.fn().mockResolvedValue({ items: Array(100).fill(other), total });
+      const result = await listAlertRules({
+        services: makeServices({ findRules }),
+        request: makeRequest(),
+        globalUiSettings: makeGlobalUiSettings(),
+        serviceName: 'shop',
+      });
+      expect(findRules).toHaveBeenCalledTimes(10);
+      expect(result.rules).toEqual([]);
+      expect(result.truncated).toBe(total > 1000);
+    }
+  );
+
   it('creates a plain ES|QL rule with the Digital Experience tag and absolute view URL', async () => {
     const createdRule = makeRuleResponse('rule-new');
     const createRule = jest.fn().mockResolvedValue(createdRule);
@@ -256,6 +274,29 @@ describe('alerts_service', () => {
         serviceName: 'otel-shop',
       }),
     ]);
+  });
+
+  it('creates a release rule with the fixed schedule and release pair grouping', async () => {
+    const input = {
+      templateId: 'release_regression',
+      serviceName: 'shop',
+      metric: 'inp',
+      threshold: 0.2,
+    } as const;
+    const result = await createAlertRule({
+      services: makeServices({ createRule: async ({ data }) => makeRuleResponse('rollout', data) }),
+      request: makeRequest(),
+      globalUiSettings: makeGlobalUiSettings(),
+      input,
+    });
+
+    expect(result).toMatchObject({
+      templateId: 'release_regression',
+      serviceName: 'shop',
+      every: '15m',
+      lookback: '31d',
+      groupingFields: ['application', 'environment', 'current_version', 'previous_version'],
+    });
   });
 
   it('leaves out a rule whose Digital Experience tag was removed', async () => {
@@ -347,70 +388,60 @@ describe('alerts_service', () => {
     expect(deleteRule).not.toHaveBeenCalled();
   });
 
-  it('previews recent group values against threshold and flags breaching groups', async () => {
-    const esClient = {
-      esql: {
-        query: jest.fn().mockResolvedValue({
-          columns: [
-            { name: 'application' },
-            { name: 'page' },
-            { name: 'value' },
-            { name: 'samples' },
-            { name: 'sample_sessions' },
-          ],
-          values: [
-            ['otel-shop', '/checkout', 5200, 12, ['sess-1', 'sess-2']],
-            ['otel-shop', '/home', 1800, 30, null],
-            ['otel-shop', '/beta', 6000, 2, 'sess-3'],
-          ],
-        }),
-      },
-    } as unknown as ElasticsearchClient;
+  it('rejects a rule before creating it if the scoped query is too long to save', async () => {
+    const createRule = jest.fn();
+    const pageUrl = Array.from({ length: 6 }, (_, index) => ({
+      value: `/${index}`.padEnd(1000, 'x'),
+      exclude: false,
+    }));
 
-    const preview = await previewAlertRule({
-      esClient,
-      request: makeRequest('obs'),
-      input: {
-        templateId: 'web_vital',
-        serviceName: 'otel-shop',
-        vital: 'lcp',
-        threshold: 4000,
-        minSamples: 5,
-        groupBy: ['page'],
-      },
-      now: new Date('2026-12-07T12:15:00.000Z'),
+    await expect(
+      createAlertRule({
+        services: makeServices({ createRule }),
+        request: makeRequest(),
+        globalUiSettings: makeGlobalUiSettings(),
+        input: { templateId: 'error_group_spike', serviceName: 'shop', filters: { pageUrl } },
+      })
+    ).rejects.toMatchObject({ output: { statusCode: 400 } });
+    expect(createRule).not.toHaveBeenCalled();
+  });
+
+  it('links a release alert to the measured day and environment without pinning a version', async () => {
+    const rule = makeRuleResponse(
+      'rollout',
+      buildAlertRuleData({
+        templateId: 'release_regression',
+        serviceName: 'shop',
+        metric: 'cls',
+      })
+    );
+    const findRules = jest.fn().mockResolvedValue({ items: [rule], total: 1 });
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    const groupValues = { environment: 'prod', current_version: '2', previous_version: '1' };
+    const rangeFrom = '2026-12-06T12:15:00.000Z';
+    const rangeTo = '2026-12-07T12:15:00.000Z';
+    esClient.esql.query.mockResponse({
+      columns: ['rule_id', 'first_timestamp', 'last_timestamp', 'data_json'].map((name) => ({
+        name,
+        type: 'keyword',
+      })),
+      values: [['rollout', '2026-12-07T12:00:00.000Z', rangeTo, JSON.stringify(groupValues)]],
     });
 
-    expect(preview.comparison).toBe('gt');
-    expect(preview.rangeFrom).toBe('2026-12-07T12:00:00.000Z');
-    expect(preview.rangeTo).toBe('2026-12-07T12:15:00.000Z');
-    expect(preview.query).toContain('WHERE samples >= 5 AND value > 4000');
-    expect(preview.rows).toEqual([
-      {
-        application: 'otel-shop',
-        groupValues: { page: '/checkout' },
-        value: 5200,
-        samples: 12,
-        breaching: true,
-        sampleSessionIds: ['sess-1', 'sess-2'],
-      },
-      {
-        application: 'otel-shop',
-        groupValues: { page: '/home' },
-        value: 1800,
-        samples: 30,
-        breaching: false,
-        sampleSessionIds: [],
-      },
-      {
-        application: 'otel-shop',
-        groupValues: { page: '/beta' },
-        value: 6000,
-        samples: 2,
-        breaching: false,
-        sampleSessionIds: ['sess-3'],
-      },
-    ]);
+    const { alerts } = await listActiveAlerts({
+      services: makeServices({ findRules }),
+      request: makeRequest('obs'),
+      globalUiSettings: makeGlobalUiSettings(),
+      logger: loggingSystemMock.createLogger(),
+      esClient,
+    });
+    expect(alerts[0]).toMatchObject({ rangeFrom, rangeTo, groupValues });
+    const url = new URL(alerts[0].viewUrl, 'https://kibana.example.com');
+    expect(url.pathname).toBe('/s/obs/app/digital_experience/shop');
+    expect(url.searchParams.get('environment')).toBe('prod');
+    expect(url.searchParams.get('rangeFrom')).toBe(rangeFrom);
+    expect(url.searchParams.get('rangeTo')).toBe(rangeTo);
+    expect(url.searchParams.has('filters')).toBe(false);
   });
 
   it('lists active alerts with group-scoped view URLs, sample sessions, replay flags, and per-app counts', async () => {

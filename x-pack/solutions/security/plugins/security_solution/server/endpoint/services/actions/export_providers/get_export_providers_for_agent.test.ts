@@ -12,8 +12,8 @@ import { FleetAgentGenerator } from '../../../../../common/endpoint/data_generat
 import { FleetPackagePolicyGenerator } from '../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
 import { setExportProviders } from '../../../../../common/endpoint/models/export_providers';
 import { EndpointHostNotFoundError } from '../../metadata';
-import { NotFoundError } from '../../../errors';
-import type { ExportProvider } from '../../../../../common/endpoint/types';
+import { EndpointHttpError, NotFoundError } from '../../../errors';
+import type { ExportProvider, PolicyData } from '../../../../../common/endpoint/types';
 
 const SPACE_ID = 'default';
 const AGENT_ID = 'fleet-agent-1';
@@ -183,6 +183,76 @@ describe('getExportProvidersForAgent()', () => {
 
     await expect(callService()).rejects.toBeInstanceOf(NotFoundError);
   });
+
+  it.each([
+    [
+      'no inputs',
+      (policy: PolicyData) => policy.inputs.splice(0),
+      'the policy must have exactly one input, it has 0',
+    ],
+    [
+      'two inputs',
+      (policy: PolicyData) => policy.inputs.push({ ...policy.inputs[0] }),
+      'the policy must have exactly one input, it has 2',
+    ],
+    [
+      'a disabled input followed by an enabled one',
+      (policy: PolicyData) => policy.inputs.unshift({ ...policy.inputs[0], enabled: false }),
+      'the policy must have exactly one input, it has 2',
+    ],
+    [
+      'an input of another type',
+      (policy: PolicyData) => Object.assign(policy.inputs[0], { type: 'osquery' }),
+      'the policy input must be of type endpoint',
+    ],
+    [
+      'a disabled input',
+      (policy: PolicyData) => (policy.inputs[0].enabled = false),
+      'the policy input is disabled',
+    ],
+    [
+      'an input with a compiled_input',
+      (policy: PolicyData) => Object.assign(policy.inputs[0], { compiled_input: { policy: {} } }),
+      'the policy input has a compiled_input',
+    ],
+    [
+      'overrides setting response_actions',
+      (policy: PolicyData) =>
+        (policy.overrides = {
+          inputs: {
+            endpoint: { policy: { mac: { response_actions: { export_providers: [] } } } },
+          },
+        }),
+      "Package policy overrides can't set response_actions",
+    ],
+    [
+      'no policy configuration in the input',
+      (policy: PolicyData) => (policy.inputs[0].config = {} as PolicyData['inputs'][0]['config']),
+      'the policy configuration is missing',
+    ],
+  ])(
+    'rejects with a 400 and the exact message when the Elastic Defend policy has %s',
+    async (_, breakPolicy, reason) => {
+      const packagePolicy = new FleetPackagePolicyGenerator('seed').generateEndpointPackagePolicy({
+        policy_ids: [AGENT_POLICY_ID],
+      });
+      breakPolicy(packagePolicy);
+      packagePolicyListMock.mockResolvedValue({
+        items: [packagePolicy],
+        page: 1,
+        perPage: 10_000,
+        total: 1,
+      });
+
+      const error = await callService().catch((e) => e);
+
+      expect(error).toBeInstanceOf(EndpointHttpError);
+      expect(error).toMatchObject({
+        statusCode: 400,
+        message: `Export providers in the Elastic Defend policy of agent [${AGENT_ID}] aren't valid (${reason}). Save them again on the Storage providers tab of the Elastic Defend policy`,
+      });
+    }
+  );
 
   it('returns an empty array when the policy has no export providers', async () => {
     await expect(callService()).resolves.toEqual([]);

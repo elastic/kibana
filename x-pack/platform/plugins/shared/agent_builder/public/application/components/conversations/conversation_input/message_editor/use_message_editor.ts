@@ -16,15 +16,19 @@ import {
 } from './command_badge';
 import { serializeEditorContent } from './serialize';
 import {
-  createImagePlaceholderElement,
+  ATTACHMENT_PLACEHOLDER_ATTRIBUTE,
+  createAttachmentPlaceholderElement,
   getPlaceholderNamesFromElement,
-  insertImagePlaceholderChip,
+  insertAttachmentPlaceholderChip,
   removePlaceholderByName as removePlaceholderByNameFromDom,
-} from './image_placeholder';
+  setPlaceholderAttachmentIdByName,
+  type PlaceholderKind,
+} from './attachment_placeholder';
 import { getTextBeforeCursor } from './command_menu/utils/get_text_before_cursor';
 import { isAtWordBoundary } from './command_menu/command_matcher';
 import {
   createCommandRange,
+  getQueryReplacedByLabel,
   createTextFragment,
   ensureCaretTargetBeforeFirstBadge,
   insertNodeAtCursor,
@@ -53,13 +57,18 @@ export interface MessageEditorController {
   focus: () => void;
   getContent: () => string;
   setContent: (text: string) => void;
+  /** Replaces the text and keeps the attachment chips, so the attached files stay in sync. */
+  replaceText: (text: string) => void;
   clear: () => void;
   insertText: (text: string) => void;
-  /** Inserts an image placeholder chip at the caret, or at the end when the caret is outside */
-  insertImagePlaceholder: (label: string) => void;
+  /** Inserts an attachment placeholder chip at the caret, or at the end when the caret is outside */
+  insertAttachmentPlaceholder: (label: string, kind: PlaceholderKind) => void;
   isEmpty: boolean;
-  getPlaceholderNames: () => string[];
-  removePlaceholderByName: (name: string) => void;
+  /** Names of the chips of `kind`. */
+  getPlaceholderNames: (kind: PlaceholderKind) => string[];
+  removePlaceholderByName: (name: string, kind: PlaceholderKind) => void;
+  /** Links the chip named `name` to its attachment, so the sent message points to it. */
+  setPlaceholderAttachmentId: (name: string, kind: PlaceholderKind, attachmentId: string) => void;
 }
 
 // Focuses the editor without losing the caret: when it was outside the editor, it goes to the end.
@@ -72,7 +81,7 @@ const focusEditorKeepingCaret = (editor: HTMLDivElement): void => {
   }
 };
 
-// The limit applies to what is sent, and image placeholders and command badges serialize to
+// The limit applies to what is sent, and attachment placeholders and command badges serialize to
 // markdown links longer than the text they display. Falls back to the displayed length for a
 // badge that cannot be serialized, which submit reports on its own.
 const getSerializedLength = (element: HTMLElement, displayedLength: number): number => {
@@ -155,7 +164,11 @@ const useMessageEditorInstance = ({
           return;
         }
 
-        const commandRange = createCommandRange(ref.current, commandMatch.activeCommand);
+        const { activeCommand } = commandMatch;
+        const commandRange = createCommandRange(ref.current, {
+          ...activeCommand,
+          query: getQueryReplacedByLabel(activeCommand.query, selection.label),
+        });
         commandRange.deleteContents();
 
         const badge = createCommandBadgeElement(selection);
@@ -209,6 +222,29 @@ const useMessageEditorInstance = ({
   return messageEditor;
 };
 
+// Rebuilds the editor from `text`, with `chips` (taken from the editor before) in front of it.
+const fillEditor = (editor: HTMLDivElement, text: string, chips: HTMLElement[] = []): void => {
+  editor.innerHTML = '';
+  for (const chip of chips) {
+    editor.appendChild(chip);
+  }
+  if (chips.length > 0 && text) {
+    editor.appendChild(document.createTextNode(' '));
+  }
+  for (const segment of deserializeInputSegments(text)) {
+    if (segment.type === 'text') {
+      editor.appendChild(createTextFragment(segment.value));
+    } else if (segment.type === 'badge') {
+      editor.appendChild(createCommandBadgeElement(segment.data));
+    } else if (segment.type === 'attachment') {
+      editor.appendChild(
+        createAttachmentPlaceholderElement(segment.name, segment.kind, segment.attachmentId)
+      );
+    }
+  }
+  ensureCaretTargetBeforeFirstBadge(editor);
+};
+
 /**
  * Imperative API for the consumer to read, write, and clear the editor content.
  *
@@ -243,22 +279,22 @@ const useMessageEditorController = ({
         if (!ref.current) {
           return;
         }
-        const segments = deserializeInputSegments(text);
-        ref.current.innerHTML = '';
-
-        for (const segment of segments) {
-          if (segment.type === 'text') {
-            ref.current.appendChild(createTextFragment(segment.value));
-          } else if (segment.type === 'badge') {
-            ref.current.appendChild(createCommandBadgeElement(segment.data));
-          } else if (segment.type === 'image') {
-            ref.current.appendChild(createImagePlaceholderElement(segment.name));
-          }
-        }
-
-        ensureCaretTargetBeforeFirstBadge(ref.current);
+        fillEditor(ref.current, text);
         syncIsEmpty();
         placeCursorAtEnd(ref.current);
+      },
+      replaceText: (text: string) => {
+        const editor = ref.current;
+        if (!editor) {
+          return;
+        }
+        const chips = Array.from(
+          editor.querySelectorAll<HTMLElement>(`[${ATTACHMENT_PLACEHOLDER_ATTRIBUTE}]`)
+        );
+        fillEditor(editor, text, chips);
+        syncIsEmpty();
+        placeCursorAtEnd(editor);
+        notifyInput();
       },
       clear: () => {
         if (ref.current) {
@@ -277,20 +313,26 @@ const useMessageEditorController = ({
         insertNodeAtCursor(document.createTextNode(`${needsSpace ? ' ' : ''}${text}`));
         notifyInput();
       },
-      insertImagePlaceholder: (label: string) => {
+      insertAttachmentPlaceholder: (label: string, kind: PlaceholderKind) => {
         const editor = ref.current;
         if (!editor) {
           return;
         }
         focusEditorKeepingCaret(editor);
-        insertImagePlaceholderChip(label);
+        insertAttachmentPlaceholderChip(label, kind);
         notifyInput();
       },
-      getPlaceholderNames: () => (ref.current ? getPlaceholderNamesFromElement(ref.current) : []),
-      removePlaceholderByName: (name: string) => {
+      getPlaceholderNames: (kind: PlaceholderKind) =>
+        ref.current ? getPlaceholderNamesFromElement(ref.current, kind) : [],
+      removePlaceholderByName: (name: string, kind: PlaceholderKind) => {
         if (ref.current) {
-          removePlaceholderByNameFromDom(ref.current, name);
+          removePlaceholderByNameFromDom(ref.current, name, kind);
           syncIsEmpty();
+        }
+      },
+      setPlaceholderAttachmentId: (name: string, kind: PlaceholderKind, attachmentId: string) => {
+        if (ref.current) {
+          setPlaceholderAttachmentIdByName(ref.current, name, kind, attachmentId);
         }
       },
       isEmpty,

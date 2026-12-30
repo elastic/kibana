@@ -11,8 +11,7 @@ import { AccountScope } from './account_scope';
 import { EngineRunner } from './run_engine';
 import type { TickResult } from '../../../common/tick';
 import { RunContext } from './tokens';
-
-const MINUTE_MS = 60_000;
+import { MINUTE_MS } from '../../../common/time';
 
 /**
  * Runs one engine tick as the account behind a request. It builds a scope for that tick, binds the

@@ -55,6 +55,33 @@ describe('getDiscoverLocationParams', () => {
     );
   });
 
+  it('applies the filters on the columns that the query creates at the end of the query', async () => {
+    const args = getArgs(
+      { esql: 'FROM logs | EVAL size = 1 | STATS c = COUNT(*) BY size | SORT c DESC | LIMIT 10' },
+      [
+        {
+          meta: { type: 'phrase', key: 'host.name', params: { query: 'web-1' } },
+          query: { match_phrase: { 'host.name': 'web-1' } },
+        },
+        {
+          meta: { kind: 'esql', type: 'phrase', key: 'size', params: { query: 1 } },
+          query: { match_phrase: { size: 1 } },
+        },
+      ]
+    );
+    const embeddable = getLensApiMock({ getViewUnderlyingDataArgs: jest.fn(() => args) });
+
+    expect(await getDiscoverLocationParams({ embeddable, dataViews: dataViews(true) })).toEqual(
+      expect.objectContaining({
+        filters: [],
+        // the regular filter goes after the source command, and the one on the column before the SORT and LIMIT
+        query: {
+          esql: 'FROM logs\n| WHERE `host.name` : "web-1" | EVAL size = 1 | STATS c = COUNT(*) BY size\n| WHERE `size` == 1 | SORT c DESC | LIMIT 10',
+        },
+      })
+    );
+  });
+
   it('turns the dashboard KQL of an ES|QL chart into a KQL(...) clause', async () => {
     const embeddable = getLensApiMock({
       getViewUnderlyingDataArgs: jest.fn(() => getArgs({ esql: 'FROM logs' })),

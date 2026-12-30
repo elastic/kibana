@@ -18,7 +18,7 @@ import { idParamSchema } from '../utils/schemas';
 import { withAvailabilityCheck } from '../utils/with_availability_check';
 
 export function registerGetWorkflowRoute(deps: RouteDependencies) {
-  const { router, api, spaces, audit } = deps;
+  const { router, api, audit } = deps;
   router.versioned
     .get({
       path: '/api/workflows/workflow/{id}',
@@ -49,8 +49,10 @@ export function registerGetWorkflowRoute(deps: RouteDependencies) {
             return response.forbidden();
           }
           const { id } = request.params;
-          const spaceId = spaces.getSpaceId(request);
-          const workflow = await api.getWorkflow(id, spaceId, request);
+          const spaceId = request.spaceId;
+          const workflow = await api.getWorkflow(id, spaceId, request, {
+            includeRunAsStatus: true,
+          });
           if (!workflow) {
             audit.logWorkflowAccessed(request, {
               id,

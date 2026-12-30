@@ -61,8 +61,9 @@ import {
 export interface RulesClientCreateOptions {
   /**
    * When true, clone the request's API key for each newly created rule.
-   * The cloned key is independent, non-expiring, and managed by alerting
-   * (invalidated on rule delete/update). Only applies to rule creation, and
+   * The cloned key is independent and managed by alerting (invalidated on rule
+   * delete/update). An Elasticsearch clone never expires; a UIAM copy expires
+   * when the request's key does. Only applies to rule creation, and
    * is a no-op unless the request is API-key authenticated (nothing to clone).
    */
   cloneApiKeysOnCreate?: boolean;
@@ -200,11 +201,13 @@ export class RulesClientFactory {
 
   /**
    * Attempts to create a UIAM API key when shouldGrantUiam is true and the request has UIAM credentials.
+   * The key is a copy of the request's credential: it keeps the creator of a UIAM API key, and
+   * is granted from any other credential.
    *
    * While rules still run with ES API keys (`apiKeyType === 'es'`), every failure is logged and
    * swallowed so the rule write proceeds with only an ES API key. Once rules run with UIAM keys
    * (`apiKeyType === 'uiam'`), a rule saved without one cannot search across projects, so a
-   * failed grant fails the rule write instead of degrading silently. Requests without UIAM
+   * failed copy fails the rule write instead of degrading silently. Requests without UIAM
    * credentials are always skipped (never sent to UIAM): a UIAM key can never be minted for them.
    *
    * Pass `required: true` when the UIAM key is the only credential the rule will get, as for
@@ -243,7 +246,7 @@ export class RulesClientFactory {
     }
 
     try {
-      const result = await this.securityService.authc.apiKeys.uiam?.grant(request, {
+      const result = await this.securityService.authc.apiKeys.uiam?.grantOrClone(request, {
         name: `uiam-${name}`,
       });
       if (!result) {
@@ -529,6 +532,13 @@ export class RulesClientFactory {
         }
         return actions.getActionsClientWithRequest(request);
       },
+      async getActionsClientWithRequest(otherRequest: KibanaRequest) {
+        if (isExplicitSpaceOverride) {
+          return actions.getActionsClientWithRequestInSpace(otherRequest, spaceId);
+        }
+        return actions.getActionsClientWithRequest(otherRequest);
+      },
+      ols: securityService.authz.ols,
       async getEventLogClient() {
         if (isExplicitSpaceOverride) {
           return eventLog.getClientWithRequestInSpace(request, spaceId);
@@ -632,14 +642,14 @@ export class RulesClientFactory {
       async invalidateApiKeyNow(params) {
         await factory.invalidateApiKeyNow(params);
       },
-      async cloneAPIKey(name: string) {
+      async cloneAPIKey(name: string, refresh?: boolean | 'wait_for') {
         const authorizationHeader = HTTPAuthorizationHeader.parseFromRequest(request);
-        // UIAM keys can't be cloned (native ES /_security/api_key/clone rejects essu_ keys),
-        // so mint a fresh framework-owned UIAM key instead.
+        // The native ES /_security/api_key/clone rejects essu_ keys, so copy the UIAM key with
+        // UIAM instead: the copy keeps its creator.
         if (authorizationHeader && isUiamCredential(authorizationHeader)) {
           const uiamResult = await factory.createUiamApiKey(request, name);
           if (!uiamResult) {
-            throw new Error('Failed to grant UIAM API key for cloned alerting rule');
+            throw new Error('Failed to copy UIAM API key for cloned alerting rule');
           }
           return {
             apiKeysEnabled: true,
@@ -649,6 +659,7 @@ export class RulesClientFactory {
         const cloneResult = await securityService.authc.apiKeys.cloneAsInternalUser(request, {
           name,
           metadata: { managed: true, kibana: { type: 'alerting_rule' } },
+          ...(refresh !== undefined ? { refresh } : {}),
         });
         if (!cloneResult) {
           throw new Error('API key clone returned null (security feature may be disabled)');

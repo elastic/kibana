@@ -21,6 +21,7 @@ import {
   SERVICE_MAP_STATS_START_DATE,
   SERVICE_MAP_STATS_WORKER,
 } from '../../fixtures';
+import { disableServiceMapGrouping, removeServiceMapGroupingOverride } from '../../../shared';
 
 const STATS_QUERY = {
   start: SERVICE_MAP_STATS_START_DATE,
@@ -46,15 +47,19 @@ const getServicesWithStats = (body: ServiceMapResponse) =>
 // https://github.com/elastic/kibana/issues/300607
 apiTest.describe(
   'Service map stats with service map grouping disabled',
-  // Regular tags, unlike `service_map_stats.spec.ts`: the flag is off by default, so these tests
-  // don't override it and can run on every target, Cloud included
+  // Runtime flag overrides work locally and on Elastic Cloud QA deployments.
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
     let headers: Record<string, string>;
 
-    apiTest.beforeAll(async ({ samlAuth }) => {
+    apiTest.beforeAll(async ({ apiServices, samlAuth }) => {
+      await disableServiceMapGrouping(apiServices);
       const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
       headers = { ...COMMON_HEADERS, ...cookieHeader };
+    });
+
+    apiTest.afterAll(async ({ apiServices }) => {
+      await removeServiceMapGroupingOverride(apiServices);
     });
 
     apiTest('returns the services without stats', async ({ apiClient }) => {

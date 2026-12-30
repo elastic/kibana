@@ -19,6 +19,7 @@ project:
 dependsOn:
   - '@kbn/core'
   - '@kbn/tracing-utils'
+  - '@kbn/core-elasticsearch-server-utils'
   - '@kbn/shared-ux-utility'
   - '@kbn/react-kibana-context-styled'
   - '@kbn/licensing-plugin'
@@ -142,6 +143,7 @@ dependsOn:
   - '@kbn/core-feature-flags-server'
   - '@kbn/kibana-utils-browser'
   - '@kbn/kibana-utils-common'
+  - '@kbn/security-plugin-types-server'
 tags:
   - plugin
   - prod

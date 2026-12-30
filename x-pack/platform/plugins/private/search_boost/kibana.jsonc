@@ -21,6 +21,9 @@
       "indexManagement",
       "share"
     ],
+    "optionalPlugins": [
+      "cloud"
+    ],
     "requiredBundles": [
       "kibanaReact"
     ]

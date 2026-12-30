@@ -33,11 +33,15 @@ export const useUpdateFeedbackAgent = (aiIndex: AiIndexHttpItem) => {
           agent_id: feedbackAgentId,
         },
       }),
-    onSuccess: () =>
+    onSuccess: () => {
       queryClient.invalidateQueries({
         queryKey: contextEngineQueryKeys.aiIndex.detail(aiIndex.id),
         exact: true,
-      }),
+      });
+      queryClient.invalidateQueries({
+        queryKey: contextEngineQueryKeys.aiIndex.runSettings(aiIndex.id),
+      });
+    },
     onError: (error: Error) => {
       const toastMessage = getErrorMessage(error);
       notifications.toasts.addError(error, {

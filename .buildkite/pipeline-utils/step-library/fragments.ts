@@ -14,6 +14,8 @@ import { renderSteps } from './render.ts';
 import { normalizeSemantics } from './semantic_normalization.ts';
 import type { Step } from './types.ts';
 import type { BuildkiteAgentTargetingRule } from '../buildkite/index.ts';
+import { DEFAULT_AGENT_IMAGE_CONFIG } from '../agent_images.ts';
+import { mergeQueueEnv, mergeQueueSteps } from './steps/merge_queue.ts';
 import { getKibanaDir } from '#pipeline-utils/get_kibana_dir';
 
 export interface Fragment {
@@ -39,7 +41,7 @@ export const yamlFragment = (name: string): Fragment => ({
 //   { ...yamlFragment('pull_request/name'), steps: nameSteps },
 // prettier-ignore
 export const FRAGMENTS: readonly Fragment[] = [
-  yamlFragment('merge_queue'),
+  { ...yamlFragment('merge_queue'), steps: mergeQueueSteps, env: mergeQueueEnv, agents: DEFAULT_AGENT_IMAGE_CONFIG },
 ];
 
 // The parsed, semantically normalized document of a fragment: from its TypeScript function once it

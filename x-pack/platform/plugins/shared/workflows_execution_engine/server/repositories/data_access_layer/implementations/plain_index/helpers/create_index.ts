@@ -8,8 +8,10 @@
 import { errors as EsErrors } from '@elastic/elasticsearch';
 import type { MappingTypeMapping } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import { isRetryableEsClientError } from '@kbn/core-elasticsearch-server-utils';
-import { retryTransientEsErrors } from '../../../../../lib/retry_transient_es_errors';
+import {
+  isRetryableEsClientError,
+  retryTransientEsErrors,
+} from '@kbn/core-elasticsearch-server-utils';
 
 interface CreateIndexOptions {
   esClient: ElasticsearchClient;

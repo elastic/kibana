@@ -127,6 +127,20 @@ describe('Dropbox', () => {
     });
   });
 
+  describe('namespace-relative paths', () => {
+    it.each(['ns:1522576049', 'ns:1522576049/cupcake.png', 'ns:1522576049/folder/file.txt'])(
+      'accepts %s',
+      (path) => {
+        expect(() => parse('getFileMetadata', { path })).not.toThrow();
+        expect(() => parse('listFolder', { path })).not.toThrow();
+      }
+    );
+
+    it.each(['ns:', 'ns:abc/file.txt', 'ns:123file.txt'])('rejects %s', (path) => {
+      expect(() => parse('getFileMetadata', { path })).toThrow();
+    });
+  });
+
   describe('whoAmI action', () => {
     it('is exposed as a tool', () => {
       expect(Dropbox.actions.whoAmI.isTool).toBe(true);
@@ -276,23 +290,23 @@ describe('Dropbox', () => {
       expect(mockCallTool).toHaveBeenCalledWith({
         name: 'create_shared_link',
         arguments: {
-          path: '/Documents/report.pdf',
-          visibility: 'team_only',
+          path_or_file_id: '/Documents/report.pdf',
+          audience: 'team',
         },
       });
     });
 
-    it('passes custom visibility', async () => {
+    it('maps public visibility onto the public link audience', async () => {
       await Dropbox.actions.createSharedLink.handler(mockContext, {
         path: '/Confidential/budget.xlsx',
-        visibility: 'team_only',
+        visibility: 'public',
       });
 
       expect(mockCallTool).toHaveBeenCalledWith({
         name: 'create_shared_link',
         arguments: {
-          path: '/Confidential/budget.xlsx',
-          visibility: 'team_only',
+          path_or_file_id: '/Confidential/budget.xlsx',
+          audience: 'public',
         },
       });
     });

@@ -15,6 +15,11 @@ import { getSourcesScope } from './sources_scope';
 export interface BuildServerESQLCallbacksOptions {
   esClient: Pick<IScopedClusterClient, 'asCurrentUser' | 'asInternalUser'>;
   logger: Logger;
+  /**
+   * CPS project routing for listing sources, e.g. the `SET project_routing` of the query being
+   * validated, so sources that exist only in the routed projects are known.
+   */
+  projectRouting?: string;
 }
 
 /**
@@ -27,12 +32,23 @@ export interface BuildServerESQLCallbacksOptions {
 export const buildServerESQLCallbacks = ({
   esClient,
   logger,
+  projectRouting,
 }: BuildServerESQLCallbacksOptions): ESQLCallbacks => {
   const service = new EsqlService({ client: esClient.asCurrentUser });
 
   return {
     getSources: async () => {
-      return service.getAllIndices(await getSourcesScope(esClient.asInternalUser, logger));
+      return service.getAllIndices(
+        await getSourcesScope(esClient.asInternalUser, logger),
+        projectRouting
+      );
+    },
+
+    getSourcesByName: async (names) => {
+      return service.getSourcesByName(names, {
+        scope: await getSourcesScope(esClient.asInternalUser, logger),
+        projectRouting,
+      });
     },
 
     getColumnsFor: async ({ query } = { query: '' }) => {
@@ -53,11 +69,11 @@ export const buildServerESQLCallbacks = ({
     },
 
     getJoinIndices: async () => {
-      return service.getIndicesByIndexMode('lookup');
+      return service.getIndicesByIndexMode('lookup', undefined, projectRouting);
     },
 
     getTimeseriesIndices: async () => {
-      return service.getIndicesByIndexMode('time_series');
+      return service.getIndicesByIndexMode('time_series', undefined, projectRouting);
     },
 
     getViews: async () => {

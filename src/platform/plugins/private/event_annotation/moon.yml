@@ -26,7 +26,6 @@ dependsOn:
   - '@kbn/core-ui-settings-browser'
   - '@kbn/datemath'
   - '@kbn/saved-objects-finder-plugin'
-  - '@kbn/saved-objects-tagging-plugin'
   - '@kbn/data-views-plugin'
   - '@kbn/visualization-ui-components'
   - '@kbn/i18n-react'

@@ -65,7 +65,7 @@ function createNonEsqlLayerDescriptor(id: string): LayerDescriptor {
     id,
     sourceDescriptor: {
       type: SOURCE_TYPES.ES_SEARCH,
-      indexPatternId: 'some-index',
+      index_pattern_id: 'some-index',
     },
   } as unknown as LayerDescriptor;
 }

@@ -16,6 +16,7 @@ import { BehaviorSubject } from 'rxjs';
 import { ENTITY_INVENTORY_PERFORMANCE_OVERLAY_ENABLED } from '../../common/feature_flags';
 import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
+import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { RouterProvider } from '@kbn/typed-react-router-config';
 import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import type { ObservabilitySharedPluginStart } from '@kbn/observability-shared-plugin/public';
@@ -66,9 +67,11 @@ const renderShell = (
       <EuiProvider>
         <MockAppHeaderProvider>
           <KibanaContextProvider services={createAppServicesMock({ inventoryApi })}>
-            <RouterProvider history={history} router={entityInventoryRouter}>
-              <EntityInventoryShell PageTemplate={PageTemplate} />
-            </RouterProvider>
+            <QueryClientProvider client={new QueryClient()}>
+              <RouterProvider history={history} router={entityInventoryRouter}>
+                <EntityInventoryShell PageTemplate={PageTemplate} />
+              </RouterProvider>
+            </QueryClientProvider>
           </KibanaContextProvider>
         </MockAppHeaderProvider>
       </EuiProvider>
@@ -298,6 +301,23 @@ describe('renderApp', () => {
     act(() => unmount());
 
     expect(params.element.childElementCount).toBe(0);
+  });
+
+  it('clears the query cache on unmount', () => {
+    const clear = jest.spyOn(QueryClient.prototype, 'clear');
+    const core = createCoreStartMock();
+    const params = coreMock.createAppMountParameters(APP_BASE_PATH);
+
+    let unmount: () => void = () => {};
+    act(() => {
+      unmount = renderApp(core, createStartDependenciesMock(), params, createPublicConfigMock());
+    });
+    expect(clear).not.toHaveBeenCalled();
+
+    act(() => unmount());
+
+    expect(clear).toHaveBeenCalledTimes(1);
+    clear.mockRestore();
   });
 
   it('follows the performance overlay flag while mounted, and stops on unmount', () => {

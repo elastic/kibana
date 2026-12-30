@@ -47,10 +47,99 @@ describe.each(Object.entries(QUERIES))('the %s trend query', (_name, query) => {
     expect(query({ serviceName: 'a"b' })).toContain('resource.attributes.service.name == "a\\"b"');
   });
 
+  it('leaves the query unchanged with empty selections', () => {
+    expect(query({ serviceName: 'shop', filters: { domain: [], browser: [] } })).toBe(
+      query({ serviceName: 'shop' })
+    );
+  });
+
+  it('narrows requests by the selected facets before aggregating', () => {
+    const esql = query({
+      serviceName: 'shop',
+      filters: {
+        browser: [{ value: 'Chrome', exclude: false }],
+        os: [{ value: 'Linux', exclude: false }],
+        country: [{ value: 'US', exclude: true }],
+        method: [
+          { value: 'GET', exclude: false },
+          { value: 'POST', exclude: false },
+        ],
+        statusCode: [
+          { value: '0', exclude: false },
+          { value: '404', exclude: false },
+        ],
+        domain: [{ value: 'API.Example', exclude: false }],
+        requestUrl: [{ value: 'https://API.Example:443/cart?x=*#item', exclude: false }],
+      },
+    });
+
+    const [requests] = esql.split('| STATS');
+    expect(requests).toContain('filter_browser = COALESCE(');
+    expect(requests).toContain('filter_os = COALESCE(');
+    expect(requests).toContain('filter_country = COALESCE(');
+    expect(requests).toContain('filter_browser IN ("Chrome")');
+    expect(requests).toContain('filter_os IN ("Linux")');
+    expect(requests).toContain('(filter_country IS NULL OR NOT filter_country IN ("US"))');
+    expect(requests).toContain('attributes.http.request.method IN ("GET", "POST")');
+    expect(requests).toContain('attributes.http.response.status_code IN (0, 404)');
+    expect(requests).toContain('filter_domain IN ("api.example")');
+    expect(requests).toContain('attributes.url.full IN ("https://API.Example:443/cart?x=*#item")');
+    expect(Parser.parse(esql).errors).toEqual([]);
+  });
+
   it('is valid ES|QL', () => {
     const { errors } = Parser.parse(query({ serviceName: 'shop', environment: 'production' }));
 
     expect(errors).toEqual([]);
+  });
+});
+
+describe('Network filters', () => {
+  it('escapes literal values and keeps missing fields when excluding', () => {
+    const esql = requestLatencyTrendQuery({
+      serviceName: 'shop',
+      filters: {
+        method: [{ value: 'a"b', exclude: true }],
+        domain: [{ value: 'a"b', exclude: true }],
+        requestUrl: [{ value: 'https://example/"\\', exclude: true }],
+        statusCode: [
+          { value: '500', exclude: true },
+          { value: '200) OR true', exclude: true },
+        ],
+      },
+    });
+
+    expect(esql).toContain(
+      '(attributes.http.request.method IS NULL OR NOT attributes.http.request.method IN ("a\\"b"))'
+    );
+    expect(esql).toContain('(filter_domain IS NULL OR NOT filter_domain IN ("a\\"b"))');
+    expect(esql).toContain(
+      '(attributes.url.full IS NULL OR NOT attributes.url.full IN ("https://example/\\"\\\\"))'
+    );
+    expect(esql).toContain(
+      '(attributes.http.response.status_code IS NULL OR NOT attributes.http.response.status_code IN (500))'
+    );
+    expect(esql).not.toContain('OR true');
+    expect(Parser.parse(esql).errors).toEqual([]);
+  });
+
+  it('extracts only the lowercase DNS host or IPv4 address of absolute HTTP(S) URLs', () => {
+    const esql = requestLatencyTrendQuery({
+      serviceName: 'shop',
+      filters: { domain: [{ value: 'api.example', exclude: false }] },
+    });
+    expect(esql).toContain('TO_LOWER(TO_STRING(attributes.url.full))');
+    const pattern = esql.match(/\| GROK \w+ "([^"]+)"/)?.[1];
+    expect(pattern).toBeDefined();
+    const host = (url: string) =>
+      new RegExp(pattern ?? '').exec(url.toLowerCase())?.groups?.filter_domain;
+    expect(host('HTTPS://user:pw@API.Example:443/cart?x#y')).toBe('api.example');
+    expect(host('http://127.0.0.1?x=@other')).toBe('127.0.0.1');
+    expect(host('https://api.example#frag')).toBe('api.example');
+    expect(host('https://api.example')).toBe('api.example');
+    expect(host('/path/https://api.example')).toBeUndefined();
+    expect(host('ftp://api.example')).toBeUndefined();
+    expect(host('https://[::1]/')).toBeUndefined();
   });
 });
 
@@ -72,17 +161,18 @@ const NO_RESPONSE =
   '((attributes.http.response.status_code IS NULL OR attributes.http.response.status_code == 0) AND status.code == "Error")';
 
 describe('requestFailureRateTrendQuery', () => {
-  it('divides the failed requests by those with a known outcome, and has no point without one', () => {
+  it('divides the weighted failed requests by weighted requests with a known outcome, and has no point without one', () => {
     const esql = requestFailureRateTrendQuery({ serviceName: 'shop' });
 
+    expect(esql).toContain('session_weight = CASE(');
     expect(esql).toContain(
-      `failed = COUNT(*) WHERE (attributes.http.response.status_code >= 400 OR ${ERROR_STATUS})`
+      `failed = SUM(session_weight) WHERE (attributes.http.response.status_code >= 400 OR ${ERROR_STATUS})`
     );
     expect(esql).toContain(
-      `with_outcome = COUNT(*) WHERE (attributes.http.response.status_code IS NOT NULL OR ${ERROR_STATUS})`
+      `with_outcome = SUM(session_weight) WHERE (attributes.http.response.status_code IS NOT NULL OR ${ERROR_STATUS})`
     );
     expect(esql).toContain(
-      'EVAL failure_rate = CASE(with_outcome > 0, TO_DOUBLE(failed) / with_outcome)'
+      'EVAL failure_rate = CASE(with_outcome > 0, COALESCE(failed, 0.0) / with_outcome)'
     );
     expect(esql).toContain('KEEP time, failure_rate');
   });
@@ -92,36 +182,38 @@ describe('requestFailureRateTrendQuery', () => {
 
     // An error span with the status 0 of a failed XMLHttpRequest, or with a 2xx status, is failed
     expect(esql).toContain(
-      'failed = COUNT(*) WHERE (attributes.http.response.status_code >= 400 OR status.code == "Error")'
+      'failed = SUM(session_weight) WHERE (attributes.http.response.status_code >= 400 OR status.code == "Error")'
     );
     expect(esql).not.toContain('status_code IS NULL');
   });
 });
 
 describe('requestStatusTrendQuery', () => {
-  it('counts the requests of each class of response status, and those without a response', () => {
+  it('counts the requests of each class of response status, and those without a response, scaled by session sampling rate', () => {
     const esql = requestStatusTrendQuery({ serviceName: 'shop' });
 
+    expect(esql).toContain('session_weight = CASE(');
     expect(esql).toContain(
-      'success = COUNT(*) WHERE attributes.http.response.status_code >= 200 AND attributes.http.response.status_code < 300'
+      'success = SUM(session_weight) WHERE attributes.http.response.status_code >= 200 AND attributes.http.response.status_code < 300'
     );
     expect(esql).toContain(
-      'redirect = COUNT(*) WHERE attributes.http.response.status_code >= 300 AND attributes.http.response.status_code < 400'
+      'redirect = SUM(session_weight) WHERE attributes.http.response.status_code >= 300 AND attributes.http.response.status_code < 400'
     );
     expect(esql).toContain(
-      'client_error = COUNT(*) WHERE attributes.http.response.status_code >= 400 AND attributes.http.response.status_code < 500'
+      'client_error = SUM(session_weight) WHERE attributes.http.response.status_code >= 400 AND attributes.http.response.status_code < 500'
     );
     expect(esql).toContain(
-      'server_error = COUNT(*) WHERE attributes.http.response.status_code >= 500,'
+      'server_error = SUM(session_weight) WHERE attributes.http.response.status_code >= 500,'
     );
-    expect(esql).toContain(`no_response = COUNT(*) WHERE ${NO_RESPONSE}`);
+    expect(esql).toContain(`no_response = SUM(session_weight) WHERE ${NO_RESPONSE}`);
+    expect(esql).toContain('success = ROUND(COALESCE(success, 0.0))');
   });
 
   it('puts an error span with the status 0 of a failed XMLHttpRequest in no response, in no other class', () => {
     const esql = requestStatusTrendQuery({ serviceName: 'shop' });
 
     expect(esql).toContain(
-      'no_response = COUNT(*) WHERE ((attributes.http.response.status_code IS NULL OR attributes.http.response.status_code == 0)'
+      'no_response = SUM(session_weight) WHERE ((attributes.http.response.status_code IS NULL OR attributes.http.response.status_code == 0)'
     );
     // The status classes start at 200, so the status 0 is counted once, in no response
     expect(esql).not.toMatch(/status_code >= 0\b/);

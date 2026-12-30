@@ -142,7 +142,7 @@ export const PinnedConversationList: React.FC<PinnedConversationListProps> = ({
                 index={index}
                 isActive={currentConversationId === conversation.id}
                 routeConversationId={currentConversationId}
-                onItemClick={onItemClick ? () => onItemClick(conversation.id) : undefined}
+                onItemClick={onItemClick}
               />
             ))}
           </>

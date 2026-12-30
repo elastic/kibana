@@ -14,6 +14,7 @@ import {
   STYLE_TYPE,
 } from '../../../../../common/constants';
 import { styleFieldSchema } from './style_field_schema';
+import { zoomSchema } from '../../zoom_schema';
 
 export const labelBorderSizeOptions = lazySchema(() =>
   z
@@ -74,8 +75,8 @@ export const labelZoomRangeSchema = lazySchema(() =>
       options: z
         .object({
           use_layer_zoom_range: z.boolean(),
-          min_zoom: z.number(),
-          max_zoom: z.number(),
+          min_zoom: zoomSchema,
+          max_zoom: zoomSchema,
         })
         .strict(),
     })

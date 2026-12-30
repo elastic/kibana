@@ -60,6 +60,7 @@ export const CleanExtraFilesFromModules: Task = {
     log.info(
       'Deleted %d files',
       await scanDelete(build.resolvePath('node_modules'), {
+        skipDirs: ['@kbn'],
         match: [
           '!@kbn/**',
 

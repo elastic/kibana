@@ -14,12 +14,15 @@ export {
 export type {
   VisualizationAttachmentData,
   ChartVisualizationAttachmentData,
+  EmbeddableVisualizationAttachmentData,
   VisualizationRenderer,
+  VisualizationContext,
 } from './visualization_types';
 export {
   getEffectiveRenderer,
   isCustomContentVisualization,
-  isEditableVisualization,
+  isAgentEditableVisualization,
+  isEmbeddableVisualization,
   readAttachmentQueries,
   toQueryList,
 } from './visualization_types';

@@ -131,7 +131,7 @@ export const Workday: ConnectorSpec = {
         .describe(
           'Base URL of your Workday tenant, e.g. https://mycompany.workday.com. ' +
             'Used to construct API endpoint URLs in the form ' +
-            'https://<tenant>.workday.com/ccx/api/<module>/<version>/<tenantName>/...'
+            'https://<tenant>.workday.com/api/<module>/<version>/<tenantName>/...'
         )
         .meta({
           label: 'Tenant URL',
@@ -165,7 +165,7 @@ export const Workday: ConnectorSpec = {
       input: WhoAmIInputSchema,
       handler: async (ctx) => {
         const { base, tenantName } = getBaseUrl(ctx);
-        const url = `${base}/ccx/api/common/${COMMON_API_VERSION}/${tenantName}/workers/me`;
+        const url = `${base}/api/common/${COMMON_API_VERSION}/${tenantName}/workers/me`;
         const response = await ctx.client.get(url, {});
         return response.data;
       },
@@ -182,7 +182,7 @@ export const Workday: ConnectorSpec = {
       input: SearchWorkersInputSchema,
       handler: async (ctx, input: SearchWorkersInput) => {
         const { base, tenantName } = getBaseUrl(ctx);
-        const url = `${base}/ccx/api/common/${COMMON_API_VERSION}/${tenantName}/workers`;
+        const url = `${base}/api/common/${COMMON_API_VERSION}/${tenantName}/workers`;
 
         const response = await ctx.client.get(url, {
           params: {
@@ -209,7 +209,7 @@ export const Workday: ConnectorSpec = {
       handler: async (ctx, input: GetWorkerInput) => {
         const { base, tenantName } = getBaseUrl(ctx);
         const workerSegment = resolvedWorkerId(input.workerId);
-        const url = `${base}/ccx/api/common/${COMMON_API_VERSION}/${tenantName}/workers/${workerSegment}`;
+        const url = `${base}/api/common/${COMMON_API_VERSION}/${tenantName}/workers/${workerSegment}`;
 
         const response = await ctx.client.get(url, {});
         return response.data;
@@ -228,7 +228,7 @@ export const Workday: ConnectorSpec = {
       handler: async (ctx, input: GetDirectReportsInput) => {
         const { base, tenantName } = getBaseUrl(ctx);
         const workerSegment = resolvedWorkerId(input.workerId);
-        const url = `${base}/ccx/api/common/${COMMON_API_VERSION}/${tenantName}/workers/${workerSegment}/directReports`;
+        const url = `${base}/api/common/${COMMON_API_VERSION}/${tenantName}/workers/${workerSegment}/directReports`;
 
         const response = await ctx.client.get(url, {
           params: {
@@ -252,13 +252,12 @@ export const Workday: ConnectorSpec = {
       input: ListOrganizationsInputSchema,
       handler: async (ctx, input: ListOrganizationsInput) => {
         const { base, tenantName } = getBaseUrl(ctx);
-        const url = `${base}/ccx/api/common/${COMMON_API_VERSION}/${tenantName}/organizations`;
+        const url = `${base}/api/common/${COMMON_API_VERSION}/${tenantName}/organizations`;
 
         const response = await ctx.client.get(url, {
           params: {
             limit: input.limit,
             ...(input.offset !== undefined && { offset: input.offset }),
-            ...(input.type && { type: input.type }),
           },
         });
 
@@ -276,7 +275,7 @@ export const Workday: ConnectorSpec = {
       input: GetOrganizationInputSchema,
       handler: async (ctx, input: GetOrganizationInput) => {
         const { base, tenantName } = getBaseUrl(ctx);
-        const url = `${base}/ccx/api/common/${COMMON_API_VERSION}/${tenantName}/organizations/${encodeURIComponent(
+        const url = `${base}/api/common/${COMMON_API_VERSION}/${tenantName}/organizations/${encodeURIComponent(
           input.organizationId
         )}`;
 
@@ -289,20 +288,19 @@ export const Workday: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'List active or closed job postings in Workday. ' +
+        'List job postings in Workday. ' +
         'Returns job posting summaries including title, requisition ID, location, ' +
         'and posting status. ' +
         'Use the returned id (WID) with getJobPosting for the full job description.',
       input: ListJobPostingsInputSchema,
       handler: async (ctx, input: ListJobPostingsInput) => {
         const { base, tenantName } = getBaseUrl(ctx);
-        const url = `${base}/ccx/api/recruiting/${RECRUITING_API_VERSION}/${tenantName}/jobPostings`;
+        const url = `${base}/api/recruiting/${RECRUITING_API_VERSION}/${tenantName}/jobPostings`;
 
         const response = await ctx.client.get(url, {
           params: {
             limit: input.limit,
             ...(input.offset !== undefined && { offset: input.offset }),
-            ...(input.status && { status: input.status }),
           },
         });
 
@@ -320,7 +318,7 @@ export const Workday: ConnectorSpec = {
       input: GetJobPostingInputSchema,
       handler: async (ctx, input: GetJobPostingInput) => {
         const { base, tenantName } = getBaseUrl(ctx);
-        const url = `${base}/ccx/api/recruiting/${RECRUITING_API_VERSION}/${tenantName}/jobPostings/${encodeURIComponent(
+        const url = `${base}/api/recruiting/${RECRUITING_API_VERSION}/${tenantName}/jobPostings/${encodeURIComponent(
           input.jobPostingId
         )}`;
 
@@ -340,7 +338,7 @@ export const Workday: ConnectorSpec = {
       input: GetTimeOffBalanceInputSchema,
       handler: async (ctx, input: GetTimeOffBalanceInput) => {
         const { base, tenantName } = getBaseUrl(ctx);
-        const url = `${base}/ccx/api/absenceManagement/${ABSENCE_API_VERSION}/${tenantName}/balances`;
+        const url = `${base}/api/absenceManagement/${ABSENCE_API_VERSION}/${tenantName}/balances`;
 
         const response = await ctx.client.get(url, {
           params: {
@@ -367,7 +365,7 @@ export const Workday: ConnectorSpec = {
       handler: async (ctx, input: ListTimeOffEntriesInput) => {
         const { base, tenantName } = getBaseUrl(ctx);
         const workerSegment = resolvedWorkerId(input.workerId);
-        const url = `${base}/ccx/api/absenceManagement/${ABSENCE_API_VERSION}/${tenantName}/workers/${workerSegment}/timeOffDetails`;
+        const url = `${base}/api/absenceManagement/${ABSENCE_API_VERSION}/${tenantName}/workers/${workerSegment}/timeOffDetails`;
 
         const response = await ctx.client.get(url, {
           params: {
@@ -394,7 +392,7 @@ export const Workday: ConnectorSpec = {
       handler: async (ctx, input: ListAbsenceTypesInput) => {
         const { base, tenantName } = getBaseUrl(ctx);
         const workerSegment = resolvedWorkerId(input.workerId);
-        const url = `${base}/ccx/api/absenceManagement/${ABSENCE_API_VERSION}/${tenantName}/workers/${workerSegment}/eligibleAbsenceTypes`;
+        const url = `${base}/api/absenceManagement/${ABSENCE_API_VERSION}/${tenantName}/workers/${workerSegment}/eligibleAbsenceTypes`;
 
         const response = await ctx.client.get(url, {
           params: {
@@ -418,7 +416,7 @@ export const Workday: ConnectorSpec = {
       handler: async (ctx, input: ListInboxTasksInput) => {
         const { base, tenantName } = getBaseUrl(ctx);
         const workerSegment = resolvedWorkerId(input.workerId);
-        const url = `${base}/ccx/api/common/${COMMON_API_VERSION}/${tenantName}/workers/${workerSegment}/inboxTasks`;
+        const url = `${base}/api/common/${COMMON_API_VERSION}/${tenantName}/workers/${workerSegment}/inboxTasks`;
 
         const response = await ctx.client.get(url, {
           params: {
@@ -446,7 +444,7 @@ export const Workday: ConnectorSpec = {
       input: ListCandidatesInputSchema,
       handler: async (ctx, input: ListCandidatesInput) => {
         const { base, tenantName } = getBaseUrl(ctx);
-        const url = `${base}/ccx/api/recruiting/${RECRUITING_API_VERSION}/${tenantName}/candidates`;
+        const url = `${base}/api/recruiting/${RECRUITING_API_VERSION}/${tenantName}/candidates`;
 
         const response = await ctx.client.get(url, {
           params: {
@@ -478,7 +476,7 @@ export const Workday: ConnectorSpec = {
       input: ListHolidaysInputSchema,
       handler: async (ctx, input: ListHolidaysInput) => {
         const { base, tenantName } = getBaseUrl(ctx);
-        const url = `${base}/ccx/api/holiday/${HOLIDAY_API_VERSION}/${tenantName}/holidayEvents`;
+        const url = `${base}/api/holiday/${HOLIDAY_API_VERSION}/${tenantName}/holidayEvents`;
 
         // worker is collectionFormat:multi — build with URLSearchParams to get ?worker=a&worker=b
         const params = new URLSearchParams();
@@ -502,7 +500,7 @@ export const Workday: ConnectorSpec = {
     '- Org hierarchy: `listOrganizations` returns WIDs; use `getOrganization` for hierarchy and member details.',
     '- Time off balances: call `getTimeOffBalance` with a workerId (or omit for the current user). All plan balances are returned.',
     '- Time off entries: call `listTimeOffEntries` for actual booked time off requests; filter by fromDate/toDate.',
-    '- Recruiting: `listJobPostings` for open roles; use `listCandidates` with a known `jobRequisitionId` WID to scope to a role.',
+    '- Recruiting: `listJobPostings` for job postings; use `listCandidates` with a known `jobRequisitionId` WID to scope to a role.',
     '- Inbox: call `listInboxTasks` to see pending action items for the current user.',
     '- Holidays: call `listHolidays` with workerIds and a fromDate/toDate range.',
     '',
@@ -520,7 +518,7 @@ export const Workday: ConnectorSpec = {
     }),
     handler: async (ctx) => {
       const { base, tenantName } = getBaseUrl(ctx);
-      const url = `${base}/ccx/api/common/${COMMON_API_VERSION}/${tenantName}/workers`;
+      const url = `${base}/api/common/${COMMON_API_VERSION}/${tenantName}/workers`;
 
       await ctx.client.get(url, { params: { limit: 1 } });
 

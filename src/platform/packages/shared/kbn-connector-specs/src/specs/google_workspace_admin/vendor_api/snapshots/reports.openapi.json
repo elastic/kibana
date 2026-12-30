@@ -699,6 +699,54 @@
           },
           {
             "in": "query",
+            "name": "key",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "callback",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "alt",
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "quotaUser",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "upload_protocol",
             "schema": {
               "type": "string"
@@ -706,7 +754,18 @@
           },
           {
             "in": "query",
-            "name": "fields",
+            "name": "$.xgafv",
+            "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "access_token",
             "schema": {
               "type": "string"
             }
@@ -728,60 +787,34 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "customerId",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
+              "pattern": "C.+|my_customer",
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "access_token",
+            "name": "endTime",
             "schema": {
+              "pattern": "(\\d\\d\\d\\d)-(\\d\\d)-(\\d\\d)T(\\d\\d):(\\d\\d):(\\d\\d)(?:\\.(\\d+))?(?:(Z)|([-+])(\\d\\d):(\\d\\d))",
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "callback",
+            "name": "groupIdFilter",
             "schema": {
+              "pattern": "(id:[a-z0-9]+(,id:[a-z0-9]+)*)",
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "$.xgafv",
+            "name": "orgUnitID",
             "schema": {
-              "enum": [
-                "1",
-                "2"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "quotaUser",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "key",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "uploadType",
-            "schema": {
+              "default": "",
+              "pattern": "(id:[a-z0-9]+)",
               "type": "string"
             }
           },
@@ -798,18 +831,43 @@
           },
           {
             "in": "query",
-            "name": "orgUnitID",
+            "name": "actorIpAddress",
             "schema": {
-              "default": "",
-              "pattern": "(id:[a-z0-9]+)",
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "filters",
+            "name": "eventName",
             "schema": {
-              "pattern": "(.+[<,<=,==,>=,>,<>].+,)*(.+[<,<=,==,>=,>,<>].+)",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeSensitiveData",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "statusFilter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "deviceFilter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "resourceDetailsFilter",
+            "schema": {
               "type": "string"
             }
           },
@@ -823,8 +881,9 @@
           },
           {
             "in": "query",
-            "name": "resourceDetailsFilter",
+            "name": "filters",
             "schema": {
+              "pattern": "(.+[<,<=,==,>=,>,<>].+,)*(.+[<,<=,==,>=,>,<>].+)",
               "type": "string"
             }
           },
@@ -844,30 +903,8 @@
           },
           {
             "in": "query",
-            "name": "deviceFilter",
+            "name": "applicationInfoFilter",
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "eventName",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "actorIpAddress",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "groupIdFilter",
-            "schema": {
-              "pattern": "(id:[a-z0-9]+(,id:[a-z0-9]+)*)",
               "type": "string"
             }
           },
@@ -876,43 +913,6 @@
             "name": "networkInfoFilter",
             "schema": {
               "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "applicationInfoFilter",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "customerId",
-            "schema": {
-              "pattern": "C.+|my_customer",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "statusFilter",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "endTime",
-            "schema": {
-              "pattern": "(\\d\\d\\d\\d)-(\\d\\d)-(\\d\\d)T(\\d\\d):(\\d\\d):(\\d\\d)(?:\\.(\\d+))?(?:(Z)|([-+])(\\d\\d):(\\d\\d))",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "includeSensitiveData",
-            "schema": {
-              "type": "boolean"
             }
           }
         ],

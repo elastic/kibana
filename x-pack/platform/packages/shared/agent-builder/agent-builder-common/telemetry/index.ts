@@ -26,5 +26,13 @@ export {
   type ReportHitlQuestionAnsweredParams,
   type HitlQuestionAnsweredOutcome,
   type CompactionTrigger,
+  type FileRejectedReason,
+  type FileUploadOutcome,
+  type FileUploadFailureReason,
+  type DocumentReadOutcome,
+  type ReportDocumentReadParams,
+  type ReportThreadCreatedParams,
+  type TelemetryConversationKind,
+  type ThreadEntryPoint,
 } from './agent_builder_events';
 export { AGENT_BUILDER_UI_EBT, type AgentBuilderUiEbt } from './agent_builder_ui_ebt';

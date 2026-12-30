@@ -557,4 +557,55 @@ describe('TracesLatencyMapView', () => {
     const { mapProps } = renderView();
     expect(mapProps.isUpdating).toBeFalsy();
   });
+
+  const stats = {
+    min: 100,
+    p90: 5000,
+    p95: 8000,
+    p99: 10_000,
+    max: 20_000,
+    spans: 100,
+    sampled: false,
+  };
+
+  it('reports a map with spans, and again to each new fetch while its source is unchanged', () => {
+    const first = jest.fn();
+    const view = renderView({ onChartLoaded: first });
+    expect(first).not.toHaveBeenCalled();
+
+    act(() => view.mapProps.onStats!(stats));
+    expect(first).toHaveBeenCalledTimes(1);
+
+    // Discover hands a new callback per fetch; a committed selection leaves the map's source as it is.
+    const second = jest.fn();
+    view.rerender({ onChartLoaded: second, filters: ['service.name == "cart"', selectionClause] });
+    expect(second).toHaveBeenCalledTimes(1);
+    expect(first).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports nothing for an empty map', () => {
+    const onChartLoaded = jest.fn();
+    const { mapProps } = renderView({ onChartLoaded });
+    act(() => mapProps.onStats!({ ...stats, spans: 0 }));
+    expect(onChartLoaded).not.toHaveBeenCalled();
+  });
+
+  it('waits for the map of a changed range before reporting, as the previous map stays on screen', () => {
+    const first = jest.fn();
+    const view = renderView({ onChartLoaded: first });
+    act(() => view.mapProps.onStats!(stats));
+    expect(first).toHaveBeenCalledTimes(1);
+
+    const second = jest.fn();
+    view.rerender({
+      onChartLoaded: second,
+      timeFrom: '2026-10-26T12:00:00.000Z',
+      timeTo: '2026-10-26T13:00:00.000Z',
+    });
+    expect(second).not.toHaveBeenCalled();
+
+    const lastMapProps = () => jest.mocked(LatencyMap).mock.lastCall?.[0] as LatencyMapProps;
+    act(() => lastMapProps().onStats!(stats));
+    expect(second).toHaveBeenCalledTimes(1);
+  });
 });

@@ -35,7 +35,7 @@ const mockSource = {
 
 const iso2LeftJoin = new InnerJoin(
   {
-    leftField: 'iso2',
+    left_field: 'iso2',
     right: rightSource,
   },
   mockSource
@@ -126,7 +126,7 @@ describe('joinPropertiesToFeature', () => {
   test('Should coerce to string before joining', () => {
     const zipCodeLeftJoin = new InnerJoin(
       {
-        leftField: 'zipcode',
+        left_field: 'zipcode',
         right: rightSource,
       },
       mockSource
@@ -166,7 +166,7 @@ describe('joinPropertiesToFeature', () => {
   test('Should handle falsy values', () => {
     const codeLeftJoin = new InnerJoin(
       {
-        leftField: 'code',
+        left_field: 'code',
         right: rightSource,
       },
       mockSource

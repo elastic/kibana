@@ -6,7 +6,8 @@
  */
 
 import { serverUnavailable } from '@hapi/boom';
-import { z } from '@kbn/zod/v4';
+import { chatCompletionReasoningEfforts } from '@kbn/inference-common';
+import { lazySchema, z } from '@kbn/zod/v4';
 import { MAX_TEXT_LENGTH, MAX_TITLE_LENGTH } from '@kbn/significant-events-schema';
 import {
   freeFormContextSchema,
@@ -25,6 +26,7 @@ const startInvestigationMessage = {
 
 const startInvestigationModel = {
   connector_id: z.string().min(1).max(MAX_KEYWORD_LENGTH).optional(),
+  reasoning_level: lazySchema(() => z.enum(chatCompletionReasoningEfforts).optional()),
 };
 
 /**
@@ -107,6 +109,7 @@ export const startInvestigationRoute = createNightshiftInvestigationsServerRoute
     getInvestigationsClient,
     getAlertsClient,
     getEpisodeLookup,
+    alertContextProviders,
   }) => {
     const client = getInvestigationsClient(request);
     const { body } = params;
@@ -123,6 +126,15 @@ export const startInvestigationRoute = createNightshiftInvestigationsServerRoute
         const alerts = await fetchInvestigationAlertSnapshots({
           alertsClient,
           alertIds: body.subject.ids,
+          enrich: alertContextProviders
+            ? (snapshot, alert) =>
+                alertContextProviders.enrich({
+                  snapshot,
+                  alert,
+                  spaceId: lookup.spaceId,
+                  request,
+                })
+            : undefined,
           ...lookup,
         });
         return await client.start(
@@ -133,6 +145,7 @@ export const startInvestigationRoute = createNightshiftInvestigationsServerRoute
             trigger_type: 'manual',
             message: body.message,
             ...(body.connector_id ? { connector_id: body.connector_id } : {}),
+            ...(body.reasoning_level ? { reasoning_level: body.reasoning_level } : {}),
             ...(body.notificationDestinations
               ? { notificationDestinations: body.notificationDestinations }
               : {}),

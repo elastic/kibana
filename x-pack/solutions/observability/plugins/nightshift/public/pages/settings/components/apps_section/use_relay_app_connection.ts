@@ -44,10 +44,10 @@ export interface UseRelayAppConnection {
   isMutating: boolean;
   retryStatusRequest: () => void;
   connect: () => Promise<void>;
-  /** Accepts the workspace awaiting confirmation; rejecting it is `disconnect`. */
   confirm: (tenantKey: string) => Promise<void>;
-  /** With `tenantKey`, the server refuses if a different workspace is stored. */
-  disconnect: (tenantKey?: string) => Promise<void>;
+  /** Cancel OAuth or reject the workspace shown for confirmation without disconnecting an active app. */
+  cancelPendingInstall: (tenantKey?: string) => Promise<void>;
+  disconnect: () => Promise<void>;
 }
 
 export function useRelayAppConnection(): UseRelayAppConnection {
@@ -128,13 +128,15 @@ export function useRelayAppConnection(): UseRelayAppConnection {
     },
   });
 
-  const disconnectMutation = useMutation<SlackAppDisconnectResponse, Error, string | undefined>({
-    mutationFn: (tenantKey) => {
+  const disconnectMutation = useMutation<
+    SlackAppDisconnectResponse,
+    Error,
+    { cancelPendingInstall: true; tenantKey?: string } | undefined
+  >({
+    mutationFn: (body) => {
       pollDeadlineRef.current = 0;
-      return tenantKey
-        ? http.post<SlackAppDisconnectResponse>(DISCONNECT_ROUTE, {
-            body: JSON.stringify({ tenantKey }),
-          })
+      return body
+        ? http.post<SlackAppDisconnectResponse>(DISCONNECT_ROUTE, { body: JSON.stringify(body) })
         : http.post<SlackAppDisconnectResponse>(DISCONNECT_ROUTE);
     },
     onError: (error) => {
@@ -195,8 +197,11 @@ export function useRelayAppConnection(): UseRelayAppConnection {
     confirm: async (tenantKey) => {
       await confirmMutation.mutateAsync(tenantKey);
     },
-    disconnect: async (tenantKey) => {
-      await disconnectMutation.mutateAsync(tenantKey);
+    cancelPendingInstall: async (tenantKey) => {
+      await disconnectMutation.mutateAsync({ cancelPendingInstall: true, tenantKey });
+    },
+    disconnect: async () => {
+      await disconnectMutation.mutateAsync(undefined);
     },
   };
 }

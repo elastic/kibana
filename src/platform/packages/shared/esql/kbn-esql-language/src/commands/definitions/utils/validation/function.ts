@@ -42,6 +42,7 @@ import type {
 } from '../../types';
 import { resolveArgumentTypes } from '../expressions';
 import { applyTimeSeriesAggregateArgTypes } from '../time_series_aggregate_args';
+import { applyImplicitUnionCastArgTypes, hasImplicitUnionCast } from '../implicit_union_cast_args';
 import { getMatchingSignatures, getMaxMinNumberOfParams } from '../signatures';
 import { ColumnValidator } from './column';
 
@@ -98,7 +99,12 @@ class FunctionValidator {
 
     this.argTypes = applyTimeSeriesAggregateArgTypes(
       this.fn.args,
-      resolved.argTypes,
+      applyImplicitUnionCastArgTypes(
+        this.definition?.name ?? this.fn.name,
+        this.fn.args,
+        resolved.argTypes,
+        this.context.columns
+      ),
       this.context.isTimeseriesSource === true,
       this.definition?.type
     );
@@ -220,7 +226,7 @@ class FunctionValidator {
     }
 
     // Validate column arguments
-    const columnsToValidate: Array<ESQLColumn | ESQLIdentifier> = [];
+    const columnsToValidate: Array<{ column: ESQLColumn | ESQLIdentifier; index: number }> = [];
     const flatArgs = getArgumentsToValidate(this.fn.args);
     const skipUnsupportedOrConflictingColumnValidation = isTypeConversionFunction(
       this.definition.name
@@ -231,13 +237,16 @@ class FunctionValidator {
         !(this.definition.name === '=' && i === 0) && // don't validate left-hand side of assignment
         !(this.definition.name === 'as' && i === 1) // don't validate right-hand side of AS
       ) {
-        columnsToValidate.push(arg);
+        columnsToValidate.push({ column: arg, index: i });
       }
     }
 
-    const columnMessages = columnsToValidate.flatMap((arg) => {
-      return new ColumnValidator(arg, this.context, this.parentCommand.name, {
-        skipUnsupportedOrConflictingColumnValidation,
+    const { name: functionName } = this.definition;
+    const columnMessages = columnsToValidate.flatMap(({ column, index }) => {
+      return new ColumnValidator(column, this.context, this.parentCommand.name, {
+        skipUnsupportedOrConflictingColumnValidation:
+          skipUnsupportedOrConflictingColumnValidation ||
+          hasImplicitUnionCast(functionName, index, column, this.context.columns),
       }).validate();
     });
 

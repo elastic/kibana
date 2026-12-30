@@ -139,7 +139,7 @@ export class SliEmptyIndexCleanupTask {
         now: new Date(),
       });
     } catch (err) {
-      if (!isAbortError(err)) {
+      if (!(signal.aborted && isAbortError(err))) {
         return { state: {}, error: err };
       }
       this.logger.debug('Empty SLI index cleanup was cancelled');

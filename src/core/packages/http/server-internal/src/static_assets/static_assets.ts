@@ -20,6 +20,8 @@ export interface InternalStaticAssets {
   /**
    * Returns true if a CDN has been configured and should be used to serve static assets.
    * Should only be used in scenarios where different behavior has to be used when CDN is enabled or not.
+   *
+   * @note The value may change at runtime, so avoid caching it.
    */
   isUsingCdn(): boolean;
   /**
@@ -44,6 +46,12 @@ export interface InternalStaticAssets {
    * @note This could return a path or full URL depending on whether a CDN is configured.
    */
   prependPublicUrl(pathname: string): string;
+
+  /**
+   * Enables or disables serving the static assets from the configured CDN.
+   * It has no effect when no CDN is configured.
+   */
+  setCdnEnabled(enabled: boolean): void;
 }
 
 /** @internal */
@@ -57,24 +65,30 @@ export interface StaticAssetsParams {
  * Convention is for trailing slashes in pathnames are stripped.
  */
 export class StaticAssets implements InternalStaticAssets {
-  private readonly assetsHrefBase: string;
+  private readonly serverHrefBase: string;
+  private readonly cdnHrefBase?: string;
   private readonly assetsServerPathBase: string;
-  private readonly hasCdnHost: boolean;
+  /**
+   * Whether the configured CDN should be used. Until it's explicitly enabled, assets are served
+   * from the Kibana server, which can always serve them.
+   */
+  private cdnEnabled = false;
 
   constructor({ basePath, cdnConfig, shaDigest }: StaticAssetsParams) {
     const cdnBaseHref = cdnConfig.baseHref;
     if (cdnBaseHref) {
-      this.hasCdnHost = true;
-      this.assetsHrefBase = suffixPathnameToURLPathname(cdnBaseHref, shaDigest);
-    } else {
-      this.hasCdnHost = false;
-      this.assetsHrefBase = suffixPathnameToPathname(basePath.serverBasePath, shaDigest);
+      this.cdnHrefBase = suffixPathnameToURLPathname(cdnBaseHref, shaDigest);
     }
+    this.serverHrefBase = suffixPathnameToPathname(basePath.serverBasePath, shaDigest);
     this.assetsServerPathBase = `/${shaDigest}`;
   }
 
+  public setCdnEnabled(enabled: boolean) {
+    this.cdnEnabled = enabled;
+  }
+
   public isUsingCdn() {
-    return this.hasCdnHost;
+    return this.cdnEnabled && this.cdnHrefBase !== undefined;
   }
 
   /**
@@ -82,14 +96,15 @@ export class StaticAssets implements InternalStaticAssets {
    * other hrefs to static assets.
    */
   public getHrefBase(): string {
-    return this.assetsHrefBase;
+    const { cdnEnabled, cdnHrefBase, serverHrefBase } = this;
+    return cdnEnabled && cdnHrefBase !== undefined ? cdnHrefBase : serverHrefBase;
   }
 
   public getPluginAssetHref(pluginName: string, assetPath: string): string {
     if (assetPath.startsWith('/')) {
       assetPath = assetPath.slice(1);
     }
-    return `${this.assetsHrefBase}/plugins/${pluginName}/assets/${removeSurroundingSlashes(
+    return `${this.getHrefBase()}/plugins/${pluginName}/assets/${removeSurroundingSlashes(
       assetPath
     )}`;
   }
@@ -99,10 +114,10 @@ export class StaticAssets implements InternalStaticAssets {
   }
 
   public prependPublicUrl(pathname: string): string {
-    if (this.hasCdnHost) {
-      return suffixPathnameToURLPathname(this.assetsHrefBase, pathname);
+    if (this.isUsingCdn()) {
+      return suffixPathnameToURLPathname(this.getHrefBase(), pathname);
     }
-    return suffixPathnameToPathname(this.assetsHrefBase, pathname);
+    return suffixPathnameToPathname(this.getHrefBase(), pathname);
   }
 
   public getPluginServerPath(pluginName: string, assetPath: string): string {

@@ -16,5 +16,7 @@
   "kbn_references": [
     "@kbn/rule-data-utils",
     "@kbn/safer-lodash-set",
+    "@kbn/es-query",
+    "@kbn/field-types",
   ]
 }

@@ -32,8 +32,6 @@ import {
 } from '../../../../../../../../common/services';
 import { FLEET_APM_PACKAGE } from '../../../../../../../../common/constants';
 
-import { ExperimentalFeaturesService } from '../../../../../services';
-
 import {
   isOnlyAgentlessPolicyTemplate,
   isOnlyAgentlessIntegration,
@@ -198,7 +196,7 @@ export const useAvailablePackages = ({
   prereleaseIntegrationsEnabled: boolean;
   /**
    * When true, packages sharing a `group` id are collapsed into a single collection
-   * tile (subject to the `enableIntegrationCollectionTiles` feature flag).
+   * tile.
    * Omit or pass false in contexts where collection tiles are not appropriate
    * (e.g. the agent policy add-integration flyout).
    * Hosts outside the Integrations app that enable this must also pass
@@ -286,7 +284,6 @@ export const useAvailablePackages = ({
     [eprIntegrationList]
   );
 
-  const { enableIntegrationCollectionTiles } = ExperimentalFeaturesService.get();
   // `authz` is not provided when the hook is used outside of Fleet (e.g. Observability onboarding),
   // where the privileges are enforced by the destination page.
   const canAddIntegration = useAuthz()?.integrations?.all ?? true;
@@ -302,7 +299,7 @@ export const useAvailablePackages = ({
     let itemsToMap: Array<PackageListItem | CustomIntegration>;
     let extraCards: IntegrationCardItem[] = [];
 
-    if (enableIntegrationCollectionTiles && enableCollectionGrouping) {
+    if (enableCollectionGrouping) {
       const { collectionCards, ungroupedItems } = applyGrouping({
         items: eprAndCustomPackages,
         getHref,
@@ -340,7 +337,6 @@ export const useAvailablePackages = ({
     canAddIntegration,
     applyOnboardingOverride,
     enableCollectionGrouping,
-    enableIntegrationCollectionTiles,
     getAbsolutePath,
     getHref,
     eprPackagesWithoutApm,

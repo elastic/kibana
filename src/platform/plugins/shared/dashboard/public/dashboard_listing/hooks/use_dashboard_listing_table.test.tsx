@@ -198,11 +198,10 @@ describe('useDashboardListingTable', () => {
     );
 
     await act(async () => {
-      await result.current.contentListProviderProps.features?.contentEditor?.onSave?.({
-        id: 'test-id',
-        title: 'New title',
-        tags: [],
-      });
+      await result.current.contentListProviderProps.features?.contentEditor?.onSave?.(
+        { id: 'test-id', title: 'New title', tags: [] },
+        { id: 'test-id', title: 'Old title' }
+      );
     });
 
     const payload = (dashboardClient.update as jest.Mock).mock.lastCall[1];

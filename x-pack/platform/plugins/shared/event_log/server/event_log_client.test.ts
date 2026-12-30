@@ -281,6 +281,19 @@ describe('EventLogStart', () => {
         includeSpaceAgnostic: true,
       });
     });
+    test('passes the excluded IDs to the query', async () => {
+      await eventLogClient.aggregateEventsWithAuthFilter(
+        'saved-object-type',
+        testAuthFilter,
+        { aggs: { myAgg: {} } },
+        undefined,
+        true,
+        ['excluded-1', 'excluded-2']
+      );
+      expect(esContext.esAdapter.aggregateEventsWithAuthFilter).toHaveBeenCalledWith(
+        expect.objectContaining({ excludedIds: ['excluded-1', 'excluded-2'] })
+      );
+    });
   });
 
   describe('softDeleteByQuery', () => {

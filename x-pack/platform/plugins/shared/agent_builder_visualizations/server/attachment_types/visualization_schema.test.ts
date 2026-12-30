@@ -110,6 +110,18 @@ describe('visualizationAttachmentDataSchema', () => {
     expect(result.success).toBe(true);
   });
 
+  it('accepts an embeddable copy of another panel type', () => {
+    const result = visualizationAttachmentDataSchema.safeParse({
+      renderer: 'embeddable',
+      query: '',
+      title: 'Flights map',
+      visualization: { type: 'map', config: { layers: [] } },
+      context: { query: { expression: 'host:a', language: 'kql' } },
+    });
+
+    expect(result.success).toBe(true);
+  });
+
   describe('custom content', () => {
     it('accepts a custom content attachment backed by a query', () => {
       const result = visualizationAttachmentDataSchema.safeParse({

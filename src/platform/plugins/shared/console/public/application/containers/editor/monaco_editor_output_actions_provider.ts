@@ -204,7 +204,14 @@ export class MonacoEditorOutputActionsProvider {
     this.editor.setSelection(new monaco.Selection(0, 0, 0, 0));
   }
 
-  public async getParsedOutput(): Promise<string> {
+  /**
+   * The selected responses as displayed. `getCopyText` is called with the line each selected
+   * response starts on and can return the text to use for it instead, e.g. to copy JSON rather
+   * than its triple-quoted display form.
+   */
+  public async getParsedOutput(
+    getCopyText?: (startLineNumber: number) => string | undefined
+  ): Promise<string> {
     const model = this.editor.getModel();
 
     if (!model) {
@@ -215,7 +222,7 @@ export class MonacoEditorOutputActionsProvider {
     const selectedRequests = await this.getSelectedParsedOutput();
 
     for (const request of selectedRequests) {
-      const dataString = model
+      const displayedText = model
         .getValueInRange({
           startLineNumber: request.startLineNumber,
           startColumn: 1,
@@ -223,6 +230,7 @@ export class MonacoEditorOutputActionsProvider {
           endColumn: model.getLineMaxColumn(request.endLineNumber),
         })
         .trim();
+      const dataString = getCopyText?.(request.startLineNumber) ?? displayedText;
 
       selectedRequestsString += dataString + '\n';
     }

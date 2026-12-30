@@ -358,9 +358,48 @@ describe('filterOptionsAggs', () => {
 
     expect(JSON.stringify(optionsOf(aggs, 'browser').filter)).not.toContain('Chrome');
   });
+
+  it('counts every selection separately, matching saved page URLs as the page filter does', () => {
+    const aggs = filterOptionsAggs(
+      {
+        pageUrl: [...include('/cart?ref=home'), ...exclude('/blog', '/products/:id?')],
+      },
+      undefined
+    );
+    expect(aggs.pageUrlOptions.aggs?.selected.filters).toEqual({
+      keyed: false,
+      filters: {
+        '/cart?ref=home': { term: { [PAGE_FIELD]: '/cart' } },
+        '/blog': { term: { [PAGE_FIELD]: '/blog' } },
+        '/products/:id?': { term: { [PAGE_FIELD]: '/products/:id?' } },
+      },
+    });
+    expect(aggs.browserOptions.aggs).not.toHaveProperty('selected');
+  });
 });
 
 describe('toFilterOptions', () => {
+  it('uses exact counts for selected values even outside the top terms', () => {
+    expect(
+      toFilterOptions({
+        browserOptions: {
+          values: { buckets: [{ key: 'Chrome', doc_count: 7 }] },
+          selected: {
+            buckets: [
+              { key: 'Chrome', doc_count: 9 },
+              { key: 'Safari', doc_count: 1 },
+              { key: 'Firefox', doc_count: 0 },
+            ],
+          },
+        },
+      }).browser
+    ).toEqual([
+      { key: 'Chrome', count: 9 },
+      { key: 'Safari', count: 1 },
+      { key: 'Firefox', count: 0 },
+    ]);
+  });
+
   it('has no values for empty data', () => {
     expect(toFilterOptions()).toEqual({
       browser: [],

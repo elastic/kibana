@@ -10,6 +10,7 @@ import { transformTimeRangeOut, transformTitlesOut } from '@kbn/presentation-pub
 import { flow } from 'lodash';
 import type { DrilldownTransforms } from '@kbn/embeddable-plugin/common';
 import { MAP_SAVED_OBJECT_TYPE } from '../../constants';
+import { transformSettingsOut } from '../../content_management/transform_settings_out';
 import { transformMapAttributesOut } from '../../content_management/transform_map_attributes_out';
 import { MAP_SAVED_OBJECT_REF_NAME } from './get_transform_in';
 import type { StoredMapEmbeddableState } from './types';
@@ -23,7 +24,11 @@ export function getTransformOut(transformDrilldownsOut: DrilldownTransforms['tra
     const transformsFlow = flow(
       transformTitlesOut<StoredMapEmbeddableState>,
       transformTimeRangeOut<StoredMapEmbeddableState>,
-      (state: StoredMapEmbeddableState) => transformDrilldownsOut(state, panelReferences)
+      (state: StoredMapEmbeddableState) => transformDrilldownsOut(state, panelReferences),
+      (state: StoredMapEmbeddableState) =>
+        state.mapSettings
+          ? { ...state, mapSettings: transformSettingsOut(state.mapSettings) }
+          : state
     );
     const state = transformsFlow(storedState);
 

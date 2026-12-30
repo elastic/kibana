@@ -6,9 +6,9 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import type { ListResponse } from '@kbn/entity-inventory-plugin/common';
+import type { DetailsResponse, ListResponse } from '@kbn/entity-inventory-plugin/common';
 
-/** One problem with a source of a list response: a lost probe or query, or a partial result. */
+/** One problem with a source of a list or details response: a lost probe or query, or a partial result. */
 export interface SourceProblem {
   indexPattern: string;
   /** The HTTP status Elasticsearch answered with; null when there was none. */
@@ -24,15 +24,32 @@ const PARTIAL_RESULT_REASON = i18n.translate(
   }
 );
 
+const DETAILS_PARTIAL_RESULT_REASON = i18n.translate(
+  'xpack.entityInventoryApp.sourceProblems.detailsPartialResultReason',
+  {
+    defaultMessage:
+      'partial result: some shards or clusters did not answer, so metric trends may be incomplete',
+  }
+);
+
+const toSourceProblems = (
+  { probes, queries }: Pick<ListResponse | DetailsResponse, 'probes' | 'queries'>,
+  partialResultReason: string
+): SourceProblem[] =>
+  [...probes, ...queries].flatMap(({ indexPattern, isPartial, error }) => [
+    ...(isPartial ? [{ indexPattern, status: null, reason: partialResultReason }] : []),
+    ...(error ? [{ indexPattern, status: error.status, reason: error.reason }] : []),
+  ]);
+
 /**
  * The problems of a list response: the probes', then the queries' in plan order, each partial
  * result before the error of the same probe or query.
  */
-export const listSourceProblems = ({
-  probes,
-  queries,
-}: Pick<ListResponse, 'probes' | 'queries'>): SourceProblem[] =>
-  [...probes, ...queries].flatMap(({ indexPattern, isPartial, error }) => [
-    ...(isPartial ? [{ indexPattern, status: null, reason: PARTIAL_RESULT_REASON }] : []),
-    ...(error ? [{ indexPattern, status: error.status, reason: error.reason }] : []),
-  ]);
+export const listSourceProblems = (
+  list: Pick<ListResponse, 'probes' | 'queries'>
+): SourceProblem[] => toSourceProblems(list, PARTIAL_RESULT_REASON);
+
+/** The problems of a `_details` response in the same order as `listSourceProblems`, a partial result reading that metric trends may be incomplete. */
+export const listDetailsSourceProblems = (
+  details: Pick<DetailsResponse, 'probes' | 'queries'>
+): SourceProblem[] => toSourceProblems(details, DETAILS_PARTIAL_RESULT_REASON);

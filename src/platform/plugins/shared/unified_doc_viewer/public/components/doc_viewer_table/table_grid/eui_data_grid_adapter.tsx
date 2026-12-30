@@ -12,7 +12,6 @@ import type {
   EuiDataGridProps,
   EuiDataGridRefProps,
   EuiDataGridStyle,
-  IconType,
   UseEuiTheme,
 } from '@elastic/eui';
 import { EuiDataGrid, EuiIconTip, EuiSpacer, euiFontSize } from '@elastic/eui';
@@ -20,22 +19,14 @@ import { css } from '@emotion/react';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { KbnWarningCallout } from '@kbn/ui-callout';
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import { cellActionIcons } from './cell_action_icons';
 import type {
-  TableGridCellActionIcon,
   TableGridCellActionDefinition,
   TableGridCellAddress,
   TableGridCellContext,
   TableGridColumn,
   TableGridModel,
 } from './model';
-
-const actionIcons: Record<TableGridCellActionIcon, IconType> = {
-  add: 'plusCircle',
-  copy: 'copy',
-  filter: 'filter',
-  remove: 'cross',
-  subtract: 'minusCircle',
-};
 
 const getCellContext = <TRow,>(
   model: Pick<TableGridModel<TRow>, 'getRowId' | 'rows'>,
@@ -94,7 +85,7 @@ export const getEuiCellActions = <TRow,>({
       return (
         <Component
           data-test-subj={action.dataTestSubj}
-          iconType={actionIcons[action.icon]}
+          iconType={cellActionIcons[action.icon]}
           title={action.label}
           flush="left"
           onClick={action.onExecute}

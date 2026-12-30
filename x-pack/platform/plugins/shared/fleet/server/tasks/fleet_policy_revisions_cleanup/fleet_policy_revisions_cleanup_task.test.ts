@@ -11,8 +11,6 @@ import { coreMock } from '@kbn/core/server/mocks';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
 import type { ConcreteTaskInstance } from '@kbn/task-manager-plugin/server';
 
-import { appContextService } from '../../services';
-
 import {
   FleetPolicyRevisionsCleanupTask,
   TYPE,
@@ -28,8 +26,6 @@ jest.mock('./sweep_orphaned_fleet_policies');
 const mockedSweepOrphanedFleetPolicies = sweepOrphanedFleetPolicies as jest.MockedFunction<
   typeof sweepOrphanedFleetPolicies
 >;
-
-const mockAppContextService = appContextService as jest.Mocked<typeof appContextService>;
 
 const expectedDeleteByQueryConfig = {
   conflicts: 'proceed',
@@ -77,12 +73,6 @@ describe('FleetPolicyRevisionsCleanupTask', () => {
     });
 
     logFactory.get.mockReturnValue(logger);
-
-    // Setup app context service mocks
-    mockAppContextService.getExperimentalFeatures.mockReturnValue({
-      enableFleetPolicyRevisionsCleanupTask: true,
-      enableFleetOrphanedPolicySweep: true,
-    } as any);
 
     // Default: orphan sweep finds nothing to delete
     mockedSweepOrphanedFleetPolicies.mockResolvedValue({ deletedCount: 0 });
@@ -187,19 +177,6 @@ describe('FleetPolicyRevisionsCleanupTask', () => {
   describe('runTask', () => {
     beforeEach(async () => {
       await mockTask.start({ taskManager: mockTaskManagerStart });
-    });
-
-    it('should skip execution when feature flag is disabled', async () => {
-      mockAppContextService.getExperimentalFeatures.mockReturnValue({
-        enableFleetPolicyRevisionsCleanupTask: false,
-      } as any);
-
-      await mockTask.runTask(taskInstance, mockCore, signal);
-
-      expect(logger.debug).toHaveBeenCalledWith(
-        '[FleetPolicyRevisionsCleanupTask] Aborting runTask: fleet policy revision cleanup task feature is disabled'
-      );
-      expect(mockCore.getStartServices).not.toHaveBeenCalled();
     });
 
     it('should log errors if one is thrown', async () => {
@@ -561,21 +538,6 @@ describe('FleetPolicyRevisionsCleanupTask', () => {
       expect(logger.info).toHaveBeenCalledWith(
         expect.stringContaining('Orphan sweep removed 5 documents')
       );
-    });
-
-    it('should skip the orphan sweep when enableFleetOrphanedPolicySweep is disabled', async () => {
-      mockAppContextService.getExperimentalFeatures.mockReturnValue({
-        enableFleetPolicyRevisionsCleanupTask: true,
-        enableFleetOrphanedPolicySweep: false,
-      } as any);
-
-      mockEsClient.search.mockResolvedValue({
-        aggregations: { latest_revisions_by_policy_id: { buckets: [] } },
-      } as any);
-
-      await mockTask.runTask(taskInstance, mockCore, signal);
-
-      expect(mockedSweepOrphanedFleetPolicies).not.toHaveBeenCalled();
     });
   });
 

@@ -48,7 +48,7 @@ dependsOn:
   - '@kbn/config-schema'
   - '@kbn/std'
   - '@kbn/core-logging-server-mocks'
-  - '@kbn/core-node-server-mocks'
+  - '@kbn/core-node-server'
   - '@kbn/core-elasticsearch-server-mocks'
   - '@kbn/core-saved-objects-base-server-mocks'
   - '@kbn/core-saved-objects-server-mocks'
@@ -117,7 +117,6 @@ dependsOn:
   - '@kbn/core-capabilities-common'
   - '@kbn/core-base-common-internal'
   - '@kbn/core-http-common'
-  - '@kbn/core-node-server'
   - '@kbn/core-ui-settings-common'
   - '@kbn/core-ui-settings-server'
   - '@kbn/core-i18n-server'
@@ -174,6 +173,7 @@ dependsOn:
   - '@kbn/core-feature-flags-browser-mocks'
   - '@kbn/core-feature-flags-server'
   - '@kbn/core-pubsub-server'
+  - '@kbn/core-pubsub-server-internal'
   - '@kbn/core-feature-flags-server-mocks'
   - '@kbn/core-feature-flags-server-internal'
   - '@kbn/core-pricing-browser'
@@ -188,6 +188,7 @@ dependsOn:
   - '@kbn/core-user-storage-common'
   - '@kbn/core-http-server-utils'
   - '@kbn/ols'
+  - '@kbn/ci-stats-reporter'
 tags:
   - core
   - package

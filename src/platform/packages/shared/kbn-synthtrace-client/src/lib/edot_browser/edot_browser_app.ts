@@ -44,7 +44,10 @@ export class EdotBrowserApp {
   }
 
   /** A browser of the given profile running this app. */
-  client(profile: BrowserProfile, options?: EdotBrowserClientOptions): EdotBrowserClient {
+  client(
+    profile: Pick<BrowserProfile, 'resourceAttributes'>,
+    options?: EdotBrowserClientOptions
+  ): EdotBrowserClient {
     return new EdotBrowserClient(
       { ...this.resourceAttributes, ...profile.resourceAttributes },
       options

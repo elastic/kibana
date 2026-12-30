@@ -8,6 +8,7 @@
 import type { ActionMetadata } from '@kbn/workflows';
 import { actionCategorySchema, actionImpactSchema } from '@kbn/workflows';
 import { z, lazySchema } from '@kbn/zod/v4';
+import { ArrayFromString } from '@kbn/zod-helpers/v4';
 import { MAX_CHARTS_SUMMARY_BUCKETS, PROPOSAL_CATEGORY_TODO } from './constants';
 
 /**
@@ -33,18 +34,24 @@ export type ProposalDecisionMode = z.infer<typeof proposalDecisionModeSchema>;
  * approval of a proposal that carries no action; without it both would sit at
  * `pending` forever, indistinguishable from awaiting. `expired` means nobody
  * answered in time, so `dismissed` no longer does double duty for "declined"
- * and "deadline passed".
+ * and "deadline passed". `aborted` means nobody answered and the proposal ended
+ * before its deadline: the workflow behind it stopped (cancelled, timed out, failed,
+ * or out of attempts), or a caller withdrew it because it can no longer be applied.
+ * A deadline still ahead is never reported as passed.
  */
-export const proposalStatusSchema = z.enum([
-  'pending',
-  'executing',
-  'succeeded',
-  'failed',
-  'expired',
-  'no_action',
-  /** Replaced by a revision, not rejected — distinct from `dismissed`/`no_action`. */
-  'superseded',
-]);
+export const proposalStatusSchema = lazySchema(() =>
+  z.enum([
+    'pending',
+    'executing',
+    'succeeded',
+    'failed',
+    'expired',
+    'aborted',
+    'no_action',
+    /** Replaced by a revision, not rejected — distinct from `dismissed`/`no_action`. */
+    'superseded',
+  ])
+);
 export type ProposalStatus = z.infer<typeof proposalStatusSchema>;
 
 /** Same vocabulary an action declares about itself, so the two cannot drift. */
@@ -120,6 +127,7 @@ export type DismissReason = z.infer<typeof dismissReasonSchema>;
  * unbounded body cannot be used to exhaust memory or the index.
  */
 const MAX_ID_LENGTH = 256;
+const MAX_ACTION_WORKFLOW_IDS = 20;
 const MAX_NAME_LENGTH = 256;
 /** One line in a queue row, and written by a worker's LLM, so it is kept short. */
 export const MAX_TITLE_LENGTH = 256;
@@ -390,7 +398,7 @@ export const MAX_PROPOSALS_PAGE_OFFSET = 10_000 - MAX_PROPOSALS_PAGE_SIZE;
  * "Awaiting a human" is `status: 'pending'` and needs no filter of its own:
  * `pending` is only ever valid while undecided, so the status already says it.
  * The complementary query — "no human ever answered", which also takes in
- * `expired` — is not expressible here, because nothing needs it yet.
+ * `expired` and `aborted` — is not expressible here, because nothing needs it yet.
  */
 export const proposalFiltersSchema = z.object({
   status: proposalStatusSchema.optional(),
@@ -419,6 +427,10 @@ export const listProposalsQuerySchema = lazySchema(() =>
   proposalFiltersSchema.extend({
     /** Filters to proposals in the given action category. */
     category: proposalCategorySchema.optional(),
+    /** Comma-separated action workflow ids; matches proposals for any of them. */
+    actionWorkflowIds: ArrayFromString(z.string().min(1).max(MAX_ID_LENGTH))
+      .pipe(z.array(z.string()).min(1).max(MAX_ACTION_WORKFLOW_IDS))
+      .optional(),
     /** Bounds the closed queue to a recency window rather than all decided history. */
     decidedWithinHours: z.coerce.number().int().min(1).max(168).optional(),
     /**
@@ -494,9 +506,10 @@ export interface ProposalChartsSummaryResponse {
  *
  * Reads the status, not the decision: `pending` is the only status valid while
  * undecided *and* unsettled, so it is the whole condition. The decision is the
- * wrong axis here because an `expired` proposal has none either — it was
- * settled by a deadline rather than a person — and treating that as "still
- * open" puts a decision nobody can make back in the queue.
+ * wrong axis here because an `expired` or `aborted` proposal has none either —
+ * it was settled by a deadline or a stopped workflow rather than a person — and
+ * treating that as "still open" puts a decision nobody can make back in the
+ * queue.
  */
 export const isAwaitingDecision = (proposal: Pick<Proposal, 'status'>): boolean =>
   proposal.status === 'pending';
@@ -547,6 +560,21 @@ export const isAwaitingRetry = (
 export const isExpired = (proposal: Pick<Proposal, 'status'>): boolean =>
   proposal.status === 'expired';
 
+/** Settled because the workflow behind it stopped before anyone decided and before its deadline. */
+export const isAborted = (proposal: Pick<Proposal, 'status'>): boolean =>
+  proposal.status === 'aborted';
+
+/**
+ * The terminal status for an undecided proposal that is settled without an explicit one:
+ * `expired` once its deadline has passed, `aborted` before it. No deadline means none can
+ * pass, so a proposal without `expiresAt` is `aborted`.
+ */
+export const undecidedEndStatus = (
+  proposal: Pick<Proposal, 'expiresAt'>,
+  now: number
+): 'expired' | 'aborted' =>
+  proposal.expiresAt !== undefined && Date.parse(proposal.expiresAt) <= now ? 'expired' : 'aborted';
+
 /**
  * Gives the phase of each status. It is a `Record` over every `ProposalStatus`. If you add a
  * status and do not place it here, the compiler reports an error. The groups below come from this
@@ -564,6 +592,7 @@ const PROPOSAL_STATUS_PHASE = {
   succeeded: 'settled',
   failed: 'settled',
   expired: 'settled',
+  aborted: 'settled',
   no_action: 'settled',
   superseded: 'replaced',
 } as const satisfies Record<ProposalStatus, 'open' | 'settled' | 'replaced'>;

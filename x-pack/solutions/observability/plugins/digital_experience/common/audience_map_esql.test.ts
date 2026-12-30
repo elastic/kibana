@@ -27,6 +27,8 @@ describe('audienceMapQuery', () => {
 
     expect(query).toContain('attributes.client.geo.country_iso_code');
     expect(query).toContain('resource.attributes.client.geo.country_iso_code');
+    expect(query).toContain('attributes.geo.country.iso_code');
+    expect(query).toContain('resource.attributes.geo.country.iso_code');
     expect(query).toContain('| WHERE country IS NOT NULL');
   });
 

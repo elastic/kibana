@@ -123,6 +123,8 @@ export interface RunAgentStackEntry {
   agentName?: string;
   conversationId?: string;
   executionId?: string;
+  /** Id of the top execution of this run's tree: its own on a root, else inherited. */
+  rootExecutionId?: string;
   origin?: ConversationOriginType;
 }
 
@@ -186,7 +188,7 @@ export interface ToolInvocationParams<TParams = Record<string, unknown>> {
  */
 export interface RunApprovals {
   /**
-   * Destructive APIs the run may call without a user confirmation.
+   * Write APIs the run may call without a user confirmation.
    */
   autoApprovedApis?: AutoApprovedApi[];
 }

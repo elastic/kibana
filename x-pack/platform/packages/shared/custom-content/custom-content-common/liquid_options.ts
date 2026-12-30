@@ -46,3 +46,16 @@ export const CUSTOM_CONTENT_LIQUID_OPTIONS: Readonly<SafeLiquidEngineOptions> = 
   memoryLimit: 100_000_000,
   parseLimit: 1_000_000,
 };
+
+/**
+ * Filters a template may not use: `raw` turns off the escaping of a value, so data could write
+ * markup. The renderer makes each a no-op and the server rejects the template.
+ */
+export const CUSTOM_CONTENT_FORBIDDEN_FILTERS: readonly string[] = ['raw'];
+
+/**
+ * Tags that write a value without escaping it (only `{{ }}` applies `outputEscape`). The server
+ * rejects them in a generated template, and the renderer makes them escape, so a saved panel that
+ * uses one keeps rendering (markup it writes itself shows as text).
+ */
+export const CUSTOM_CONTENT_UNESCAPED_TAGS: readonly string[] = ['echo', 'cycle'];

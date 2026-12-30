@@ -49,6 +49,51 @@ describe('backendSpansSearch', () => {
     expect(request.aggs.traces.terms).toEqual({ field: 'trace.id', size: 2 });
   });
 
+  it("leaves out the spans the app's mobile SDK wrote, instead of the browser SDK's, when given its service name", () => {
+    const { must_not: mustNot } = backendSpansSearch({
+      indices: 'traces-apm*',
+      traceIds: TRACE_IDS,
+      start: 0,
+      end: 1,
+      excludeServiceName: 'shop-mobile',
+    }).query.bool;
+
+    expect(mustNot).toEqual([
+      {
+        bool: {
+          filter: [
+            { term: { 'service.name': 'shop-mobile' } },
+            {
+              bool: {
+                should: [
+                  { terms: { 'resource.attributes.telemetry.distro.name': ['elastic'] } },
+                  { terms: { 'telemetry.distro.name': ['elastic'] } },
+                ],
+                minimum_should_match: 1,
+              },
+            },
+            {
+              bool: {
+                should: [
+                  {
+                    terms: {
+                      'resource.attributes.os.name': ['Android', 'iOS', 'iPadOS'],
+                    },
+                  },
+                  { terms: { 'os.name': ['Android', 'iOS', 'iPadOS'] } },
+                ],
+                minimum_should_match: 1,
+              },
+            },
+          ],
+        },
+      },
+      { terms: { 'processor.event': ['error', 'metric'] } },
+    ]);
+    // A backend service of the same name is not a mobile SDK, so its spans still count.
+    expect(mustNot).not.toContainEqual({ term: { 'service.name': 'shop-mobile' } });
+  });
+
   it('counts the transactions of each trace, which APM opens a trace by, as native OTel spans have none', () => {
     const { aggs } = backendSpansSearch({
       indices: 'traces-apm*,traces-*.otel-*',
@@ -134,13 +179,36 @@ describe('getBackendTraces', () => {
       end: 1,
     });
 
-    expect(traces).toEqual(
-      new Map([
+    expect(traces).toEqual({
+      traces: new Map([
         [TRACE_IDS[0], { spanCount: 7, openableInApm: true }],
         [TRACE_IDS[1], { spanCount: 3, openableInApm: false }],
-      ])
-    );
+      ]),
+      complete: true,
+    });
     expect(client.search).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['a shard failed', { _shards: { total: 2, successful: 1, failed: 1 } }],
+    ['a cluster was skipped', { _clusters: { total: 2, successful: 1, skipped: 1 } }],
+    ['the search timed out', { timed_out: true }],
+  ])('is not complete when %s', async (_name, metadata) => {
+    const { client, esClient } = createTracedEsClientMock();
+    client.search.mockResolvedValue({
+      ...metadata,
+      aggregations: { traces: { buckets: [] } },
+    } as never);
+
+    const { complete } = await getBackendTraces({
+      esClient,
+      indices: 'traces-apm*',
+      traceIds: TRACE_IDS,
+      start: 0,
+      end: 1,
+    });
+
+    expect(complete).toBe(false);
   });
 
   it('does not search without a trace', async () => {
@@ -154,7 +222,7 @@ describe('getBackendTraces', () => {
       end: 1,
     });
 
-    expect(traces).toEqual(new Map());
+    expect(traces).toEqual({ traces: new Map(), complete: true });
     expect(client.search).not.toHaveBeenCalled();
   });
 
@@ -164,7 +232,7 @@ describe('getBackendTraces', () => {
 
     await expect(
       getBackendTraces({ esClient, indices: 'x', traceIds: TRACE_IDS, start: 0, end: 1 })
-    ).resolves.toEqual(new Map());
+    ).resolves.toEqual({ traces: new Map(), complete: true });
   });
 });
 
@@ -181,7 +249,7 @@ describe('getBackendTracesOfRequests', () => {
     const getBackendIndices = jest.fn().mockResolvedValue('traces-apm*,traces-*.otel-*');
     const run = (
       requests: ReturnType<typeof request>[],
-      { maxTraces }: { maxTraces?: number } = {}
+      { maxTraces, cluster }: { maxTraces?: number; cluster?: string } = {}
     ) =>
       getBackendTracesOfRequests({
         esClient,
@@ -190,6 +258,7 @@ describe('getBackendTracesOfRequests', () => {
         requests,
         maxTraces,
         description: 'the test traces',
+        cluster,
       });
     return { client, logger, getBackendIndices, run };
   };
@@ -253,6 +322,55 @@ describe('getBackendTracesOfRequests', () => {
     ]);
   });
 
+  it('leaves out a trace not found by a search that did not reach every cluster, as unknown', async () => {
+    const { client, run } = setup();
+    client.search.mockResolvedValue({
+      _clusters: { total: 2, successful: 1, skipped: 1 },
+      aggregations: {
+        traces: { buckets: [{ key: 'a', doc_count: 2, transactions: { doc_count: 0 } }] },
+      },
+    } as never);
+
+    const traces = await run([
+      request('a', '2021-01-18T12:30:00.000Z'),
+      request('b', '2021-01-18T12:30:00.000Z'),
+    ]);
+
+    expect([...(traces?.keys() ?? [])]).toEqual(['a']);
+  });
+
+  it("reads a remote cluster's request's trace in Discover, on that cluster", async () => {
+    const { client, getBackendIndices, run } = setup();
+    getBackendIndices.mockResolvedValue('eu-west:traces-apm*');
+    client.search.mockResolvedValue({
+      aggregations: {
+        traces: { buckets: [{ key: 'a', doc_count: 2, transactions: { doc_count: 1 } }] },
+      },
+    } as never);
+
+    const traces = await run([request('a', '2021-01-18T12:30:00.000Z')], { cluster: 'eu-west' });
+
+    expect(traces?.get('a')).toEqual({
+      spanCount: 2,
+      openableInApm: false,
+      traceIndices: 'eu-west:traces-apm*',
+    });
+  });
+
+  it("opens this cluster's request's trace in APM, even when APM's indices name remote clusters", async () => {
+    const { client, getBackendIndices, run } = setup();
+    getBackendIndices.mockResolvedValue('traces-apm*,remote:traces-apm*');
+    client.search.mockResolvedValue({
+      aggregations: {
+        traces: { buckets: [{ key: 'a', doc_count: 2, transactions: { doc_count: 1 } }] },
+      },
+    } as never);
+
+    const traces = await run([request('a', '2021-01-18T12:30:00.000Z')]);
+
+    expect(traces?.get('a')).toEqual({ spanCount: 2, openableInApm: true, traceIndices: null });
+  });
+
   it('looks for the traces up to the most it is allowed, over the time of those only', async () => {
     const { client, run } = setup();
     client.search.mockResolvedValue({ aggregations: { traces: { buckets: [] } } } as never);
@@ -279,6 +397,16 @@ describe('getBackendTracesOfRequests', () => {
 
     await expect(run([])).resolves.toBeUndefined();
     expect(getBackendIndices).not.toHaveBeenCalled();
+    expect(client.search).not.toHaveBeenCalled();
+  });
+
+  it('has no traces, and does not search every index, without an index to look in', async () => {
+    const { client, getBackendIndices, run } = setup();
+    getBackendIndices.mockResolvedValue('');
+
+    await expect(
+      run([request('a', '2021-01-18T12:30:00.000Z')], { cluster: 'eu-west' })
+    ).resolves.toBeUndefined();
     expect(client.search).not.toHaveBeenCalled();
   });
 

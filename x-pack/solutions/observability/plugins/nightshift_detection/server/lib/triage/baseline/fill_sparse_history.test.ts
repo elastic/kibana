@@ -5,11 +5,11 @@
  * 2.0.
  */
 
+import { MINUTE_MS } from '../../../../common/time';
 import { fillSparseHistory } from './fill_sparse_history';
 
-const MINUTE = 60_000;
 const T0 = 1_700_000_040_000; // on a minute boundary
-const minute = (n: number) => T0 + n * MINUTE;
+const minute = (n: number) => T0 + n * MINUTE_MS;
 
 const fill = (input: Partial<Parameters<typeof fillSparseHistory>[0]>) =>
   fillSparseHistory({

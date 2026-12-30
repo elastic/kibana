@@ -17,7 +17,12 @@ import {
 import { CONNECTOR_ID as MCP_CONNECTOR_TYPE_ID } from '@kbn/connector-schemas/mcp/constants';
 import { loggerMock, type MockedLogger } from '@kbn/logging-mocks';
 import { createToolHandlerContextMock } from '../../../../test_utils/runner';
-import { getMcpToolType, listMcpTools, getNamedMcpTools } from './tool_type';
+import {
+  getMcpToolType,
+  listMcpTools,
+  getNamedMcpTools,
+  MCP_LIST_TOOLS_FAILURE_RETRY_MS,
+} from './tool_type';
 
 jest.mock('@kbn/zod/v4/from_json_schema', () => ({
   fromJSONSchema: jest.fn(),
@@ -705,7 +710,7 @@ describe('MCP tool_type', () => {
         expect(schema.shape).toEqual({});
         expect(mockActionsClient.execute).not.toHaveBeenCalled();
         expect(mockLogger.warn).toHaveBeenCalledWith(
-          "Failed to list tools for MCP tool 'test_tool' on connector 'test-connector-id', falling back to an empty schema: " +
+          "Failed to list tools for MCP connector 'test-connector-id', falling back to an empty schema: " +
             `Connector 'test-connector-id' is not an MCP connector. Expected type '${MCP_CONNECTOR_TYPE_ID}', got '.pagerduty_mcp'`
         );
       });
@@ -758,8 +763,58 @@ describe('MCP tool_type', () => {
         expect(schema).toBeDefined();
         expect(mockFromJSONSchema).not.toHaveBeenCalled();
         expect(mockLogger.warn).toHaveBeenCalledWith(
-          "Failed to list tools for MCP tool 'test_tool' on connector 'test-connector-id', falling back to an empty schema: Connection failed"
+          "Failed to list tools for MCP connector 'test-connector-id', falling back to an empty schema: Connection failed"
         );
+      });
+
+      describe('listTools cache', () => {
+        const getSchema = async (
+          toolType: ReturnType<typeof getMcpToolType>,
+          config = testConfig,
+          request = mockRequest
+        ) => (await toolType.getDynamicProps(config, { request, spaceId: 'default' })).getSchema();
+
+        afterEach(() => {
+          jest.restoreAllMocks();
+        });
+
+        it('should share one listTools call per connector within a request only', async () => {
+          const toolType = getMcpToolType({
+            actions: mockActions,
+            security: mockSecurity,
+            logger: mockLogger,
+          });
+          mockActionsClient.execute.mockResolvedValue({ status: 'ok', data: mockToolsResponse });
+
+          await Promise.all([
+            getSchema(toolType),
+            getSchema(toolType, { ...testConfig, tool_name: 'other_tool' }),
+          ]);
+          expect(mockActionsClient.execute).toHaveBeenCalledTimes(1);
+
+          await getSchema(toolType, testConfig, {} as KibanaRequest);
+          await getSchema(toolType, { ...testConfig, connector_id: 'other-connector-id' });
+          expect(mockActionsClient.execute).toHaveBeenCalledTimes(3);
+        });
+
+        it('should retry a failed listTools only after the retry window', async () => {
+          const toolType = getMcpToolType({
+            actions: mockActions,
+            security: mockSecurity,
+            logger: mockLogger,
+          });
+          const now = jest.spyOn(Date, 'now').mockReturnValue(0);
+          mockActionsClient.execute.mockResolvedValue({ status: 'error', message: 'down' });
+
+          await getSchema(toolType);
+          now.mockReturnValue(MCP_LIST_TOOLS_FAILURE_RETRY_MS - 1);
+          await getSchema(toolType, { ...testConfig, tool_name: 'other_tool' });
+          expect(mockActionsClient.execute).toHaveBeenCalledTimes(1);
+
+          now.mockReturnValue(MCP_LIST_TOOLS_FAILURE_RETRY_MS);
+          await getSchema(toolType);
+          expect(mockActionsClient.execute).toHaveBeenCalledTimes(2);
+        });
       });
 
       it('should return empty schema when tool not found in listTools response', async () => {

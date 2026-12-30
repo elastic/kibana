@@ -11,13 +11,13 @@ import type {
   BaselineReading,
   BaselineSignal,
 } from '../../../../common/baseline_comparison';
+import { MINUTE_MS } from '../../../../common/time';
 import { MAD_SCALE } from '../../../utils/stats_utils';
 import { BASELINE_SETTINGS } from './constants';
 import { compareWithNormal } from './compare_with_normal';
 
-const MINUTE = 60_000;
 const T0 = 1_700_000_040_000; // on a minute boundary
-const minute = (n: number) => T0 + n * MINUTE;
+const minute = (n: number) => T0 + n * MINUTE_MS;
 
 const reading = (
   n: number,

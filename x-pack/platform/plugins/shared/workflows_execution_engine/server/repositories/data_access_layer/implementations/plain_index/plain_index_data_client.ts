@@ -10,6 +10,7 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 
 import { sharedBulk } from '../../lib/bulk/shared_bulk';
 import { getExecutionsByIds } from '../../lib/get_executions_by_ids';
+import { incompleteReadError, searchCompleted } from '../../lib/read_completeness';
 import { attachExecutionIoIdsToHits, withExecutionIoIds } from '../../lib/with_execution_io_ids';
 import type {
   BulkRequestOptions,
@@ -109,6 +110,10 @@ export class PlainIndexDataClient<
       ...(options?.sourceIncludes?.length ? { _source_includes: options.sourceIncludes } : {}),
       ...(options?.sourceExcludes?.length ? { _source_excludes: options.sourceExcludes } : {}),
     });
+
+    if (!searchCompleted(searchResponse)) {
+      throw incompleteReadError(primary.missing);
+    }
 
     const items: Array<GetExecutionByIdsItem<TExecution>> = [...primary.items];
     const foundIds = new Set(items.map(({ document }) => document.id));

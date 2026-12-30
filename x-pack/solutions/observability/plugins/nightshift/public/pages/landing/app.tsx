@@ -37,6 +37,7 @@ import {
 import { RETRY_BUTTON_LABEL } from '../../common/messages';
 import { NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY } from '../../data/investigations/use_fetch_investigations';
 import { useInvestigationSections } from '../../data/investigations/use_investigation_sections';
+import { useNewInvestigations } from '../../data/investigations/use_new_investigations';
 import {
   InvestigationList,
   type InvestigationListHandle,
@@ -55,6 +56,7 @@ import {
   setNightshiftSearchQueryParam,
   setNightshiftSeverityParam,
 } from '../../common/url_params';
+import { NightshiftModelBanners } from './model_banners';
 import { DetectionSetupBanner } from './detection_setup_banner';
 import { NightshiftHeader } from './header';
 import { useDetectionSetupBanner } from './use_detection_setup_banner';
@@ -177,9 +179,6 @@ export function NightshiftApp({
     [unfilteredSeverityCounts]
   );
 
-  const needsYouCount =
-    severityCounts.critical + severityCounts.high + severityCounts.medium + severityCounts.low;
-
   // Investigations are Agent Builder conversations listed by the agentic investigations API.
   const isInvestigationsAvailable =
     nightshiftInvestigations?.investigationsClient != null &&
@@ -190,6 +189,11 @@ export function NightshiftApp({
     () => getNightshiftInvestigationIdFromSearch(search),
     [search]
   );
+
+  const { newInvestigationIds, newSeverityCounts } = useNewInvestigations({
+    sections,
+    selectedInvestigationId,
+  });
 
   // The detection setup banner's "Configure detection" button; the header's "Show all events"
   // link is gone, the detections page stays reachable from here and from the header's Detections.
@@ -454,13 +458,14 @@ export function NightshiftApp({
         padding-bottom: calc(${euiTheme.size.xxl} * 1.5);
       `}
     >
+      <NightshiftModelBanners />
+
       <NightshiftHeader
         isLoading={
           isOpenInitialLoading || (activeInvestigationCount === 0 && areSeverityCountsLoading)
         }
         hasSeverityCountsError={hasSeverityCountsError}
         activeInvestigationCount={activeInvestigationCount}
-        needsYouCount={needsYouCount}
         severityCounts={severityCounts}
       />
 
@@ -518,6 +523,7 @@ export function NightshiftApp({
             severityCounts={severityCounts}
             presentSeverities={presentSeverities}
             scrollableSeverities={scrollableSeverities}
+            newCounts={newSeverityCounts}
             // The counts are their own query. Until they land (or are replaced after a filter
             // change) a number would be a default 0 or the previous filter's, contradicting the
             // rows below, so all four tiles show a skeleton and reveal together.
@@ -536,6 +542,7 @@ export function NightshiftApp({
             ref={sectionsRef}
             sections={sections}
             selectedInvestigationId={selectedInvestigationId}
+            newInvestigationIds={newInvestigationIds}
             onInvestigationClick={handleInvestigationClick}
             onStartInvestigation={onStartInvestigation}
             onCreateAutomation={onCreateAutomation}

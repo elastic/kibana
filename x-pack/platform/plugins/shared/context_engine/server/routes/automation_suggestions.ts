@@ -9,7 +9,6 @@ import { schema } from '@kbn/config-schema';
 import type { IRouter } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import {
   AI_INDEX_SUGGEST_AUTOMATION_CONTEXT_PATH,
   MAX_AI_INDEX_ID_LENGTH,
@@ -46,13 +45,11 @@ const paramsSchema = schema.object({
 export const registerAutomationSuggestionRoutes = ({
   router,
   getAiIndexService,
-  getSpaces,
   getSecurity,
   getWorkflows,
 }: {
   router: IRouter;
   getAiIndexService: () => AiIndexService;
-  getSpaces: () => Promise<SpacesPluginStart | undefined>;
   getSecurity: () => Promise<SecurityPluginStart | undefined>;
   getWorkflows: () => Promise<WorkflowEnablementApi | undefined>;
 }) => {
@@ -74,7 +71,7 @@ export const registerAutomationSuggestionRoutes = ({
       },
       withContextEngineFeatureFlag(async (ctx, request, response) => {
         const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
-        const spaceId = resolveSpaceId(await getSpaces(), request);
+        const spaceId = resolveSpaceId(request);
         const { aiIndexId } = request.params;
 
         let aiIndex;

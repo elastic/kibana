@@ -14,8 +14,7 @@ import {
   getManualTriggerEventAutocompleteYaml,
 } from '../fixtures/workflows';
 
-// Failing: See https://github.com/elastic/kibana/issues/307527
-test.describe.skip(
+test.describe(
   'Event autocomplete should be dynamic based on triggers',
   {
     tag: [...tags.stateful.classic],
@@ -34,7 +33,7 @@ test.describe.skip(
       const yaml = getManualTriggerEventAutocompleteYaml('Manual Event Autocomplete');
 
       // Position cursor right after "event." and trigger autocomplete
-      await pageObjects.workflowEditor.triggerAutocompleteAfter(yaml, 'event.');
+      await pageObjects.workflowEditor.triggerStepAutocompleteAfter(yaml, 'log_step', 'event.');
 
       const suggestWidget = pageObjects.workflowEditor.getYamlEditorSuggestWidget();
       await expect(suggestWidget).toBeVisible();
@@ -42,7 +41,8 @@ test.describe.skip(
       // spaceId should be present
       await expect(pageObjects.workflowEditor.getYamlEditorSuggestionItem('spaceId')).toBeVisible();
 
-      // Alert-specific properties should NOT be present
+      // The default workflow has inputs, but this manual trigger does not.
+      await expect(pageObjects.workflowEditor.getYamlEditorSuggestionItem('inputs')).toBeHidden();
       await expect(pageObjects.workflowEditor.getYamlEditorSuggestionItem('alerts')).toBeHidden();
       await expect(pageObjects.workflowEditor.getYamlEditorSuggestionItem('rule')).toBeHidden();
       await expect(pageObjects.workflowEditor.getYamlEditorSuggestionItem('params')).toBeHidden();
@@ -55,7 +55,7 @@ test.describe.skip(
       const yaml = getAlertTriggerEventAutocompleteYaml('Alert Event Autocomplete');
 
       // Position cursor right after "event." and trigger autocomplete
-      await pageObjects.workflowEditor.triggerAutocompleteAfter(yaml, 'event.');
+      await pageObjects.workflowEditor.triggerStepAutocompleteAfter(yaml, 'log_step', 'event.');
 
       const suggestWidget = pageObjects.workflowEditor.getYamlEditorSuggestWidget();
       await expect(suggestWidget).toBeVisible();

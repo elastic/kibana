@@ -85,6 +85,13 @@ export const DEFINITION_DESCRIPTION = i18n.translate(
   }
 );
 
+export const DEFINITION_ERROR = i18n.translate(
+  'xpack.securitySolution.customYaraSignatures.form.definitionErrorMessage',
+  {
+    defaultMessage: "The signature definition can't be empty",
+  }
+);
+
 export const COMMENTS_TITLE = i18n.translate(
   'xpack.securitySolution.customYaraSignatures.form.commentsTitle',
   {

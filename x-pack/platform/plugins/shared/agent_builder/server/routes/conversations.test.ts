@@ -134,7 +134,7 @@ describe('registerConversationRoutes', () => {
       response
     );
 
-    expect(get).toHaveBeenCalledWith('conversation-1');
+    expect(get).toHaveBeenCalledWith('conversation-1', { excludeThreadParentHistory: true });
     expect(result.payload).toEqual({
       ...conversation,
       permissions: { rename: true, delete: true, update_access_control: true },

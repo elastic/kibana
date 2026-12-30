@@ -67,6 +67,16 @@ const setup = () => {
       documents.delete(key(id, options.namespace));
       return {};
     }),
+    bulkGet: jest.fn(
+      async (objects: Array<{ type: string; id: string }>, options: { namespace?: string }) => ({
+        saved_objects: objects.map(({ id }) => {
+          const document = documents.get(key(id, options.namespace));
+          return document
+            ? { id, ...document }
+            : { id, error: { statusCode: 404, error: 'Not Found', message: 'Not found' } };
+        }),
+      })
+    ),
     createPointInTimeFinder: jest.fn(({ namespaces: [namespace] }: { namespaces: string[] }) => ({
       async *find() {
         yield {
@@ -213,6 +223,19 @@ describe('source knowledge write coordination', () => {
     await clientForSpace('a').write({ sourceId: 'only-in-a', run: async () => {} });
     await expect(clientForSpace('a').listSourceIds()).resolves.toEqual(['same-id', 'only-in-a']);
     await expect(clientForSpace('b').listSourceIds()).resolves.toEqual(['same-id']);
+  });
+
+  it('reads the states of the given sources in its space without taking their leases', async () => {
+    const { clientForSpace, repository } = setup();
+    await clientForSpace('a').write({ sourceId: 'source', run: async () => {} });
+    await clientForSpace('b').write({ sourceId: 'other-space', run: async () => {} });
+    const writes = repository.update.mock.calls.length + repository.create.mock.calls.length;
+
+    const states = await clientForSpace('a').getStates(['source', 'other-space', 'never-written']);
+
+    expect([...states.keys()]).toEqual(['source']);
+    expect(states.get('source')).toMatchObject({ revision: 'revision-1', lease: null });
+    expect(repository.update.mock.calls.length + repository.create.mock.calls.length).toBe(writes);
   });
 
   it('closes the point-in-time finder when listing the state objects fails', async () => {

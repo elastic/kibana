@@ -10,7 +10,7 @@ import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mo
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
 import { EntityType } from '../../../../../../common/entity_analytics/types';
 import { createPageStepTimings } from '../instrumentation/page_step_timings';
-import { ALL_ALIASES, resolutionPages } from './resolution_scores';
+import { ALL_ALIASES, calculateResolutionGroupScores, resolutionPages } from './resolution_scores';
 import type { ResolutionScoring } from './resolution_scores';
 
 type ListParams = Parameters<EntityUpdateClient['listEntityRiskInputs']>[0];
@@ -114,5 +114,24 @@ describe('resolutionPages', () => {
 
     expect(pages.map(targetsOf)).toEqual([['host:A']]);
     expect(listEntityRiskInputs).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('calculateResolutionGroupScores', () => {
+  it('yields per-page target and alias counts even when no alerts match', async () => {
+    const aliases = aliasesOf([
+      ['host:A', 2],
+      ['host:B', 3],
+    ]);
+    const { scoring } = setup(aliases, new AbortController().signal);
+    scoring.crudClient.latestIndexName = jest.fn().mockResolvedValue('.entities.v2.latest');
+    (scoring.esClient.esql.query as jest.Mock).mockResolvedValue({ values: [], took: 1 });
+
+    const pages = await Array.fromAsync(calculateResolutionGroupScores(scoring, ALL_ALIASES));
+
+    expect(pages).toEqual([
+      { scores: [], resolutionTargetsCount: 1, resolutionAliasesCount: 2 },
+      { scores: [], resolutionTargetsCount: 1, resolutionAliasesCount: 3 },
+    ]);
   });
 });

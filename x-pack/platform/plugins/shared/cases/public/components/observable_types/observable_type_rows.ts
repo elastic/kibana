@@ -28,6 +28,8 @@ export interface ObservableTypeRow {
 /** The values of the add and edit flyout of a custom type. */
 export interface ObservableTypeFormValue extends ObservableTypeConfiguration {
   valuePattern?: string;
+  /** The fields that extraction reads. A flyout without them keeps the fields of the stored type. */
+  paths?: ObservableTypePath[];
 }
 
 const isBuiltinKey = (key: string): boolean => Object.hasOwn(DEFAULT_OBSERVABLE_TYPES, key);
@@ -117,12 +119,12 @@ export const toObservableTypeSettings = (
   });
 
 /**
- * Returns the rows with the custom type of the flyout added or replaced. The type keeps its fields.
- * An empty value pattern removes the pattern.
+ * Returns the rows with the custom type of the flyout added or replaced. The type takes the fields
+ * of the flyout, or keeps its stored fields when the flyout has none. An empty value pattern removes the pattern.
  */
 export const withObservableTypeFormValue = (
   rows: readonly ObservableTypeRow[],
-  { key, label, valuePattern }: ObservableTypeFormValue
+  { key, label, valuePattern, paths }: ObservableTypeFormValue
 ): ObservableTypeRow[] => {
   const pattern = valuePattern?.trim() ? valuePattern : undefined;
   const existing = rows.find((row) => row.key === key);
@@ -130,7 +132,7 @@ export const withObservableTypeFormValue = (
     key,
     label,
     isBuiltin: false,
-    paths: existing?.paths ?? [],
+    paths: paths ?? existing?.paths ?? [],
     ...(pattern !== undefined && { valuePattern: pattern }),
   };
 

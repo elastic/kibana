@@ -124,7 +124,10 @@ export const ConversationSidebarView: React.FC = () => {
     fetchNextPage: fetchNextPinnedPage,
     isFetchingNextPage: isFetchingNextPinnedPage,
   } = useConversationList({ agentId, pinned: true });
-  const { total: unpinnedTotal } = useConversationList({ agentId, pinned: false });
+  const { total: unpinnedTotal } = useConversationList({
+    agentId,
+    pinned: false,
+  });
   // Enable the Search button when any conversations exist across either list.
   const hasConversations = unpinnedTotal > 0 || pinnedTotal > 0;
 

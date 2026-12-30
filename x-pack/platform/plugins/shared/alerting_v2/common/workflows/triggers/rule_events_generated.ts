@@ -48,6 +48,16 @@ export const ruleEventsGeneratedRuleSchema = lazySchema(() =>
           defaultMessage: 'Kibana space ID where the rule lives.',
         })
       ),
+    version: z
+      .number()
+      .int()
+      .min(1)
+      .describe(
+        i18n.translate('xpack.alertingV2.triggers.ruleEventsGenerated.schema.version', {
+          defaultMessage:
+            'Rule version this run executed. Equals `rule.version` on the `.rule-events` documents this run produced.',
+        })
+      ),
     kind: ruleKindSchema.describe(
       i18n.translate('xpack.alertingV2.triggers.ruleEventsGenerated.schema.kind', {
         defaultMessage:
@@ -127,7 +137,7 @@ export const ruleEventsGeneratedTriggerCommonDefinition: CommonTriggerDefinition
       'xpack.alertingV2.workflowTriggers.ruleEventsGenerated.documentation.details',
       {
         defaultMessage:
-          'Emitted after a successful run that persisted one or more rule events. It does not fire for successful runs that produced no rule events. The payload includes event.rule (id, spaceId, kind, tags), event.execution (executionId, scheduledAt) and event.ruleEventsGenerated. Query `.rule-events` where scheduled_timestamp equals event.execution.scheduledAt to fetch the events this run produced.',
+          'Emitted after a successful run that persisted one or more rule events. It does not fire for successful runs that produced no rule events. The payload includes event.rule (id, spaceId, version, kind, tags), event.execution (executionId, scheduledAt) and event.ruleEventsGenerated. Query `.rule-events` where scheduled_timestamp equals event.execution.scheduledAt to fetch the events this run produced.',
       }
     ),
     examples: [

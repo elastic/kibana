@@ -59,7 +59,12 @@ export function registerSearchRoute(
                 returnIntermediateResults: schema.maybe(schema.boolean()),
                 stream: schema.maybe(schema.boolean()),
                 requestHash: schema.maybe(schema.string()),
-                projectRouting: schema.maybe(schema.string()),
+                projectRouting: schema.maybe(
+                  schema.boundedString.warn({
+                    maxLength: 10_000,
+                    label: 'data.search.projectRouting',
+                  })
+                ),
                 approximation: schema.maybe(schema.boolean()),
                 pollLength: schema.maybe(
                   schema.duration({

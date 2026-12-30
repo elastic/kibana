@@ -201,7 +201,7 @@ test('sets only "Dashboards" breadcrumb on default tab', async () => {
 test('sets "Dashboards > Tab Title" breadcrumbs on active tab', async () => {
   mockUseParams.mockReturnValue({ activeTab: 'visualizations' });
   mockGetListingTabs.mockReturnValue([
-    { id: 'visualizations', title: 'Visualizations', getTableList: jest.fn() },
+    { id: 'visualizations', title: 'Visualizations', load: jest.fn() },
   ]);
 
   renderDashboardListingPage();

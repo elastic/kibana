@@ -90,11 +90,13 @@ export const dashboardExample = ({
 export const routingExample = ({
   question,
   route,
+  visualizations,
 }: {
   question: string;
   route: Exclude<DashboardRoute, 'dashboard'>;
+  visualizations?: readonly VisualizationAttachment[];
 }): DashboardDatasetExample => ({
-  input: { question },
+  input: { question, ...(visualizations ? { visualizations } : {}) },
   metadata: { behaviour: 'routing', dataSource: 'logs' } satisfies ExampleMetadata,
   output: { route },
 });

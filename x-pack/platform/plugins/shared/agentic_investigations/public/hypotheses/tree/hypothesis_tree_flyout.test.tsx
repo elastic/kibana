@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import {
@@ -204,5 +204,70 @@ describe('HypothesisTreeFlyout', () => {
 
     fireEvent.click(fewerButton());
     expect(moreButton()).toHaveFocus();
+  });
+
+  describe('when it closes', () => {
+    let opener: HTMLButtonElement;
+    let pageContent: HTMLParagraphElement;
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      opener = document.createElement('button');
+      pageContent = document.createElement('p');
+      pageContent.tabIndex = -1;
+      document.body.append(opener, pageContent);
+      opener.focus();
+    });
+
+    afterEach(() => {
+      opener.remove();
+      pageContent.remove();
+      jest.useRealTimers();
+    });
+
+    // An outside click disables EUI's focus trap (`ownFocus={false}`), so the trap no longer
+    // returns focus on unmount.
+    const clickPageContent = () => {
+      fireEvent.mouseDown(pageContent);
+      pageContent.focus();
+      fireEvent.mouseUp(pageContent);
+    };
+
+    const close = (unmount: () => void) => {
+      unmount();
+      act(() => {
+        jest.runOnlyPendingTimers();
+      });
+    };
+
+    it('returns focus to the opener when focus is left on the body after an outside click', () => {
+      const { unmount } = renderFlyout();
+      clickPageContent();
+      pageContent.blur();
+
+      close(unmount);
+
+      expect(opener).toHaveFocus();
+    });
+
+    it('leaves focus where the user moved it', () => {
+      const { unmount } = renderFlyout();
+      clickPageContent();
+
+      close(unmount);
+
+      expect(pageContent).toHaveFocus();
+    });
+
+    it('does nothing when the opener is gone with it', () => {
+      const { unmount } = renderFlyout();
+      clickPageContent();
+      pageContent.blur();
+      opener.remove();
+
+      close(unmount);
+
+      expect(document.body).toHaveFocus();
+    });
   });
 });

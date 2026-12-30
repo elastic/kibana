@@ -116,11 +116,34 @@ describe('automation form values', () => {
         users: ['U1'],
         bots: ['A1'],
         messageFilter: 'outage',
+        messageFilterRegex: false,
       },
       dailyDispatchLimit: '12',
       instructions: 'Investigate',
       slackAction: { target: 'self', destination: '@me' },
       isEnabled: true,
+    });
+  });
+
+  it('maps a regex message filter back to the regex switch', () => {
+    const automation = {
+      trigger: {
+        rows: [
+          {
+            kind: 'slack',
+            event: 'message',
+            messageFilter: '^FIRING',
+            messageFilterMatchMode: 'regex',
+          },
+        ],
+      },
+      execution: {},
+      completions: [],
+      runtime: {},
+    } as unknown as Parameters<typeof toAutomationFormValues>[0];
+    expect(toAutomationFormValues(automation).trigger).toMatchObject({
+      messageFilter: '^FIRING',
+      messageFilterRegex: true,
     });
   });
 

@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { useIsMutating } from '@kbn/react-query';
 import { useConversationId } from '../context/conversation/use_conversation_id';
+import { mutationKeys } from '../mutation_keys';
 import { useStreamingContext } from '../context/streaming/streaming_context';
 import type { StreamType } from '../context/streaming/types';
 
@@ -25,4 +27,33 @@ export const useCurrentConversationStreamType = (): StreamType | undefined => {
  */
 export const useIsCurrentConversationStreaming = () => {
   return useCurrentConversationStreamType() !== undefined;
+};
+
+const RUN_MUTATION_KEYS: readonly string[] = [
+  mutationKeys.sendMessage[0],
+  mutationKeys.resumeRound[0],
+  mutationKeys.attachExecution[0],
+];
+
+const isForConversation = (variables: unknown, conversationId: string): boolean =>
+  typeof variables === 'object' &&
+  variables !== null &&
+  'conversationId' in variables &&
+  variables.conversationId === conversationId;
+
+/**
+ * Returns true while a run of this conversation is open in this view, from its first request until
+ * the saved conversation has been read back. Outlasts `useIsCurrentConversationStreaming`, which
+ * ends before that read, so what the run saved may still be on its way.
+ */
+export const useIsCurrentConversationRunSettling = (): boolean => {
+  const conversationId = useConversationId();
+  const openRuns = useIsMutating({
+    predicate: ({ options: { mutationKey }, state: { variables } }) =>
+      Boolean(conversationId) &&
+      RUN_MUTATION_KEYS.includes(String(mutationKey?.[0])) &&
+      isForConversation(variables, conversationId ?? ''),
+  });
+
+  return openRuns > 0;
 };

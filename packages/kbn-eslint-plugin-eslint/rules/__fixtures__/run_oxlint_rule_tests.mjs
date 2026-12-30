@@ -64,6 +64,7 @@ const parityTests = {
   no_deprecated_imports: () => require('../no_deprecated_imports.test.js'),
   no_dynamic_liquidjs_imports: () => require('../no_dynamic_liquidjs_imports.test.js'),
   no_export_all: () => require('../no_export_all.test.js'),
+  no_kibana_request_literal: () => require('../no_kibana_request_literal.test.js'),
   no_feature_flag_snapshot: () => require('../no_feature_flag_snapshot.test.js'),
   no_npx_playwright: () => require('../no_npx_playwright.test.js'),
   no_sync_import_from_plugin: () => require('../no_sync_import_from_plugin.test.js'),

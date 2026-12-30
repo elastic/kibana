@@ -7,7 +7,7 @@
 
 import { expect } from '@playwright/test';
 import pMap from 'p-map';
-import { tags } from '@kbn/evals';
+import { createEstimatedCostEvaluator, tags } from '@kbn/evals';
 import type { EvalConnector, EvaluationDataset, EvalsClient, Evaluator } from '@kbn/evals';
 import type { BoundInferenceClient } from '@kbn/inference-common';
 import type { ToolingLog } from '@kbn/tooling-log';
@@ -169,6 +169,8 @@ export const registerInvestigationEvaluation = ({
           ...(orcaRubrics ? createOrcaEvaluators(judgeDeps, { rubrics: orcaRubrics }) : []),
           executionSuccessEvaluator,
           ...efficiencyEvaluators,
+          // Prices every round's trace (`traceIds`) at EIS list prices, cache writes included.
+          createEstimatedCostEvaluator({ traceEsClient, log }),
           ...extraEvaluators(judgeDeps),
         ].filter(({ name: evaluatorName }) => !excludeEvaluators.includes(evaluatorName));
         const evaluatorsByName = new Map(evaluators.map((each) => [each.name, each]));

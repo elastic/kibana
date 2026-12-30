@@ -34,7 +34,6 @@ dependsOn:
   - '@kbn/react-kibana-context-render'
   - '@kbn/core-test-helpers-kbn-server'
   - '@kbn/i18n-react'
-  - '@kbn/visualization-utils'
   - '@kbn/esql-types'
   - '@kbn/esql-server-utils'
   - '@kbn/licensing-plugin'

@@ -35,24 +35,27 @@ const droppedPanelWarningSchema = z
       'A panel that was excluded from the response because its type is not supported by the API.',
   });
 
-const droppedDashboardProperty = z
-  .object({
-    type: z.literal('dropped_property'),
-    message: z
-      .string()
-      .meta({ description: 'Human-readable explanation of why the property was dropped.' }),
-    key: z.string().meta({ description: 'The name of the property that was dropped.' }),
-    value: z
-      .any()
-      .optional()
-      .meta({ description: 'The original value of the property that was dropped.' }),
-  })
-  .strict()
-  .meta({
-    id: 'kbn-dashboard-dropped-property-warning',
-    title: 'Dropped property',
-    description: 'A property that was excluded from the response because it failed validation.',
-  });
+const droppedDashboardProperty = lazySchema(() =>
+  z
+    .object({
+      type: z.literal('dropped_property'),
+      message: z
+        .string()
+        .meta({ description: 'Human-readable explanation of why the property was dropped.' }),
+      key: z.string().meta({ description: 'The name of the property that was dropped.' }),
+      value: z
+        .any()
+        .optional()
+        .meta({ description: 'The original value of the property that was dropped.' }),
+    })
+    .strict()
+    .meta({
+      id: 'kbn-dashboard-dropped-property-warning',
+      title: 'Dropped property',
+      description:
+        'A dashboard property that failed validation. The response leaves out `time_range`, `refresh_interval`, `project_routing`, and `query`, leaves out invalid entries in `filters`, and returns `title`, `description`, `tags`, and `options` with their default values.',
+    })
+);
 
 export const warningsSchema = lazySchema(() =>
   z

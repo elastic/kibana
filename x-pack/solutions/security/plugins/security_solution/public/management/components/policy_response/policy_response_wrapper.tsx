@@ -5,7 +5,7 @@
  * 2.0.
  */
 import React, { memo, useEffect, useState, useMemo } from 'react';
-import { EuiEmptyPrompt, EuiLoadingSpinner, EuiSpacer, EuiText } from '@elastic/eui';
+import { EuiEmptyPrompt, EuiIconTip, EuiLoadingSpinner, EuiSpacer, EuiText } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { useKibana } from '../../../common/lib/kibana';
 import type { HostPolicyResponse } from '../../../../common/endpoint/types';
@@ -112,7 +112,46 @@ export const PolicyResponseWrapper = memo<PolicyResponseWrapperProps>(
                     />
                   ),
                 }}
-              />
+              />{' '}
+              {data?.policy_response.event?.ingested && (
+                <EuiIconTip
+                  type="info"
+                  size="s"
+                  color="subdued"
+                  iconProps={{ 'data-test-subj': 'endpointPolicyResponseTimestampTooltipIcon' }}
+                  content={
+                    <div data-test-subj="endpointPolicyResponseTimestampTooltip">
+                      <p>
+                        <FormattedMessage
+                          id="xpack.securitySolution.endpoint.policyResponse.appliedOnTooltip.endpointTime"
+                          defaultMessage="Endpoint's time: {date}"
+                          values={{
+                            date: (
+                              <PreferenceFormattedDateFromPrimitive
+                                value={data.policy_response['@timestamp']}
+                              />
+                            ),
+                          }}
+                        />
+                      </p>
+                      <EuiSpacer size="s" />
+                      <p>
+                        <FormattedMessage
+                          id="xpack.securitySolution.endpoint.policyResponse.appliedOnTooltip.ingestedTime"
+                          defaultMessage="Time ingested: {date}"
+                          values={{
+                            date: (
+                              <PreferenceFormattedDateFromPrimitive
+                                value={data.policy_response.event.ingested}
+                              />
+                            ),
+                          }}
+                        />
+                      </p>
+                    </div>
+                  }
+                />
+              )}
             </EuiText>
             <EuiSpacer size="s" />
           </>

@@ -14,8 +14,13 @@ import type {
 } from '@kbn/core/server';
 import { schema } from '@kbn/config-schema';
 import { handleEsError } from '@kbn/es-ui-shared-plugin/server';
-import { PROFILE_API_ROUTE, RULE_API_ROUTE } from '../../common/api_paths';
+import {
+  DEFAULT_RULE_PROFILE_API_ROUTE,
+  PROFILE_API_ROUTE,
+  RULE_API_ROUTE,
+} from '../../common/api_paths';
 import { PROFILES_API_PATH, RULES_API_PATH } from '../../common/constants';
+import { isDefaultRule } from '../../common/rules';
 import type { BoostProfileInput, SaveBoostResponse, SaveErrorAttributes } from '../../common/types';
 import {
   MAX_INDEX_PATTERN_LENGTH,
@@ -26,13 +31,14 @@ import {
 } from '../../common/validation';
 import {
   createBoostRule,
+  getBoostRules,
   hasBoostProfile,
   hasBoostRule,
   putBoostProfile,
   putBoostRule,
 } from '../lib/boost_client';
 import { toSaveError } from '../lib/es_errors';
-import { NAME_PARAMS, SECURITY, profileNotFound, ruleNotFound } from './shared';
+import { NAME, NAME_PARAMS, SECURITY, profileNotFound, ruleNotFound } from './shared';
 
 // Such as "3650d". Elasticsearch checks the age; this only bounds the string.
 const MAX_AGE_MAX_LENGTH = 16;
@@ -55,8 +61,8 @@ const indicesSettingsProps = {
   availability: schema.maybe(
     schema.oneOf([schema.literal('base'), schema.literal('one_extra_copy')])
   ),
-  prewarm: schema.boolean(),
-  pinned: schema.boolean(),
+  prewarm: schema.maybe(schema.boolean()),
+  pinned: schema.maybe(schema.boolean()),
 };
 
 const dataStreamsSettingsProps = {
@@ -88,6 +94,8 @@ const ruleSettingsProps = {
 const newRuleSchema = schema.object({ name: newNameSchema, ...ruleSettingsProps });
 
 const ruleSettingsSchema = schema.object(ruleSettingsProps);
+
+const defaultRuleProfileSchema = schema.object({ boost_profile: NAME });
 
 const handleSaveError = (
   error: errors.ElasticsearchClientError,
@@ -187,6 +195,40 @@ export const registerSaveRoutes = (router: IRouter) => {
           return response.notFound(ruleNotFound(name));
         }
         await putBoostRule(client.asCurrentUser, { ...request.body, name });
+        return saved(response, name);
+      } catch (error) {
+        return handleSaveError(error, response);
+      }
+    }
+  );
+
+  router.put(
+    {
+      path: DEFAULT_RULE_PROFILE_API_ROUTE,
+      security: SECURITY,
+      validate: { params: NAME_PARAMS, body: defaultRuleProfileSchema },
+    },
+    async (context, request, response) => {
+      const { client } = (await context.core).elasticsearch;
+      const { name } = request.params;
+      try {
+        const rules = await getBoostRules(client.asCurrentUser);
+        const rule = rules.find((item) => item.name === name);
+        if (!rule) {
+          return response.notFound(ruleNotFound(name));
+        }
+        if (!isDefaultRule(rule)) {
+          return response.badRequest({
+            body: { message: `Boost rule [${name}] is not a default rule` },
+          });
+        }
+        // Elasticsearch takes the whole rule and rejects any change but the profile.
+        await putBoostRule(client.asCurrentUser, {
+          name,
+          index_pattern: rule.index_pattern,
+          priority: rule.priority,
+          boost_profile: request.body.boost_profile,
+        });
         return saved(response, name);
       } catch (error) {
         return handleSaveError(error, response);

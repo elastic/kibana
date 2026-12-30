@@ -48,6 +48,30 @@ describe('sharedI18nTexts', () => {
       );
     });
 
+    it('explains after which attempt a report was not retried when Kibana stopped unexpectedly', () => {
+      expect(
+        sharedI18nTexts.notRetriedError({
+          errorCode: 'kibana_stopped_unexpectedly_error',
+          attempts: 2,
+          maxAttempts: 3,
+        })
+      ).toMatchInlineSnapshot(
+        `"Can't generate this report because Kibana stopped unexpectedly while generating it. Try reducing the amount of data in the report. The report was not retried after attempt 2 of 3 because it would likely fail again."`
+      );
+    });
+
+    it('does not say that a report was not retried when Kibana stopped during its last attempt', () => {
+      expect(
+        sharedI18nTexts.notRetriedError({
+          errorCode: 'kibana_stopped_unexpectedly_error',
+          attempts: 3,
+          maxAttempts: 3,
+        })
+      ).toMatchInlineSnapshot(
+        `"Can't generate this report because Kibana stopped unexpectedly while generating it. Try reducing the amount of data in the report."`
+      );
+    });
+
     it.each([
       ['a retried error', 'browser_screenshot_error'],
       ['no error code', undefined],

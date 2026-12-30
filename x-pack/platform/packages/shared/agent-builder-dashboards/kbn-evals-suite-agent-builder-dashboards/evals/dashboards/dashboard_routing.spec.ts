@@ -21,7 +21,7 @@ evaluate.describe('Agent Builder Dashboards - Routing', { tag: tags.serverless.s
         dataset: {
           name: 'agent builder dashboards: routing',
           description:
-            'Standalone chart, ES|QL help, and field discovery requests, kept out of the dashboard skill, and a dashboard over an index that does not exist, which must end without one. Scored by Dashboard Skill Routing and Dashboard Unavailable Requests; dashboard evaluators skip.',
+            'Standalone chart, ES|QL help, and field discovery requests, and edits of panel copies with no dashboard to edit, kept out of the dashboard skill, and a dashboard over an index that does not exist, which must end without one. Scored by Dashboard Skill Routing and Dashboard Unavailable Requests; dashboard evaluators skip.',
           examples: DASHBOARD_ROUTING_EXAMPLES,
         },
       });

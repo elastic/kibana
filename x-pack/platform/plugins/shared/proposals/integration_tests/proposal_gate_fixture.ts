@@ -189,7 +189,7 @@ export interface ProposalGateFixture {
   /**
    * The same answer, arriving after the deadline. Reachable because the step
    * only treats a wake as expired when it carries no `resumeInput`, so a
-   * resume through the platform API or the Inbox is accepted past the
+   * resume through the platform API is accepted past the
    * deadline where the HTTP routes would refuse it. That is the only reason
    * `settle_expired_after_gate` exists.
    */
@@ -226,6 +226,8 @@ export interface ProposalGateFixture {
   setActionMetadata: (actionMetadata: Record<string, unknown>) => void;
   /** Makes the action workflow unreadable, as a transient API failure would. */
   failActionLookup: () => void;
+  /** Makes the proposal's conversation read as deleted, as if the user removed the investigation. */
+  deleteConversation: () => void;
   /**
    * Installs `actionWorkflowId` as an action a gateless approval's resolve run
    * can start, and that completes at once. Returns the inputs of each run.
@@ -297,12 +299,14 @@ export const createProposalGateFixture = (): ProposalGateFixture => {
   };
 
   const attachedProposalIds: string[] = [];
+  let conversationDeleted = false;
   const service = new ProposalsService({
     storage: client,
     esClient: elasticsearchServiceMock.createElasticsearchClient(),
     logger: loggerMock.create(),
     analytics: analyticsServiceMock.createAnalyticsServiceStart(),
     getWorkflowsApi: () => workflowsApi as never,
+    conversationExists: async () => !conversationDeleted,
     // The gate's behaviour does not depend on the conversation card, so the
     // attachment write is stubbed rather than simulated.
     getAttachmentsClient: async () =>
@@ -584,6 +588,9 @@ export const createProposalGateFixture = (): ProposalGateFixture => {
         enabled: true,
         definition: { consts: { actionMetadata } },
       });
+    },
+    deleteConversation: () => {
+      conversationDeleted = true;
     },
     failActionLookup: () => {
       workflowsApi.getWorkflow.mockRejectedValue(new Error('workflows API unavailable'));

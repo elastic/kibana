@@ -471,6 +471,7 @@ describe('bulk action hooks', () => {
       expect(result.current).toHaveLength(1);
       expect(result.current[0].key).toBe('bulk-add-to-chat');
       expect(result.current[0]['data-test-subj']).toBe('bulk-add-to-chat');
+      expect(result.current[0].disableOnQuery).toBe(true);
     });
 
     it('calls openChat with converted attachments when the action is clicked', () => {

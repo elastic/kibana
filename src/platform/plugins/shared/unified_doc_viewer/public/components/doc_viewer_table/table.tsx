@@ -47,6 +47,7 @@ import {
 } from './table_filters';
 import { FieldRow } from './field_row';
 import { TableGrid } from './table_grid';
+import type { TableGridScrollAnchor } from './table_grid/model';
 
 export interface DocViewerTableRestorableState {
   // Main search input value
@@ -61,6 +62,8 @@ export interface DocViewerTableRestorableState {
   pinnedFields: string[];
   // Current vertical scroll position
   scrollTop: number;
+  // The row at the top of the new grid's view, and the offset into it
+  scrollAnchor: TableGridScrollAnchor | undefined;
 }
 
 export const {

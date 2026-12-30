@@ -61,6 +61,7 @@ jest.mock('../../data/service_accounts/use_investigator_service_account', () => 
 jest.mock('../../data/run_quotas/use_investigation_quotas', () => ({
   useInvestigationQuotas: jest.fn(),
 }));
+jest.mock('../../data/rules/use_rule_types', () => ({ useRuleTypes: () => ({ data: [] }) }));
 jest.mock('../../data/rules/use_rule_catalog', () => ({ useRuleCatalog: () => ({ data: [] }) }));
 let mockConnectedChannels: UseAllRelayAppBindings;
 jest.mock('../../data/relay_apps/use_relay_app_bindings', () => ({
@@ -697,7 +698,7 @@ describe('AutomationsPage', () => {
       expect(within(reportRow).queryByTestId('automationLimitReached')).not.toBeInTheDocument();
     });
 
-    it('shows trigger labels, Slack destinations, and the latest run outside the default count range', () => {
+    it('shows trigger icons with tooltips, Slack destinations, and the latest run outside the default count range', async () => {
       const lastRunAt = '2026-10-01T12:00:00.000Z';
       mockConnectedChannels = {
         ...mockConnectedChannels,
@@ -715,6 +716,7 @@ describe('AutomationsPage', () => {
           automations: [
             buildAutomation({
               ...automations[0],
+              trigger: { rows: [{ kind: 'alert' }, { kind: 'significant_event' }] },
               completions: [
                 { action: 'post_to_slack', targetMode: 'channel', destination: 'C12345' },
               ],
@@ -739,18 +741,23 @@ describe('AutomationsPage', () => {
       renderPage();
 
       const alertRow = rowOf('Triage incoming alerts');
-      expect(within(alertRow).getByText('Alert')).toBeVisible();
+      expect(within(alertRow).getByText('Alert')).toHaveAttribute('data-euiicon-type', 'bell');
+      const eventIcon = within(alertRow).getByText('Significant event');
+      expect(eventIcon).toHaveAttribute('data-euiicon-type', 'significantEvents');
+      expect(eventIcon).toHaveAttribute('tabindex', '0');
+      fireEvent.mouseEnter(eventIcon);
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('Significant event');
       expect(within(alertRow).getByText('#payments-oncall')).toBeVisible();
       expect(alertRow.querySelector('time')).toHaveAttribute('datetime', lastRunAt);
 
       const scheduleRow = within(rowOf('Daily report'));
-      expect(scheduleRow.getByText('Scheduled')).toBeVisible();
+      expect(scheduleRow.getByText('Scheduled')).toHaveAttribute('data-euiicon-type', 'calendar');
       const emptyDestination = scheduleRow.getByRole('cell', { name: 'No destination' });
       expect(within(emptyDestination).getByText('—')).toBeVisible();
       expect(scheduleRow.getByText('No runs recorded')).toBeVisible();
 
       const slackRow = within(rowOf('Investigate Slack messages'));
-      expect(slackRow.getByText('Slack')).toBeVisible();
+      expect(slackRow.getByText('Slack')).toHaveAttribute('data-euiicon-type', 'logoSlack');
       expect(slackRow.getByText('Original Slack thread')).toBeVisible();
       expect(slackRow.getByText('No runs recorded')).toBeVisible();
     });

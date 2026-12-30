@@ -9,14 +9,19 @@
 
 import { getDataViewFieldSubtypeMulti } from '@kbn/es-query';
 import { type DataView } from '@kbn/data-views-plugin/public';
-import { Builder, isFunctionExpression, mutate } from '@elastic/esql';
-import type { EsqlQuery } from '@elastic/esql';
-import type { ESQLFunction, ESQLCommand, ESQLLiteral } from '@elastic/esql/types';
-import type { FieldSummary } from '@kbn/esql-language';
+import { Builder, isFunctionExpression, mutate, Walker, type EsqlQuery } from '@elastic/esql';
+import type {
+  ESQLAstExpression,
+  ESQLFunction,
+  ESQLCommand,
+  ESQLLiteral,
+} from '@elastic/esql/types';
+import { type FieldSummary, matchesWildcardPattern } from '@kbn/esql-language';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { getFieldDefinitionFromArg, type Terminal } from '../esql_fields_utils';
 import {
   createQuerySummaryContext,
+  getQuerySummaryFromCommands,
   getQuerySummaryPerCommandType,
   getSummaryPerCommand,
 } from '../get_query_summary';
@@ -67,7 +72,7 @@ export const isSupportedFieldType = (fieldType: unknown): fieldType is Supported
 };
 
 /**
- * if value is a text or keyword field and it's not "aggregatable", we opt to use match phrase for the where command
+ * Computes whether the field requires a match phrase predicate for the filtering where command
  */
 export const requiresMatchPhrase = (fieldName: string, dataViewFields: DataView['fields']) => {
   let dataViewField = dataViewFields.getByName(fieldName);
@@ -132,6 +137,102 @@ export function getStatsCommandRuntimeFields(esqlQuery: EsqlQuery) {
 }
 
 /**
+ * Walks KEEP and DROP commands after `fromCommandIndex` once and returns a predicate
+ * reporting whether a column name is stripped before the end of the query.
+ * Quoted columns are matched literally, because backticks make an asterisk part of the name
+ * rather than a wildcard pattern.
+ */
+export function createStrippedColumnChecker(
+  esqlQuery: EsqlQuery,
+  fromCommandIndex: number
+): (columnName: string) => boolean {
+  const projections: Array<{
+    kind: 'keep' | 'drop';
+    exactNames: Set<string>;
+    wildcardPatterns: string[];
+  }> = [];
+
+  for (const cmd of esqlQuery.ast.commands.slice(fromCommandIndex + 1)) {
+    if (cmd.name !== 'keep' && cmd.name !== 'drop') {
+      continue;
+    }
+
+    const exactNames = new Set<string>();
+    const wildcardPatterns: string[] = [];
+
+    Walker.walk(cmd, {
+      visitColumn: (node) => {
+        const nodeName = node.parts.join('.');
+        if (!node.quoted && nodeName.includes('*')) {
+          wildcardPatterns.push(nodeName);
+        } else {
+          exactNames.add(nodeName);
+        }
+      },
+    });
+
+    projections.push({ kind: cmd.name, exactNames, wildcardPatterns });
+  }
+
+  if (projections.length === 0) {
+    return () => false;
+  }
+
+  return (columnName: string): boolean => {
+    const targetColumnName = removeBackticks(columnName);
+
+    // a column the query stripped stays stripped, a later KEEP cannot bring it back,
+    // so the first command that removes it settles the question
+    return projections.some(({ kind, exactNames, wildcardPatterns }) => {
+      const targeted =
+        exactNames.has(targetColumnName) ||
+        wildcardPatterns.some((pattern) => matchesWildcardPattern(pattern, targetColumnName));
+
+      // DROP names the columns it removes, while KEEP names the only columns it lets through
+      return kind === 'drop' ? targeted : !targeted;
+    });
+  };
+}
+
+/**
+ * Reports whether a column the command at `fromCommandIndex` produced fails to reach the end of the
+ * query, because a later KEEP leaves it out or a later DROP names it.
+ */
+export function isColumnStrippedFromOutput(
+  esqlQuery: EsqlQuery,
+  fromCommandIndex: number,
+  columnName: string
+): boolean {
+  return createStrippedColumnChecker(esqlQuery, fromCommandIndex)(columnName);
+}
+
+/**
+ * Returns the set of normalized (backtick-stripped) column names created or overwritten by
+ * commands ahead of `beforeCommandIndex`, which makes the type the data view reports for a field
+ * of that name the type of a column the query no longer has, e.g. `EVAL bytes = TO_STRING(bytes)`
+ * leaves a keyword where the data view says long.
+ */
+export function getColumnsDefinedByQuery(
+  esqlQuery: EsqlQuery,
+  beforeCommandIndex: number
+): ReadonlySet<string> {
+  const { newColumns, renamedColumnsPairs, metadataColumns } = getQuerySummaryFromCommands(
+    esqlQuery.ast.commands.slice(0, beforeCommandIndex),
+    esqlQuery.src,
+    createQuerySummaryContext(esqlQuery.ast, esqlQuery.src)
+  );
+
+  const definedColumns = new Set<string>();
+
+  newColumns.forEach((name) => definedColumns.add(removeBackticks(name)));
+  metadataColumns?.forEach((name) => definedColumns.add(removeBackticks(name)));
+  // a rename leaves the column under its new name
+  renamedColumnsPairs?.forEach(([renamedTo]) => definedColumns.add(removeBackticks(renamedTo)));
+
+  return definedColumns;
+}
+
+/**
  * Returns the summary of the stats command at the given command index in the esql query
  */
 export function getStatsCommandAtIndexSummary(esqlQuery: EsqlQuery, commandIndex: number) {
@@ -172,7 +273,8 @@ export function getStatsCommandAtIndexSummary(esqlQuery: EsqlQuery, commandIndex
 }
 
 /**
- * Returns the param definition for the given field name
+ * Returns the literal value for a given field name from the currently configured esql variables,
+ * or undefined when the corresponding field variable is not found in the currently configured esql variables.
  */
 export function getFieldParamDefinition(
   fieldName: string,
@@ -204,3 +306,45 @@ export function getStatsGroupFieldType<
   const definition = getFieldDefinitionFromArg(groupByFields.arg);
   return (definition.type === 'function' ? definition.name : definition.type) as R;
 }
+
+/**
+ * Values displayed for the aggregates of the cascade row that's being operated on,
+ * keyed by the aggregate identifier as it is displayed in the UI.
+ */
+export type NodeAggregatedValues = Record<
+  string,
+  number | Array<string | number> | null | undefined
+>;
+
+export const combineFilterExpressionsWithAnd = (expressions: ESQLAstExpression[]) =>
+  expressions.reduce((left, right) => Builder.expression.func.binary('and', [left, right]));
+
+export const isTimeseriesSourceQuery = (esqlQuery: EsqlQuery) =>
+  getESQLQueryDataSourceCommand(esqlQuery)?.name === 'ts';
+
+export const hasForkCommand = (esqlQuery: EsqlQuery): boolean => {
+  let containsFork = false;
+
+  Walker.walk(esqlQuery.ast, {
+    visitCommand: (cmd) => {
+      containsFork ||= cmd.name === 'fork';
+    },
+  });
+
+  return containsFork;
+};
+
+/**
+ * Returns true when a TS (timeseries) query declares a shape whose cascade rows cannot be
+ * resolved back to documents.
+ */
+export const isUnsupportedTimeseriesCascadeQuery = (esqlQuery: EsqlQuery): boolean =>
+  isTimeseriesSourceQuery(esqlQuery) &&
+  esqlQuery.ast.commands.filter((cmd) => cmd.name === 'stats').length > 1;
+
+export const constructMatchPhraseExpression = (fieldName: string, value: string) => {
+  return Builder.expression.func.call('match_phrase', [
+    Builder.identifier({ name: removeBackticks(fieldName) }),
+    Builder.expression.literal.string(value),
+  ]);
+};

@@ -23,7 +23,7 @@ const createAccountScope = () => {
     elasticsearchServiceMock.createStart(),
     { initializeClient: jest.fn() } as never,
     {} as never,
-    { getKnowledgeIndicatorReader: jest.fn() } as never,
+    { getKnowledgeIndicatorReader: jest.fn(), getTopologySnapshotReader: jest.fn() } as never,
     alerting as never,
     loggingSystemMock.createLogger()
   );

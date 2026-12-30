@@ -23,7 +23,7 @@ export interface TrendBucket {
 
 /**
  * `logsSearch`: the metrics in the selected environment and filters, every environment for the
- * picker, and the values of every filter.
+ * picker, and the filter values not supplied by sessions.
  */
 export type OverviewLogsAggregations = ByEnvironmentAggregations<
   WebVitalAggregations & {
@@ -35,4 +35,4 @@ export type OverviewLogsAggregations = ByEnvironmentAggregations<
     };
   }
 > &
-  FilterOptionsAggregations;
+  Partial<FilterOptionsAggregations>;

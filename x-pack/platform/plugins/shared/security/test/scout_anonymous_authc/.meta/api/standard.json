@@ -1,0 +1,34 @@
+{
+  "sha1": "bb690d4c1e9504eb151396fdab2b7ce7d76d8103",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "a65b1a8c41cdffa-08e08d36158783d",
+      "title": "Anonymous capabilities with Elasticsearch anonymous access capabilities should follow the role of the Elasticsearch anonymous user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_anonymous_authc/api/tests/anonymous_es_capabilities.spec.ts",
+        "line": 23,
+        "column": 40
+      }
+    },
+    {
+      "id": "ef895f346cbbba8-92fb2be78f27e84",
+      "title": "Anonymous authentication with Elasticsearch anonymous access should properly set cookie and authenticate user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_anonymous_authc/api/tests/anonymous_es_login.spec.ts",
+        "line": 20,
+        "column": 9
+      }
+    }
+  ]
+}

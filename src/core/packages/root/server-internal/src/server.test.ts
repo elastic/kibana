@@ -53,7 +53,7 @@ import {
   UIAM_INTERNAL_CALLER_ATTESTATION_HEADER,
 } from '@kbn/core-security-server';
 import { createCoreUiamService } from '@kbn/core-security-server-internal';
-import type { InternalNodeServicePreboot } from '@kbn/core-node-server-internal';
+import type { InternalNodeServicePreboot } from '@kbn/core-node-server/internal';
 import { CriticalError } from '@kbn/core-base-server-internal';
 
 const env = Env.createDefault(REPO_ROOT, getEnvOptions());
@@ -259,6 +259,22 @@ test('starts the event loop watchdog with the feature flags start contract', asy
   expect(mockEventLoopWatchdogService.start).toHaveBeenCalledWith({
     featureFlags: expect.objectContaining({ getBooleanValue$: expect.any(Function) }),
   });
+  // start() polls runtime flag overrides on a timer. Stop so Jest can exit.
+  await server.stop();
+});
+
+test('observes the CDN feature flag with the feature flags start contract', async () => {
+  const server = new Server(rawConfigService, env, logger);
+  const { observeCdnFeatureFlag } = mockHttpService.getStartContract();
+
+  await server.preboot();
+  await server.setup();
+  expect(observeCdnFeatureFlag).not.toHaveBeenCalled();
+  await server.start();
+
+  expect(observeCdnFeatureFlag).toHaveBeenCalledTimes(1);
+  const [[{ featureFlags }]] = mockEventLoopWatchdogService.start.mock.calls;
+  expect(observeCdnFeatureFlag).toHaveBeenCalledWith(featureFlags);
   // start() polls runtime flag overrides on a timer. Stop so Jest can exit.
   await server.stop();
 });

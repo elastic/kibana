@@ -41,7 +41,7 @@ export const createVisualizationAttachmentDefinition = (
   return {
     getLabel: (attachment: VisualizationAttachment): string =>
       getVisualizationLabel(attachment.data) ?? defaultVisualizationLabel,
-    getIcon: () => 'productLens',
+    getIcon: () => 'chartBarVertical',
     getMaxWidth: (attachment) => {
       const { data } = attachment;
       return getVisualizationDimensionsFromLensConfig(data.visualization as Record<string, unknown>)
@@ -57,6 +57,7 @@ export const createVisualizationAttachmentDefinition = (
           visualization={data.visualization}
           esql={data.esql}
           timeRange={data.time_range ?? screenContext?.time_range}
+          context={data.context}
           registerActionButtons={callbacks?.registerActionButtons}
         />
       );

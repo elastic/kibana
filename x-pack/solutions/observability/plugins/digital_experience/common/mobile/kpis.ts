@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { ComparedValue } from '../types/applications';
 import type { AppStartStats } from './app_starts';
 import type { RESULT_COLUMNS } from './fields';
 
@@ -15,16 +14,6 @@ export const getPreviousPeriod = (
   endMs: number
 ): { start: number; end: number } => ({ start: startMs - (endMs - startMs), end: startMs });
 
-/** `current` against `previous`; the delta is missing when either is. */
-export const toComparedValue = (
-  current: number | null,
-  previous: number | null
-): ComparedValue => ({
-  value: current,
-  previous,
-  delta: current !== null && previous !== null ? current - previous : null,
-});
-
 /** The KPI row of the mobile session summaries. A column every row has null for is dropped, so any can be missing. */
 export interface KpiRow extends AppStartStats {
   [RESULT_COLUMNS.docs]: number;
@@ -33,4 +22,8 @@ export interface KpiRow extends AppStartStats {
   [RESULT_COLUMNS.exceptions]: number;
   [RESULT_COLUMNS.crashedSessions]?: number;
   [RESULT_COLUMNS.crashedUsers]?: number;
+  [RESULT_COLUMNS.frustratedSessions]?: number;
+  [RESULT_COLUMNS.toleratingSessions]?: number;
+  [RESULT_COLUMNS.failedHttpRequests]?: number;
+  [RESULT_COLUMNS.requestLatency]?: number;
 }

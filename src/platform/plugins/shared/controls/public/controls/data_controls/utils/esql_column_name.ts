@@ -20,7 +20,9 @@ export const getEsqlColumnName = async (
   if (!query) return {};
   try {
     const result = await getESQLSingleColumnValues({
-      query,
+      // Only the column is needed, and with `LIMIT 0` the query returns it without reading any data.
+      // It goes on a line of its own, as the query may end with a line comment.
+      query: `${query}\n| LIMIT 0`,
       search: dataService.search,
       esqlVariables,
       timeRange: dataService.query.timefilter.timefilter.getTime(),

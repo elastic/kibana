@@ -1,11 +1,13 @@
-# Installed and enabled per space during Nightshift onboarding or investigation creation.
-# The scheduled request retains the enabling caller's authorization; no elevated reads are used.
+# Installed per space when Nightshift is enabled, bound to the agent service account.
+# Installed disabled: enabling it through Workflows is what creates its schedule.
 version: '1'
 name: 'Nightshift Investigation Failure Sweep'
 enabled: false
 description: 'Reconciles failed and timed-out investigation executions.'
 tags: [nightshift, investigations, maintenance]
 settings:
+  # The per-space copy runs as the bound service account; the global copy drops this line.
+  run_as: __SERVICE_ACCOUNT_ID__
   # Budget for execution reads, context persistence, and notifications; no agent is invoked.
   timeout: '4m'
   concurrency:

@@ -51,4 +51,16 @@ describe('SavedObjectsClientPublicToCommon', () => {
 
     await expect(service.get('1')).rejects.toThrow(DataViewSavedObjectConflictError);
   });
+
+  test('get saved search resolves the search saved object type', async () => {
+    const savedSearch = { version: 'search-version' };
+    soClient.resolve = jest.fn().mockResolvedValue({
+      outcome: 'exactMatch',
+      saved_object: savedSearch,
+    });
+    const service = new SavedObjectsClientWrapper(soClient);
+
+    await expect(service.getSavedSearch('search-id')).resolves.toStrictEqual(savedSearch);
+    expect(soClient.resolve).toHaveBeenCalledWith('search', 'search-id');
+  });
 });

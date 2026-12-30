@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LICENSE_TYPE, type LicenseType } from '@kbn/licensing-types';
 import { isoDateTime, lazySchema, z } from '@kbn/zod/v4';
 import { actorSchema, entityIdSchema, ENTITY_ID_NOTE, queryIntSchema, tagsSchema } from './common';
 import {
@@ -55,7 +56,7 @@ export const externalSourceTypeSchema = lazySchema(() =>
   z
     .enum(EXTERNAL_SOURCE_TYPES)
     .describe(
-      'The system the external source receives events from. It cannot be changed after the external source is created.'
+      'The system the external source receives events from. Kibana creates a receive-only connector of this type to receive them. It cannot be changed after the external source is created.'
     )
 );
 
@@ -63,7 +64,7 @@ export type ExternalSourceType = z.infer<typeof externalSourceTypeSchema>;
 
 /** Metadata */
 
-const metadataNameSchema = lazySchema(() => z.string().min(1).max(MAX_NAME_LENGTH));
+const metadataNameSchema = lazySchema(() => z.string().max(MAX_NAME_LENGTH).trim().min(1));
 const metadataDescriptionSchema = lazySchema(() =>
   z.string().max(MAX_DESCRIPTION_LENGTH).trim().min(1)
 );
@@ -101,6 +102,16 @@ const externalSourceMetadataPatchSchema = lazySchema(() =>
     .describe('External source metadata to change. Omitted fields are kept.')
 );
 
+/** ID */
+
+/**
+ * External source ID. IDs that start with `_` are rejected so that an ID can never shadow a
+ * subpath of the external sources API, such as `_types`.
+ */
+export const externalSourceIdSchema = lazySchema(() =>
+  entityIdSchema.refine((id) => !id.startsWith('_'), 'Must not start with an underscore.')
+);
+
 /** Connector */
 
 const connectorIdSchema = lazySchema(() =>
@@ -109,7 +120,7 @@ const connectorIdSchema = lazySchema(() =>
     .min(1)
     .max(ID_MAX_LENGTH)
     .describe(
-      'The ID of the connector that receives the events for this external source. It cannot be changed after the external source is created.'
+      'The ID of the connector that receives the events for this external source. Kibana creates it with the external source, and it cannot be changed.'
     )
 );
 
@@ -123,21 +134,33 @@ const externalSourceDataBaseSchema = lazySchema(() =>
     type: externalSourceTypeSchema,
     kind: externalSourceKindSchema,
     metadata: externalSourceMetadataSchema,
-    connector_id: connectorIdSchema,
   })
 );
 
 /**
+ * The stored fields of an external source that callers set, which a PATCH is merged into and
+ * validated against. The connector is created with the external source and is not part of it.
+ */
+export const externalSourceDataSchema = lazySchema(() =>
+  externalSourceDataBaseSchema.strict().refine(isRoutingTagsAllowedForKind, {
+    message: ROUTING_TAGS_KIND_MESSAGE,
+    path: ['metadata', 'routing_tags'],
+  })
+);
+
+export type ExternalSourceData = z.infer<typeof externalSourceDataSchema>;
+
+/**
  * Data accepted when creating an external source. The `id` is optional; when omitted, Kibana
- * generates one.
+ * generates one. Kibana creates a connector of the given `type` for the external source.
  */
 export const createExternalSourceDataSchema = lazySchema(() =>
   externalSourceDataBaseSchema
     .extend({
-      id: entityIdSchema
+      id: externalSourceIdSchema
         .optional()
         .describe(
-          `The external source ID. If omitted, Kibana generates one. If an external source with this ID already exists, the request fails with a 409 error. ${ENTITY_ID_NOTE}`
+          `The external source ID. It must not start with an underscore. If omitted, Kibana generates one. If an external source with this ID already exists, the request fails with a 409 error. ${ENTITY_ID_NOTE}`
         ),
     })
     .strict()
@@ -149,6 +172,23 @@ export const createExternalSourceDataSchema = lazySchema(() =>
 );
 
 export type CreateExternalSourceData = z.infer<typeof createExternalSourceDataSchema>;
+
+/**
+ * Data accepted when creating or replacing an external source at a known ID. The ID comes from the
+ * path. A create makes a connector of the given `type`. A replace keeps the existing connector,
+ * and its `type` must match the stored one.
+ */
+export const putExternalSourceDataSchema = lazySchema(() =>
+  externalSourceDataBaseSchema
+    .strict()
+    .refine(isRoutingTagsAllowedForKind, {
+      message: ROUTING_TAGS_KIND_MESSAGE,
+      path: ['metadata', 'routing_tags'],
+    })
+    .meta({ id: 'alerting_put_external_source' })
+);
+
+export type PutExternalSourceData = z.infer<typeof putExternalSourceDataSchema>;
 
 /**
  * Data accepted when updating an external source. Omitted fields are kept and `null` clears an
@@ -171,6 +211,7 @@ export const externalSourceResponseSchema = lazySchema(() =>
   externalSourceDataBaseSchema
     .extend({
       id: z.string().describe('Unique external source identifier.'),
+      connector_id: connectorIdSchema,
       version: z
         .number()
         .int()
@@ -246,3 +287,88 @@ export const findExternalSourcesResponseSchema = lazySchema(() =>
 );
 
 export type FindExternalSourcesResponse = z.infer<typeof findExternalSourcesResponseSchema>;
+
+/** Availability */
+
+// LICENSE_TYPE is a numeric enum, so its values also hold the numeric ranks; keep the names only.
+const LICENSE_TYPE_NAMES: ReadonlySet<string> = new Set(
+  Object.values(LICENSE_TYPE).filter((value): value is string => typeof value === 'string')
+);
+
+const isLicenseType = (value: unknown): value is LicenseType =>
+  typeof value === 'string' && LICENSE_TYPE_NAMES.has(value);
+
+/**
+ * The per-type conditions behind `available`. Each one must hold, along with the cluster-wide
+ * `inbound_events_enabled`, for the type to be available.
+ */
+const externalSourceTypeChecksSchema = lazySchema(() =>
+  z
+    .object({
+      connector_type_registered: z
+        .boolean()
+        .describe('Whether the connector type is registered on this cluster.'),
+      enabled_in_config: z
+        .boolean()
+        .describe(
+          'Whether the connector type is enabled in `xpack.actions.enabledActionTypes`. False when the connector type is not registered.'
+        ),
+      enabled_in_license: z
+        .boolean()
+        .describe(
+          'Whether the current license allows the connector type. False when the connector type is not registered.'
+        ),
+    })
+    .describe('The conditions that decide `available`. Use them to explain an unavailable type.')
+);
+
+/**
+ * Whether an external source of a type can be created on this cluster. The checks pass through
+ * the actions plugin's view of the connector type, so the UI can explain them the same way the
+ * Connectors page does.
+ */
+export const externalSourceTypeAvailabilitySchema = lazySchema(() =>
+  z
+    .object({
+      type: externalSourceTypeSchema,
+      connector_type_id: z
+        .string()
+        .describe(
+          'The connector type that receives the events of this external source type. Use it to look up the connector type in the actions API.'
+        ),
+      available: z
+        .boolean()
+        .describe(
+          'Whether an external source of this type can be created. True when every check passes and `inbound_events_enabled` is true.'
+        ),
+      minimum_license_required: z
+        .custom<LicenseType>(isLicenseType, { message: 'Expected a Kibana license type.' })
+        .optional()
+        .describe(
+          'The minimum license the connector type needs, as reported by the actions plugin. Omitted when the connector type is not registered.'
+        ),
+      checks: externalSourceTypeChecksSchema,
+    })
+    .meta({ id: 'alerting_external_source_type_availability' })
+);
+
+export type ExternalSourceTypeAvailability = z.infer<typeof externalSourceTypeAvailabilitySchema>;
+
+/** Every external source type with its availability on this cluster. */
+export const listExternalSourceTypesResponseSchema = lazySchema(() =>
+  z
+    .object({
+      inbound_events_enabled: z
+        .boolean()
+        .describe(
+          'Whether connectors can receive events on this cluster (`xpack.actions.inboundEvents.enabled`). When false, no external source type is available.'
+        ),
+      types: z
+        .array(externalSourceTypeAvailabilitySchema)
+        .describe('Every external source type, in a stable order.'),
+    })
+    .describe('The external source types and whether each can be used on this cluster.')
+    .meta({ id: 'alerting_external_source_type_list_response' })
+);
+
+export type ListExternalSourceTypesResponse = z.infer<typeof listExternalSourceTypesResponseSchema>;

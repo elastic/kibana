@@ -83,7 +83,7 @@ export function generateTriggerSnippet(
       parameters = {};
       break;
 
-    case 'page':
+    case 'form':
       parameters = {
         title: monacoSuggestionFormat ? '${1:Report an incident}' : 'Report an incident',
         description: monacoSuggestionFormat

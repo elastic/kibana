@@ -26,47 +26,19 @@ Gmail connectors support the following authentication types:
 Quick Connect OAuth 2.0 (recommended, read-only) {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+, experimental =9.5`
 :   Elastic's managed OAuth flow for Gmail. This is the recommended option. Grants `gmail.readonly` access only. **Write actions are not available** with this authentication type. No app setup is required. Select this option and authorize access through Elastic. Refer to [Quick Connect OAuth 2.0](/reference/connectors-kibana/quick-connect-oauth.md).
 
-::::{applies-switch}
-:::{applies-item} serverless: preview
-
-OAuth 2.0 Authorization Code (required for write actions)
-:   Uses your own Google OAuth 2.0 app. Grants `gmail.modify`. Required for the write actions listed in [Available actions](#gmail-available-actions). See [Get API credentials](#gmail-api-credentials) for setup instructions.
-
-:::
-:::{applies-item} stack: preview 9.6
-
-OAuth 2.0 Authorization Code (required for write actions)
-:   Uses your own Google OAuth 2.0 app. Grants `gmail.modify`, which covers reads, label changes, trash, and send. Required for `modifyLabels`, `trashMessage`, `untrashMessage`, `sendMessage`, `replyMessage`, `markAsRead`, and `markAsUnread`. See [Get API credentials](#gmail-api-credentials) for setup instructions.
-
-:::
-:::{applies-item} stack: preview 9.4-9.5
-
 OAuth 2.0 Authorization Code
-:   Uses your own Google OAuth 2.0 app. The connector requests `gmail.readonly`. See [Get API credentials](#gmail-api-credentials) for setup instructions.
+:   Uses your own Google OAuth 2.0 app. See [Get API credentials](#gmail-api-credentials) for setup instructions.
 
-:::
-::::
+    {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` Required for the write actions listed in [Available actions](#gmail-available-actions). The connector requests `gmail.modify`, which covers reads, label changes, trash, and send.
 
-::::{applies-switch}
-:::{applies-item} serverless: preview
+    {applies_to}`stack: preview 9.4-9.5` The connector requests `gmail.readonly`.
 
 Bearer token
-:   Not offered when you create a new connector. A Gmail connector that already uses a bearer token keeps working.
+:   A Google OAuth 2.0 access token.
 
-:::
-:::{applies-item} stack: preview 9.5
+    {applies_to}`serverless: preview` {applies_to}`stack: preview 9.5+` Not offered when you create a new connector. A Gmail connector that already uses a bearer token keeps working.
 
-Bearer token
-:   Not offered when you create a new connector. A Gmail connector that already uses a bearer token keeps working.
-
-:::
-:::{applies-item} stack: preview =9.4
-
-Bearer token
-:   A Google OAuth 2.0 access token. Select **Bearer token** when you create the connector.
-
-:::
-::::
+    {applies_to}`stack: preview =9.4` Select **Bearer token** when you create the connector.
 
 ## Test connectors [gmail-action-configuration]
 
@@ -188,12 +160,14 @@ serverless: preview
 stack: preview 9.6+
 ```
 
+AI agents and workflows can both call *Send message* and *Reply message*, unless the connector's **Actions** setting limits them. The setting also applies to the Run a connector API. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
+
 #### Send message
 
-Send an email from the authenticated user's Gmail account. Irreversible once accepted by the receiving mail server. Supports plain-text and HTML bodies, bare addr-spec recipients only, and no attachments in v1. Available in Workflows only. Requires **OAuth 2.0 Authorization Code**.
+Send an email from the authenticated user's Gmail account. Irreversible once accepted by the receiving mail server. Supports plain-text and HTML bodies, bare addr-spec recipients only, and no attachments in v1. Requires **OAuth 2.0 Authorization Code**.
 
 `to`
-:   (Required) Recipient email addresses (bare addr-spec, for example `["user@example.com"]`).
+:   (Required) Recipient email addresses (bare addr-spec, for example `["user@example.com"]`). `to`, `cc`, and `bcc` together can hold up to 500 addresses, the Gmail API limit per message.
 
 `subject`
 :   (Required) Email subject line.
@@ -212,7 +186,7 @@ Send an email from the authenticated user's Gmail account. Irreversible once acc
 
 #### Reply message
 
-Send a reply to an existing message, preserving the thread. The connector fetches the original message to set threading headers and determine the default recipient from `Reply-To` or `From`. Available in Workflows only. Requires **OAuth 2.0 Authorization Code**.
+Send a reply to an existing message, preserving the thread. The connector fetches the original message to set threading headers and determine the default recipient from `Reply-To` or `From`. Requires **OAuth 2.0 Authorization Code**.
 
 `messageId`
 :   (Required) Gmail message ID to reply to.
@@ -258,23 +232,7 @@ No Google OAuth app registration is required. Select **Quick Connect OAuth 2.0**
 
 ### OAuth 2.0 Authorization Code
 
-::::{applies-switch}
-:::{applies-item} serverless: preview
-
-To use write actions, create a Google OAuth 2.0 app and authorize it with the `gmail.modify` scope.
-
-:::
-:::{applies-item} stack: preview 9.6
-
-To use write actions, create a Google OAuth 2.0 app and authorize it with the `gmail.modify` scope.
-
-:::
-:::{applies-item} stack: preview 9.4-9.5
-
-Create a Google OAuth 2.0 app. The connector requests `gmail.readonly`.
-
-:::
-::::
+Create a Google OAuth 2.0 app and authorize it with the scope that the connector requests:
 
 1. Go to the [Google Cloud Console](https://console.cloud.google.com/) and create or select a project.
 2. Enable the **Gmail API** for the project.

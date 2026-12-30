@@ -5,31 +5,37 @@
  * 2.0.
  */
 
-import {
-  connectorsSpecs,
-  filterActionsBySelection,
-  getConnectorSpec,
-  resolveActionScope,
-} from '@kbn/connector-specs';
+import { filterActionsBySelection } from '@kbn/connector-specs';
+import type { SelectedActions } from '@kbn/connector-specs';
 import type {
   ConnectorSpecActionDetail,
   ConnectorSpecActionSummary,
   ConnectorSpecDetail,
   ConnectorSpecSummary,
 } from '@kbn/actions-plugin/common';
-import { z } from '@kbn/zod/v4';
-import type { ConnectorSpec, SelectedActions } from '@kbn/connector-specs';
-import type { ZodType } from '@kbn/zod/v4';
 
 /** Spec-derived fields Agent Builder reads, taken from what the actions plugin serves. */
 export type ConnectorSpecInfo = Pick<
   ConnectorSpecSummary,
-  'id' | 'displayName' | 'description' | 'isTechnicalPreview' | 'authTypeIds' | 'actions'
+  | 'id'
+  | 'displayName'
+  | 'description'
+  | 'isTechnicalPreview'
+  | 'authTypeIds'
+  | 'isEarsExperimental'
+  | 'actions'
 >;
 
 export type ConnectorSpecDetailInfo = Pick<
   ConnectorSpecDetail,
-  'id' | 'displayName' | 'description' | 'isTechnicalPreview' | 'authTypeIds' | 'skill' | 'actions'
+  | 'id'
+  | 'displayName'
+  | 'description'
+  | 'isTechnicalPreview'
+  | 'authTypeIds'
+  | 'isEarsExperimental'
+  | 'skill'
+  | 'actions'
 >;
 
 /** Read-only access to connector spec summaries; needs no per-request state. */
@@ -44,51 +50,6 @@ export interface ConnectorSpecProvider extends ConnectorSpecSummaryProvider {
   /** Summary plus skill text and per-action input schemas, or undefined when there is no spec. */
   getSpecDetail(connectorTypeId: string): Promise<ConnectorSpecDetailInfo | undefined>;
 }
-
-/** Same options the actions plugin uses when serializing action inputs. */
-const toInputJsonSchema = (input: ZodType): Record<string, unknown> =>
-  z.toJSONSchema(input, { unrepresentable: 'any', io: 'input' }) as Record<string, unknown>;
-
-const toSummary = (spec: ConnectorSpec): ConnectorSpecInfo => ({
-  id: spec.metadata.id,
-  displayName: spec.metadata.displayName,
-  description: spec.metadata.description,
-  isTechnicalPreview: spec.metadata.isTechnicalPreview ?? false,
-  authTypeIds: (spec.auth?.types ?? []).map((authType) =>
-    typeof authType === 'string' ? authType : authType.type
-  ),
-  actions: Object.entries(spec.actions).map(([name, def]) => ({
-    name,
-    ...(def.description !== undefined ? { description: def.description } : {}),
-    isTool: Boolean(def.isTool),
-    scope: resolveActionScope(def),
-  })),
-});
-
-const toDetail = (spec: ConnectorSpec): ConnectorSpecDetailInfo => {
-  const { actions: summaryActions, ...summary } = toSummary(spec);
-  return {
-    ...summary,
-    ...(spec.skill !== undefined ? { skill: spec.skill } : {}),
-    actions: summaryActions.map((action) => ({
-      ...action,
-      inputSchema: toInputJsonSchema(spec.actions[action.name].input),
-    })),
-  };
-};
-
-/** Provider backed by the in-tree `@kbn/connector-specs` package (current behavior). */
-export const createPackageConnectorSpecProvider = (): ConnectorSpecProvider => ({
-  getSpec: (connectorTypeId) => {
-    const spec = getConnectorSpec(connectorTypeId);
-    return spec && toSummary(spec);
-  },
-  getSpecDetail: async (connectorTypeId) => {
-    const spec = getConnectorSpec(connectorTypeId);
-    return spec && toDetail(spec);
-  },
-  listSpecs: () => Object.values(connectorsSpecs).map(toSummary),
-});
 
 /** The slice of the actions plugin start contract that serves summaries without a request. */
 export interface SpecActionsStart {
@@ -138,13 +99,15 @@ export const createActionsConnectorSpecProvider = ({
 
       // The served actions already carry every field and their input schema, so none are paired.
       const { skill, actions } = await actionsClient.getConnectorSpec({ id: connectorTypeId });
-      const { id, displayName, description, isTechnicalPreview, authTypeIds } = summary;
+      const { id, displayName, description, isTechnicalPreview, authTypeIds, isEarsExperimental } =
+        summary;
       return {
         id,
         displayName,
         description,
         isTechnicalPreview,
         authTypeIds,
+        isEarsExperimental,
         ...(skill !== undefined ? { skill } : {}),
         actions,
       };
@@ -153,29 +116,23 @@ export const createActionsConnectorSpecProvider = ({
 };
 
 /**
- * Single switch for where Agent Builder reads connector specs from. Stays on the in-tree
- * package until the actions-backed provider is verified to return the same data. Without an
+ * Where Agent Builder reads connector specs from: the actions plugin. Without an
  * `actionsClient` (no request) it returns the summary-only provider.
  */
 export function createConnectorSpecProvider(options: {
   actionsStart: SpecActionsStart;
   actionsClient: SpecActionsClient;
-  source?: 'package' | 'actions';
 }): ConnectorSpecProvider;
 export function createConnectorSpecProvider(options: {
   actionsStart: SpecActionsStart;
-  source?: 'package' | 'actions';
 }): ConnectorSpecSummaryProvider;
 export function createConnectorSpecProvider({
   actionsStart,
   actionsClient,
-  source = 'package',
 }: {
   actionsStart: SpecActionsStart;
   actionsClient?: SpecActionsClient;
-  source?: 'package' | 'actions';
 }): ConnectorSpecProvider | ConnectorSpecSummaryProvider {
-  if (source !== 'actions') return createPackageConnectorSpecProvider();
   return actionsClient
     ? createActionsConnectorSpecProvider({ actionsStart, actionsClient })
     : createActionsStartConnectorSpecSummaryProvider(actionsStart);

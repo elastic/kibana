@@ -3258,6 +3258,18 @@
             "default": null,
             "title": "Fixedproperties"
           },
+          "includeEventDistinctIds": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Includeeventdistinctids"
+          },
           "kind": {
             "const": "ActorsQuery",
             "default": "ActorsQuery",
@@ -4086,6 +4098,18 @@
             "default": null,
             "title": "Documentation"
           },
+          "filterText": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Filtertext"
+          },
           "insertText": {
             "title": "Inserttext",
             "type": "string"
@@ -4401,6 +4425,17 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/BIPaneSettings"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "pivotInitialState": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PivotInitialState"
               },
               {
                 "type": "null"
@@ -8235,6 +8270,18 @@
             ],
             "default": null,
             "title": "Showannotations"
+          },
+          "showLastPointAsIncomplete": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Showlastpointasincomplete"
           },
           "showLegend": {
             "anyOf": [
@@ -12282,6 +12329,18 @@
           "message": {
             "title": "Message",
             "type": "string"
+          },
+          "saved_query_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Saved Query Id"
           },
           "schema_name": {
             "title": "Schema Name",
@@ -23825,6 +23884,18 @@
             "default": null,
             "title": "Breakdown Results"
           },
+          "chance_to_win_threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Chance To Win Threshold"
+          },
           "clickhouse_sql": {
             "anyOf": [
               {
@@ -23848,6 +23919,18 @@
             ],
             "default": null,
             "title": "Hogql"
+          },
+          "interval_level": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Interval Level"
           },
           "is_precomputed": {
             "anyOf": [
@@ -29722,10 +29805,35 @@
         "title": "HeatmapSortOrder",
         "type": "string"
       },
+      "HedgehogActorAccessory1": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HedgehogActorColorOption"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "id": {
+            "$ref": "#/components/schemas/HedgehogActorAccessoryOption"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "HedgehogActorAccessory1",
+        "type": "object"
+      },
       "HedgehogActorAccessoryOption": {
         "enum": [
           "beret",
           "cap",
+          "catherine-wheel",
           "chef",
           "cowboy",
           "eyepatch",
@@ -31635,6 +31743,18 @@
             "default": null,
             "title": "Formatcsvallowdoublequotes"
           },
+          "ignoreUnreadColumnSkipIndexes": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ignoreunreadcolumnskipindexes"
+          },
           "inCohortVia": {
             "anyOf": [
               {
@@ -31656,6 +31776,18 @@
               }
             ],
             "default": null
+          },
+          "keepBotClassificationOutOfPrewhere": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Keepbotclassificationoutofprewhere"
           },
           "materializationMode": {
             "anyOf": [
@@ -32026,6 +32158,28 @@
             ],
             "default": null,
             "title": "Clickhouse"
+          },
+          "column_descriptions": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Column Descriptions"
           },
           "column_formats": {
             "anyOf": [
@@ -45161,7 +45315,8 @@
         "enum": [
           "account",
           "campaign",
-          "search_term"
+          "search_term",
+          "ad_group"
         ],
         "title": "MarketingAnalyticsRecommendationLevel",
         "type": "string"
@@ -45210,10 +45365,53 @@
           "spend_without_conversions",
           "striking_distance",
           "keyword_tracking",
-          "conversion_mismatch"
+          "conversion_mismatch",
+          "search_settings",
+          "ad_copy",
+          "auto_apply",
+          "ad_assets",
+          "review_ad_group",
+          "blocked_keywords"
         ],
         "title": "MarketingAnalyticsRecommendationRule",
         "type": "string"
+      },
+      "MarketingAnalyticsRecommendationRuleCategory": {
+        "enum": [
+          "waste",
+          "grow",
+          "organic",
+          "fix"
+        ],
+        "title": "MarketingAnalyticsRecommendationRuleCategory",
+        "type": "string"
+      },
+      "MarketingAnalyticsRecommendationRuleDescription": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/MarketingAnalyticsRecommendationRuleCategory"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/MarketingAnalyticsRecommendationRule"
+          }
+        },
+        "required": [
+          "category",
+          "description",
+          "label",
+          "rule"
+        ],
+        "title": "MarketingAnalyticsRecommendationRuleDescription",
+        "type": "object"
       },
       "MarketingAnalyticsRecommendationStep": {
         "additionalProperties": false,
@@ -45556,6 +45754,21 @@
             "title": "Results",
             "type": "array"
           },
+          "ruleDescriptions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MarketingAnalyticsRecommendationRuleDescription"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ruledescriptions"
+          },
           "timings": {
             "anyOf": [
               {
@@ -45637,6 +45850,42 @@
       "MarketingAnalyticsRecommendationsSource": {
         "additionalProperties": false,
         "properties": {
+          "adGroupConversionActionTable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Adgroupconversionactiontable"
+          },
+          "adGroupCriterionTable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Adgroupcriteriontable"
+          },
+          "adGroupStatsTable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Adgroupstatstable"
+          },
           "adGroupTable": {
             "anyOf": [
               {
@@ -45661,6 +45910,18 @@
             "default": null,
             "title": "Adtable"
           },
+          "campaignAssetTable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Campaignassettable"
+          },
           "campaignConversionActionTable": {
             "anyOf": [
               {
@@ -45672,6 +45933,18 @@
             ],
             "default": null,
             "title": "Campaignconversionactiontable"
+          },
+          "campaignCriterionTable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Campaigncriteriontable"
           },
           "campaignImpressionShareTable": {
             "anyOf": [
@@ -45708,6 +45981,18 @@
             ],
             "default": null,
             "title": "Campaigntable"
+          },
+          "customerAssetTable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Customerassettable"
           },
           "customerTable": {
             "anyOf": [
@@ -45768,6 +46053,18 @@
             ],
             "default": null,
             "title": "Querytable"
+          },
+          "recommendationSubscriptionTable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Recommendationsubscriptiontable"
           },
           "searchTermConversionActionTable": {
             "anyOf": [
@@ -48448,6 +48745,17 @@
             ],
             "default": "last"
           },
+          "statGoodDirection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetricsStatGoodDirection"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": "up"
+          },
           "statSparkline": {
             "anyOf": [
               {
@@ -49562,6 +49870,14 @@
         "title": "MetricsReducer",
         "type": "string"
       },
+      "MetricsStatGoodDirection": {
+        "enum": [
+          "up",
+          "down"
+        ],
+        "title": "MetricsStatGoodDirection",
+        "type": "string"
+      },
       "MetricsStatSummary": {
         "enum": [
           "latest",
@@ -49703,7 +50019,14 @@
             "anyOf": [
               {
                 "items": {
-                  "$ref": "#/components/schemas/HedgehogActorAccessoryOption"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/HedgehogActorAccessoryOption"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HedgehogActorAccessory1"
+                    }
+                  ]
                 },
                 "type": "array"
               },
@@ -49745,53 +50068,6 @@
           "use_as_profile"
         ],
         "title": "MinimalHedgehogConfig",
-        "type": "object"
-      },
-      "MinimalPerson": {
-        "properties": {
-          "created_at": {
-            "format": "date-time",
-            "readOnly": true,
-            "type": "string"
-          },
-          "distinct_ids": {
-            "items": {
-              "type": "string"
-            },
-            "readOnly": true,
-            "type": "array"
-          },
-          "id": {
-            "readOnly": true,
-            "type": "integer"
-          },
-          "last_seen_at": {
-            "format": "date-time",
-            "readOnly": true,
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "name": {
-            "readOnly": true,
-            "type": "string"
-          },
-          "properties": {},
-          "uuid": {
-            "format": "uuid",
-            "readOnly": true,
-            "type": "string"
-          }
-        },
-        "required": [
-          "created_at",
-          "distinct_ids",
-          "id",
-          "last_seen_at",
-          "name",
-          "uuid"
-        ],
         "type": "object"
       },
       "MissingDates": {
@@ -49921,6 +50197,38 @@
           "url"
         ],
         "title": "PageURL",
+        "type": "object"
+      },
+      "PaginatedErrorTrackingIssueReadList": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "next": {
+            "format": "uri",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "previous": {
+            "format": "uri",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/ErrorTrackingIssueRead"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "results"
+        ],
         "type": "object"
       },
       "PaginatedFeatureFlagList": {
@@ -52361,6 +52669,14 @@
         "title": "PieChartSettings",
         "type": "object"
       },
+      "PivotInitialState": {
+        "enum": [
+          "expanded",
+          "collapsed"
+        ],
+        "title": "PivotInitialState",
+        "type": "string"
+      },
       "Platform": {
         "enum": [
           "GoogleAds",
@@ -52763,7 +53079,8 @@
         "enum": [
           "cohort",
           "person",
-          "group"
+          "group",
+          "account_custom_property"
         ],
         "type": "string"
       },
@@ -59017,6 +59334,18 @@
             "default": null,
             "title": "Breakdown Results"
           },
+          "chance_to_win_threshold": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Chance To Win Threshold"
+          },
           "clickhouse_sql": {
             "anyOf": [
               {
@@ -59040,6 +59369,18 @@
             ],
             "default": null,
             "title": "Hogql"
+          },
+          "interval_level": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Interval Level"
           },
           "is_precomputed": {
             "anyOf": [
@@ -63302,6 +63643,21 @@
             "title": "Results",
             "type": "array"
           },
+          "ruleDescriptions": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MarketingAnalyticsRecommendationRuleDescription"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ruledescriptions"
+          },
           "timings": {
             "anyOf": [
               {
@@ -64191,6 +64547,28 @@
             ],
             "default": null,
             "title": "Clickhouse"
+          },
+          "column_descriptions": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Column Descriptions"
           },
           "column_formats": {
             "anyOf": [
@@ -69504,7 +69882,7 @@
           },
           "results": {
             "items": {
-              "$ref": "#/components/schemas/SessionRecordingType"
+              "$ref": "#/components/schemas/RecordingsQueryRecording"
             },
             "title": "Results",
             "type": "array"
@@ -71266,6 +71644,28 @@
             ],
             "default": null,
             "title": "Clickhouse"
+          },
+          "column_descriptions": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Column Descriptions"
           },
           "column_formats": {
             "anyOf": [
@@ -75332,6 +75732,58 @@
         "title": "RecordingOrderDirection",
         "type": "string"
       },
+      "RecordingPersonSchema": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "distinct_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "properties": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "uuid": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "created_at",
+          "distinct_ids",
+          "id",
+          "name",
+          "properties",
+          "uuid"
+        ],
+        "type": "object"
+      },
       "RecordingPropertyFilter": {
         "additionalProperties": false,
         "properties": {
@@ -75408,6 +75860,14 @@
         ],
         "title": "RecordingPropertyFilter",
         "type": "object"
+      },
+      "RecordingSnapshotSourceEnum": {
+        "enum": [
+          "web",
+          "mobile",
+          "unknown"
+        ],
+        "type": "string"
       },
       "RecordingsQuery": {
         "additionalProperties": false,
@@ -75828,10 +76288,109 @@
             "default": null,
             "title": "Properties"
           },
+          "required_properties": {
+            "anyOf": [
+              {
+                "items": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/EventPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PersonPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PersonMetadataPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ElementPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EventMetadataPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SessionPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/CohortPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RecordingPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LogEntryPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/GroupPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FeaturePropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FlagPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/HogQLPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/EmptyPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DataWarehousePropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/DataWarehousePersonPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/ErrorTrackingIssueFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/LogPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/MetricPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/SpanPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/RevenueAnalyticsPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/AccountCustomPropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/WorkflowVariablePropertyFilter"
+                    },
+                    {
+                      "$ref": "#/components/schemas/BehavioralPropertyFilter"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Required Properties"
+          },
           "response": {
             "anyOf": [
               {
                 "$ref": "#/components/schemas/RecordingsQueryResponse"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecordingsQueryScope"
               },
               {
                 "type": "null"
@@ -75959,6 +76518,393 @@
         "title": "RecordingsQueryExperimentExposureFilter",
         "type": "object"
       },
+      "RecordingsQueryExternalReference": {
+        "additionalProperties": false,
+        "properties": {
+          "external_url": {
+            "title": "External Url",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "integration": {
+            "$ref": "#/components/schemas/Integration"
+          },
+          "issue_id": {
+            "title": "Issue Id",
+            "type": "string"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Metadata"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "external_url",
+          "id",
+          "integration",
+          "issue_id",
+          "title"
+        ],
+        "title": "RecordingsQueryExternalReference",
+        "type": "object"
+      },
+      "RecordingsQueryRecording": {
+        "additionalProperties": false,
+        "properties": {
+          "active_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Active Seconds"
+          },
+          "activity_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Activity Score"
+          },
+          "click_count": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Click Count"
+          },
+          "console_error_count": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Console Error Count"
+          },
+          "console_log_count": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Console Log Count"
+          },
+          "console_warn_count": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Console Warn Count"
+          },
+          "distinct_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Distinct Id"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Email"
+          },
+          "end_time": {
+            "title": "End Time",
+            "type": "string"
+          },
+          "event_count": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Event Count"
+          },
+          "expiry_time": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Expiry Time"
+          },
+          "external_references": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/RecordingsQueryExternalReference"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "External References"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "inactive_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Inactive Seconds"
+          },
+          "keypress_count": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Keypress Count"
+          },
+          "matches_filters": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Matches Filters"
+          },
+          "matching_events": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MatchedRecording"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Matching Events"
+          },
+          "mouse_activity_count": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Mouse Activity Count"
+          },
+          "ongoing": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ongoing"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PersonType"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "recording_duration": {
+            "title": "Recording Duration",
+            "type": "number"
+          },
+          "recording_ttl": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Recording Ttl"
+          },
+          "retention_period_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Retention Period Days"
+          },
+          "snapshot_library": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Snapshot Library"
+          },
+          "snapshot_source": {
+            "$ref": "#/components/schemas/SnapshotSource"
+          },
+          "start_time": {
+            "title": "Start Time",
+            "type": "string"
+          },
+          "start_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Start Url"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Summary"
+          },
+          "total_size": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Total Size"
+          },
+          "viewed": {
+            "title": "Viewed",
+            "type": "boolean"
+          },
+          "viewers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Viewers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "end_time",
+          "id",
+          "recording_duration",
+          "snapshot_source",
+          "start_time",
+          "viewed",
+          "viewers"
+        ],
+        "title": "RecordingsQueryRecording",
+        "type": "object"
+      },
       "RecordingsQueryResponse": {
         "additionalProperties": false,
         "properties": {
@@ -76048,7 +76994,7 @@
           },
           "results": {
             "items": {
-              "$ref": "#/components/schemas/SessionRecordingType"
+              "$ref": "#/components/schemas/RecordingsQueryRecording"
             },
             "title": "Results",
             "type": "array"
@@ -76129,6 +77075,37 @@
           "results"
         ],
         "title": "RecordingsQueryResponse",
+        "type": "object"
+      },
+      "RecordingsQueryScope": {
+        "additionalProperties": false,
+        "properties": {
+          "collection": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Collection"
+          },
+          "saved_filter": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Saved Filter"
+          }
+        },
+        "title": "RecordingsQueryScope",
         "type": "object"
       },
       "ReferenceLines": {
@@ -79002,6 +79979,28 @@
             ],
             "default": null,
             "title": "Clickhouse"
+          },
+          "column_descriptions": {
+            "anyOf": [
+              {
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Column Descriptions"
           },
           "column_formats": {
             "anyOf": [
@@ -83483,8 +84482,7 @@
           },
           "external_references": {
             "items": {
-              "additionalProperties": true,
-              "type": "object"
+              "$ref": "#/components/schemas/SessionRecordingExternalRef"
             },
             "readOnly": true,
             "type": "array"
@@ -83520,14 +84518,25 @@
           },
           "ongoing": {
             "readOnly": true,
-            "type": "boolean"
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "person": {
-            "$ref": "#/components/schemas/MinimalPerson"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RecordingPersonSchema"
+              }
+            ],
+            "readOnly": true
           },
           "recording_duration": {
             "readOnly": true,
-            "type": "integer"
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "recording_ttl": {
             "readOnly": true,
@@ -83551,11 +84560,15 @@
             ]
           },
           "snapshot_source": {
-            "readOnly": true,
-            "type": [
-              "string",
-              "null"
-            ]
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RecordingSnapshotSourceEnum"
+              },
+              {
+                "$ref": "#/components/schemas/NullEnum"
+              }
+            ],
+            "readOnly": true
           },
           "start_time": {
             "format": "date-time",
@@ -83588,7 +84601,10 @@
               "type": "string"
             },
             "readOnly": true,
-            "type": "array"
+            "type": [
+              "array",
+              "null"
+            ]
           }
         },
         "required": [
@@ -83609,6 +84625,7 @@
           "matches_filters",
           "mouse_activity_count",
           "ongoing",
+          "person",
           "recording_duration",
           "recording_ttl",
           "retention_period_days",
@@ -83622,41 +84639,41 @@
         ],
         "type": "object"
       },
-      "SessionRecordingExternalReference": {
-        "additionalProperties": false,
+      "SessionRecordingExternalRef": {
         "properties": {
           "external_url": {
-            "title": "External Url",
+            "readOnly": true,
             "type": "string"
           },
           "id": {
-            "title": "Id",
+            "format": "uuid",
+            "readOnly": true,
             "type": "string"
           },
           "integration": {
-            "$ref": "#/components/schemas/Integration"
-          },
-          "issue_id": {
-            "title": "Issue Id",
-            "type": "string"
-          },
-          "metadata": {
-            "anyOf": [
+            "oneOf": [
               {
-                "additionalProperties": {
-                  "type": "string"
-                },
-                "type": "object"
+                "$ref": "#/components/schemas/SessionRecordingExternalReferenceIntegration"
               },
               {
                 "type": "null"
               }
             ],
-            "default": null,
-            "title": "Metadata"
+            "readOnly": true
+          },
+          "issue_id": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "metadata": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "readOnly": true,
+            "type": "object"
           },
           "title": {
-            "title": "Title",
+            "readOnly": true,
             "type": "string"
           }
         },
@@ -83665,9 +84682,31 @@
           "id",
           "integration",
           "issue_id",
+          "metadata",
           "title"
         ],
-        "title": "SessionRecordingExternalReference",
+        "type": "object"
+      },
+      "SessionRecordingExternalReferenceIntegration": {
+        "properties": {
+          "display_name": {
+            "readOnly": true,
+            "type": "string"
+          },
+          "id": {
+            "readOnly": true,
+            "type": "integer"
+          },
+          "kind": {
+            "readOnly": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "display_name",
+          "id",
+          "kind"
+        ],
         "type": "object"
       },
       "SessionRecordingListResponse": {
@@ -83693,345 +84732,6 @@
           "results",
           "version"
         ],
-        "type": "object"
-      },
-      "SessionRecordingType": {
-        "additionalProperties": false,
-        "properties": {
-          "active_seconds": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Active Seconds"
-          },
-          "activity_score": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Activity Score"
-          },
-          "click_count": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Click Count"
-          },
-          "console_error_count": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Console Error Count"
-          },
-          "console_log_count": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Console Log Count"
-          },
-          "console_warn_count": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Console Warn Count"
-          },
-          "distinct_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Distinct Id"
-          },
-          "email": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Email"
-          },
-          "end_time": {
-            "title": "End Time",
-            "type": "string"
-          },
-          "event_count": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Event Count"
-          },
-          "expiry_time": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Expiry Time"
-          },
-          "external_references": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/SessionRecordingExternalReference"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "External References"
-          },
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "inactive_seconds": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Inactive Seconds"
-          },
-          "keypress_count": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Keypress Count"
-          },
-          "matches_filters": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Matches Filters"
-          },
-          "matching_events": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/components/schemas/MatchedRecording"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Matching Events"
-          },
-          "mouse_activity_count": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Mouse Activity Count"
-          },
-          "ongoing": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Ongoing"
-          },
-          "person": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PersonType"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null
-          },
-          "recording_duration": {
-            "title": "Recording Duration",
-            "type": "number"
-          },
-          "recording_ttl": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Recording Ttl"
-          },
-          "retention_period_days": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Retention Period Days"
-          },
-          "snapshot_library": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Snapshot Library"
-          },
-          "snapshot_source": {
-            "$ref": "#/components/schemas/SnapshotSource"
-          },
-          "start_time": {
-            "title": "Start Time",
-            "type": "string"
-          },
-          "start_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Start Url"
-          },
-          "summary": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Summary"
-          },
-          "total_size": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "title": "Total Size"
-          },
-          "viewed": {
-            "title": "Viewed",
-            "type": "boolean"
-          },
-          "viewers": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Viewers",
-            "type": "array"
-          }
-        },
-        "required": [
-          "end_time",
-          "id",
-          "recording_duration",
-          "snapshot_source",
-          "start_time",
-          "viewed",
-          "viewers"
-        ],
-        "title": "SessionRecordingType",
         "type": "object"
       },
       "SessionTableVersion": {
@@ -86701,6 +87401,20 @@
             "default": null,
             "title": "Eventslimit"
           },
+          "eventsOffset": {
+            "anyOf": [
+              {
+                "maximum": 10000,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Eventsoffset"
+          },
           "includeSentiment": {
             "anyOf": [
               {
@@ -87193,6 +87907,19 @@
             "default": null,
             "title": "Servicenames"
           },
+          "sessionId": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sessionid"
+          },
           "tags": {
             "anyOf": [
               {
@@ -87505,6 +88232,19 @@
             ],
             "default": null,
             "title": "Servicenames"
+          },
+          "sessionId": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sessionid"
           },
           "tags": {
             "anyOf": [
@@ -87894,6 +88634,19 @@
             "default": null,
             "title": "Servicenames"
           },
+          "sessionId": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sessionid"
+          },
           "statusCodes": {
             "anyOf": [
               {
@@ -88221,6 +88974,19 @@
             ],
             "default": null,
             "title": "Servicenames"
+          },
+          "sessionId": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Sessionid"
           },
           "spanName": {
             "title": "Spanname",
@@ -97597,6 +98363,51 @@
         ]
       }
     },
+    "/api/projects/{project_id}/error_tracking/issues/": {
+      "get": {
+        "operationId": "error_tracking_issues_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 1000,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProjectIdPath"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedErrorTrackingIssueReadList"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "PersonalAPIKeyAuth": [
+              "error_tracking:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/projects/{project_id}/error_tracking/issues/{id}/": {
       "get": {
         "operationId": "error_tracking_issues_retrieve",
@@ -98120,8 +98931,134 @@
         "parameters": [
           {
             "in": "query",
+            "name": "actions",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "add_events_to_property_queries",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "comment_text",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "console_log_filters",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_from",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "date_to",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "distinct_ids",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "event_match_scope",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "events",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "experiment_exposure",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter_session_ids_by_date",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter_test_accounts",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "having_predicates",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "hide_viewed_recordings",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "limit",
-            "required": false,
             "schema": {
               "type": "integer"
             }
@@ -98129,13 +99066,76 @@
           {
             "in": "query",
             "name": "offset",
-            "required": false,
             "schema": {
               "type": "integer"
             }
           },
           {
+            "in": "query",
+            "name": "operand",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order_direction",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "person_uuid",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
             "$ref": "#/components/parameters/ProjectIdPath"
+          },
+          {
+            "in": "query",
+            "name": "properties",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "session_ids",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "session_recording_id",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "user_modified_filters",
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
           }
         ],
         "responses": {

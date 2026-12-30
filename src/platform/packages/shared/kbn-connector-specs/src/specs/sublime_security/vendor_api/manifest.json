@@ -1,5 +1,23 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "mailboxes",
+            "totalPath": "total"
+          },
+          "style": "offset"
+        },
+        "path": "/v0/mailboxes",
+        "source": "v0"
+      }
+    ],
     "getAsaVerdict": [
       {
         "method": "get",

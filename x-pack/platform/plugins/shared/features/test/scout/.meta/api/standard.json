@@ -1,0 +1,49 @@
+{
+  "sha1": "17ad1a8f416db12c4c3a4fb11a856c7ccf5dbb3e",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "66157b57cba58c3-86d9d751cfc84b8",
+      "title": "GET /api/features with dashboard only rejects a user without global all",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/features/test/scout/api/tests/features_dashboard_only.spec.ts",
+        "line": 11,
+        "column": 17
+      }
+    },
+    {
+      "id": "4c7cdf47f11fefb-4cf9b21ebed850b",
+      "title": "GET /api/features with global all returns the features",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/features/test/scout/api/tests/features_global_all.spec.ts",
+        "line": 11,
+        "column": 17
+      }
+    },
+    {
+      "id": "f7c4a87ad8ef3de-dfa433cc9dcec27",
+      "title": "GET /api/features with trial license returns the full feature set",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/features/test/scout/api/tests/features_list.spec.ts",
+        "line": 13,
+        "column": 17
+      }
+    }
+  ]
+}

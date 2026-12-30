@@ -35,6 +35,10 @@ jest.mock('@kbn/file-upload', () => ({
   ),
 }));
 
+jest.mock('../hooks/use_elasticsearch_url', () => ({
+  useElasticsearchUrl: () => ({ url: 'https://my-project.es.example.com', isLoading: false }),
+}));
+
 const indexManagementLocator = sharePluginMock.createLocator();
 const { navigate: navigateToIndexManagement } = indexManagementLocator;
 const share = sharePluginMock.createStartContract();
@@ -76,6 +80,11 @@ describe('UploadFileWizard', () => {
     expect(screen.getByTestId('elasticsearchHomeUploadFileSearchApiExample')).toHaveTextContent(
       'POST /places/_search'
     );
+    expect(screen.getByTestId('elasticsearchHomeUploadFileSearchButton')).toHaveAttribute(
+      'data-telemetry-id',
+      'testHost-home-uploadFile-search'
+    );
+    expect(screen.getByTestId('elasticsearchHomeGenerateApiKey')).toBeInTheDocument();
   });
 
   it('offers to open the uploaded index once every document is searchable', async () => {

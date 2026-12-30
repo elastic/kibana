@@ -146,6 +146,7 @@ export const createRiskScoreMaintainer = ({
       telemetry: frameworkTelemetry,
       setCustomTaskRunEventFields,
     }) => {
+      const maintainerRunStartedAtMs = Date.now();
       return wrapTaskRun({
         spanName: ENTITY_ANALYTICS_SPAN_NAMES.maintainerRun,
         namespace: status.metadata.namespace,
@@ -181,7 +182,6 @@ export const createRiskScoreMaintainer = ({
 
           const calculationRunId = uuidv4();
           const runNow = new Date().toISOString();
-          const maintainerRunStartedAtMs = Date.now();
           const metricsTracker = createRunMetricsTracker();
           const runHealth = runHealthTracker.start();
           let outcome: 'success' | 'error' = 'success';
@@ -236,6 +236,7 @@ export const createRiskScoreMaintainer = ({
                         runContext,
                         runConfig,
                         calculationRunId,
+                        maintainerRunStartedAtMs,
                         runNow,
                         instrumentation,
                         markStage: (stage) => runHealth.mark(`${entityType}.${stage}`),
@@ -424,6 +425,7 @@ const executeEntityTypeRun = async ({
   runContext,
   runConfig,
   calculationRunId,
+  maintainerRunStartedAtMs,
   runNow,
   markStage,
   instrumentation,
@@ -441,6 +443,7 @@ const executeEntityTypeRun = async ({
   runContext: InitializedRunContext;
   runConfig: LoadedRunConfig;
   calculationRunId: string;
+  maintainerRunStartedAtMs: number;
   runNow: string;
   markStage: (stage: RiskScoreFrameworkStageSummary['name']) => void;
   instrumentation: RunInstrumentation;
@@ -459,9 +462,11 @@ const executeEntityTypeRun = async ({
   const runMetrics = metricsTracker.newRun();
   const frameworkTelemetryStages: RiskScoreFrameworkStageSummary[] = [];
   const runTelemetry = telemetryReporter.forRun({
+    calculationRunId,
     namespace: runContext.namespace,
     entityType,
     idBasedRiskScoringEnabled: true,
+    maintainerRunStartedAtMs,
   });
   let skipRemainingStages = false;
   const checkAbortBetweenStages = () => {
@@ -579,6 +584,7 @@ const executeEntityTypeRun = async ({
   checkAbortBetweenStages();
 
   let resolutionStatus: 'success' | 'skipped' | 'error' = 'success';
+  let resolutionCounts: Awaited<ReturnType<typeof runResolutionScoringStep>>['resolutionCounts'];
   if (!skipRemainingStages) {
     // Stage 2: score resolution targets (group scores).
     const resolutionStage = runTelemetry.startResolutionStage();
@@ -613,6 +619,7 @@ const executeEntityTypeRun = async ({
           }),
       });
       metricsTracker.recordResolution(runMetrics, resolutionResult);
+      resolutionCounts = resolutionResult.resolutionCounts;
       if (resolutionResult.skippedReason) {
         resolutionStatus = 'skipped';
         resolutionStage.skipped(resolutionResult.skippedReason);
@@ -810,6 +817,7 @@ const executeEntityTypeRun = async ({
     scoresWrittenResetToZero: runMetrics.scoresWrittenRiskIndexResetToZero,
     pagesProcessed: runMetrics.pagesProcessed,
     lookupPrunedDocs: runMetrics.lookupPrunedDocs,
+    resolutionCounts,
     baseScoreDistribution,
     resolutionScoreDistribution,
   });

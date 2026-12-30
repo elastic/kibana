@@ -42,7 +42,7 @@ interface SummaryResult {
 }
 
 export interface SummaryClient {
-  computeSummary(params: Params): Promise<SummaryResult>;
+  computeSummary(params: Params, options?: { signal?: AbortSignal }): Promise<SummaryResult>;
   computeSummaries(paramsList: Params[]): Promise<SummaryResult[]>;
 }
 
@@ -184,20 +184,27 @@ export class DefaultSummaryClient implements SummaryClient {
     private burnRatesClient: BurnRatesClient
   ) {}
 
-  async computeSummary(params: Params): Promise<SummaryResult> {
+  async computeSummary(
+    params: Params,
+    { signal }: { signal?: AbortSignal } = {}
+  ): Promise<SummaryResult> {
     const resolved = resolveParams(params);
     const { slo, instanceId, remoteName, dateRange, index } = resolved;
 
-    const result = await this.esClient.search<any, SummaryAggregations>({
-      index,
-      ...buildSearchBody(resolved),
-    });
+    const result = await this.esClient.search<any, SummaryAggregations>(
+      {
+        index,
+        ...buildSearchBody(resolved),
+      },
+      { signal }
+    );
 
     const burnRates = await this.burnRatesClient.calculate(
       slo,
       instanceId ?? ALL_VALUE,
       DEFAULT_BURN_RATE_WINDOWS,
-      remoteName
+      remoteName,
+      { signal }
     );
 
     return toSummaryResult(slo, dateRange, result.aggregations, burnRates);

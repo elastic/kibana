@@ -11,6 +11,7 @@
     "server": true,
     "configPath": ["xpack", "entityInventory"],
     "requiredPlugins": ["entityStore", "spaces"],
+    "optionalPlugins": ["alertingVTwo"],
     "requiredBundles": []
   }
 }

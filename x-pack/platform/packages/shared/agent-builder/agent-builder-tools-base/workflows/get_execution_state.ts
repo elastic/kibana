@@ -58,7 +58,10 @@ export const toWorkflowExecutionState = (
   };
 
   if (execution.status === ExecutionStatus.COMPLETED) {
-    state.output = getWorkflowOutput(execution.stepExecutions);
+    // A `workflow.output` step declares the result; otherwise it is derived from the last step.
+    state.output =
+      (execution.context?.output as JsonValue | undefined) ??
+      getWorkflowOutput(execution.stepExecutions);
   }
 
   if (execution.status === ExecutionStatus.FAILED && execution.error) {

@@ -574,6 +574,10 @@ describe('UnifiedDataTable', () => {
       }, {});
     };
 
+    const esqlMessageColumn = [
+      { name: 'message', type: 'string', esType: 'keyword', source: 'index' as const },
+    ];
+
     const sortByColumn = async (name: string) => {
       await userEvent.click(getColumnActions(name));
       await waitForEuiPopoverOpen();
@@ -602,7 +606,7 @@ describe('UnifiedDataTable', () => {
       async () => {
         await renderDataTable({
           columns: ['message'],
-          dataSource: createMockEsqlSource(),
+          dataSource: createMockEsqlSource(esqlMessageColumn),
           rows: generateEsHits(dataViewMock, 10).map((hit) =>
             buildDataTableRecord(hit, dataViewMock)
           ),
@@ -795,7 +799,7 @@ describe('UnifiedDataTable', () => {
 
         await renderDataTable({
           columns: ['message'],
-          dataSource: createMockEsqlSource(),
+          dataSource: createMockEsqlSource(esqlMessageColumn),
           rows: hits.map((hit) => buildDataTableRecord(hit, dataViewMock)),
         });
 
@@ -1239,6 +1243,41 @@ describe('UnifiedDataTable', () => {
 
         expect(screen.getAllByTestId('test-renderer-host')[0]).toBeVisible();
         expect(screen.queryByTestId('test-renderer-message')).not.toBeInTheDocument();
+      },
+      EXTENDED_JEST_TIMEOUT
+    );
+  });
+
+  describe('copyValueConverters', () => {
+    it(
+      'should use copy value converters when copying selected rows as text and markdown',
+      async () => {
+        await renderComponent({
+          ...getProps(),
+          columns: ['extension', 'name'],
+          copyValueConverters: {
+            name: ({ row }) => `converted:${String(row.flattened.name ?? '')}`,
+          },
+        });
+
+        await toggleDocSelection(esHitsMock[2]);
+        await openSelectedDocumentsMenu();
+        await clickSelectedDocumentsMenuAction('unifiedDataTableCopyRowsAsText');
+
+        await waitFor(() => {
+          expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+            '"\'@timestamp"\textension\tname\n-\tgif\t"converted:test3"'
+          );
+        });
+
+        await openSelectedDocumentsMenu();
+        await clickSelectedDocumentsMenuAction('unifiedDataTableCopyRowsAsMarkdown');
+
+        await waitFor(() => {
+          expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
+            '| @timestamp | extension | name |\n| --- | --- | --- |\n| - | gif | converted:test3 |'
+          );
+        });
       },
       EXTENDED_JEST_TIMEOUT
     );

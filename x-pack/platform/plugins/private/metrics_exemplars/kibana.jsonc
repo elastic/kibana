@@ -11,6 +11,6 @@
     "server": false,
     "requiredPlugins": ["lens", "unifiedDocViewer", "dataViews"],
     "optionalPlugins": ["apmSourcesAccess", "logsDataAccess"],
-    "requiredBundles": []
+    "requiredBundles": ["data"]
   }
 }

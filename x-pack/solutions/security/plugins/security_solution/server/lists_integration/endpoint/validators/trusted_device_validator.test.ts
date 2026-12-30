@@ -242,6 +242,58 @@ describe('Endpoint Trusted Device API validations', () => {
     });
   });
 
+  describe('Username field OS restriction', () => {
+    const USERNAME_OS_ERROR = 'Username field is only supported for Windows OS exclusively';
+
+    beforeEach(() => {
+      (
+        mockEndpointAppContextService.experimentalFeatures as unknown as {
+          trustedDevices: boolean;
+        }
+      ).trustedDevices = true;
+    });
+
+    const buildItem = (osTypes: string[]): CreateExceptionListItemOptions =>
+      ({
+        listId: ENDPOINT_ARTIFACT_LISTS.trustedDevices.id,
+        name: 'Test trusted device',
+        description: '',
+        namespaceType: 'agnostic',
+        osTypes,
+        tags: [GLOBAL_ARTIFACT_TAG],
+        entries: [{ field: 'user.name', type: 'match', operator: 'included', value: 'test-user' }],
+      }) as unknown as CreateExceptionListItemOptions;
+
+    it('accepts a Username entry on create when the OS is Windows only', async () => {
+      await expect(
+        trustedDeviceValidator.validatePreCreateItem(buildItem(['windows']))
+      ).resolves.toBeDefined();
+    });
+
+    it.each([[['macos']], [['windows', 'macos']]])(
+      'rejects a Username entry on create when the OS is %j',
+      async (osTypes) => {
+        const result = trustedDeviceValidator.validatePreCreateItem(buildItem(osTypes));
+
+        await expect(result).rejects.toThrow(EndpointArtifactExceptionValidationError);
+        await expect(result).rejects.toThrow(USERNAME_OS_ERROR);
+      }
+    );
+
+    it.each([[['macos']], [['windows', 'macos']]])(
+      'rejects a Username entry on update when the OS is %j',
+      async (osTypes) => {
+        const result = trustedDeviceValidator.validatePreUpdateItem(
+          buildItem(osTypes) as unknown as UpdateExceptionListItemOptions,
+          exceptionsGenerator.generateTrustedDevice()
+        );
+
+        await expect(result).rejects.toThrow(EndpointArtifactExceptionValidationError);
+        await expect(result).rejects.toThrow(USERNAME_OS_ERROR);
+      }
+    );
+  });
+
   it('should initialize', () => {
     expect(trustedDeviceValidator).not.toBeUndefined();
   });

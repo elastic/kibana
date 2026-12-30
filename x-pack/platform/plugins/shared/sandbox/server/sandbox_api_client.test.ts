@@ -19,9 +19,11 @@ jest.mock('@grpc/grpc-js', () => {
 
   function MockSandboxServiceClient(this: Record<string, unknown>): void {
     this.close = jest.fn();
-    ['runCommand', 'statFiles', 'readFiles', 'writeFiles', 'mkdirs'].forEach((method) => {
-      this[method] = (...args: unknown[]) => mockRpc(method, ...args);
-    });
+    ['runCommand', 'statFiles', 'readFiles', 'writeFiles', 'mkdirs', 'finishSession'].forEach(
+      (method) => {
+        this[method] = (...args: unknown[]) => mockRpc(method, ...args);
+      }
+    );
   }
 
   return {
@@ -342,6 +344,7 @@ describe('SandboxApiClient', () => {
       () => client.writeFiles(CONVERSATION_ID, [{ path: '/a', content: Buffer.from('') }]),
     ],
     ['mkdirs', 'Mkdirs', () => client.mkdirs(CONVERSATION_ID, ['/a'])],
+    ['finishSession', 'FinishSession', () => client.finishSession(CONVERSATION_ID, 'eval')],
   ])('reports %s as a call to the %s method', async (property, rpcName, call) => {
     reply({ initialMetadata: metadataWith(REQUEST_ID_HEADER, 'req-4'), response: [] });
 

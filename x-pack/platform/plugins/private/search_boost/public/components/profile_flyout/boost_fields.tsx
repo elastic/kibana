@@ -20,6 +20,7 @@ import {
   EuiPanel,
   EuiPopover,
   EuiTitle,
+  EuiToolTip,
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
@@ -33,6 +34,7 @@ import {
   MAX_AGE_UNITS,
   getBoostInputBounds,
   getHighestAcceptableMaxBoost,
+  isBoostFixed,
   validateMaxAge,
   validateMaxBoost,
   validateMinBoost,
@@ -53,6 +55,7 @@ import {
   MAX_AGE_UNIT_MENU_LABEL,
   MAX_BOOST_LABEL,
   MIN_BOOST_LABEL,
+  READ_ONLY_BOOST_TOOLTIP,
   getMaxAgeUnitButtonLabel,
 } from './translations';
 
@@ -76,6 +79,7 @@ interface NumberFieldProps {
   step?: number;
   append?: EuiFieldNumberProps['append'];
   isDisabled: boolean;
+  isReadOnly?: boolean;
   inputRef: RefCallBack;
   onChange: (value: string) => void;
   onBlur: () => void;
@@ -91,35 +95,47 @@ const NumberField = ({
   step,
   append,
   isDisabled,
+  isReadOnly = false,
   inputRef,
   onChange,
   onBlur,
   'data-test-subj': dataTestSubj,
-}: NumberFieldProps) => (
-  <EuiFormRow
-    fullWidth
-    display="rowCompressed"
-    label={label}
-    isInvalid={Boolean(error)}
-    error={error}
-  >
-    <EuiFieldNumber
+}: NumberFieldProps) => {
+  const row = (
+    <EuiFormRow
       fullWidth
-      compressed
-      min={min}
-      max={max}
-      step={step}
-      value={value}
-      append={append}
+      display="rowCompressed"
+      label={label}
       isInvalid={Boolean(error)}
-      disabled={isDisabled}
-      inputRef={inputRef}
-      onChange={(event) => onChange(event.target.value)}
-      onBlur={onBlur}
-      data-test-subj={dataTestSubj}
-    />
-  </EuiFormRow>
-);
+      error={error}
+    >
+      <EuiFieldNumber
+        fullWidth
+        compressed
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        append={append}
+        isInvalid={Boolean(error)}
+        disabled={isDisabled}
+        readOnly={isReadOnly}
+        inputRef={inputRef}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
+        data-test-subj={dataTestSubj}
+      />
+    </EuiFormRow>
+  );
+
+  return isReadOnly ? (
+    <EuiToolTip content={READ_ONLY_BOOST_TOOLTIP} display="block">
+      {row}
+    </EuiToolTip>
+  ) : (
+    row
+  );
+};
 
 interface MaxAgeUnitMenuProps {
   name: AgedPeriodName;
@@ -247,7 +263,11 @@ const BoostRangeFields = ({ control, name, limits, isDisabled }: BoostRangeField
   const minBoostName = `${name}.minBoost` as const;
   const maxBoostName = `${name}.maxBoost` as const;
 
-  const { field: minField, fieldState: minState } = useController({
+  const {
+    field: minField,
+    fieldState: minState,
+    formState: { defaultValues },
+  } = useController({
     control,
     name: minBoostName,
     rules: {
@@ -276,6 +296,14 @@ const BoostRangeFields = ({ control, name, limits, isDisabled }: BoostRangeField
   const minStepper = getBoostInputBounds(integersOnly, limits.minBoost, limits.maxBoost);
   const maxStepper = getBoostInputBounds(integersOnly, limits.minBoost, highestMaxBoost);
 
+  // Read-only only when the form opened on the fixed value, so a saved boost outside it can be fixed.
+  const initialRange = defaultValues?.[name];
+  const isReadOnly =
+    isBoostFixed(limits) &&
+    [initialRange?.minBoost, initialRange?.maxBoost].every(
+      (boost) => boost !== undefined && parseNumber(boost) === limits.minBoost
+    );
+
   return (
     <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
       <EuiFlexItem>
@@ -287,6 +315,7 @@ const BoostRangeFields = ({ control, name, limits, isDisabled }: BoostRangeField
           max={minStepper.max}
           step={minStepper.step}
           isDisabled={isDisabled}
+          isReadOnly={isReadOnly}
           inputRef={minField.ref}
           onChange={minField.onChange}
           onBlur={minField.onBlur}
@@ -302,6 +331,7 @@ const BoostRangeFields = ({ control, name, limits, isDisabled }: BoostRangeField
           max={maxStepper.max}
           step={maxStepper.step}
           isDisabled={isDisabled}
+          isReadOnly={isReadOnly}
           inputRef={maxField.ref}
           onChange={maxField.onChange}
           onBlur={maxField.onBlur}

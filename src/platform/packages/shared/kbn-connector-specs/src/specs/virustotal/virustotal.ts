@@ -43,9 +43,6 @@ const MAX_URL_LENGTH = 8192;
 
 type VirusTotalResourceType = (typeof VIRUSTOTAL_RESOURCE_TYPES)[number];
 
-/**
- * Common error handling for VirusTotal API responses
- */
 interface AxiosError {
   response?: {
     status?: number;
@@ -112,43 +109,37 @@ const getVirusTotalResourcePath = (resourceType: VirusTotalResourceType, id: str
   }
 };
 
-function handleVirusTotalError(error: unknown, options: ErrorHandlerOptions): ErrorResult | never {
-  // Only handle axios errors with response
-  if (
-    error &&
-    typeof error === 'object' &&
-    'response' in error &&
-    error.response &&
-    typeof error.response === 'object'
-  ) {
-    const axiosError = error as AxiosError;
-    const response = axiosError.response;
-    if (!response) {
-      throw error;
-    }
-    const status = response.status;
-    const isNotFound = status === 404;
+// VirusTotal's error body is `{ error: { code, message } }`.
+const vendorMessageOf = (details: unknown): string | undefined => {
+  if (!details || typeof details !== 'object') return undefined;
+  const { code, message } = details as { code?: unknown; message?: unknown };
+  const parts = [code, message].filter((part): part is string => typeof part === 'string');
+  return parts.length > 0 ? parts.join(': ') : undefined;
+};
 
-    // If failOnError is true, throw descriptive error
-    if (options.failOnError) {
-      const errorMessage = isNotFound
-        ? `${options.notFoundMessage} (HTTP ${status})`
-        : `${options.genericMessage} (HTTP ${status})`;
-      throw new Error(errorMessage);
-    }
-
-    // Return error information instead of throwing
+/**
+ * Returns a result when VirusTotal has no such resource (HTTP 404), unless failOnError is set.
+ * Every other failure throws the HTTP error itself, so Workflows and Agent Builder see its status
+ * and when to retry; its message says what failed.
+ */
+function handleVirusTotalError(error: unknown, options: ErrorHandlerOptions): ErrorResult {
+  const response = (error as AxiosError | undefined)?.response;
+  const status = response?.status;
+  if (!(error instanceof Error) || status === undefined) {
+    throw error;
+  }
+  const isNotFound = status === 404;
+  const details = response?.data?.error;
+  if (isNotFound && !options.failOnError) {
     return {
       id: null,
-      error: {
-        status,
-        message: isNotFound ? options.notFoundMessage : options.genericMessage,
-        details: response.data?.error,
-      },
+      error: { status, message: options.notFoundMessage, details },
     };
   }
-
-  // For non-axios errors, always throw
+  const vendorMessage = vendorMessageOf(details);
+  error.message = `${isNotFound ? options.notFoundMessage : options.genericMessage} (HTTP ${status})${
+    vendorMessage ? `: ${vendorMessage}` : ''
+  }`;
   throw error;
 }
 
@@ -187,7 +178,7 @@ export const VirusTotalConnector: ConnectorSpec = {
             .optional()
             .default(false)
             .describe(
-              'If true, throw error on API failures. If false (default), return error details'
+              'If true, also throw when VirusTotal has no such resource (HTTP 404). If false (default), a 404 returns error details. Other API errors always throw.'
             ),
         })
       ),
@@ -225,7 +216,7 @@ export const VirusTotalConnector: ConnectorSpec = {
             .optional()
             .default(false)
             .describe(
-              'If true, throw error on API failures. If false (default), return error details'
+              'If true, also throw when VirusTotal has no such resource (HTTP 404). If false (default), a 404 returns error details. Other API errors always throw.'
             ),
         })
       ),
@@ -298,7 +289,7 @@ export const VirusTotalConnector: ConnectorSpec = {
             .optional()
             .default(false)
             .describe(
-              'If true, throw error on API failures. If false (default), return error details'
+              'If true, also throw when VirusTotal has no such resource (HTTP 404). If false (default), a 404 returns error details. Other API errors always throw.'
             ),
         })
       ),
@@ -353,7 +344,7 @@ export const VirusTotalConnector: ConnectorSpec = {
             .optional()
             .default(false)
             .describe(
-              'If true, throw error on API failures. If false (default), return error details'
+              'If true, also throw when VirusTotal has no such resource (HTTP 404). If false (default), a 404 returns error details. Other API errors always throw.'
             ),
         })
       ),
@@ -395,7 +386,7 @@ export const VirusTotalConnector: ConnectorSpec = {
             .optional()
             .default(false)
             .describe(
-              'If true, throw error on API failures. If false (default), return error details'
+              'If true, also throw when VirusTotal has no such resource (HTTP 404). If false (default), a 404 returns error details. Other API errors always throw.'
             ),
         })
       ),

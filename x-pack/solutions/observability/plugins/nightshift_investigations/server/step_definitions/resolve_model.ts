@@ -9,16 +9,21 @@ import type { CoreStart, Logger } from '@kbn/core/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import { NightshiftModelBlockedError } from '@kbn/significant-events-schema';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
-import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
+import {
+  resolveNightshiftModelForRequest,
+  type NightshiftInferenceFeatureEndpoints,
+} from '@kbn/nightshift-ai';
 import { resolveModelStepCommonDefinition } from '../../common/workflows/steps/resolve_model';
 
 export const resolveModelStepDefinition = ({
   getInference,
+  getSearchInferenceEndpoints,
   getSavedObjects,
   getUiSettings,
   logger,
 }: {
   getInference: () => InferenceServerStart | undefined;
+  getSearchInferenceEndpoints: () => NightshiftInferenceFeatureEndpoints | undefined;
   getSavedObjects: () => CoreStart['savedObjects'] | undefined;
   getUiSettings: () => CoreStart['uiSettings'] | undefined;
   logger: Logger;
@@ -37,6 +42,7 @@ export const resolveModelStepDefinition = ({
         const connectorId = await resolveNightshiftModelForRequest({
           request: context.contextManager.getFakeRequest(),
           inference,
+          searchInferenceEndpoints: getSearchInferenceEndpoints(),
           savedObjects,
           uiSettings,
           step: context.input.step,
@@ -44,7 +50,7 @@ export const resolveModelStepDefinition = ({
           roundConnectorId: context.input.round_connector_id,
           onFallback: (reason) =>
             logger.warn(
-              `Nightshift round model is unavailable, using the default: ${reason.message}`
+              `Nightshift round model is unavailable, using the configured model: ${reason.message}`
             ),
         });
 

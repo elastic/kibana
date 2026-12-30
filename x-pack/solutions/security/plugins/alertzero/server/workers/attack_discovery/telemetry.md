@@ -28,7 +28,7 @@ In the shared `worker_run_completed`, the items are generation batches: `candida
 ## Closes and handoffs
 
 - A false-positive verdict closes the Investigation (`close_reason: false_positive`), and so does a declined escalation (`close_reason: other`). A review that finds its Investigation already closed by a person sends nothing; Agentic Investigations reported that close.
-- `ad_worker_handoff_resolved.outcome` is `approved` (the handoff action ran), `approved_action_failed` (approved, but the action didn't succeed), `dismissed` or `expired` (nobody decided).
+- `ad_worker_handoff_resolved.outcome` is `approved` (the handoff action ran), `approved_action_failed` (approved, but the action didn't succeed), `dismissed`, `expired` (nobody decided by the deadline) or `aborted` (the gate stopped before the deadline, with no decision).
 
 ## Events
 
@@ -87,6 +87,6 @@ Emitted by a review after a **completed** escalation gate. For a gate that faile
 | Field | Type | Required | Description |
 |---|---|---|---|
 | envelope | | | See [the envelope](../../telemetry/README.md#the-envelope) |
-| `outcome` | keyword | yes | `approved`, `dismissed`, `expired` or `approved_action_failed` |
+| `outcome` | keyword | yes | `approved`, `dismissed`, `expired`, `aborted` or `approved_action_failed` |
 | `verdict` | keyword | yes | The verdict that led to the escalation (`true_positive` or `inconclusive`) |
 | `auto_approve_requested` | boolean | yes | Whether the review asked the gate to auto-approve |

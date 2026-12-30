@@ -18,6 +18,8 @@ interface StoredRevisionBase {
 export interface StoredMemoryRevision extends StoredRevisionBase {
   content: string;
   attributes?: Readonly<Record<string, string>>;
+  /** When the memory happened, if that is not when it was saved. */
+  occurred_at?: string;
   deleted_at?: never;
 }
 
@@ -42,6 +44,8 @@ export interface SessionMemory {
   aiIndexIds: readonly string[];
   content: string;
   attributes: Readonly<Record<string, string>>;
+  /** When the memory happened, if that is not when it was saved. */
+  occurredAt?: string;
   revisedAt: string;
 }
 
@@ -52,6 +56,8 @@ export interface RememberInput {
   content: string;
   aiIndexIds?: readonly string[];
   attributes?: Readonly<Record<string, string>>;
+  /** When the memory happened, as an ISO 8601 date and time. */
+  occurredAt?: string;
 }
 
 /** What forget did to one memory. `failed` means Elasticsearch rejected its tombstone. */

@@ -13,9 +13,9 @@ import type { ScoutServerConfig } from '../../../../../types';
 import { servers as defaultConfig } from '../../default/stateful/classic.stateful.config';
 
 /**
- * Config set for Scout suites that assert on the EBT events the Kibana server reports. It is the
- * default config plus the `analytics_ftr_helpers` test plugin, so any suite under a
- * `test/scout_ebt_helpers` directory can use it.
+ * Config set for Scout suites that assert on the EBT events Kibana reports, from the server or
+ * the browser. It is the default config plus the `analytics_ftr_helpers` test plugin, so any
+ * suite under a `test/scout_ebt_helpers` directory can use it.
  *
  *   node scripts/scout.js start-server --arch stateful --domain classic --serverConfigSet ebt_helpers
  */
@@ -25,8 +25,9 @@ export const servers: ScoutServerConfig = {
     ...defaultConfig.kbnTestServer,
     serverArgs: [
       ...defaultConfig.kbnTestServer.serverArgs,
-      // Buffers server EBT events behind `/internal/analytics_ftr_helpers/events`. A plugin can
-      // only be loaded at boot, so its suites are local-only: Cloud attaches to a running deployment.
+      // Buffers server EBT events behind `/internal/analytics_ftr_helpers/events` and browser EBT
+      // events on `window.__analytics_ftr_helpers__`. A plugin can only be loaded at boot, so its
+      // suites are local-only: Cloud attaches to a running deployment.
       `--plugin-path=${resolve(
         REPO_ROOT,
         'src/platform/test_plugins/analytics/analytics_ftr_helpers'

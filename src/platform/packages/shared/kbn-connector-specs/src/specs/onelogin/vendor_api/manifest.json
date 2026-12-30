@@ -1,5 +1,26 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "cursor",
+            "in": "query",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "in": "header",
+            "itemsPath": "",
+            "nextPath": "After-Cursor"
+          },
+          "style": "cursor"
+        },
+        "path": "/api/2/users",
+        "source": "onelogin"
+      }
+    ],
     "deleteUser": [
       {
         "method": "delete",

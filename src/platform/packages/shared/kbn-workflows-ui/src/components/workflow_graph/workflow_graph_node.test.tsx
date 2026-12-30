@@ -8,7 +8,7 @@
  */
 
 import { EuiProvider, useEuiTheme } from '@elastic/eui';
-import { fireEvent, render, renderHook, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { Position } from '@xyflow/react';
 import React from 'react';
 import { ExecutionStatus, type WorkflowStepExecutionDto } from '@kbn/workflows';
@@ -259,6 +259,29 @@ describe('WorkflowGraphNode', () => {
     expect(
       screen.getByRole('button', { name: 'http step: Fetch Data, status: completed' })
     ).toBeInTheDocument();
+  });
+
+  it('exposes the execution status of the step, and none without an execution', () => {
+    renderNode({
+      label: 'Fetch Data',
+      stepType: 'http',
+      stepExecution: makeStepExecution(ExecutionStatus.COMPLETED),
+    });
+    expect(screen.getByRole('button')).toHaveAttribute('data-execution-status', 'completed');
+    cleanup();
+    renderNode({ label: 'Fetch Data', stepType: 'http' });
+    expect(screen.getByRole('button')).not.toHaveAttribute('data-execution-status');
+  });
+
+  it('hints that a step was skipped by its guard, with a tooltip, and no hint otherwise', () => {
+    renderNode({ skippedByGuard: true });
+    expect(screen.getByLabelText('Skipped: its condition was false')).toBeInTheDocument();
+    expect(screen.getByRole('button')).toHaveAttribute('data-skipped', 'true');
+    cleanup();
+
+    renderNode({});
+    expect(screen.queryByLabelText('Skipped: its condition was false')).not.toBeInTheDocument();
+    expect(screen.getByRole('button')).not.toHaveAttribute('data-skipped');
   });
 
   it('reads the accessible name as "<type> step: <label>" without an execution', () => {

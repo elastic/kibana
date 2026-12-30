@@ -16,6 +16,8 @@ export async function plugin(initializerContext: PluginInitializerContext) {
 }
 
 export type {
+  AlertContextProvider,
+  AlertContextProviderInput,
   NightshiftInvestigationsServerSetup,
   NightshiftInvestigationsServerStart,
 } from './types';

@@ -15,10 +15,12 @@ import {
   AgentBuilderAuditAction,
   agentAuditEvent,
   conversationAuditEvent,
+  mcpToolCallAuditEvent,
   skillAuditEvent,
   toolAuditEvent,
   type AgentAuditEventParams,
   type ConversationAuditEventParams,
+  type McpToolCallAuditEventParams,
   type SkillAuditEventParams,
   type ToolAuditEventParams,
 } from './audit_events';
@@ -69,6 +71,10 @@ export class AuditLogService {
         action: AgentBuilderAuditAction.CONVERSATION_CREATE,
       })
     );
+  }
+
+  logMcpToolCall(request: KibanaRequest, params: McpToolCallAuditEventParams): void {
+    this.log(request, mcpToolCallAuditEvent(params));
   }
 
   logAgentCreated(request: KibanaRequest, params: Omit<AgentAuditEventParams, 'action'>): void {

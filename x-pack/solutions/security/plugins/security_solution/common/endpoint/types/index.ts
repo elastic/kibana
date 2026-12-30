@@ -1373,6 +1373,7 @@ export interface HostPolicyResponse {
   };
   event: {
     created: number;
+    ingested?: string;
     kind: string;
     id: string;
     category: string[];

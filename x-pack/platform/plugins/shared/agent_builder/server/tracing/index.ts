@@ -8,6 +8,9 @@
 export { AgentBuilderSpanProcessor } from './agent_builder_span_processor';
 export { withAgentSpan } from './with_agent_span';
 export { withConverseSpan } from './with_converse_span';
+export { withMcpToolCallSpan } from './with_mcp_tool_call_span';
+export { loadMcpToolCallCaller, setMcpToolCallCallerAttributes } from './mcp_tool_call_caller';
+export type { McpToolCallCaller } from './mcp_tool_call_caller';
 export { withAgentBuilderContext, SPACE_ID_BAGGAGE_KEY } from './agent_builder_context';
 export { loadTracingPrivacySettings } from './privacy_settings';
 export type { TracingPrivacySettings } from './privacy_settings';

@@ -8,8 +8,7 @@
  */
 
 import type { IUiSettingsClient, ApplicationStart } from '@kbn/core/public';
-import type { Observable } from 'rxjs';
-import { BehaviorSubject, map, distinctUntilChanged } from 'rxjs';
+import { BehaviorSubject } from 'rxjs';
 
 import { DATA_VIEW_SAVED_OBJECT_TYPE } from '@kbn/data-views-plugin/common';
 
@@ -21,7 +20,6 @@ import type {
 
 import type {
   DataViewsPublicPluginStart,
-  INDEX_PATTERN_TYPE,
   DataViewField,
   DataView,
 } from '@kbn/data-views-plugin/public';
@@ -31,19 +29,11 @@ import type { OptionWithValue } from '../components/edit_index_pattern/tabs/util
 import { convertToEuiSelectableOptionsFromArray } from '../components/edit_index_pattern/tabs/utils';
 import { getTags } from '../components/utils';
 import { APP_STATE_STORAGE_KEY } from '../components/edit_index_pattern/edit_index_pattern_state_container';
+import type { BehaviorObservable } from './state_utils';
 
 export interface SavedObjectRelationWithTitle extends SavedObjectRelation {
   title: string;
 }
-
-export type BehaviorObservable<T> = Omit<BehaviorSubject<T>, 'next'>;
-
-export const matchedIndiciesDefault = {
-  allIndices: [],
-  exactMatchedIndices: [],
-  partialMatchedIndices: [],
-  visibleIndices: [],
-};
 
 /**
  * ConstructorArgs for DataViewEditorService
@@ -57,18 +47,6 @@ export interface DataViewMgmtServiceConstructorArgs {
     dataViews: DataViewsPublicPluginStart;
     savedObjectsManagement: SavedObjectsManagementPluginStart;
     uiSettings: IUiSettingsClient;
-  };
-  /**
-   * Whether service requires requireTimestampField
-   */
-  requireTimestampField?: boolean;
-  /**
-   * Initial type, indexPattern, and name to populate service
-   */
-  initialValues: {
-    name?: string;
-    type?: INDEX_PATTERN_TYPE;
-    indexPattern?: string;
   };
 }
 
@@ -101,15 +79,9 @@ const defaultDataViewEditorState: DataViewMgmtState = {
   conflictFieldsUrl: '',
 };
 
-export const stateSelectorFactory =
-  <S>(state$: Observable<S>) =>
-  <R>(selector: (state: S) => R, equalityFn?: (arg0: R, arg1: R) => boolean) =>
-    state$.pipe(map(selector), distinctUntilChanged(equalityFn));
-
 export class DataViewMgmtService {
   constructor({
     services: { dataViews, savedObjectsManagement, uiSettings, application },
-    initialValues: {},
   }: DataViewMgmtServiceConstructorArgs) {
     this.services = {
       application,
@@ -163,17 +135,12 @@ export class DataViewMgmtService {
     );
 
   private getTags = async (dataView: DataView) => {
-    if (dataView) {
-      const defaultIndex = await this.services.uiSettings.get('defaultIndex');
-      const tags = getTags(
-        dataView,
-        dataView.id === defaultIndex,
-        this.services.dataViews.getRollupsEnabled()
-      );
-
-      return tags;
-    }
-    return [];
+    const defaultIndex = await this.services.uiSettings.get('defaultIndex');
+    return getTags(
+      dataView,
+      dataView.id === defaultIndex,
+      this.services.dataViews.getRollupsEnabled()
+    );
   };
 
   async updateScriptedFields() {

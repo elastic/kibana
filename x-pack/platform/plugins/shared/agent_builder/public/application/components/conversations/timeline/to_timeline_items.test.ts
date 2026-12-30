@@ -26,6 +26,7 @@ import { createPromptResponseEvent } from './items/prompt_response_event.factory
 import { createAttachmentAddedEvent } from './items/attachment_added_event.factory';
 import { createAttachmentUpdatedEvent } from './items/attachment_updated_event.factory';
 import { createCustomEvent } from './items/custom_event.factory';
+import { createThreadCreatedEvent } from './items/thread_created_event.factory';
 import type { ConversationEvent } from '@kbn/agent-builder-common';
 import type { ExecutionStreamingEvent, TimelineDisplayEvent } from '../../../../services/events';
 import { EXECUTION_STREAMING_EVENT_TYPE } from '../../../../services/events';
@@ -40,7 +41,7 @@ describe('groupTimelineEvents', () => {
     expect(groupTimelineEvents([], new Map())).toEqual([]);
   });
 
-  describe('thread_started', () => {
+  describe('thread events', () => {
     const threadStarted: ConversationEvent = {
       id: 'thread-started-1',
       type: TimelineEventType.threadStarted,
@@ -52,7 +53,7 @@ describe('groupTimelineEvents', () => {
     const events = [threadStarted, userMsg];
 
     it('emits the marker first when threads are shown', () => {
-      const items = buildItems(events, { showThreadStarted: true });
+      const items = buildItems(events, { showThreadEvents: true });
 
       expect(items.map((item) => item.kind)).toEqual(['threadStarted', 'userMessage']);
       expect(items[0]).toEqual({
@@ -66,18 +67,25 @@ describe('groupTimelineEvents', () => {
       expect(buildItems(events).map((item) => item.kind)).toEqual(['userMessage']);
     });
 
-    it('emits nothing for thread_created on the parent', () => {
-      const threadCreated: ConversationEvent = {
-        id: 'thread-created-1',
-        type: TimelineEventType.threadCreated,
-        created_at: '2026-11-26T10:00:00.000Z',
-        actor: { type: EventActorType.user, id: 'user-1' },
-        data: { conversation_id: 'thread-1' },
-      };
+    describe('thread_created on the parent', () => {
+      const threadCreated = createThreadCreatedEvent();
 
-      expect(
-        buildItems([userMsg, threadCreated], { showThreadStarted: true }).map((item) => item.kind)
-      ).toEqual(['userMessage']);
+      it('emits a card in place when threads are shown', () => {
+        const items = buildItems([userMsg, threadCreated], { showThreadEvents: true });
+
+        expect(items.map((item) => item.kind)).toEqual(['userMessage', 'threadCreated']);
+        expect(items[1]).toEqual({
+          kind: 'threadCreated',
+          key: 'thread-created-1',
+          event: threadCreated,
+        });
+      });
+
+      it('emits nothing for it when threads are not shown', () => {
+        expect(buildItems([userMsg, threadCreated]).map((item) => item.kind)).toEqual([
+          'userMessage',
+        ]);
+      });
     });
   });
 

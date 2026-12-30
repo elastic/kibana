@@ -48,7 +48,8 @@ describe('ProfileDetailsPage', () => {
     renderPage();
 
     expect(getSetting('boost')).toHaveTextContent('2–8.5');
-    expect(getSetting('oneExtraCopy')).toHaveTextContent('On');
+    // One extra copy is hidden, as for the default flags.
+    expect(screen.queryByTestId('searchBoostSetting-oneExtraCopy')).not.toBeInTheDocument();
     expect(getSetting('prewarm')).toHaveTextContent('On');
     expect(getSetting('pinned')).toHaveTextContent('Off');
     expect(screen.queryByTestId('searchBoostTimeline')).not.toBeInTheDocument();

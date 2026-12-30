@@ -8,49 +8,14 @@
  */
 
 import React from 'react';
-import { css } from '@emotion/react';
-import { EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { UnknownIndexError } from '@kbn/search-errors';
+import { DataSourceNames } from './data_source_names';
 import type { PanelMessageMapper } from './types';
 
-const MAX_VISIBLE_NAMES = 2;
-
-const styles = {
-  moreNames: css({ textDecoration: 'underline dotted' }),
-};
-
-/** Lists the first names and hides the rest behind an "N more" tooltip. */
-const DataSourceNames = ({ names }: { readonly names: readonly string[] }) => {
-  if (names.length <= MAX_VISIBLE_NAMES) return <>{names.join(', ')}</>;
-
-  const hiddenNames = names.slice(MAX_VISIBLE_NAMES);
-  return (
-    <FormattedMessage
-      id="presentationPanelMessage.dataSourceNotFound.namesWithMore"
-      defaultMessage="{names}, and {more}"
-      description="Shortened list of missing data sources, for example 'logs-a, logs-b, and 3 more'."
-      values={{
-        names: names.slice(0, MAX_VISIBLE_NAMES).join(', '),
-        more: (
-          <EuiToolTip content={hiddenNames.join(', ')}>
-            <span tabIndex={0} css={styles.moreNames}>
-              <FormattedMessage
-                id="presentationPanelMessage.dataSourceNotFound.moreNames"
-                defaultMessage="{count} more"
-                values={{ count: hiddenNames.length }}
-              />
-            </span>
-          </EuiToolTip>
-        ),
-      }}
-    />
-  );
-};
-
-/** Shows a search over missing data sources as the "Data source not found" message. */
-export const mapUnknownIndex: PanelMessageMapper = (error) => {
+/** Shows a search over missing data sources as the "Data not found" message */
+export const mapUnknownIndex: PanelMessageMapper = (error, context) => {
   if (!(error instanceof UnknownIndexError)) return undefined;
 
   const { indexNames: names } = error;
@@ -66,6 +31,7 @@ export const mapUnknownIndex: PanelMessageMapper = (error) => {
         values={{ count: names.length, names: <DataSourceNames names={names} /> }}
       />
     ),
+    primaryAction: context?.editAction,
     onViewDetails: error.openInInspector,
     'data-test-subj': 'dataSourceNotFoundMessage',
   };

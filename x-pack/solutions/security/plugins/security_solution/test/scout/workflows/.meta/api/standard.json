@@ -1,5 +1,5 @@
 {
-  "sha1": "14c3dbc2f9714520cde93402deaf04da30944ee0",
+  "sha1": "939f8541b59693914dbd0362684a75cbd87f71c3",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -13,8 +13,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -26,8 +26,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -39,8 +39,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -52,8 +52,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -65,8 +65,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -78,8 +78,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -91,8 +91,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -104,8 +104,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -117,8 +117,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -130,8 +130,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -143,8 +143,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -156,8 +156,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -169,8 +169,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -182,8 +182,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -195,8 +195,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -208,8 +208,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -221,8 +221,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -234,8 +234,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -247,8 +247,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -260,8 +260,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -273,8 +273,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -286,8 +286,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -299,8 +299,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -312,8 +312,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -325,8 +325,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -338,8 +338,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -351,8 +351,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -364,8 +364,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -377,8 +377,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -390,8 +390,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -403,8 +403,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
       }
     },
     {
@@ -416,8 +416,190 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
-        "line": 90,
-        "column": 16
+        "line": 98,
+        "column": 36
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-a8b960bd68a283a",
+      "title": "Alert Analysis workflow contract (mocked model) alertzero floor copy worker: two alerts that the model calls true positives [true-positive]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 98,
+        "column": 36
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-7cd1badfa3bcec5",
+      "title": "Alert Analysis workflow contract (mocked model) alertzero floor copy worker: two alerts that the model calls false positives [false-positive]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 98,
+        "column": 36
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-a80b61209bc36a4",
+      "title": "Alert Analysis workflow contract (mocked model) alertzero floor copy worker: two alerts that the model cannot decide [inconclusive]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 98,
+        "column": 36
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-fc264e7d29da6a7",
+      "title": "Alert Analysis workflow contract (mocked model) alertzero floor copy worker: one alert of each classification in one call [mixed-batch]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 98,
+        "column": 36
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-2e8510d2a3522e6",
+      "title": "Alert Analysis workflow contract (mocked model) alertzero floor copy worker: false positives below, at and above the minimum, and a true positive [auto-close-thresholds]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 98,
+        "column": 36
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-407fdcba86e6fd2",
+      "title": "Alert Analysis workflow contract (mocked model) alertzero floor copy worker: a minimum of 0.5 and a maximum of 0.8, with confidence on both sides of the maximum [auto-close-range]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 98,
+        "column": 36
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-5869fa05a1bbd19",
+      "title": "Alert Analysis workflow contract (mocked model) alertzero floor copy worker: a confident false positive while auto-close is off [auto-close-off]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 98,
+        "column": 36
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-f9f002888ab4e7a",
+      "title": "Alert Analysis workflow contract (mocked model) alertzero floor copy worker: a custom tag prefix with auto-close on [custom-prefix]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 98,
+        "column": 36
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-c4a38c051603614",
+      "title": "Alert Analysis workflow contract (mocked model) alertzero floor copy worker: 51 alerts, which the workflow splits into two model calls [large-batch]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 98,
+        "column": 36
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-5dc8c39aa35f7f4",
+      "title": "Alert Analysis workflow contract (mocked model) alertzero floor copy worker: the reply repeats one id and adds an id that was not asked about [reply-with-extra-ids]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 98,
+        "column": 36
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-a293d5d2202f18d",
+      "title": "Alert Analysis workflow contract (mocked model) alertzero floor copy worker: the reply leaves out one of the two alerts [missing-verdict]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 98,
+        "column": 36
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-9d0be98566fced3",
+      "title": "Alert Analysis workflow contract (mocked model) alertzero floor copy worker: the model fails once, and the workflow retries and gets a verdict [model-error-then-success]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 98,
+        "column": 36
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-62340186ac1270f",
+      "title": "Alert Analysis workflow contract (mocked model) alertzero floor copy worker: the model fails on every attempt [model-error-exhausted]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 98,
+        "column": 36
+      }
+    },
+    {
+      "id": "33c338f018e8d9c-76210c04646cfd4",
+      "title": "Alert Analysis workflow contract (mocked model) alertzero floor copy worker: one alert already has the analysis tag and one does not [already-analyzed]",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/workflows/api/tests/alert_analysis_contract.spec.ts",
+        "line": 98,
+        "column": 36
       }
     },
     {

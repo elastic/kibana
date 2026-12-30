@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { MINUTE_MS } from '../../../../common/time';
 import { getBandThreshold, getCountFloor } from '../../../utils/stats_utils';
 import { KNOWN_FAILURES_SETTINGS } from './constants';
 import {
@@ -12,8 +13,6 @@ import {
   type KnownFailureBaseline,
   type KnownFailureMeasurement,
 } from './known_failure_row';
-
-const MINUTE_MS = 60_000;
 
 /** A minute judged unusual, with the threshold it was judged against. */
 export interface UnusualMinute {

@@ -1,5 +1,5 @@
 {
-  "sha1": "6b15f6297487e594ebd2f1dc75d7eb92b6cbc972",
+  "sha1": "43fe61d0d3af05d9b7e0bdbf49549c0d39d7156b",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,8 +14,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/v2_privileges.spec.ts",
-        "line": 174,
-        "column": 49
+        "line": 172,
+        "column": 7
       }
     },
     {
@@ -28,7 +28,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/v2_privileges.spec.ts",
-        "line": 183,
+        "line": 186,
         "column": 4
       }
     },
@@ -42,7 +42,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/v2_privileges.spec.ts",
-        "line": 245,
+        "line": 248,
         "column": 9
       }
     },
@@ -56,7 +56,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/v2_privileges.spec.ts",
-        "line": 252,
+        "line": 255,
         "column": 35
       }
     },
@@ -70,7 +70,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/v2_privileges.spec.ts",
-        "line": 264,
+        "line": 267,
         "column": 27
       }
     },
@@ -84,13 +84,13 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/v2_privileges.spec.ts",
-        "line": 272,
+        "line": 275,
         "column": 49
       }
     },
     {
-      "id": "014111256117186-7a84dea464e41dd",
-      "title": "Streams V2 privileges V2 all with manage_own_api_key but no index privileges cannot mint a destination key",
+      "id": "014111256117186-bb042a7b5091653",
+      "title": "Streams V2 privileges V2 all with manage_own_api_key but no index privileges is told it cannot create a destination key",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-observability_complete",
@@ -98,13 +98,13 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/v2_privileges.spec.ts",
-        "line": 335,
-        "column": 24
+        "line": 339,
+        "column": 5
       }
     },
     {
-      "id": "014111256117186-3c0594eeb09ae6e",
-      "title": "Streams V2 privileges V2 manager mints and revokes a destination key scoped to its write patterns",
+      "id": "014111256117186-be2da4a36e6e5d9",
+      "title": "Streams V2 privileges V2 manager is told it can create a destination key for its write patterns",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-observability_complete",
@@ -112,8 +112,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/v2_privileges.spec.ts",
-        "line": 350,
-        "column": 95
+        "line": 347,
+        "column": 22
       }
     },
     {
@@ -126,8 +126,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/v2_privileges.spec.ts",
-        "line": 395,
-        "column": 13
+        "line": 359,
+        "column": 5
       }
     },
     {
@@ -140,8 +140,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/v2_privileges.spec.ts",
-        "line": 406,
-        "column": 4
+        "line": 367,
+        "column": 19
       }
     },
     {
@@ -154,7 +154,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/streams/test/scout_streams_v2/api/tests/v2_privileges.spec.ts",
-        "line": 449,
+        "line": 402,
         "column": 24
       }
     }

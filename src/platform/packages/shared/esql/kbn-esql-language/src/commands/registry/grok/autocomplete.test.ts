@@ -8,7 +8,11 @@
  */
 import { mockContext } from '../../../__tests__/commands/context_fixtures';
 import { autocomplete } from './autocomplete';
-import { expectSuggestions, getFieldNamesByType } from '../../../__tests__/commands/autocomplete';
+import {
+  expectSuggestions,
+  getFieldNamesByType,
+  suggest,
+} from '../../../__tests__/commands/autocomplete';
 import type { ICommandCallbacks } from '../types';
 import { ESQL_STRING_TYPES } from '../../definitions/types';
 
@@ -67,18 +71,12 @@ describe('GROK Autocomplete', () => {
   });
 
   it('suggests pipe or comma after multiple patterns', async () => {
-    const result = await autocomplete(
-      `from a | grok keywordField "%{IP:ip}", "%{WORD:method}" /`,
-      {
-        type: 'command',
-        name: 'grok',
-        args: [
-          { type: 'column', name: 'keywordField' },
-          { type: 'literal', value: '"%{IP:ip}"' },
-          { type: 'literal', value: '"%{WORD:method}"' },
-        ],
-      } as any,
-      mockCallbacks
+    const result = await suggest(
+      `from a | grok keywordField "%{IP:ip}", "%{WORD:method}" `,
+      mockContext,
+      'grok',
+      mockCallbacks,
+      autocomplete
     );
 
     const suggestions = result.map(({ text }) => text);

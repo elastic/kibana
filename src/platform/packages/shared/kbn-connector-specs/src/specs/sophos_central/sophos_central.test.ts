@@ -403,17 +403,16 @@ describe('input schemas', () => {
   });
 
   describe('DeleteBlockedItemInputSchema', () => {
-    it('requires a non-empty blockedItemId', () => {
+    it('requires blockedItemId to be a UUID, as Sophos declares it', () => {
+      expect(
+        DeleteBlockedItemInputSchema.safeParse({
+          blockedItemId: '3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b',
+        }).success
+      ).toBe(true);
       expect(DeleteBlockedItemInputSchema.safeParse({ blockedItemId: 'item-123' }).success).toBe(
-        true
+        false
       );
       expect(DeleteBlockedItemInputSchema.safeParse({ blockedItemId: '' }).success).toBe(false);
-    });
-
-    it('rejects blockedItemId over 256 chars', () => {
-      expect(
-        DeleteBlockedItemInputSchema.safeParse({ blockedItemId: 'x'.repeat(257) }).success
-      ).toBe(false);
     });
   });
 
@@ -1190,13 +1189,13 @@ describe('deleteBlockedItem', () => {
     const ctx = makeCtx(client);
 
     await SophosCentral.actions.deleteBlockedItem.handler(ctx as never, {
-      blockedItemId: 'item-123',
+      blockedItemId: '3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b',
     });
 
     expect(client.request).toHaveBeenCalledWith(
       expect.objectContaining({
         method: 'DELETE',
-        url: `${DATA_REGION}/endpoint/v1/settings/blocked-items/item-123`,
+        url: `${DATA_REGION}/endpoint/v1/settings/blocked-items/3f2a1b4c-5d6e-4f70-8a9b-0c1d2e3f4a5b`,
       })
     );
   });

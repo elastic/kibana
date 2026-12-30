@@ -207,8 +207,23 @@ describe('tab_state_data_view actions', () => {
       expect(currentDataSource$.getValue()).toBe(fetchedSource);
     });
 
+    it('publishes the fetched source when the current one has no columns', async () => {
+      const { internalState, tabId, esqlSource, shim, currentDataSource$ } = await setupEsqlTab();
+      const fetchedSource = esqlSource.withColumns([column('host', false)]);
+
+      internalState.dispatch(
+        internalStateActions.publishFetchedEsqlSource({ tabId, dataSource: fetchedSource })
+      );
+
+      const published = currentDataSource$.getValue();
+      expect(published).toBe(fetchedSource);
+      expect(getDataViewOfSource(published)).toBe(shim);
+    });
+
     it('does not publish when no column is empty', async () => {
-      const { internalState, tabId, esqlSource, currentDataSource$ } = await setupEsqlTab();
+      const { internalState, tabId, esqlSource, currentDataSource$ } = await setupEsqlTab([
+        column('host', false),
+      ]);
       const fetchedSource = esqlSource.withColumns([column('host', false)]);
       const emissions = jest.fn();
       currentDataSource$.subscribe(emissions);

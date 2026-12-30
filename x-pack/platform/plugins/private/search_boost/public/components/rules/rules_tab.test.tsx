@@ -314,7 +314,7 @@ describe('RulesTab', () => {
       });
 
       const defaultRow = await getRow('default_indices');
-      expect(within(defaultRow).queryByRole('button', { name: 'Edit' })).toBeNull();
+      expect(within(defaultRow).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
       expect(within(defaultRow).queryByRole('button', { name: /^All actions/ })).toBeNull();
 
       await user.click(

@@ -261,6 +261,17 @@ describe('flyoutV2 URL param', () => {
         { kind: 'entityGraphView' as const, entityId: 'eid', scopeId: 's', entityName: 'n' },
       ],
       [
+        'entityGraphView with a resolved mode',
+        {
+          kind: 'entityGraphView' as const,
+          entityId: 'eid',
+          scopeId: 's',
+          entityName: 'n',
+          entityType: 'host',
+          mode: 'resolved' as const,
+        },
+      ],
+      [
         'entityResolution',
         {
           kind: 'entityResolution' as const,
@@ -311,6 +322,30 @@ describe('flyoutV2 URL param', () => {
       const encoded = encodeFlyoutV2UrlParam(value);
       const decoded = decodeFlyoutV2UrlParam(encoded);
       expect(decoded).toEqual(value);
+    });
+  });
+
+  describe('entityGraphView mode', () => {
+    const graphView = {
+      kind: 'entityGraphView' as const,
+      entityId: 'eid',
+      scopeId: 's',
+      entityName: 'n',
+    };
+
+    it('decodes a graph view encoded before the mode existed, without a mode', () => {
+      const decoded = decodeFlyoutV2UrlParam(encodeFlyoutV2UrlParam([graphView]));
+      expect(decoded).toEqual([graphView]);
+      expect(decoded?.[0]).not.toHaveProperty('mode');
+    });
+
+    it('drops a mode value other than resolved', () => {
+      const encoded = encodeFlyoutV2UrlParam([
+        { ...graphView, mode: 'bogus' } as unknown as FlyoutV2UrlParamValue[number],
+      ]);
+      expect(decodeFlyoutV2UrlParam(encoded)).not.toEqual([
+        expect.objectContaining({ mode: 'bogus' }),
+      ]);
     });
   });
 

@@ -6,13 +6,16 @@
  */
 
 import type { z } from '@kbn/zod/v4';
+import { buildProcessResultFieldsShape } from './process_target';
 import {
   RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES,
+  RESPONSE_ACTION_STEP_PERMISSION_ERROR_CODES,
   RESPONSE_ACTION_STEP_OUTPUT_ERROR_CODES,
   RESPONSE_ACTION_STEP_WAIT_TIMEOUT_LIMITS,
 } from './constants';
 import {
   buildResponseActionStepCommonInputSchema,
+  buildResponseActionStepOutputSchemaWithResultFields,
   responseActionStepOutputSchema,
   waitTimeoutErrorMessage,
 } from './schemas';
@@ -32,6 +35,10 @@ describe('response action step schemas', () => {
       expect(confirm.safeParse({ endpoint_ids: [] }).success).toBe(false);
       expect(confirm.safeParse({ endpoint_ids: ids(250) }).success).toBe(true);
       expect(confirm.safeParse({ endpoint_ids: ids(251) }).success).toBe(false);
+      const single = buildResponseActionStepCommonInputSchema('confirm', { maxEndpointIds: 1 });
+      expect(single.safeParse({ endpoint_ids: ['a'] }).success).toBe(true);
+      expect(single.safeParse({ endpoint_ids: ['a', 'b'] }).success).toBe(false);
+      expect(single.shape.endpoint_ids.description).toContain('Exactly one ID');
       expect(confirm.safeParse({ endpoint_ids: ['a'.repeat(256)] }).success).toBe(true);
       expect(confirm.safeParse({ endpoint_ids: ['a'.repeat(257)] }).success).toBe(false);
     });
@@ -127,6 +134,25 @@ describe('response action step schemas', () => {
       ],
     };
 
+    it('should extend per-host results without changing the common output schema', () => {
+      const extended = buildResponseActionStepOutputSchemaWithResultFields(
+        buildProcessResultFieldsShape()
+      );
+      const result = { ...output.results[0], pid: 42, entity_id: 'e-42', command: '/bin/x' };
+      const withFields = { ...output, results: [result, output.results[1]] };
+      expect(extended.parse(withFields)).toEqual(withFields);
+      expect(responseActionStepOutputSchema.parse(withFields).results[0]).toEqual(
+        output.results[0]
+      );
+      expect(extended.safeParse({ ...output, results: [{ ...result, pid: 0 }] }).success).toBe(
+        false
+      );
+      expect(
+        extended.safeParse({ ...output, results: Array.from({ length: 251 }, () => result) })
+          .success
+      ).toBe(false);
+    });
+
     it('should parse a full output', () => {
       expect(responseActionStepOutputSchema.safeParse(output).success).toBe(true);
     });
@@ -185,9 +211,11 @@ describe('response action step schemas', () => {
         'UNSUPPORTED_AGENT_TYPE_COMMAND',
         'AGENTS_NOT_IN_SPACE',
         'MISSING_PRIVILEGE',
-        'LICENSE_INSUFFICIENT',
-        'TIER_UNAVAILABLE',
+        'UNSUPPORTED_AGENT_CAPABILITY',
       ]);
+      expect(RESPONSE_ACTION_STEP_PERMISSION_ERROR_CODES).not.toContain(
+        'UNSUPPORTED_AGENT_CAPABILITY'
+      );
     });
   });
 });

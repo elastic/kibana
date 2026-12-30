@@ -6,7 +6,11 @@
  */
 
 import type { Unit } from './unit_repository';
-import { getProcessingDiagnostics, getRoutingDiagnostics } from './unit_diagnostics';
+import {
+  getProcessingDiagnostics,
+  getRoutingDiagnostics,
+  pointsAtDestination,
+} from './unit_diagnostics';
 
 const fetchError = (diagnostics: object[]) =>
   Object.assign(new Error('Bad Request'), {
@@ -169,5 +173,19 @@ describe('getRoutingDiagnostics', () => {
       )
     ).toEqual([]);
     expect(getRoutingDiagnostics(new Error('offline'), routedUnit)).toEqual([]);
+  });
+});
+
+describe('pointsAtDestination', () => {
+  it.each([
+    ['a pointer at it', { path: '/destinations/2', message: 'bad' }, true],
+    ['a pointer inside it', { path: '/destinations/2/config/0/value', message: 'bad' }, true],
+    ['a location prefix', { message: 'destinations.2.config.0.value: Required' }, true],
+    ['a pointer at another destination', { path: '/destinations/1', message: 'bad' }, false],
+    ['a longer index', { path: '/destinations/20', message: 'bad' }, false],
+    ['a pointer elsewhere', { path: '/pipelines/2', message: 'destinations.2: bad' }, false],
+    ['no location', { message: 'bad' }, false],
+  ])('answers %s', (_, diagnostic, expected) => {
+    expect(pointsAtDestination(diagnostic, 2)).toBe(expected);
   });
 });

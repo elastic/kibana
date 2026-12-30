@@ -26,6 +26,7 @@ export const scheduleNowMonitoringEngineRoute = (
     .post({
       access: 'public',
       path: MONITORING_ENGINE_SCHEDULE_NOW_URL,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: ['securitySolution', `${APP_ID}-entity-analytics`],

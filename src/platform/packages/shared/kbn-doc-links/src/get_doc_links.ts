@@ -78,6 +78,10 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
     cloud: {
       beatsAndLogstashConfiguration: `${ELASTIC_DOCS}deploy-manage/deploy/elastic-cloud/find-cloud-id`,
       elasticsearchBillingManagingCosts: `${ELASTIC_DOCS}deploy-manage/cloud-organization/billing/elasticsearch-billing-dimensions#elasticsearch-billing-managing-elasticsearch-costs`,
+      syntheticsBillingDimensions: {
+        cloudHosted: `${ELASTIC_DOCS}deploy-manage/cloud-organization/billing/cloud-hosted-deployment-billing-dimensions#synthetics`,
+        serverless: `${ELASTIC_DOCS}deploy-manage/cloud-organization/billing/elastic-observability-billing-dimensions#synthetics-billing`,
+      },
       indexManagement: `${ELASTIC_DOCS}manage-data/lifecycle/index-lifecycle-management/migrate-index-management`,
       cloudConnect: `${ELASTIC_DOCS}deploy-manage/cloud-connect`,
       connectToAutoops: `${ELASTIC_DOCS}deploy-manage/monitor/autoops/cc-autoops-as-cloud-connected`,
@@ -586,6 +590,7 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
       queryESQLExamples: `${ELASTIC_DOCS}reference/query-languages/esql`,
       queryESQLApproximateResults: `${ELASTIC_DOCS}explore-analyze/query-filter/languages/esql-kibana#approximation-fast-mode`,
       queryESQLMultiValueControls: `${ELASTIC_DOCS}explore-analyze/query-filter/languages/esql-kibana#esql-multi-values-controls`,
+      queryESQLVariableControls: `${ELASTIC_DOCS}explore-analyze/query-filter/languages/esql-kibana#add-variable-control`,
       queryESQLMvIntersects: `${ELASTIC_DOCS}reference/query-languages/esql/functions-operators/mv-functions/mv_intersects`,
       queryESQLViews: `${ELASTIC_DOCS}reference/query-languages/esql/esql-views`,
     },

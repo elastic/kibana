@@ -13,6 +13,10 @@ import { actionsConfigMock } from '../actions_config.mock';
 import { AuthTypeRegistry, registerAuthTypes } from '../auth_types';
 import type { ConnectorToken, ConnectorTokenClientContract } from '../types';
 import { getAxiosInstanceWithAuth } from './get_axios_instance';
+import {
+  AUTH_SESSION_TOKEN_TYPE,
+  SESSION_TOKEN_TYPE,
+} from './single_file_connectors/create_session_cache';
 
 const LOGIN_PATH = '/api/fmc_platform/v1/auth/generatetoken';
 const TOKEN_HEADER = 'X-auth-access-token';
@@ -24,36 +28,69 @@ const SECRETS = {
   tokenHeader: TOKEN_HEADER,
 };
 
-/** The connector token store, in memory: one shared token per connector. */
+/** The connector token store, in memory: tracks tokens keyed by tokenType. */
 const createTokenStore = () => {
-  let stored: ConnectorToken | null = null;
+  const storedByType = new Map<string, ConnectorToken>();
   const client = {
-    get: jest.fn(async () => ({ hasErrors: false, connectorToken: stored })),
-    updateOrReplace: jest.fn(
+    get: jest.fn(async ({ tokenType = 'access_token' }: { tokenType?: string }) => ({
+      hasErrors: false,
+      connectorToken: storedByType.get(tokenType) ?? null,
+    })),
+    create: jest.fn(
       async ({
         connectorId,
-        newToken,
-        tokenRequestDate,
-        expiresInSec,
+        token,
+        expiresAtMillis,
+        tokenType = 'access_token',
       }: {
         connectorId: string;
-        newToken: string;
-        tokenRequestDate: number;
-        expiresInSec?: number;
+        token: string;
+        expiresAtMillis?: string;
+        tokenType?: string;
       }) => {
-        stored = {
-          id: 'token-1',
+        const record: ConnectorToken = {
+          id: `shared:${tokenType}-1`,
           connectorId,
-          tokenType: 'access_token',
-          token: newToken,
-          createdAt: new Date(tokenRequestDate).toISOString(),
-          expiresAt: new Date(tokenRequestDate + (expiresInSec ?? 0) * 1000).toISOString(),
+          tokenType,
+          token,
+          createdAt: new Date().toISOString(),
+          expiresAt: expiresAtMillis,
         };
+        storedByType.set(tokenType, record);
+        return record;
       }
     ),
-    deleteConnectorTokens: jest.fn(async () => {
-      stored = null;
-      return [];
+    update: jest.fn(
+      async ({
+        id,
+        token,
+        expiresAtMillis,
+        tokenType = 'access_token',
+      }: {
+        id: string;
+        token: string;
+        expiresAtMillis?: string;
+        tokenType?: string;
+      }) => {
+        const existing = storedByType.get(tokenType);
+        const record: ConnectorToken = {
+          id,
+          connectorId: existing?.connectorId ?? 'fmc-1',
+          tokenType,
+          token,
+          createdAt: existing?.createdAt ?? new Date().toISOString(),
+          expiresAt: expiresAtMillis,
+        };
+        storedByType.set(tokenType, record);
+        return record;
+      }
+    ),
+    deleteConnectorTokens: jest.fn(async ({ tokenType }: { tokenType?: string }) => {
+      if (tokenType) {
+        storedByType.delete(tokenType);
+      } else {
+        storedByType.clear();
+      }
     }),
   };
   return client as unknown as jest.Mocked<ConnectorTokenClientContract>;
@@ -142,7 +179,10 @@ describe('getAxiosInstanceWithAuth with basic_login_header_token', () => {
     signInElsewhere();
 
     expect(await execute(store)).toBe(401);
-    expect(store.deleteConnectorTokens).toHaveBeenCalledWith({ connectorId: 'fmc-1' });
+    expect(store.deleteConnectorTokens).toHaveBeenCalledWith({
+      connectorId: 'fmc-1',
+      tokenType: AUTH_SESSION_TOKEN_TYPE,
+    });
     expect(await execute(store)).toBe(200);
     expect(await execute(store)).toBe(200);
     expect(logins).toBe(3);
@@ -155,7 +195,30 @@ describe('getAxiosInstanceWithAuth with basic_login_header_token', () => {
     expect(await execute(store, '/missing/object')).toBe(404);
     expect(await execute(store)).toBe(200);
 
-    expect(store.deleteConnectorTokens).not.toHaveBeenCalled();
+    expect(store.deleteConnectorTokens).not.toHaveBeenCalledWith({
+      connectorId: 'fmc-1',
+      tokenType: AUTH_SESSION_TOKEN_TYPE,
+    });
     expect(logins).toBe(1);
+  });
+
+  it('keeps auth session tokens isolated from ActionContext sessionCache entries', async () => {
+    const store = createTokenStore();
+    await store.create({
+      connectorId: 'fmc-1',
+      token: 'action-session-token',
+      expiresAtMillis: new Date(Date.now() + 60_000).toISOString(),
+      tokenType: SESSION_TOKEN_TYPE,
+    });
+
+    expect(await execute(store)).toBe(200);
+    signInElsewhere();
+    expect(await execute(store)).toBe(401);
+
+    const actionEntry = await store.get({
+      connectorId: 'fmc-1',
+      tokenType: SESSION_TOKEN_TYPE,
+    });
+    expect(actionEntry.connectorToken?.token).toBe('action-session-token');
   });
 });

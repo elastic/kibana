@@ -20,6 +20,8 @@ import { useInvestigationSections } from '../../data/investigations/use_investig
 import { NIGHTSHIFT_INVESTIGATIONS_QUERY_KEY } from '../../data/investigations/use_fetch_investigations';
 import { useKibana } from '../../hooks/use_kibana';
 import { useDetectionSetupBanner } from './use_detection_setup_banner';
+import { useDefaultConnectorOnlyBanner } from './use_default_connector_only_banner';
+import { useInvestigationModelBanner } from './use_investigation_model_banner';
 
 jest.mock('../../data/investigations/use_investigation_sections');
 jest.mock('@kbn/agentic-investigations-plugin/public', () => ({
@@ -31,6 +33,8 @@ jest.mock('../../components/entities/investigation/use_investigation_assignees',
   useInvestigationAssignees: () => () => null,
 }));
 jest.mock('./use_detection_setup_banner');
+jest.mock('./use_default_connector_only_banner');
+jest.mock('./use_investigation_model_banner');
 jest.mock('../../components/ui/time_range_picker', () => ({
   NightshiftTimeRangePicker: ({
     start,
@@ -52,6 +56,10 @@ const mockUseInvestigationSections = useInvestigationSections as jest.Mock;
 const mockUseKibana = useKibana as jest.Mock;
 const mockUsePageReady = usePageReady as jest.Mock;
 const mockUseDetectionSetupBanner = useDetectionSetupBanner as jest.Mock;
+const mockUseDefaultConnectorOnlyBanner = useDefaultConnectorOnlyBanner as jest.Mock;
+const dismissDefaultConnectorOnlyBanner = jest.fn();
+const mockUseInvestigationModelBanner = useInvestigationModelBanner as jest.Mock;
+const dismissInvestigationModelBanner = jest.fn();
 
 const makeInvestigation = (
   id: string,
@@ -242,6 +250,17 @@ describe('NightshiftApp', () => {
       isVisible: false,
       dismiss: dismissDetectionSetupBanner,
     });
+    dismissDefaultConnectorOnlyBanner.mockClear();
+    mockUseDefaultConnectorOnlyBanner.mockReturnValue({
+      isVisible: false,
+      dismiss: dismissDefaultConnectorOnlyBanner,
+    });
+    dismissInvestigationModelBanner.mockClear();
+    mockUseInvestigationModelBanner.mockReturnValue({
+      isVisible: false,
+      recommendedModelName: 'Claude Sonnet 5.5',
+      dismiss: dismissInvestigationModelBanner,
+    });
     mockUseKibana.mockReturnValue({
       services: {
         analytics,
@@ -325,7 +344,7 @@ describe('NightshiftApp', () => {
     expect(updatedBefore).toBeDefined();
   });
 
-  it('shows the finished open severity sum when nothing is in progress', () => {
+  it('shows only the most severe tier count when nothing is in progress', () => {
     setSections({
       sections: defaultSections({
         critical: { investigations: [investigation], total: 3 },
@@ -336,7 +355,7 @@ describe('NightshiftApp', () => {
 
     renderApp();
 
-    expect(screen.getByText('6 investigations need you')).toBeInTheDocument();
+    expect(screen.getByText('3 critical investigations need you')).toBeInTheDocument();
   });
 
   it('shows nothing-urgent copy when the finished open backlog is empty', () => {
@@ -347,7 +366,7 @@ describe('NightshiftApp', () => {
     renderApp();
 
     expect(screen.getByText('Nothing urgent so far')).toBeInTheDocument();
-    expect(screen.queryByText('0 investigations need you')).not.toBeInTheDocument();
+    expect(screen.queryByText('0 critical investigations need you')).not.toBeInTheDocument();
   });
 
   it('keeps the loading hero title until severity counts arrive when idle', () => {
@@ -385,7 +404,7 @@ describe('NightshiftApp', () => {
     renderApp();
 
     expect(screen.getByText("Your investigation count couldn't be loaded")).toBeInTheDocument();
-    expect(screen.queryByText('1 investigation needs you')).not.toBeInTheDocument();
+    expect(screen.queryByText('1 critical investigation needs you')).not.toBeInTheDocument();
   });
 
   it('dismisses the detection setup banner from its dismiss button', () => {
@@ -404,10 +423,61 @@ describe('NightshiftApp', () => {
     expect(dismissDetectionSetupBanner).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the default connector only banner, linking to GenAI Settings, and dismisses it', () => {
+    mockUseDefaultConnectorOnlyBanner.mockReturnValue({
+      isVisible: true,
+      dismiss: dismissDefaultConnectorOnlyBanner,
+    });
+
+    renderApp();
+
+    expect(screen.getByTestId('nightshiftDefaultConnectorOnlyBanner')).toHaveTextContent(
+      'Nightshift is blocked by the "Default connector only" setting'
+    );
+    expect(
+      screen.getByTestId('nightshiftDefaultConnectorOnlyBannerOpenSettingsButton')
+    ).toHaveAttribute('href', '/app/management/ai/genAiSettings');
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss this callout' }));
+    expect(dismissDefaultConnectorOnlyBanner).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the default connector only banner when the hook reports it hidden', () => {
+    renderApp();
+
+    expect(screen.queryByTestId('nightshiftDefaultConnectorOnlyBanner')).not.toBeInTheDocument();
+  });
+
+  it('warns about a non-default investigation model, linking to Feature settings, and dismisses it', () => {
+    mockUseInvestigationModelBanner.mockReturnValue({
+      isVisible: true,
+      configuredModelName: 'GPT-5.4',
+      recommendedModelName: 'Claude Sonnet 5.5',
+      dismiss: dismissInvestigationModelBanner,
+    });
+
+    renderApp();
+
+    expect(screen.getByTestId('nightshiftInvestigationModelBanner')).toHaveTextContent(
+      'Investigations run on GPT-5.4 instead of Claude Sonnet 5.5'
+    );
+    expect(
+      screen.getByTestId('nightshiftInvestigationModelBannerOpenSettingsButton')
+    ).toHaveAttribute('href', '/app/management/modelManagement/model_settings');
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss this callout' }));
+    expect(dismissInvestigationModelBanner).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the investigation model banner when the hook reports it hidden', () => {
+    renderApp();
+
+    expect(screen.queryByTestId('nightshiftInvestigationModelBanner')).not.toBeInTheDocument();
+  });
+
   it('shows the unavailable callout and reports ready when the optional plugin is absent', () => {
     mockUseKibana.mockReturnValue({
       services: {
         analytics,
+        http: { basePath: { get: () => '' } },
         application: {
           capabilities: { nightshift: manageCapabilities },
           getUrlForApp: (appId: string, { path }: { path?: string } = {}) =>
@@ -1042,7 +1112,7 @@ describe('NightshiftApp', () => {
       records = [criticalInvestigation];
       renderApp({ client, initialEntries: [fixedWindowUrl] });
 
-      await screen.findByText('1 investigation needs you');
+      await screen.findByText('1 critical investigation needs you');
       expect(screen.getByRole('region', { name: 'Critical' })).toHaveTextContent(
         'Checkout is down'
       );
@@ -1076,7 +1146,7 @@ describe('NightshiftApp', () => {
       bumpStatus();
 
       await waitFor(() => {
-        expect(screen.getByText('1 investigation needs you')).toBeInTheDocument();
+        expect(screen.getByText('1 critical investigation needs you')).toBeInTheDocument();
         expect(screen.getByRole('region', { name: 'Critical' })).toHaveTextContent(
           'Checkout is down'
         );
@@ -1228,7 +1298,7 @@ describe('NightshiftApp', () => {
       records = [criticalInvestigation];
       renderApp({ client, initialEntries: [fixedWindowUrl] });
 
-      await screen.findByText('1 investigation needs you');
+      await screen.findByText('1 critical investigation needs you');
       expect(screen.getByTestId('nightshiftSeverityTileCount-critical')).toHaveTextContent('1');
       expect(
         screen.getByTestId('nightshiftInvestigationSectionSkeleton-closed')

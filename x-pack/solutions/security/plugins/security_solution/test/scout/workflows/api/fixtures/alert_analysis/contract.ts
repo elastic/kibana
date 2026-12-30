@@ -15,6 +15,10 @@ import type { AlertSpec, SeededAlert } from './alert_docs';
 import type { MockModel, MockReplyOrBuilder } from './mock_model';
 
 const SETTINGS_ROUTE = '/internal/security_solution/alert_analysis_workflow/settings';
+const INFERENCE_SETTINGS_ROUTE = '/internal/search_inference_endpoints/settings';
+const INFERENCE_SETTINGS_API_VERSION = '1';
+/** The row a saved model on the Alert Analysis template feature lives in. It wins over a tier row. */
+const TEMPLATE_MODELS_FEATURE_ID = 'alertzero_template_models';
 const NOTES_ROUTE = '/api/note';
 const NOTES_API_VERSION = '2023-10-31';
 const OUTPUT_STEP_ID = 'emit_workflow_output';
@@ -65,24 +69,50 @@ export interface ContractTarget {
   label: string;
   workflowId: string;
   paths: ContractPath[];
+  /**
+   * How the run gets its model. `space-settings` (the default) writes the space's Alert Analysis
+   * settings, which the original reads. `feature-override` maps the given model feature to the
+   * mock model instead, for a copy that reads no space setting and resolves its model by tier.
+   */
+  model?: { kind: 'space-settings' } | { kind: 'feature-override'; featureId: string };
+  /** The copy has no `calledByWorker` input, because every run is a Worker run. */
+  omitCalledByWorker?: boolean;
+  /** Scenarios that only make sense for the settings of the original, so the copy skips them. */
+  excludedScenarioIds?: string[];
   prepareInputs?: (args: {
     path: ContractPath;
     settings: ContractSettings;
   }) => Record<string, unknown>;
 }
 
+const workerInputs = ({ path, settings }: { path: ContractPath; settings: ContractSettings }) =>
+  path === 'worker'
+    ? {
+        autoCloseEnabled: settings.autoCloseEnabled,
+        autoCloseConfidenceScoreMinThreshold: settings.autoCloseConfidenceScoreMinThreshold,
+        tagPrefix: settings.tagPrefix,
+      }
+    : {};
+
 export const ORIGINAL_TARGET: ContractTarget = {
   label: 'original',
   workflowId: 'system-security-alert-analysis',
   paths: ['standalone', 'worker'],
-  prepareInputs: ({ path, settings }) =>
-    path === 'worker'
-      ? {
-          autoCloseEnabled: settings.autoCloseEnabled,
-          autoCloseConfidenceScoreMinThreshold: settings.autoCloseConfidenceScoreMinThreshold,
-          tagPrefix: settings.tagPrefix,
-        }
-      : {},
+  prepareInputs: workerInputs,
+};
+
+/**
+ * The AlertZero-owned copy. It must match the original's `worker/*` results. `workflow-disabled`
+ * and `no-connector` test settings that the copy does not have, so they are left out.
+ */
+export const ALERTZERO_FLOOR_TARGET: ContractTarget = {
+  label: 'alertzero floor copy',
+  workflowId: 'system-security-floor-alert-analysis',
+  paths: ['worker'],
+  model: { kind: 'feature-override', featureId: 'alertzero_efficient' },
+  omitCalledByWorker: true,
+  excludedScenarioIds: ['workflow-disabled', 'no-connector'],
+  prepareInputs: workerInputs,
 };
 
 interface NoteDto {
@@ -185,6 +215,69 @@ const applySettings = async ({
   expect(response).toHaveStatusCode(200);
 };
 
+interface InferenceFeatureRow {
+  feature_id: string;
+  endpoints: Array<{ id: string }>;
+}
+
+const inferenceHeaders = (headers: Record<string, string>) => ({
+  ...headers,
+  'kbn-xsrf': 'true',
+  'x-elastic-internal-origin': 'kibana',
+  'elastic-api-version': INFERENCE_SETTINGS_API_VERSION,
+});
+
+const readInferenceFeatures = async (
+  apiClient: ApiClient,
+  headers: Record<string, string>
+): Promise<InferenceFeatureRow[]> => {
+  const response = await apiClient.get(INFERENCE_SETTINGS_ROUTE, {
+    headers: inferenceHeaders(headers),
+    responseType: 'json',
+  });
+  expect(response).toHaveStatusCode(200);
+  return (response.body as { data?: { features?: InferenceFeatureRow[] } }).data?.features ?? [];
+};
+
+const writeInferenceFeatures = async (
+  apiClient: ApiClient,
+  headers: Record<string, string>,
+  features: InferenceFeatureRow[]
+): Promise<void> => {
+  const response = await apiClient.put(INFERENCE_SETTINGS_ROUTE, {
+    headers: inferenceHeaders(headers),
+    responseType: 'json',
+    body: { features },
+  });
+  expect(response).toHaveStatusCode(200);
+};
+
+/**
+ * Maps one model feature to the mock model and returns the rows that were there, to put back.
+ * The Alert Analysis template row is dropped for the run: a model saved there wins over the tier
+ * row, so a leftover would hide a wrong tier id in the workflow instead of failing the scenario.
+ */
+const mapFeatureToMockModel = async ({
+  apiClient,
+  headers,
+  featureId,
+  connectorId,
+}: {
+  apiClient: ApiClient;
+  headers: Record<string, string>;
+  featureId: string;
+  connectorId: string;
+}): Promise<InferenceFeatureRow[]> => {
+  const original = await readInferenceFeatures(apiClient, headers);
+  await writeInferenceFeatures(apiClient, headers, [
+    ...original.filter(
+      ({ feature_id: id }) => id !== featureId && id !== TEMPLATE_MODELS_FEATURE_ID
+    ),
+    { feature_id: featureId, endpoints: [{ id: connectorId }] },
+  ]);
+  return original;
+};
+
 const readNotes = async (
   apiClient: ApiClient,
   headers: Record<string, string>,
@@ -249,10 +342,12 @@ const buildInputs = ({
   path,
   seeded,
   extra,
+  omitCalledByWorker,
 }: {
   path: ContractPath;
   seeded: SeededAlert[];
   extra: Record<string, unknown>;
+  omitCalledByWorker?: boolean;
 }): Record<string, unknown> =>
   path === 'standalone'
     ? {
@@ -262,7 +357,11 @@ const buildInputs = ({
           alertIds: seeded.map(({ id, index }) => ({ _id: id, _index: index })),
         },
       }
-    : { ...extra, calledByWorker: true, alerts: seeded.map(({ callerAlert }) => callerAlert) };
+    : {
+        ...extra,
+        ...(omitCalledByWorker ? {} : { calledByWorker: true }),
+        alerts: seeded.map(({ callerAlert }) => callerAlert),
+      };
 
 /**
  * Runs one scenario against one target and path, and returns the result without the values that
@@ -286,9 +385,19 @@ export const runScenario = async ({
 
   const seeded = await seedAlerts({ esClient, scenarioId, alerts: scenario.alerts });
   const alertIds = seeded.map(({ id }) => id);
+  let originalInferenceFeatures: InferenceFeatureRow[] | undefined;
   try {
     await deleteNotes(apiClient, headers, alertIds);
-    await applySettings({ apiClient, headers, mockModel, settings });
+    if (target.model?.kind === 'feature-override') {
+      originalInferenceFeatures = await mapFeatureToMockModel({
+        apiClient,
+        headers,
+        featureId: target.model.featureId,
+        connectorId: mockModel.connectorId,
+      });
+    } else {
+      await applySettings({ apiClient, headers, mockModel, settings });
+    }
     mockModel.reset();
     mockModel.queueReplies(scenario.replies({ idOf }));
 
@@ -300,6 +409,7 @@ export const runScenario = async ({
         path,
         seeded,
         extra: target.prepareInputs?.({ path, settings }) ?? {},
+        omitCalledByWorker: target.omitCalledByWorker,
       })
     );
     await waitForExecution(apiClient, headers, executionId, EXECUTION_TIMEOUT_MS);
@@ -356,7 +466,13 @@ export const runScenario = async ({
         .join('<execution>')
     ) as ScenarioResult;
   } finally {
-    await deleteNotes(apiClient, headers, alertIds);
-    await deleteAlerts(esClient, alertIds);
+    try {
+      if (originalInferenceFeatures) {
+        await writeInferenceFeatures(apiClient, headers, originalInferenceFeatures);
+      }
+    } finally {
+      await deleteNotes(apiClient, headers, alertIds);
+      await deleteAlerts(esClient, alertIds);
+    }
   }
 };

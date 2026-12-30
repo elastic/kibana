@@ -32,12 +32,16 @@ export const formatDividerDate = (date: string): string => {
   return m.format('LL');
 };
 
-export const ConversationDateDivider: React.FC<{ date: string }> = ({ date }) => {
+export const ConversationDateDivider: React.FC<{ date: string; className?: string }> = ({
+  date,
+  className,
+}) => {
   const { euiTheme } = useEuiTheme();
   const label = formatDividerDate(date);
 
   return (
     <div
+      className={className}
       css={css`
         display: flex;
         align-items: center;

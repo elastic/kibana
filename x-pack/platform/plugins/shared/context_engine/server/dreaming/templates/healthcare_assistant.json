@@ -59,19 +59,43 @@
     "relationships": [
       {
         "type": "treats",
-        "description": "A drug treats a condition."
+        "description": "A drug treats a condition.",
+        "from": [
+          "drug"
+        ],
+        "to": [
+          "condition"
+        ]
       },
       {
         "type": "contraindicated_in",
-        "description": "A drug should not be used with a condition."
+        "description": "A drug should not be used with a condition.",
+        "from": [
+          "drug"
+        ],
+        "to": [
+          "condition"
+        ]
       },
       {
         "type": "recommended_for",
-        "description": "A drug or guideline is recommended for a population."
+        "description": "A drug is recommended for a population.",
+        "from": [
+          "drug"
+        ],
+        "to": [
+          "population"
+        ]
       },
       {
         "type": "approved_by",
-        "description": "A drug or guideline is approved or issued by an organization."
+        "description": "A drug is approved by an organization.",
+        "from": [
+          "drug"
+        ],
+        "to": [
+          "organization"
+        ]
       }
     ]
   }

@@ -10,6 +10,7 @@
 import { i18n } from '@kbn/i18n';
 import type { AxiosError } from 'axios';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
+import { isRecord } from '../../lib/is_record';
 import {
   AddUserToChannelInputSchema,
   ChannelIdInputSchema,
@@ -59,9 +60,6 @@ const MAX_MATCH_LENGTH = 2000;
 const MAX_SELECTED_TEXT_LENGTH = 4096;
 
 type UnknownRecord = Record<string, unknown>;
-
-const isRecord = (value: unknown): value is UnknownRecord =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const truncateAtCodePoints = (value: string, maxLength: number): string => {
   let end = 0;

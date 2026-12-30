@@ -8,7 +8,6 @@
 import { createSLOParamsSchema } from '@kbn/slo-schema';
 import { CreateSLO } from '../services';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const inspectSLORoute = createSloServerRoute({
   endpoint: 'POST /internal/observability/slos/_inspect',
@@ -19,9 +18,7 @@ export const inspectSLORoute = createSloServerRoute({
     },
   },
   params: createSLOParamsSchema,
-  handler: async ({ context, params, logger, request, plugins, corePlugins, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
-
+  handler: async ({ params, logger, request, getScopedClients }) => {
     const {
       scopedClusterClient,
       internalSoClient,
@@ -30,11 +27,9 @@ export const inspectSLORoute = createSloServerRoute({
       transformManager,
       summaryTransformManager,
       telemetry,
+      username,
+      basePath,
     } = await getScopedClients({ request, logger });
-
-    const core = await context.core;
-    const basePath = corePlugins.http.basePath;
-    const username = core.security.authc.getCurrentUser()?.username!;
 
     const createSLO = new CreateSLO(
       scopedClusterClient,
@@ -45,7 +40,7 @@ export const inspectSLORoute = createSloServerRoute({
       logger,
       spaceId,
       basePath,
-      username,
+      username!,
       telemetry
     );
 

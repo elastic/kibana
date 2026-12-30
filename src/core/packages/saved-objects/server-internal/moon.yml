@@ -45,7 +45,6 @@ dependsOn:
   - '@kbn/repo-info'
   - '@kbn/config-mocks'
   - '@kbn/core-doc-links-server-mocks'
-  - '@kbn/core-node-server-mocks'
   - '@kbn/core-base-server-mocks'
   - '@kbn/core-http-server-mocks'
   - '@kbn/core-elasticsearch-server-mocks'

@@ -66,7 +66,7 @@ const CRASH_LABELS: CrashKindLabels = {
   }),
   noMatches: i18n.translate('xpack.digitalExperience.mobile.crashes.noMatches.body', {
     defaultMessage:
-      'No crash of this application matches the selected environment, OS and release. Clear the filters, or try a wider time range.',
+      'No crash of this application matches the selected environment and filters. Clear the filters, or try a wider time range.',
   }),
   partialAccess: i18n.translate('xpack.digitalExperience.mobile.crashes.partialAccess', {
     defaultMessage:
@@ -93,7 +93,7 @@ const CRASH_LABELS: CrashKindLabels = {
   }),
   groupTooltip: i18n.translate('xpack.digitalExperience.mobile.crashes.table.crashTooltip', {
     defaultMessage:
-      '"New in" marks a group only the newest release had in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer. Groups with an unsymbolicated iOS crash report are never marked: its frames are addresses, which each build changes. Other iOS crashes, such as a SIGKILL without a report, can be.',
+      '"New in" marks a group only the newest release had in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer. The environment and the OS filter apply to it; the other filters and the query do not. Groups with an unsymbolicated iOS crash report are never marked: its frames are addresses, which each build changes. Other iOS crashes, such as a SIGKILL without a report, can be.',
     values: { days: CRASH_NEW_LOOKBACK_DAYS },
   }),
   usersTooltip: i18n.translate('xpack.digitalExperience.mobile.crashes.table.usersTooltip', {
@@ -103,7 +103,7 @@ const CRASH_LABELS: CrashKindLabels = {
     'xpack.digitalExperience.mobile.crashes.table.firstSeenTooltip',
     {
       defaultMessage:
-        'The first crash of the group on any release, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer. Crashes without a session are not counted.',
+        'The first crash of the group, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer. The environment and the OS filter apply to it; the other filters and the query do not. Crashes without a session are not counted.',
       values: { days: CRASH_NEW_LOOKBACK_DAYS },
     }
   ),
@@ -111,7 +111,7 @@ const CRASH_LABELS: CrashKindLabels = {
     'xpack.digitalExperience.mobile.crashes.table.newInReleaseTooltip',
     {
       defaultMessage:
-        'Only the newest release crashed this way, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer: the release likely brought it. Crashes without a session are not counted.',
+        'Only the newest release crashed this way, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer: the release likely brought it. The environment and the OS filter apply to it; the other filters and the query do not. Crashes without a session are not counted.',
       values: { days: CRASH_NEW_LOOKBACK_DAYS },
     }
   ),
@@ -192,7 +192,7 @@ const FREEZE_LABELS: CrashKindLabels = {
   }),
   noMatches: i18n.translate('xpack.digitalExperience.mobile.freezes.noMatches.body', {
     defaultMessage:
-      'No ANR or hang of this application matches the selected environment, OS and release. Clear the filters, or try a wider time range.',
+      'No ANR or hang of this application matches the selected environment and filters. Clear the filters, or try a wider time range.',
   }),
   partialAccess: i18n.translate('xpack.digitalExperience.mobile.freezes.partialAccess', {
     defaultMessage:
@@ -218,7 +218,7 @@ const FREEZE_LABELS: CrashKindLabels = {
   }),
   groupTooltip: i18n.translate('xpack.digitalExperience.mobile.freezes.table.freezeTooltip', {
     defaultMessage:
-      '"New in" marks a group only the newest release had in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer.',
+      '"New in" marks a group only the newest release had in the {days, plural, one {# day} other {# days}} before the end of the time range, or in the whole range when it is longer. The environment and the OS filter apply to it; the other filters and the query do not.',
     values: { days: CRASH_NEW_LOOKBACK_DAYS },
   }),
   usersTooltip: i18n.translate('xpack.digitalExperience.mobile.freezes.table.usersTooltip', {
@@ -228,7 +228,7 @@ const FREEZE_LABELS: CrashKindLabels = {
     'xpack.digitalExperience.mobile.freezes.table.firstSeenTooltip',
     {
       defaultMessage:
-        'The first ANR or hang of the group on any release, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer. ANRs and hangs without a session are not counted.',
+        'The first ANR or hang of the group, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer. The environment and the OS filter apply to it; the other filters and the query do not. ANRs and hangs without a session are not counted.',
       values: { days: CRASH_NEW_LOOKBACK_DAYS },
     }
   ),
@@ -236,7 +236,7 @@ const FREEZE_LABELS: CrashKindLabels = {
     'xpack.digitalExperience.mobile.freezes.table.newInReleaseTooltip',
     {
       defaultMessage:
-        'Only the newest release froze this way, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer: the release likely brought it. ANRs and hangs without a session are not counted.',
+        'Only the newest release froze this way, looking back over the {days, plural, one {# day} other {# days}} sessions are kept, or the whole range when it is longer: the release likely brought it. The environment and the OS filter apply to it; the other filters and the query do not. ANRs and hangs without a session are not counted.',
       values: { days: CRASH_NEW_LOOKBACK_DAYS },
     }
   ),

@@ -104,6 +104,7 @@ const sessionsHref = jest.fn(() => '/sessions-href');
 
 const USAGE: ApplicationUsageResponse = {
   serviceName: 'my-app',
+  apdexThreshold: { thresholdMs: 3000, isDefault: true },
   ...EMPTY_USAGE,
   frustration: { rageClicks: 3, deadClicks: 2, errorClicks: 1, total: 6, sessions: 4 },
   environments: ['production', 'staging'],
@@ -140,9 +141,14 @@ beforeEach(() => {
     overviewPath: '/my-app?source=otel',
     errorsHref: '/errors-href',
     networkHref: '/network-href',
+    journeysHref: '/journeys-href',
     reportsHref: '/reports-href',
     frustrationHref: '/frustration-href',
+    versionsHref: '/versions-href',
+    pageErrorsHref: () => '/page-errors-href',
+    versionErrorsHref: () => '/version-errors-href',
     crashesHref: '/crashes-href',
+    crashesGroupHref: () => '/crashes-group-href',
     alertsHref: '/alerts-href',
     scorecardReportHref: '/scorecard-href',
     sessionsHref,

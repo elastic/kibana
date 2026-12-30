@@ -17,7 +17,7 @@ import type { ResolutionScoring } from './resolution_scores';
 import { zeroResolutionScores } from './zero_resolution_scores';
 import { persistScoresToEntityStore, persistScoresToRiskIndex } from './persist_scores';
 import type { EntityStoreRefresh } from '../../persist_risk_scores_to_entity_store';
-import type { ResolutionStepResult } from './pipeline_types';
+import type { ResolutionCounts, ResolutionStepResult } from './pipeline_types';
 import type { PageStepTimings } from '../instrumentation/page_timing_types';
 import type { ScopedLogger } from '../utils/with_log_context';
 
@@ -72,6 +72,10 @@ export const runResolutionScoringStep = async ({
   let scoresWrittenRiskIndex = 0;
   let scoresWrittenEntityStore = 0;
   let scoresFailed = 0;
+  const resolutionCounts: ResolutionCounts = {
+    resolutionTargetsCount: 0,
+    resolutionAliasesCount: 0,
+  };
   const newScores: Record<string, number> = {};
   const scoredTargetIds = new Set<string>();
 
@@ -125,22 +129,25 @@ export const runResolutionScoringStep = async ({
   };
   const aliasFilter = targetEntityIds ? aliasesOf(targetEntityIds) : ALL_ALIASES;
 
-  for await (const pageScores of calculateResolutionGroupScores(scoring, aliasFilter)) {
+  for await (const page of calculateResolutionGroupScores(scoring, aliasFilter)) {
     if (abortSignal?.aborted) {
       runLogger.info('Resolution scoring aborted between pages');
       break;
     }
     pagesProcessed += 1;
-    if (pageScores.length > 0) {
+    resolutionCounts.resolutionTargetsCount += page.resolutionTargetsCount;
+    resolutionCounts.resolutionAliasesCount += page.resolutionAliasesCount;
+    if (page.scores.length > 0) {
       // Tracked before the write, so a failed write doesn't look like a group with nothing to score
       // and get its score zeroed below.
-      for (const score of pageScores) {
+      for (const score of page.scores) {
         scoredTargetIds.add(score.id_value);
       }
-      await writeScores(pageScores);
+      await writeScores(page.scores);
     }
   }
   const aborted = abortSignal?.aborted === true;
+  const completedResolutionCounts = aborted ? undefined : resolutionCounts;
 
   // A targeted run clears the stale score of a target whose group has no alert left, instead of
   // leaving it on screen until the next full run's `resetToZero`. A processed page means the store
@@ -177,6 +184,7 @@ export const runResolutionScoringStep = async ({
       scoresFailed,
       pagesProcessed,
       skippedReason: !aborted && pagesProcessed === 0 ? 'no_alias_groups' : undefined,
+      resolutionCounts: completedResolutionCounts,
       scores: newScores,
     };
   }
@@ -190,6 +198,7 @@ export const runResolutionScoringStep = async ({
     scoresWrittenEntityStore,
     scoresFailed,
     pagesProcessed,
+    resolutionCounts: completedResolutionCounts,
     scores: newScores,
   };
 };

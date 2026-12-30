@@ -154,4 +154,26 @@ describe('DefaultCompositeSLORepository', () => {
       await expect(repository.deleteById('non-existent-id')).rejects.toThrow(SLONotFound);
     });
   });
+
+  describe('tagCounts', () => {
+    it('returns the tags of the composite SLOs with their count', async () => {
+      soClient.find.mockResolvedValueOnce({
+        saved_objects: [],
+        total: 0,
+        per_page: 0,
+        page: 1,
+        aggregations: { tagsAggs: { buckets: [{ key: 'production', doc_count: 2 }] } },
+      });
+
+      await expect(repository.tagCounts()).resolves.toEqual([{ tag: 'production', count: 2 }]);
+
+      expect(soClient.find).toHaveBeenCalledWith({
+        type: SO_SLO_COMPOSITE_TYPE,
+        perPage: 0,
+        aggs: {
+          tagsAggs: { terms: { field: `${SO_SLO_COMPOSITE_TYPE}.attributes.tags`, size: 1000 } },
+        },
+      });
+    });
+  });
 });

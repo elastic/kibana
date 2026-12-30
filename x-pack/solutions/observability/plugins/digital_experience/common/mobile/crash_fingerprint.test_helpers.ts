@@ -28,7 +28,8 @@ export interface CrashFields {
   storedFingerprint?: string;
 }
 
-const applyRules = (input: string, kind: CrashKind): string =>
+/** `input` with the rules of `kind` applied in order, as `withRules` does in ES|QL. */
+export const applyRules = (input: string, kind: CrashKind): string =>
   CRASH_FRAME_RULES[kind].reduce(
     (text: string, rule: CrashFrameRule) =>
       text.replace(new RegExp(rule.pattern, `g${crashFrameRuleFlags(rule)}`), rule.replacement),

@@ -10,6 +10,7 @@ import React, { useCallback } from 'react';
 import type { VisualizationToolbarProps } from '@kbn/lens-common';
 import { EuiAccordion, EuiHorizontalRule } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { TooltipWrapper } from '@kbn/visualization-utils';
 import {
   ValueLabelsSettings,
   ToolbarTitleSettings,
@@ -24,6 +25,8 @@ import { AxisSortOrder } from './sort_order';
 import { isTimeSeriesOperation } from '../time_series';
 
 export function HeatmapStyleSettings(props: VisualizationToolbarProps<HeatmapVisualizationState>) {
+  const hasVerticalAxis = Boolean(props.state?.yAccessor);
+
   return (
     <>
       <EuiAccordion
@@ -38,12 +41,26 @@ export function HeatmapStyleSettings(props: VisualizationToolbarProps<HeatmapVis
       </EuiAccordion>
       <EuiHorizontalRule margin="m" />
       <EuiAccordion
-        id={''}
-        buttonContent={i18n.translate('xpack.lens.visualization.toolbar.verticalAxis', {
-          defaultMessage: 'Vertical axis',
-        })}
+        id="heatmap-vertical-axis"
+        data-test-subj="lnsHeatmapVerticalAxisAccordion"
+        buttonContent={
+          <TooltipWrapper
+            tooltipContent={i18n.translate('xpack.lens.heatmap.verticalAxisDisabledHelpText', {
+              defaultMessage: 'This setting only applies when a vertical axis is configured.',
+            })}
+            condition={!hasVerticalAxis}
+          >
+            <p>
+              {i18n.translate('xpack.lens.visualization.toolbar.verticalAxis', {
+                defaultMessage: 'Vertical axis',
+              })}
+            </p>
+          </TooltipWrapper>
+        }
         paddingSize="s"
         initialIsOpen
+        isDisabled={!hasVerticalAxis}
+        {...(!hasVerticalAxis && { forceState: 'closed' })}
       >
         <HeatmapVerticalAxisSettings {...props} />
       </EuiAccordion>

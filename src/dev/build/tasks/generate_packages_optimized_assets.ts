@@ -30,7 +30,7 @@ const ASYNC_CHUNK_RE = /\.chunk\.\d+\.js$/;
 const getSize = (paths: string[]) => paths.reduce((acc, path) => acc + fs.statSync(path).size, 0);
 
 const BROTLI_QUALITY_RELEASE = zlib.constants.BROTLI_MAX_QUALITY;
-const BROTLI_QUALITY_SNAPSHOT = 9;
+const BROTLI_QUALITY_SNAPSHOT = 4;
 const PARALLEL_CONCURRENCY = cpus().length;
 const brotliCompressAsync = promisify(zlib.brotliCompress);
 const cssTargets = browserslistToTargets(browserslist());

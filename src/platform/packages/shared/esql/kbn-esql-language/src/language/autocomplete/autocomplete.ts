@@ -15,18 +15,14 @@ import { getCommandAutocompleteDefinitions } from '../../commands/registry/compl
 import { SuggestionOrderingEngine, SuggestionCategory } from './utils';
 import { ESQL_VARIABLES_PREFIX } from '../../commands/registry/constants';
 import { getRecommendedQueriesSuggestionsFromStaticTemplates } from '../../commands/registry/options/recommended_queries';
-import type {
-  ESQLColumnData,
-  GetColumnsByTypeFn,
-  ISuggestionItem,
-} from '../../commands/registry/types';
+import type { GetColumnsByTypeFn, ISuggestionItem } from '../../commands/registry/types';
 import { getControlSuggestionIfSupported } from '../../commands/definitions/utils';
 import { getAutocompleteCursorContext } from '../shared/parse_for_autocomplete_query';
 import { getFromCommandHelper } from '../shared/resources_helpers';
 import { getCommandContext } from './get_command_context';
 import { mapRecommendedQueriesFromExtensions } from './recommended_queries_helpers';
 import { getQueryForFields } from '../shared/get_query_for_fields';
-import type { ColumnsMap, GetColumnMapFn } from '../shared/columns_retrieval_helpers';
+import type { GetColumnMapFn } from '../shared/columns_retrieval_helpers';
 import { getColumnsByTypeRetriever } from '../shared/columns_retrieval_helpers';
 import { getUnmappedFieldsStrategy } from '../../commands/definitions/utils/settings';
 import {
@@ -145,20 +141,17 @@ export async function suggest(
         innerText,
         resourceRetriever
       );
-      const editorExtensions = (await resourceRetriever?.getEditorExtensions?.(
-        fromCommand + ' '
-      )) ?? {
-        recommendedQueries: [],
-      };
+      const [editorExtensions, recommendedQueriesSuggestionsFromStaticTemplates] =
+        await Promise.all([
+          resourceRetriever?.getEditorExtensions?.(fromCommand + ' '),
+          getRecommendedQueriesSuggestionsFromStaticTemplates(
+            getColumnsByTypeEmptyState,
+            fromCommand
+          ),
+        ]);
       const recommendedQueriesSuggestionsFromExtensions = mapRecommendedQueriesFromExtensions(
-        editorExtensions.recommendedQueries
+        editorExtensions?.recommendedQueries ?? []
       );
-
-      const recommendedQueriesSuggestionsFromStaticTemplates =
-        await getRecommendedQueriesSuggestionsFromStaticTemplates(
-          getColumnsByTypeEmptyState,
-          fromCommand
-        );
       recommendedQueriesSuggestions.push(
         ...recommendedQueriesSuggestionsFromExtensions,
         ...recommendedQueriesSuggestionsFromStaticTemplates
@@ -210,22 +203,13 @@ export async function suggest(
   }
 
   if (astContext.type === 'expression') {
-    let columnMapPromise: Promise<ColumnsMap> | undefined;
-    const getColumnMapOnce = () => {
-      if (!columnMapPromise) {
-        columnMapPromise = getColumnMap();
-      }
-
-      return columnMapPromise;
-    };
-
     const commands = [...(root.header ?? []), ...astContext.astForContext.commands];
     const commandsSpecificSuggestions = await getSuggestionsWithinCommandExpression(
       fullText,
       commands,
       astContext,
       getColumnsByType,
-      getColumnMapOnce,
+      getColumnMap,
       resourceRetriever,
       offset,
       hasMinimumLicenseRequired,
@@ -240,7 +224,7 @@ export async function suggest(
       : commandsSpecificSuggestions;
 
     return attachReplacementRanges(innerText, visibleSuggestions, {
-      commandContext: { columns: await getColumnMapOnce() },
+      commandContext: { columns: await getColumnMap() },
       tokens,
     });
   }
@@ -278,8 +262,14 @@ async function getSuggestionsWithinCommandExpression(
     return [];
   }
 
-  // collect all fields + userDefinedColumns to suggest
-  const columnMap: Map<string, ESQLColumnData> = await getColumnMap();
+  const [columnMap, additionalCommandContext, canSuggestResourceBrowser = false] =
+    await Promise.all([
+      // collect all fields + userDefinedColumns to suggest
+      getColumnMap(),
+      // Get the context that might be needed by the command itself
+      getCommandContext(astContext.command, innerText, callbacks),
+      callbacks?.canSuggestResourceBrowser?.(),
+    ]);
   const references = { columns: columnMap };
 
   const getSuggestedUserDefinedColumnName = () => {
@@ -294,15 +284,7 @@ async function getSuggestionsWithinCommandExpression(
   const headers = commands.filter((cmd) => isHeaderCommand(cmd));
   const unmappedFieldsStrategy = getUnmappedFieldsStrategy(headers);
 
-  // Get the context that might be needed by the command itself
-  const additionalCommandContext = await getCommandContext(
-    astContext.command,
-    innerText,
-    callbacks
-  );
-
   const isInsideSubquery = astContext.isCursorInSubquery; // We only show resource browser suggestions in the main query
-  const canSuggestResourceBrowser = (await callbacks?.canSuggestResourceBrowser?.()) ?? false;
 
   const context = {
     ...references,

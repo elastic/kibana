@@ -62,4 +62,24 @@ describe('runBulkDelete', () => {
       expect(options).toEqual({ skipRuleDeletion: true, skipDataDeletion: true, bulk: true });
     });
   });
+
+  it('does not delete any data or rules when every SLO deletion fails', async () => {
+    const scopedClusterClient = elasticsearchServiceMock.createScopedClusterClient();
+    const rulesClient = rulesClientMock.create();
+
+    const results = await runBulkDelete(
+      { list: ['failing-slo'] },
+      {
+        deleteSLO,
+        scopedClusterClient,
+        rulesClient,
+        logger: loggingSystemMock.createLogger(),
+        signal: new AbortController().signal,
+      }
+    );
+
+    expect(results).toEqual([{ id: 'failing-slo', success: false, error: 'boom' }]);
+    expect(scopedClusterClient.asCurrentUser.deleteByQuery).not.toHaveBeenCalled();
+    expect(rulesClient.bulkDeleteRules).not.toHaveBeenCalled();
+  });
 });

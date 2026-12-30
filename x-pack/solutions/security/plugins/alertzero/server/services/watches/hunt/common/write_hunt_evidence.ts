@@ -9,10 +9,24 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { HuntCompleteness, HuntIncompleteReason } from '@kbn/alertzero-common';
 import { HUNT_REPORTS_INDEX } from '../../../../../common/constants';
 import { MAX_HUNT_TECHNIQUE_IDS } from './hunt_technique_limit';
+import {
+  CURRENT_TECHNOLOGY_GATE_VERSION,
+  technologyGateSkipExpiredBefore,
+} from './technology_gate_version';
 
 export type LastHuntStatus = 'hit' | 'clean' | 'incomplete';
 
-/** Consecutive retryable runs after which a report that never settled is retired as `incomplete`. */
+/** The reason a gate skip records on the report. */
+export const TECHNOLOGY_GATE_SKIP_REASON = 'no_data_for_technology';
+
+/** Longest `hunt_skip_detail` the stamp stores. */
+export const MAX_SKIP_DETAIL_LENGTH = 500;
+
+/**
+ * Consecutive retryable runs after which a report that never settled is retired as `incomplete`.
+ * A poll give-up counts toward it even when a slow environment caused it: a hunt that outlives the
+ * poll loses its result either way, and a manual run replays a retired report.
+ */
 export const MAX_HUNT_RETRY_ATTEMPTS = 3;
 
 /**
@@ -91,9 +105,11 @@ export const deriveLastHuntStatus = ({
  * - a retryable run that `params.count_run` excludes (its retryable gaps all came from the
  *   environment) keeps the count as it was, even when it grew the ledger: it neither adds one nor
  *   resets it, so runs that alternate between an outage and a failure that repeats still reach
- *   the bound, and an outage never uses up an attempt;
+ *   the bound, and an outage the coordinator reports as an environment gap never uses up an
+ *   attempt (a give-up still does; see {@link MAX_HUNT_RETRY_ATTEMPTS});
  * - a retryable run on a settled element is the first of a new run, so it starts at one rather
- *   than inheriting an old count;
+ *   than inheriting an old count. A give-up (`params.gave_up`) is the exception: it has no result,
+ *   so it leaves a settled element as it was, uncounted and not reopened, and the update is a noop;
  * - a run that stamps, or that the ledger cap settles, resets it to zero.
  * Restarting on progress means a report whose model output varies can keep retrying for as long
  * as each run searches a technique no earlier run did. That is new coverage rather than a repeat,
@@ -103,6 +119,13 @@ export const deriveLastHuntStatus = ({
  * does, and the count stays at the value it reached so the read-back can say why it settled. An
  * element that already carries a stamp keeps its result (like `keepHit`): retiring a report only
  * ends its retries, it never turns an earlier `hit` or `clean` into `incomplete`.
+ *
+ * A third mode, `params.not_applicable`, is the technology gate's skip stamp. It writes
+ * `not_applicable`, the `hunt_skip_*` fields and a settled ledger, and changes nothing on an
+ * element that already carries a stamp or any hunt work, except a skip from an older gate version
+ * or an expired one (`staleSkip`), which it overwrites. A real hunt treats any skip stamp as
+ * unsettled, so a re-hunt of one is bounded by the retry count like a first hunt. A real hunt that
+ * stamps clears the skip fields.
  */
 const EVIDENCE_SCRIPT = `
 if (!(ctx._source.evidence instanceof List)) { ctx._source.evidence = new ArrayList(); }
@@ -118,7 +141,30 @@ if (targets.isEmpty()) {
   ctx._source.evidence.add(created);
   targets.add(created);
 }
+boolean wrote = false;
 for (def el : targets) {
+  boolean staleSkip = el.last_hunt_status == 'not_applicable' && (el.hunt_skip_version == null || ((Number) el.hunt_skip_version).intValue() < params.current_gate_version || (el.last_hunted_at != null && ((String) el.last_hunted_at).compareTo(params.skip_expired_before) < 0));
+  if (params.not_applicable) {
+    boolean hunted = (el.last_hunted_at != null && !staleSkip) || el.coverage_pending == true
+      || (el.hunted_technique_ids instanceof List && !el.hunted_technique_ids.isEmpty())
+      || (el.pending_technique_ids instanceof List && !el.pending_technique_ids.isEmpty());
+    if (hunted) { continue; }
+    wrote = true;
+    el.last_hunted_at = params.last_hunted_at;
+    el.last_hunt_status = 'not_applicable';
+    el.last_hunt_run_id = params.last_hunt_run_id;
+    el.last_hunt_event_hit_count = 0;
+    el.coverage_pending = false;
+    el.pending_technique_ids = new ArrayList();
+    el.hunt_retry_count = 0;
+    el.hunt_skip_reason = params.skip_reason;
+    el.hunt_skip_detail = params.skip_detail;
+    el.hunt_skip_version = params.skip_version;
+    continue;
+  }
+  boolean unsettled = el.last_hunted_at == null || el.coverage_pending == true || el.last_hunt_status == 'not_applicable';
+  if (params.gave_up && !unsettled) { continue; }
+  wrote = true;
   boolean keepHit = !params.replayed_whole_report && el.coverage_pending == true && el.last_hunt_status == 'hit' && params.last_hunt_status != 'hit';
   int ledgerBefore = el.hunted_technique_ids instanceof List ? el.hunted_technique_ids.size() : 0;
   Set ids = new LinkedHashSet();
@@ -129,7 +175,6 @@ for (def el : targets) {
   el.hunted_technique_ids = capped;
   boolean pending = params.coverage_pending && ids.size() <= params.max_ids;
   boolean settledByCap = params.coverage_pending && !pending;
-  boolean unsettled = el.last_hunted_at == null || el.coverage_pending == true;
   int retries = 0;
   if (!params.stamp && !settledByCap) {
     int previous = unsettled && el.hunt_retry_count instanceof Number ? ((Number) el.hunt_retry_count).intValue() : 0;
@@ -140,13 +185,16 @@ for (def el : targets) {
   boolean settledByRetries = retries >= params.max_retries;
   if (settledByRetries) { pending = false; }
   el.hunt_retry_count = retries;
-  boolean keepResult = keepHit || (settledByRetries && el.last_hunted_at != null);
+  boolean keepResult = keepHit || (settledByRetries && el.last_hunted_at != null && el.last_hunt_status != 'not_applicable');
   if (params.stamp || settledByCap || settledByRetries) {
     el.last_hunted_at = params.last_hunted_at;
     if (!keepResult) {
       el.last_hunt_status = params.last_hunt_status;
       el.last_hunt_run_id = params.last_hunt_run_id;
       el.last_hunt_event_hit_count = params.last_hunt_event_hit_count;
+      el.remove('hunt_skip_reason');
+      el.remove('hunt_skip_detail');
+      el.remove('hunt_skip_version');
     }
   }
   el.coverage_pending = pending;
@@ -158,12 +206,14 @@ for (def el : targets) {
     el.pending_technique_ids = pendingIds;
   }
 }
+if (!wrote) { ctx.op = 'noop'; }
 `.trim();
 
 interface LedgerElement {
   space_id?: string;
   coverage_pending?: boolean;
   hunt_retry_count?: number;
+  last_hunt_status?: LastHuntStatus | 'not_applicable';
 }
 
 interface LedgerSource {
@@ -198,7 +248,25 @@ export interface WriteHuntEvidenceParams {
    * {@link countsTowardRetryBound}.
    */
   retryableReasons?: HuntIncompleteReason[];
+  /**
+   * The hunt child stopped polling before the coordinator finished, so it has no result to record.
+   * The other result fields are ignored: the attempt is written as `incomplete_retryable` with no
+   * hit and no ids, so it counts toward {@link MAX_HUNT_RETRY_ATTEMPTS}. A report that is already
+   * settled is left as it was.
+   */
+  gaveUp?: boolean;
 }
+
+/** What a give-up records whatever else the caller sent: an attempt, with no result. */
+const GAVE_UP_RUN = {
+  hasConfirmedHit: false,
+  completeness: 'incomplete_retryable',
+  totalHits: 0,
+  searchedTechniqueIds: undefined,
+  pendingTechniqueIds: undefined,
+  replayedWholeReport: undefined,
+  retryableReasons: undefined,
+} as const satisfies Partial<WriteHuntEvidenceParams>;
 
 /**
  * Whether a run settles the report's hunt-once gate. A confirmed hit always does, whatever the
@@ -214,6 +282,31 @@ export const shouldStampHunt = ({
   completeness: HuntCompleteness;
 }): boolean => hasConfirmedHit || completeness !== 'incomplete_retryable';
 
+/** The script reads these on every call, so a real hunt names them and turns the gate mode off. */
+const NOT_A_GATE_STAMP = {
+  not_applicable: false,
+  current_gate_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+  skip_reason: null,
+  skip_detail: null,
+  skip_version: null,
+} as const;
+
+/** What a write did to the report, read back from the stored evidence. */
+export interface WriteHuntEvidenceResult {
+  /** A bound (the ledger cap or the retry bound) settled and stamped a run that wanted to continue. */
+  settledByCap: boolean;
+  /**
+   * This run confirmed no hit, and the report still carries a `hit` an earlier run recorded, which
+   * the script kept. A give-up that retires such a report must not report a hit-free result.
+   */
+  keptHit: boolean;
+  /**
+   * The write changed the report. False when it left the report as it was: a run with nothing to
+   * record, or a give-up on a report an earlier run already settled.
+   */
+  recorded: boolean;
+}
+
 /**
  * Records a hunt run on a report's per-space evidence: stamps the hunt-once gate (`last_hunted_at`
  * and siblings) when {@link shouldStampHunt} says the run settles it, and always updates the
@@ -224,7 +317,10 @@ export const shouldStampHunt = ({
  */
 export const writeHuntEvidence = async (
   esClient: ElasticsearchClient,
-  {
+  params: WriteHuntEvidenceParams,
+  logger: Logger
+): Promise<WriteHuntEvidenceResult> => {
+  const {
     spaceId,
     reportId,
     runId,
@@ -235,15 +331,19 @@ export const writeHuntEvidence = async (
     pendingTechniqueIds,
     replayedWholeReport = false,
     retryableReasons,
-  }: WriteHuntEvidenceParams,
-  logger: Logger
-): Promise<{ settledByCap: boolean }> => {
+    gaveUp = false,
+  }: WriteHuntEvidenceParams = params.gaveUp ? { ...params, ...GAVE_UP_RUN } : params;
   const stamp = shouldStampHunt({ hasConfirmedHit, completeness });
   // A retryable run that found nothing, searched nothing and left nothing pending (a blocked
   // scope, no model) has nothing to record: no stamp, and a ledger with no ids says nothing a
-  // later run could use.
-  if (!stamp && searchedTechniqueIds.length === 0 && (pendingTechniqueIds ?? []).length === 0) {
-    return { settledByCap: false };
+  // later run could use. A give-up is the exception: its attempt is what it records.
+  if (
+    !gaveUp &&
+    !stamp &&
+    searchedTechniqueIds.length === 0 &&
+    (pendingTechniqueIds ?? []).length === 0
+  ) {
+    return { settledByCap: false, keptHit: false, recorded: false };
   }
 
   const coveragePending = completeness === 'incomplete_retryable';
@@ -251,11 +351,13 @@ export const writeHuntEvidence = async (
     index: HUNT_REPORTS_INDEX,
     id: reportId,
     retry_on_conflict: 3,
-    // Read back only the ledger, to tell whether a bound settled a run that wanted to continue.
+    // Read back only the ledger and the status, to tell whether a bound settled a run that wanted
+    // to continue and whether the report kept an earlier hit.
     _source_includes: [
       'evidence.space_id',
       'evidence.coverage_pending',
       'evidence.hunt_retry_count',
+      'evidence.last_hunt_status',
     ],
     script: {
       lang: 'painless',
@@ -272,16 +374,23 @@ export const writeHuntEvidence = async (
         replayed_whole_report: replayedWholeReport && completeness === 'complete',
         coverage_pending: coveragePending,
         count_run: countsTowardRetryBound(retryableReasons),
+        gave_up: gaveUp,
         max_ids: MAX_HUNT_TECHNIQUE_IDS,
         max_retries: MAX_HUNT_RETRY_ATTEMPTS,
+        ...NOT_A_GATE_STAMP,
+        skip_expired_before: technologyGateSkipExpiredBefore(),
       },
     },
   });
 
   const stored = response.get?._source?.evidence?.find((element) => element.space_id === spaceId);
-  // True when either bound retired the report, since both retire it the same way.
-  const settledByCap = coveragePending && stored?.coverage_pending === false;
-  if (!settledByCap) return { settledByCap };
+  // True when either bound retired the report, since both retire it the same way. A noop (a
+  // give-up on a report that was already settled) retired nothing, whatever the read-back says.
+  const settledByCap =
+    response.result !== 'noop' && coveragePending && stored?.coverage_pending === false;
+  const keptHit = !hasConfirmedHit && stored?.last_hunt_status === 'hit';
+  const recorded = response.result !== 'noop';
+  if (!settledByCap) return { settledByCap, keptHit, recorded };
 
   // A cap settle resets the count to zero, so a count at the bound always means retirement.
   if (!stamp && (stored.hunt_retry_count ?? 0) >= MAX_HUNT_RETRY_ATTEMPTS) {
@@ -299,5 +408,63 @@ export const writeHuntEvidence = async (
         `${MAX_HUNT_TECHNIQUE_IDS} techniques, so coverage was settled with techniques still unsearched.`
     );
   }
-  return { settledByCap };
+  return { settledByCap, keptHit, recorded };
+};
+
+export interface WriteTechnologyGateStampParams {
+  spaceId: string;
+  reportId: string;
+  runId: string;
+  /** What the gate checked, shortened to {@link MAX_SKIP_DETAIL_LENGTH} characters. */
+  skipDetail: string;
+}
+
+/**
+ * Records that the technology gate skipped the report, through the same script a hunt uses.
+ * Records nothing when the report already carries a stamp, unless it is a skip from an older gate
+ * version. The caller reports `no_data` only when `recorded` is true.
+ */
+export const writeTechnologyGateStamp = async (
+  esClient: ElasticsearchClient,
+  { spaceId, reportId, runId, skipDetail }: WriteTechnologyGateStampParams,
+  logger: Logger
+): Promise<{ recorded: boolean }> => {
+  const response = await esClient.update({
+    index: HUNT_REPORTS_INDEX,
+    id: reportId,
+    retry_on_conflict: 3,
+    script: {
+      lang: 'painless',
+      source: EVIDENCE_SCRIPT,
+      params: {
+        space_id: spaceId,
+        stamp: false,
+        last_hunted_at: new Date().toISOString(),
+        last_hunt_status: 'not_applicable',
+        last_hunt_run_id: runId,
+        last_hunt_event_hit_count: 0,
+        searched_technique_ids: [],
+        pending_technique_ids: null,
+        replayed_whole_report: false,
+        coverage_pending: false,
+        count_run: false,
+        gave_up: false,
+        max_ids: MAX_HUNT_TECHNIQUE_IDS,
+        max_retries: MAX_HUNT_RETRY_ATTEMPTS,
+        not_applicable: true,
+        current_gate_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+        skip_expired_before: technologyGateSkipExpiredBefore(),
+        skip_reason: TECHNOLOGY_GATE_SKIP_REASON,
+        skip_detail: skipDetail.slice(0, MAX_SKIP_DETAIL_LENGTH),
+        skip_version: CURRENT_TECHNOLOGY_GATE_VERSION,
+      },
+    },
+  });
+  const recorded = response.result !== 'noop';
+  if (!recorded) {
+    logger.debug(
+      `Technology gate stamp for report ${reportId} in space ${spaceId} found it settled`
+    );
+  }
+  return { recorded };
 };

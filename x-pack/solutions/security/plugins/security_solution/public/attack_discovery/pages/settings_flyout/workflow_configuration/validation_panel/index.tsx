@@ -17,6 +17,7 @@ import { useListWorkflows } from '../hooks/use_list_workflows';
 import { NoWorkflowsAvailable } from '../no_workflows_available';
 import type { WorkflowItem } from '../types';
 import { WorkflowPicker } from '../workflow_picker';
+import { WorkflowsReadPrivilegeRequired } from '../workflows_read_privilege_required';
 import * as i18n from '../translations';
 
 /**
@@ -50,7 +51,7 @@ const ValidationPanelComponent: React.FC<ValidationPanelProps> = ({
   value,
 }) => {
   const { application, telemetry } = useKibana().services;
-  const { data: workflows = [], isLoading } = useListWorkflows();
+  const { data: workflows = [], isForbidden, isLoading } = useListWorkflows();
   const { resolvedWorkflowId: defaultValidateRealId } = useWorkflowEditorLink({
     workflowId: VALIDATE_WORKFLOW_ALIAS,
     workflowRunId: null,
@@ -211,7 +212,13 @@ const ValidationPanelComponent: React.FC<ValidationPanelProps> = ({
           workflows={validationWorkflows}
         />
       </EuiFormRow>
-      {!isLoading && !hasCustomWorkflows && (
+      {isForbidden && (
+        <>
+          <EuiSpacer size="s" />
+          <WorkflowsReadPrivilegeRequired />
+        </>
+      )}
+      {!isLoading && !isForbidden && !hasCustomWorkflows && (
         <>
           <EuiSpacer size="s" />
           <NoWorkflowsAvailable agentBuilderUrl={workflowsAppUrl} />

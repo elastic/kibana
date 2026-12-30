@@ -31,7 +31,10 @@ import type {
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { DashboardCanvasAttachmentProps } from './async_services';
-import type { ShownAttachmentVersion } from './dashboard_integration/dashboard_app_integration';
+import type {
+  LinkedDashboard,
+  ShownAttachmentVersion,
+} from './dashboard_integration/dashboard_app_integration';
 
 export interface IdGenerator {
   readonly current: string;
@@ -68,6 +71,7 @@ export const registerDashboardAttachmentUiDefinition = ({
   dashboardPlugin,
   canWriteDashboards,
   draftAttachmentId,
+  linkedDashboard$,
   toasts,
 }: {
   agentBuilder: AgentBuilderPluginStart;
@@ -78,6 +82,7 @@ export const registerDashboardAttachmentUiDefinition = ({
   dashboardPlugin: DashboardStart;
   canWriteDashboards: boolean;
   draftAttachmentId: IdGenerator;
+  linkedDashboard$: BehaviorSubject<LinkedDashboard | undefined>;
   toasts: NotificationsStart['toasts'];
 }): (() => void) => {
   let dashboardApi: DashboardApi | undefined;
@@ -126,6 +131,7 @@ export const registerDashboardAttachmentUiDefinition = ({
                   draftAttachmentId,
                   checkSavedDashboardExist,
                   setShownAttachmentVersion: (shown) => shownAttachmentVersion$.next(shown),
+                  setLinkedDashboard: (linked) => linkedDashboard$.next(linked),
                   getUpdateOrigin: (attachmentId) => updateOriginByAttachmentId.get(attachmentId),
                 })
               )

@@ -18,7 +18,7 @@ export class WorkflowEventLoggerFactory {
     private readonly enableConsoleLogging: boolean = false
   ) {}
 
-  public createLogger(context: WorkflowEventLoggerContext): IWorkflowEventLogger {
+  public createLogger(context: WorkflowEventLoggerContext): WorkflowEventLogger {
     return new WorkflowEventLogger(this.logger, this.eventQueue, context, {
       enableConsoleLogging: this.enableConsoleLogging,
     });

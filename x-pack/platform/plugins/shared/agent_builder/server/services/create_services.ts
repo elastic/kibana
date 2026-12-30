@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import type { Runner } from '@kbn/agent-builder-server';
 import type { AgentExecutionService } from '@kbn/agent-builder-server/execution';
 import type { AgentBuilderConfig } from '../config';
 import type {
@@ -18,6 +17,7 @@ import type { ConversationEventBus } from '../workflows/triggers/conversation_ev
 import { ToolsService } from './tools';
 import { AgentsService } from './agents';
 import { RunnerFactoryImpl } from './execution/runner';
+import type { InternalRunner } from './execution/runner/types';
 import { ConversationServiceImpl } from './conversation';
 import { createWorkspaceService } from './workspaces';
 import { type AttachmentService, createAttachmentService } from './attachments';
@@ -153,7 +153,7 @@ export class ServiceManager {
     }
 
     // eslint-disable-next-line prefer-const
-    let runner: Runner | undefined;
+    let runner: InternalRunner | undefined;
     const getRunner = () => {
       if (!runner) {
         throw new Error('Trying to access runner before initialization');
@@ -207,7 +207,6 @@ export class ServiceManager {
     });
 
     const agents = this.services.agents.start({
-      spaces,
       security,
       elasticsearch,
       uiSettings,
@@ -216,7 +215,7 @@ export class ServiceManager {
       getPrincipalKey,
     });
 
-    const hooks = this.services.hooks.start({ security, spaces });
+    const hooks = this.services.hooks.start({ security });
 
     const plugins = this.services.plugins.start({
       logger: logger.get('plugins'),
@@ -237,7 +236,6 @@ export class ServiceManager {
       logger: logger.get('conversations'),
       security,
       elasticsearch,
-      spaces,
       agents,
       eventBus: conversationEventBus,
       conversationEvents,

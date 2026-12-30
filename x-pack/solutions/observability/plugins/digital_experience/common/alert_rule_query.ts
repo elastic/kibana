@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { Parser, Walker, isBinaryExpression, isColumn, isStringLiteral } from '@elastic/esql';
+import type { ESQLCommand } from '@elastic/esql/types';
 import qs from 'query-string';
 import {
   getBreachEsqlQuery,
@@ -13,11 +15,13 @@ import {
 } from '@kbn/alerting-v2-schemas';
 import { getAlertTemplateDefaults } from './alert_templates';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from './feature';
+import { MOBILE_FIELDS } from './mobile/fields';
 import { readOverviewFilters } from './overview_filters_param';
 import {
   ALERT_GROUP_BY_FIELDS,
   ALERT_WEB_VITALS,
   MOBILE_FREEZE_KINDS,
+  RELEASE_REGRESSION_METRICS,
   getAlertTemplateComparison,
   type AlertGroupByField,
   type AlertTemplateId,
@@ -33,6 +37,7 @@ const unescapeEsqlString = (value: string): string =>
   value.replace(/\\(.)/g, (_, char: string) => ESQL_UNESCAPES[char] ?? char);
 
 const TEMPLATE_MARKERS: ReadonlyArray<[AlertTemplateId, RegExp]> = [
+  ['release_regression', /\brelease_metric\s*=/],
   [
     'web_vital',
     /PERCENTILE\(\s*TO_DOUBLE\(\s*attributes\.browser\.web_vital\.value\s*\)\s*,\s*75\s*\)/,
@@ -63,6 +68,47 @@ const SERVICE_NAME_PATTERN = new RegExp(
 const MIN_SAMPLES_PATTERN = /\bWHERE\s+samples\s*>=\s*(\d+)\s+(?:AND|OR)\s+value\b/gi;
 const LIMIT_PATTERN = /\|\s*LIMIT\s+(\d+)/gi;
 const RECOVERY_PATTERN = new RegExp(`\\|\\s*WHERE\\s+value\\s*(<=|>=)\\s*${NUMBER}\\s*$`, 'i');
+
+/**
+ * The first `field == "value"` among `expressions`, as `mobileDocumentConditions` writes it.
+ */
+const readStringEquality = (
+  expressions: ReadonlyArray<unknown>,
+  field: string
+): string | undefined => {
+  for (const expression of expressions) {
+    if (!isBinaryExpression(expression) || expression.name !== '==') {
+      continue;
+    }
+    const [left, right] = expression.args;
+    if (isColumn(left) && left.name === field && isStringLiteral(right)) {
+      return right.valueUnquoted;
+    }
+  }
+};
+
+interface MobileScope {
+  osName?: string;
+  release?: string;
+}
+
+/** A mobile rule's OS and release, read from its parsed `WHERE` conditions. */
+const readMobileScope = (query: string): MobileScope => {
+  const { root, errors } = Parser.parse(query);
+  if (errors.length > 0) {
+    return {};
+  }
+  const whereCommands = Walker.matchAll(root, {
+    type: 'command',
+    name: 'where',
+  }) as ESQLCommand[];
+  const equalities = whereCommands.flatMap((command) =>
+    Walker.matchAll(command, { type: 'function', name: '==' })
+  );
+  const osName = readStringEquality(equalities, MOBILE_FIELDS.osName);
+  const release = readStringEquality(equalities, MOBILE_FIELDS.serviceVersion);
+  return { ...(osName ? { osName } : {}), ...(release ? { release } : {}) };
+};
 
 const lastMatch = (query: string, pattern: RegExp): string | undefined =>
   [...query.matchAll(pattern)].at(-1)?.[1];
@@ -149,6 +195,13 @@ export const parseAlertRuleQuery = (
   }
   const { serviceName, params } = viewUrl;
   const threshold = toNumber(THRESHOLD_PATTERN.exec(query)?.[1]);
+  if (templateId === 'release_regression') {
+    const selected = /\brelease_metric\s*=\s*"([^"]+)"/.exec(query)?.[1];
+    const metric = RELEASE_REGRESSION_METRICS.find((candidate) => candidate === selected);
+    return metric
+      ? { templateId, serviceName, metric, threshold, environment: params.environment }
+      : null;
+  }
   // Error group spikes have no sample floor in their query.
   const minSamples =
     templateId === 'error_group_spike'
@@ -167,11 +220,13 @@ export const parseAlertRuleQuery = (
   const recoveryThreshold = readRecoveryThreshold(templateId, recoveryQuery);
   const withRecovery = recoveryThreshold !== undefined ? { recoveryThreshold } : {};
   const filters = params.filters ? readOverviewFilters(params.filters) : {};
-  const withFilters = Object.keys(filters).length > 0 ? { filters } : {};
-  const mobileScope = {
-    ...(params.osName ? { osName: params.osName } : {}),
-    ...(params.release ? { release: params.release } : {}),
+  const withFilters = {
+    ...(Object.keys(filters).length > 0 ? { filters } : {}),
+    ...(params.kuery ? { kuery: params.kuery } : {}),
   };
+  // From the query rather than the view link, whose filters a rule grouped by release builds in
+  // its ES|QL.
+  const mobileScope = readMobileScope(query);
 
   switch (templateId) {
     case 'web_vital': {

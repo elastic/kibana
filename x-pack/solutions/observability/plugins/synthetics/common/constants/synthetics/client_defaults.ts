@@ -18,8 +18,9 @@ export const CLIENT_DEFAULTS_SYNTHETICS = {
   /**
    * The overview's default status window. Narrower than the app-wide
    * `DATE_RANGE_START` (now-24h): the overview only needs each monitor's latest
-   * run (max schedule is 4h), so a wider window scans far more data for ~no
+   * run (max interval is 4h), so a wider window scans far more data for ~no
    * extra coverage (~24h ≈ 2x the ES cost of 12h with identical results).
+   * Cron monitors can go longer between runs, the server looks those up separately.
    */
   OVERVIEW_DATE_RANGE_START: 'now-12h',
 

@@ -9,21 +9,25 @@ import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/type
 import { createSpaceDslFilter } from './space_filter';
 
 /**
- * Matches the single document that identifies `(aiIndexId, spaceId)`.
+ * Matches the documents that identify the given AI indices in `spaceId`: by `id`, or by `_id` for
+ * entries saved before documents had an `id`.
  */
 export const createAiIndexIdentityDslFilter = (
-  aiIndexId: string,
+  aiIndexIds: string | readonly string[],
   spaceId: string
-): QueryDslQueryContainer => ({
-  bool: {
-    filter: [
-      createSpaceDslFilter(spaceId),
-      {
-        bool: {
-          should: [{ term: { id: aiIndexId } }, { ids: { values: [aiIndexId] } }],
-          minimum_should_match: 1,
+): QueryDslQueryContainer => {
+  const ids = typeof aiIndexIds === 'string' ? [aiIndexIds] : [...aiIndexIds];
+  return {
+    bool: {
+      filter: [
+        createSpaceDslFilter(spaceId),
+        {
+          bool: {
+            should: [{ terms: { id: ids } }, { ids: { values: ids } }],
+            minimum_should_match: 1,
+          },
         },
-      },
-    ],
-  },
-});
+      ],
+    },
+  };
+};

@@ -22,7 +22,6 @@
     "@kbn/licensing-plugin",
     "@kbn/screenshotting-plugin",
     "@kbn/security-plugin",
-    "@kbn/spaces-plugin",
     "@kbn/config-schema",
     "@kbn/i18n",
     "@kbn/utility-types",
@@ -65,7 +64,7 @@
     "@kbn/core-http-browser-mocks",
     "@kbn/core-http-browser",
     "@kbn/response-ops-recurring-schedule-form",
-    "@kbn/core-mount-utils-browser-internal",
+    "@kbn/core-mount-utils-browser",
     "@kbn/core-user-profile-browser",
     "@kbn/core-ui-settings-common",
     "@kbn/licensing-types",
@@ -75,7 +74,8 @@
     "@kbn/core-user-profile-browser-mocks",
     "@kbn/zod",
     "@kbn/deeplinks-analytics",
-    "@kbn/es-query"
+    "@kbn/es-query",
+    "@kbn/spaces-plugin"
   ],
   "exclude": ["target/**/*"]
 }

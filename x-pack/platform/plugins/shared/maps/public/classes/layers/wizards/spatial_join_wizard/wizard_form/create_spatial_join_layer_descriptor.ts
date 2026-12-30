@@ -63,7 +63,7 @@ export function createDistanceJoinLayerDescriptor({
 
   const joins = [
     {
-      leftField: '_id',
+      left_field: '_id',
       right: {
         type: SOURCE_TYPES.ES_DISTANCE_SOURCE,
         id: joinId,

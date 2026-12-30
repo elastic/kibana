@@ -462,6 +462,7 @@ describe('TabsStorageManager', () => {
         panel1: {
           ...legacyControlGroupState.panel1,
           type: ESQL_CONTROL,
+          display_settings: undefined,
         },
       },
       timeRestore: false,
@@ -516,6 +517,7 @@ describe('TabsStorageManager', () => {
       panel1: {
         ...mockControlState.panel1,
         type: ESQL_CONTROL,
+        display_settings: undefined,
       },
     });
     expect(loadedProps.allTabs[0]?.esqlVariables).toStrictEqual([

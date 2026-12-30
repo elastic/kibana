@@ -7,7 +7,7 @@
 
 import { tags } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
-import { spaceTest, ENDPOINT_MANAGEMENT_AREAS } from '../fixtures';
+import { spaceTest, getEndpointManagementAreas } from '../fixtures';
 
 /**
  * Endpoint Essentials grants these pages through the product tier. Endpoint exceptions also needs
@@ -29,12 +29,8 @@ const TIER_DENIED_PREFIXES: readonly string[] = [
   'trusted_devices_',
 ];
 
-const grantedAreas = ENDPOINT_MANAGEMENT_AREAS.filter(({ privilegePrefix }) =>
-  GRANTED_PREFIXES.includes(privilegePrefix)
-);
-const tierDeniedAreas = ENDPOINT_MANAGEMENT_AREAS.filter(({ privilegePrefix }) =>
-  TIER_DENIED_PREFIXES.includes(privilegePrefix)
-);
+const grantedAreas = getEndpointManagementAreas(GRANTED_PREFIXES);
+const tierDeniedAreas = getEndpointManagementAreas(TIER_DENIED_PREFIXES);
 
 spaceTest.describe(
   'Endpoint management page access on Security Essentials with Endpoint Essentials',

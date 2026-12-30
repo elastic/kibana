@@ -9,6 +9,7 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
+import type { ApplicationTrendSourceResponse } from '../../../../../common/types/overview';
 import { useEnvironment } from '../../../../hooks/use_environment';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
 import { useOverviewFilters } from '../../../../hooks/use_overview_filters';
@@ -50,7 +51,11 @@ const queryOf = (props: EmbeddableProps): string => JSON.stringify(props.attribu
 const renderPanel = (lastReloadRequestTime?: number) =>
   render(
     <EuiProvider>
-      <VitalsTrendPanel serviceName="shop" lastReloadRequestTime={lastReloadRequestTime} />
+      <VitalsTrendPanel
+        serviceName="shop"
+        source={{ summariesQuery: null }}
+        lastReloadRequestTime={lastReloadRequestTime}
+      />
     </EuiProvider>
   );
 
@@ -78,6 +83,63 @@ beforeEach(() => {
 });
 
 describe('VitalsTrendPanel', () => {
+  it('starts short-range event queries without waiting for the Overview', () => {
+    jest.mocked(useOverviewKuery).mockReturnValue({ kuery: '', setKuery: jest.fn() });
+    renderPanel();
+    expect(queryOf(lastProps())).toContain(`FROM ${LOCAL_INDICES.logs}`);
+  });
+
+  it.each([
+    ['now-24h', ''],
+    ['now-90d', 'user.id : "u-1"'],
+  ])('charts events for %s with KQL "%s"', (rangeFrom, kuery) => {
+    jest.mocked(useOverviewKuery).mockReturnValue({ kuery, setKuery: jest.fn() });
+    jest.mocked(useTimeRange).mockReturnValue({
+      timeRange: { rangeFrom, rangeTo: 'now' },
+      isTimeRangeInUrl: true,
+      setTimeRange: jest.fn(),
+    });
+    renderPanel();
+    expect(queryOf(lastProps())).toContain(`FROM ${LOCAL_INDICES.logs}`);
+    expect(lastProps().attributes.state.filters).toHaveLength(0);
+    expect(screen.queryByText(/Estimated from session start times/)).not.toBeInTheDocument();
+  });
+
+  it('waits for the source and scopes the selected histogram to the same sessions in Lens', () => {
+    jest.mocked(useOverviewKuery).mockReturnValue({ kuery: '', setKuery: jest.fn() });
+    jest.mocked(useTimeRange).mockReturnValue({
+      timeRange: { rangeFrom: 'now-90d', rangeTo: 'now' },
+      isTimeRangeInUrl: true,
+      setTimeRange: jest.fn(),
+    });
+    const summariesQuery: ApplicationTrendSourceResponse['summariesQuery'] = {
+      bool: {
+        filter: [
+          { term: { 'service.name': 'shop' } },
+          { terms: { 'user_agent.browser': ['Chrome'] } },
+        ],
+      },
+    };
+    const panel = (source?: ApplicationTrendSourceResponse) => (
+      <EuiProvider>
+        <VitalsTrendPanel serviceName="shop" source={source} />
+      </EuiProvider>
+    );
+    const { rerender } = render(panel());
+    expect(EmbeddableComponent).not.toHaveBeenCalled();
+    rerender(panel({ summariesQuery }));
+    expect(queryOf(lastProps())).toContain(`FROM ${LOCAL_INDICES.browserSessions}`);
+    expect(queryOf(lastProps())).toContain('PERCENTILE(web_vital_histograms.lcp::tdigest, 75)');
+    expect(queryOf(lastProps())).toContain('BUCKET(start_time,');
+    expect(queryOf(lastProps())).toContain('start_time >= TO_DATETIME(?_tstart)');
+    expect(queryOf(lastProps())).toContain('start_time <= TO_DATETIME(?_tend)');
+    expect(queryOf(lastProps())).toContain(JSON.stringify(summariesQuery));
+    expect(screen.getByText(/Estimated from session start times/)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('digitalExperienceOverviewVitalTrend-cls'));
+    expect(queryOf(lastProps())).toContain('PERCENTILE(web_vital_histograms.cls::tdigest, 75)');
+    expect(queryOf(lastProps())).not.toContain('web_vital_histograms.lcp');
+  });
+
   it("charts LCP by default, over the Overview's range, query, environment and filters", () => {
     renderPanel();
 

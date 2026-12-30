@@ -29,7 +29,8 @@ const SAVE_AS_DASHBOARD_TOOLTIP = i18n.translate(
  * `undefined` until the dashboard loads, or without the privilege to save dashboards.
  */
 export const useSaveAsDashboardMenu = (
-  dashboardApi: DashboardApi | undefined
+  dashboardApi: DashboardApi | undefined,
+  testId = 'digitalExperienceFrustrationSaveAsDashboard'
 ): AppHeaderMenu | undefined => {
   const { application, share } = useKibanaServices();
   const canSaveDashboards = Boolean(application.capabilities.dashboard_v2?.showWriteControls);
@@ -50,7 +51,7 @@ export const useSaveAsDashboardMenu = (
           id: 'saveAsDashboard',
           label: SAVE_AS_DASHBOARD_LABEL,
           iconType: 'save',
-          testId: 'digitalExperienceFrustrationSaveAsDashboard',
+          testId,
           tooltipContent: SAVE_AS_DASHBOARD_TOOLTIP,
           ebt: { action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SAVE_AS_DASHBOARD },
           run: () => {
@@ -59,5 +60,5 @@ export const useSaveAsDashboardMenu = (
         },
       ],
     };
-  }, [canSaveDashboards, dashboardApi, locator]);
+  }, [canSaveDashboards, dashboardApi, locator, testId]);
 };

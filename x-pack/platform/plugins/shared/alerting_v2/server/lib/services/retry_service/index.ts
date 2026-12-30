@@ -7,4 +7,5 @@
 
 export { EsTransientRetryService } from './es_transient_retry_service';
 export { EsUnacknowledgedError } from './es_unacknowledged_error';
-export type { IRetryService, RetryOptions } from './types';
+export { REQUEST_RETRY_POLICY, STARTUP_RETRY_POLICY } from './retry_policies';
+export type { IRetryService, RetryOptions, RetryPolicy } from './types';

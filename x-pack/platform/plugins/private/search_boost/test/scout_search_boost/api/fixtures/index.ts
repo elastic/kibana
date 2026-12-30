@@ -13,6 +13,7 @@ import {
   TARGETS_API_PATH,
 } from '../../../../common/constants';
 import {
+  getDefaultRuleProfileApiPath,
   getProfileApiPath,
   getProfileDeletedRulesApiPath,
   getRuleApiPath,
@@ -31,6 +32,8 @@ export const BOOST_LIMITS_PATH = toRelativePath(BOOST_LIMITS_API_PATH);
 export const SIMULATE_PATH = toRelativePath(SIMULATE_API_PATH);
 export const getRulePath = (name: string) => toRelativePath(getRuleApiPath(name));
 export const getProfilePath = (name: string) => toRelativePath(getProfileApiPath(name));
+export const getDefaultRuleProfilePath = (name: string) =>
+  toRelativePath(getDefaultRuleProfileApiPath(name));
 export const getRuleFallbacksPath = (name: string) => toRelativePath(getRuleFallbacksApiPath(name));
 export const getProfileDeletedRulesPath = (name: string) =>
   toRelativePath(getProfileDeletedRulesApiPath(name));

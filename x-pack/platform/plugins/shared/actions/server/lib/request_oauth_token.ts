@@ -10,6 +10,7 @@ import axios from 'axios';
 import { get } from 'lodash';
 import { stableStringify } from '@kbn/std';
 import type { Logger } from '@kbn/core/server';
+import type { SSLSettings } from '@kbn/actions-utils';
 import type { RefreshTokenOAuthRequestParams } from './request_oauth_refresh_token';
 import type { JWTOAuthRequestParams } from './request_oauth_jwt_token';
 import type { ClientCredentialsOAuthRequestParams } from './request_oauth_client_credentials_token';
@@ -27,6 +28,8 @@ export interface TokenResponseOptions {
 
 interface TokenRequestOptions extends TokenResponseOptions {
   bodyFormat?: 'form' | 'json';
+  /** Per-connector TLS settings (CA certificate, verification mode) for the token endpoint. */
+  sslOverrides?: SSLSettings;
 }
 
 /**
@@ -102,6 +105,7 @@ export async function requestOAuthToken<T>(
     url: tokenUrl,
     method: 'post',
     logger,
+    ...(options?.sslOverrides ? { sslOverrides: options.sslOverrides } : {}),
     data: options?.bodyFormat === 'json' ? JSON.stringify(requestData) : qs.stringify(requestData),
     headers: {
       'Content-Type':

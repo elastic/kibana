@@ -27,20 +27,13 @@ export interface UseSetupWizardProgressResult {
 export const useSetupWizardProgress = ({
   aiIndex,
   isMemoryEnabled,
-  isSetupWizardEnabled,
 }: {
   aiIndex: GetAiIndexResponse | undefined;
   isMemoryEnabled: boolean;
-  isSetupWizardEnabled: boolean;
 }): UseSetupWizardProgressResult => {
   const canWrite = useCanWriteContextEngine();
   // A managed AI index never shows the wizard, and without memory no step reads this data.
-  const enabled =
-    isSetupWizardEnabled &&
-    canWrite &&
-    aiIndex !== undefined &&
-    !aiIndex.managed &&
-    isMemoryEnabled;
+  const enabled = canWrite && aiIndex !== undefined && !aiIndex.managed && isMemoryEnabled;
   const memory = useSessionMemoryExists(aiIndex?.id, { enabled, retry: PROGRESS_RETRY });
   const dreaming = useAiIndexDreaming(aiIndex?.id ?? '', { enabled, retry: PROGRESS_RETRY });
 

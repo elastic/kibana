@@ -53,6 +53,7 @@ import {
   useSelectInput,
   useSwitchInput,
   useStartServices,
+  useConfig,
   useFleetStatus,
   useRadioInput,
   sendPutOutput,
@@ -305,6 +306,7 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
 
   const [isLoading, setIsloading] = useState(false);
   const { notifications, cloud } = useStartServices();
+  const config = useConfig();
   const { confirm } = useConfirmModal();
 
   // preconfigured output do not allow edition
@@ -812,6 +814,7 @@ export function useOutputForm(onSucess: () => void, output?: Output, defaultOutp
     {
       headerName: getSelectedOtlpAuthHeaderName(otlpAuthInputs),
       managedOtlpUrl: cloud?.managedOtlp?.url,
+      allowManagedEndpoint: config.internal?.allowOtlpManagedEndpoint ?? false,
     }
   );
   // the client key is saved under `secrets` only, which a preconfigured output allows editing

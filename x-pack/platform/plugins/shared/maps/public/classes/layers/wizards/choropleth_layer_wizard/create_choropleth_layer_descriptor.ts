@@ -90,7 +90,7 @@ function createChoroplethLayerDescriptor({
 
   const joins = [
     {
-      leftField,
+      left_field: leftField,
       right: {
         type: SOURCE_TYPES.ES_TERM_SOURCE,
         id: joinId,

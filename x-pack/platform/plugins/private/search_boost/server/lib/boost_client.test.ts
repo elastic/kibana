@@ -89,6 +89,20 @@ describe('boost client', () => {
     expect(await getBoostProfiles(client)).toEqual([profile]);
   });
 
+  it('leaves out `availability`, `prewarm` and `pinned` when Elasticsearch does', async () => {
+    const client = elasticsearchServiceMock.createElasticsearchClient();
+    const profile = {
+      name: 'fast',
+      type: 'indices',
+      is_builtin: false,
+      min_boost: 1,
+      max_boost: 5,
+    };
+    client.transport.request.mockResolvedValue({ fast: profile });
+
+    expect(await getBoostProfiles(client)).toStrictEqual([profile]);
+  });
+
   it('lists the rules', async () => {
     const client = elasticsearchServiceMock.createElasticsearchClient();
     const rule = {

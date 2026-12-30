@@ -55,6 +55,7 @@ import {
 import { connectorModelVersions } from './model_versions/connector_model_versions';
 import { actionEncryptedRegistrationV4 } from './action_encryption';
 import { userConnectorTokenEncryptedRegistrationV2 } from './user_connector_token_encryption';
+import { CONNECTOR_ACCESS_POLICY } from '../../common/access_policy';
 
 export function setupSavedObjects(
   savedObjects: SavedObjectsServiceSetup,
@@ -72,6 +73,9 @@ export function setupSavedObjects(
     indexPattern: ALERTING_CASES_SAVED_OBJECT_INDEX,
     hidden: true,
     namespaceType: 'multiple-isolated',
+    // Object-level security applies only while it is enabled, and only to a connector with an
+    // access control list. Every other connector keeps the access it has today.
+    accessPolicy: CONNECTOR_ACCESS_POLICY,
     convertToMultiNamespaceTypeVersion: '8.0.0',
     mappings: actionMappings,
     migrations: getActionsMigrations(encryptedSavedObjects),

@@ -102,7 +102,7 @@ describe('CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW', () => {
     });
     expect(findStep(steps, 'apply_changes').with).toEqual({
       ai_index_id: '{{ consts.ai_index_id }}',
-      memories: '${{ steps.load.output.memories }}',
+      memories: '${{ steps.load.output.memory_refs }}',
       changes: '${{ steps.extract.output.content }}',
       dry_run: '${{ inputs.dry_run == true }}',
     });

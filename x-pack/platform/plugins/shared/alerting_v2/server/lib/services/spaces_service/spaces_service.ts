@@ -27,7 +27,7 @@ export class SpacesService implements Pick<SpacesServiceStart, 'getSpaceId' | 'g
   ) {}
 
   public getSpaceId(request: KibanaRequest): SpaceId {
-    return this.spaces.spacesService.getSpaceId(request);
+    return request.spaceId;
   }
 
   public getActiveSpace(request: KibanaRequest): Promise<Space> {

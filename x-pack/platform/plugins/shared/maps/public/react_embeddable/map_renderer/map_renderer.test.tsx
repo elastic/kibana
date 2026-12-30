@@ -31,8 +31,8 @@ test('should convert source with camelCase indexPatternId to snake_case', () => 
       type: LAYER_TYPE.GEOJSON_VECTOR,
       sourceDescriptor: {
         type: SOURCE_TYPES.ES_SEARCH,
-        indexPatternId: 'abc',
-        geoField: 'location',
+        index_pattern_id: 'abc',
+        geo_field: 'location',
       },
     },
   ] as unknown as LayerDescriptor[];

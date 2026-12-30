@@ -17,6 +17,7 @@ import {
   EuiPanel,
   EuiText,
   useEuiTheme,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { ExpandablePanels } from '@kbn/ml-common-types/locator';
 import {
@@ -62,6 +63,8 @@ export const ExpandableSection: FC<ExpandableSectionProps> = ({
     euiTheme: { size },
   } = useEuiTheme();
 
+  const contentId = useGeneratedHtmlId({ prefix: 'mlDFExpandableSectionContent' });
+
   const overrides = useMemo(
     () => (isExpandedDefault !== undefined ? { [urlStateKey]: isExpandedDefault } : undefined),
     [urlStateKey, isExpandedDefault]
@@ -93,11 +96,12 @@ export const ExpandableSection: FC<ExpandableSectionProps> = ({
                 onClick={toggleExpanded}
                 iconType={isExpanded ? 'chevronSingleDown' : 'chevronSingleRight'}
                 iconSide="left"
+                color="text"
+                aria-expanded={isExpanded}
+                aria-controls={isExpanded ? contentId : undefined}
                 data-test-subj={`mlDFExpandableSection-${dataTestId}-toggle-button`}
               >
-                <EuiText size="m" color="default" style={{ fontWeight: 'bold' }}>
-                  <p>{title}</p>
-                </EuiText>
+                <strong>{title}</strong>
               </EuiButtonEmpty>
             </EuiFlexItem>
             {headerItems === HEADER_ITEMS_LOADING && <EuiSkeletonText lines={1} />}
@@ -138,6 +142,7 @@ export const ExpandableSection: FC<ExpandableSectionProps> = ({
       </EuiFlexGroup>
       {isExpanded && (
         <div
+          id={contentId}
           css={contentPadding ? { padding: `${size.s}` } : undefined}
           data-test-subj={`mlDFExpandableSection-${dataTestId}-content`}
         >

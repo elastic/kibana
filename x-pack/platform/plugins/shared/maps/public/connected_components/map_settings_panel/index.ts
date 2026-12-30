@@ -11,7 +11,7 @@ import type { ThunkDispatch } from 'redux-thunk-v2';
 import { FLYOUT_STATE } from '../../reducers/ui';
 import type { MapStoreState } from '../../reducers/store';
 import { MapSettingsPanel } from './map_settings_panel';
-import type { CustomIcon } from '../../../common/descriptor_types';
+import type { CustomIcon, MapSettings } from '../../../common/descriptor_types';
 import {
   deleteCustomIcon,
   rollbackMapSettings,
@@ -46,7 +46,10 @@ function mapDispatchToProps(dispatch: ThunkDispatch<MapStoreState, void, AnyActi
     keepChanges: () => {
       dispatch(updateFlyout(FLYOUT_STATE.NONE));
     },
-    updateMapSetting: (settingKey: string, settingValue: string | number | boolean | object) => {
+    updateMapSetting: (
+      settingKey: keyof MapSettings,
+      settingValue: string | number | boolean | object
+    ) => {
       dispatch(updateMapSetting(settingKey, settingValue));
     },
     updateCustomIcons: (customIcons: CustomIcon[]) => {

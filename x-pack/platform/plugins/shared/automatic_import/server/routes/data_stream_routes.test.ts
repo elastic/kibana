@@ -6,11 +6,16 @@
  */
 
 import expect from 'expect';
-import type { IRouter } from '@kbn/core/server';
+import { Subject } from 'rxjs';
+import { SavedObjectsErrorHelpers, type IRouter } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { registerDataStreamRoutes } from './data_stream_routes';
 import type { AutomaticImportPluginRequestHandlerContext } from '../types';
-import { UPLOAD_SAMPLES_MAX_REQUEST_BYTES } from '../../common';
+import {
+  APPLY_DATA_STREAM_EDITS_MAX_REQUEST_BYTES,
+  UPLOAD_SAMPLES_MAX_REQUEST_BYTES,
+} from '../../common';
+import { InvalidFieldTypeChangeError } from '../errors';
 
 describe('Data stream routes - upload samples', () => {
   const uploadPath =
@@ -268,5 +273,201 @@ describe('Data stream routes - upload samples', () => {
       );
       expect(mockResponse.ok).toHaveBeenCalled();
     });
+  });
+});
+
+describe('Data stream routes - apply edits', () => {
+  const editsPath =
+    '/api/automatic_import/integrations/{integration_id}/data_streams/{data_stream_id}/edits';
+  let routeHandler: (
+    context: AutomaticImportPluginRequestHandlerContext,
+    request: unknown,
+    response: unknown
+  ) => Promise<unknown>;
+  interface RouteConfig {
+    path: string;
+    options?: { body?: { maxBytes?: number } };
+  }
+  let routeConfig: RouteConfig;
+  let mockApplyDataStreamEdits: jest.Mock;
+  let mockResponse: { ok: jest.Mock; custom: jest.Mock };
+
+  const aborted$ = new Subject<void>();
+  let editsLogger: ReturnType<ReturnType<typeof loggingSystemMock.create>['get']>;
+  const request = {
+    headers: { 'x-session-id': 'session-1' },
+    events: { aborted$ },
+    params: { integration_id: 'int_1', data_stream_id: 'ds_1' },
+    body: {
+      ingest_pipeline: { processors: [] },
+      changes: [{ name: 'port', type: 'long' }],
+      version: 'WzEsMV0=',
+    },
+  };
+
+  const createMockContext = (): AutomaticImportPluginRequestHandlerContext =>
+    ({
+      automaticImport: Promise.resolve({
+        automaticImportService: { applyDataStreamEdits: mockApplyDataStreamEdits },
+        esClient: {},
+        fieldsMetadataClient: {},
+        isAvailable: () => true,
+      }),
+    }) as unknown as AutomaticImportPluginRequestHandlerContext;
+
+  beforeEach(() => {
+    mockApplyDataStreamEdits = jest.fn();
+    mockResponse = {
+      ok: jest.fn().mockReturnValue({}),
+      custom: jest.fn().mockReturnValue({}),
+    };
+
+    const noopRoute = jest.fn().mockReturnValue({ addVersion: jest.fn() });
+    const mockRouter = {
+      versioned: {
+        post: noopRoute,
+        delete: noopRoute,
+        patch: noopRoute,
+        get: noopRoute,
+        put: jest.fn().mockImplementation((config: RouteConfig) => ({
+          addVersion: jest
+            .fn()
+            .mockImplementation((_versionConfig: unknown, handler: typeof routeHandler) => {
+              if (config.path === editsPath) {
+                routeConfig = config;
+                routeHandler = handler;
+              }
+            }),
+        })),
+      },
+    };
+
+    editsLogger = loggingSystemMock.create().get();
+    registerDataStreamRoutes(
+      mockRouter as unknown as IRouter<AutomaticImportPluginRequestHandlerContext>,
+      editsLogger
+    );
+    expect(routeHandler).toBeDefined();
+  });
+
+  it('raises the body limit so the largest accepted request reaches validation', () => {
+    expect(routeConfig.options?.body?.maxBytes).toBe(APPLY_DATA_STREAM_EDITS_MAX_REQUEST_BYTES);
+  });
+
+  it('passes the request to the service and returns its result, including field failures, with 200', async () => {
+    const failure = {
+      status: 'failure',
+      field_errors: [
+        { name: 'port', issue: 'out_of_range', failing_documents: 1, total_documents: 2 },
+      ],
+    };
+    mockApplyDataStreamEdits.mockResolvedValue(failure);
+
+    await routeHandler(createMockContext(), request, mockResponse);
+    await routeHandler(
+      createMockContext(),
+      {
+        ...request,
+        body: {
+          ingest_pipeline: '{"processors":[]}',
+          version: 'WzEsMV0=',
+          dry_run: true,
+          acknowledge_breaking_changes: true,
+        },
+      },
+      mockResponse
+    );
+
+    expect(mockApplyDataStreamEdits).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        integrationId: 'int_1',
+        dataStreamId: 'ds_1',
+        ingestPipeline: { processors: [] },
+        changes: [{ name: 'port', type: 'long' }],
+        version: 'WzEsMV0=',
+        dryRun: false,
+        acknowledgeBreakingChanges: false,
+        sessionId: 'session-1',
+      })
+    );
+    expect(mockApplyDataStreamEdits).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ changes: [], dryRun: true, acknowledgeBreakingChanges: true })
+    );
+    expect(mockResponse.ok).toHaveBeenCalledWith({ body: failure });
+  });
+
+  it('caps the session ID header and ignores a missing one', async () => {
+    mockApplyDataStreamEdits.mockResolvedValue({ status: 'saved' });
+
+    await routeHandler(
+      createMockContext(),
+      { ...request, headers: { 'x-session-id': 'x'.repeat(100) } },
+      mockResponse
+    );
+    await routeHandler(createMockContext(), { ...request, headers: {} }, mockResponse);
+
+    expect(mockApplyDataStreamEdits.mock.calls.map(([params]) => params.sessionId)).toEqual([
+      'x'.repeat(64),
+      undefined,
+    ]);
+  });
+
+  it('aborts a dry run when the browser cancels it, and logs the cancellation at debug level', async () => {
+    const dryRun = { ...request, body: { ...request.body, dry_run: true } };
+    mockApplyDataStreamEdits.mockResolvedValueOnce({ status: 'preview' });
+
+    await routeHandler(createMockContext(), dryRun, mockResponse);
+    const [[{ abortSignal }]] = mockApplyDataStreamEdits.mock.calls;
+    expect(abortSignal.aborted).toBe(false);
+    aborted$.next();
+    expect(abortSignal.aborted).toBe(true);
+
+    mockApplyDataStreamEdits.mockImplementationOnce(async () => {
+      aborted$.next();
+      throw new Error('Request aborted');
+    });
+    await routeHandler(createMockContext(), dryRun, mockResponse);
+
+    expect(editsLogger.error).not.toHaveBeenCalled();
+    expect(editsLogger.debug).toHaveBeenCalled();
+    expect(mockResponse.custom).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 499 }));
+  });
+
+  it.each([
+    [
+      409,
+      'the saved object version is stale',
+      SavedObjectsErrorHelpers.createConflictError('automatic-import-data-stream', 'ds_1'),
+    ],
+    [400, 'the changes are invalid', new InvalidFieldTypeChangeError('ecs')],
+    [
+      403,
+      'Elasticsearch denies pipeline or mapping simulation',
+      new Error('security_exception: action is unauthorized for user'),
+    ],
+  ])('returns %s when %s', async (expectedStatus, _, error) => {
+    mockApplyDataStreamEdits.mockRejectedValue(error);
+
+    await routeHandler(createMockContext(), request, mockResponse);
+
+    expect(mockResponse.custom).toHaveBeenCalledWith(
+      expect.objectContaining({ statusCode: expectedStatus })
+    );
+  });
+
+  it('returns 400 with the reason for invalid pipelines', async () => {
+    mockApplyDataStreamEdits.mockRejectedValue(
+      new Error('Invalid ingest pipeline: unknown processor type [nope]')
+    );
+
+    await routeHandler(createMockContext(), request, mockResponse);
+
+    const [[{ statusCode, body }]] = mockResponse.custom.mock.calls;
+    expect(statusCode).toBe(400);
+    expect(JSON.parse(body.toString()).message).toBe(
+      'Invalid ingest pipeline: unknown processor type [nope]'
+    );
   });
 });

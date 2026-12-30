@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Evaluator } from '@kbn/evals';
+import type { Evaluator, Example } from '@kbn/evals';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { AlertSideEffects } from './behavior_readback';
 import type { AlertAnalysisVerdict } from './workflow_task';
@@ -16,6 +16,12 @@ export interface BehaviorSettings {
   autoCloseEnabled: boolean;
   autoCloseMin: number;
   autoCloseMax: number;
+}
+
+/** What a behavior example expects: the golden verdict and, for an ES|QL alert, the evidence in its columns. */
+export interface BehaviorExpected {
+  classification: string;
+  esqlEvidence?: string[];
 }
 
 /** What one behavior scenario records: the verdict, the settings and what the run changed. */
@@ -143,6 +149,34 @@ export const verdictMatchesLabel: Evaluator = {
       score: predicted === label ? 1 : 0,
       label: predicted ?? 'none',
       explanation: `predicted="${predicted ?? 'none'}" expected="${label ?? 'none'}"`,
+    };
+  },
+};
+
+/**
+ * Whether the verdict of an alert whose evidence sits in `Esql.*` columns names some of that
+ * evidence. A model that was not shown the columns cannot name them. Not scored for an alert that
+ * lists no such values.
+ */
+export const esqlEvidenceCited: Evaluator<Example<Record<string, unknown>, BehaviorExpected>> = {
+  name: 'EsqlEvidenceCited',
+  kind: 'CODE',
+  direction: 'maximize',
+  evaluate: async ({ output, expected }) => {
+    const evidence = expected?.esqlEvidence;
+    if (!evidence || evidence.length === 0) {
+      return { score: null, label: 'not applicable', explanation: 'the alert has no Esql values' };
+    }
+    const { verdict } = asRecord(output);
+    const text = [verdict.rationale ?? '', ...(verdict.contributingFactors ?? [])]
+      .join('\n')
+      .toLowerCase();
+    const cited = evidence.filter((value) => text.includes(value.toLowerCase()));
+    return {
+      score: cited.length > 0 ? 1 : 0,
+      label: cited.length > 0 ? 'cited' : 'not cited',
+      explanation: `cited ${cited.length} of ${evidence.length} Esql values`,
+      metadata: { cited },
     };
   },
 };

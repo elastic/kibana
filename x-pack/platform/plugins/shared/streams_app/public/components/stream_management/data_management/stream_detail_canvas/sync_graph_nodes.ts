@@ -22,7 +22,7 @@ const hasNodeMetadataChanged = (current: Node, incoming: Node): boolean =>
 
 /**
  * Merges the graph onto the live nodes without moving them. Undo and Redo restore older
- * nodes, so this adds what the graph gained since (a source saved at create) and drops the rest.
+ * nodes, so this adds what the graph gained since then and drops the rest.
  */
 export const syncCanvasNodes = <NodeType extends Node>(
   current: NodeType[],

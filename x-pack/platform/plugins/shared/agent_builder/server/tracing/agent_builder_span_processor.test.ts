@@ -20,6 +20,7 @@ import {
   AGENT_BUILDER_BUILTIN_AGENTS,
   AGENT_BUILDER_BUILTIN_TOOLS,
 } from '@kbn/agent-builder-server/allow_lists';
+import { toHashedId } from '@kbn/agent-builder-server/telemetry';
 import { AgentBuilderSpanProcessor } from './agent_builder_span_processor';
 import type { TracingPrivacySettings } from './privacy_settings';
 import {
@@ -29,6 +30,7 @@ import {
   SPACE_ID_BAGGAGE_KEY,
   setPrivacySettingsOnContext,
 } from './agent_builder_context';
+import { API_KEY_ID_ATTR, API_KEY_NAME_ATTR, USER_AGENT_ORIGINAL_ATTR } from './attributes';
 import { BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import type { ReadableSpan, Span, SpanExporter, SpanProcessor } from '@opentelemetry/sdk-trace';
 import { resourceFromAttributes } from '@opentelemetry/resources';
@@ -604,6 +606,25 @@ describe('AgentBuilderSpanProcessor', () => {
       expect(exported.attributes[UserAttributes.UserId]).toBeUndefined();
     });
 
+    it('hashes the username into user.hash when the user has no id and includeUserData is false', () => {
+      const exported = exportWith(
+        { includeUserData: false },
+        { [UserAttributes.UserName]: 'jane' }
+      );
+
+      expect(exported.attributes[UserAttributes.UserHash]).toBe(toHashedId('jane'));
+      expect(exported.attributes[UserAttributes.UserName]).toBeUndefined();
+    });
+
+    it('hashes user.id rather than the username when the user has both', () => {
+      const exported = exportWith(
+        { includeUserData: false },
+        { [UserAttributes.UserId]: 'profile-uid', [UserAttributes.UserName]: 'jane' }
+      );
+
+      expect(exported.attributes[UserAttributes.UserHash]).toBe(toHashedId('profile-uid'));
+    });
+
     it('preserves user.id when includeUserData is true', () => {
       const exported = exportWith(
         { includeUserData: true },
@@ -856,6 +877,55 @@ describe('AgentBuilderSpanProcessor', () => {
       );
       expect(exported.attributes[GenAISemanticConventions.GenAIToolName]).toBe(builtinToolName);
       expect(exported.name).toBe(`execute_tool ${builtinToolName}`);
+    });
+
+    it('anonymizes custom tool name and tools/call span name to "custom"', () => {
+      const exported = exportWith(
+        { includeRealNames: false },
+        { [GenAISemanticConventions.GenAIToolName]: 'my-secret-tool' },
+        { name: 'tools/call my-secret-tool' }
+      );
+      expect(exported.attributes[GenAISemanticConventions.GenAIToolName]).toBe('custom');
+      expect(exported.name).toBe('tools/call custom');
+    });
+
+    it('preserves built-in tool name and tools/call span name', () => {
+      const builtinToolName = AGENT_BUILDER_BUILTIN_TOOLS[0];
+      const exported = exportWith(
+        { includeRealNames: false },
+        { [GenAISemanticConventions.GenAIToolName]: builtinToolName },
+        { name: `tools/call ${builtinToolName}` }
+      );
+      expect(exported.attributes[GenAISemanticConventions.GenAIToolName]).toBe(builtinToolName);
+      expect(exported.name).toBe(`tools/call ${builtinToolName}`);
+    });
+
+    it('strips the API key and user agent when includeUserData is false', () => {
+      const exported = exportWith(
+        { includeUserData: false },
+        {
+          [API_KEY_ID_ATTR]: 'key-id',
+          [API_KEY_NAME_ATTR]: 'jane-laptop',
+          [USER_AGENT_ORIGINAL_ATTR]: 'claude-code/2.1.0',
+        }
+      );
+      expect(exported.attributes[API_KEY_ID_ATTR]).toBeUndefined();
+      expect(exported.attributes[API_KEY_NAME_ATTR]).toBeUndefined();
+      expect(exported.attributes[USER_AGENT_ORIGINAL_ATTR]).toBeUndefined();
+    });
+
+    it('preserves the API key and user agent when includeUserData is true', () => {
+      const exported = exportWith(
+        { includeUserData: true },
+        {
+          [API_KEY_ID_ATTR]: 'key-id',
+          [API_KEY_NAME_ATTR]: 'jane-laptop',
+          [USER_AGENT_ORIGINAL_ATTR]: 'claude-code/2.1.0',
+        }
+      );
+      expect(exported.attributes[API_KEY_ID_ATTR]).toBe('key-id');
+      expect(exported.attributes[API_KEY_NAME_ATTR]).toBe('jane-laptop');
+      expect(exported.attributes[USER_AGENT_ORIGINAL_ATTR]).toBe('claude-code/2.1.0');
     });
   });
 });

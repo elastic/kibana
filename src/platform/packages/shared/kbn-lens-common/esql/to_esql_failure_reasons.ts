@@ -38,6 +38,8 @@ export type EsqlConversionFailureReason =
   | 'query_annotation_time_field_not_found'
   | 'query_annotation_filter_not_convertible'
   | 'query_annotation_data_view_only_field_not_supported'
+  | 'panel_query_not_convertible'
+  | 'panel_query_data_view_only_field_not_supported'
   | 'reference_line_not_supported'
   | 'trendline_not_supported'
   | 'unsupported_settings'
@@ -187,6 +189,19 @@ export const esqlConversionFailureReasonMessages: Record<EsqlConversionFailureRe
     {
       defaultMessage:
         'A query-based annotation uses a runtime or scripted data view field, which ES|QL cannot query.',
+    }
+  ),
+  panel_query_not_convertible: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlPanelQueryReason',
+    {
+      defaultMessage: 'The chart filter query cannot be expressed in ES|QL.',
+    }
+  ),
+  panel_query_data_view_only_field_not_supported: i18n.translate(
+    'xpack.lens.config.cannotConvertToEsqlPanelQueryDataViewOnlyFieldReason',
+    {
+      defaultMessage:
+        'The chart filter query uses a runtime or scripted data view field, which ES|QL cannot query.',
     }
   ),
   reference_line_not_supported: i18n.translate(

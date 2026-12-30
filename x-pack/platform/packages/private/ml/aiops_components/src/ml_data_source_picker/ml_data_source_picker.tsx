@@ -163,6 +163,9 @@ export const MlDataSourcePicker: FC<MlDataSourcePickerProps> = ({
           content={i18n.translate('xpack.aiops.mlDataSourcePicker.openButton.tooltip', {
             defaultMessage: 'Open Discover session',
           })}
+          // The tooltip only repeats the button's aria-label, so skip its aria-describedby to
+          // avoid screen readers announcing the name twice.
+          disableScreenReaderOutput
         >
           <EuiButtonIcon
             display="base"

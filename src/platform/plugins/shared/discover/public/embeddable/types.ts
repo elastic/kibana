@@ -35,7 +35,12 @@ import type {
   DiscoverSessionApiEmbeddableOverrides,
   DiscoverSessionApiEmbeddableTab,
 } from '@kbn/as-code-discover-schema';
-import type { SavedSearch, SerializableSavedSearch } from '@kbn/saved-search-plugin/common/types';
+import type { SerializedSearchSourceFields } from '@kbn/data-plugin/common';
+import type {
+  DiscoverSessionTabTypeState,
+  SavedSearch,
+} from '@kbn/saved-search-plugin/common/types';
+import type { VIEW_MODE } from '@kbn/saved-search-plugin/common';
 import type { EsqlSource } from '@kbn/data-source';
 import type { BehaviorSubject } from 'rxjs';
 import type { IDslPagination } from '@kbn/search-types';
@@ -45,6 +50,7 @@ import type {
   NonPersistedDisplayOptions,
   SearchEmbeddablePanelApiState,
 } from '../../common/embeddable/types';
+import type { StoredTableSettings } from '../../common/session/search_and_table_mapping';
 
 export type { SearchEmbeddablePanelApiState };
 
@@ -55,20 +61,16 @@ export type SearchEmbeddableInputState = SearchEmbeddablePanelApiState & {
   nonPersistedDisplayOptions?: NonPersistedDisplayOptions;
 };
 
-export type SearchEmbeddablePublicState = Pick<
-  SerializableSavedSearch,
-  | 'rowHeight'
-  | 'rowsPerPage'
-  | 'headerRowHeight'
-  | 'columns'
-  | 'sort'
-  | 'sampleSize'
-  | 'viewMode'
-  | 'grid'
-  | 'density'
-  | 'documentsDisplayMode'
-  | 'jsonModeSettings'
-> & {
+/** The table settings and view mode the panel uses. */
+export type SearchEmbeddableTableState = StoredTableSettings & { viewMode?: VIEW_MODE };
+
+/** The search and table settings the panel starts with when it loads a tab. */
+export type SearchEmbeddableTabInitState = SearchEmbeddableTableState & {
+  serializedSearchSource: SerializedSearchSourceFields;
+  tabTypeState?: DiscoverSessionTabTypeState;
+};
+
+type SearchEmbeddablePublicState = SearchEmbeddableTableState & {
   rows: DataTableRecord[];
   /** The ES|QL source of the fetched rows, with the result columns. */
   resultDataSource: EsqlSource | undefined;
@@ -83,18 +85,6 @@ export type SearchEmbeddableStateManager = {
     SearchEmbeddablePublicState[key]
   >;
 };
-
-export type SearchEmbeddableSerializedAttributes = Omit<
-  SearchEmbeddablePublicState,
-  | 'rows'
-  | 'resultDataSource'
-  | 'totalHitCount'
-  | 'searchSource'
-  | 'inspectorAdapters'
-  | 'pagination'
-  | 'isLoadingMore'
-> &
-  Pick<SerializableSavedSearch, 'serializedSearchSource' | 'tabTypeState'>;
 
 /** A session tab as a linked panel shows it. */
 export interface SearchEmbeddableSessionTab {

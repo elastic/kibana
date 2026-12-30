@@ -6,13 +6,13 @@
  */
 
 import React from 'react';
-import { act } from '@testing-library/react';
+import { act, fireEvent } from '@testing-library/react';
 
 import { createFleetTestRendererMock } from '../../../../../mock';
 import type { Agent } from '../../../types';
-import { ExperimentalFeaturesService } from '../../../services';
 
-jest.mock('../../../../../services/experimental_features');
+const mockCloseActionsMenu = jest.fn();
+
 jest.mock('../../../hooks', () => ({
   ...jest.requireActual('../../../hooks'),
   useGetOneAgent: jest.fn(),
@@ -41,9 +41,27 @@ jest.mock('../../../hooks', () => ({
 }));
 jest.mock('./components', () => ({
   AgentLogs: () => <div>{'AgentLogs'}</div>,
-  AgentDetailsActionMenu: () => <div>{'AgentDetailsActionMenu'}</div>,
+  AgentDetailsActionMenu: ({
+    onAddRemoveTagsClick,
+  }: {
+    onAddRemoveTagsClick: (button: HTMLElement, closeMenu: () => void) => void;
+  }) => (
+    <button
+      data-test-subj="mockAddRemoveTagsButton"
+      onClick={(e) => onAddRemoveTagsClick(e.currentTarget, mockCloseActionsMenu)}
+    >
+      {'AgentDetailsActionMenu'}
+    </button>
+  ),
   AgentDetailsContent: () => <div>{'AgentDetailsContent'}</div>,
   AgentDiagnosticsTab: () => <div>{'AgentDiagnosticsTab'}</div>,
+}));
+jest.mock('../agent_list_page/components/tags_add_remove', () => ({
+  TagsAddRemove: ({ onClosePopover }: { onClosePopover: () => void }) => (
+    <button data-test-subj="mockCloseTagsPopover" onClick={onClosePopover}>
+      {'Close tags'}
+    </button>
+  ),
 }));
 jest.mock('./components/agent_settings', () => ({
   AgentSettings: () => <div>{'AgentSettings'}</div>,
@@ -57,7 +75,6 @@ import { useGetOneAgent } from '../../../hooks';
 import { AgentDetailsPage } from '.';
 
 const mockedUseGetOneAgent = jest.mocked(useGetOneAgent);
-const mockedExperimentalFeaturesService = jest.mocked(ExperimentalFeaturesService);
 
 const mockAgent = (overrides: Partial<Agent> = {}): Agent =>
   ({
@@ -75,17 +92,7 @@ const mockAgent = (overrides: Partial<Agent> = {}): Agent =>
   }) as unknown as Agent;
 
 describe('AgentDetailsPage', () => {
-  const setupMocks = ({
-    agent,
-    enableOtelUI = false,
-  }: {
-    agent: Agent;
-    enableOtelUI?: boolean;
-  }) => {
-    mockedExperimentalFeaturesService.get.mockReturnValue({
-      enableOtelUI,
-    } as any);
-
+  const setupMocks = ({ agent }: { agent: Agent }) => {
     mockedUseGetOneAgent.mockReturnValue({
       isLoading: false,
       isInitialRequest: false,
@@ -109,48 +116,53 @@ describe('AgentDetailsPage', () => {
     jest.clearAllMocks();
   });
 
-  it('should render CollectorDetailsContent for OPAMP agent when enableOtelUI is true', async () => {
-    setupMocks({ agent: mockAgent({ type: 'OPAMP' }), enableOtelUI: true });
+  it('should render CollectorDetailsContent for OPAMP agent', async () => {
+    setupMocks({ agent: mockAgent({ type: 'OPAMP' }) });
     const result = await render();
     expect(result.queryByText('CollectorDetailsContent')).not.toBeNull();
     expect(result.queryByText('AgentDetailsContent')).toBeNull();
   });
 
   it('should not show Diagnostics tab for OPAMP collector', async () => {
-    setupMocks({ agent: mockAgent({ type: 'OPAMP' }), enableOtelUI: true });
+    setupMocks({ agent: mockAgent({ type: 'OPAMP' }) });
     const result = await render();
     expect(result.queryByText('Diagnostics')).toBeNull();
   });
 
   it('should show Diagnostics tab for non-collector agents', async () => {
-    setupMocks({ agent: mockAgent({ type: 'PERMANENT' }), enableOtelUI: true });
+    setupMocks({ agent: mockAgent({ type: 'PERMANENT' }) });
     const result = await render();
     expect(result.queryByText('Diagnostics')).not.toBeNull();
   });
 
   it('should not show Settings tab for OPAMP collector', async () => {
-    setupMocks({ agent: mockAgent({ type: 'OPAMP' }), enableOtelUI: true });
+    setupMocks({ agent: mockAgent({ type: 'OPAMP' }) });
     const result = await render();
     expect(result.queryByText('Settings')).toBeNull();
   });
 
   it('should show Settings tab for non-collector agents', async () => {
-    setupMocks({ agent: mockAgent({ type: 'PERMANENT' }), enableOtelUI: true });
+    setupMocks({ agent: mockAgent({ type: 'PERMANENT' }) });
     const result = await render();
     expect(result.queryByText('Settings')).not.toBeNull();
   });
 
   it('should render AgentDetailsContent for non-OPAMP agent', async () => {
-    setupMocks({ agent: mockAgent({ type: 'PERMANENT' }), enableOtelUI: true });
+    setupMocks({ agent: mockAgent({ type: 'PERMANENT' }) });
     const result = await render();
     expect(result.queryByText('AgentDetailsContent')).not.toBeNull();
     expect(result.queryByText('CollectorDetailsContent')).toBeNull();
   });
 
-  it('should render AgentDetailsContent for OPAMP agent when enableOtelUI is false', async () => {
-    setupMocks({ agent: mockAgent({ type: 'OPAMP' }), enableOtelUI: false });
+  it('should close the actions menu when the tags popover closes', async () => {
+    setupMocks({ agent: mockAgent() });
     const result = await render();
-    expect(result.queryByText('AgentDetailsContent')).not.toBeNull();
-    expect(result.queryByText('CollectorDetailsContent')).toBeNull();
+
+    fireEvent.click(result.getByTestId('mockAddRemoveTagsButton'));
+    expect(mockCloseActionsMenu).not.toHaveBeenCalled();
+
+    fireEvent.click(result.getByTestId('mockCloseTagsPopover'));
+    expect(mockCloseActionsMenu).toHaveBeenCalledTimes(1);
+    expect(result.queryByTestId('mockCloseTagsPopover')).not.toBeInTheDocument();
   });
 });

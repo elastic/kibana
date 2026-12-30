@@ -6,13 +6,23 @@
  */
 
 import type {
+  NoticeTimelineEvent,
   CompactionCursor,
   CompactionSummary,
   ConversationRoundStep,
   ToolCallStep,
 } from '@kbn/agent-builder-common';
-import { isToolCallStep, TimelineEventType } from '@kbn/agent-builder-common';
+import {
+  isAskUserQuestionStep,
+  isAttachmentEvent,
+  isNoticeEvent,
+  isSkillLoadedEvent,
+  isCurrentFormatAttachmentEvent,
+  isToolCallStep,
+  TimelineEventType,
+} from '@kbn/agent-builder-common';
 import type { ProcessedRoundInput } from '@kbn/agent-builder-server';
+import { placeRoundNoticeEvents, type ResumeAnchors } from './notice_placement';
 import type { ProcessedConversation } from './prepare_conversation';
 import {
   groupTimelineEntries,
@@ -293,6 +303,85 @@ export const unitSteps = (
   }
   const source = unit.kind === 'round_cycle' ? unit.round.steps : steps;
   return source.slice(unit.range.start, unit.range.end + 1);
+};
+
+const entryNoticeEvents = (entry: TimelineEntry<ProcessedTimelineEvent>): NoticeTimelineEvent[] => {
+  if (isTimelineStandaloneEvent(entry)) {
+    return isAttachmentEvent(entry.event) ? [entry.event] : [];
+  }
+  return isTimelineRound(entry) ? entry.events.filter(isNoticeEvent) : entry.events;
+};
+
+/**
+ * The events of a partially hidden round that render after one of its hidden steps: placed, as the
+ * renderer places them, after a tool call or an answered question before `fromStep`. The events
+ * after its visible steps and after its outcome still render.
+ */
+const hiddenStepNoticeEvents = (
+  round: TimelineRound<ProcessedTimelineEvent>,
+  fromStep: number,
+  resumeAnchors: ResumeAnchors
+): NoticeTimelineEvent[] => {
+  const placement = placeRoundNoticeEvents({
+    steps: round.steps,
+    events: round.events.filter(isNoticeEvent),
+    resumeAnchors,
+    userMessageId: round.userMessage.id,
+  });
+  return round.steps.slice(0, fromStep).flatMap((step) => {
+    if (isToolCallStep(step)) {
+      return placement.afterToolCall.get(step.tool_call_id) ?? [];
+    }
+    if (isAskUserQuestionStep(step)) {
+      return placement.afterQuestion.get(step.prompt_id) ?? [];
+    }
+    return [];
+  });
+};
+
+/**
+ * Whether the renderer renders the event at all: a skill load, an attachment event in the current
+ * format, or a legacy one outside any execution and not sent with a message (legacy refs cover
+ * those, see `AttachmentEventCommonData.format`).
+ */
+const isRenderedNoticeEvent = (event: NoticeTimelineEvent): boolean =>
+  isSkillLoadedEvent(event) ||
+  isCurrentFormatAttachmentEvent(event) ||
+  (!event.execution_id && event.data.source !== 'chat_input');
+
+/**
+ * The attachment events and skill loads of `events` that the renderer may still render under a
+ * compaction cursor: the ones it renders at all, but those of the entries the cursor hides whole
+ * and those a partially hidden round renders after its hidden steps. The resumed round, which is
+ * not among the entries, keeps all of its events.
+ */
+export const visibleNoticeEvents = ({
+  events,
+  entries,
+  visibility,
+  resumeAnchors = new Map(),
+}: {
+  events: ProcessedTimelineEvent[];
+  entries: Array<TimelineEntry<ProcessedTimelineEvent>>;
+  visibility: ContextVisibility;
+  /** The conversation's resume anchors, which place the events of a resumed pause. */
+  resumeAnchors?: ResumeAnchors;
+}): NoticeTimelineEvent[] => {
+  const hidden = new Set(
+    entries
+      .slice(0, visibility.hiddenEntryCount)
+      .flatMap(entryNoticeEvents)
+      .map((event) => event.id)
+  );
+  const partial = entries[visibility.hiddenEntryCount];
+  if (partial && isTimelineRound(partial) && visibility.entryFromStep > 0) {
+    hiddenStepNoticeEvents(partial, visibility.entryFromStep, resumeAnchors).forEach((event) =>
+      hidden.add(event.id)
+    );
+  }
+  return events
+    .filter(isNoticeEvent)
+    .filter((event) => isRenderedNoticeEvent(event) && !hidden.has(event.id));
 };
 
 /**

@@ -6,6 +6,12 @@
       "urls": [
         "www.example.com"
       ]
+    },
+    "looseInputs": {
+      "reason": "The spec lists every category id ZIA had when it was published: the predefined names and CUSTOM_00 to CUSTOM_256. ZIA adds predefined categories over time, so the input takes any id of that form (^[A-Z0-9_]+$) rather than a 362 value enum that would go stale and swell the tool schema.",
+      "inputs": [
+        "categoryId"
+      ]
     }
   },
   "allowUrl": {
@@ -36,7 +42,13 @@
       {
         "categoryId": "OTHER_ADULT_MATERIAL"
       }
-    ]
+    ],
+    "looseInputs": {
+      "reason": "The spec lists every category id ZIA had when it was published: the predefined names and CUSTOM_00 to CUSTOM_256. ZIA adds predefined categories over time, so the input takes any id of that form (^[A-Z0-9_]+$) rather than a 362 value enum that would go stale and swell the tool schema.",
+      "inputs": [
+        "categoryId"
+      ]
+    }
   },
   "lookupUrlClassification": {
     "queries": [
@@ -74,6 +86,12 @@
       "configuredName": "Contract mock category",
       "urls": [
         "www.example.com"
+      ]
+    },
+    "looseInputs": {
+      "reason": "The spec lists every category id ZIA had when it was published: the predefined names and CUSTOM_00 to CUSTOM_256. ZIA adds predefined categories over time, so the input takes any id of that form (^[A-Z0-9_]+$) rather than a 362 value enum that would go stale and swell the tool schema.",
+      "inputs": [
+        "categoryId"
       ]
     }
   }

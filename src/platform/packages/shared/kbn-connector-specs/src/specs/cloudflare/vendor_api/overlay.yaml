@@ -1,0 +1,163 @@
+overlay: 1.0.0
+info: { title: Cloudflare API corrections, version: 1.0.0 }
+actions:
+  - target: $.paths['/zones/{zone_id}/firewall/access_rules/rules'].get
+    description: >-
+      The spec lists api_email, api_key and api_token in ONE security requirement, which reads as
+      all three together; every other operation lists them as alternatives. Cloudflare documents an
+      API token alone for this route (Accepted Permissions in
+      https://developers.cloudflare.com/api/resources/firewall/subresources/access_rules/ and
+      https://developers.cloudflare.com/api/resources/rules/subresources/lists/), so a Bearer token is added as an alternative.
+    update:
+      security:
+        - api_token: []
+  - target: $.paths['/zones/{zone_id}/firewall/access_rules/rules'].post
+    description: >-
+      The spec lists api_email, api_key and api_token in ONE security requirement, which reads as
+      all three together; every other operation lists them as alternatives. Cloudflare documents an
+      API token alone for this route (Accepted Permissions in
+      https://developers.cloudflare.com/api/resources/firewall/subresources/access_rules/ and
+      https://developers.cloudflare.com/api/resources/rules/subresources/lists/), so a Bearer token is added as an alternative.
+    update:
+      security:
+        - api_token: []
+  - target: $.paths['/zones/{zone_id}/firewall/access_rules/rules/{rule_id}'].delete
+    description: >-
+      The spec lists api_email, api_key and api_token in ONE security requirement, which reads as
+      all three together; every other operation lists them as alternatives. Cloudflare documents an
+      API token alone for this route (Accepted Permissions in
+      https://developers.cloudflare.com/api/resources/firewall/subresources/access_rules/ and
+      https://developers.cloudflare.com/api/resources/rules/subresources/lists/), so a Bearer token is added as an alternative.
+    update:
+      security:
+        - api_token: []
+  - target: $.paths['/accounts/{account_id}/firewall/access_rules/rules'].get
+    description: >-
+      The spec lists api_email, api_key and api_token in ONE security requirement, which reads as
+      all three together; every other operation lists them as alternatives. Cloudflare documents an
+      API token alone for this route (Accepted Permissions in
+      https://developers.cloudflare.com/api/resources/firewall/subresources/access_rules/ and
+      https://developers.cloudflare.com/api/resources/rules/subresources/lists/), so a Bearer token is added as an alternative.
+    update:
+      security:
+        - api_token: []
+  - target: $.paths['/accounts/{account_id}/firewall/access_rules/rules'].post
+    description: >-
+      The spec lists api_email, api_key and api_token in ONE security requirement, which reads as
+      all three together; every other operation lists them as alternatives. Cloudflare documents an
+      API token alone for this route (Accepted Permissions in
+      https://developers.cloudflare.com/api/resources/firewall/subresources/access_rules/ and
+      https://developers.cloudflare.com/api/resources/rules/subresources/lists/), so a Bearer token is added as an alternative.
+    update:
+      security:
+        - api_token: []
+  - target: $.paths['/accounts/{account_id}/firewall/access_rules/rules/{rule_id}'].delete
+    description: >-
+      The spec lists api_email, api_key and api_token in ONE security requirement, which reads as
+      all three together; every other operation lists them as alternatives. Cloudflare documents an
+      API token alone for this route (Accepted Permissions in
+      https://developers.cloudflare.com/api/resources/firewall/subresources/access_rules/ and
+      https://developers.cloudflare.com/api/resources/rules/subresources/lists/), so a Bearer token is added as an alternative.
+    update:
+      security:
+        - api_token: []
+  - target: $.paths['/accounts/{account_id}/rules/lists'].get
+    description: >-
+      The spec lists api_email, api_key and api_token in ONE security requirement, which reads as
+      all three together; every other operation lists them as alternatives. Cloudflare documents an
+      API token alone for this route (Accepted Permissions in
+      https://developers.cloudflare.com/api/resources/firewall/subresources/access_rules/ and
+      https://developers.cloudflare.com/api/resources/rules/subresources/lists/), so a Bearer token is added as an alternative.
+    update:
+      security:
+        - api_token: []
+  - target: $.paths['/accounts/{account_id}/rules/lists'].post
+    description: >-
+      The spec lists api_email, api_key and api_token in ONE security requirement, which reads as
+      all three together; every other operation lists them as alternatives. Cloudflare documents an
+      API token alone for this route (Accepted Permissions in
+      https://developers.cloudflare.com/api/resources/firewall/subresources/access_rules/ and
+      https://developers.cloudflare.com/api/resources/rules/subresources/lists/), so a Bearer token is added as an alternative.
+    update:
+      security:
+        - api_token: []
+  - target: $.paths['/accounts/{account_id}/rules/lists/{list_id}/items'].get
+    description: >-
+      The spec lists api_email, api_key and api_token in ONE security requirement, which reads as
+      all three together; every other operation lists them as alternatives. Cloudflare documents an
+      API token alone for this route (Accepted Permissions in
+      https://developers.cloudflare.com/api/resources/firewall/subresources/access_rules/ and
+      https://developers.cloudflare.com/api/resources/rules/subresources/lists/), so a Bearer token is added as an alternative.
+    update:
+      security:
+        - api_token: []
+  - target: $.paths['/accounts/{account_id}/rules/lists/{list_id}/items'].post
+    description: >-
+      The spec lists api_email, api_key and api_token in ONE security requirement, which reads as
+      all three together; every other operation lists them as alternatives. Cloudflare documents an
+      API token alone for this route (Accepted Permissions in
+      https://developers.cloudflare.com/api/resources/firewall/subresources/access_rules/ and
+      https://developers.cloudflare.com/api/resources/rules/subresources/lists/), so a Bearer token is added as an alternative.
+    update:
+      security:
+        - api_token: []
+  - target: $.paths['/accounts/{account_id}/rules/lists/{list_id}'].delete
+    description: >-
+      The spec lists api_email, api_key and api_token in ONE security requirement, which reads as
+      all three together; every other operation lists them as alternatives. Cloudflare documents an
+      API token alone for this route (Accepted Permissions in
+      https://developers.cloudflare.com/api/resources/firewall/subresources/access_rules/ and
+      https://developers.cloudflare.com/api/resources/rules/subresources/lists/), so a Bearer token is added as an alternative.
+    update:
+      security:
+        - api_token: []
+  - target: $.paths['/accounts/{account_id}/rules/lists/{list_id}/items'].delete
+    description: >-
+      The spec lists api_email, api_key and api_token in ONE security requirement, which reads as
+      all three together; every other operation lists them as alternatives. Cloudflare documents an
+      API token alone for this route (Accepted Permissions in
+      https://developers.cloudflare.com/api/resources/firewall/subresources/access_rules/ and
+      https://developers.cloudflare.com/api/resources/rules/subresources/lists/), so a Bearer token is added as an alternative.
+    update:
+      security:
+        - api_token: []
+  - target: $.paths['/accounts/{account_id}/rules/lists/bulk_operations/{operation_id}'].get
+    description: >-
+      The spec lists api_email, api_key and api_token in ONE security requirement, which reads as
+      all three together; every other operation lists them as alternatives. Cloudflare documents an
+      API token alone for this route (Accepted Permissions in
+      https://developers.cloudflare.com/api/resources/firewall/subresources/access_rules/ and
+      https://developers.cloudflare.com/api/resources/rules/subresources/lists/), so a Bearer token is added as an alternative.
+    update:
+      security:
+        - api_token: []
+  - target: $.components.schemas.zones_zone_settings_single_request.oneOf
+    description: >-
+      The first branch ({enabled}) has no required property, so every body matches it and oneOf rejects
+      the documented body {"value": "medium"} of PATCH /zones/{zone_id}/settings/security_level
+      (https://developers.cloudflare.com/api/resources/zones/subresources/settings/methods/edit/). oneOf is replaced by anyOf.
+    remove: true
+  - target: $.components.schemas.zones_zone_settings_single_request
+    description: The same branches as the removed oneOf, as anyOf (see the action above).
+    update:
+      anyOf:
+        - properties: { enabled: { $ref: "#/components/schemas/zones_ssl_recommender_enabled" } }
+          type: object
+        - properties: { value: { $ref: "#/components/schemas/zones_setting_value" } }
+          type: object
+  - target: $.components.schemas.rulesets_Rule.required
+    description: >-
+      rulesets_Rule lists version and last_updated as required, but both are readOnly (set by Cloudflare),
+      so no request body can carry them and every rule create or update body (for example
+      https://developers.cloudflare.com/waf/custom-rules/create-api/ adds a rule with only expression, action,
+      description and enabled) fails the request validation. The required list is removed.
+    remove: true
+  - target: $.components.schemas.rulesets_Ruleset.required
+    description: >-
+      rulesets_Ruleset lists id, version and last_updated as required, but all three are set by
+      Cloudflare, so no request body can carry them. rulesets_CreateRuleset is an allOf over this
+      schema, so POST /zones/{zone_id}/rulesets fails the request validation although Cloudflare
+      accepts the documented create body of name, kind, phase and rules
+      (https://developers.cloudflare.com/api/resources/rulesets/methods/create/). The required list
+      is removed, as for rulesets_Rule above.
+    remove: true

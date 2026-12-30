@@ -86,7 +86,7 @@ export const getFallbacks = (
   return fallbacksByRule;
 };
 
-/** Every index and data stream a rule can apply to, per type, with its size and retention. */
+/** Every index and data stream a rule can apply to, per type, with its retention. */
 export const groupTargets = (
   targets: ReadonlyArray<{ name: string; type: BoostProfileType }>,
   details: Map<string, TargetDetails> = new Map()

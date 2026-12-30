@@ -7,7 +7,8 @@
 
 import { z, lazySchema } from '@kbn/zod';
 import { SOURCE_TYPES } from '../../../../common';
-import { MVT_FIELD_TYPE } from '../../../../common/constants';
+import { MAX_ZOOM, MIN_ZOOM, MVT_FIELD_TYPE } from '../../../../common/constants';
+import { zoomSchema } from '../zoom_schema';
 import {
   ESGeoGridSourceSchema,
   ESGeoLineSourceSchema,
@@ -116,11 +117,11 @@ export const TiledSingleLayerVectorSourceSchema = lazySchema(() =>
       layer_name: z.string().meta({
         description: 'source layer name',
       }),
-      max_source_zoom: z.number().min(0).max(24).default(24).optional().meta({
+      max_source_zoom: zoomSchema.default(MAX_ZOOM).optional().meta({
         description:
           'Maximum zoom levels of the availability of the a particular layer_name in the tileset at url_template.',
       }),
-      min_source_zoom: z.number().min(0).max(24).default(0).meta({
+      min_source_zoom: zoomSchema.default(MIN_ZOOM).meta({
         description:
           'Minimum zoom levels of the availability of the a particular layer_name in the tileset at url_template.',
       }),

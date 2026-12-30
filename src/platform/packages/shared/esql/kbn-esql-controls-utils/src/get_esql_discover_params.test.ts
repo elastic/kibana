@@ -38,9 +38,9 @@ const createParentApi = (variableNames: string[]) => {
 };
 
 describe('getEsqlDiscoverParams', () => {
-  it('turns the KQL bar and the filters into a WHERE after the source command', () => {
+  it('turns the KQL bar and the filters into a WHERE after the source command', async () => {
     expect(
-      getEsqlDiscoverParams({
+      await getEsqlDiscoverParams({
         esql,
         query: { query: 'service:orders', language: 'kuery' },
         filters: [statusFilter],
@@ -52,9 +52,9 @@ describe('getEsqlDiscoverParams', () => {
     });
   });
 
-  it('keeps the query as it is when nothing can be translated', () => {
+  it('keeps the query as it is when nothing can be translated', async () => {
     expect(
-      getEsqlDiscoverParams({
+      await getEsqlDiscoverParams({
         esql,
         query: { esql: 'FROM other' },
         filters: [{ meta: { type: 'custom', key: 'geo', disabled: false, negate: false } }],
@@ -62,8 +62,8 @@ describe('getEsqlDiscoverParams', () => {
     ).toEqual({ query: { esql } });
   });
 
-  it('adds only the dashboard controls the query uses', () => {
-    const params = getEsqlDiscoverParams({
+  it('adds only the dashboard controls the query uses', async () => {
+    const params = await getEsqlDiscoverParams({
       esql: 'FROM logs-* | WHERE host == ?host',
       parentApi: createParentApi(['region', 'host']),
     });
@@ -73,9 +73,27 @@ describe('getEsqlDiscoverParams', () => {
     });
   });
 
-  it('adds no controls when the query uses none', () => {
-    expect(getEsqlDiscoverParams({ esql, parentApi: createParentApi(['host']) })).toEqual({
+  it('adds no controls when the query uses none', async () => {
+    expect(await getEsqlDiscoverParams({ esql, parentApi: createParentApi(['host']) })).toEqual({
       query: { esql },
     });
+  });
+
+  it('applies the filters on the columns that the query creates at the end of the query', async () => {
+    const esqlWithColumn = 'FROM logs-* | EVAL size = 1 | STATS c = COUNT(*) BY size';
+    const columnFilter: Filter = {
+      meta: { kind: 'esql', key: 'size', type: 'phrase', params: { query: 1 } },
+      query: { match_phrase: { size: 1 } },
+    };
+
+    const params = await getEsqlDiscoverParams({
+      esql: esqlWithColumn,
+      filters: [statusFilter, columnFilter],
+    });
+
+    // the regular filter goes after the source command, and the one on the column at the end
+    expect(params.query.esql).toBe(
+      'FROM logs-*\n| WHERE `status` : "active" | EVAL size = 1 | STATS c = COUNT(*) BY size\n| WHERE `size` == 1'
+    );
   });
 });

@@ -6,12 +6,15 @@
  */
 
 import { globalSetupHook } from '@kbn/scout';
-import { API_VERSIONS, ENTITY_STORE_ROUTES } from '../../../../../common';
+import { API_VERSIONS, ENTITY_STORE_ROUTES, FF_DUAL_PROCESS_ENABLED } from '../../../../../common';
 import { installEntityStoreSuiteWithKbnClient } from '../../../common/fixtures/helpers';
 
 globalSetupHook(
   'Install Entity Store once for logs extraction API suite',
-  async ({ kbnClient }) => {
+  async ({ apiServices, kbnClient }) => {
+    await apiServices.core.settings({
+      'feature_flags.overrides': { [FF_DUAL_PROCESS_ENABLED]: true },
+    });
     await installEntityStoreSuiteWithKbnClient({ kbnClient });
 
     const startResponse = await kbnClient.request({

@@ -524,6 +524,22 @@ describe('create-investigation-proposal workflow execution', () => {
       expect(clone.workflowExecutionId).toBe('fake_workflow_execution_id');
     });
 
+    it('should leave no retry and end the gate when the conversation was deleted meanwhile', async () => {
+      await fixture.start({ actionWorkflowId: ACTION_WORKFLOW_ID });
+      fixture.deleteConversation();
+
+      await fixture.resume(true);
+
+      const proposals = fixture.proposals();
+      expect(proposals).toHaveLength(1);
+      expect(proposals[0].decision).toBe('approved');
+      expect(proposals[0].status).toBe('failed');
+      expect(proposals[0].executionError).toEqual(expect.any(String));
+      expect(proposals[0].supersededBy).toBeUndefined();
+      expect(fixture.attachedProposalIds()).toEqual([proposals[0].id]);
+      expect(fixture.executionStatus()).toBe(ExecutionStatus.FAILED);
+    });
+
     it('should let the clone be dismissed on the next answer', async () => {
       await fixture.start({ actionWorkflowId: ACTION_WORKFLOW_ID });
       await fixture.resume(true);
@@ -631,7 +647,7 @@ describe('create-investigation-proposal workflow execution', () => {
   describe('a cancelled gate', () => {
     const SPACE_ID = 'fake_space_id';
 
-    it('should settle the proposal as expired on the next read', async () => {
+    it('should settle the proposal as aborted on the next read', async () => {
       await fixture.start({ actionWorkflowId: ACTION_WORKFLOW_ID });
       fixture.cancelGate();
 
@@ -641,9 +657,9 @@ describe('create-investigation-proposal workflow execution', () => {
         httpServerMock.createKibanaRequest()
       );
 
-      expect(proposal.status).toBe('expired');
+      expect(proposal.status).toBe('aborted');
       expect(fixture.onlyProposal()).toMatchObject({
-        status: 'expired',
+        status: 'aborted',
         executionError: expect.stringContaining('cancelled'),
       });
       expect(fixture.onlyProposal().decision).toBeUndefined();
@@ -661,7 +677,7 @@ describe('create-investigation-proposal workflow execution', () => {
         })
       ).rejects.toThrow(/can no longer be decided/);
 
-      expect(fixture.onlyProposal().status).toBe('expired');
+      expect(fixture.onlyProposal().status).toBe('aborted');
       expect(fixture.stepExecutions('execute_action', 'workflow.execute')).toHaveLength(0);
     });
 

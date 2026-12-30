@@ -83,6 +83,7 @@ toc:
           - file: connectors-kibana/abuseipdb-action-type.md
           - file: connectors-kibana/active-directory-action-type.md
           - file: connectors-kibana/alienvault-otx-action-type.md
+          - file: connectors-kibana/amazon-dynamodb-action-type.md
           - file: connectors-kibana/amazon-s3-action-type.md
           - file: connectors-kibana/ansible-controller-action-type.md
           - file: connectors-kibana/argocd-action-type.md
@@ -106,16 +107,23 @@ toc:
           - file: connectors-kibana/buildkite-action-type.md
           - file: connectors-kibana/cato-action-type.md
           - file: connectors-kibana/censys-action-type.md
+          - file: connectors-kibana/check-point-firewall-action-type.md
+          - file: connectors-kibana/cisa-kev-action-type.md
           - file: connectors-kibana/cisco-duo-action-type.md
           - file: connectors-kibana/cisco-fmc-action-type.md
+          - file: connectors-kibana/cisco-ftd-action-type.md
           - file: connectors-kibana/cisco-ise-action-type.md
+          - file: connectors-kibana/cisco-secure-access-action-type.md
+          - file: connectors-kibana/cloudflare-action-type.md
           - file: connectors-kibana/confluence-cloud-action-type.md
+          - file: connectors-kibana/cortex-xdr-action-type.md
           - file: connectors-kibana/crowdstrike2-action-type.md
           - file: connectors-kibana/databricks-action-type.md
           - file: connectors-kibana/datadog-action-type.md
           - file: connectors-kibana/dropbox-action-type.md
           - file: connectors-kibana/dynatrace-action-type.md
           - file: connectors-kibana/elasticsearch-action-type.md
+          - file: connectors-kibana/f5-big-ip-action-type.md
           - file: connectors-kibana/figma-action-type.md
           - file: connectors-kibana/firecrawl-action-type.md
           - file: connectors-kibana/forescout-dex-action-type.md
@@ -146,14 +154,19 @@ toc:
           - file: connectors-kibana/microsoft-defender-xdr-action-type.md
           - file: connectors-kibana/microsoft-defender-for-endpoint-action-type.md
           - file: connectors-kibana/microsoft-entra-id-action-type.md
+          - file: connectors-kibana/microsoft-exchange-online-action-type.md
+          - file: connectors-kibana/microsoft-graph-action-type.md
           - file: connectors-kibana/microsoft-sql-server-action-type.md
           - file: connectors-kibana/microsoft-teams-action-type.md
+          - file: connectors-kibana/mimecast-action-type.md
           - file: connectors-kibana/monday-com-action-type.md
           - file: connectors-kibana/misp-action-type.md
           - file: connectors-kibana/mongodb-action-type.md
           - file: connectors-kibana/mysql-action-type.md
+          - file: connectors-kibana/netskope-action-type.md
           - file: connectors-kibana/new-relic-action-type.md
           - file: connectors-kibana/notion-action-type.md
+          - file: connectors-kibana/nvd-action-type.md
           - file: connectors-kibana/okta-action-type.md
           - file: connectors-kibana/one-drive-action-type.md
           - file: connectors-kibana/one-password-action-type.md
@@ -162,10 +175,13 @@ toc:
           - file: connectors-kibana/oracle-action-type.md
           - file: connectors-kibana/outlook-action-type.md
           - file: connectors-kibana/pagerduty-mcp-action-type.md
+          - file: connectors-kibana/palo-alto-ngfw-action-type.md
+          - file: connectors-kibana/palo-alto-scm-action-type.md
           - file: connectors-kibana/pingone-action-type.md
           - file: connectors-kibana/postgresql-action-type.md
           - file: connectors-kibana/posthog-action-type.md
           - file: connectors-kibana/prometheus-action-type.md
+          - file: connectors-kibana/qualys-action-type.md
           - file: connectors-kibana/redis-action-type.md
           - file: connectors-kibana/rootly-action-type.md
           - file: connectors-kibana/salesforce-action-type.md
@@ -180,11 +196,15 @@ toc:
           - file: connectors-kibana/solarwinds-platform-action-type.md
           - file: connectors-kibana/sophos-central-action-type.md
           - file: connectors-kibana/sublime-security-action-type.md
+          - file: connectors-kibana/supabase-action-type.md
           - file: connectors-kibana/tavily-action-type.md
+          - file: connectors-kibana/tenable-sc-action-type.md
+          - file: connectors-kibana/tenable-vm-action-type.md
           - file: connectors-kibana/threatq-action-type.md
           - file: connectors-kibana/trello-action-type.md
           - file: connectors-kibana/trend-vision-one-action-type.md
           - file: connectors-kibana/unifi-action-type.md
+          - file: connectors-kibana/upwind-action-type.md
           - file: connectors-kibana/urlscan-io-action-type.md
           - file: connectors-kibana/urlvoid-action-type.md
           - file: connectors-kibana/virustotal-action-type.md

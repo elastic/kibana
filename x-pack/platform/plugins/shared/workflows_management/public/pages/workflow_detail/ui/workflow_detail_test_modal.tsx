@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux-v7';
 import { i18n } from '@kbn/i18n';
+import { useQueryClient } from '@kbn/react-query';
 import { useRunWorkflow, useTestWorkflow, useWorkflowsCapabilities } from '@kbn/workflows-ui';
 import {
   selectBreakpoints,
@@ -15,12 +16,14 @@ import {
   selectIsTestModalOpen,
   selectReplayExecutionId,
   selectReplayIsTestRun,
+  selectTestModalStayInEditor,
   selectWorkflow,
   selectWorkflowDefinition,
   selectWorkflowId,
   selectYamlString,
 } from '../../../entities/workflows/store/workflow_detail/selectors';
 import {
+  addTreeRun,
   clearReplay,
   setIsTestModalOpen,
 } from '../../../entities/workflows/store/workflow_detail/slice';
@@ -34,8 +37,12 @@ import { useAsyncThunk } from '../../../hooks/use_async_thunk';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useWorkflowUrlState } from '../../../hooks/use_workflow_url_state';
 
+// A new run can take a few seconds to show up in the usage search.
+const QUOTA_REFRESH_DELAY_MS = 6_000;
+
 export const WorkflowDetailTestModal = () => {
   const dispatch = useDispatch();
+  const queryClient = useQueryClient();
   const { notifications } = useKibana().services;
   const { canExecuteWorkflow: hasExecutePrivilege } = useWorkflowsCapabilities();
   const workflow = useSelector(selectWorkflow);
@@ -46,6 +53,7 @@ export const WorkflowDetailTestModal = () => {
   const { setSelectedExecution, selectEditorRun } = useWorkflowUrlState();
 
   const isTestModalOpen = useSelector(selectIsTestModalOpen);
+  const stayInEditor = useSelector(selectTestModalStayInEditor);
   const replayExecutionId = useSelector(selectReplayExecutionId);
   const replayIsTestRun = useSelector(selectReplayIsTestRun);
   const definition = useSelector(selectWorkflowDefinition);
@@ -86,15 +94,22 @@ export const WorkflowDetailTestModal = () => {
 
         try {
           // Debug availability and breakpoints come from the editor draft, so a debug run executes it too.
-          const result =
-            replayIsTestRun || debug
-              ? await testSavedWorkflow({
-                  workflowId,
-                  inputs,
-                  debug,
-                  workflowYaml: debug ? draftYaml : undefined,
-                })
-              : await runWorkflow({ id: workflowId, inputs });
+          const isTestRun = replayIsTestRun || debug;
+          const result = isTestRun
+            ? await testSavedWorkflow({
+                workflowId,
+                inputs,
+                debug,
+                workflowYaml: debug ? draftYaml : undefined,
+              })
+            : await runWorkflow({ id: workflowId, inputs });
+          if (!isTestRun) {
+            setTimeout(
+              () =>
+                queryClient.invalidateQueries({ queryKey: ['workflows', workflowId, 'quotas'] }),
+              QUOTA_REFRESH_DELAY_MS
+            );
+          }
           if (result?.workflowExecutionId) {
             setSelectedExecution(result.workflowExecutionId);
           }
@@ -113,13 +128,20 @@ export const WorkflowDetailTestModal = () => {
       const executionId = await testWorkflow({ inputs, triggerTab, debug });
 
       if (executionId) {
-        selectEditorRun(executionId.workflowExecutionId);
+        if (stayInEditor) {
+          dispatch(addTreeRun({ executionId: executionId.workflowExecutionId }));
+        } else {
+          selectEditorRun(executionId.workflowExecutionId);
+        }
       }
     },
     [
       draftYaml,
       isReplay,
+      stayInEditor,
+      dispatch,
       notifications.toasts,
+      queryClient,
       replayIsTestRun,
       runWorkflow,
       setSelectedExecution,

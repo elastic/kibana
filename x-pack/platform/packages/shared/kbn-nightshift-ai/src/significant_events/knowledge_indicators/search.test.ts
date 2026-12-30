@@ -26,7 +26,6 @@ const noTopology = async () => undefined;
 function makeStreamQuery(overrides: Partial<StreamQuery> = {}): StreamQuery {
   return {
     id: 'query-id',
-    type: 'match',
     title: 'Query title',
     description: 'Query description',
     esql: { query: 'FROM logs-*' },
@@ -231,13 +230,13 @@ describe('searchKnowledgeIndicators', () => {
   it('passes query filters through and excludes non-matching results defensively', async () => {
     const getQueries = jest.fn(async (): Promise<QueryLink[]> => [
       {
-        query: makeStreamQuery({ id: 'matching', type: 'match' }),
+        query: makeStreamQuery({ id: 'matching' }),
         rule_backed: true,
         rule_id: 'rule-1',
         source_id: 'logs.test',
       },
       {
-        query: makeStreamQuery({ id: 'wrong-rule', type: 'match' }),
+        query: makeStreamQuery({ id: 'wrong-rule' }),
         rule_backed: true,
         rule_id: 'rule-2',
         source_id: 'logs.test',
@@ -247,7 +246,6 @@ describe('searchKnowledgeIndicators', () => {
     const res = await searchKnowledgeIndicators({
       params: {
         kind: ['query'],
-        query_types: ['match'],
         rule_ids: ['rule-1'],
         rule_backed: true,
       },
@@ -259,7 +257,6 @@ describe('searchKnowledgeIndicators', () => {
 
     expect(getQueries).toHaveBeenCalledWith(['logs.test'], {
       searchText: undefined,
-      queryTypes: ['match'],
       queryIds: undefined,
       ruleIds: ['rule-1'],
       ruleBacked: true,

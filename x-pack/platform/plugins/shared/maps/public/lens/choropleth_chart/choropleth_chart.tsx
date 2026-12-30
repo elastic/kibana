@@ -74,7 +74,7 @@ export function ChoroplethChart({
       : '',
     joins: [
       {
-        leftField: emsField,
+        left_field: emsField,
         right: {
           id: args.valueAccessor,
           type: SOURCE_TYPES.TABLE_SOURCE,

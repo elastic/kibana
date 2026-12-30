@@ -6,6 +6,7 @@ info:
 paths:
   /api/entity_analytics/monitoring/engine/init:
     post:
+      x-space-isolated: false
       x-labels: [ess, serverless]
       x-codegen-enabled: true
       operationId: InitMonitoringEngine

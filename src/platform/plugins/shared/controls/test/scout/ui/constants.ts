@@ -12,6 +12,21 @@ export const CONTROLS_DASHBOARD_ARCHIVE =
   'src/platform/test/functional/fixtures/kbn_archiver/dashboard/current/kibana';
 export const CONTROLS_DASHBOARD_TITLE = 'control group settings test dashboard';
 export const ANIMALS_DATA_VIEW_TITLE = 'animals-*';
+// Covers every document in the animals-* indices
+export const ANIMALS_TIME_RANGE = {
+  from: '2018-01-01T00:00:00.000Z',
+  to: '2018-04-13T00:00:00.000Z',
+};
+
+export const LOGSTASH_DATA_VIEW_TITLE = 'logstash-*';
+
+// The flights archive has fixed dates, unlike the sample data set of the same name
+export const FLIGHTS_DATA_VIEW_TITLE = 'kibana_sample_data_flights';
+export const FLIGHTS_TIME_FIELD = 'timestamp';
+export const FLIGHTS_TIME_RANGE = {
+  from: '2018-10-22T00:00:00.000Z',
+  to: '2018-12-03T00:00:00.000Z',
+};
 
 // EuiSelectable's list scrolls without being focusable once it overflows (https://github.com/elastic/eui/issues/9517)
 export const DATA_VIEW_PICKER_LIST_A11Y_EXCLUDE =

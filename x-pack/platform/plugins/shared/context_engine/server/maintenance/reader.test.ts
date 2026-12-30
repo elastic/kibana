@@ -296,4 +296,47 @@ describe('createMaintenanceReader', () => {
       expect(readLatest).not.toHaveBeenCalled();
     });
   });
+
+  it('reads the relationships that go from or to a KI in this space', async () => {
+    const { esClient, reader } = setup();
+    const knows = { id: 'rel-1', type: 'relationship', title: 'Bob knows Alex' };
+    esClient.search.mockResolvedValue(searchResponse([collapsedHit(knows)]));
+
+    expect(await reader.linking(['entity-bob', 'entity-bob'])).toEqual([knows]);
+    expect(esClient.search).toHaveBeenCalledTimes(1);
+    expect(esClient.search.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        query: {
+          bool: {
+            filter: [
+              { term: { type: 'relationship' } },
+              {
+                bool: {
+                  should: [
+                    { terms: { 'attributes.relationship.from': ['entity-bob'] } },
+                    { terms: { 'attributes.relationship.to': ['entity-bob'] } },
+                  ],
+                  minimum_should_match: 1,
+                },
+              },
+              buildAiIndexSpaceFilter('team-a'),
+            ],
+          },
+        },
+      })
+    );
+  });
+
+  it('counts the live facts and entities in this space', async () => {
+    const { esClient, reader } = setup();
+    esClient.esql.query.mockResolvedValue({ columns: [], values: [[42]] } as never);
+
+    expect(await reader.countLiveItems()).toBe(42);
+
+    const [request] = esClient.esql.query.mock.calls[0];
+    expect(request.query).toContain('STARTS_WITH(type, "fact.")');
+    expect(request.query).toContain('STARTS_WITH(type, "entity.")');
+    expect(request.query).toContain('STATS items = COUNT(*)');
+    expect(request.filter).toEqual(buildAiIndexSpaceFilter('team-a'));
+  });
 });

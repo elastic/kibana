@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-const MINUTE_MS = 60_000;
+import { MINUTE_MS } from '../../../../common/time';
 
 /** One value of a series' history, in epoch milliseconds. */
 export interface BaselineSample {

@@ -14,3 +14,4 @@ export type {
   PanelMessageSeverity,
 } from './src/panel_message';
 export { resolvePanelMessage } from './src/resolve_panel_message';
+export type { PanelMessageContext } from './src/mappers/types';

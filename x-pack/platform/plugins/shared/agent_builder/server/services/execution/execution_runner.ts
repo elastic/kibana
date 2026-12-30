@@ -31,7 +31,7 @@ import type { SecurityServiceStart } from '@kbn/core-security-server';
 import type { UserProfileServiceStart } from '@kbn/core-user-profile-server';
 import type { ElasticsearchServiceStart } from '@kbn/core-elasticsearch-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { ExecutionConversationAccess, RunAgentFn } from '@kbn/agent-builder-server';
+import type { ExecutionConversationAccess } from '@kbn/agent-builder-server';
 import type { ConversationOperation } from '@kbn/agent-builder-server/execution';
 import type { ChatEvent, ConverseInput, ConversationRoundAuthor } from '@kbn/agent-builder-common';
 import {
@@ -56,6 +56,7 @@ import type {
 import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
 import { ElasticGenAIAttributes, UserAttributes } from '@kbn/inference-tracing';
 import type { Span } from '@opentelemetry/api';
+import type { InternalRunAgentFn } from './runner/types';
 import type { ConversationService, ConversationClient } from '../conversation';
 import type { AgentsServiceStart } from '../agents';
 import {
@@ -75,6 +76,7 @@ import {
   resolveTelemetryOrigin,
   persistExecutionInterruption,
   trackExecutionInterruption,
+  mergeAdjacentChunkEvents,
   type ConversationWithOperation,
 } from './utils';
 import { reportRoundTelemetry } from './utils/report_round_telemetry';
@@ -101,7 +103,7 @@ export interface AgentExecutionDeps {
   inference: InferenceServerStart;
   conversationService: ConversationService;
   agentService: AgentsServiceStart;
-  runAgent: RunAgentFn;
+  runAgent: InternalRunAgentFn;
   uiSettings: UiSettingsServiceStart;
   savedObjects: SavedObjectsServiceStart;
   spaces?: SpacesPluginStart;
@@ -321,6 +323,7 @@ const handleConversationExecution = async ({
       parentExecutionId: execution.parentExecutionId,
       projectRouting,
       workflowExecutionId,
+      rootExecutionId: execution.rootExecutionId,
       roundId,
       conversationAccess,
     });
@@ -329,7 +332,7 @@ const handleConversationExecution = async ({
     // OR when the conversation still carries the default placeholder title
     const needsTitle =
       storeConversation && conversationNeedsTitle(conversation) && !subagentCreation;
-    const spaceId = getCurrentSpaceId({ request, spaces: deps.spaces });
+    const spaceId = getCurrentSpaceId({ request });
 
     // The conversation is stored by now, so its owner is known — except for a run that does
     // not store one, whose placeholder owner is nobody and stays unreported.
@@ -530,7 +533,7 @@ const handleConversationExecution = async ({
 };
 
 /**
- * Subscribe to the event stream and append events to the execution document with 200ms batching.
+ * Subscribe to the event stream and append events to the execution document in batches.
  * Returns a promise that resolves when the observable completes and all events are flushed.
  */
 export const collectAndWriteEvents = ({
@@ -547,15 +550,27 @@ export const collectAndWriteEvents = ({
   return new Promise<void>((resolve, reject) => {
     let pendingEvents: ChatEvent[] = [];
     let flushTimer: ReturnType<typeof setTimeout> | undefined;
-    let flushInProgress: Promise<void> | undefined;
+    let flushChain: Promise<void> = Promise.resolve();
 
     const flush = async () => {
       if (pendingEvents.length === 0) {
         return;
       }
-      const batch = pendingEvents;
+      // A streamed message arrives as many small chunk events, whose wrappers outweigh the text many
+      // times over when stored as is. Stored events are only read by polling, a batch at a time, so
+      // merging the chunks of a batch costs readers nothing.
+      const batch = mergeAdjacentChunkEvents(pendingEvents);
       pendingEvents = [];
       await executionClient.appendEvents(execution.executionId, batch);
+    };
+
+    // Flushes run one after another, so a single append per execution is in flight: overlapping
+    // appends conflict on the document and can land out of order. Events emitted meanwhile go in
+    // the next batch. A failed flush is reported to its caller and does not stop the later ones.
+    const enqueueFlush = (): Promise<void> => {
+      const next = flushChain.then(flush);
+      flushChain = next.catch(() => undefined);
+      return next;
     };
 
     let lastFlushAt = 0;
@@ -568,7 +583,7 @@ export const collectAndWriteEvents = ({
         flushTimer = setTimeout(() => {
           flushTimer = undefined;
           lastFlushAt = Date.now();
-          flushInProgress = flush().catch((err) => {
+          enqueueFlush().catch((err) => {
             logger.error(
               `Failed to flush events for execution ${execution.executionId}: ${err.message}`
             );
@@ -584,12 +599,8 @@ export const collectAndWriteEvents = ({
       }
     };
 
-    const finalFlush = async () => {
-      if (flushInProgress) {
-        await flushInProgress;
-      }
-      await flush();
-    };
+    // Queued behind every flush already started, so it resolves once all the events have landed.
+    const finalFlush = (): Promise<void> => enqueueFlush();
 
     events$.subscribe({
       next: (event) => {
@@ -754,6 +765,7 @@ const handleStandaloneExecution = async ({
     executionMode: AgentExecutionMode.standalone,
     interactivity,
     workflowExecutionId,
+    rootExecutionId: execution.rootExecutionId,
     parentExecutionId: execution.parentExecutionId,
   });
 

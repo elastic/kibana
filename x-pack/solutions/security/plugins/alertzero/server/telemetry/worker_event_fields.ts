@@ -41,6 +41,8 @@ export const IS_DEFAULT_SPACE_DESCRIPTION =
   'Whether the event happened in the default space. The space id itself is never sent';
 export const INVESTIGATION_ID_DESCRIPTION =
   "It is the Investigation's Agent Builder conversation id, a UUID, and the same value already ships raw as Agent Builder `conversation_id`. Most Workers' Investigations get a random id. Two are derived from a customer record, so they are stable ids for that record, not for a person: an Attack Discovery Worker Investigation's id is the first 120 bits of the attack's `kibana.alert.uuid` (the review's `attack_discovery_id`, a SHA-256 hex) with the UUID version and variant characters set to `8`, and a Hunt Worker Investigation's id is a UUID v5 of the threat report id";
+export const PROPOSAL_ID_DESCRIPTION =
+  'It is the id the proposal gate returned, a random UUID from the Proposals plugin. After an approval or a dismissal it is the decided revision, so it equals `proposal_id` on `proposals_proposal_decided` for that decision';
 
 export const ENVELOPE_SCHEMA: RootSchema<AlertZeroEnvelope> = {
   autonomy_level: {
@@ -130,4 +132,11 @@ export const optionalInvestigationIdField = (description: string) =>
   ({
     type: 'keyword',
     _meta: { description: `${description}. ${INVESTIGATION_ID_DESCRIPTION}`, optional: true },
+  }) as const;
+
+/** The id of the proposal a review asked about, absent when the review made none. */
+export const optionalProposalIdField = (description: string) =>
+  ({
+    type: 'keyword',
+    _meta: { description: `${description}. ${PROPOSAL_ID_DESCRIPTION}`, optional: true },
   }) as const;
