@@ -12,6 +12,7 @@ export default function ({ loadTestFile }: DeploymentAgnosticFtrProviderContext)
     loadTestFile(require.resolve('./large_trace/unified_large_trace.spec.ts'));
     loadTestFile(require.resolve('./span_details.spec.ts'));
     loadTestFile(require.resolve('./top_traces.spec.ts'));
+    loadTestFile(require.resolve('./traces_latency_map.spec.ts'));
     loadTestFile(require.resolve('./transaction_details.spec.ts'));
     loadTestFile(require.resolve('./focused_trace.spec.ts'));
     loadTestFile(require.resolve('./unified_trace_errors.spec.ts'));

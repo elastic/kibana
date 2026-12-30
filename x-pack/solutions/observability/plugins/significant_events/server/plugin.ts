@@ -958,6 +958,7 @@ export class SignificantEventsPlugin implements Plugin<
     };
 
     return {
+      isDiscoveryEnabled: this.config.discovery.enabled,
       retireDiscovery: (params) => getMaintenanceService().retireDiscovery(params),
       purgeDiscovery: (params) => getMaintenanceService().purgeDiscovery(params),
       getKnowledgeIndicatorReader: ({ spaceId }) =>

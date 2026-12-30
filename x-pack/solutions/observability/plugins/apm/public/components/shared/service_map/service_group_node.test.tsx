@@ -70,6 +70,7 @@ function createGroupData(overrides: Partial<ServiceGroupNodeData> = {}): Service
     isService: false,
     isServiceGroup: true,
     groupKind: 'attribute',
+    groupingSource: 'service.namespace',
     memberServiceIds: ['frontend', 'cart', 'checkout'],
     memberCount: 3,
     ...overrides,

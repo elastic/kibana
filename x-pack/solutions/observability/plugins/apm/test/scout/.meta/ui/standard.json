@@ -1,5 +1,5 @@
 {
-  "sha1": "56d125abc184c95010f93829122a36379f33c0ee",
+  "sha1": "784d2a4cee0e56713aad775be31e18b71c1d1774",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -179,8 +179,8 @@
       }
     },
     {
-      "id": "f7648c452693488-a2e6b84c74cd876",
-      "title": "APM no data screen bypasses the no data screen on settings pages",
+      "id": "f7648c452693488-e9a2928f8ce2400",
+      "title": "APM no data screen keeps Settings and Add data available on the no data screen",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -192,6 +192,22 @@
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/tests/03_no_data_screen.spec.ts",
         "line": 50,
         "column": 7
+      }
+    },
+    {
+      "id": "f7648c452693488-a2e6b84c74cd876",
+      "title": "APM no data screen bypasses the no data screen on settings pages",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/tests/03_no_data_screen.spec.ts",
+        "line": 66,
+        "column": 13
       }
     },
     {
@@ -374,6 +390,76 @@
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/tests/08_service_map_a11y_node_stats.spec.ts",
         "line": 93,
         "column": 11
+      }
+    },
+    {
+      "id": "425b2f33f558d69-12b8c97c3c7af37",
+      "title": "Service map - Grouping accessibility Grouping is labelled and passes axe",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/tests/09_service_map_group_by_a11y.spec.ts",
+        "line": 100,
+        "column": 11
+      }
+    },
+    {
+      "id": "425b2f33f558d69-ac3e8b904569b87",
+      "title": "Service map - Grouping accessibility Grouping changes from the keyboard and regroups the map without a new request",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/tests/09_service_map_group_by_a11y.spec.ts",
+        "line": 124,
+        "column": 15
+      }
+    },
+    {
+      "id": "c6a98476ef805c5-9f2bf4d726ad6e7",
+      "title": "Traces - latency map leaves the page as it is while the flag is off",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/tests/09_traces_latency_map.spec.ts",
+        "line": 78,
+        "column": 13
+      }
+    },
+    {
+      "id": "c6a98476ef805c5-0350877d2a7e100",
+      "title": "Traces - latency map narrows the trace groups to what is selected on the map",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/tests/09_traces_latency_map.spec.ts",
+        "line": 90,
+        "column": 22
+      }
+    },
+    {
+      "id": "ec621092021d747-150b2507931e70c",
+      "title": "Service map - group edge flyout opens a group edge and one of its connections",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/tests/service_map_group_edge_flyout.spec.ts",
+        "line": 61,
+        "column": 24
       }
     }
   ]
