@@ -16,6 +16,11 @@ const IF_SET_KEY = '$ifSet';
 const WHEN_KEY = '$when';
 const SWITCH_KEY = '$switch';
 const DIRECTIVE_KEYS: readonly string[] = [IF_SET_KEY, WHEN_KEY, SWITCH_KEY];
+const ALLOWED_KEYS: Readonly<Record<string, readonly string[]>> = {
+  [IF_SET_KEY]: [IF_SET_KEY, 'value', 'default'],
+  [WHEN_KEY]: [WHEN_KEY, 'value'],
+  [SWITCH_KEY]: [SWITCH_KEY, 'cases', 'default'],
+};
 const CONDITION_PATH = /^(input|config)(\.[a-zA-Z0-9_]+)+$/;
 const UNSAFE_PATH_SEGMENTS: ReadonlySet<string> = new Set([
   '__proto__',
@@ -60,8 +65,7 @@ export const validateConditionalNode = (node: PlainObject): string | undefined =
     return `A conditional value may use only one of ${DIRECTIVE_KEYS.join(', ')}.`;
   }
   const [directive] = directives;
-  const allowedKeys =
-    directive === SWITCH_KEY ? [directive, 'cases', 'default'] : [directive, 'value'];
+  const allowedKeys = ALLOWED_KEYS[directive];
   const unknownKey = Object.keys(node).find((key) => !allowedKeys.includes(key));
   if (unknownKey !== undefined) {
     return `${directive} does not support the key "${unknownKey}". Allowed keys: ${allowedKeys.join(
@@ -85,6 +89,9 @@ export type ConditionalSelection = { selected: false } | { selected: true; value
 
 const DROPPED: ConditionalSelection = { selected: false };
 
+const selectDefault = (node: PlainObject): ConditionalSelection =>
+  Object.hasOwn(node, 'default') ? { selected: true, value: node.default } : DROPPED;
+
 /**
  * Picks the branch of a conditional node for the given inputs. The chosen value is returned
  * unrendered. `resolve` reads an `input.*` or `config.*` path; `fail` reports a render error.
@@ -102,7 +109,7 @@ export const selectConditionalBranch = (
   const resolved = resolve(node[directive] as string);
 
   if (directive === IF_SET_KEY) {
-    return resolved === undefined ? DROPPED : { selected: true, value: node.value };
+    return resolved === undefined ? selectDefault(node) : { selected: true, value: node.value };
   }
   if (directive === WHEN_KEY) {
     if (resolved !== undefined && typeof resolved !== 'boolean') {
@@ -123,7 +130,7 @@ export const selectConditionalBranch = (
   if (resolved !== undefined && Object.hasOwn(cases, String(resolved))) {
     return { selected: true, value: cases[String(resolved)] };
   }
-  return Object.hasOwn(node, 'default') ? { selected: true, value: node.default } : DROPPED;
+  return selectDefault(node);
 };
 
 /** Throws when any conditional node in a request template is malformed. */

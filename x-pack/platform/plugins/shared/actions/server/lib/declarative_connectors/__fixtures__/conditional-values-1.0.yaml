@@ -75,6 +75,23 @@ actions:
           $when: input.dryRun
           value: All
       body: '{{ input.pod }}'
+  # Cloudflare: the input, or else the connector's own account.
+  listZones:
+    input:
+      type: object
+      properties:
+        accountId:
+          type: string
+      additionalProperties: false
+    request:
+      method: GET
+      baseUrl: '{{ config.baseUrl }}'
+      path: /client/v4/zones
+      query:
+        account.id:
+          $ifSet: input.accountId
+          value: '{{ input.accountId }}'
+          default: '{{ config.accountId }}'
   # Sentry: resolve in the next release when asked, otherwise plain resolved.
   resolveIssue:
     input:

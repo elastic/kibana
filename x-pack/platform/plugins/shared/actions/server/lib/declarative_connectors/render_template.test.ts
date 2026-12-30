@@ -95,6 +95,22 @@ describe('renderTemplateValue', () => {
       ).toEqual({ a: 1 });
     });
 
+    it('$ifSet falls back through nested defaults, and drops the key when none is set', () => {
+      const location = {
+        $ifSet: 'input.location',
+        value: '{{ input.location }}',
+        default: {
+          $ifSet: 'config.location',
+          value: '{{ config.location }}',
+        },
+      };
+      const render = (input: Record<string, unknown>, config: Record<string, unknown>) =>
+        renderTemplateValue({ location }, { input, config });
+      expect(render({ location: 'EU' }, { location: 'US' })).toEqual({ location: 'EU' });
+      expect(render({}, { location: 'US' })).toEqual({ location: 'US' });
+      expect(render({}, {})).toEqual({});
+    });
+
     it('$when includes the value only when true', () => {
       expect(renderTemplateValue({ q: { $when: 'input.dryRun', value: 'All' } }, ctx)).toEqual({
         q: 'All',

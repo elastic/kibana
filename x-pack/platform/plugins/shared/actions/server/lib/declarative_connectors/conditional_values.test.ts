@@ -36,10 +36,12 @@ describe('isConditionalNode', () => {
 describe('validateConditionalNode', () => {
   it.each([
     [{ $ifSet: 'input.a', value: 1 }, undefined],
+    [{ $ifSet: 'input.a', value: 1, default: 2 }, undefined],
     [{ $when: 'config.flag', value: 1 }, undefined],
     [{ $switch: 'input.a', cases: { x: 1 } }, undefined],
     [{ $switch: 'input.a', cases: { x: 1 }, default: 2 }, undefined],
     [{ $ifSet: 'input.a' }, '$ifSet requires a "value".'],
+    [{ $ifSet: 'input.a', default: 2 }, '$ifSet requires a "value".'],
     [{ $when: 'input.a' }, '$when requires a "value".'],
     [{ $switch: 'input.a' }, '$switch requires a non-empty "cases" object.'],
     [{ $switch: 'input.a', cases: {} }, '$switch requires a non-empty "cases" object.'],
@@ -74,6 +76,14 @@ describe('selectConditionalBranch', () => {
       expect(select(node, { input: { a } })).toEqual({ selected: true, value: 'v' });
     }
     expect(select(node, { input: {} })).toEqual({ selected: false });
+  });
+
+  it('$ifSet falls back to the default only for an unset input', () => {
+    const node = { $ifSet: 'input.a', value: 'v', default: 'D' };
+    for (const a of [false, 0, '', null, 'x']) {
+      expect(select(node, { input: { a } })).toEqual({ selected: true, value: 'v' });
+    }
+    expect(select(node, { input: {} })).toEqual({ selected: true, value: 'D' });
   });
 
   it('$when keeps the value only for true', () => {
@@ -112,6 +122,13 @@ describe('assertConditionalValuesAreValid', () => {
   it('names the action and finds nested malformed nodes', () => {
     expect(() =>
       assertConditionalValuesAreValid('ping', { body: [{ a: { $when: 'input.a' } }] }, fail)
+    ).toThrow('Action "ping": $when requires a "value".');
+    expect(() =>
+      assertConditionalValuesAreValid(
+        'ping',
+        { query: { a: { $ifSet: 'input.a', value: 1, default: { $when: 'input.b' } } } },
+        fail
+      )
     ).toThrow('Action "ping": $when requires a "value".');
   });
 });
