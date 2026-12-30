@@ -19,13 +19,11 @@ import {
 
 export interface ConnectorTypeIconProps extends Omit<EuiIconProps, 'type' | 'onError'> {
   actionTypeId: string;
-  iconUrl?: string;
   actionTypeRegistry?: ResolveConnectorTypeIconParams['actionTypeRegistry'];
 }
 
-const ConnectorTypeIconWithFallback: React.FC<ConnectorTypeIconProps> = ({
+export const ConnectorTypeIcon: React.FC<ConnectorTypeIconProps> = ({
   actionTypeId,
-  iconUrl,
   actionTypeRegistry,
   ...iconProps
 }) => {
@@ -35,8 +33,11 @@ const ConnectorTypeIconWithFallback: React.FC<ConnectorTypeIconProps> = ({
     basePath: http?.basePath,
     actionTypeRegistry,
     actionTypeId,
-    iconUrl: failedUrl === null ? iconUrl : undefined,
   });
+
+  if (failedUrl !== null && failedUrl !== icon) {
+    setFailedUrl(null);
+  }
 
   if (!icon || icon === failedUrl) {
     return <EuiIcon {...iconProps} type={DEFAULT_CONNECTOR_TYPE_ICON} />;
@@ -45,17 +46,8 @@ const ConnectorTypeIconWithFallback: React.FC<ConnectorTypeIconProps> = ({
   return (
     <EuiIcon
       {...iconProps}
-      key={typeof icon === 'string' ? icon : undefined}
       type={icon}
       onError={typeof icon === 'string' ? () => setFailedUrl(icon) : undefined}
     />
   );
 };
-
-/** Renders the connector icon and lets the surrounding Suspense boundary handle lazy icons. */
-export const ConnectorTypeIcon: React.FC<ConnectorTypeIconProps> = (props) => (
-  <ConnectorTypeIconWithFallback
-    key={JSON.stringify([props.actionTypeId, props.iconUrl])}
-    {...props}
-  />
-);

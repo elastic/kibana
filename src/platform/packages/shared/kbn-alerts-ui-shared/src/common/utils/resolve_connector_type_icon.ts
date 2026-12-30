@@ -35,7 +35,6 @@ export const resolveConnectorTypeIcon = ({
   includeRoute = true,
 }: ResolveConnectorTypeIconParams): IconType | undefined => {
   const iconPath = `/internal/actions/connector_types/${encodeURIComponent(actionTypeId)}/icon`;
-  // An img request cannot send Kibana's internal-origin header.
   const routeUrl = `${iconPath}?${ELASTIC_INTERNAL_ORIGIN_QUERY_PARAM}=true`;
 
   if (iconUrl) {

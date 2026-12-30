@@ -82,64 +82,53 @@ describe('ConnectorTypeIcon', () => {
     );
   });
 
-  it('falls back to the in-tree icon when the explicit URL fails', () => {
+  it('prefers the bundled icon over the registry and catalog', () => {
     renderWithKibana(
-      <ConnectorTypeIcon
-        actionTypeRegistry={actionTypeRegistry}
-        actionTypeId=".in-tree"
-        iconUrl="/internal/actions/connector_types/.in-tree/icon"
-        data-test-subj="icon"
-      />
+      <ConnectorTypeIcon actionTypeRegistry={actionTypeRegistry} actionTypeId=".in-tree" />
     );
-
-    const image = screen.getByTestId('icon');
-    expect(image).toHaveAttribute(
-      'src',
-      '/base/s/my-space/internal/actions/connector_types/.in-tree/icon?elasticInternalOrigin=true'
-    );
-    fireEvent.error(image);
 
     expect(screen.getByTestId('in-tree-icon')).toBeInTheDocument();
   });
 
-  it('uses the classic icon after an explicit URL fails when no in-tree icon exists', async () => {
+  it('uses the classic icon before trying the catalog route', async () => {
     renderWithKibana(
       <ConnectorTypeIcon
         actionTypeRegistry={actionTypeRegistry}
         actionTypeId=".classic"
-        iconUrl="/custom.svg"
         data-test-subj="icon"
       />
     );
-
-    fireEvent.error(screen.getByTestId('icon'));
 
     await waitFor(() =>
       expect(screen.getByTestId('icon')).toHaveAttribute('data-icon-type', 'logoSlack')
     );
   });
 
-  it('does not retry the catalog route when the explicit URL was the same route', async () => {
-    renderWithKibana(
-      <ConnectorTypeIcon actionTypeId={catalogOnlyId} iconUrl={relativeUrl} data-test-subj="icon" />
+  it('keeps the fallback on rerender and retries after switching connectors', async () => {
+    const { rerender } = renderWithKibana(
+      <ConnectorTypeIcon actionTypeId={catalogOnlyId} data-test-subj="icon" />
     );
 
-    expect(screen.getByTestId('icon')).toHaveAttribute('src', catalogUrl);
     fireEvent.error(screen.getByTestId('icon'));
     await waitFor(() =>
       expect(screen.getByTestId('icon')).toHaveAttribute('data-icon-type', 'plugs')
     );
-  });
 
-  it('shows plugs after both the explicit image and the catalog route fail', async () => {
-    renderWithKibana(
-      <ConnectorTypeIcon actionTypeId={catalogOnlyId} iconUrl="/custom.svg" data-test-subj="icon" />
+    rerender(<ConnectorTypeIcon actionTypeId={catalogOnlyId} size="xl" data-test-subj="icon" />);
+    expect(screen.getByTestId('icon')).toHaveAttribute('data-icon-type', 'plugs');
+
+    rerender(<ConnectorTypeIcon actionTypeId=".another/id" data-test-subj="icon" />);
+    expect(screen.getByTestId('icon')).toHaveAttribute(
+      'src',
+      '/base/s/my-space/internal/actions/connector_types/.another%2Fid/icon?elasticInternalOrigin=true'
     );
 
-    expect(screen.getByTestId('icon')).toHaveAttribute('src', '/base/s/my-space/custom.svg');
-    fireEvent.error(screen.getByTestId('icon'));
+    rerender(<ConnectorTypeIcon actionTypeId={catalogOnlyId} data-test-subj="icon" />);
     expect(screen.getByTestId('icon')).toHaveAttribute('src', catalogUrl);
-    fireEvent.error(screen.getByTestId('icon'));
+  });
+
+  it('shows plugs if the Kibana base path is unavailable', async () => {
+    render(<ConnectorTypeIcon actionTypeId={catalogOnlyId} data-test-subj="icon" />);
     await waitFor(() =>
       expect(screen.getByTestId('icon')).toHaveAttribute('data-icon-type', 'plugs')
     );
