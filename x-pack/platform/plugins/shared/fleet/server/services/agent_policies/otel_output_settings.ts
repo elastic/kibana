@@ -15,6 +15,11 @@ import {
   outputTypeSupportPresets,
 } from '../../../common/services/output_helpers';
 
+import {
+  type OtelFeature,
+  supportsOtelFeature,
+} from '../../../common/services/otel_component_versions';
+
 /**
  * Translates a Fleet Elasticsearch output into OpenTelemetry `elasticsearch` exporter settings.
  *
@@ -353,11 +358,18 @@ const calcNamedPresetSizing = (
  * Elasticsearch configuration. `endpoints` and authentication are added by the caller;
  * `index`/`logs_index` is deliberately not translated because a static index would disable
  * the dynamic `data_stream.*` routing that OTel integrations rely on.
+ *
+ * Settings that the collector of older agents rejects are only set for agents that accept them,
+ * see `OTEL_FEATURE_MIN_AGENT_VERSIONS`. Without `agentVersion` they are left out, so that the
+ * config can be loaded by any supported agent.
  */
 export const buildOtelEsExporterConfig = (
-  output: Output & PresetCapableOutput
+  output: Output & PresetCapableOutput,
+  agentVersion?: string
 ): Record<string, unknown> => {
   const settings = resolveEffectiveEsOutputSettings(output);
+  const supports = (feature: OtelFeature) => supportsOtelFeature(feature, agentVersion);
+  const retryOnDocumentStatus = supports('retry_on_document_status');
 
   // Beats opens one connection per host per worker, and the agent derives the OTel
   // connection bound the same way.
@@ -394,14 +406,16 @@ export const buildOtelEsExporterConfig = (
         // exporter requires a positive value and min_size is already floored at 1.
         max_size: Math.max(1, settings.bulkMaxSize),
         min_size: batchMinSize,
-        sizer: 'items',
+        ...(supports('sending_queue_batch_sizer') ? { sizer: 'items' } : {}),
       },
     },
     logs_dynamic_id: { enabled: true },
-    logs_dynamic_pipeline: { enabled: true },
-    include_source_on_error: true,
-    suppress_conflict_errors: true,
-    bulk_response_filter_path: BULK_RESPONSE_FILTER_PATH,
+    ...(supports('logs_dynamic_pipeline') ? { logs_dynamic_pipeline: { enabled: true } } : {}),
+    ...(supports('include_source_on_error') ? { include_source_on_error: true } : {}),
+    ...(supports('suppress_conflict_errors') ? { suppress_conflict_errors: true } : {}),
+    ...(supports('bulk_response_filter_path')
+      ? { bulk_response_filter_path: BULK_RESPONSE_FILTER_PATH }
+      : {}),
     retry:
       settings.maxRetries === 0
         ? { enabled: false }
@@ -413,8 +427,14 @@ export const buildOtelEsExporterConfig = (
             ...(settings.maxRetries > 0 ? { max_retries: settings.maxRetries } : {}),
             initial_interval: settings.backoffInit,
             max_interval: settings.backoffMax,
-            retry_on_status: [...DEFAULT_RETRY_ON_STATUS],
-            retry_on_document_status: [...DEFAULT_RETRY_ON_DOCUMENT_STATUS],
+            // Without `retry_on_document_status` the exporter retries documents on `retry_on_status`,
+            // and documents rejected with a 4xx must not be retried.
+            ...(retryOnDocumentStatus
+              ? {
+                  retry_on_status: [...DEFAULT_RETRY_ON_STATUS],
+                  retry_on_document_status: [...DEFAULT_RETRY_ON_DOCUMENT_STATUS],
+                }
+              : { retry_on_status: [...DEFAULT_RETRY_ON_DOCUMENT_STATUS] }),
           },
     compression: settings.compressionLevel > 0 ? 'gzip' : 'none',
     ...(settings.compressionLevel > 0

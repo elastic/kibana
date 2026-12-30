@@ -9,6 +9,7 @@ import {
   getPatchVariantVersions,
   getPatchVariantVersionsForMinors,
   resolveVariantVersion,
+  supportsOtelFeature,
 } from './otel_component_versions';
 
 const FEATURE_VERSIONS = {
@@ -33,7 +34,7 @@ describe('getPatchVariantVersions', () => {
   });
 
   it('has patch variants in the default table', () => {
-    expect(getPatchVariantVersions()).toEqual(['9.3.6', '9.4.3', '9.4.6', '9.5.2']);
+    expect(getPatchVariantVersions()).toEqual(['8.19.20', '9.3.6', '9.4.3', '9.4.6', '9.5.2']);
   });
 });
 
@@ -73,5 +74,52 @@ describe('resolveVariantVersion', () => {
 
   it('returns null for a version that cannot be parsed', () => {
     expect(resolveVariantVersion('not-a-version', FEATURE_VERSIONS)).toBeNull();
+  });
+});
+
+describe('supportsOtelFeature', () => {
+  const featureVersions = {
+    feature: ['8.19.20', '9.4.6', '9.5.2', '9.6.0'],
+    other: [] as string[],
+  };
+
+  it.each([
+    ['8.19.19', false],
+    ['8.19.20', true],
+    ['9.0.0', false],
+    ['9.3.9', false],
+    ['9.4.5', false],
+    ['9.4.6', true],
+    ['9.4.8', true],
+    ['9.5.1', false],
+    ['9.5.2', true],
+    ['9.6.0', true],
+    ['9.6.0-SNAPSHOT', true],
+    ['9.7.0', true],
+    ['10.0.0', true],
+  ])('for an agent on %s is %s', (agentVersion, expected) => {
+    expect(supportsOtelFeature('feature', agentVersion, featureVersions)).toBe(expected);
+  });
+
+  it('is false without an agent version', () => {
+    expect(supportsOtelFeature('feature', undefined, featureVersions)).toBe(false);
+  });
+
+  it('is false for a feature without versions', () => {
+    expect(supportsOtelFeature('other', '9.7.0', featureVersions)).toBe(false);
+  });
+
+  it('accepts every feature of the default table on 9.6.0', () => {
+    for (const feature of [
+      'retry_on_document_status',
+      'bulk_response_filter_path',
+      'suppress_conflict_errors',
+      'sending_queue_batch_sizer',
+      'include_source_on_error',
+      'logs_dynamic_pipeline',
+      'azure_auth',
+    ] as const) {
+      expect(supportsOtelFeature(feature, '9.6.0')).toBe(true);
+    }
   });
 });

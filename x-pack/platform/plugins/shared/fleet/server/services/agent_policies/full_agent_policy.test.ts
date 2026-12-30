@@ -2391,6 +2391,23 @@ describe('getFullAgentPolicy', () => {
       }
     );
 
+    it.each([
+      [{}, undefined],
+      [{ agentVersion: '9.4.6' }, '9.4.6'],
+      [{ standalone: true }, '9.7.0'],
+      [{ standalone: true, kubernetes: true }, '9.7.0'],
+      [{ standalone: true, agentVersion: '9.5.2' }, '9.5.2'],
+    ])('should pass the agent version %j to generateOtelcolConfig', async (options, expected) => {
+      mockAgentPolicy({});
+      jest.spyOn(appContextService, 'getKibanaVersion').mockReturnValue('9.7.0');
+
+      await getFullAgentPolicy(createSavedObjectClientMock(), 'agent-policy', options);
+
+      expect(mockedGenerateOtelcolConfig).toHaveBeenCalledWith(
+        expect.objectContaining({ agentVersion: expected })
+      );
+    });
+
     it('should call generateOtelcolConfig with packageInfoCache', async () => {
       const packageInfo: PackageInfo = {
         name: 'otelpackage',
