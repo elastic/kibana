@@ -11,7 +11,6 @@ import { schema } from '@kbn/config-schema';
 import type { FleetAuthz } from '../../../common';
 import { API_VERSIONS } from '../../../common/constants';
 import { getRouteRequiredAuthz, type FleetAuthzRouter } from '../../services/security';
-import { parseExperimentalConfigValue } from '../../../common/experimental_features';
 
 import { AGENT_API_ROUTES } from '../../constants';
 import {
@@ -46,7 +45,6 @@ import {
   BulkMigrateAgentsResponseSchema,
 } from '../../types';
 import * as AgentService from '../../services/agents';
-import type { FleetConfigType } from '../..';
 
 import {
   BulkChangeAgentsPrivilegeLevelRequestSchema,
@@ -125,11 +123,7 @@ import { bulkRollbackAgentHandler, rollbackAgentHandler } from './rollback_handl
 import { bulkRestartAgentsHandler, restartAgentHandler } from './restart_handler';
 import { generateReportHandler } from './generate_report_handler';
 
-export const registerAPIRoutes = (router: FleetAuthzRouter, config: FleetConfigType) => {
-  const experimentalFeatures = parseExperimentalConfigValue(
-    config.enableExperimental || [],
-    config.experimentalFeatures || {}
-  );
+export const registerAPIRoutes = (router: FleetAuthzRouter) => {
   // Get one
   router.versioned
     .get({

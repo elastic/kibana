@@ -84,7 +84,7 @@ export function registerRoutes(
 
   // Conditional config routes
   if (config.agents.enabled) {
-    registerAgentAPIRoutes(fleetAuthzRouter, config);
+    registerAgentAPIRoutes(fleetAuthzRouter);
     registerEnrollmentApiKeyRoutes(fleetAuthzRouter);
   }
 }
