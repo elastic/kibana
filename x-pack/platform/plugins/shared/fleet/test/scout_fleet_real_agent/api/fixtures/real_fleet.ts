@@ -6,12 +6,14 @@
  */
 
 import execa from 'execa';
+import semver from 'semver';
 import { maybeCreateDockerNetwork, verifyDockerInstalled } from '@kbn/es';
 import type { EsClient, ScoutLogger } from '@kbn/scout';
 
 const API_VERSION_HEADER = { 'elastic-api-version': '2023-10-31' };
 const FLEET_SERVER_CONTAINER = 'scout-fleet-server';
 const AGENT_IMAGE = 'docker.elastic.co/elastic-agent/elastic-agent';
+const ARTIFACTS_API_VERSIONS_URL = 'https://artifacts-api.elastic.co/v1/versions';
 const FLEET_SERVER_TIMEOUT_MS = 3 * 60 * 1000;
 const AGENT_ONLINE_TIMEOUT_MS = 3 * 60 * 1000;
 export const REAL_FLEET_SETUP_TIMEOUT_MS = 10 * 60 * 1000;
@@ -35,14 +37,17 @@ export interface EnrolledAgent {
 
 export interface RealFleet {
   fleetServerUrl: string;
+  /** The version of Fleet Server, and of the agents enrolled without a `version`. */
+  agentVersion: string;
   /**
    * Starts an Elastic Agent container enrolled into the agent policy and waits until it is online.
    * With `allowUnhealthy` it also accepts an agent that checked in as degraded or in error, for
-   * policies with inputs that cannot run against a real service.
+   * policies with inputs that cannot run against a real service. `version` is the image tag of the
+   * agent, the stack version by default.
    */
   enrollAgent: (
     agentPolicyId: string,
-    options?: { allowUnhealthy?: boolean }
+    options?: { allowUnhealthy?: boolean; version?: string }
   ) => Promise<EnrolledAgent>;
 }
 
@@ -88,6 +93,61 @@ const getAgentVersion = async (kbnClient: KbnClientLike): Promise<string> => {
   // The build hash is a placeholder (`XXXXXXXX...`) when Kibana runs from source
   const isSnapshot = version.build_snapshot || version.build_hash.startsWith('XXXXXXXXXXXXXXX');
   return `${version.number}${isSnapshot ? '-SNAPSHOT' : ''}`;
+};
+
+const hasAgentImage = async (version: string): Promise<boolean> =>
+  execa('docker', ['manifest', 'inspect', `${AGENT_IMAGE}:${version}`]).then(
+    () => true,
+    () => false
+  );
+
+/**
+ * Resolves the agent image of the newest minor version older than `currentVersion` that `range`
+ * accepts, such as `<major>.x` for the previous minor or `<major - 1>.x` for the last minor of the
+ * previous major. The artifacts API also lists versions whose image is not published yet: the newest
+ * released patch with an image is used, and a snapshot of the same minor when there is none.
+ * `envVar` overrides the resolution.
+ */
+export const resolveOlderAgentVersion = async (
+  currentVersion: string,
+  range: string,
+  envVar: string
+): Promise<string> => {
+  const override = process.env[envVar];
+  if (override) {
+    return override;
+  }
+  const current = semver.coerce(currentVersion)!;
+  const response = await fetch(ARTIFACTS_API_VERSIONS_URL);
+  if (!response.ok) {
+    throw new Error(`Listing the agent versions failed: ${response.status}, set ${envVar}`);
+  }
+  const { versions } = (await response.json()) as { versions: string[] };
+  const olderMinors = versions
+    .map((version) => semver.parse(version))
+    .filter(
+      (version): version is semver.SemVer =>
+        version !== null &&
+        semver.satisfies(version.version, range, { includePrerelease: true }) &&
+        (version.major < current.major ||
+          (version.major === current.major && version.minor < current.minor))
+    )
+    .sort(semver.rcompare);
+  if (!olderMinors.length) {
+    throw new Error(`No agent version older than ${currentVersion} in ${range}, set ${envVar}`);
+  }
+  const { major, minor } = olderMinors[0];
+  const candidates = olderMinors.filter(
+    (version) => version.major === major && version.minor === minor
+  );
+  const released = candidates.filter(({ prerelease }) => prerelease.length === 0);
+  const snapshots = candidates.filter(({ prerelease }) => prerelease[0] === 'SNAPSHOT');
+  for (const { raw } of [...released, ...snapshots]) {
+    if (await hasAgentImage(raw)) {
+      return raw;
+    }
+  }
+  throw new Error(`No agent image for ${major}.${minor}, set ${envVar}`);
 };
 
 const removeContainer = async (name: string) => {
@@ -248,7 +308,7 @@ export const startRealFleet = async (
 
     const enrollAgent = async (
       agentPolicyId: string,
-      options: { allowUnhealthy?: boolean } = {}
+      options: { allowUnhealthy?: boolean; version?: string } = {}
     ): Promise<EnrolledAgent> => {
       const acceptedStatuses = options.allowUnhealthy
         ? ['online', 'degraded', 'error']
@@ -268,7 +328,8 @@ export const startRealFleet = async (
         .toString(36)
         .slice(2, 6)}`;
       agentContainers.add(hostname);
-      log.info(`[fleet_real_agent] enrolling ${hostname} into ${agentPolicyId}`);
+      const version = options.version ?? agentVersion;
+      log.info(`[fleet_real_agent] enrolling ${hostname} (${version}) into ${agentPolicyId}`);
       await execa('docker', [
         'run',
         '--net',
@@ -289,7 +350,7 @@ export const startRealFleet = async (
         `FLEET_ENROLLMENT_TOKEN=${enrollmentKey}`,
         '--env',
         'FLEET_INSECURE=true',
-        `${AGENT_IMAGE}:${agentVersion}`,
+        `${AGENT_IMAGE}:${version}`,
       ]);
 
       const agentId = await waitFor(
@@ -317,7 +378,7 @@ export const startRealFleet = async (
       };
     };
 
-    return { realFleet: { fleetServerUrl, enrollAgent }, stop };
+    return { realFleet: { fleetServerUrl, agentVersion, enrollAgent }, stop };
   } catch (error) {
     // do not leave the containers running and the port taken when the setup fails
     await stop();
