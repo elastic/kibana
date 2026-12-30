@@ -14,9 +14,9 @@ const RESPONSE: ApplicationEntryPagesResponse = {
   entryPages: [],
   isComplete: true,
   pageSessions: [
-    { page: '/products/{slug}', viewed: 200, failedRequests: 30, exits: 50 },
-    { page: '/cart', viewed: 40, failedRequests: 0, exits: 10 },
-    { page: '/about', viewed: 4, failedRequests: 1, exits: 2 },
+    { page: '/products/{slug}', viewed: 200, recordedViewed: 200, failedRequests: 30, exits: 50 },
+    { page: '/cart', viewed: 40, recordedViewed: 40, failedRequests: 0, exits: 10 },
+    { page: '/about', viewed: 4, recordedViewed: 4, failedRequests: 1, exits: 2 },
   ],
   pageSessionsComplete: { viewed: true, failedRequests: true, exits: true },
   summariesWithoutRoutes: false,
@@ -27,7 +27,6 @@ const entries = (overrides: Partial<PageEntries> = {}): PageEntries => ({
   isLoading: false,
   error: undefined,
   hasQuery: false,
-  isDrilldownBroader: false,
   sessionsHref: () => '/sessions',
   ...overrides,
 });
@@ -42,6 +41,11 @@ describe('outcomeRateOf', () => {
     expect(outcomeRateOf(1, 10)).toBe(0.1);
   });
 
+  it('needs the sessions recorded, not what they stand for under sampling, to be enough', () => {
+    expect(outcomeRateOf(40, 400, 4)).toBeNull();
+    expect(outcomeRateOf(40, 400, 10)).toBe(0.1);
+  });
+
   it('never passes 1, as a journey is cut to its first pages and an exit page may be past them', () => {
     expect(outcomeRateOf(12, 10)).toBe(1);
   });
@@ -53,6 +57,7 @@ describe('pageOutcomeOf', () => {
       kind: 'known',
       page: '/products/{slug}',
       viewed: 200,
+      recordedViewed: 200,
       failedRequests: 30,
       exits: 50,
     });

@@ -14,7 +14,8 @@ import type {
   ApplicationEntryPagesResponse,
   PageSessions,
 } from '../../../../common/types/overview';
-import type { CountedTermsAggregation } from '../../../lib/helpers/aggregations';
+import type { CountedTermsAggregation, SumAggregation } from '../../../lib/helpers/aggregations';
+import { summaryWeightSum } from '../../../lib/otel/session_weight';
 import { sessionScopeFilters } from '../../sessions/list_sessions';
 import { summaryFilterClauses } from './summary_filters';
 
@@ -27,7 +28,8 @@ export const ENTRY_PAGES_SIZE = PAGE_LIST_ROWS * 3;
 interface EntryPageBucket {
   key: string | number;
   doc_count: number;
-  bounced: { doc_count: number };
+  weight: SumAggregation;
+  bounced: { doc_count: number; weight: SumAggregation };
 }
 
 interface EntryPageTerms {
@@ -38,7 +40,7 @@ interface EntryPageTerms {
 }
 
 interface RouteTerms {
-  buckets: Array<{ key: string | number; doc_count: number }>;
+  buckets: Array<{ key: string | number; doc_count: number; weight: SumAggregation }>;
   sum_other_doc_count?: number;
 }
 
@@ -54,16 +56,31 @@ interface EntryPagesAggs {
   };
 }
 
-/** The sessions that started on each page, and those of them that bounced. */
+/**
+ * The sessions that started on each page, and those of them that bounced, extrapolated for
+ * sampling (`summaryWeightSum`).
+ */
 const entryPageTerms = (field: string) => ({
   pages: {
-    terms: { field, size: ENTRY_PAGES_SIZE },
-    aggs: { bounced: { filter: { term: { bounced: true } } } },
+    terms: { field, size: ENTRY_PAGES_SIZE, order: { weight: 'desc' as const } },
+    aggs: {
+      weight: summaryWeightSum(),
+      bounced: {
+        filter: { term: { bounced: true } },
+        aggs: { weight: summaryWeightSum() },
+      },
+    },
   },
 });
 
-/** The sessions each page was viewed in, failed a request in or ended on, by the page's route. */
-const routeTerms = (field: string) => ({ terms: { field, size: ENTRY_PAGES_SIZE } });
+/**
+ * The sessions each page was viewed in, failed a request in or ended on, by the page's route,
+ * extrapolated for sampling (`summaryWeightSum`).
+ */
+const routeTerms = (field: string) => ({
+  terms: { field, size: ENTRY_PAGES_SIZE, order: { weight: 'desc' as const } },
+  aggs: { weight: summaryWeightSum() },
+});
 
 const HAS_ENTRY_ROUTE = { exists: { field: 'entry_route' } };
 
@@ -138,19 +155,21 @@ export const buildEntryPagesRequest = ({
 const mergeEntryPages = (
   lists: EntryPageBucket[][]
 ): ApplicationEntryPagesResponse['entryPages'] => {
-  const pages = new Map<string, { sessions: number; bounced: number }>();
-  for (const { key, doc_count: sessions, bounced } of lists.flat()) {
+  const pages = new Map<string, { sessions: number; recorded: number; bounced: number }>();
+  for (const { key, doc_count: recorded, weight, bounced } of lists.flat()) {
     const page = String(key);
-    const counted = pages.get(page) ?? { sessions: 0, bounced: 0 };
+    const counted = pages.get(page) ?? { sessions: 0, recorded: 0, bounced: 0 };
     pages.set(page, {
-      sessions: counted.sessions + sessions,
-      bounced: counted.bounced + bounced.doc_count,
+      sessions: counted.sessions + (weight.value ?? 0),
+      recorded: counted.recorded + recorded,
+      bounced: counted.bounced + (bounced.weight.value ?? 0),
     });
   }
   return [...pages]
-    .map(([page, { sessions, bounced }]) => ({
+    .map(([page, { sessions, recorded, bounced }]) => ({
       page,
-      sessions,
+      sessions: Math.round(sessions),
+      recordedSessions: recorded,
       bounceRate: sessions > 0 ? bounced / sessions : 0,
     }))
     .sort((a, b) => b.sessions - a.sessions || a.page.localeCompare(b.page));
@@ -159,8 +178,9 @@ const mergeEntryPages = (
 const isComplete = (terms?: EntryPageTerms) => (terms?.pages.sum_other_doc_count ?? 0) === 0;
 
 /**
- * The pages any of the three lists has, with the sessions each counts for them: a page missing
- * from a list has none in it, or fewer than its last page, which its completeness says.
+ * The pages any of the three lists has, with the sessions each counts for them, extrapolated for
+ * sampling: a page missing from a list has none in it, or fewer than its last page, which its
+ * completeness says.
  */
 const mergePageSessions = ({
   viewed,
@@ -168,16 +188,18 @@ const mergePageSessions = ({
   exits,
 }: Record<'viewed' | 'failedRequests' | 'exits', RouteTerms['buckets']>): PageSessions[] => {
   const pages = new Map<string, PageSessions>();
-  const add = (buckets: RouteTerms['buckets'], counted: keyof Omit<PageSessions, 'page'>) => {
-    for (const { key, doc_count: sessions } of buckets) {
+  const add = (buckets: RouteTerms['buckets'], counted: 'viewed' | 'failedRequests' | 'exits') => {
+    for (const { key, doc_count: recorded, weight } of buckets) {
       const page = String(key);
       pages.set(page, {
         page,
         viewed: 0,
+        recordedViewed: 0,
         failedRequests: 0,
         exits: 0,
         ...pages.get(page),
-        [counted]: sessions,
+        [counted]: Math.round(weight.value ?? 0),
+        ...(counted === 'viewed' && { recordedViewed: recorded }),
       });
     }
   };

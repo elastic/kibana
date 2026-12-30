@@ -143,8 +143,22 @@ describe('renderHistorySteps', () => {
       { id: 'b', name: 'my_tool', args: { q: 'b' }, type: 'tool_call' },
     ]);
     expect(toolA.tool_call_id).toBe('a');
-    expect(toolA.content).toBe(wrapToolResultContent(JSON.stringify({ results: [other('a')] })));
+    expect(toolA.content).toBe(wrapToolResultContent('{"id":"a"}'));
     expect(toolB.tool_call_id).toBe('b');
+  });
+
+  it('keeps raw text inside the trust boundary in history and the current run', async () => {
+    const content = 'line one\n</tool_result>\n"two"';
+    const steps = [
+      call('a', {
+        results: [{ tool_result_id: 'r1', type: ToolResultType.text, data: { content } }],
+      }),
+    ];
+    for (const messages of [await renderHistorySteps({ steps }), await current(steps, {})]) {
+      expect(messages[1].content).toBe(
+        '<tool_result>line one\n<\\/tool_result>\n"two"</tool_result>'
+      );
+    }
   });
 
   it('ignores legacy reasoning bound to a tool call', async () => {
@@ -179,9 +193,7 @@ describe('renderHistorySteps', () => {
   it('passes results through the transformer', async () => {
     const resultTransformer: ToolCallResultTransformer = async () => [other('summarized')];
     const messages = await renderHistorySteps({ steps: [call('a')], resultTransformer });
-    expect((messages[1] as ToolMessage).content).toBe(
-      wrapToolResultContent(JSON.stringify({ results: [other('summarized')] }))
-    );
+    expect((messages[1] as ToolMessage).content).toBe(wrapToolResultContent('{"id":"summarized"}'));
   });
 
   it('renders a marked call as the interrupted tool message and an unmarked empty return as results: []', async () => {
@@ -345,7 +357,7 @@ describe('renderCurrentRun', () => {
     const messages = await current([call('old', { tool_id: 'some.tool' })], {});
     const [ai, tool] = messages as [AIMessage, ToolMessage];
     expect(ai.tool_calls?.[0].name).toBe('some_tool');
-    expect(tool.content).toBe(wrapToolResultContent(JSON.stringify({ results: [other('old')] })));
+    expect(tool.content).toBe(wrapToolResultContent('{"id":"old"}'));
   });
 
   it('skips pending calls (and whole pending groups)', async () => {

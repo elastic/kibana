@@ -54,8 +54,11 @@ interface SaveOptions {
   /** Shows the change in the lists right away, without waiting for them to load again. */
   updateLists?: (lists: BoostLists) => BoostLists;
   successToast: string;
+  successText?: string;
   errorToast: { title: string; description: string };
 }
+
+export type SaveProfileOptions = Pick<SaveOptions, 'successText'> & { isNew: boolean };
 
 const SAVE_ERROR_CODES: readonly SaveErrorCode[] = ['name_in_use', 'priority_tie'];
 
@@ -87,7 +90,7 @@ const toError = (error: unknown): Error =>
  */
 const runSave = async (
   { services, queryClient }: SaveContext,
-  { run, updateLists, successToast, errorToast }: SaveOptions
+  { run, updateLists, successToast, successText = SAVED_TOAST_TEXT, errorToast }: SaveOptions
 ): Promise<SaveOutcome> => {
   try {
     await run();
@@ -113,7 +116,7 @@ const runSave = async (
       (lists) => lists && updateLists(lists)
     );
   }
-  services.notifications.toasts.addSuccess({ title: successToast, text: SAVED_TOAST_TEXT });
+  services.notifications.toasts.addSuccess({ title: successToast, text: successText });
   queryClient.invalidateQueries({ queryKey: BOOST_QUERY_KEYS.all });
   return { status: 'saved' };
 };
@@ -129,7 +132,7 @@ const withProfile = (lists: BoostLists, profile: BoostProfile): BoostLists => ({
 export const saveProfileWithToasts = (
   context: SaveContext,
   profile: BoostProfileInput,
-  isNew: boolean
+  { isNew, successText }: SaveProfileOptions
 ): Promise<SaveOutcome> => {
   const { name } = profile;
   return runSave(context, {
@@ -137,6 +140,7 @@ export const saveProfileWithToasts = (
     // The rule flyout selects a profile it creates right away, so the profile has to be listed.
     updateLists: (lists) => withProfile(lists, { ...profile, is_builtin: false }),
     successToast: getProfileSavedToast(name),
+    successText,
     errorToast: isNew
       ? { title: CREATE_PROFILE_ERROR_TOAST, description: getCreateProfileErrorDescription(name) }
       : { title: SAVE_PROFILE_ERROR_TOAST, description: getSaveProfileErrorDescription(name) },

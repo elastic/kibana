@@ -11,6 +11,8 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EuiSuperSelectTestHarness } from '@kbn/test-eui-helpers';
+import type { SolutionId } from '@kbn/core-chrome-browser';
+import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { type MetricsGridSettings } from '@kbn/discover-utils';
 import { FEATURE_FLAGS } from '../../../common/constants';
 import { ExternalServicesProvider } from '../../../context/external_services';
@@ -45,6 +47,13 @@ const defaultSettings: MetricsGridSettings = {
   searchTerm: '',
 };
 
+const createChromeMock = (solutionNavId: SolutionId | null) => {
+  const chrome = chromeServiceMock.createStartContract();
+  chrome.getActiveSolutionNavId.mockReturnValue(solutionNavId);
+
+  return chrome;
+};
+
 const counterSelect = new EuiSuperSelectTestHarness('metricsExperienceGridSettingsCounterSelect');
 const gaugeSelect = new EuiSuperSelectTestHarness('metricsExperienceGridSettingsGaugeSelect');
 const histogramSelect = new EuiSuperSelectTestHarness(
@@ -56,7 +65,12 @@ const renderFlyout = (
   {
     isHeatmapsEnabled = true,
     isExemplarsEnabled = false,
-  }: { isHeatmapsEnabled?: boolean; isExemplarsEnabled?: boolean } = {}
+    solutionNavId = 'oblt',
+  }: {
+    isHeatmapsEnabled?: boolean;
+    isExemplarsEnabled?: boolean;
+    solutionNavId?: SolutionId | null;
+  } = {}
 ) =>
   render(
     <ExternalServicesProvider
@@ -65,6 +79,7 @@ const renderFlyout = (
           [FEATURE_FLAGS.IS_HEATMAPS_ENABLED]: isHeatmapsEnabled,
           [FEATURE_FLAGS.IS_EXEMPLARS_ENABLED]: isExemplarsEnabled,
         }),
+        chrome: createChromeMock(solutionNavId),
       }}
     >
       {ui}
@@ -330,6 +345,25 @@ describe('GridSettingsFlyout', () => {
         onGridSettingsChange={jest.fn()}
         onClose={jest.fn()}
       />
+    );
+
+    expect(
+      screen.queryByTestId('metricsExperienceGridSettingsExemplarsSwitch')
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['a Security space or project', 'security'],
+    ['a Search space or project', 'es'],
+    ['a classic space', null],
+  ] as const)('hides the exemplars switch in %s, where nothing is drawn', (_, solutionNavId) => {
+    renderFlyout(
+      <GridSettingsFlyout
+        gridSettings={defaultSettings}
+        onGridSettingsChange={jest.fn()}
+        onClose={jest.fn()}
+      />,
+      { isExemplarsEnabled: true, solutionNavId }
     );
 
     expect(

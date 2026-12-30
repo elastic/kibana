@@ -8,10 +8,12 @@
  */
 
 import { lazySchema, z } from '@kbn/zod/v4';
+import { TriggerQuotaSchema } from './trigger_quota_schema';
 
 export const AlertRuleTriggerSchema = lazySchema(() =>
   z.object({
     type: z.literal('alert'),
+    quota: TriggerQuotaSchema.optional(),
   })
 );
 

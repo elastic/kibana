@@ -150,17 +150,25 @@ export interface EntryPage {
    * path of its URL without one, or in a summary written before routes were kept.
    */
   page: string;
+  /** Extrapolated for session sampling. */
   sessions: number;
+  /** The sessions recorded, which the minimum sample sizes are for. */
+  recordedSessions: number;
   /** The share of these sessions that left without visiting another page, from 0 to 1. */
   bounceRate: number;
 }
 
-/** The sessions that viewed a page, those with a failed request on it and those that ended on it. */
+/**
+ * The sessions that viewed a page, those with a failed request on it and those that ended on it,
+ * extrapolated for session sampling.
+ */
 export interface PageSessions {
   /** The page as Top pages names it, as `EntryPage.page`. */
   page: string;
   /** The sessions that viewed the page among their first pages: what the rates are of. */
   viewed: number;
+  /** The sessions recorded that `viewed` stands for, which the minimum sample size is for. */
+  recordedViewed: number;
   /** The sessions with at least one failed HTTP request on the page. */
   failedRequests: number;
   /** The sessions whose last page was this one. */

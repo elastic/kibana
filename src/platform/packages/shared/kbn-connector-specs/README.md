@@ -265,6 +265,9 @@ auth: {
 }
 ```
 
+The shared `webhook` auth type stores a sensitive `webhookUrl` and validates it against the
+Actions allowed-host configuration. Connector actions send requests to this URL explicitly.
+
 ### Schema
 
 A single Zod schema containing all connector config fields and any secrets fields outside of the standard auth schemas
@@ -287,6 +290,10 @@ Actions define what the connector can do:
 actions: {
   actionName: {
     isTool?: boolean,              // Whether this action is a tool (for AI workflows)
+    supportedAuthTypes?: ['basic'], // Auth types allowed to execute this action
+    unsupportedAuthTypeMessages?: { // Optional auth-specific execution errors
+      oauth: 'Use basic authentication for this action.',
+    },
     input: z.ZodSchema,            // Input validation schema
     output?: z.ZodSchema,          // Output validation schema (optional)
     handler: async (ctx, input) => {
@@ -299,6 +306,11 @@ actions: {
   },
 }
 ```
+
+Omit `supportedAuthTypes` when every auth type can execute the action. When present, the list is
+validated against the connector's declared auth types and enforced before the action handler runs.
+Workflows also uses it to mark actions that the selected connector can't run. Use
+`unsupportedAuthTypeMessages` when an auth type needs a clearer error than the generic one.
 
 ### Test
 
@@ -319,6 +331,9 @@ Test handler contract: **throw on failure**; do not return an `{ ok }` flag. A r
 return value (including `{}` or optional data) is treated as success. Set `enabled: true` only
 after migrating the handler to this contract. An inbound-only spec (events, no actions) keeps
 `enabled: false`: Test is an outbound call.
+
+The contract test treats the connection test as a read. If it sends a `POST`, for example a test message
+to a webhook, list that request in the `queries` of `_test` in `vendor_api/fixtures.json`.
 
 ### Policies (Optional)
 

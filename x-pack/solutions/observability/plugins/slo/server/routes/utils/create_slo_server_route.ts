@@ -17,6 +17,7 @@ import {
   SLOError,
   SLONotFound,
   SLOIdConflict,
+  SLIIndexRoundingScheduleFull,
   SLOOperationTimeout,
   SLOResourcesNotInstalled,
   SecurityException,
@@ -32,7 +33,7 @@ export function handleSLOError(error: SLOError): Boom {
     return notFound(error.message);
   }
 
-  if (error instanceof SLOIdConflict) {
+  if (error instanceof SLOIdConflict || error instanceof SLIIndexRoundingScheduleFull) {
     return conflict(error.message);
   }
 

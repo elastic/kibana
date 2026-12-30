@@ -107,13 +107,39 @@ export const sweepWorkflows = async ({
     });
     return [];
   }
+  return disableAndCancelWorkflows({
+    mgmt,
+    disableTargets: buildDisableTargets(spaceIds),
+    cancelTargets: buildCancelTargets(spaceIds),
+    request,
+    failures,
+  });
+};
+
+/**
+ * Disable the given workflows, then cancel the executions of the cancel targets. Returns the
+ * workflows this call turned off; one that is missing or already off is not a failure.
+ */
+export const disableAndCancelWorkflows = async ({
+  mgmt,
+  disableTargets,
+  cancelTargets,
+  request,
+  failures,
+}: {
+  mgmt: ManagementApi;
+  disableTargets: MaintenanceWorkflowTarget[];
+  cancelTargets: MaintenanceWorkflowTarget[];
+  request: KibanaRequest;
+  failures: SignificantEventsMaintenanceFailure[];
+}): Promise<MaintenanceWorkflowTarget[]> => {
   const newlyDisabled: MaintenanceWorkflowTarget[] = [];
-  for (const target of buildDisableTargets(spaceIds)) {
+  for (const target of disableTargets) {
     if (await disableWorkflow(mgmt, target, request, failures)) {
       newlyDisabled.push(target);
     }
   }
-  for (const target of buildCancelTargets(spaceIds)) {
+  for (const target of cancelTargets) {
     await cancelTargetExecutions(mgmt, target, request, failures);
   }
   return newlyDisabled;

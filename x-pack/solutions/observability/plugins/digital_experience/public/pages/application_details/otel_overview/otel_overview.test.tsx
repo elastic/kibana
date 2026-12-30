@@ -185,14 +185,14 @@ const respond = respondWith(1533);
 
 const ENTRY_PAGES_RESPONSE: ApplicationEntryPagesResponse = {
   entryPages: [
-    { page: '/', sessions: 30, bounceRate: 0.4 },
-    { page: '/products', sessions: 10, bounceRate: 0.1 },
+    { page: '/', sessions: 30, recordedSessions: 30, bounceRate: 0.4 },
+    { page: '/products', sessions: 10, recordedSessions: 10, bounceRate: 0.1 },
   ],
   hasSummaries: true,
   isComplete: true,
   pageSessions: [
-    { page: '/', viewed: 100, failedRequests: 25, exits: 20 },
-    { page: '/cart', viewed: 40, failedRequests: 8, exits: 30 },
+    { page: '/', viewed: 100, recordedViewed: 100, failedRequests: 25, exits: 20 },
+    { page: '/cart', viewed: 40, recordedViewed: 40, failedRequests: 8, exits: 30 },
   ],
   pageSessionsComplete: { viewed: true, failedRequests: true, exits: true },
   summariesWithoutRoutes: false,
@@ -258,6 +258,8 @@ const USAGE_RESPONSE: ApplicationUsageResponse = {
   ],
   breakdowns: {
     pageLoads: 9,
+    regions: [],
+    cities: [],
     browsers: [{ name: 'Chrome', pageLoads: 9, lcpP75Ms: null, inpP75Ms: null, jsErrors: null }],
     operatingSystems: [
       { name: 'macOS', pageLoads: 9, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },

@@ -64,7 +64,7 @@ const setup = (overrides: Partial<Parameters<typeof useAiReviews>[0]> = {}) => {
     editorModel: { current: undefined },
     http: {},
     notifications: {},
-    isNlToEsqlEnabled: true,
+    isAiAvailable: true,
     onUpdateAndSubmitQuery,
     telemetryService: {},
     expandToFitContent: jest.fn(),
@@ -181,7 +181,7 @@ describe('useAiReviews', () => {
     });
 
     it('turns the AI flows off together when natural language to ES|QL is not enabled', () => {
-      setup({ isNlToEsqlEnabled: false });
+      setup({ isAiAvailable: false });
 
       for (const mock of [mockUseCommentToEsql, mockUseSuggestFix, mockUseGhostLineHint]) {
         expect(mock.mock.calls[0][0].isEnabled).toBe(false);

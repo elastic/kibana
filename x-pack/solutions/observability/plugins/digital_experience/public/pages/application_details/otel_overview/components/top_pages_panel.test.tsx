@@ -426,12 +426,12 @@ describe('TopPagesPanel', () => {
     const RESPONSE: ApplicationEntryPagesResponse = {
       hasSummaries: true,
       // So that the page's entries and bounce rate are known, and only its new columns are not
-      entryPages: [{ page: '/rare', sessions: 20, bounceRate: 0.1 }],
+      entryPages: [{ page: '/rare', sessions: 20, recordedSessions: 20, bounceRate: 0.1 }],
       isComplete: true,
       pageSessions: [
-        { page: '/busy', viewed: 200, failedRequests: 30, exits: 50 },
-        { page: '/calm', viewed: 40, failedRequests: 0, exits: 4 },
-        { page: '/rare', viewed: 6, failedRequests: 3, exits: 3 },
+        { page: '/busy', viewed: 200, recordedViewed: 200, failedRequests: 30, exits: 50 },
+        { page: '/calm', viewed: 40, recordedViewed: 40, failedRequests: 0, exits: 4 },
+        { page: '/rare', viewed: 6, recordedViewed: 6, failedRequests: 3, exits: 3 },
       ],
       pageSessionsComplete: { viewed: true, failedRequests: true, exits: true },
       summariesWithoutRoutes: false,
@@ -457,7 +457,6 @@ describe('TopPagesPanel', () => {
             isLoading: false,
             error: undefined,
             hasQuery: false,
-            isDrilldownBroader: false,
             sessionsHref,
             ...overrides,
           }}

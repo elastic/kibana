@@ -17,7 +17,7 @@ import { TIMESTAMP } from '../fields';
 import { METRIC_SERIES_RULE_NAME_SUFFIX } from '../../significant_events/rules/metric_series_contract';
 import { getMetricSeriesRuleSchedule } from '../../significant_events/rules/schedule';
 
-const RULE_INSTALL_CONCURRENCY = 10;
+export const RULE_INSTALL_CONCURRENCY = 10;
 
 export class InstallQueriesError extends Error {
   constructor(

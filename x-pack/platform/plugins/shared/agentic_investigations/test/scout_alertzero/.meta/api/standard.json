@@ -1,5 +1,5 @@
 {
-  "sha1": "99eb31166a08d7d1bd1b0117e81c55ab8a5f0f63",
+  "sha1": "876c10b0dc44b958db0e040537eae1de63bb7383",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -728,7 +728,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 117,
+        "line": 118,
         "column": 18
       }
     },
@@ -742,7 +742,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 141,
+        "line": 142,
         "column": 20
       }
     },
@@ -756,7 +756,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 149,
+        "line": 150,
         "column": 81
       }
     },
@@ -770,7 +770,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 158,
+        "line": 159,
         "column": 13
       }
     },
@@ -784,7 +784,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 164,
+        "line": 165,
         "column": 7
       }
     },
@@ -798,7 +798,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 173,
+        "line": 174,
         "column": 57
       }
     },
@@ -812,7 +812,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 182,
+        "line": 183,
         "column": 14
       }
     },
@@ -826,7 +826,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 186,
+        "line": 187,
         "column": 79
       }
     },
@@ -840,7 +840,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 196,
+        "line": 197,
         "column": 91
       }
     },
@@ -854,8 +854,22 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 202,
+        "line": 203,
         "column": 7
+      }
+    },
+    {
+      "id": "d74a17ad3340e1b-e2863609fe88d7e",
+      "title": "GET /internal/investigations/investigations — investigation query API matches any of several impacted entities",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
+        "line": 212,
+        "column": 79
       }
     },
     {
@@ -868,8 +882,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 211,
-        "column": 79
+        "line": 219,
+        "column": 55
       }
     },
     {
@@ -882,8 +896,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 218,
-        "column": 15
+        "line": 229,
+        "column": 13
       }
     },
     {
@@ -896,8 +910,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 235,
-        "column": 7
+        "line": 240,
+        "column": 57
       }
     },
     {
@@ -910,8 +924,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 256,
-        "column": 25
+        "line": 264,
+        "column": 28
       }
     },
     {
@@ -924,8 +938,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 264,
-        "column": 14
+        "line": 273,
+        "column": 84
       }
     },
     {
@@ -938,8 +952,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 282,
-        "column": 23
+        "line": 292,
+        "column": 66
       }
     },
     {
@@ -952,8 +966,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 285,
-        "column": 29
+        "line": 294,
+        "column": 58
       }
     },
     {
@@ -966,8 +980,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 309,
-        "column": 14
+        "line": 318,
+        "column": 73
       }
     },
     {
@@ -980,8 +994,22 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 314,
-        "column": 24
+        "line": 325,
+        "column": 13
+      }
+    },
+    {
+      "id": "d74a17ad3340e1b-876ca6df9e211fe",
+      "title": "GET /internal/investigations/investigations — investigation query API filters by assignee and sorts by title",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
+        "line": 346,
+        "column": 32
       }
     },
     {
@@ -994,8 +1022,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agentic_investigations/test/scout_alertzero/api/tests/investigations/query.spec.ts",
-        "line": 337,
-        "column": 21
+        "line": 411,
+        "column": 7
       }
     },
     {

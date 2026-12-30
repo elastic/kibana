@@ -67,6 +67,7 @@ export const executeRecoveryQuery = async ({
       params: queryPayload.params,
       abortSignal: input.executionContext.signal,
       maxResponseSize,
+      normalizeDates: true,
     });
 
     return buildQueryRecoveryAlertEvents({

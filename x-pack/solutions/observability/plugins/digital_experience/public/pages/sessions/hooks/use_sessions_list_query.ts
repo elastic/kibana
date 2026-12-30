@@ -28,6 +28,7 @@ const NON_FACET_FILTER_KEYS = [
   'visitedPage',
   'failedRequestPage',
   'exitPage',
+  'sessionIds',
   'duration',
   'experience',
 ] as const satisfies ReadonlyArray<keyof SessionsListUrlQuery>;
@@ -38,6 +39,7 @@ export interface SessionsListState {
   search?: string;
   browser?: string;
   os?: string;
+  device?: string;
   country?: string;
   appVersion?: string;
   entryPage?: string;
@@ -55,6 +57,8 @@ export interface SessionsListState {
   failedRequestPage?: string;
   /** The page the sessions ended on, as Top pages names it. */
   exitPage?: string;
+  /** Only these sessions, comma separated, e.g. those of a step of a journey. */
+  sessionIds?: string;
   duration?: DurationBucket;
   experience?: ExperienceRating;
   sortField: SessionSortField;
@@ -68,6 +72,7 @@ export const sessionsListStateOf = (query: SessionsListUrlQuery): SessionsListSt
   search: query.search,
   browser: query.browser,
   os: query.os,
+  device: query.device,
   country: query.country,
   appVersion: query.appVersion,
   entryPage: query.entryPage,
@@ -82,6 +87,7 @@ export const sessionsListStateOf = (query: SessionsListUrlQuery): SessionsListSt
   visitedPage: query.visitedPage,
   failedRequestPage: query.failedRequestPage,
   exitPage: query.exitPage,
+  sessionIds: query.sessionIds,
   duration: query.duration,
   experience: query.experience,
   sortField: query.sortField ?? 'start_time',

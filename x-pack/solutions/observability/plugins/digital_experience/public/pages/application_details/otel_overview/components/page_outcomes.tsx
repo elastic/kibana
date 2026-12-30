@@ -21,7 +21,6 @@ import type { useFormatters } from '../../../../hooks/use_formatters';
 import { metricColumnPreset } from '../../../../utils/column_presets';
 import { entryPageFilterRt } from '../../../../utils/sessions_list_query';
 import {
-  DRILLDOWN_NOTE,
   NO_SUMMARIES,
   QUERY_REASON,
   WITHOUT_ROUTES_REASON,
@@ -112,17 +111,23 @@ export interface PageOutcomeCounts {
 
 /**
  * The share of the sessions that viewed a page that `sessions` of them are, from 0 to 1; `null`
- * with too few of them for a rate. A few of them can be counted for a page they did not view as a
- * journey is cut to its first pages, so it never passes 1.
+ * with too few of them recorded for a rate, whatever each stands for under sampling. A few of them
+ * can be counted for a page they did not view as a journey is cut to its first pages, so it never
+ * passes 1.
  */
-export const outcomeRateOf = (sessions: number, viewed: number): number | null =>
-  viewed < PAGE_MIN_VIEWED_SESSIONS ? null : Math.min(1, sessions / viewed);
+export const outcomeRateOf = (
+  sessions: number,
+  viewed: number,
+  recordedViewed: number = viewed
+): number | null =>
+  recordedViewed < PAGE_MIN_VIEWED_SESSIONS || viewed === 0 ? null : Math.min(1, sessions / viewed);
 
 /** A share to the tenth of a percent, as the bounce rate is shown. */
 export const roundedShare = (rate: number): number => Math.round(rate * 1000) / 1000;
 
-/** Why a page has no rate with `viewed` sessions that viewed it. */
-export const rateReasonOf = (viewed: number): string => (viewed === 0 ? NO_VIEWS : TOO_FEW_VIEWS);
+/** Why a page has no rate with `recordedViewed` sessions recorded that viewed it. */
+export const rateReasonOf = (recordedViewed: number): string =>
+  recordedViewed === 0 ? NO_VIEWS : TOO_FEW_VIEWS;
 
 type PageOutcome =
   | { kind: 'loading' }
@@ -131,6 +136,7 @@ type PageOutcome =
       kind: 'known';
       page: string;
       viewed: number;
+      recordedViewed: number;
       /** `null` when the page is outside the list of those with the most of them. */
       failedRequests: number | null;
       exits: number | null;
@@ -166,6 +172,7 @@ export const pageOutcomeOf = (
     kind: 'known',
     page,
     viewed,
+    recordedViewed: sessions?.recordedViewed ?? 0,
     failedRequests: countOf(sessions?.failedRequests, pageSessionsComplete.failedRequests),
     exits: countOf(sessions?.exits, pageSessionsComplete.exits),
   };
@@ -194,10 +201,10 @@ export const pageOutcomeColumns = (
   const failedRequestsOf = (page: TopPage) => {
     const outcome = outcomeOf(page);
     if (outcome.kind !== 'known') return placeholder(outcome);
-    const { failedRequests, viewed } = outcome;
+    const { failedRequests, viewed, recordedViewed } = outcome;
     if (failedRequests === null) return <UnknownValue reason={OUTSIDE_LIST_REASON} />;
-    const rate = outcomeRateOf(failedRequests, viewed);
-    if (rate === null) return <UnknownValue reason={rateReasonOf(viewed)} />;
+    const rate = outcomeRateOf(failedRequests, viewed, recordedViewed);
+    if (rate === null) return <UnknownValue reason={rateReasonOf(recordedViewed)} />;
     // A page the list's filter would reject (too long) has no sessions to open
     if (failedRequests === 0 || !entryPageFilterRt.is(outcome.page)) {
       return <span data-test-subj="digitalExperienceTopPageFailedRequests">{share(rate)}</span>;
@@ -241,8 +248,8 @@ export const pageOutcomeColumns = (
     const outcome = outcomeOf(page);
     if (outcome.kind !== 'known') return placeholder(outcome);
     if (outcome.exits === null) return <UnknownValue reason={OUTSIDE_LIST_REASON} />;
-    const rate = outcomeRateOf(outcome.exits, outcome.viewed);
-    if (rate === null) return <UnknownValue reason={rateReasonOf(outcome.viewed)} />;
+    const rate = outcomeRateOf(outcome.exits, outcome.viewed, outcome.recordedViewed);
+    if (rate === null) return <UnknownValue reason={rateReasonOf(outcome.recordedViewed)} />;
     return <span data-test-subj="digitalExperienceTopPageExitRate">{share(rate)}</span>;
   };
   /** Pages with nothing known sort last. */
@@ -252,21 +259,19 @@ export const pageOutcomeColumns = (
       return outcome.kind === 'known' ? (read(outcome) ?? -1) : -1;
     };
   };
-  const failedRequestsSort = sortBy(({ failedRequests, viewed }) =>
-    failedRequests === null ? null : outcomeRateOf(failedRequests, viewed)
+  const failedRequestsSort = sortBy(({ failedRequests, viewed, recordedViewed }) =>
+    failedRequests === null ? null : outcomeRateOf(failedRequests, viewed, recordedViewed)
   );
   const exitsSort = sortBy(({ exits }) => exits);
-  const exitRateSort = sortBy(({ exits, viewed }) =>
-    exits === null ? null : outcomeRateOf(exits, viewed)
+  const exitRateSort = sortBy(({ exits, viewed, recordedViewed }) =>
+    exits === null ? null : outcomeRateOf(exits, viewed, recordedViewed)
   );
-  const withNote = (tooltip: string) =>
-    entries.isDrilldownBroader ? `${tooltip} ${DRILLDOWN_NOTE}` : tooltip;
 
   // The fields name the columns the table is sorted by: a page has no such fields
   const failedRequestsColumn: EuiBasicTableColumn<TopPage> = {
     field: 'failedRequests',
     name: FAILED_REQUESTS_LABEL,
-    nameTooltip: { content: withNote(FAILED_REQUESTS_TOOLTIP) },
+    nameTooltip: { content: FAILED_REQUESTS_TOOLTIP },
     ...metricColumnPreset<TopPage>(),
     sortable: failedRequestsSort,
     render: (_: unknown, page: TopPage) => failedRequestsOf(page),
@@ -277,7 +282,7 @@ export const pageOutcomeColumns = (
       {
         field: 'exits',
         name: <StackedValue primary={EXITS_LABEL} secondary={EXIT_RATE_LABEL} />,
-        nameTooltip: { content: `${withNote(EXITS_TOOLTIP)} ${EXIT_RATE_TOOLTIP}` },
+        nameTooltip: { content: `${EXITS_TOOLTIP} ${EXIT_RATE_TOOLTIP}` },
         ...metricColumnPreset<TopPage>(),
         sortable: exitsSort,
         render: (_: unknown, page: TopPage) => (
@@ -291,7 +296,7 @@ export const pageOutcomeColumns = (
     {
       field: 'exits',
       name: EXITS_LABEL,
-      nameTooltip: { content: withNote(EXITS_TOOLTIP) },
+      nameTooltip: { content: EXITS_TOOLTIP },
       ...metricColumnPreset<TopPage>(),
       sortable: exitsSort,
       render: (_: unknown, page: TopPage) => exitsOf(page),

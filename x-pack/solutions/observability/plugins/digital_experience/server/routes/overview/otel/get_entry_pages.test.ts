@@ -134,17 +134,33 @@ describe('getEntryPages', () => {
     pageSessions: [],
     pageSessionsComplete: { viewed: true, failedRequests: true, exits: true },
   };
-  const bucket = (key: string, sessions: number, bounced: number) => ({
+  /** A page's recorded sessions and bounces; their extrapolated weights default to the same. */
+  const bucket = (
+    key: string,
+    sessions: number,
+    bounced: number,
+    weights: { sessions: number; bounced: number } = { sessions, bounced }
+  ) => ({
     key,
     doc_count: sessions,
-    bounced: { doc_count: bounced },
+    weight: { value: weights.sessions },
+    bounced: { doc_count: bounced, weight: { value: weights.bounced } },
   });
   const terms = (buckets: Array<ReturnType<typeof bucket>>, sumOtherDocCount = 0) => ({
     doc_count: buckets.reduce((sum, { doc_count: count }) => sum + count, 0),
     pages: { buckets, sum_other_doc_count: sumOtherDocCount },
   });
-  const routeTerms = (counts: Record<string, number>, sumOtherDocCount = 0) => ({
-    buckets: Object.entries(counts).map(([key, count]) => ({ key, doc_count: count })),
+  /** The sessions of each page recorded; their extrapolated weights default to the same. */
+  const routeTerms = (
+    counts: Record<string, number>,
+    sumOtherDocCount = 0,
+    weights: Record<string, number> = {}
+  ) => ({
+    buckets: Object.entries(counts).map(([key, count]) => ({
+      key,
+      doc_count: count,
+      weight: { value: weights[key] ?? count },
+    })),
     sum_other_doc_count: sumOtherDocCount,
   });
   const NO_ROUTES = {
@@ -193,8 +209,8 @@ describe('getEntryPages', () => {
     await expect(getEntryPages(client, PARAMS)).resolves.toEqual({
       hasSummaries: true,
       entryPages: [
-        { page: '/', sessions: 30, bounceRate: 0.4 },
-        { page: '/products/{slug}', sessions: 15, bounceRate: 0 },
+        { page: '/', sessions: 30, recordedSessions: 30, bounceRate: 0.4 },
+        { page: '/products/{slug}', sessions: 15, recordedSessions: 15, bounceRate: 0 },
       ],
       isComplete: true,
       ...NO_PAGE_SESSIONS,
@@ -212,8 +228,8 @@ describe('getEntryPages', () => {
     await expect(getEntryPages(client, PARAMS)).resolves.toEqual({
       hasSummaries: true,
       entryPages: [
-        { page: '/products/jacket', sessions: 40, bounceRate: 0.1 },
-        { page: '/cart', sessions: 20, bounceRate: 0.5 },
+        { page: '/products/jacket', sessions: 40, recordedSessions: 40, bounceRate: 0.1 },
+        { page: '/cart', sessions: 20, recordedSessions: 20, bounceRate: 0.5 },
       ],
       isComplete: true,
       ...NO_PAGE_SESSIONS,
@@ -241,6 +257,49 @@ describe('getEntryPages', () => {
       ...NO_PAGE_SESSIONS,
       summariesWithoutRoutes: false,
     });
+  });
+
+  it('extrapolates the sessions and the bounce rate of the pages across mixed sampling rates', async () => {
+    // 2 sessions at 0.25 (weight 8) and 2 at 0.5 (weight 4) are 12; 1 bounce at 0.25 (4) and 1 at 1 (1) are 5
+    const client = clientWith(45, {
+      withRoutes: 45,
+      byRoute: terms([
+        bucket('/', 4, 2, { sessions: 12.5, bounced: 5 }),
+        bucket('/products/{slug}', 15, 0, { sessions: 30, bounced: 0 }),
+      ]),
+      byPath: terms([]),
+    });
+
+    await expect(getEntryPages(client, PARAMS)).resolves.toMatchObject({
+      entryPages: [
+        { page: '/products/{slug}', sessions: 30, recordedSessions: 15, bounceRate: 0 },
+        { page: '/', sessions: 13, recordedSessions: 4, bounceRate: 0.4 },
+      ],
+    });
+    const { aggs } = buildEntryPagesRequest(PARAMS);
+    // Each summary counts for the sessions it stands for: its `1 / session.sampling_rate`
+    const weight = {
+      sum: { script: { params: { rate: 'session.sampling_rate' } } },
+    };
+    for (const by of ['by_route', 'by_path']) {
+      expect(aggs?.matching).toMatchObject({
+        aggs: {
+          [by]: {
+            aggs: {
+              pages: {
+                terms: { order: { weight: 'desc' } },
+                aggs: {
+                  weight,
+                  bounced: {
+                    aggs: { weight },
+                  },
+                },
+              },
+            },
+          },
+        },
+      });
+    }
   });
 
   it('says when pages were left out of the list', async () => {
@@ -280,13 +339,32 @@ describe('getEntryPages', () => {
     await expect(getEntryPages(client, PARAMS)).resolves.toMatchObject({
       // Most views first; a page missing from a list has none in it
       pageSessions: [
-        { page: '/', viewed: 100, failedRequests: 0, exits: 20 },
-        { page: '/cart', viewed: 60, failedRequests: 12, exits: 30 },
-        { page: '/about', viewed: 5, failedRequests: 0, exits: 0 },
+        { page: '/', viewed: 100, recordedViewed: 100, failedRequests: 0, exits: 20 },
+        { page: '/cart', viewed: 60, recordedViewed: 60, failedRequests: 12, exits: 30 },
+        { page: '/about', viewed: 5, recordedViewed: 5, failedRequests: 0, exits: 0 },
         // Exited from beyond the first pages of its journeys, which the views are counted in
-        { page: '/thanks', viewed: 0, failedRequests: 0, exits: 4 },
+        { page: '/thanks', viewed: 0, recordedViewed: 0, failedRequests: 0, exits: 4 },
       ],
       pageSessionsComplete: { viewed: true, failedRequests: true, exits: true },
+    });
+  });
+
+  it('extrapolates the sessions of each page for sampling, and keeps those recorded', async () => {
+    const client = clientWith(100, {
+      withRoutes: 100,
+      byRoute: terms([bucket('/cart', 10, 0)]),
+      byPath: terms([]),
+      pages: {
+        viewed: routeTerms({ '/cart': 10 }, 0, { '/cart': 100 }),
+        failed_requests: routeTerms({ '/cart': 2 }, 0, { '/cart': 20 }),
+        exits: routeTerms({ '/cart': 5 }, 0, { '/cart': 49.6 }),
+      },
+    });
+
+    await expect(getEntryPages(client, PARAMS)).resolves.toMatchObject({
+      pageSessions: [
+        { page: '/cart', viewed: 100, recordedViewed: 10, failedRequests: 20, exits: 50 },
+      ],
     });
   });
 

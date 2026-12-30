@@ -21,6 +21,7 @@ import { i18n } from '@kbn/i18n';
 import {
   ExecutionStatus,
   getWorkflowJsonSchema,
+  isTerminalStatus,
   requiresDelegatedIdentity,
   toWorkflowExecutionEngineModel,
   transformWorkflowYamlJsontoEsWorkflow,
@@ -50,6 +51,7 @@ import {
   WorkflowExecutionInvalidStatusError,
   WorkflowNotFoundError,
 } from '@kbn/workflows/common/errors';
+import type { WorkflowFormDefinition } from '@kbn/workflows/common/forms';
 import type {
   ChildWorkflowExecutionItem,
   WorkflowPartialDetailDto,
@@ -69,12 +71,15 @@ import {
 } from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
 import {
-  type ExternalResumeFormPageParams,
+  type ExternalResumeFormParams,
+  type ExternalResumeFormSubmitParams,
+  type ExternalResumeFormSubmitResult,
   type ExternalResumeViaGetParams,
   type ExternalResumeWorkflowExecutionWithInputParams,
-  getExternalResumeFormPage,
+  getExternalResumeFormDefinition,
   resumeWorkflowExecutionExternallyViaGet,
   resumeWorkflowExecutionExternallyWithInput,
+  submitExternalResumeForm,
 } from './external_resume/external_resume_service';
 import { withHitlClaim } from './hitl_claim_release';
 import type { GetExecutionStepExecutionsResult } from './lib/get_execution_step_executions';
@@ -304,12 +309,6 @@ export interface RunWorkflowWithAlertPreprocessingResult {
 const DEFAULT_EXECUTE_WORKFLOW_COMPLETION_TIMEOUT_SEC = 120;
 const INITIAL_EXECUTE_WORKFLOW_WAIT_MS = 1_000;
 const EXECUTE_WORKFLOW_CHECK_INTERVAL_MS = 2_500;
-
-const executeWorkflowFinalStatuses = [
-  ExecutionStatus.COMPLETED,
-  ExecutionStatus.FAILED,
-  ExecutionStatus.WAITING_FOR_INPUT,
-];
 
 export interface ExecuteWorkflowBaseParams {
   request: KibanaRequest;
@@ -1164,11 +1163,12 @@ export class WorkflowsManagementApi {
           includeOutput: true,
         });
 
-        const shouldReturn = waitForCompletion
-          ? execution && executeWorkflowFinalStatuses.includes(execution.status)
-          : execution;
-
-        if (shouldReturn && execution) {
+        if (
+          execution &&
+          (!waitForCompletion ||
+            isTerminalStatus(execution.status) ||
+            execution.status === ExecutionStatus.WAITING_FOR_INPUT)
+        ) {
           return { execution };
         }
       } catch (e) {
@@ -1916,8 +1916,35 @@ export class WorkflowsManagementApi {
     }
   }
 
-  public async getExternalResumeFormPage(params: ExternalResumeFormPageParams): Promise<string> {
-    return getExternalResumeFormPage(this.workflowsService, params);
+  public async getExternalResumeFormDefinition(
+    params: ExternalResumeFormParams
+  ): Promise<WorkflowFormDefinition> {
+    return getExternalResumeFormDefinition(this.workflowsService, params);
+  }
+
+  public async submitExternalResumeForm(
+    params: ExternalResumeFormSubmitParams & { request: KibanaRequest }
+  ): Promise<ExternalResumeFormSubmitResult> {
+    const { request, ...submitParams } = params;
+    try {
+      const result = await submitExternalResumeForm(this.workflowsService, submitParams);
+      // An invalid form resumes nothing, so only a resume is audited.
+      if (result.status === 'submitted') {
+        this.audit?.logExecutionResumed(request, {
+          executionId: submitParams.executionId,
+          resumedBy: result.resumed.resumedBy,
+          channel: 'external',
+        });
+      }
+      return result;
+    } catch (error) {
+      this.audit?.logExecutionResumed(request, {
+        executionId: submitParams.executionId,
+        channel: 'external',
+        error,
+      });
+      throw error;
+    }
   }
 
   public async getWorkflowStats(

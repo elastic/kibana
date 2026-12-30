@@ -27,6 +27,7 @@ interface WorkflowStep {
   'product-feature'?: string;
   'connector-id'?: string;
   'connector-id-by-feature'?: string;
+  'reasoning-level'?: string;
   with?: Record<string, unknown> & {
     method?: string;
     path?: string;
@@ -74,7 +75,7 @@ const workflow = parse(NIGHTSHIFT_INVESTIGATION_WORKFLOW.yaml) as {
 describe('Nightshift investigation workflow', () => {
   it('records the investigation through the agent tools rather than persist steps', () => {
     expect(NIGHTSHIFT_INVESTIGATION_WORKFLOW.id).toBe('system-nightshift-investigation');
-    expect(NIGHTSHIFT_INVESTIGATION_WORKFLOW.version).toBe(8);
+    expect(NIGHTSHIFT_INVESTIGATION_WORKFLOW.version).toBe(9);
     expect(investigation.name).toBe('Nightshift Investigation');
     expect(investigation.steps.map((step) => step.name)).toEqual([
       'resolve_model',
@@ -150,6 +151,10 @@ describe('Nightshift investigation workflow', () => {
       '{{ steps.resolve_model.output.connector_id }}'
     );
     expect(requireStep('investigate')['connector-id-by-feature']).toBeUndefined();
+    // The trigger's inputs reject unknown properties, so a level the start API accepts must be
+    // declared here as well as forwarded, or every start that sets one fails.
+    expect(workflow.triggers[0].inputs.properties).toHaveProperty('reasoning_level');
+    expect(requireStep('investigate')['reasoning-level']).toBe('{{ inputs.reasoning_level }}');
   });
 
   it('runs one execution per investigation at a time, in arrival order', () => {
