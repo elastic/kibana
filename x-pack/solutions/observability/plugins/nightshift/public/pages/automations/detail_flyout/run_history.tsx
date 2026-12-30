@@ -126,7 +126,19 @@ const getSkippedRunSummary = (run: Run, fallbackSource: string) => {
   }
   if (skipReason === 'message_filter') {
     return i18n.translate('xpack.nightshift.automations.detail.skippedMessageFilterSummary', {
-      defaultMessage: '{source} · Message did not match the regex',
+      defaultMessage: '{source} · Message did not match the message filter',
+      values: { source },
+    });
+  }
+  if (skipReason === 'alert_not_found') {
+    return i18n.translate('xpack.nightshift.automations.detail.skippedAlertNotFoundSummary', {
+      defaultMessage: '{source} · Alert not found, so its reason was not checked',
+      values: { source },
+    });
+  }
+  if (skipReason === 'alert_unreadable') {
+    return i18n.translate('xpack.nightshift.automations.detail.skippedAlertUnreadableSummary', {
+      defaultMessage: '{source} · Alert reason could not be read',
       values: { source },
     });
   }
