@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { createHash } from 'crypto';
 import { ALERT_EVENTS_DATA_STREAM } from '@kbn/alerting-v2-constants';
 import type { AlertingServerStart } from '@kbn/alerting-v2-plugin/server';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
@@ -31,6 +32,11 @@ const MAX_HISTORY_READINGS = 10_000;
 /** Signals written at the same time; Alerting v2 takes one signal per call. */
 const WRITE_CONCURRENCY = 10;
 
+type SignalEventsWriter = Pick<
+  Awaited<ReturnType<AlertingServerStart['getAlertEventsClientWithRequest']>>,
+  'createSignalEvent'
+>;
+
 /** Matches the signals of the given series: the fingerprint, and the source or no source at all. */
 function getSeriesFilter(series: SeriesId[]): QueryDslQueryContainer {
   return {
@@ -56,16 +62,20 @@ function getSeriesFilter(series: SeriesId[]): QueryDslQueryContainer {
  * back with the engine's system client. Alerting v2 owns the data stream, its template and its
  * retention; this store installs nothing.
  *
- * A write has no document id, so a window read again after a crash stores its signals twice. The
- * read counts a reading once per series and bucket start, which makes that harmless.
+ * Legacy writes have no document ID. Triage publishes with a stable ID for the reading.
  */
 @injectable()
 export class RuleEventsSignalStore implements DetectionSignalStore {
   constructor(
     @inject(Request) private readonly request: KibanaRequest,
     @inject(PluginStart<AlertingServerStart>('alertingVTwo'))
-    private readonly alerting: AlertingServerStart,
-    @inject(PluginStart<SpacesPluginStart>('spaces')) private readonly spaces: SpacesPluginStart,
+    private readonly alerting: {
+      getAlertEventsClientWithRequest(request: KibanaRequest): Promise<SignalEventsWriter>;
+    },
+    @inject(PluginStart<SpacesPluginStart>('spaces'))
+    private readonly spaces: {
+      spacesService: Pick<SpacesPluginStart['spacesService'], 'getSpaceId'>;
+    },
     @inject(DetectionEngineSystemClient) private readonly esClient: ElasticsearchClient,
     @inject(CoreLogger) private readonly logger: Logger
   ) {}
@@ -77,6 +87,13 @@ export class RuleEventsSignalStore implements DetectionSignalStore {
    * than the one it was wrapped for still counts as failed, as a last check.
    */
   public async write(signals: DetectionSignal[]): Promise<WriteSignalsResult> {
+    return this.writeSignals(signals);
+  }
+
+  private async writeSignals(
+    signals: DetectionSignal[],
+    documentId?: string
+  ): Promise<WriteSignalsResult> {
     const failures: WriteSignalsResult['failures'] = [];
     if (signals.length === 0) {
       return { written: 0, failures };
@@ -88,7 +105,7 @@ export class RuleEventsSignalStore implements DetectionSignalStore {
     });
 
     let requestSpaceId: string;
-    let client: Awaited<ReturnType<AlertingServerStart['getAlertEventsClientWithRequest']>>;
+    let client: SignalEventsWriter;
     try {
       requestSpaceId = this.spaces.spacesService.getSpaceId(this.request);
       client = await this.alerting.getAlertEventsClientWithRequest(this.request);
@@ -106,14 +123,17 @@ export class RuleEventsSignalStore implements DetectionSignalStore {
       const reasons = await Promise.all(
         batch.map(async (signal) => {
           try {
-            const { group_hash: groupHash } = await client.createSignalEvent({
+            const event = {
               source: signal.source,
               fingerprint: getSeriesFingerprint(signal.data),
               status: signal.status,
               severity: signal.severity,
               timestamp: signal.scheduled_timestamp,
               data: signal.data,
-            });
+            };
+            const { group_hash: groupHash } = documentId
+              ? await client.createSignalEvent(event, { documentId })
+              : await client.createSignalEvent(event);
 
             return groupHash === signal.group_hash
               ? undefined
@@ -132,6 +152,49 @@ export class RuleEventsSignalStore implements DetectionSignalStore {
     }
 
     return { written: signals.length - failures.length, failures };
+  }
+
+  public async publish(
+    signal: DetectionSignal,
+    readingId: string,
+    recovering = false
+  ): Promise<void> {
+    const spaceId = this.spaces.spacesService.getSpaceId(this.request);
+    if (signal.space_id !== spaceId) {
+      throw new Error('Triage signal belongs to another space');
+    }
+    const documentId = createHash('sha256')
+      .update(JSON.stringify([signal.source, spaceId, readingId]))
+      .digest('hex');
+    if (recovering) {
+      const { _shards: shards } = await this.esClient.indices.refresh({
+        index: ALERT_EVENTS_DATA_STREAM,
+        ignore_unavailable: true,
+      });
+      if ((shards?.failed ?? 0) > 0) {
+        throw new Error('Could not refresh the published signals before retrying');
+      }
+    }
+    const { hits, timed_out: timedOut } = await this.esClient.search({
+      index: ALERT_EVENTS_DATA_STREAM,
+      ignore_unavailable: true,
+      allow_partial_search_results: false,
+      size: 1,
+      _source: false,
+      query: {
+        bool: { filter: [{ ids: { values: [documentId] } }, { term: { space_id: spaceId } }] },
+      },
+    });
+    if (timedOut) {
+      throw new Error('Could not verify whether the triage signal was published');
+    }
+    if (hits.hits.length > 0) {
+      return;
+    }
+    const { failures } = await this.writeSignals([signal], documentId);
+    if (failures.length > 0) {
+      throw new Error(failures[0].reason);
+    }
   }
 
   /** Reads one strategy's readings back, keyed by series, oldest first. */

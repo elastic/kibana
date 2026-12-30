@@ -26,6 +26,9 @@ export interface DetectionSignalStore {
    */
   write(signals: DetectionSignal[]): Promise<WriteSignalsResult>;
 
+  /** Publishes one final triage reading, reusing a successful write after a retry. */
+  publish(signal: DetectionSignal, readingId: string, recovering?: boolean): Promise<void>;
+
   /**
    * The readings of one strategy at one version in one space for the given series, whose bucket
    * starts in `[from, to)` (epoch milliseconds), keyed by `getSeriesKey`, oldest first. Readings of
