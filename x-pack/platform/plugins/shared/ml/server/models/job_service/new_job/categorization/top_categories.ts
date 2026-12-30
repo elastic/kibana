@@ -121,6 +121,7 @@ export function topCategoriesProvider(mlClient: MlClient) {
               ],
             },
           },
+          sort: [{ num_matches: { order: 'desc' } }, { category_id: { order: 'asc' } }],
         },
       },
       [jobId]
