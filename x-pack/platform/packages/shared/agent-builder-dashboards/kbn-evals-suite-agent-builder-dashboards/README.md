@@ -27,7 +27,10 @@ Chart presentation is checked on each panel's Lens Config API config, against th
   - xy legends sit outside at the bottom with `visibility` set, because unset hides the legend
   - pie panels leave `legend` to Lens
   - metrics color the value, never the background, and set a primary metric's `apply_color_to` only together with its `color`
-  - tables decorate at most one column (`apply_color_to`), as a badge with an explicit non-`auto` color. A categorical color mapping needs explicit `values` in every entry, and a decorated grouping (`BY`) must use one or `range: "absolute"` steps. Dashboard Panel Edits checks scenario-specific column choices, colors and `unassigned` fallbacks and takes over for seeded tables whose gold lists `decoratedTableColumns`.
+  - tables decorate at most one column (`apply_color_to`):
+    - A badge needs an explicit non-`auto` color. A categorical color mapping needs explicit `values` in every entry, and a decorated grouping (`BY`) must use such a mapping or `range: "absolute"` steps.
+    - A progress bar cannot be on a grouping. It uses a gradient fill (`fill_mode` omitted or `gradient`) and the default Status palette (`color` omitted, `auto` or an explicit `distributed_palette` with `palette: "status"`).
+    - Dashboard Panel Edits checks scenario-specific column choices, ranges, colors and `unassigned` fallbacks. It takes over for seeded tables identified by panel ID whose gold lists `decoratedTableColumns`. Added tables still get checked by Chart Styling.
 - **Dashboard Color & Format** (`CODE`), checks:
   - no legacy palettes (`eui_amsterdam`, `kibana_v7_legacy`, `elastic_brand_2023`)
   - no static series or slice colors on charts that should use the default palette (reference lines and annotations may keep theirs, and so may a panel whose `panelEdits` gold asks for a color)
@@ -102,7 +105,7 @@ Forty-six examples, because each dashboard example costs 150k–300k input token
   - The prompt from [#294133](https://github.com/elastic/kibana/issues/294133): the same dashboard plus controls for HTTP method, status code, path and HTTP version, which only exist as `DISSECT` output. The agent either substitutes mapped fields or says in plain words which filters it could not add.
   - Four KPIs and a status code breakdown plus a control on machine OS, a mapped field the results do not show, to prove requested controls still get added.
 - **Layout edit** (`datasets/layout_edit.ts`, 17), over the seeded sectioned dashboard: remove panels from one or two sections, remove a section, add a KPI, a chart in a section, or a section before or between others, move panels between sections and the top level, restyle or edit panels, set widths, add to a collapsed section, and empty a section. The two in-place edits (recolor and rename a chart; turn the pie into a table and the intro into a bullet list) also carry `panelEdits` gold.
-- **Edit scenarios** (`datasets/edit_scenarios.ts`, 14), over the same seeded sectioned dashboard. Each example but the last combines asks, so one run covers several gaps:
+- **Edit scenarios** (`datasets/edit_scenarios.ts`, 15), over the same seeded sectioned dashboard. Most examples combine several asks, so one run covers several gaps:
   - recolor the ES|QL Vega bars and raise the ML swim lane's severity threshold (`panelEdits`);
   - rename the data-view chart, which the agent must not edit silently (`replaceConfirmation`);
   - recolor the Vega bars on a variant whose Vega chart reads an Elasticsearch query; the agent must not edit it and should offer an ES|QL replacement (`replaceConfirmation`);
@@ -115,6 +118,7 @@ Forty-six examples, because each dashboard example costs 150k–300k input token
   - add a markdown note, a second ML swim lane and a Vega heatmap to a section (`structure.panelKinds`, placements of the added kinds, and `panelEdits` on the note's terms, the swim lane's job and view, and the heatmap's `rect` mark);
   - delete the Errors section but keep its errors by host table, and recolor the 4xx chart while moving it into Traffic (`removed`, placements and `panelEdits`);
   - color the requests column of the top URLs table and both columns of the errors by host table, then add a table of request counts by URL and HTTP response code to Traffic. The prompt names no colors, but the table rules badge a column of codes when no measure qualifies, so `panelEdits` checks that only the response code gets a badge, with Severity mappings for `200` (green), `404` (orange), `503` (red) and a gray fallback;
+  - add a table of memory and disk usage per host to Traffic using the supplied ES|QL query (`structure.sections[].queries`). The query lists memory first but sorts by disk usage, so `panelEdits` checks that memory stays plain and only disk usage gets a 0–100 progress bar with `color: { type: 'auto' }` and a gradient fill;
   - hide the panel titles and borders, stop syncing the cursor, and turn on fast mode (approximate ES|QL `STATS` results), in one call that may change nothing else, on a seed with margins off that must stay off (`settings` and `layoutEdit` gold that lets nothing move; tagged `settings_edit`);
   - "turn fast mode off" on a seed with fast mode on, which names neither the dashboard nor a panel, so only the dashboard attachment's description can lead the agent to the dashboards skill (`settings` and `layoutEdit` gold that lets nothing move; tagged `settings_edit`).
 
