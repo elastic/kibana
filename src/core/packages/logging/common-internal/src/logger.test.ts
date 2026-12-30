@@ -542,10 +542,7 @@ describe('AbstractLogger', () => {
         {
           tags: ['rate-limited'],
           labels: {
-            rateLimitDroppedCount: 2,
-            rateLimitDroppedLevel: 'error',
-            rateLimitWindowMs: 60_000,
-            rateLimitMaxRecords: 2,
+            rate_limit_dropped_level: 'error',
           },
         }
       );
@@ -645,10 +642,12 @@ describe('AbstractLogger', () => {
         2,
         LogLevel.Warn,
         'Rate limit exceeded: dropped 1 error log record(s) in the last 600000ms',
-        expect.objectContaining({
+        {
           tags: ['rate-limited'],
-          labels: expect.objectContaining({ rateLimitDroppedCount: 1, rateLimitWindowMs: 60_000 }),
-        })
+          labels: {
+            rate_limit_dropped_level: 'error',
+          },
+        }
       );
     });
 

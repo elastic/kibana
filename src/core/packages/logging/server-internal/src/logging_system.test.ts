@@ -755,8 +755,7 @@ test('includes globalContext metadata on rate-limit suppression summaries', asyn
       tags: ['rate-limited'],
       service: { node: { roles: ['background_tasks'] } },
       labels: {
-        rateLimitDroppedCount: 1,
-        rateLimitDroppedLevel: 'error',
+        rate_limit_dropped_level: 'error',
       },
     });
   } finally {

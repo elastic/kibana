@@ -254,10 +254,7 @@ export abstract class AbstractLogger implements Logger {
             this.createSummaryMeta({
               tags: ['rate-limited'],
               labels: {
-                rateLimitDroppedCount: dropped,
-                rateLimitDroppedLevel: level.id,
-                rateLimitWindowMs: windowMs,
-                rateLimitMaxRecords: maxRecords,
+                rate_limit_dropped_level: level.id,
               },
             })
           )
