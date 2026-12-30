@@ -438,6 +438,7 @@ export default function ({ getService }: FtrProviderContext) {
             ],
             uptime: [
               'all',
+              'can_manage_monitor_policy',
               'can_manage_private_locations',
               'can_manage_rules',
               'can_manage_secret_connections',

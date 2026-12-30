@@ -16,6 +16,7 @@ import { SYNTHETICS_SETTINGS_MULTI_SPACE_SO_TYPE } from '../saved_objects/synthe
 
 export interface SyntheticsMultiSpaceSettingsRepository {
   get(): Promise<SyntheticsMultiSpaceSettingsWithSpaces>;
+  getStored(): Promise<SyntheticsMultiSpaceSettingsWithSpaces | undefined>;
   save(
     settings: SyntheticsMultiSpaceSettings,
     spaces?: string[]
@@ -26,6 +27,7 @@ export const DEFAULT_MULTI_SPACE_SETTINGS: SyntheticsMultiSpaceSettings = {
   useAllRemoteClusters: false,
   selectedRemoteClusters: [],
   allowedMonitorTypes: [],
+  minimumCheckIntervals: {},
 };
 
 const SETTINGS_FIND_PER_PAGE = 100;
@@ -58,6 +60,17 @@ export class DefaultSyntheticsMultiSpaceSettingsRepository implements Synthetics
       ...this.applyDefaults(existing.attributes),
       spaces: existing.namespaces ?? [this.currentNamespace()],
     };
+  }
+
+  /** The stored settings and their spaces, even when the current space is not one of them. */
+  async getStored(): Promise<SyntheticsMultiSpaceSettingsWithSpaces | undefined> {
+    const existing = await this.findExistingSettingsObject();
+    return (
+      existing && {
+        ...this.applyDefaults(existing.attributes),
+        spaces: existing.namespaces ?? [],
+      }
+    );
   }
 
   async save(
@@ -191,6 +204,8 @@ export class DefaultSyntheticsMultiSpaceSettingsRepository implements Synthetics
         settings.selectedRemoteClusters ?? DEFAULT_MULTI_SPACE_SETTINGS.selectedRemoteClusters,
       allowedMonitorTypes:
         settings.allowedMonitorTypes ?? DEFAULT_MULTI_SPACE_SETTINGS.allowedMonitorTypes,
+      minimumCheckIntervals:
+        settings.minimumCheckIntervals ?? DEFAULT_MULTI_SPACE_SETTINGS.minimumCheckIntervals,
     };
   }
 
@@ -204,6 +219,7 @@ export class DefaultSyntheticsMultiSpaceSettingsRepository implements Synthetics
       useAllRemoteClusters: incoming.useAllRemoteClusters ?? base.useAllRemoteClusters,
       selectedRemoteClusters: incoming.selectedRemoteClusters ?? base.selectedRemoteClusters,
       allowedMonitorTypes: incoming.allowedMonitorTypes ?? base.allowedMonitorTypes,
+      minimumCheckIntervals: incoming.minimumCheckIntervals ?? base.minimumCheckIntervals,
     };
   }
 }

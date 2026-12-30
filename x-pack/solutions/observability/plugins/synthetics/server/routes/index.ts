@@ -31,10 +31,7 @@ import {
   createPostDynamicSettingsRoute,
 } from './settings/dynamic_settings';
 import { getClusterSettingsPrivilegesRoute } from './settings/cluster_settings_privileges';
-import {
-  editMonitorTypesPolicyRoute,
-  getMonitorTypesPolicyRoute,
-} from './settings/monitor_types_policy';
+import { editMonitorPolicyRoute, getMonitorPolicyRoute } from './settings/monitor_policy';
 import {
   createGetMultiSpaceSettingsRoute,
   createPutMultiSpaceSettingsRoute,
@@ -151,8 +148,8 @@ export const syntheticsAppRestApiRoutes: SyntheticsRestApiRouteFactory[] = [
   getConnectorTypesRoute,
   createGetDynamicSettingsRoute,
   createPostDynamicSettingsRoute,
-  editMonitorTypesPolicyRoute,
-  getMonitorTypesPolicyRoute,
+  editMonitorPolicyRoute,
+  getMonitorPolicyRoute,
   createGetMultiSpaceSettingsRoute,
   createPutMultiSpaceSettingsRoute,
   getClusterSettingsPrivilegesRoute,

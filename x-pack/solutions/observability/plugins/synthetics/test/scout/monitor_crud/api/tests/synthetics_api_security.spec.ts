@@ -59,6 +59,10 @@ const expectedBodyTag = (route: SweepRoute, readUser: boolean): string => {
       : '[uptime-read,secret-connection-write,uptime-write]';
   }
 
+  if (method === 'PUT' && path === COMMON_API_URLS.MONITOR_POLICY) {
+    return readUser ? '[manage-monitor-policy]' : '[uptime-read,manage-monitor-policy]';
+  }
+
   // Routes with an OR-set (e.g. run-test: `uptime-write` OR `monitor-run-manually`). A read
   // user is missing every OR member; a no-access user is additionally missing `uptime-read`.
   if (route.anyRequiredPrivileges?.length) {

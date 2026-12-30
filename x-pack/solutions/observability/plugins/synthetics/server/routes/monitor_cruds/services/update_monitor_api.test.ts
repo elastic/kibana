@@ -18,6 +18,14 @@ jest.mock('../../../synthetics_service/get_private_locations', () => ({
   getPrivateLocationsForNamespaces: jest.fn().mockResolvedValue([]),
 }));
 
+jest.mock('../../../services/monitor_policy', () => ({
+  getStoredMonitorPolicy: jest.fn().mockResolvedValue({
+    allowedMonitorTypes: [],
+    minimumCheckIntervals: {},
+    spaces: ['default'],
+  }),
+}));
+
 jest.mock('../edit_monitor', () => ({
   validateLocationPermissions: jest
     .fn()
@@ -307,7 +315,10 @@ describe('UpdateMonitorAPI', () => {
       expect(result.survivors).toHaveLength(1);
       expect(validateMonitor).toHaveBeenCalledWith(
         expect.objectContaining({ [ConfigKey.URLS]: 'https://new.example.com' }),
-        'default'
+        'default',
+        undefined,
+        undefined,
+        expect.objectContaining({ minimumCheckIntervals: {} })
       );
       const persisted = result.survivors[0].monitorWithRevision as Record<string, unknown>;
       expect(persisted[ConfigKey.URLS]).toBe('https://new.example.com');

@@ -10395,6 +10395,11 @@ export default function ({ getService }: FtrProviderContext) {
                 "alerting:xpack.synthetics.alerts.tls/observability/alert/getAlertSummary",
                 "alerting:xpack.synthetics.alerts.tls/observability/alert/update",
               ],
+              "can_manage_monitor_policy": Array [
+                "login:",
+                "api:manage-monitor-policy",
+                "ui:uptime/canManageMonitorPolicy",
+              ],
               "can_manage_private_locations": Array [
                 "login:",
                 "api:private-location-write",

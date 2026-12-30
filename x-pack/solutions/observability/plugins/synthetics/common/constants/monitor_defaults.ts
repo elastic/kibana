@@ -139,6 +139,10 @@ export const ALLOWED_SCHEDULES_IN_MINUTES = [
   '240',
 ];
 
+/** Interval of a frequency option, such as `10s` (seconds) or `3` (minutes). */
+export const getScheduleOptionSeconds = (value: string): number =>
+  value.endsWith('s') ? parseInt(value, 10) : parseInt(value, 10) * 60;
+
 export const DEFAULT_COMMON_FIELDS: CommonFields = {
   [ConfigKey.MONITOR_TYPE]: MonitorTypeEnum.HTTP,
   [ConfigKey.FORM_MONITOR_TYPE]: FormMonitorType.MULTISTEP,

@@ -19,13 +19,17 @@ const syntheticsSettingsMultiSpaceSchemaV1 = schema.object(
   { unknowns: 'ignore' }
 );
 
-// v2 adds the per-space allow-list of creatable monitor types. Empty/undefined
-// means no restriction. Shared across spaces via the SO `namespaces`.
+// v2 adds the monitor policy: the allow-list of creatable monitor types and the minimum check
+// interval per monitor type. Empty/undefined means no restriction. Shared across spaces via the SO
+// `namespaces`.
 const syntheticsSettingsMultiSpaceSchemaV2 = schema.object(
   {
     useAllRemoteClusters: schema.maybe(schema.boolean()),
     selectedRemoteClusters: schema.maybe(schema.arrayOf(schema.string(), { maxSize: 100 })),
     allowedMonitorTypes: schema.maybe(schema.arrayOf(schema.string(), { maxSize: 10 })),
+    minimumCheckIntervals: schema.maybe(
+      schema.recordOf(schema.string({ maxLength: 16 }), schema.number({ min: 0 }))
+    ),
   },
   { unknowns: 'ignore' }
 );

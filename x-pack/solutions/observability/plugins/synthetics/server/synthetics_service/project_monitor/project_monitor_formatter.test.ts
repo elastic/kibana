@@ -9,7 +9,12 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { savedObjectsClientMock, savedObjectsServiceMock } from '@kbn/core/server/mocks';
 import { ProjectMonitorFormatter } from './project_monitor_formatter';
 import type { Locations, PrivateLocation, SyntheticsMonitor } from '../../../common/runtime_types';
-import { ConfigKey, MonitorTypeEnum, LocationStatus } from '../../../common/runtime_types';
+import {
+  ConfigKey,
+  MonitorTypeEnum,
+  ScheduleUnit,
+  LocationStatus,
+} from '../../../common/runtime_types';
 import { DEFAULT_FIELDS } from '../../../common/constants/monitor_defaults';
 import { times } from 'lodash';
 import { ServiceManagedLocations } from '../service_managed_locations';
@@ -31,10 +36,14 @@ jest.mock('@kbn/fleet-plugin/server/services/package_policy', () => ({
   getPackagePolicySavedObjectType: jest.fn().mockResolvedValue('fleet-package-policies'),
 }));
 
-// The monitor-type allow-list reads the multi-space settings SO via a scoped client;
+// The monitor policy reads the multi-space settings SO via a scoped client;
 // this suite isn't exercising the policy, so resolve to "no restriction".
-jest.mock('../../services/allowed_monitor_types', () => ({
-  getAllowedMonitorTypes: jest.fn().mockResolvedValue(undefined),
+jest.mock('../../services/monitor_policy', () => ({
+  getStoredMonitorPolicy: jest.fn().mockResolvedValue({
+    allowedMonitorTypes: [],
+    minimumCheckIntervals: {},
+    spaces: ['default'],
+  }),
 }));
 
 const testMonitors = [
@@ -514,7 +523,7 @@ describe('ProjectMonitorFormatter', () => {
         monitor: apiMonitor,
         publicLocations,
         privateLocations,
-        isNewMonitor: true,
+        previousMonitor: undefined,
       });
 
       expect(result).toBeNull();
@@ -540,7 +549,13 @@ describe('ProjectMonitorFormatter', () => {
         monitor: apiMonitor,
         publicLocations,
         privateLocations,
-        isNewMonitor: false,
+        previousMonitor: {
+          journey_id: apiMonitor.id,
+          config_id: 'orders-api-health-id',
+          revision: 1,
+          type: apiMonitor.type,
+          schedule: { number: '1', unit: ScheduleUnit.MINUTES },
+        },
       });
 
       expect(result).not.toBeNull();
@@ -580,7 +595,7 @@ describe('ProjectMonitorFormatter', () => {
         monitor: monitor as typeof httpMonitor,
         publicLocations,
         privateLocations,
-        isNewMonitor: true,
+        previousMonitor: undefined,
       });
       return { result, failedMonitors: pushMonitorFormatter.failedMonitors };
     };

@@ -26,6 +26,8 @@ import {
   KerberosAuthType,
   MonitorTypeEnum,
   type SyntheticsPrivateLocations,
+  type MinimumCheckIntervals,
+  type SyntheticsMonitorSchedule,
 } from '../../../common/runtime_types';
 
 import {
@@ -39,7 +41,7 @@ import {
 } from '../../../common/utils/monitor_location_support';
 import { privateLocationCoversAllMonitorSpaces } from './monitor_locations_utils';
 import { valueContainsVaultReference } from '../../synthetics_service/formatters/vault_param_formatter';
-import { SCHEDULE_INTERVAL_FIELD } from '../../../common/lib/schedule_to_time';
+import { SCHEDULE_INTERVAL_FIELD, scheduleToSeconds } from '../../../common/lib/schedule_to_time';
 import {
   DEFAULT_CRON_TIMEZONE,
   MAX_CRON_LENGTH,
@@ -86,6 +88,62 @@ export class MonitorValidationError extends Error {
     this.result = result;
   }
 }
+
+/** The monitor policy to enforce on a write. */
+export interface MonitorPolicyCheck {
+  /** The spaces the policy applies to, every space when omitted. */
+  spaces?: string[];
+  allowedMonitorTypes?: string[];
+  minimumCheckIntervals?: MinimumCheckIntervals;
+  /** The saved monitor when updating, its unchanged schedule stays valid. */
+  previousMonitor?: {
+    [ConfigKey.MONITOR_TYPE]: string;
+    [ConfigKey.SCHEDULE]: SyntheticsMonitorSchedule;
+  };
+}
+
+// A policy applies to a monitor that is written from, or shared into, one of its spaces.
+const isPolicyInScope = (policySpaces: string[], monitorSpaces: string[]): boolean => {
+  if (policySpaces.includes('*') || monitorSpaces.includes('*')) {
+    return policySpaces.length > 0;
+  }
+  return monitorSpaces.some((space) => policySpaces.includes(space));
+};
+
+const isSameSchedule = (
+  schedule: SyntheticsMonitorSchedule,
+  previous: SyntheticsMonitorSchedule
+): boolean => {
+  // The number of a cron schedule is derived from the expression.
+  if (schedule.cron !== undefined || previous.cron !== undefined) {
+    return schedule.cron === previous.cron && schedule.timezone === previous.timezone;
+  }
+  return schedule.number === previous.number && schedule.unit === previous.unit;
+};
+
+const getMinimumIntervalError = (
+  monitorFields: MonitorFields,
+  intervalSeconds: number,
+  { minimumCheckIntervals, previousMonitor }: MonitorPolicyCheck
+): ValidationResult | undefined => {
+  const monitorType = monitorFields[ConfigKey.MONITOR_TYPE];
+  const minimumSeconds = minimumCheckIntervals?.[monitorType] ?? 0;
+  if (intervalSeconds >= minimumSeconds) {
+    return;
+  }
+  if (
+    previousMonitor?.[ConfigKey.MONITOR_TYPE] === monitorType &&
+    isSameSchedule(monitorFields[ConfigKey.SCHEDULE], previousMonitor[ConfigKey.SCHEDULE])
+  ) {
+    return;
+  }
+  return {
+    valid: false,
+    reason: MINIMUM_INTERVAL_ERROR,
+    details: MINIMUM_INTERVAL_DETAILS(monitorType, minimumSeconds),
+    payload: monitorFields,
+  };
+};
 
 // TODO: API Journey isn't supported on Serverless yet; remove this helper and
 // its call sites once it ships there (planned after the 9.6.0 stack release).
@@ -150,7 +208,7 @@ export function validateMonitor(
   spaceId: string,
   isServerless = false,
   secretConnectionsEnabled = true,
-  allowedMonitorTypes?: string[]
+  policy: MonitorPolicyCheck = {}
 ): ValidationResult {
   const { [ConfigKey.MONITOR_TYPE]: monitorType, [ConfigKey.KIBANA_SPACES]: kSpaces } =
     monitorFields;
@@ -190,7 +248,11 @@ export function validateMonitor(
     };
   }
 
+  const scopedPolicy =
+    !policy.spaces || isPolicyInScope(policy.spaces, [spaceId, ...(kSpaces ?? [])]) ? policy : {};
+
   // Per-space allow-list: an empty/undefined list means no restriction.
+  const { allowedMonitorTypes } = scopedPolicy;
   if (
     allowedMonitorTypes &&
     allowedMonitorTypes.length > 0 &&
@@ -251,6 +313,7 @@ export function validateMonitor(
       payload: monitorFields,
     };
   }
+  let shortestCronGapSeconds: number | undefined;
   if (cron !== undefined) {
     const result = resolveCronSchedule({ cron, timezone: timezone ?? DEFAULT_CRON_TIMEZONE });
     if (result.error !== undefined) {
@@ -272,6 +335,7 @@ export function validateMonitor(
       };
     }
     monitorFields[ConfigKey.SCHEDULE] = result.value.schedule;
+    shortestCronGapSeconds = result.value.shortestGapMinutes * 60;
   } else if (timezone !== undefined) {
     return {
       valid: false,
@@ -298,6 +362,15 @@ export function validateMonitor(
       details: formatZodErrors(decodedMonitor.error, { input: monitorFields }).join(' | '),
       payload: monitorFields,
     };
+  }
+
+  const minimumIntervalError = getMinimumIntervalError(
+    monitorFields,
+    shortestCronGapSeconds ?? scheduleToSeconds(monitorFields[ConfigKey.SCHEDULE]),
+    scopedPolicy
+  );
+  if (minimumIntervalError) {
+    return minimumIntervalError;
   }
 
   // Heartbeat never resolves references in scripts.
@@ -837,6 +910,18 @@ const DISALLOWED_MONITOR_TYPE_DETAILS = (monitorType: string, allowedMonitorType
       monitorType,
       allowedMonitorTypes: allowedMonitorTypes.join(', '),
     },
+  });
+
+const MINIMUM_INTERVAL_ERROR = i18n.translate(
+  'xpack.synthetics.server.monitors.minimumIntervalError',
+  { defaultMessage: 'Monitor schedule is shorter than the minimum check interval' }
+);
+
+const MINIMUM_INTERVAL_DETAILS = (monitorType: string, minimumSeconds: number) =>
+  i18n.translate('xpack.synthetics.server.monitors.minimumIntervalDetails', {
+    defaultMessage:
+      'The monitor policy of this space requires "{monitorType}" monitors to run at most once every {minimumSeconds, plural, one {# second} other {# seconds}}.',
+    values: { monitorType, minimumSeconds },
   });
 
 const INVALID_AUTH_CONFIGURATION_ERROR = i18n.translate(

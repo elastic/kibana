@@ -21,6 +21,7 @@ import type {
   SecretConnectionTestResult,
   SecretProviderType,
 } from '../../../../../common/runtime_types';
+import type { MonitorPolicy } from '../../../../../common/runtime_types';
 import { SYNTHETICS_API_URLS } from '../../../../../common/constants';
 import type { LocationMonitor } from '.';
 
@@ -49,22 +50,17 @@ export const setDynamicSettings = async ({
   });
 };
 
-export interface MonitorTypesPolicy {
-  allowedMonitorTypes: string[];
-  spaces: string[];
-}
-
-export const getAllowedMonitorTypesPolicy = async (): Promise<MonitorTypesPolicy> => {
-  return await apiService.get(SYNTHETICS_API_URLS.MONITOR_TYPES_POLICY);
+export const getMonitorPolicy = async (spaceId?: string): Promise<MonitorPolicy> => {
+  return await apiService.get(SYNTHETICS_API_URLS.MONITOR_POLICY, { spaceId });
 };
 
-export const setAllowedMonitorTypes = async (
-  allowedMonitorTypes: string[],
-  spaces?: string[]
-): Promise<MonitorTypesPolicy> => {
+export const setMonitorPolicy = async ({
+  spaces,
+  ...policy
+}: MonitorPolicy): Promise<MonitorPolicy> => {
   // Only forward `spaces` when at least one is selected; an empty list means "keep current".
-  const body = spaces?.length ? { allowedMonitorTypes, spaces } : { allowedMonitorTypes };
-  return await apiService.put(SYNTHETICS_API_URLS.MONITOR_TYPES_POLICY, body);
+  const body = spaces.length ? { ...policy, spaces } : policy;
+  return await apiService.put(SYNTHETICS_API_URLS.MONITOR_POLICY, body);
 };
 
 export const triggerMwSync = async (): Promise<void> => {

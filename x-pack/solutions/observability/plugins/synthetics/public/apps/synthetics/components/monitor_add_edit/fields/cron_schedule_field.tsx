@@ -10,7 +10,12 @@ import { EuiComboBox, EuiFieldText, EuiSelect, EuiSpacer, EuiSwitch, EuiText } f
 import moment from 'moment-timezone';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
-import { DEFAULT_CRON_TIMEZONE } from '../../../../../../common/lib/cron_schedule';
+import {
+  DEFAULT_CRON_TIMEZONE,
+  resolveCronSchedule,
+} from '../../../../../../common/lib/cron_schedule';
+import type { MonitorTypeEnum } from '../../../../../../common/runtime_types';
+import { useMinimumCheckInterval } from '../../../hooks/use_monitor_policy';
 import { formatRunTime, useCronPreview } from '../../common/components/cron_schedule_summary';
 
 const CUSTOM_PRESET = 'custom';
@@ -116,17 +121,25 @@ export interface CronScheduleFieldProps {
    */
   onChange: (cron: string | null) => void;
   isDisabled?: boolean;
+  monitorType: MonitorTypeEnum;
 }
 
 /** The switch, presets and expression of a cron schedule. */
 const CronScheduleInput = (
-  { cron, isInvalid, onChange, isDisabled }: CronScheduleFieldProps,
+  { cron, isInvalid, onChange, isDisabled, monitorType }: CronScheduleFieldProps,
   ref: React.ForwardedRef<HTMLInputElement>
 ) => {
   const enabled = typeof cron === 'string';
   // Keeps "Custom" selected while the expression still matches a preset.
   const [isCustom, setIsCustom] = useState(false);
-  const matchingPreset = CRON_PRESETS.find((item) => item.cron === cron)?.cron;
+  const minimumSeconds = useMinimumCheckInterval(monitorType);
+  const allowedPresets = CRON_PRESETS.filter((item) => {
+    const { value } = resolveCronSchedule({ cron: item.cron, timezone: DEFAULT_CRON_TIMEZONE });
+    return value !== undefined && value.shortestGapMinutes * 60 >= minimumSeconds;
+  });
+  const defaultCron =
+    allowedPresets.find((item) => item.cron === DEFAULT_CRON)?.cron ?? allowedPresets[0]?.cron;
+  const matchingPreset = allowedPresets.find((item) => item.cron === cron)?.cron;
   const preset = isCustom || !matchingPreset ? CUSTOM_PRESET : matchingPreset;
 
   return (
@@ -140,7 +153,7 @@ const CronScheduleInput = (
         disabled={isDisabled}
         onChange={(event) => {
           setIsCustom(false);
-          onChange(event.target.checked ? DEFAULT_CRON : null);
+          onChange(event.target.checked ? defaultCron : null);
         }}
       />
       {enabled && (
@@ -155,7 +168,7 @@ const CronScheduleInput = (
             disabled={isDisabled}
             value={preset}
             options={[
-              ...CRON_PRESETS.map(({ cron: value, text }) => ({ value, text })),
+              ...allowedPresets.map(({ cron: value, text }) => ({ value, text })),
               {
                 value: CUSTOM_PRESET,
                 text: i18n.translate('xpack.synthetics.monitorConfig.cron.preset.custom', {

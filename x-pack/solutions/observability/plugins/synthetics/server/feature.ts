@@ -343,7 +343,7 @@ export const syntheticsFeature = {
       }),
       description: i18n.translate('xpack.synthetics.features.app.monitorPolicy.description', {
         defaultMessage:
-          'Configure the monitor creation policy for a space, such as which monitor types (e.g. HTTP, TCP, ICMP, browser) may be created. This does not grant permission to create or edit monitors.',
+          'Configure the monitor policy for a space, such as which monitor types (e.g. HTTP, TCP, ICMP, browser) may be created and how often they may run. This does not grant permission to create or edit monitors.',
       }),
       privilegeGroups: [canManageMonitorPolicyPrivilege],
     },

@@ -16,6 +16,14 @@ jest.mock('../monitor_validation', () => ({
   validateMonitor: jest.fn(),
 }));
 
+jest.mock('../../../services/monitor_policy', () => ({
+  getStoredMonitorPolicy: jest.fn().mockResolvedValue({
+    allowedMonitorTypes: [],
+    minimumCheckIntervals: {},
+    spaces: ['default'],
+  }),
+}));
+
 jest.mock('../edit_monitor', () => ({
   validatePermissions: jest.fn(),
 }));

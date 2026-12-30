@@ -126,6 +126,7 @@ describe('DefaultSyntheticsMultiSpaceSettingsRepository', () => {
         useAllRemoteClusters: true,
         selectedRemoteClusters: ['cluster-a', 'cluster-b'],
         allowedMonitorTypes: [],
+        minimumCheckIntervals: {},
         spaces: ['default', 'marketing'],
       });
     });
@@ -142,6 +143,7 @@ describe('DefaultSyntheticsMultiSpaceSettingsRepository', () => {
         useAllRemoteClusters: true,
         selectedRemoteClusters: DEFAULT_MULTI_SPACE_SETTINGS.selectedRemoteClusters,
         allowedMonitorTypes: DEFAULT_MULTI_SPACE_SETTINGS.allowedMonitorTypes,
+        minimumCheckIntervals: DEFAULT_MULTI_SPACE_SETTINGS.minimumCheckIntervals,
         spaces: ['default'],
       });
     });
@@ -224,6 +226,7 @@ describe('DefaultSyntheticsMultiSpaceSettingsRepository', () => {
             useAllRemoteClusters: true,
             selectedRemoteClusters: ['cluster-a'],
             allowedMonitorTypes: [],
+            minimumCheckIntervals: {},
           },
           { initialNamespaces: ['marketing'] }
         );
@@ -233,6 +236,7 @@ describe('DefaultSyntheticsMultiSpaceSettingsRepository', () => {
           useAllRemoteClusters: true,
           selectedRemoteClusters: ['cluster-a'],
           allowedMonitorTypes: [],
+          minimumCheckIntervals: {},
           spaces: ['marketing'],
         });
       });
@@ -249,7 +253,12 @@ describe('DefaultSyntheticsMultiSpaceSettingsRepository', () => {
 
         expect(soClient.create).toHaveBeenCalledWith(
           SYNTHETICS_SETTINGS_MULTI_SPACE_SO_TYPE,
-          { useAllRemoteClusters: false, selectedRemoteClusters: [], allowedMonitorTypes: [] },
+          {
+            useAllRemoteClusters: false,
+            selectedRemoteClusters: [],
+            allowedMonitorTypes: [],
+            minimumCheckIntervals: {},
+          },
           { initialNamespaces: [DEFAULT_SPACE_ID] }
         );
         expect(result.spaces).toEqual([DEFAULT_SPACE_ID]);
@@ -270,6 +279,7 @@ describe('DefaultSyntheticsMultiSpaceSettingsRepository', () => {
             useAllRemoteClusters: true,
             selectedRemoteClusters: ['cluster-a'],
             allowedMonitorTypes: [],
+            minimumCheckIntervals: {},
           },
           { initialNamespaces: ['default', 'marketing'] }
         );
@@ -354,6 +364,7 @@ describe('DefaultSyntheticsMultiSpaceSettingsRepository', () => {
             useAllRemoteClusters: true,
             selectedRemoteClusters: ['cluster-a'],
             allowedMonitorTypes: [],
+            minimumCheckIntervals: {},
           }
         );
         expect(soClient.create).not.toHaveBeenCalled();
@@ -427,6 +438,7 @@ describe('DefaultSyntheticsMultiSpaceSettingsRepository', () => {
             useAllRemoteClusters: true,
             selectedRemoteClusters: ['cluster-x'],
             allowedMonitorTypes: [],
+            minimumCheckIntervals: {},
           }
         );
         expect(soClient.updateObjectsSpaces).not.toHaveBeenCalled();
@@ -435,6 +447,7 @@ describe('DefaultSyntheticsMultiSpaceSettingsRepository', () => {
           useAllRemoteClusters: true,
           selectedRemoteClusters: ['cluster-x'],
           allowedMonitorTypes: [],
+          minimumCheckIntervals: {},
           spaces: ['default', 'marketing'],
         });
       });
@@ -556,6 +569,7 @@ describe('DefaultSyntheticsMultiSpaceSettingsRepository', () => {
             useAllRemoteClusters: false,
             selectedRemoteClusters: ['cluster-a'],
             allowedMonitorTypes: [],
+            minimumCheckIntervals: {},
           }
         );
         expect(soClient.create).not.toHaveBeenCalled();

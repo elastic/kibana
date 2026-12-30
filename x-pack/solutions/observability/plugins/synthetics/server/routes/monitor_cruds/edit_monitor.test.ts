@@ -53,6 +53,14 @@ jest.mock('./formatters/saved_object_to_monitor', () => ({
   mapSavedObjectToMonitor: jest.fn(),
 }));
 
+jest.mock('../../services/monitor_policy', () => ({
+  getStoredMonitorPolicy: jest.fn().mockResolvedValue({
+    allowedMonitorTypes: [],
+    minimumCheckIntervals: {},
+    spaces: ['default'],
+  }),
+}));
+
 describe('syncEditedMonitor', () => {
   const editedMonitor = {
     type: 'http',

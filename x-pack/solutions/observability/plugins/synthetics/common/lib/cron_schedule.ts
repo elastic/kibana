@@ -95,7 +95,7 @@ type Result<T> = { value: T; error?: undefined } | { value?: undefined; error: s
 const MINUTES_PER_DAY = 24 * 60;
 // Enough to reach a 29th of February from any date, and to see a few runs of a yearly schedule.
 const MAX_SEARCH_DAYS = 366 * 8;
-/** Cron schedules have to run at least once in this many minutes, see `getLongestGapMinutes`. */
+/** Cron schedules have to run at least once in this many minutes, see `getRunGapMinutes`. */
 export const MAX_CRON_GAP_MINUTES = 7 * 24 * 60;
 const FIELD_PART = /^(\*|(\d+)(?:-(\d+))?)(?:\/(\d+))?$/;
 
@@ -282,20 +282,23 @@ const convertToUtc = (parsed: ParsedCron, timezone: string, offset: number): Res
 };
 
 /**
- * The longest gap between two runs, in minutes, ignoring DST. The times within a day are the same on
- * every day that runs, so it is either a gap within a day, or the gap between the last run of one
- * run day and the first run of the next. Returns `undefined` when the schedule never runs.
+ * The shortest and longest gaps between two runs, in minutes, ignoring DST. The times within a day
+ * are the same on every day that runs, so each is either a gap within a day, or a gap between the
+ * last run of one run day and the first run of the next. Returns `undefined` when the schedule
+ * never runs.
  */
-const getLongestGapMinutes = (
+const getRunGapMinutes = (
   parsed: ParsedCron,
   timezone: string,
   fromMs: number
-): number | undefined => {
+): { shortest: number; longest: number } | undefined => {
   const { minutes, hours, daysOfMonth, months, daysOfWeek } = parsed;
   const times = hours.flatMap((hour) => minutes.map((minute) => hour * 60 + minute));
   const span = times[times.length - 1] - times[0];
+  let shortest = Infinity;
   let longest = 0;
   for (let index = 1; index < times.length; index++) {
+    shortest = Math.min(shortest, times[index] - times[index - 1]);
     longest = Math.max(longest, times[index] - times[index - 1]);
   }
   const monthSet = new Set(months);
@@ -317,7 +320,9 @@ const getLongestGapMinutes = (
     }
     runDays++;
     if (previousRunDay !== undefined) {
-      longest = Math.max(longest, (dayOffset - previousRunDay) * MINUTES_PER_DAY - span);
+      const gapBetweenDays = (dayOffset - previousRunDay) * MINUTES_PER_DAY - span;
+      shortest = Math.min(shortest, gapBetweenDays);
+      longest = Math.max(longest, gapBetweenDays);
     }
     previousRunDay = dayOffset;
   }
@@ -325,12 +330,16 @@ const getLongestGapMinutes = (
     return undefined;
   }
   // A single run day in the whole search, such as a 29th of February in a century year.
-  return runDays === 1 ? MAX_SEARCH_DAYS * MINUTES_PER_DAY : longest;
+  const singleRunDayGap = MAX_SEARCH_DAYS * MINUTES_PER_DAY;
+  return runDays === 1
+    ? { shortest: Math.min(shortest, singleRunDayGap), longest: singleRunDayGap }
+    : { shortest, longest };
 };
 
 interface ResolvedCronSchedule {
   schedule: CronSchedule & { number: string; unit: ScheduleUnit };
   utcCron: string;
+  shortestGapMinutes: number;
   getNextRuns: (count: number) => number[];
 }
 
@@ -370,8 +379,8 @@ export const resolveCronSchedule = (
       return other;
     }
   }
-  const longestGap = getLongestGapMinutes(parsed.value, zone.name, atMs);
-  if (longestGap === undefined) {
+  const gaps = getRunGapMinutes(parsed.value, zone.name, atMs);
+  if (gaps === undefined) {
     return {
       error: i18n.translate('xpack.synthetics.cronSchedule.error.neverRuns', {
         defaultMessage:
@@ -381,7 +390,7 @@ export const resolveCronSchedule = (
   }
   // Alerting and the overview treat a monitor as missing after about one cadence without a run, and
   // look back that far for its last run, so the cadence is bounded like interval schedules are.
-  if (longestGap > MAX_CRON_GAP_MINUTES) {
+  if (gaps.longest > MAX_CRON_GAP_MINUTES) {
     return {
       error: i18n.translate('xpack.synthetics.cronSchedule.error.tooSparse', {
         defaultMessage:
@@ -394,10 +403,11 @@ export const resolveCronSchedule = (
       schedule: {
         cron: normalizeCron(cron),
         timezone: zone.name,
-        number: String(longestGap),
+        number: String(gaps.longest),
         unit: ScheduleUnit.MINUTES,
       },
       utcCron: converted.value,
+      shortestGapMinutes: gaps.shortest,
       getNextRuns: (count) => findNextRuns(parsed.value, zone.name, atMs, count),
     },
   };

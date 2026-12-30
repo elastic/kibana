@@ -14,7 +14,12 @@ import { cleanMonitorListState, selectServiceLocationsState } from '../../state'
 import { showSyncErrors } from '../monitors_page/management/show_sync_errors';
 import type { UpsertMonitorResponse } from '../../state';
 import { createGettingStartedMonitor } from '../../state';
-import { DEFAULT_FIELDS } from '../../../../../common/constants/monitor_defaults';
+import {
+  ALLOWED_SCHEDULES_IN_MINUTES,
+  DEFAULT_FIELDS,
+  getScheduleOptionSeconds,
+} from '../../../../../common/constants/monitor_defaults';
+import { getMonitorPolicy } from '../../state/settings/api';
 import { ConfigKey } from '../../../../../common/constants/monitor_management';
 import type {
   EncryptedSyntheticsSavedMonitor,
@@ -33,15 +38,26 @@ export const useSimpleMonitor = ({ monitorData }: { monitorData?: SimpleFormData
 
   const { refreshApp } = useSyntheticsRefreshContext();
 
-  const { data, loading, status } = useFetcher(() => {
+  const { data, loading, status } = useFetcher(async () => {
     if (!monitorData) {
-      return new Promise<undefined>((resolve) => resolve(undefined));
+      return undefined;
     }
     const { urls, locations } = monitorData;
+
+    // The form has no frequency field, so use the shortest one allowed from the default upwards.
+    const { minimumCheckIntervals } = await getMonitorPolicy();
+    const minimumSeconds = minimumCheckIntervals[MonitorTypeEnum.BROWSER] ?? 0;
+    const defaultSchedule = DEFAULT_FIELDS.browser[ConfigKey.SCHEDULE];
+    const frequency = ALLOWED_SCHEDULES_IN_MINUTES.find(
+      (value) =>
+        Number(value) >= Number(defaultSchedule.number) &&
+        getScheduleOptionSeconds(value) >= minimumSeconds
+    );
 
     return createGettingStartedMonitor({
       monitor: {
         ...DEFAULT_FIELDS.browser,
+        [ConfigKey.SCHEDULE]: { ...defaultSchedule, number: frequency ?? defaultSchedule.number },
         'source.inline.script': `step('Go to ${urls}', async () => {
   await page.goto('${urls}');
 });`,

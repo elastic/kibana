@@ -10,11 +10,13 @@ import { act, fireEvent } from '@testing-library/react';
 import moment from 'moment-timezone';
 import { useController, useForm } from 'react-hook-form';
 import { render } from '../../../utils/testing/rtl_helpers';
+import { MonitorTypeEnum } from '../../../../../../common/runtime_types';
 import { getCronScheduleError } from '../../../../../../common/lib/cron_schedule';
 import { formatRunTime, NextPlannedRun } from '../../common/components/cron_schedule_summary';
+import * as monitorPolicy from '../../../hooks/use_monitor_policy';
 import { CRON_PRESETS, CronScheduleField, CronTimezoneField } from './cron_schedule_field';
 
-describe('<CronScheduleField />', () => {
+describe('<CronScheduleField monitorType={MonitorTypeEnum.HTTP} />', () => {
   const onChange = jest.fn();
 
   afterEach(() => {
@@ -22,7 +24,9 @@ describe('<CronScheduleField />', () => {
   });
 
   it('is off by default and turns on with an every 5 minutes schedule', () => {
-    const { getByTestId, queryByTestId } = render(<CronScheduleField onChange={onChange} />);
+    const { getByTestId, queryByTestId } = render(
+      <CronScheduleField monitorType={MonitorTypeEnum.HTTP} onChange={onChange} />
+    );
 
     expect(queryByTestId('syntheticsCronScheduleExpression')).not.toBeInTheDocument();
     fireEvent.click(getByTestId('syntheticsCronScheduleSwitch'));
@@ -30,8 +34,37 @@ describe('<CronScheduleField />', () => {
     expect(onChange).toHaveBeenCalledWith('*/5 * * * *');
   });
 
+  it('only offers presets that respect the minimum check interval', () => {
+    jest.spyOn(monitorPolicy, 'useMinimumCheckInterval').mockReturnValue(600);
+    const { getByTestId, rerender } = render(
+      <CronScheduleField monitorType={MonitorTypeEnum.HTTP} onChange={onChange} />
+    );
+
+    fireEvent.click(getByTestId('syntheticsCronScheduleSwitch'));
+    expect(onChange).toHaveBeenCalledWith('*/10 * * * *');
+
+    rerender(
+      <CronScheduleField
+        monitorType={MonitorTypeEnum.HTTP}
+        cron="*/10 * * * *"
+        onChange={onChange}
+      />
+    );
+    const select = getByTestId('syntheticsCronSchedulePreset') as HTMLSelectElement;
+    const presets = Array.from(select.options, (option) => option.value);
+    expect(presets).not.toContain('*/5 * * * *');
+    expect(presets).toContain('*/15 * * * *');
+    jest.restoreAllMocks();
+  });
+
   it('turns off with null', () => {
-    const { getByTestId } = render(<CronScheduleField cron="*/5 * * * *" onChange={onChange} />);
+    const { getByTestId } = render(
+      <CronScheduleField
+        monitorType={MonitorTypeEnum.HTTP}
+        cron="*/5 * * * *"
+        onChange={onChange}
+      />
+    );
 
     fireEvent.click(getByTestId('syntheticsCronScheduleSwitch'));
     expect(onChange).toHaveBeenCalledWith(null);
@@ -42,7 +75,13 @@ describe('<CronScheduleField />', () => {
     const FormField = () => {
       const { control } = useForm({ defaultValues: { schedule: { cron: '0 9 * * 1-5' } } });
       const { field } = useController({ control, name: 'schedule.cron' });
-      return <CronScheduleField cron={field.value} onChange={field.onChange} />;
+      return (
+        <CronScheduleField
+          monitorType={MonitorTypeEnum.HTTP}
+          cron={field.value}
+          onChange={field.onChange}
+        />
+      );
     };
     const { getByTestId, queryByTestId } = render(<FormField />);
 
@@ -52,7 +91,13 @@ describe('<CronScheduleField />', () => {
   });
 
   it('picks a preset', () => {
-    const { getByTestId } = render(<CronScheduleField cron="*/5 * * * *" onChange={onChange} />);
+    const { getByTestId } = render(
+      <CronScheduleField
+        monitorType={MonitorTypeEnum.HTTP}
+        cron="*/5 * * * *"
+        onChange={onChange}
+      />
+    );
 
     fireEvent.change(getByTestId('syntheticsCronSchedulePreset'), {
       target: { value: '0 9 * * 1-5' },
@@ -63,7 +108,9 @@ describe('<CronScheduleField />', () => {
   it('keeps "Custom" selected until a preset is picked or the schedule is turned off', () => {
     const FormField = () => {
       const [cron, setCron] = useState<string | null>('*/5 * * * *');
-      return <CronScheduleField cron={cron} onChange={setCron} />;
+      return (
+        <CronScheduleField monitorType={MonitorTypeEnum.HTTP} cron={cron} onChange={setCron} />
+      );
     };
     const { getByTestId } = render(<FormField />);
     const pick = (value: string) =>
@@ -83,7 +130,13 @@ describe('<CronScheduleField />', () => {
   });
 
   it('edits the expression', () => {
-    const { getByTestId } = render(<CronScheduleField cron="*/5 * * * *" onChange={onChange} />);
+    const { getByTestId } = render(
+      <CronScheduleField
+        monitorType={MonitorTypeEnum.HTTP}
+        cron="*/5 * * * *"
+        onChange={onChange}
+      />
+    );
 
     fireEvent.change(getByTestId('syntheticsCronScheduleExpression'), {
       target: { value: '30 6 * * *' },
@@ -93,7 +146,12 @@ describe('<CronScheduleField />', () => {
 
   it('marks the expression invalid when the form rejects it', () => {
     const { getByTestId } = render(
-      <CronScheduleField cron="0 9 * *" isInvalid onChange={onChange} />
+      <CronScheduleField
+        monitorType={MonitorTypeEnum.HTTP}
+        cron="0 9 * *"
+        isInvalid
+        onChange={onChange}
+      />
     );
     expect(getByTestId('syntheticsCronScheduleExpression')).toHaveAttribute('aria-invalid', 'true');
   });

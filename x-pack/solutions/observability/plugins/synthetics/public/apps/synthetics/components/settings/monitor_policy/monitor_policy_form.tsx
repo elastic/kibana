@@ -21,14 +21,20 @@ import {
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
+import type { IHttpFetchError } from '@kbn/core-http-browser';
 import { KbnInfoCallout } from '@kbn/ui-callout';
 import { ALL_SPACES_ID } from '@kbn/security-plugin/public';
 import { isEqual } from 'lodash';
-import { MonitorTypeEnum } from '../../../../../../common/runtime_types';
+import {
+  MINIMUM_INTERVAL_MONITOR_TYPES,
+  MonitorTypeEnum,
+  type MinimumCheckIntervals,
+  type MonitorPolicy,
+} from '../../../../../../common/runtime_types';
 import type { ClientPluginsStart } from '../../../../../plugin';
 import { useCanManageMonitorPolicy } from '../../../../../hooks/use_capabilities';
-import type { MonitorTypesPolicy } from '../../../state/settings/api';
-import { getAllowedMonitorTypesPolicy, setAllowedMonitorTypes } from '../../../state/settings/api';
+import { getMonitorPolicy, setMonitorPolicy } from '../../../state/settings/api';
+import { MinimumIntervalsField } from './minimum_intervals_field';
 
 const MONITOR_TYPE_LABELS: Record<string, string> = {
   [MonitorTypeEnum.HTTP]: 'HTTP',
@@ -50,22 +56,29 @@ const ALL_MONITOR_TYPES = [
 
 const sorted = (values: string[]) => [...values].sort();
 
-export const MonitorTypesForm = () => {
+// The policy route expects every type, `0` removes a minimum.
+const withAllTypes = (intervals: MinimumCheckIntervals): MinimumCheckIntervals =>
+  Object.fromEntries(MINIMUM_INTERVAL_MONITOR_TYPES.map((type) => [type, intervals[type] ?? 0]));
+
+export const MonitorPolicyForm = () => {
   const { services } = useKibana<ClientPluginsStart>();
   const { spaces, notifications } = services;
   const canEdit = useCanManageMonitorPolicy();
 
-  const [savedPolicy, setSavedPolicy] = useState<MonitorTypesPolicy | null>(null);
+  const [savedPolicy, setSavedPolicy] = useState<MonitorPolicy | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
   const [selectedSpaces, setSelectedSpaces] = useState<string[]>([]);
+  const [minimumIntervals, setMinimumIntervals] = useState<MinimumCheckIntervals>({});
   const [isSaving, setIsSaving] = useState(false);
 
   const loadPolicy = useCallback(async () => {
     setLoading(true);
     try {
-      const policy = await getAllowedMonitorTypesPolicy();
-      setSavedPolicy(policy);
+      const policy = await getMonitorPolicy();
+      const minimumCheckIntervals = withAllTypes(policy.minimumCheckIntervals);
+      setSavedPolicy({ ...policy, minimumCheckIntervals });
+      setMinimumIntervals(minimumCheckIntervals);
       setSelectedTypes(policy.allowedMonitorTypes);
       setSelectedSpaces(policy.spaces);
     } finally {
@@ -103,28 +116,36 @@ export const MonitorTypesForm = () => {
   const isFormDirty =
     !!savedPolicy &&
     (!isEqual(sorted(selectedTypes), sorted(savedPolicy.allowedMonitorTypes)) ||
-      !isEqual(sorted(selectedSpaces), sorted(savedPolicy.spaces)));
+      !isEqual(sorted(selectedSpaces), sorted(savedPolicy.spaces)) ||
+      !isEqual(minimumIntervals, savedPolicy.minimumCheckIntervals));
 
   const handleDiscard = useCallback(() => {
     if (savedPolicy) {
       setSelectedTypes(savedPolicy.allowedMonitorTypes);
       setSelectedSpaces(savedPolicy.spaces);
+      setMinimumIntervals(savedPolicy.minimumCheckIntervals);
     }
   }, [savedPolicy]);
 
   const handleSave = useCallback(async () => {
     try {
       setIsSaving(true);
-      const spacesToShare = selectedSpaces.length ? selectedSpaces : undefined;
-      await setAllowedMonitorTypes(selectedTypes, spacesToShare);
+      await setMonitorPolicy({
+        allowedMonitorTypes: selectedTypes,
+        minimumCheckIntervals: minimumIntervals,
+        spaces: selectedSpaces,
+      });
       notifications?.toasts.addSuccess(SAVED_TOAST);
       await loadPolicy();
     } catch (e) {
-      notifications?.toasts.addError(e as Error, { title: SAVE_ERROR_TOAST });
+      notifications?.toasts.addError(e as Error, {
+        title: SAVE_ERROR_TOAST,
+        toastMessage: (e as IHttpFetchError<{ message?: string }>).body?.message,
+      });
     } finally {
       setIsSaving(false);
     }
-  }, [selectedTypes, selectedSpaces, notifications, loadPolicy]);
+  }, [selectedTypes, minimumIntervals, selectedSpaces, notifications, loadPolicy]);
 
   const typeOptions: Array<EuiComboBoxOptionOption<string>> = useMemo(
     () => ALL_MONITOR_TYPES.map((type) => ({ label: MONITOR_TYPE_LABELS[type], value: type })),
@@ -204,6 +225,12 @@ export const MonitorTypesForm = () => {
           />
         </EuiFormRow>
       </EuiDescribedFormGroup>
+      <MinimumIntervalsField
+        intervals={minimumIntervals}
+        onChange={setMinimumIntervals}
+        isDisabled={!canEdit}
+        isLoading={loading}
+      />
       <EuiDescribedFormGroup
         title={
           <h4>
@@ -283,11 +310,11 @@ const APPLY_CHANGES = i18n.translate('xpack.synthetics.settings.monitorTypes.app
 });
 
 const SAVED_TOAST = i18n.translate('xpack.synthetics.settings.monitorTypes.saved', {
-  defaultMessage: 'Allowed monitor types updated.',
+  defaultMessage: 'Monitor policy updated.',
 });
 
 const SAVE_ERROR_TOAST = i18n.translate('xpack.synthetics.settings.monitorTypes.saveError', {
-  defaultMessage: 'Failed to update allowed monitor types.',
+  defaultMessage: 'Failed to update the monitor policy.',
 });
 
 const ALL_SPACES_LABEL = i18n.translate('xpack.synthetics.settings.monitorTypes.allSpaces', {

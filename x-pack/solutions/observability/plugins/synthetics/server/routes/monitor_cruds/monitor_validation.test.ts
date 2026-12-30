@@ -1391,7 +1391,9 @@ describe('validateMonitor', () => {
   describe('allowed monitor types policy', () => {
     it('validates when the type is in the allow-list', () => {
       const testMonitor = getJsonPayload() as MonitorFields;
-      const result = validateMonitor(testMonitor, 'default', false, true, [testMonitor.type]);
+      const result = validateMonitor(testMonitor, 'default', false, true, {
+        allowedMonitorTypes: [testMonitor.type],
+      });
       expect(result.valid).toBe(true);
     });
 
@@ -1404,7 +1406,9 @@ describe('validateMonitor', () => {
         MonitorTypeEnum.BROWSER,
         MonitorTypeEnum.API,
       ].filter((type) => type !== testMonitor.type);
-      const result = validateMonitor(testMonitor, 'default', false, true, allowed);
+      const result = validateMonitor(testMonitor, 'default', false, true, {
+        allowedMonitorTypes: allowed,
+      });
       expect(result).toMatchObject({
         valid: false,
         reason: 'Monitor type is not allowed in this space',
@@ -1414,7 +1418,9 @@ describe('validateMonitor', () => {
 
     it('treats an empty allow-list as no restriction', () => {
       const testMonitor = getJsonPayload() as MonitorFields;
-      const result = validateMonitor(testMonitor, 'default', false, true, []);
+      const result = validateMonitor(testMonitor, 'default', false, true, {
+        allowedMonitorTypes: [],
+      });
       expect(result.valid).toBe(true);
     });
 
@@ -1422,6 +1428,107 @@ describe('validateMonitor', () => {
       const testMonitor = getJsonPayload() as MonitorFields;
       const result = validateMonitor(testMonitor, 'default');
       expect(result.valid).toBe(true);
+    });
+  });
+
+  describe('minimum check interval policy', () => {
+    const minutes = (number: string) => ({ number, unit: ScheduleUnit.MINUTES });
+
+    const validateSchedule = (
+      schedule: MonitorFields[ConfigKey.SCHEDULE],
+      minimumCheckIntervals: Partial<Record<MonitorTypeEnum, number>>,
+      previousSchedule?: MonitorFields[ConfigKey.SCHEDULE],
+      previousType?: MonitorTypeEnum
+    ) => {
+      const testMonitor = {
+        ...(getJsonPayload() as MonitorFields),
+        [ConfigKey.SCHEDULE]: schedule,
+      };
+      return validateMonitor(testMonitor, 'default', false, true, {
+        minimumCheckIntervals,
+        previousMonitor: previousSchedule && {
+          [ConfigKey.MONITOR_TYPE]: previousType ?? testMonitor[ConfigKey.MONITOR_TYPE],
+          [ConfigKey.SCHEDULE]: previousSchedule,
+        },
+      });
+    };
+    const monitorType = (getJsonPayload() as MonitorFields)[ConfigKey.MONITOR_TYPE];
+
+    it('rejects a schedule shorter than the minimum of the monitor type', () => {
+      expect(validateSchedule(minutes('3'), { [monitorType]: 300 })).toMatchObject({
+        valid: false,
+        reason: 'Monitor schedule is shorter than the minimum check interval',
+        details: expect.stringContaining('300 seconds'),
+      });
+    });
+
+    it.each([
+      ['equals the minimum', { [monitorType]: 180 }],
+      ['has no minimum', { [monitorType]: 0 }],
+      [
+        'is only restricted for other types',
+        Object.fromEntries(
+          Object.values(MonitorTypeEnum)
+            .filter((type) => type !== monitorType)
+            .map((type) => [type, 300])
+        ),
+      ],
+    ])('accepts a schedule that %s', (_, intervals) => {
+      expect(validateSchedule(minutes('3'), intervals)).toMatchObject({ valid: true });
+    });
+
+    it('accepts an unchanged schedule that is shorter than the minimum', () => {
+      expect(validateSchedule(minutes('3'), { [monitorType]: 300 }, minutes('3'))).toMatchObject({
+        valid: true,
+      });
+    });
+
+    it('rejects a changed schedule that is still shorter than the minimum', () => {
+      expect(validateSchedule(minutes('2'), { [monitorType]: 300 }, minutes('1'))).toMatchObject({
+        valid: false,
+      });
+    });
+
+    it('does not keep the schedule of a different monitor type', () => {
+      const otherType = Object.values(MonitorTypeEnum).find((type) => type !== monitorType);
+      expect(
+        validateSchedule(minutes('3'), { [monitorType]: 300 }, minutes('3'), otherType)
+      ).toMatchObject({ valid: false });
+    });
+
+    it.each([
+      ['is written from a space of the policy', ['default'], [], false],
+      ['is shared into a space of the policy', ['marketing'], ['default', 'marketing'], false],
+      ['is shared into all spaces', ['marketing'], ['*'], false],
+      ['stays outside the spaces of the policy', ['marketing'], ['default', 'sales'], true],
+    ])('applies the policy when a monitor %s', (_, policySpaces, monitorSpaces, valid) => {
+      const testMonitor = {
+        ...(getJsonPayload() as MonitorFields),
+        [ConfigKey.KIBANA_SPACES]: monitorSpaces,
+      };
+      expect(
+        validateMonitor(testMonitor, 'default', false, true, {
+          spaces: policySpaces,
+          minimumCheckIntervals: { [monitorType]: 3600 },
+        })
+      ).toMatchObject({ valid });
+    });
+
+    it('checks the shortest gap of a cron schedule', () => {
+      const testMonitor = {
+        ...(getJsonPayload() as MonitorFields),
+        [ConfigKey.LOCATIONS]: [{ id: 'private', label: 'Private', isServiceManaged: false }],
+        // Runs one minute apart once an hour, the stored cadence is the longest gap of 59 minutes.
+        [ConfigKey.SCHEDULE]: { ...minutes('3'), cron: '0,1 * * * *', timezone: 'UTC' },
+      };
+      expect(
+        validateMonitor(testMonitor, 'default', false, true, {
+          minimumCheckIntervals: { [monitorType]: 300 },
+        })
+      ).toMatchObject({
+        valid: false,
+        reason: 'Monitor schedule is shorter than the minimum check interval',
+      });
     });
   });
 
