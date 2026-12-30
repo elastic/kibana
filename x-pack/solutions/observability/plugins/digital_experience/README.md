@@ -2512,7 +2512,7 @@ The definition, the result and the checks of a request are in `common/funnels.ts
 Per step: `reached` and `sessions`, the conversion from the first and from the previous step, the
 drop-off, and the median and 90th percentile of the time from the previous step.
 
-The counts are exact up to `maxIdentities` identities (100,000 unless the request asks for fewer or
+The counts are exact up to `maxIdentities` identities (50,000 unless the request asks for fewer or
 more, at most 10,000,000). The first query counts the identities in a 256th of them. Above the limit
 the funnel reads a deterministic share, a power of two, and the counts are estimated from it:
 `sampling` has the `rate` and `sampled`. A count of sessions takes the sessions whose id is below a

@@ -107,7 +107,7 @@ export interface FunnelDefinition {
  * The most identities a funnel counts exactly by default, and the most a request may ask for. Above
  * it the counts are estimated from a share of the identities (`FunnelSampling`).
  */
-export const DEFAULT_FUNNEL_MAX_IDENTITIES = 100_000;
+export const DEFAULT_FUNNEL_MAX_IDENTITIES = 50_000;
 export const MAX_FUNNEL_MAX_IDENTITIES = 10_000_000;
 
 export const DEFAULT_FUNNEL_COUNT_BY: FunnelCountBy = { type: 'user' };
