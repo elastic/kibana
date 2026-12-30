@@ -1,0 +1,183 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/v3/security/owners",
+        "source": "v3"
+      }
+    ],
+    "addCaseArtifact": [
+      {
+        "method": "post",
+        "path": "/v3/artifacts",
+        "source": "v3"
+      }
+    ],
+    "addCaseNote": [
+      {
+        "method": "post",
+        "path": "/v3/notes",
+        "source": "v3"
+      }
+    ],
+    "addCaseTask": [
+      {
+        "method": "post",
+        "path": "/v3/tasks",
+        "source": "v3"
+      }
+    ],
+    "addIndicatorAttribute": [
+      {
+        "method": "post",
+        "pagination": "none",
+        "path": "/v3/indicatorAttributes",
+        "source": "v3"
+      }
+    ],
+    "associateIndicatorToGroup": [
+      {
+        "method": "put",
+        "path": "/v3/groups/{uniqueId}",
+        "source": "v3"
+      }
+    ],
+    "createCase": [
+      {
+        "method": "post",
+        "path": "/v3/cases",
+        "source": "v3"
+      }
+    ],
+    "createGroup": [
+      {
+        "method": "post",
+        "path": "/v3/groups",
+        "source": "v3"
+      }
+    ],
+    "createIndicator": [
+      {
+        "method": "post",
+        "pagination": "none",
+        "path": "/v3/indicators",
+        "source": "v3"
+      }
+    ],
+    "deleteIndicator": [
+      {
+        "method": "delete",
+        "path": "/v3/indicators/{uniqueId}",
+        "source": "v3"
+      }
+    ],
+    "getCase": [
+      {
+        "method": "get",
+        "path": "/v3/cases/{uniqueId}",
+        "source": "v3"
+      }
+    ],
+    "listCases": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "end": "missing",
+          "request": {
+            "offsetParam": "resultStart",
+            "sizeParam": "resultLimit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "nextPath": "next"
+          },
+          "style": "next_url"
+        },
+        "path": "/v3/cases",
+        "source": "v3"
+      }
+    ],
+    "listIndicators": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "end": "missing",
+          "request": {
+            "offsetParam": "resultStart",
+            "sizeParam": "resultLimit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "nextPath": "next"
+          },
+          "style": "next_url"
+        },
+        "path": "/v3/indicators",
+        "source": "v3"
+      }
+    ],
+    "lookupIndicator": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "end": "missing",
+          "request": {
+            "offsetParam": "resultStart",
+            "sizeParam": "resultLimit"
+          },
+          "response": {
+            "itemsPath": "data",
+            "nextPath": "next"
+          },
+          "style": "next_url"
+        },
+        "path": "/v3/indicators",
+        "source": "v3"
+      }
+    ],
+    "tagIndicator": [
+      {
+        "method": "put",
+        "pagination": "none",
+        "path": "/v3/indicators/{uniqueId}",
+        "source": "v3"
+      }
+    ],
+    "updateCase": [
+      {
+        "method": "put",
+        "path": "/v3/cases/{uniqueId}",
+        "source": "v3"
+      }
+    ],
+    "updateIndicator": [
+      {
+        "method": "put",
+        "pagination": "none",
+        "path": "/v3/indicators/{uniqueId}",
+        "source": "v3"
+      }
+    ],
+    "updateTask": [
+      {
+        "method": "put",
+        "path": "/v3/tasks/{uniqueId}",
+        "source": "v3"
+      }
+    ]
+  },
+  "sources": {
+    "v3": {
+      "apiVersion": "3.0",
+      "captured": true,
+      "fetchedAt": "2026-12-30T07:02:40.943Z",
+      "format": "openapi",
+      "note": "ThreatConnect publishes its REST API v3 reference as HTML only. Each instance serves this OpenAPI document at /api/v3/openApi, to requests with an API user token, so it can't be fetched. Captured once on 2026-12-30 from a ThreatConnect cloud instance with an API user's token; the document names no tenant. To refresh it, fetch the document from an instance again and record with --capture.",
+      "url": "https://app.threatconnect.com/api/v3/openApi"
+    }
+  }
+}

@@ -157,7 +157,7 @@ The ThreatConnect connector exposes the following actions. Every ThreatConnect I
 
 ### Behavior of the actions [threatconnect-action-behavior]
 
-* **Pagination.** `listIndicators` and `listCases` return one page per call. Pass `resultStart` (the offset, default 0) and `resultLimit` (the page size, 1 to 10,000, ThreatConnect's default 100). The response has a `next` link when more items exist. For agents, keep `resultLimit` at 100 or less, because a page of 100 indicators is about 60 KB.
+* **Pagination.** `listIndicators` and `listCases` return one page per call. Pass `resultStart` (the offset, default 0) and `resultLimit` (the page size, 1 to 100, default 25). The response has a `next` link when more items exist.
 * **Owners.** The indicator and group actions accept `owner`, and the case actions don't. `owner` takes the owner name that the API accepts, which can differ from the name in the ThreatConnect UI (for example a short name instead of the full Organization name shown in the UI). An owner name that doesn't exist, or that the token can't read, fails with a 401 error, not 403. Without `owner`, the write actions act in the API user's Organization.
 * **Assignees.** When you create or update a case or task, `assignee` is `{"type": "User", "name": "<user name>"}` or `{"type": "Group", "name": "<group name>"}`. `updateCase` and `updateTask` also take `{"type": "None"}` to clear the assignee. `listCases` takes a user name instead.
 * **TQL.** Quotes and backslashes in `value`, `tag`, and `assignee` need no escaping. The connector sends `tql` as you write it, in parentheses, and escapes nothing in it.

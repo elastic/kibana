@@ -36,8 +36,6 @@ export const ThreatConnect: ConnectorSpec = {
       defaultMessage:
         'Look up and manage ThreatConnect indicators, create groups, and create and update cases with notes, artifacts and tasks.',
     }),
-    // New third party connectors default to an enterprise license by policy. The floor
-    // the actions plugin enforces is gold; raise this only, never lower it below gold.
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
     supportedFeatureIds: ['agentBuilder', 'workflows'],
@@ -108,7 +106,7 @@ export const ThreatConnect: ConnectorSpec = {
     '## ThreatConnect',
     '',
     '- Enrich an IOC: `lookupIndicator` with its value (or id); each owner that holds it is one item with rating, confidence, tags, attributes and associated groups. An empty `data` list means no active indicator matched.',
-    "- Hunt: `listIndicators` with type, tag or a TQL expression such as 'rating > 3 AND confidence > 70'; page with resultStart and a small resultLimit.",
+    "- Hunt: `listIndicators` with type, tag or a TQL expression such as 'rating > 3 AND confidence > 70'; page with resultStart and resultLimit (default 25, up to 100).",
     '- Cases: `listCases` (status, severity, tag, assignee or TQL) then `getCase` for its artifacts, tasks and notes.',
     "- `owner` is the owner name the API accepts, which can differ from the name shown in the UI (for example 'Elastic' for 'Elastic Organization').",
     '',

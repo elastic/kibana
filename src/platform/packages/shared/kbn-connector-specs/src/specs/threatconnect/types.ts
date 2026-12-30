@@ -29,6 +29,7 @@ import {
   LIST_MAX,
   NOTE_MAX,
   REGISTRY_VALUE_TYPES,
+  RESULT_LIMIT_DEFAULT,
   RESULT_LIMIT_MAX,
   SHORT_TEXT_MAX,
   TAG_MAX,
@@ -79,8 +80,8 @@ const paging = () => ({
     .int()
     .min(1)
     .max(RESULT_LIMIT_MAX)
-    .optional()
-    .describe('Page size, 1-10000 (ThreatConnect default 100). Keep it at 100 or less for agents.'),
+    .default(RESULT_LIMIT_DEFAULT)
+    .describe(`Page size, 1-${RESULT_LIMIT_MAX} (default ${RESULT_LIMIT_DEFAULT}).`),
 });
 
 const userAssignee = () =>

@@ -133,4 +133,5 @@ export const ARTIFACT_TYPE_MAX = 100;
 export const ARTIFACT_SUMMARY_MAX = 500;
 export const ARTIFACT_SOURCE_MAX = 100;
 export const TASK_DESCRIPTION_MAX = 1500;
-export const RESULT_LIMIT_MAX = 10000;
+export const RESULT_LIMIT_DEFAULT = 25;
+export const RESULT_LIMIT_MAX = 100;

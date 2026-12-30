@@ -13,8 +13,8 @@ import type { ConnectorIconProps } from '../../../types';
 
 import threatConnectIcon from './threatconnect.svg';
 
-// Dataminr logo mark (ThreatConnect is a Dataminr company) from the Elastic Dataminr Pulse integration
-// (elastic/integrations packages/dataminr_pulse/img/Dataminr_Logo-Mark_Full-Color_RGB.svg), paths unchanged,
+// ThreatConnect logo mark from the Elastic ThreatConnect integration
+// (elastic/integrations packages/ti_threatconnect/img/threat-connect-logo.svg), paths unchanged,
 // in a square viewBox.
 export default (props: ConnectorIconProps) => {
   return <EuiIcon type={threatConnectIcon} {...props} />;

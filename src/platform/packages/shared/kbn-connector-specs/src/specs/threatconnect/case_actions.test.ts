@@ -107,6 +107,14 @@ describe('case actions', () => {
     });
   });
 
+  it('listCases asks for 25 items by default and at most 100', async () => {
+    ok({ data: [] });
+    await run('listCases', {});
+    expect(sent().params).toEqual({ resultLimit: 25 });
+    expect(parse('listCases', { resultLimit: 100 }).success).toBe(true);
+    expect(parse('listCases', { resultLimit: 101 }).success).toBe(false);
+  });
+
   it('addCaseNote posts the note with its case id', async () => {
     ok({ data: { id: 3 } });
     await run('addCaseNote', { caseId: CASE_ID, text: 'checked' });

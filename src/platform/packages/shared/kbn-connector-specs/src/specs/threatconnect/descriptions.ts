@@ -7,8 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-const PAGE =
-  'One page per call: pass resultStart (offset) and resultLimit (page size); `next` is present when more items exist. Keep resultLimit at 100 or less when the result goes to an agent: a page of 100 indicators is about 60 KB.';
+import { RESULT_LIMIT_DEFAULT, RESULT_LIMIT_MAX } from './constants';
+
+const PAGE = `One page per call: pass resultStart (offset) and resultLimit (page size, default ${RESULT_LIMIT_DEFAULT}, up to ${RESULT_LIMIT_MAX}); \`next\` is present when more items exist.`;
 
 export const ACTION_DESCRIPTIONS = {
   lookupIndicator:

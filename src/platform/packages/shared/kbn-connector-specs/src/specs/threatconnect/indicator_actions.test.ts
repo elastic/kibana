@@ -197,10 +197,15 @@ describe('indicator actions', () => {
   });
 
   describe('listIndicators', () => {
-    it('sends no tql without a filter', async () => {
+    it('sends no tql without a filter and asks for 25 items by default', async () => {
       ok({ data: [] });
       await run('listIndicators', {});
-      expect(sent()).toEqual({ method: 'GET', url: `${API}/indicators`, params: {}, ...REPEAT });
+      expect(sent()).toEqual({
+        method: 'GET',
+        url: `${API}/indicators`,
+        params: { resultLimit: 25 },
+        ...REPEAT,
+      });
     });
 
     it('ANDs the caller TQL in parentheses with the type and tag clauses and pages', async () => {
@@ -227,8 +232,8 @@ describe('indicator actions', () => {
     });
 
     it('bounds the page size', () => {
-      expect(parse('listIndicators', { resultLimit: 10000 }).success).toBe(true);
-      expect(parse('listIndicators', { resultLimit: 10001 }).success).toBe(false);
+      expect(parse('listIndicators', { resultLimit: 100 }).success).toBe(true);
+      expect(parse('listIndicators', { resultLimit: 101 }).success).toBe(false);
       expect(parse('listIndicators', { resultLimit: 0 }).success).toBe(false);
     });
   });
