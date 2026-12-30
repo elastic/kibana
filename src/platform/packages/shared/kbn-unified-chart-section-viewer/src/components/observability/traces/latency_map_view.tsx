@@ -39,6 +39,9 @@ import { replaceMapClause } from './latency_map_query_clauses';
 import { buildExampleSpanQuery } from './example_span_query';
 import { getSearchErrorReason } from './search_error';
 import { useStableTraceSource } from './use_stable_trace_source';
+import { TailSamplingNotice } from './tail_sampling_notice';
+import { useTailSamplingStatus } from './use_tail_sampling_status';
+import { useExternalServices } from '../../../context/external_services';
 
 /** How far outside the time range a selection may sit before it counts as left behind. */
 const RANGE_CLEAR_GRACE_MS = 60_000;
@@ -126,6 +129,20 @@ export function TracesLatencyMapView({
   expandedDocId,
 }: TracesLatencyMapViewProps) {
   const { updateESQLQuery, setExpandedDoc } = actions;
+  const { isTailSamplingEnabled, getTracesPageHref } = useTailSamplingStatus();
+  const docsHref = useExternalServices()?.docLinks?.links.apm.transactionSampling;
+  const rangeFrom = relativeTimeRange?.from ?? timeFrom;
+  const rangeTo = relativeTimeRange?.to ?? timeTo;
+  const headerNotice = isTailSamplingEnabled ? (
+    <TailSamplingNotice
+      docsHref={docsHref}
+      tracesPageHref={
+        getTracesPageHref && rangeFrom && rangeTo
+          ? getTracesPageHref({ rangeFrom, rangeTo })
+          : undefined
+      }
+    />
+  ) : undefined;
   const selectionClause = filters.find(isSelectionCondition);
   // One object per clause: parsed anew every render, the map would redraw for nothing.
   const selection = useMemo(
@@ -393,6 +410,7 @@ export function TracesLatencyMapView({
         focusedOperation={focusedOperation}
         onClearOperation={updateESQLQuery ? clearOperation : undefined}
         onStats={handleStats}
+        headerNotice={headerNotice}
         // A committed selection rewrites the query; the line says the documents are following.
         isUpdating={isChartLoading}
         timeZone={timeZone}
