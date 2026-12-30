@@ -30,6 +30,7 @@ const createRulesClientMock = () => {
     updateRuleApiKey: jest.fn(),
     bulkMuteInstances: jest.fn(),
     bulkUnmuteInstances: jest.fn(),
+    bulkUnsnoozeAlertInstances: jest.fn(),
     muteAll: jest.fn(),
     unmuteAll: jest.fn(),
     muteInstance: jest.fn(),

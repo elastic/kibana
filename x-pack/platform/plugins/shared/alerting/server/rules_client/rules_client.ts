@@ -86,6 +86,8 @@ import { unsnoozeAlertInstance } from '../application/rule/methods/unsnooze_aler
 import type { UnsnoozeAlertParams } from '../application/rule/methods/unsnooze_alert/types';
 import { bulkMuteUnmuteInstances } from '../application/rule/methods/bulk_mute_unmute_alerts/bulk_mute_unmute_instances';
 import type { BulkMuteUnmuteAlertsParams } from '../application/rule/types';
+import { bulkUnsnoozeAlertInstances } from '../application/rule/methods/bulk_snooze_unsnooze_alerts';
+import type { BulkUnsnoozeAlertsParams } from '../application/rule/methods/bulk_snooze_unsnooze_alerts';
 import type { RunSoonParams } from '../application/rule/methods/run_soon';
 import { runSoon } from '../application/rule/methods/run_soon';
 import type { ListRuleTypesOptions } from '../application/rule/methods/rule_types/rule_types';
@@ -270,6 +272,8 @@ export class RulesClient {
     bulkMuteUnmuteInstances(this.context, { params: options, mute: true });
   public bulkUnmuteInstances = (options: BulkMuteUnmuteAlertsParams) =>
     bulkMuteUnmuteInstances(this.context, { params: options, mute: false });
+  public bulkUnsnoozeAlertInstances = (options: BulkUnsnoozeAlertsParams) =>
+    bulkUnsnoozeAlertInstances(this.context, options);
   public unmuteInstance = (options: UnmuteAlertParams) => unmuteInstance(this.context, options);
   public unsnoozeAlertInstance = (options: UnsnoozeAlertParams) =>
     unsnoozeAlertInstance(this.context, options);

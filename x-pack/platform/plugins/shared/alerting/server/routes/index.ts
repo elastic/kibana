@@ -97,6 +97,7 @@ import { getInternalRuleTemplateRoute } from './rule_templates/apis/get/get_rule
 import { findInternalRuleTemplatesRoute } from './rule_templates/apis/find/find_rule_template_route';
 import { bulkMuteAlertsRoute } from './rule/apis/bulk_mute_alerts/bulk_mute_alerts_route';
 import { bulkUnmuteAlertsRoute } from './rule/apis/bulk_unmute_alerts/bulk_unmute_alerts_route';
+import { bulkUnsnoozeAlertsRoute } from './rule/apis/bulk_unsnooze_alerts/bulk_unsnooze_alerts_route';
 
 export interface RouteOptions {
   router: IRouter<AlertingRequestHandlerContext>;
@@ -169,6 +170,7 @@ export function defineRoutes(opts: RouteOptions) {
   unsnoozeAlertRoute(router, licenseState);
   bulkMuteAlertsRoute(router, licenseState);
   bulkUnmuteAlertsRoute(router, licenseState);
+  bulkUnsnoozeAlertsRoute(router, licenseState);
   alertDeletePreviewRoute(router, licenseState);
   alertDeleteScheduleRoute(router, licenseState, core);
   alertDeleteLastRunRoute(router, licenseState);

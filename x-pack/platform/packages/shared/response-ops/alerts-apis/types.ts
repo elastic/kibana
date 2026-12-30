@@ -42,3 +42,20 @@ export interface SnoozedInstance {
  * Map from rule ids to snoozed alert instances
  */
 export type SnoozedAlerts = Record<string, SnoozedInstance[]>;
+
+export interface BulkSnoozeUnsnoozeAlertsRule {
+  rule_id: string;
+  alert_instance_ids: string[];
+}
+
+export interface BulkSnoozeUnsnoozeAlertError {
+  rule_id: string;
+  alert_instance_id?: string;
+  message: string;
+  status_code: number;
+}
+
+export interface BulkSnoozeUnsnoozeAlertsResponse {
+  succeeded: BulkSnoozeUnsnoozeAlertsRule[];
+  errors: BulkSnoozeUnsnoozeAlertError[];
+}
