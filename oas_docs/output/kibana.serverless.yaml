@@ -147516,15 +147516,61 @@ paths:
               type: object
               properties:
                 workflows:
+                  description: List of workflows to create in this batch.
                   items:
                     type: object
                     properties:
+                      access_control:
+                        description: Sharing and access control settings for the workflow. When omitted, defaults to `public`.
+                        type: object
+                        properties:
+                          access_mode:
+                            description: Visibility mode for the workflow. `public` allows any user in the space to access the workflow according to their Workflows privileges. `private` limits access to the workflow owner, the users listed in `entries`, and superusers, who can view the workflow and change its sharing settings.
+                            enum:
+                              - private
+                              - public
+                            type: string
+                          entries:
+                            default: []
+                            description: Per-user role grants applied when `access_mode` is `private`. Defaults to an empty array (owner-only). Ignored when `access_mode` is `public`.
+                            items:
+                              description: Per-user access grant for a private workflow.
+                              type: object
+                              properties:
+                                id:
+                                  description: Kibana user profile UID of the user granted access.
+                                  maxLength: 1024
+                                  minLength: 1
+                                  type: string
+                                role:
+                                  description: 'Role to grant the user: `viewer` (read), `executor` (read and run), or `editor` (read, run, and edit). The user must already have the matching Workflows privileges in the space.'
+                                  enum:
+                                    - viewer
+                                    - executor
+                                    - editor
+                                  type: string
+                                type:
+                                  description: Principal type for the access grant. Only `user` is supported.
+                                  enum:
+                                    - user
+                                  type: string
+                              required:
+                                - type
+                                - id
+                                - role
+                            maxItems: 100
+                            type: array
+                        required:
+                          - access_mode
+                        x-state: Technical Preview
                       id:
+                        description: Optional custom workflow ID. When omitted, Kibana generates a unique ID.
                         maxLength: 255
                         minLength: 3
                         pattern: ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$
                         type: string
                       yaml:
+                        description: Workflow definition in YAML format.
                         maxLength: 1048576
                         type: string
                     required:
@@ -148648,16 +148694,33 @@ paths:
               type: object
               properties:
                 description:
+                  description: Human-readable description of the workflow. Ignored when `yaml` is also sent.
                   type: string
                 enabled:
+                  description: Whether the workflow is enabled and eligible to run.
                   type: boolean
+                if_last_updated_at:
+                  description: Expected `lastUpdatedAt` ISO-8601 timestamp for optimistic concurrency control. Returns `409 Conflict` if the workflow was modified since this timestamp, including sharing-only (`access_control`) updates that do not increment `version`.
+                  maxLength: 64
+                  type: string
+                  x-state: Generally available
                 name:
+                  description: Display name of the workflow. Ignored when `yaml` is also sent.
                   type: string
                 tags:
+                  description: Tags used to organize and filter the workflow. Ignored when `yaml` is also sent.
                   items:
                     type: string
                   type: array
+                version:
+                  description: Expected workflow definition version for optimistic concurrency control. Returns `409 Conflict` if the stored version differs. Does not advance on sharing-only (`access_control`) updates; use `if_last_updated_at` to detect those.
+                  maximum: 9007199254740991
+                  minimum: 1
+                  type: integer
+                  x-state: Generally available
                 yaml:
+                  description: Workflow definition in YAML format. It replaces the current definition, so `name`, `description`, and `tags` sent in the same request are ignored.
+                  maxLength: 1048576
                   type: string
       responses:
         '200':
@@ -149225,12 +149288,58 @@ paths:
               additionalProperties: false
               type: object
               properties:
+                access_control:
+                  additionalProperties: false
+                  description: Sharing and access control settings for the workflow. When omitted, defaults to `public`.
+                  type: object
+                  properties:
+                    access_mode:
+                      description: Visibility mode for the workflow. `public` allows any user in the space to access the workflow according to their Workflows privileges. `private` limits access to the workflow owner, the users listed in `entries`, and superusers, who can view the workflow and change its sharing settings.
+                      enum:
+                        - private
+                        - public
+                      type: string
+                    entries:
+                      default: []
+                      description: Per-user role grants applied when `access_mode` is `private`. Defaults to an empty array (owner-only). Ignored when `access_mode` is `public`.
+                      items:
+                        description: Per-user access grant for a private workflow.
+                        type: object
+                        properties:
+                          id:
+                            description: Kibana user profile UID of the user granted access.
+                            maxLength: 1024
+                            minLength: 1
+                            type: string
+                          role:
+                            description: 'Role to grant the user: `viewer` (read), `executor` (read and run), or `editor` (read, run, and edit). The user must already have the matching Workflows privileges in the space.'
+                            enum:
+                              - viewer
+                              - executor
+                              - editor
+                            type: string
+                          type:
+                            description: Principal type for the access grant. Only `user` is supported.
+                            enum:
+                              - user
+                            type: string
+                        required:
+                          - type
+                          - id
+                          - role
+                      maxItems: 100
+                      type: array
+                  required:
+                    - access_mode
+                  x-state: Technical Preview
                 id:
+                  description: Optional custom workflow ID. When omitted, Kibana generates a unique ID.
                   maxLength: 255
                   minLength: 3
                   pattern: ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$
                   type: string
                 yaml:
+                  description: Workflow definition in YAML format.
                   maxLength: 1048576
                   type: string
               required:
@@ -149511,17 +149620,78 @@ paths:
               additionalProperties: false
               type: object
               properties:
+                access_control:
+                  additionalProperties: false
+                  description: Updated sharing and access control settings. When omitted, existing sharing settings are kept.
+                  type: object
+                  properties:
+                    access_mode:
+                      description: Visibility mode for the workflow. `public` allows any user in the space to access the workflow according to their Workflows privileges. `private` limits access to the workflow owner, the users listed in `entries`, and superusers, who can view the workflow and change its sharing settings.
+                      enum:
+                        - private
+                        - public
+                      type: string
+                    entries:
+                      default: []
+                      description: Per-user role grants applied when `access_mode` is `private`. Defaults to an empty array (owner-only). Ignored when `access_mode` is `public`.
+                      items:
+                        description: Per-user access grant for a private workflow.
+                        type: object
+                        properties:
+                          id:
+                            description: Kibana user profile UID of the user granted access.
+                            maxLength: 1024
+                            minLength: 1
+                            type: string
+                          role:
+                            description: 'Role to grant the user: `viewer` (read), `executor` (read and run), or `editor` (read, run, and edit). The user must already have the matching Workflows privileges in the space.'
+                            enum:
+                              - viewer
+                              - executor
+                              - editor
+                            type: string
+                          type:
+                            description: Principal type for the access grant. Only `user` is supported.
+                            enum:
+                              - user
+                            type: string
+                        required:
+                          - type
+                          - id
+                          - role
+                      maxItems: 100
+                      type: array
+                  required:
+                    - access_mode
+                  x-state: Technical Preview
                 description:
+                  description: Human-readable description of the workflow. Ignored when `yaml` is also sent.
                   type: string
                 enabled:
+                  description: Whether the workflow is enabled and eligible to run.
                   type: boolean
+                if_last_updated_at:
+                  description: Expected `lastUpdatedAt` ISO-8601 timestamp for optimistic concurrency control. Returns `409 Conflict` if the workflow was modified since this timestamp, including sharing-only (`access_control`) updates that do not increment `version`.
+                  maxLength: 64
+                  type: string
+                  x-state: Generally available
                 name:
+                  description: Display name of the workflow. Ignored when `yaml` is also sent.
                   type: string
                 tags:
+                  description: Tags used to organize and filter the workflow. Ignored when `yaml` is also sent.
                   items:
                     type: string
                   type: array
+                version:
+                  description: Expected workflow definition version for optimistic concurrency control. Returns `409 Conflict` if the stored version differs. Does not advance on sharing-only (`access_control`) updates; use `if_last_updated_at` to detect those.
+                  maximum: 9007199254740991
+                  minimum: 1
+                  type: integer
+                  x-state: Generally available
                 yaml:
+                  description: Workflow definition in YAML format. It replaces the current definition, so `name`, `description`, and `tags` sent in the same request are ignored.
+                  maxLength: 1048576
                   type: string
       responses:
         '200':
