@@ -113,18 +113,11 @@ describe('allowedExperimentalValues', () => {
     'showExperimentalShipperOptions',
     'useSpaceAwareness',
     'enablePackageRollback',
-    'enableAutoInstallContentPackages',
-    'enableOtelIntegrations',
-    'enableAgentPrivilegeLevelChange',
     'installIntegrationsKnowledge',
-    'enableFleetOrphanedPolicySweep',
     'disableAgentlessLegacyAPI',
     'enableAgentlessPoliciesUI',
     'enableEsqlViewInstall',
-    'enableSloTemplates',
-    'enableIntegrationInactivityAlerting',
     'enableOpAMP',
-    'enableResolveDependencies',
     'enableIncludeTagsInEvents',
   ];
 

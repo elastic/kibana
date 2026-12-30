@@ -10,7 +10,11 @@ import { setImmediate as yieldToEventLoop } from 'node:timers/promises';
 import pMap from 'p-map';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { DEFAULT_RETRY_DELAY_MS, delayMs, isElasticsearchWriteConflict } from '@kbn/occ';
-import { requiresDelegatedIdentity, toWorkflowExecutionEngineModel } from '@kbn/workflows';
+import {
+  getRunAsServiceAccountId,
+  requiresDelegatedIdentity,
+  toWorkflowExecutionEngineModel,
+} from '@kbn/workflows';
 import {
   getManagedWorkflowDefinition,
   getManagedWorkflowDefinitions,
@@ -385,11 +389,12 @@ export class ManagedWorkflowsService {
       spaceId,
       {
         document: documentWithVersion,
+        previousDocument: stored.source,
         request,
         // Only registered code upgrades may reuse an existing delegation without a user request.
         ...(!request &&
         definition.management.versionStrategy === 'auto' &&
-        stored.source.definition?.settings?.run_as &&
+        getRunAsServiceAccountId(stored.source.definition?.settings) &&
         this.areTemplateValuesEqual(stored.source.managedTemplateValues, managedTemplateValues)
           ? {
               managedWorkflowUpgrade: {
@@ -647,7 +652,10 @@ export class ManagedWorkflowsService {
     // Static workflows install without a user request, and a binding can only change with one.
     // This is the main guard, with a clear error per workflow. The check in
     // bulkWriteWorkflowDocuments is a backstop.
-    if (document.definition?.settings?.run_as || previous?.source.definition?.settings?.run_as) {
+    if (
+      getRunAsServiceAccountId(document.definition?.settings) ||
+      getRunAsServiceAccountId(previous?.source.definition?.settings)
+    ) {
       throw new Error(
         `Managed workflow '${id}' as '${workflowDocumentId}' is bound to a service account (settings.run_as). Static workflows cannot be bound, because a binding needs a user request.`
       );
@@ -1379,6 +1387,8 @@ export class ManagedWorkflowsService {
         : {}),
     });
     if (existing) {
+      document.owner_id = existing.owner_id;
+      document.access_control = existing.access_control;
       document.run_as_owner = existing.run_as_owner;
       document.run_as_activation_id = existing.run_as_activation_id;
     }
