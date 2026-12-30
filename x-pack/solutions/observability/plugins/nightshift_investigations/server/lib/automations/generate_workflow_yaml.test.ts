@@ -7,7 +7,7 @@
 
 import { parse } from 'yaml';
 import { evaluateKql } from '@kbn/eval-kql';
-import { MAX_TEXT_LENGTH } from '@kbn/significant-events-schema';
+import { MAX_TEXT_LENGTH, SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
 import { WorkflowSchemaBase } from '@kbn/workflows';
 import { generateWorkflowYaml, SLACK_MESSAGE_TEXT_LIMIT } from './generate_workflow_yaml';
 import { MAX_ALERT_SOURCE_LENGTH, MAX_ALERT_SOURCES } from '../../../common/automation_limits';
@@ -219,6 +219,56 @@ describe('generateWorkflowYaml', () => {
       expect(yaml.triggers[0].on.condition).toBe(
         '((event.alert.status: "active" OR event.alert.status: "recovered") AND event.rule.tags: "k8s") OR ((event.alert.status: "active" OR event.alert.status: "recovered") AND event.rule.tags: "prod")'
       );
+    });
+
+    it('filters by rule type id, together with the rule filters', () => {
+      const row: AlertRow = {
+        kind: 'alert',
+        ruleTypeIds: ['slo.rules.burnRate', '.es-query'],
+        tags: ['prod'],
+      };
+      expect(alertMatches(row, alertEvent({ rule: { tags: ['prod'] } }))).toBe(true);
+      expect(
+        alertMatches(row, alertEvent({ rule: { ruleTypeId: 'apm.error_rate', tags: ['prod'] } }))
+      ).toBe(false);
+      expect(alertMatches(row, alertEvent())).toBe(false);
+    });
+
+    it('matches selected action groups on activation and lets every recovery through', () => {
+      const row: AlertRow = { kind: 'alert', actionGroups: ['slo.burnRate.alert'] };
+      expect(alertMatches(row, alertEvent({ alert: { actionGroup: 'slo.burnRate.alert' } }))).toBe(
+        true
+      );
+      expect(alertMatches(row, alertEvent({ alert: { actionGroup: 'slo.burnRate.high' } }))).toBe(
+        false
+      );
+      expect(
+        alertMatches(row, alertEvent({ alert: { status: 'recovered', actionGroup: null } }))
+      ).toBe(true);
+    });
+
+    it('leaves the message filter to the trigger step', () => {
+      const automation = baseAutomation();
+      automation.trigger.rows = [
+        { kind: 'alert', messageFilter: '^CRITICAL:', messageFilterMatchMode: 'regex' },
+      ];
+      const yaml = parse(generateWorkflowYaml({ automationId: 'auto-123', automation }));
+      expect(yaml.triggers[0].on.condition).toBe(
+        '(event.alert.status: "active" OR event.alert.status: "recovered")'
+      );
+    });
+
+    it.each<[string, AlertRow]>([
+      ['rule type', { kind: 'alert', ruleTypeIds: ['slo.rules.burnRate'] }],
+      ['action group', { kind: 'alert', actionGroups: ['slo.burnRate.alert'] }],
+      ['message', { kind: 'alert', messageFilter: 'CRITICAL' }],
+    ])('emits only the classic trigger for a %s filter', (_name, row) => {
+      const automation = baseAutomation();
+      automation.trigger.rows = [row];
+      const yaml = parse(generateWorkflowYaml({ automationId: 'auto-123', automation }));
+      expect(yaml.triggers.map(({ type }: { type: string }) => type)).toEqual([
+        'alerting.v1.alertStatusChanged',
+      ]);
     });
 
     it('starts investigations only for active alerts and follows up on recovered ones', () => {
@@ -462,6 +512,61 @@ describe('generateWorkflowYaml', () => {
         );
       });
 
+      it('uses only the v2 alert lifecycle for a dedicated significant event trigger', () => {
+        const automation = baseAutomation();
+        automation.trigger.rows = [{ kind: 'significant_event', severities: ['high'] }];
+        const workflow = parse(generateWorkflowYaml({ automationId: 'auto-123', automation }));
+        expect(workflow.triggers.map(({ type }: { type: string }) => type)).toEqual([
+          'alerting.alertStatusChanged',
+        ]);
+        expect(workflow.settings.concurrency.key).toContain('{{ event.alert.id }}');
+        const matches = (
+          alert: Record<string, unknown>,
+          source: string = SIGNIFICANT_EVENTS_ALERT_SOURCE
+        ) => evaluateKql(workflow.triggers[0].on.condition, v2Event(alert, null, source));
+        const activation = { status: 'active', severity: 'high', previousStatus: 'pending' };
+        expect(matches(activation)).toBe(true);
+        expect(matches({ ...activation, severity: 'medium' })).toBe(false);
+        expect(matches(activation, 'internal')).toBe(false);
+        expect(matches(activation, 'pagerduty')).toBe(false);
+        expect(matches({ ...activation, previousStatus: 'recovering' })).toBe(false);
+        expect(matches({ status: 'inactive', previousStatus: 'recovering' })).toBe(true);
+        expect(() =>
+          generateWorkflowYaml({ automationId: 'auto-123', automation, universalAlerts: false })
+        ).toThrow('Significant event raised trigger is unavailable');
+      });
+
+      it('combines dedicated and ordinary alert rows in one v2 trigger and retains classic alerting', () => {
+        const automation = baseAutomation();
+        automation.trigger.rows = [
+          { kind: 'alert', severities: ['high', 'low'] },
+          { kind: 'significant_event', severities: ['high', 'critical'] },
+        ];
+        const workflow = parse(generateWorkflowYaml({ automationId: 'auto-123', automation }));
+        expect(workflow.triggers.map(({ type }: { type: string }) => type)).toEqual([
+          'alerting.v1.alertStatusChanged',
+          'alerting.alertStatusChanged',
+        ]);
+        const condition = workflow.triggers[1].on.condition;
+        const activation = { status: 'active', severity: 'high', previousStatus: null };
+        expect(
+          evaluateKql(condition, v2Event(activation, null, SIGNIFICANT_EVENTS_ALERT_SOURCE))
+        ).toBe(true);
+        expect(
+          evaluateKql(
+            condition,
+            v2Event({ ...activation, severity: 'low' }, null, SIGNIFICANT_EVENTS_ALERT_SOURCE)
+          )
+        ).toBe(true);
+        expect(
+          evaluateKql(
+            condition,
+            v2Event({ ...activation, severity: 'critical' }, null, SIGNIFICANT_EVENTS_ALERT_SOURCE)
+          )
+        ).toBe(true);
+        expect(evaluateKql(condition, v2Event(activation, rule, 'internal'))).toBe(true);
+      });
+
       it('does not match an alert without a rule when the row filters by rule, and matches it otherwise', () => {
         const event = v2Event({ status: 'active', previousStatus: null }, null);
         expect(v2Matches({ kind: 'alert' }, event)).toBe(true);
@@ -495,6 +600,11 @@ describe('generateWorkflowYaml', () => {
 
         const sourceEvent = (source: string) =>
           v2Event({ status: 'active', previousStatus: null }, rule, source);
+
+        it('matches significant events when all alert sources are selected', () => {
+          const significantEvent = sourceEvent(SIGNIFICANT_EVENTS_ALERT_SOURCE);
+          expect(v2Matches({ kind: 'alert' }, significantEvent)).toBe(true);
+        });
 
         it('keeps only the included sources', () => {
           const row: AlertRow = {

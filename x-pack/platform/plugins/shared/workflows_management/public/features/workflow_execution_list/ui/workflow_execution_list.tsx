@@ -38,6 +38,24 @@ import {
 } from '../../../entities/user_profiles';
 import { useKibana } from '../../../hooks/use_kibana';
 
+const formatRanAsUserLabel = (
+  entry: { profileUid: string; username?: string; realm?: string },
+  isDuplicateUsername: boolean,
+  showUnresolvedExecutors: boolean
+): string => {
+  const { profileUid, username, realm } = entry;
+  if (!username) {
+    return showUnresolvedExecutors
+      ? profileUid
+      : i18n.translate('workflows.executionList.filters.selectedUser', {
+          defaultMessage: 'Selected user',
+        });
+  }
+  if (!isDuplicateUsername) return username;
+  if (realm) return `${username} (${realm})`;
+  return showUnresolvedExecutors ? `${username} (${profileUid})` : username;
+};
+
 export interface WorkflowExecutionListProps {
   executions: WorkflowExecutionListDto | null;
   filters: ExecutionListFiltersQueryParams;
@@ -60,6 +78,12 @@ export interface WorkflowExecutionListProps {
 
 const emptyPromptCommonProps: EuiEmptyPromptProps = { titleSize: 'xs', paddingSize: 'm' };
 const EMPTY_EXECUTED_BY_USER_PROFILES = new Map<string, UserProfileWithAvatar>();
+
+const hasExecutionFilters = (filters: ExecutionListFiltersQueryParams, showExecutor: boolean) =>
+  filters.statuses.length > 0 ||
+  filters.executionTypes.length > 0 ||
+  (showExecutor && (filters.executedBy.length > 0 || Boolean(filters.ranAsProfileUid))) ||
+  Boolean(filters.runAsMode || filters.ranAsServiceAccountId || filters.runName?.trim());
 
 export const WorkflowExecutionList = ({
   filters,
@@ -134,6 +158,63 @@ export const WorkflowExecutionList = ({
     });
   }, [executedByUserProfiles, executedByValuesToResolve, showUnresolvedExecutors]);
 
+  const ranAsOptions = useMemo(() => {
+    const accountOptions = new Map<string, string>();
+    const userEntries = new Map<
+      string,
+      { profileUid: string; username?: string; realm?: string }
+    >();
+    // Keep the current selection removable even when another filter excludes all its runs.
+    if (showExecutor && filters.ranAsProfileUid) {
+      const profile = executedByUserProfiles.get(filters.ranAsProfileUid);
+      userEntries.set(filters.ranAsProfileUid, {
+        profileUid: filters.ranAsProfileUid,
+        username: profile ? getExecutedByLabel(profile) : undefined,
+      });
+    }
+    if (filters.ranAsServiceAccountId) {
+      accountOptions.set(`account:${filters.ranAsServiceAccountId}`, filters.ranAsServiceAccountId);
+    }
+    for (const { effectiveIdentity: identity } of executions?.results ?? []) {
+      if (identity?.type === 'service_account') {
+        accountOptions.set(`account:${identity.id}`, identity.id);
+      } else if (showExecutor && identity?.profileUid) {
+        const profile = executedByUserProfiles.get(identity.profileUid);
+        userEntries.set(identity.profileUid, {
+          profileUid: identity.profileUid,
+          username: (profile ? getExecutedByLabel(profile) : undefined) ?? identity.username,
+          realm: identity.realm,
+        });
+      }
+    }
+    const usernameCounts = new Map<string, number>();
+    for (const { username } of userEntries.values()) {
+      if (username) {
+        usernameCounts.set(username, (usernameCounts.get(username) ?? 0) + 1);
+      }
+    }
+    const options: Array<{ value: string; text: string }> = [];
+    for (const entry of userEntries.values()) {
+      const isDuplicate = Boolean(entry.username && (usernameCounts.get(entry.username) ?? 0) >= 2);
+      options.push({
+        value: `user:${entry.profileUid}`,
+        text: formatRanAsUserLabel(entry, isDuplicate, showUnresolvedExecutors),
+      });
+    }
+    for (const [value, text] of accountOptions) {
+      options.push({ value, text });
+    }
+    return options;
+  }, [
+    executions,
+    executedByUserProfiles,
+    filters.ranAsProfileUid,
+    filters.ranAsServiceAccountId,
+    showExecutor,
+    showUnresolvedExecutors,
+  ]);
+
+  const showRunIdentity = executions?.results.some(({ effectiveIdentity }) => !!effectiveIdentity);
   const showExecutionName =
     Boolean(filters.runName?.trim()) || Boolean(executions?.hasNamedExecution);
 
@@ -142,6 +223,7 @@ export const WorkflowExecutionList = ({
       getExecutionHistoryColumns({
         euiTheme,
         showExecutionName,
+        showRunIdentity,
         showExecutor,
         executedByUserProfiles,
         showUnresolvedExecutors,
@@ -150,6 +232,7 @@ export const WorkflowExecutionList = ({
     [
       euiTheme,
       showExecutionName,
+      showRunIdentity,
       showExecutor,
       executedByUserProfiles,
       showUnresolvedExecutors,
@@ -168,13 +251,17 @@ export const WorkflowExecutionList = ({
     if (scrollableContentRef.current) {
       scrollableContentRef.current.scrollTop = 0;
     }
-  }, [filters.statuses, filters.executionTypes, filters.executedBy, filters.runName]);
+  }, [
+    filters.statuses,
+    filters.executionTypes,
+    filters.executedBy,
+    filters.runName,
+    filters.ranAsProfileUid,
+    filters.ranAsServiceAccountId,
+    filters.runAsMode,
+  ]);
 
-  const hasActiveFilters =
-    filters.statuses.length > 0 ||
-    filters.executionTypes.length > 0 ||
-    (showExecutor && filters.executedBy.length > 0) ||
-    Boolean(filters.runName?.trim());
+  const hasActiveFilters = hasExecutionFilters(filters, showExecutor);
 
   let content: React.ReactNode = null;
 
@@ -355,6 +442,7 @@ export const WorkflowExecutionList = ({
               filters={filters}
               onFiltersChange={onFiltersChange}
               availableExecutedByOptions={availableExecutedByOptions}
+              ranAsOptions={ranAsOptions}
               showExecutionName={showExecutionName}
               showExecutor={showExecutor}
             />

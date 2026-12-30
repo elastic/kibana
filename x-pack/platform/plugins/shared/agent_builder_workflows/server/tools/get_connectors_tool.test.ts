@@ -64,14 +64,13 @@ describe('registerGetConnectorsTool', () => {
     expect(registeredTool.id).toBe('platform.workflows.get_connectors');
   });
 
-  it('returns all connectors without filter', async () => {
+  it('returns all connectors without filter, except legacy Slack', async () => {
     const result = await invokeHandler(registeredTool, {}, context);
     const data = result.results[0].data as any;
-    expect(data.count).toBe(4);
-    expect(data.totalAvailable).toBe(4);
-    expect(data.connectors).toHaveLength(4);
+    expect(data.count).toBe(2);
+    expect(data.totalAvailable).toBe(2);
+    expect(data.connectors).toHaveLength(2);
     expect(data.stepTypesByActionType).toEqual({
-      '.slack': ['slack'],
       '.jira': ['jira'],
       '.inference': ['inference.completion', 'inference.rerank'],
     });
@@ -94,6 +93,7 @@ describe('registerGetConnectorsTool', () => {
         data.stepTypesByActionType[c.actionTypeId]?.includes('slack')
       )
     ).toBe(true);
+    expect(data.totalAvailable).toBe(4);
   });
 
   it('filters by sub-action stepType', async () => {
@@ -106,6 +106,8 @@ describe('registerGetConnectorsTool', () => {
     expect(data.count).toBe(1);
     expect(data.connectors[0].actionTypeId).toBe('.inference');
     expect(data.stepTypesByActionType['.inference']).toContain('inference.completion');
+    expect(data.stepTypesByActionType).not.toHaveProperty('.slack');
+    expect(data.totalAvailable).toBe(2);
   });
 
   it('returns stepTypes with sub-actions for V2 connectors', async () => {
@@ -124,10 +126,10 @@ describe('registerGetConnectorsTool', () => {
   });
 
   it('filters by search term', async () => {
-    const result = await invokeHandler(registeredTool, { search: 'alerts' }, context);
+    const result = await invokeHandler(registeredTool, { search: 'project' }, context);
     const data = result.results[0].data as any;
     expect(data.count).toBe(1);
-    expect(data.connectors[0].name).toBe('Slack #alerts');
+    expect(data.connectors[0].name).toBe('Jira Project');
   });
 
   it('returns results in expected shape', async () => {

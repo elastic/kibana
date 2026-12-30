@@ -78,7 +78,7 @@ describe('getStepRisk', () => {
 
   it.each([
     ['elasticsearch.search', true, false, 'search'],
-    ['elasticsearch.indices.create', true, false, 'indices.create'],
+    ['elasticsearch.indices.create', false, false, 'indices.create'],
     ['elasticsearch.indices.delete', false, true, 'indices.delete'],
     ['elasticsearch.index', false, true, 'index'],
   ])('uses the execute_api registry flag for %s', (stepType, safe, destructive, api) => {

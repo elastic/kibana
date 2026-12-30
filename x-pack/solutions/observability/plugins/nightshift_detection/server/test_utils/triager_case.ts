@@ -20,7 +20,9 @@ import type { JudgeCase } from '../lib/judge_case/judge_case_types';
 export const triagerCase = {
   kind: 'join',
   signal: {},
-  candidates: [{ event: { id: 'event-1' }, relation: 'same_entity', score: 6, reasons: [] }],
+  candidates: [
+    { event: { id: 'event-1', members: [] }, relation: 'same_entity', score: 6, reasons: [] },
+  ],
   evidence: [
     { id: 'E1', query: 'FROM logs-* | WHERE log.level == "error"' },
     { id: 'E2', query: 'FROM a' },

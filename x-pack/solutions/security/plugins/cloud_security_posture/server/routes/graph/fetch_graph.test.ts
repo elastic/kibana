@@ -7,7 +7,7 @@
 
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { fetchGraph, MAX_AI_SUMMARY_ENTITIES } from './fetch_graph';
+import { fetchGraph, MAX_ORIGIN_CARD_ENTITIES } from './fetch_graph';
 import { fetchEvents } from './fetch_events_graph';
 import { fetchEntityRelationships, fetchEntities } from './fetch_entity_relationships_graph';
 import {
@@ -18,6 +18,7 @@ import {
   enrichEntityRecords,
 } from './parse_records';
 import { fetchEntityEnrichment, type EntityEnrichmentFields } from './fetch_entity_enrichment';
+import { fetchOriginEntityRisk } from './fetch_origin_entity_risk';
 import { resolveEntitiesIndexName } from './utils';
 import type { EventEdge, RelationshipEdge, EntityRecord, GraphAiSummary } from './types';
 
@@ -25,6 +26,10 @@ jest.mock('./fetch_events_graph');
 jest.mock('./fetch_entity_relationships_graph');
 jest.mock('./parse_records');
 jest.mock('./fetch_entity_enrichment');
+jest.mock('./fetch_origin_entity_risk', () => ({
+  ...jest.requireActual('./fetch_origin_entity_risk'),
+  fetchOriginEntityRisk: jest.fn(),
+}));
 jest.mock('./utils', () => ({
   ...jest.requireActual('./utils'),
   resolveEntitiesIndexName: jest.fn(),
@@ -37,6 +42,9 @@ const mockedFetchEntityRelationships = fetchEntityRelationships as jest.MockedFu
 const mockedFetchEntities = fetchEntities as jest.MockedFunction<typeof fetchEntities>;
 const mockedFetchEntityEnrichment = fetchEntityEnrichment as jest.MockedFunction<
   typeof fetchEntityEnrichment
+>;
+const mockedFetchOriginEntityRisk = fetchOriginEntityRisk as jest.MockedFunction<
+  typeof fetchOriginEntityRisk
 >;
 const mockedRegroupEvents = regroupEvents as jest.MockedFunction<typeof regroupEvents>;
 const mockedEnrichEventDocData = enrichEventDocData as jest.MockedFunction<
@@ -113,6 +121,7 @@ describe('fetchGraph', () => {
     } as any);
     // Return empty enrichment map by default (no entity store data)
     mockedFetchEntityEnrichment.mockResolvedValue(new Map());
+    mockedFetchOriginEntityRisk.mockResolvedValue(new Map());
     // Mock re-grouping functions to pass records through unchanged. The mocked
     // fetchEvents/fetchEntityRelationships return EventEdge/RelationshipEdge-shaped
     // records (rather than the real *EsqlRow inputs) so the test can assert on the
@@ -272,6 +281,181 @@ describe('fetchGraph', () => {
     expect(logger.error).toHaveBeenCalledWith(
       'Failed to fetch entity relationships: Connection refused'
     );
+  });
+
+  describe('Origin entity risk', () => {
+    const entityStoreIndexName = '.entities.v2.latest.default-00001';
+
+    it('fetches the risk of the origin entities only, with the mode and details flags', async () => {
+      (resolveEntitiesIndexName as jest.Mock).mockResolvedValueOnce(entityStoreIndexName);
+      mockedFetchEntities.mockResolvedValue({
+        columns: [],
+        records: [{ id: 'entity-1' }, { id: 'entity-2' }],
+      } as any);
+
+      await fetchGraph({
+        ...baseParams,
+        entityIds: [
+          { id: 'entity-1', isOrigin: true },
+          { id: 'entity-2', isOrigin: false },
+        ],
+        isResolvedMode: true,
+        includeOriginDetails: true,
+      });
+
+      expect(mockedFetchOriginEntityRisk).toHaveBeenCalledWith({
+        esClient,
+        logger,
+        originEntityIds: ['entity-1'],
+        entityStoreIndexName,
+        spaceId: baseParams.spaceId,
+        start: baseParams.start,
+        projectRouting: undefined,
+        isResolvedMode: true,
+        includeDetails: true,
+      });
+    });
+
+    it('passes the CPS routing so the reference scores stay on the local project', async () => {
+      await fetchGraph({ ...baseParams, projectRouting: '_alias:*' });
+
+      expect(mockedFetchOriginEntityRisk).toHaveBeenCalledWith(
+        expect.objectContaining({ projectRouting: '_alias:*' })
+      );
+    });
+
+    it('fetches the risk of the origin event actors, not their targets', async () => {
+      mockedFetchEvents.mockResolvedValue({
+        columns: [],
+        records: [
+          { actorEntityId: 'actor-1', targetEntityId: 'target-1', isOrigin: true },
+          { actorEntityId: 'actor-2', targetEntityId: 'target-1', isOrigin: false },
+        ],
+      } as any);
+      mockedFetchEntityRelationships.mockResolvedValue({ columns: [], records: [] } as any);
+
+      await fetchGraph({
+        ...baseParams,
+        originEventIds: [{ id: 'event-1', isAlert: false }],
+      });
+
+      expect(mockedFetchOriginEntityRisk).toHaveBeenCalledWith(
+        expect.objectContaining({ originEntityIds: ['actor-1'] })
+      );
+    });
+
+    it('merges the risk into the enrichment of the origin event actor', async () => {
+      mockedFetchEvents.mockResolvedValue({
+        columns: [],
+        records: [{ actorEntityId: 'actor-1', targetEntityId: 'target-1', isOrigin: true }],
+      } as any);
+      mockedFetchEntityRelationships.mockResolvedValue({ columns: [], records: [] } as any);
+      mockedFetchEntityEnrichment.mockResolvedValue(
+        new Map([
+          ['actor-1', { name: 'Actor', riskScore: 70 }],
+          ['target-1', { name: 'Target', riskScore: 10 }],
+        ])
+      );
+      mockedFetchOriginEntityRisk.mockResolvedValue(
+        new Map([
+          [
+            'actor-1',
+            {
+              riskLevel: 'High' as const,
+              reference: { score: 58, at: '2024-01-01T00:00:00.000Z' },
+            },
+          ],
+        ])
+      );
+
+      await fetchGraph({
+        ...baseParams,
+        originEventIds: [{ id: 'event-1', isAlert: false }],
+      });
+
+      const enrichmentMap: Map<string, EntityEnrichmentFields> =
+        mockedEnrichEventDocData.mock.calls[0][1];
+      expect(enrichmentMap.get('actor-1')).toEqual({
+        name: 'Actor',
+        riskScore: 70,
+        riskLevel: 'High',
+        riskScoreChange: 12,
+        riskScoreChangeSince: '2024-01-01T00:00:00.000Z',
+      });
+      expect(enrichmentMap.get('target-1')).toEqual({ name: 'Target', riskScore: 10 });
+    });
+
+    it('defaults to single mode without details and passes no origin without entityIds', async () => {
+      await fetchGraph(baseParams);
+
+      expect(mockedFetchOriginEntityRisk).toHaveBeenCalledWith(
+        expect.objectContaining({
+          originEntityIds: [],
+          isResolvedMode: false,
+          includeDetails: false,
+        })
+      );
+    });
+
+    it('merges the origin risk into the enrichment of the origin entity', async () => {
+      (resolveEntitiesIndexName as jest.Mock).mockResolvedValueOnce(entityStoreIndexName);
+      mockedFetchEntities.mockResolvedValue({
+        columns: [],
+        records: [{ id: 'entity-1' }, { id: 'entity-2' }],
+      } as any);
+      mockedFetchEntityEnrichment.mockResolvedValue(
+        new Map([
+          ['entity-1', { name: 'Origin', riskScore: 40 }],
+          ['entity-2', { name: 'Other', riskScore: 10 }],
+        ])
+      );
+      mockedFetchOriginEntityRisk.mockResolvedValue(
+        new Map([
+          [
+            'entity-1',
+            {
+              groupRiskScore: 45,
+              riskLevel: 'Moderate' as const,
+              reference: { score: 40, at: '2024-01-01T00:00:00.000Z' },
+            },
+          ],
+        ])
+      );
+
+      await fetchGraph({
+        ...baseParams,
+        originEventIds: [],
+        entityIds: [
+          { id: 'entity-1', isOrigin: true },
+          { id: 'entity-2', isOrigin: false },
+        ],
+      });
+
+      const enrichmentMap = mockedApplyEnrichmentToEntityRecords.mock.calls[0][1];
+      expect(enrichmentMap.get('entity-1')).toEqual({
+        name: 'Origin',
+        riskScore: 45,
+        riskLevel: 'Moderate',
+        riskScoreChange: 5,
+        riskScoreChangeSince: '2024-01-01T00:00:00.000Z',
+      });
+      expect(enrichmentMap.get('entity-2')).toEqual({ name: 'Other', riskScore: 10 });
+    });
+
+    it('does not add an origin entity that is not in the entity store', async () => {
+      mockedFetchOriginEntityRisk.mockResolvedValue(
+        new Map([['entity-1', { riskLevel: 'High' as const }]])
+      );
+
+      await fetchGraph({
+        ...baseParams,
+        originEventIds: [],
+        entityIds: [{ id: 'entity-1', isOrigin: true }],
+      });
+
+      const enrichmentMap = mockedApplyEnrichmentToEntityRecords.mock.calls[0][1];
+      expect(enrichmentMap.has('entity-1')).toBe(false);
+    });
   });
 
   describe('Pinned IDs', () => {
@@ -614,9 +798,9 @@ describe('fetchGraph', () => {
       expect(aiSummaryReader).toHaveBeenCalledWith(actorId);
     });
 
-    it(`reads at most ${MAX_AI_SUMMARY_ENTITIES} summaries, in insertion order`, async () => {
+    it(`reads at most ${MAX_ORIGIN_CARD_ENTITIES} summaries, in insertion order`, async () => {
       const actorIds = Array.from(
-        { length: MAX_AI_SUMMARY_ENTITIES + 5 },
+        { length: MAX_ORIGIN_CARD_ENTITIES + 5 },
         (_, index) => `user:actor-${index}@corp`
       );
       mockEventRows([eventRow({ actorEntityId: actorIds, isOrigin: true })]);
@@ -625,9 +809,9 @@ describe('fetchGraph', () => {
 
       await fetchGraph({ ...baseParams, aiSummaryReader });
 
-      expect(aiSummaryReader).toHaveBeenCalledTimes(MAX_AI_SUMMARY_ENTITIES);
+      expect(aiSummaryReader).toHaveBeenCalledTimes(MAX_ORIGIN_CARD_ENTITIES);
       expect(aiSummaryReader.mock.calls.map(([id]) => id)).toEqual(
-        actorIds.slice(0, MAX_AI_SUMMARY_ENTITIES)
+        actorIds.slice(0, MAX_ORIGIN_CARD_ENTITIES)
       );
     });
 
