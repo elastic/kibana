@@ -6,6 +6,7 @@
  */
 
 import { matchesGlob } from 'node:path';
+import { buildAgentBuilderTracesIndexPattern } from '@kbn/agent-builder-common/traces';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import type { APMIndices } from '@kbn/apm-sources-access-plugin/server';
 import { tasks } from './tasks';
@@ -878,6 +879,7 @@ describe('data telemetry collection tasks', () => {
   describe('services', () => {
     const task = tasks.find((t) => t.name === 'services');
 
+    const agentBuilderTraces = buildAgentBuilderTracesIndexPattern('*');
     const agentBuilder = 'traces-agent_builder.otel-default';
     const backing = '.ds-traces-agent_builder.otel-default-2026.01.01-000001';
     const ordinary = 'traces-apm-default';
@@ -897,8 +899,8 @@ describe('data telemetry collection tasks', () => {
     ])('reports has_any_services for $scenario', async ({ streams, expected }) => {
       const search = jest.fn().mockImplementation(({ query, aggs }) => {
         expect(query.bool.must_not).toEqual([
-          { wildcard: { _index: 'traces-agent_builder.otel-*' } },
-          { wildcard: { _index: '.ds-traces-agent_builder.otel-*' } },
+          { wildcard: { _index: agentBuilderTraces } },
+          { wildcard: { _index: `.ds-${agentBuilderTraces}` } },
         ]);
         if (aggs) {
           return {};
