@@ -416,15 +416,15 @@ describe('dedupeByChange', () => {
   });
 
   it('keeps kbn: rule changes at different source locations apart', () => {
-    const tightening = entry({
-      oasdiffId: 'kbn:request-additional-properties-tightened',
-      reason: 'Request body schema disallows extra fields',
+    const overlap = entry({
+      oasdiffId: 'kbn:request-one-of-possible-overlap',
+      reason: 'Request oneOf alternatives may overlap',
     });
 
     expect(
       dedupeByChange([
-        { ...tightening, source: '/components/schemas/A' },
-        { ...tightening, source: '/components/schemas/B' },
+        { ...overlap, source: '/components/schemas/A' },
+        { ...overlap, source: '/components/schemas/B' },
       ])
     ).toHaveLength(2);
   });

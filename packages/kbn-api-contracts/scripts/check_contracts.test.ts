@@ -25,10 +25,6 @@ jest.mock('../src/diff/run_oasdiff', () => ({
   runOasdiff: jest.fn(),
 }));
 
-jest.mock('../src/diff/run_oasdiff_structural', () => ({
-  runOasdiffStructural: jest.fn(),
-}));
-
 jest.mock('../src/diff/parse_oasdiff', () => ({
   parseOasdiff: jest.fn(),
 }));
@@ -57,7 +53,7 @@ jest.mock('../src/report/format_failure', () => ({
 import { isFailError } from '@kbn/dev-cli-errors';
 import { execSync } from 'child_process';
 import { writeFileSync, rmSync } from 'fs';
-import { runOasdiff, runOasdiffStructural, parseOasdiff, applyAllowlist } from '../src/diff';
+import { runOasdiff, parseOasdiff, applyAllowlist } from '../src/diff';
 import type { BreakingChange } from '../src/diff';
 import { loadOas } from '../src/input/load_oas';
 import { loadAllowlist } from '../src/allowlist/load_allowlist';
@@ -67,9 +63,6 @@ const mockRun = jest.requireMock('@kbn/dev-cli-runner').run as jest.Mock;
 const mockExecSync = execSync as jest.MockedFunction<typeof execSync>;
 const mockWriteFileSync = writeFileSync as jest.MockedFunction<typeof writeFileSync>;
 const mockRunOasdiff = runOasdiff as jest.MockedFunction<typeof runOasdiff>;
-const mockRunOasdiffStructural = runOasdiffStructural as jest.MockedFunction<
-  typeof runOasdiffStructural
->;
 const mockParseOasdiff = parseOasdiff as jest.MockedFunction<typeof parseOasdiff>;
 const mockLoadOas = loadOas as jest.MockedFunction<typeof loadOas>;
 const mockLoadAllowlist = loadAllowlist as jest.MockedFunction<typeof loadAllowlist>;
@@ -242,7 +235,30 @@ describe('check_contracts', () => {
     await runCallback({ flags: defaultFlags, log: mockLog });
 
     expect(mockRunOasdiff).toHaveBeenCalledWith(expect.any(String), expect.any(String));
-    expect(mockRunOasdiffStructural).toHaveBeenCalledWith(expect.any(String), expect.any(String));
+  });
+
+  it('normalizes only the temporary base before running oasdiff', async () => {
+    const original = { type: 'object', properties: { interval: { type: 'string' } } };
+    const spec = (schedule: object) => ({
+      openapi: '3.0.0',
+      info: {},
+      components: { schemas: { Schedule: schedule } },
+    });
+    mockLoadOas
+      .mockResolvedValueOnce(spec({ anyOf: [original, { type: 'object' }] }))
+      .mockResolvedValueOnce(spec(original));
+    mockRunOasdiff.mockReturnValue([]);
+    mockParseOasdiff.mockReturnValue([]);
+
+    await runCallback({ flags: defaultFlags, log: mockLog });
+
+    const [basePath, currentPath] = mockRunOasdiff.mock.calls[0];
+    expect(mockWriteFileSync).toHaveBeenCalledWith(
+      basePath,
+      JSON.stringify(spec({ anyOf: [original] }))
+    );
+    expect(mockRunOasdiff).toHaveBeenCalledTimes(1);
+    expect(mockWriteFileSync).not.toHaveBeenCalledWith(currentPath, expect.anything());
   });
 
   it('uses default specPath based on distribution', async () => {
@@ -590,7 +606,6 @@ describe('check_contracts', () => {
 
     beforeEach(() => {
       mockRunOasdiff.mockReturnValue([]);
-      mockRunOasdiffStructural.mockReturnValue(undefined);
     });
 
     it('catches a stable breaking change and throws', async () => {
@@ -830,76 +845,26 @@ describe('check_contracts', () => {
     });
   });
 
-  describe('additionalProperties tightening (E2E reverse-index path)', () => {
-    const realParseOasdiff = jest.requireActual('../src/diff/parse_oasdiff')
-      .parseOasdiff as typeof parseOasdiff;
+  it('gates a native additionalProperties tightening once', async () => {
+    const id = 'request-body-additional-properties-narrowed';
+    const text = "narrowed 'additionalProperties' of the request body from `true` to `false`";
+    mockRunOasdiff.mockReturnValue([
+      { id, text, level: 3, operation: 'POST', path: '/api/test', source: '/tmp/current.yaml' },
+    ]);
+    mockParseOasdiff.mockImplementation(
+      jest.requireActual('../src/diff/parse_oasdiff').parseOasdiff
+    );
+    mockApplyAllowlist.mockImplementation((changes) => ({
+      breakingChanges: changes,
+      allowlistedChanges: [],
+    }));
 
-    it('surfaces a synthetic component-level entry exactly once for the consumer endpoint', async () => {
-      const consumerPath = '/api/data_views/data_view';
-      const componentName = 'Data_views_create_data_view_request_object';
+    await expect(runCallback({ flags: defaultFlags, log: mockLog })).rejects.toThrow(
+      'Detected 1 breaking change(s) in stable/tech_preview APIs: 1 stable, 0 tech_preview'
+    );
 
-      mockLoadOas.mockResolvedValue({
-        openapi: '3.0.0',
-        info: { title: 't', version: '1' },
-        paths: {
-          [consumerPath]: {
-            post: {
-              requestBody: {
-                content: {
-                  'application/json': {
-                    schema: { $ref: `#/components/schemas/${componentName}` },
-                  },
-                },
-              },
-            },
-          },
-        },
-        components: {
-          schemas: {
-            [componentName]: { type: 'object' },
-          },
-        },
-      });
-
-      mockRunOasdiff.mockReturnValue([]);
-      mockRunOasdiffStructural.mockReturnValue({
-        components: {
-          schemas: {
-            modified: {
-              [componentName]: {
-                additionalPropertiesAllowed: { from: null, to: false },
-              },
-            },
-          },
-        },
-      });
-
-      // Use the real parseOasdiff so the synthetic entry flows through the
-      // same parse pipeline as oasdiff entries; pass-through applyAllowlist so
-      // nothing is filtered out.
-      mockParseOasdiff.mockImplementation(realParseOasdiff);
-      mockApplyAllowlist.mockImplementation((changes) => ({
-        breakingChanges: changes,
-        allowlistedChanges: [],
-      }));
-
-      await expect(runCallback({ flags: defaultFlags, log: mockLog })).rejects.toThrow(
-        'Detected 1 breaking change(s) in stable/tech_preview APIs: 1 stable, 0 tech_preview'
-      );
-
-      expect(mockFormatFailure).toHaveBeenCalledTimes(1);
-      const entries = mockFormatFailure.mock.calls[0][0];
-      expect(entries).toEqual([
-        {
-          path: consumerPath,
-          method: 'POST',
-          reason:
-            'Request body schema disallows extra fields (additionalProperties: false). Clients sending unknown keys will now receive 400.',
-          oasdiffId: 'kbn:request-additional-properties-tightened',
-          source: `/components/schemas/${componentName}`,
-          tier: 'stable',
-        },
-      ]);
-    });
+    expect(mockFormatFailure.mock.calls[0][0]).toEqual([
+      { path: '/api/test', method: 'POST', reason: text, oasdiffId: id, tier: 'stable' },
+    ]);
   });
 });
