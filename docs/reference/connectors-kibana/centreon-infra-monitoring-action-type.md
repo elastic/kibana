@@ -9,7 +9,9 @@ applies_to:
 
 # Centreon Infra Monitoring connector [centreon-infra-monitoring-action-type]
 
-The Centreon Infra Monitoring connector finds the hosts and services that Centreon monitors, with their status, history, and downtimes. A host is a device, such as a server or a printer. A service is something that Centreon checks on a host, such as its CPU usage. Centreon calls both of them resources. The connector also acknowledges problems, schedules and cancels downtimes, requests checks, adds comments, and submits check results. It uses the [REST API v2](https://docs.centreon.com/docs/api/rest-api-v2/) of Centreon.
+The Centreon Infra Monitoring connector finds the hosts and services that Centreon monitors, with their status, history, and downtimes. You can also use it to acknowledge problems, schedule and cancel downtimes, request checks, add comments, and submit check results. It uses the [REST API v2](https://docs.centreon.com/docs/api/rest-api-v2/) of Centreon.
+
+A host is a device, such as a server or a printer. A service is something that Centreon checks on a host, such as its CPU usage. Centreon calls both of them resources.
 
 On this page, Centreon means Centreon Infra Monitoring, whether you host it yourself or use Centreon Cloud, the version that the vendor hosts. The connector doesn't cover the other products of the vendor, such as Centreon Log Management and Centreon Experience Monitoring.
 
@@ -22,10 +24,7 @@ Before you create a Centreon Infra Monitoring connector:
 - On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
 - On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
 - You need Centreon 24.10 or later.
-- Centreon must be served over `https`.
-- {{kib}} must be able to reach Centreon over the network.
-
-{applies_to}`serverless: preview` Centreon must be reachable from the internet.
+- {{kib}} must be able to reach Centreon over `https`. With {{serverless-full}}, Centreon must be reachable from the internet.
 
 ## Create connectors in {{kib}} [define-centreon-infra-monitoring-ui]
 
@@ -62,13 +61,13 @@ Centreon applies a change of rights within about one minute. For more informatio
 
 These steps need a Centreon administrator.
 
+On Centreon Cloud, skip steps 1 and 2. Instead, add a user in Centreon Hub, and then create the API token for this user. Refer to [Users in Centreon Cloud](https://docs.centreon.com/cloud/users/).
+
 1. In Centreon, go to **Configuration** → **Users** → **Contacts/Users** and create a contact for the connector. On the **Centreon Authentication** tab, set **Reach API Realtime** to **Yes**. If **Reach Centreon Front-end** is **Yes**, Centreon already sets this option and you can't change it.
 2. Add the contact to an access group that has the [required permissions](#centreon-infra-monitoring-required-permissions).
 3. Go to **Administration** → **Authentication tokens** and select **Add**.
 4. Enter a name and select the **API** type. Set **Duration**, and then select the contact in **User**.
 5. Select **Generate token** and copy the token. Centreon shows an API token only once.
-
-On Centreon Cloud, add a user in Centreon Hub instead of creating a contact. Refer to [Users in Centreon Cloud](https://docs.centreon.com/cloud/users/). Then create the API token for this user.
 
 ### Connector configuration [centreon-infra-monitoring-connector-configuration]
 
@@ -77,7 +76,7 @@ Centreon Infra Monitoring connectors have the following configuration properties
 Centreon URL
 :   The `https` address of Centreon, with its folder, for example `https://centreon.example.com/centreon`. On Centreon Cloud, include the instance name: `https://<organization>.<region>.centreon.cloud/<instance>`. Leave out `/api/latest`, because the connector adds the API path.
 
-    Enter the final address. Behind a `301` or `302` redirect, the actions that send a `POST`, such as `acknowledge`, fail.
+    Enter the final address. Behind a `301` or `302` redirect, some change actions, such as `acknowledge`, fail.
 
 API token
 :   The value of the API token. Its contact needs the [required permissions](#centreon-infra-monitoring-required-permissions).
@@ -305,7 +304,7 @@ In the results of `listResources`, `service_id` is `null` for a host. When you p
 
 ## Usage notes [centreon-infra-monitoring-usage-notes]
 
-- **Emojis:** The connector removes characters above U+FFFF, which include most emojis, from comments, outputs, and performance data, because Centreon doesn't store them. The action refuses an input that contains nothing else.
+- **Emojis:** The connector removes most emojis, and other characters that Centreon can't store, from comments, outputs, and performance data. The action refuses an input that contains nothing else.
 - **Quotes:** Centreon removes double quotes from comments.
 - **Wildcards:** In `hostNameContains` and `nameContains`, `%` stands for any text and `_` for any character.
 - **Several hosts:** Each change action takes one host or one service. In a workflow, use a `foreach` step to change several.
