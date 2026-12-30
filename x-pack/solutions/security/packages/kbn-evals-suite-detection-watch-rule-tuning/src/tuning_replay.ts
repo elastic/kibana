@@ -11,7 +11,7 @@ import { EcsFlat } from '@elastic/ecs';
 import datemath from '@kbn/datemath';
 import { fromKueryExpression, type KueryNode } from '@kbn/es-query';
 import moment from 'moment';
-import { isIP } from 'net';
+import { BlockList, isIP } from 'net';
 import type { AlertDoc } from './attack_alerts';
 import { isValidPayload } from './evaluators';
 import type { ExceptionEntry, RuleTuningProposal } from './workflow_task';
@@ -123,11 +123,52 @@ const ACCEPTS: Record<FieldType, (value: string, isRange: boolean) => boolean> =
   geo_point: () => false,
 };
 
+/** Numbers a float field, or a double here, may round to one value although their text differs. */
+const isTooClose = (a: number, b: number): boolean => {
+  if (Number.isInteger(a) && Number.isInteger(b)) return a === b && !Number.isSafeInteger(a);
+  // 0.001 covers the coarsest scaled_float in ECS.
+  return a !== b && Math.abs(a - b) <= Math.max(0.001, Math.abs(a) * 2 ** -23);
+};
+
+const sameAddress = (actual: string, expected: string): boolean => {
+  const [family, other] = [isIP(actual), isIP(expected)];
+  if (!family || !other) return false;
+  // Matches across spellings, including IPv4-mapped IPv6.
+  const list = new BlockList();
+  list.addAddress(expected, `ipv${other as 4 | 6}`);
+  return list.check(actual, `ipv${family as 4 | 6}`);
+};
+
+/** The date forms whose rounding is modelled: a whole day, or a time down to at least seconds. */
+const DATE_FORM = /^\d{4}-\d\d-\d\d(T([01]\d|2[0-3]):\d\d:\d\d(\.\d{1,3})?(Z|[+-]\d\d:?\d\d)?)?$/;
+
+/** A term on a date field covers every instant its missing parts allow, in UTC by default. */
+const sameDate = (actual: string, expected: string): Match => {
+  if (!DATE_FORM.test(actual) || !DATE_FORM.test(expected)) return undefined;
+  const at = moment.utc(actual, moment.ISO_8601, true).valueOf();
+  const from = moment.utc(expected, moment.ISO_8601, true).valueOf();
+  let span = expected.includes('.') ? 0 : 999;
+  if (!expected.includes('T')) span = 24 * 60 * 60 * 1000 - 1;
+  return at >= from && at <= from + span;
+};
+
 /** CIDR notation matches a whole range on an ip field, which is not modelled. */
 const equals =
   (field: string, expected: string) =>
-  (value: string): Match =>
-    typeOf(field) === 'ip' && expected.includes('/') ? undefined : value === expected;
+  (actual: string): Match => {
+    switch (typeOf(field)) {
+      case 'ip':
+        return expected.includes('/') ? undefined : sameAddress(actual, expected);
+      case 'number': {
+        const [a, b] = [Number(actual), Number(expected)];
+        return isTooClose(a, b) ? undefined : a === b;
+      }
+      case 'date':
+        return sameDate(actual, expected);
+      default:
+        return actual === expected;
+    }
+  };
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -183,7 +224,12 @@ const matchesNode = (doc: AlertDoc, node: KueryNode): Match => {
       const [field, operator, bound] = node.arguments;
       return test(doc, field.value, (actual) => {
         const [a, b] = [Number(actual), Number(bound.value)];
-        return Number.isNaN(a) || Number.isNaN(b) ? undefined : RANGE[operator](a, b);
+        const unknown =
+          typeOf(field.value) === 'date' ||
+          Number.isNaN(a) ||
+          Number.isNaN(b) ||
+          (typeOf(field.value) === 'number' && isTooClose(a, b));
+        return unknown ? undefined : RANGE[operator](a, b);
       });
     }
     // Nested queries are not modelled.

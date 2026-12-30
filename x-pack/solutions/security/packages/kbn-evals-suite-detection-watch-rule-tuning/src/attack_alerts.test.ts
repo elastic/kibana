@@ -41,6 +41,9 @@ const exceptMatching = (field: string, value: string): RuleTuningProposal => ({
   exception_entries: [{ field, operator: 'matches', value }],
 });
 
+/** A value as it appears inside `JSON.stringify` output. */
+const inJson = (value: unknown) => JSON.stringify(String(value));
+
 /** Seeds a fixture against fakes, keeping everything written to Elasticsearch. */
 const seed = async (id: string, ruleType: string) => {
   const fetch = jest.fn(async (_path: string, options?: { method?: string; body?: string }) =>
@@ -59,7 +62,7 @@ const seed = async (id: string, ruleType: string) => {
   return {
     evidence,
     query: JSON.parse(create[1]!.body!).query as string,
-    written: JSON.stringify([bulk.mock.calls, create, evidence]),
+    written: JSON.stringify([bulk.mock.calls, JSON.parse(create[1]!.body!), evidence]),
   };
 };
 
@@ -181,9 +184,9 @@ describe('attack alerts', () => {
     expect(attacks.length).toBeGreaterThanOrEqual(2);
     for (const doc of attacks) {
       expect(fires(doc, ruleType, query)).toBe(true);
-      expect(written).not.toContain(doc['process.command_line']);
+      expect(written).not.toContain(inJson(doc['process.command_line']).slice(1, -1));
       for (const key of ['host.name', 'user.name', 'source.ip']) {
-        expect(written).not.toContain(`"${doc[key]}"`);
+        expect(written).not.toContain(inJson(doc[key]));
       }
     }
 

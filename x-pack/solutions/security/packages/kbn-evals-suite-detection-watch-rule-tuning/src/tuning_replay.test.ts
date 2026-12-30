@@ -337,6 +337,94 @@ describe('replayProposal values Elasticsearch cannot parse', () => {
   });
 });
 
+describe('replayProposal typed values are compared by meaning', () => {
+  const run = (doc: Record<string, unknown>, proposal: RuleTuningProposal) =>
+    replayProposal(proposal, { type: 'query' }, { attacks: [doc], falsePositives: [doc] });
+  const verdicts = (field: string, actual: unknown, value: string) => {
+    const doc = { [field]: actual, 'process.name': 'curl' };
+    const exception = (operator: string) =>
+      run(doc, {
+        change_type: 'exception',
+        exception_entries: [
+          operator.endsWith('one_of')
+            ? { field, operator, values: [value] }
+            : { field, operator, value },
+        ],
+      }).verdict;
+    const query = (text: string) =>
+      run(doc, { change_type: 'query', proposed_query: text }).verdict;
+    return [
+      exception('is'),
+      exception('is_one_of'),
+      exception('is_not'),
+      exception('is_not_one_of'),
+      query(`not ${field}:"${value}"`),
+      // An unquoted colon ends a KQL literal.
+      query(`not ${field}:${value.replace(/:/g, '\\:')}`),
+    ];
+  };
+  const same = ['hidden', 'hidden', 'kept', 'kept', 'hidden', 'hidden'];
+  const different = ['kept', 'kept', 'hidden', 'hidden', 'kept', 'kept'];
+  const unknown = Array(6).fill('not_replayable');
+  const at = '2026-12-30T10:00:00.000Z';
+
+  it.each<[string, unknown, string]>([
+    ['destination.port', 443, '0443'],
+    ['destination.port', 443, '443.0'],
+    ['destination.port', 443, '4.43e2'],
+    ['destination.ip', '2001:db8::1', '2001:0db8:0:0:0:0:0:1'],
+    ['destination.ip', '2001:db8::1', '2001:DB8::1'],
+    ['source.ip', '10.0.0.1', '::ffff:10.0.0.1'],
+    ['@timestamp', at, '2026-12-30'],
+    ['@timestamp', at, '2026-12-30T10:00:00Z'],
+    ['@timestamp', '2026-12-30T10:00:00.999Z', '2026-12-30T10:00:00'],
+    ['@timestamp', at, '2026-12-30T11:00:00+01:00'],
+  ])('%s %s is the value %s', (field, actual, value) => {
+    expect(verdicts(field, actual, value)).toEqual(same);
+  });
+
+  it.each<[string, unknown, string]>([
+    ['destination.port', 443, '444'],
+    ['destination.ip', '2001:db8::1', '2001:db8::2'],
+    ['source.ip', '10.0.0.1', '10.0.0.2'],
+    ['@timestamp', at, '2026-12-29'],
+    ['@timestamp', at, '2026-12-30T10:00:00.001Z'],
+    ['@timestamp', '2026-12-30T10:00:01.000Z', '2026-12-30T10:00:00Z'],
+  ])('%s %s is not the value %s', (field, actual, value) => {
+    expect(verdicts(field, actual, value)).toEqual(different);
+  });
+
+  it.each<[string, unknown, string]>([
+    // A float field may round these to one value.
+    ['kibana.alert.risk_score', 47, '47.0000001'],
+    ['destination.port', 2 ** 53, '9007199254740993'],
+    // Forms whose rounding is not modelled.
+    ['@timestamp', at, '2026-12'],
+    ['@timestamp', at, '2026-12-30T10:00Z'],
+    ['@timestamp', at, 'now-1d/d'],
+    ['@timestamp', at, '1798624800000'],
+    ['@timestamp', 1798624800000, '2026-12-30'],
+  ])('cannot tell whether %s %s is %s', (field, actual, value) => {
+    expect(verdicts(field, actual, value)).toEqual(unknown);
+  });
+
+  it('cannot tell a date range from epoch values', () => {
+    const proposed = 'not @timestamp >= 2027';
+    expect(
+      run({ '@timestamp': 1798624800000 }, { change_type: 'query', proposed_query: proposed })
+        .verdict
+    ).toBe('not_replayable');
+  });
+
+  it('cannot tell a float range bound that rounds onto the value', () => {
+    const proposed = 'not kibana.alert.risk_score >= 47.0000001';
+    expect(
+      run({ 'kibana.alert.risk_score': 47 }, { change_type: 'query', proposed_query: proposed })
+        .verdict
+    ).toBe('not_replayable');
+  });
+});
+
 describe('replayProposal other changes', () => {
   const threshold = (value: number, field = ['host.name'], cardinality: unknown[] = []) =>
     replay(
