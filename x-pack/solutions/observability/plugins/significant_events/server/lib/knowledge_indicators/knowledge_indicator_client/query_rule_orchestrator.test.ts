@@ -11,6 +11,7 @@ import type { Feature, QueryLink, StreamQuery } from '@kbn/significant-events-sc
 import { BulkCreateRulesError, type IRulesManagementClient } from './rules/rules_management_client';
 import type { IndicatorReader } from './indicator_reader';
 import type { IndicatorWriter } from './indicator_writer';
+import type { DiscoveryHandoverState } from '../../maintenance/discovery_handover_types';
 import { QueryRuleOrchestrator } from './query_rule_orchestrator';
 
 const SPACE = 'default';
@@ -654,6 +655,7 @@ describe('QueryRuleOrchestrator', () => {
       isEnabled = true,
       isRuleCreationEnabled = true,
       isDiscoveryActive = true,
+      getHandoverState = async () => 'active',
       logger = loggerMock.create(),
     }: {
       rulesClient?: jest.Mocked<IRulesManagementClient>;
@@ -663,6 +665,7 @@ describe('QueryRuleOrchestrator', () => {
       isRuleCreationEnabled?: boolean;
       /** False once Discovery is retired in the space. */
       isDiscoveryActive?: boolean;
+      getHandoverState?: () => Promise<DiscoveryHandoverState>;
       logger?: Logger;
     } = {}) {
       return new QueryRuleOrchestrator(
@@ -673,7 +676,8 @@ describe('QueryRuleOrchestrator', () => {
         reader,
         SPACE,
         isRuleCreationEnabled,
-        async () => isDiscoveryActive
+        async () => isDiscoveryActive,
+        getHandoverState
       );
     }
 
@@ -995,6 +999,88 @@ describe('QueryRuleOrchestrator', () => {
       expect(writer.bulk).toHaveBeenCalledTimes(1);
       expect(writer.bulk).toHaveBeenCalledWith(SOURCE, [{ delete: { type: 'query', id: 'q-1' } }]);
       expect(summary.tombstoned).toBe(1);
+    });
+
+    describe('once Discovery has handed the space to the detection engine', () => {
+      const groundedLinks = [
+        makeReconcileLink({ rule_id: 'rule-1', expires_at: undefined }),
+        makeReconcileLink({
+          rule_id: 'rule-2',
+          expires_at: undefined,
+          query: { ...makeReconcileLink().query, id: 'q-2' },
+        }),
+      ];
+
+      function setUp(getHandoverState: () => Promise<DiscoveryHandoverState>) {
+        const rulesClient = makeReconcileRulesClient();
+        // rule-orphan carries the source's tag but no query points to it.
+        rulesClient.findOwnedRuleIds.mockResolvedValue(['rule-1', 'rule-2', 'rule-orphan']);
+        rulesClient.findRuleEnabledStates.mockResolvedValue(
+          new Map([
+            ['rule-1', true],
+            ['rule-2', false],
+            ['rule-orphan', true],
+          ])
+        );
+        const reader = makeReconcileReader({
+          links: groundedLinks,
+          features: [makeFeature('feat-1')],
+        });
+        const orchestrator = makeReconcileOrchestrator({
+          rulesClient,
+          reader,
+          isDiscoveryActive: false,
+          getHandoverState,
+        });
+        return { orchestrator, rulesClient };
+      }
+
+      it('disables the KI rules still enabled in a retired space', async () => {
+        const { orchestrator, rulesClient } = setUp(async () => 'retired');
+
+        await orchestrator.reconcileSource(SOURCE);
+
+        expect(rulesClient.setRulesEnabled).toHaveBeenCalledWith(['rule-1', 'rule-orphan'], false);
+      });
+
+      it('disables the rules of a retired space before an orphan delete that fails', async () => {
+        const { orchestrator, rulesClient } = setUp(async () => 'retired');
+        rulesClient.bulkDeleteRules.mockRejectedValue(new Error('forbidden'));
+
+        await expect(orchestrator.reconcileSource(SOURCE)).rejects.toThrow();
+
+        expect(rulesClient.setRulesEnabled).toHaveBeenCalledWith(['rule-1', 'rule-orphan'], false);
+      });
+
+      it('deletes every KI rule it finds in a purged space', async () => {
+        const { orchestrator, rulesClient } = setUp(async () => 'purged');
+
+        await orchestrator.reconcileSource(SOURCE);
+
+        expect(rulesClient.bulkDeleteRules.mock.calls).toEqual([
+          [['rule-1', 'rule-2', 'rule-orphan']],
+        ]);
+        expect(rulesClient.setRulesEnabled).not.toHaveBeenCalled();
+      });
+
+      it.each<[string, () => Promise<DiscoveryHandoverState>]>([
+        ['active', async () => 'active'],
+        ['still retiring', async () => 'retiring'],
+        [
+          'unreadable',
+          async () => {
+            throw new Error('saved object read failed');
+          },
+        ],
+      ])('leaves the KI rules alone when the handover state is %s', async (_, getHandoverState) => {
+        const { orchestrator, rulesClient } = setUp(getHandoverState);
+
+        await orchestrator.reconcileSource(SOURCE);
+
+        expect(rulesClient.setRulesEnabled).not.toHaveBeenCalled();
+        // Only the existing orphan cleanup deletes anything.
+        expect(rulesClient.bulkDeleteRules.mock.calls).toEqual([[['rule-orphan']]]);
+      });
     });
   });
 });

@@ -76,6 +76,14 @@ describe('EsApiKeyStrategy', () => {
       expect(strategy.getApiKeyForFakeRequest(task)).toBeUndefined();
       expect(recordTaskRunSpy).toHaveBeenCalledWith('none', 'not_set');
     });
+
+    test('skips telemetry when recordTelemetry is false', () => {
+      const task = mockTaskInstance({ apiKey: 'es-encoded-key' });
+      expect(strategy.getApiKeyForFakeRequest(task, { recordTelemetry: false })).toBe(
+        'es-encoded-key'
+      );
+      expect(recordTaskRunSpy).not.toHaveBeenCalled();
+    });
   });
 
   describe('getApiKeyIdsForInvalidation', () => {

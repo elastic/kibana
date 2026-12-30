@@ -37,3 +37,24 @@ export function getUnavailableConnectorAction(
   }
   return { connectorName: connector.name, subAction };
 }
+
+/**
+ * Returns if the selected Slack (v2) connector needs a `channel` to send a message, or does not accept one.
+ * An incoming webhook has a fixed channel. It is the only Slack auth type that can't list channels.
+ */
+export function getSlackChannelRequirement(
+  connectorTypes: Record<string, ConnectorTypeInfo>,
+  connectorId: string,
+  stepType: string
+): { connectorName: string; needsChannel: boolean } | undefined {
+  if (stepType !== 'slack2.sendMessage') {
+    return undefined;
+  }
+  const connector = connectorTypes['.slack2']?.instances.find(({ id }) => id === connectorId);
+  return connector?.supportedSubActions
+    ? {
+        connectorName: connector.name,
+        needsChannel: connector.supportedSubActions.includes('listChannels'),
+      }
+    : undefined;
+}

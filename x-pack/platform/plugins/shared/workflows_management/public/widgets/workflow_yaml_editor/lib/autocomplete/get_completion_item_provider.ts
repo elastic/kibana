@@ -166,22 +166,23 @@ function markConnectorActionUnavailable(
  * Deprecated step types and steps that aren't `open` (`internal`, `managed_only`)
  * still validate, but users shouldn't be nudged toward them, so they are never suggested.
  */
-function isSuggestableKey(key: string): boolean {
-  return !isDeprecatedStepType(key) && getStepExposure(key) === 'open';
+function isSuggestableStepType(stepType: string): boolean {
+  return !isDeprecatedStepType(stepType) && getStepExposure(stepType) === 'open';
 }
 
 /**
  * Add suggestions to a deduplicated map, preferring suggestions with snippets over plain text.
- * Filters out deprecated, internal and managed-only step types so they don't appear in autocomplete.
+ * In a `type` field, filters out deprecated, internal and managed-only step types so they don't appear in autocomplete.
  */
 function mapSuggestions(
   map: Map<string, monaco.languages.CompletionItem>,
-  suggestions: monaco.languages.CompletionItem[]
+  suggestions: monaco.languages.CompletionItem[],
+  isTypeField: boolean
 ): void {
   for (const suggestion of suggestions) {
     const key = getDeduplicationKey(suggestion);
 
-    if (isSuggestableKey(key)) {
+    if (!isTypeField || isSuggestableStepType(key)) {
       const existing = map.get(key);
 
       if (existing) {
@@ -306,6 +307,8 @@ export function getCompletionItemProvider(
         autocompleteContext.isInEsqlQueryField;
 
       const matchType = autocompleteContext.lineParseResult?.matchType ?? '';
+      // Elsewhere, a variable or a property can have the name of a deprecated step type.
+      const isTypeField = matchType === 'type';
       const isInTemplateExpression =
         TEMPLATE_EXPRESSION_MATCH_TYPES.has(matchType) ||
         (matchType === 'liquid-block-keyword' && autocompleteContext.isInLiquidBlock);
@@ -333,7 +336,8 @@ export function getCompletionItemProvider(
                     .map(quoteKibanaBuiltinRefSuggestion)
                     .map((suggestion) =>
                       isUnderSettings ? markDeprecatedSettingsKey(suggestion) : suggestion
-                    )
+                    ),
+                  isTypeField
                 );
                 if (result.incomplete) {
                   isIncomplete = true;
@@ -359,7 +363,7 @@ export function getCompletionItemProvider(
       // Workflow suggestions always win over YAML duplicates.
       for (const suggestion of workflowSuggestions) {
         const key = getDeduplicationKey(suggestion);
-        if (isSuggestableKey(key)) {
+        if (!isTypeField || isSuggestableStepType(key)) {
           deduplicatedMap.set(key, suggestion);
         }
       }
@@ -367,7 +371,7 @@ export function getCompletionItemProvider(
       let suggestions = Array.from(deduplicatedMap.values());
 
       const { path, yamlDocument, dynamicConnectorTypes } = autocompleteContext;
-      if (matchType === 'type' && path && yamlDocument && dynamicConnectorTypes) {
+      if (isTypeField && path && yamlDocument && dynamicConnectorTypes) {
         const connectorId = yamlDocument.getIn([...path.slice(0, -1), 'connector-id']);
         if (typeof connectorId === 'string') {
           suggestions = suggestions.map((suggestion) => {

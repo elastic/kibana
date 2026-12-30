@@ -82,11 +82,22 @@ if [[ "$IS_TEST_EXECUTION_STEP" == "true" ]]; then
       node scripts/report_failed_tests --build-url="${BUILDKITE_BUILD_URL}#${BUILDKITE_JOB_ID}" $SCOUT_GH_FLAG \
         '.scout/reports/scout-playwright-test-failures-*/scout-failures-*.ndjson'
     fi
+  elif compgen -G '.scout/reports/scout-playwright-test-failures-*/test-failures-summary.json' > /dev/null; then
+    # The job passed, but some Scout tests failed before passing on a retry
+    echo "--- Report flaky Scout tests"
+    timeout 2m node scripts/report_failed_tests --scout-flaky-only || echo "Failed to report flaky Scout tests"
   fi
 
   if [[ -d 'target/test_failures' ]]; then
-    buildkite-agent artifact upload 'target/test_failures/**/*'
-    node .buildkite/scripts/lifecycle/annotate_test_failures.ts
+    if [[ $BUILDKITE_COMMAND_EXIT_STATUS -ne 0 ]]; then
+      buildkite-agent artifact upload 'target/test_failures/**/*'
+      node .buildkite/scripts/lifecycle/annotate_test_failures.ts
+    else
+      # Never fail a job that passed over annotating its flaky tests
+      { buildkite-agent artifact upload 'target/test_failures/**/*' \
+        && node .buildkite/scripts/lifecycle/annotate_test_failures.ts; } \
+        || echo "Failed to annotate flaky Scout tests"
+    fi
   fi
 
   if [[ -d 'target/agent_diagnostics' ]]; then

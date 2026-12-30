@@ -5,13 +5,12 @@
  * 2.0.
  */
 
-import { useCallback, useMemo } from 'react';
-import type { ConversationStarter } from '@kbn/agent-builder-common';
+import { useMemo } from 'react';
+import { useIsMutating } from '@kbn/react-query';
 import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import type { SolutionView } from '@kbn/spaces-plugin/common';
 import { useAgentId } from '../../../hooks/use_conversation';
-import { useAgentModel } from '../../../hooks/agents/use_agent_model';
-import { useSubmitMessage } from '../../../hooks/use_submit_message';
+import { mutationKeys } from '../../../mutation_keys';
 import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { DEFAULT_CONVERSATION_STARTERS } from './default_conversation_starters';
 import type { ResolvedConversationStarters } from './resolve_conversation_starters';
@@ -20,10 +19,7 @@ import { getSolutionConversationStarters } from './solution_conversation_starter
 
 const NO_STARTERS: ResolvedConversationStarters = { starters: [], source: 'default' };
 
-/**
- * The starters to show for the default Elastic AI agent, and how to send one. A click sends the
- * prompt of the starter, or its label when it has none.
- */
+/** The starters to show for the default Elastic AI agent. */
 export const useConversationStarters = ({
   solution,
 }: {
@@ -31,8 +27,8 @@ export const useConversationStarters = ({
   solution?: SolutionView;
 } = {}) => {
   const agentId = useAgentId();
-  const { submitMessage, isCreatingConversation } = useSubmitMessage();
-  const { isLoading: isAgentModelLoading } = useAgentModel(agentId);
+  const isCreatingConversation =
+    useIsMutating({ mutationKey: mutationKeys.createConversation }) > 0;
   const { conversationStarters: appStarters } = useConversationContext();
 
   const isDefaultAgent = agentId === agentBuilderDefaultAgentId;
@@ -52,17 +48,9 @@ export const useConversationStarters = ({
     [isDefaultAgent, appStarters, canShowBuiltInStarters, solution]
   );
 
-  const onSelect = useCallback(
-    ({ label, prompt }: ConversationStarter) => {
-      void submitMessage(prompt ?? label);
-    },
-    [submitMessage]
-  );
-
   return {
     starters,
     source,
-    onSelect,
-    isDisabled: isCreatingConversation || isAgentModelLoading,
+    isDisabled: isCreatingConversation,
   };
 };
