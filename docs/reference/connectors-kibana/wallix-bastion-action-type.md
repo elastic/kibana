@@ -15,7 +15,7 @@ A target is a device, such as a server, or an application that people reach thro
 
 A local user is a user created in WALLIX Bastion itself. A user of a directory domain comes from an LDAP, Active Directory, or Entra ID domain.
 
-You can use this connector in **Agent Builder** and **Workflows**. Agents can use only the actions that read data.
+You can use this connector in **Agent Builder** and **Workflows**. Agents can only read data, and they can't use `getSessionMetadata`, which reads the text of a session.
 
 ## Prerequisites [wallix-bastion-prerequisites]
 
@@ -101,10 +101,10 @@ If the test fails, refer to [Troubleshooting](#wallix-bastion-troubleshooting).
 
 ## Connector actions [wallix-bastion-connector-actions]
 
-The connector has the following actions. You can run the [change actions](#wallix-bastion-change-actions) as workflow steps or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API, but agents can't use them.
+The connector has the following actions. You can run `getSessionMetadata` and the [change actions](#wallix-bastion-change-actions) as workflow steps or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API, but agents can't use them.
 
 ::::{note}
-This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the ones that make changes. A workflow can also run them, including a workflow that an agent starts.
+This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the ones that agents can't use. A workflow can also run them, including a workflow that an agent starts.
 
 A workflow published as an Agent Builder tool doesn't ask for confirmation by default. Before you give it to an agent, set its **Require user confirmation** option to **Always**. The option applies only in Agent Builder conversations. Clients of the Agent Builder MCP server can still run the workflow without confirmation.
 ::::
@@ -133,10 +133,10 @@ A workflow published as an Agent Builder tool doesn't ask for confirmation by de
 
     An empty list doesn't prove that nobody is connected. Sessions outside the rights of the connector user aren't in the list. To see all the sessions, check that the profile of the connector user isn't limited to some user groups or target groups.
 
-`getSessionMetadata`
+`getSessionMetadata` _(Not exposed to agents)_
 :   Reads what WALLIX Bastion recorded as text in one session, such as commands, window titles, and typed text. Required input: `sessionId`. Returns `metadata`.
 
-    The text can contain passwords. Refer to [Text of a session](#wallix-bastion-session-text) before you let agents use this action.
+    The text can contain passwords. Before you use this action, refer to [Text of a session](#wallix-bastion-session-text).
 
 `listUsers`
 :   Finds local users. Optional inputs: `username`, `email`, `limit`, and `offset`. Returns `users`, each with `user_name`, `display_name`, `email`, `profile`, `groups`, `user_auths`, `ip_source`, `is_disabled`, `is_locked`, and `expiration_date`.
@@ -344,12 +344,11 @@ Use `{{ }}` for an ID or a text input such as `username`. If the template finds 
 
 ## Text of a session [wallix-bastion-session-text]
 
-`getSessionMetadata` returns text that the user of the session typed or saw. Before you use it, consider the following:
+`getSessionMetadata` returns text that the user of the session typed or saw. Agents can't use this action. Before you use it in a workflow, consider the following:
 
-- **Passwords:** Depending on the connection policy of the target, the text can contain what the user typed, including passwords. A connection policy is the set of rules that WALLIX Bastion applies when it connects to a target. When an agent runs the action, the text also goes to the model that the agent uses.
-
-  To keep agents from reading the text, set **Actions** to **Custom** on the connector they use and clear `getSessionMetadata`. By default, **Custom** selects only the read actions. The selection also applies to workflows and the Run a connector API. If your workflows need more actions, create a second connector for them and don't assign it to your agents. Refer to [Limit a connector's actions](docs-content://explore-analyze/ai-features/agent-builder/connectors.md#limit-a-connectors-actions).
-- **Instructions:** The person who used the session controls this text, and it can contain instructions meant to steer an agent. Before you let an agent read it, review the workflows that this agent can run.
+- **Passwords:** Depending on the connection policy of the target, the text can contain what the user typed, including passwords. A connection policy is the set of rules that WALLIX Bastion applies when it connects to a target. The text stays in the workflow history, where anyone who can read the workflow executions can read it.
+- **Agents and AI steps:** An agent that starts a workflow gets the output of its last step. To keep the text away from the agent and its model, don't return the text in this step. An AI step that uses the text also sends it to a model.
+- **Instructions:** The person who used the session controls this text, and it can contain instructions meant to steer an agent or an AI step. If you give it to one of them, treat the answer with caution, and don't let it start a change without a review.
 - **Size:** `session_log_size` in `listSessions` is the size of the text in bytes, and `-1` means that there is no text. If the text is over 1 MB, refer to **Large responses** in [Usage notes](#wallix-bastion-usage-notes).
 
 ## Usage notes [wallix-bastion-usage-notes]
@@ -357,7 +356,7 @@ Use `{{ }}` for an ID or a text input such as `username`. If the template finds 
 - **Large responses:** {{kib}} refuses a response over 1 MB by default. For an action that has a `limit`, use a lower value. `getSessionMetadata` and `listUserSessionRights` have no input to make the response smaller. In a workflow, you can also raise the limit of the step with `max-step-size`, for example `10mb`.
 
   {applies_to}`stack: preview 9.7` To raise the limit for every connector, set [`xpack.actions.maxResponseContentLength`](/reference/configuration-reference/alerting-settings.md#action-settings).
-- **Text from other people:** Other people write the comments of access requests and the descriptions of sessions. Like the text of a session, they can contain instructions meant to steer an agent. Before you let an agent read them, refer to **Instructions** in [Text of a session](#wallix-bastion-session-text).
+- **Text from other people:** Other people write the comments of access requests and the descriptions of sessions. They can contain instructions meant to steer an agent. Before you let an agent read them, review the workflows that this agent can run.
 - **Personal data:** The results contain personal data, such as names, email addresses, and IP addresses. When an agent runs an action, this data also goes to the model that the agent uses.
 - **Logs:** WALLIX Bastion can log what the connector reads. If you have detection rules on these logs, add an exception for the connector user, limited to the address that {{kib}} connects from.
 
