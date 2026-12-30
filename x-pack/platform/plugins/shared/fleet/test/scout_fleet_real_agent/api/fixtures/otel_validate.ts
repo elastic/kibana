@@ -6,9 +6,6 @@
  */
 
 import execa from 'execa';
-import fs from 'fs/promises';
-import os from 'os';
-import path from 'path';
 
 import { AGENT_IMAGE } from './real_fleet';
 
@@ -40,29 +37,23 @@ export const validateCollectorConfig = async (
   version: string,
   config: Record<string, unknown>
 ): Promise<string | undefined> => {
-  const workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'scout-otel-validate-'));
-  try {
-    // JSON is valid YAML
-    await fs.writeFile(path.join(workDir, 'otel.yml'), JSON.stringify(config));
-    const { exitCode, all } = await execa(
-      'docker',
-      [
-        'run',
-        '--rm',
-        '--entrypoint',
-        'elastic-agent',
-        '--volume',
-        `${workDir}:/config:ro`,
-        `${AGENT_IMAGE}:${version}`,
-        'otel',
-        'validate',
-        '--config',
-        '/config/otel.yml',
-      ],
-      { all: true, reject: false }
-    );
-    return exitCode === 0 ? undefined : all?.trim() || `exit code ${exitCode}`;
-  } finally {
-    await fs.rm(workDir, { recursive: true, force: true });
-  }
+  // The configuration is passed on stdin: a mounted file is not readable by the user of the
+  // container when its owner on the host is another user. JSON is valid YAML.
+  const { exitCode, all } = await execa(
+    'docker',
+    [
+      'run',
+      '--rm',
+      '--interactive',
+      '--entrypoint',
+      'elastic-agent',
+      `${AGENT_IMAGE}:${version}`,
+      'otel',
+      'validate',
+      '--config',
+      '/dev/stdin',
+    ],
+    { all: true, reject: false, input: JSON.stringify(config) }
+  );
+  return exitCode === 0 ? undefined : all?.trim() || `exit code ${exitCode}`;
 };
