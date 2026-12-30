@@ -1,5 +1,5 @@
 {
-  "sha1": "5c1a720ce15c1d4b1b0cd686003ff4dbb02af7e4",
+  "sha1": "c013e917fe16d4c9e12b846c715c7b11fdc292e6",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -46,8 +46,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/nightshift/test/scout/ui/tests/overview_nav.spec.ts",
-        "line": 53,
-        "column": 49
+        "line": 61,
+        "column": 13
       }
     }
   ]
