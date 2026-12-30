@@ -51,7 +51,8 @@ import {
 } from './constants';
 import { findElementByDataId } from './find_element_by_data_id';
 import { getServiceMapViewTarget } from './get_service_map_view_target';
-import type { SwitchedGroup } from './get_switched_group';
+import type { GroupState, SwitchedGroup } from './get_switched_group';
+import type { ServiceMapGroupBy } from './use_service_map_groups';
 import { getSwitchedGroup } from './get_switched_group';
 import { ServiceNode } from '../../shared/service_map/service_node';
 import { ServiceGroupNode } from '../../shared/service_map/service_group_node';
@@ -110,7 +111,11 @@ import type { ServiceFlyoutOptions } from '../../shared/service_flyout/types';
 import { useServiceMapFlyoutProps } from './use_service_map_flyout_props';
 import { ServiceMapDiagnosticButton } from './service_map_diagnostic_button';
 import { RequestFlyout } from '../../shared/request_flyout';
-import { useServiceMapEdgeFlyoutProps } from './use_service_map_edge_flyout_props';
+import { ServiceGroupEdgeFlyout } from '../../shared/request_flyout/service_group_edge_flyout';
+import {
+  isServiceGroupFlyoutEdge,
+  useServiceMapEdgeFlyoutProps,
+} from './use_service_map_edge_flyout_props';
 
 type ServiceMapServiceNode = Node<ServiceNodeData>;
 
@@ -130,6 +135,30 @@ function shouldOpenNodePopover(node: ServiceMapNode): boolean {
 const edgeTypes: EdgeTypes = {
   default: ServiceMapEdge,
 };
+
+/**
+ * The edge the open flyout shows. A refresh keeps the selection id and takes the edge from the
+ * current map. An empty map, such as while it reloads, keeps the last edge shown for that id.
+ * The click-time edge is only the fallback until a refreshed edge has been shown.
+ */
+function edgeForOpenFlyout(
+  selected: ServiceMapEdgeType | null,
+  edges: ServiceMapEdgeType[],
+  nodes: ServiceMapNode[],
+  lastShown: ServiceMapEdgeType | null
+): ServiceMapEdgeType | null {
+  if (!selected) {
+    return null;
+  }
+  const current = edges.find((edge) => edge.id === selected.id);
+  if (current) {
+    return current;
+  }
+  if (nodes.length > 0) {
+    return null;
+  }
+  return lastShown?.id === selected.id ? lastShown : selected;
+}
 
 interface GraphProps {
   height: number | string;
@@ -187,6 +216,8 @@ interface GraphProps {
   rangeTo?: string;
   /** Closed-groups count line rendered as a ReactFlow Panel overlay. */
   groupingCountLine?: string;
+  /** Group by for the options panel. Missing when the map is not grouped. */
+  groupBy?: ServiceMapGroupBy;
   onOpenGroup?: (groupId: string) => void;
   onCloseGroup?: (groupId: string) => void;
 }
@@ -219,6 +250,7 @@ function GraphInner({
   rangeFrom,
   rangeTo,
   groupingCountLine,
+  groupBy,
   onOpenGroup,
   onCloseGroup,
 }: GraphProps) {
@@ -250,8 +282,6 @@ function GraphInner({
   const [selectedEdgeForFlyout, setSelectedEdgeForFlyout] = useState<ServiceMapEdgeType | null>(
     null
   );
-  const { connection: edgeFlyoutConnection, reverseConnection: edgeFlyoutReverseConnection } =
-    useServiceMapEdgeFlyoutProps({ selectedEdgeForFlyout });
   const serviceMapId = useGeneratedHtmlId({ prefix: 'serviceMap' });
   const mapRegionRef = useRef<HTMLDivElement | null>(null);
 
@@ -326,6 +356,8 @@ function GraphInner({
   selectedNodeIdRef.current = selectedNodeId;
   const selectedEdgeForFlyoutRef = useRef<string | null>(null);
   selectedEdgeForFlyoutRef.current = selectedEdgeForFlyout?.id ?? null;
+  // The last edge resolved from the map. An empty reload falls back to this, not the click-time edge.
+  const lastShownEdgeRef = useRef<ServiceMapEdgeType | null>(null);
   const selectedServiceNodeForFlyoutRef = useRef<ServiceMapServiceNode | null>(null);
   selectedServiceNodeForFlyoutRef.current = selectedServiceNodeForFlyout;
 
@@ -379,7 +411,7 @@ function GraphInner({
   // "hunt for center" caused by multiple animated fits on mount. Subsequent fits animate.
   const hasPerformedInitialFitRef = useRef(false);
   // Whether each group was closed or open at the last fit, to tell when one was opened or closed.
-  const fitGroupTypesRef = useRef(new Map<string, string>());
+  const fitGroupsRef = useRef(new Map<string, GroupState>());
   // The group that was opened or closed and that the view has not moved to yet.
   const pendingGroupFitRef = useRef<SwitchedGroup | undefined>(undefined);
 
@@ -414,6 +446,28 @@ function GraphInner({
     mapOrientation,
     onDagreLayoutFailure,
   });
+  const openEdge = edgeForOpenFlyout(
+    selectedEdgeForFlyout,
+    edgesAfterFilters,
+    nodesAfterFilters,
+    lastShownEdgeRef.current
+  );
+  useEffect(() => {
+    if (!selectedEdgeForFlyout) {
+      lastShownEdgeRef.current = null;
+      return;
+    }
+    const current = edgesAfterFilters.find((edge) => edge.id === selectedEdgeForFlyout.id);
+    if (current) {
+      lastShownEdgeRef.current = current;
+      return;
+    }
+    if (nodesAfterFilters.length > 0) {
+      lastShownEdgeRef.current = null;
+    }
+  }, [selectedEdgeForFlyout, edgesAfterFilters, nodesAfterFilters]);
+  const { connection: edgeFlyoutConnection, reverseConnection: edgeFlyoutReverseConnection } =
+    useServiceMapEdgeFlyoutProps({ selectedEdgeForFlyout: openEdge });
 
   const highlightedNodeIds = useMemo(() => {
     if (!highlightedServiceNames?.length) {
@@ -473,11 +527,11 @@ function GraphInner({
 
     // Opening or closing a group re-lays out the whole map. Fitting all of it would shrink the group
     // that was just opened to a few pixels on a big map, so the view follows that group instead.
-    const { currentTypes, switchedGroup: newlySwitchedGroup } = getSwitchedGroup(
-      fitGroupTypesRef.current,
+    const { currentGroups, switchedGroup: newlySwitchedGroup } = getSwitchedGroup(
+      fitGroupsRef.current,
       nodesWithContextHighlight
     );
-    fitGroupTypesRef.current = currentTypes;
+    fitGroupsRef.current = currentGroups;
     // Kept until the view has moved: if this effect runs again before the timer below does, that
     // run's timer takes over, and it has to frame the group too, not fit the whole map.
     if (newlySwitchedGroup) {
@@ -639,12 +693,13 @@ function GraphInner({
     }
   }, [nodesAfterFilters, selectedNodeId, handlePopoverClose]);
 
-  // An edge that cannot open a flyout is not left selected.
+  // An edge that cannot open a flyout is not left selected. A group edge opens its own flyout
+  // even when the merged edge has no single connection.
   useEffect(() => {
-    if (selectedEdgeForFlyout && !edgeFlyoutConnection) {
+    if (openEdge && !edgeFlyoutConnection && !isServiceGroupFlyoutEdge(openEdge)) {
       handlePopoverClose();
     }
-  }, [selectedEdgeForFlyout, edgeFlyoutConnection, handlePopoverClose]);
+  }, [openEdge, edgeFlyoutConnection, handlePopoverClose]);
 
   // Close the edge flyout when the source or the target of its edge is filtered out, or the edge is
   // gone, such as a call inside a group that was closed. Not while the map is empty, e.g. when it
@@ -780,10 +835,10 @@ function GraphInner({
   // lost with it. So when a group switches between closed and open, the focus moves to its element.
   // It is announced here, from the state that was committed, so it is also for a group opened with
   // the pointer or closed with the button of its box, and not only for the keys.
-  const announcedGroupTypesRef = useRef(new Map<string, string>());
+  const announcedGroupsRef = useRef(new Map<string, GroupState>());
   useEffect(() => {
-    const { currentTypes, switchedGroup } = getSwitchedGroup(announcedGroupTypesRef.current, nodes);
-    announcedGroupTypesRef.current = currentTypes;
+    const { currentGroups, switchedGroup } = getSwitchedGroup(announcedGroupsRef.current, nodes);
+    announcedGroupsRef.current = currentGroups;
 
     if (!switchedGroup) {
       return;
@@ -1124,6 +1179,7 @@ function GraphInner({
                     }
                     mapOrientation={mapOrientation}
                     onMapOrientationChange={setMapOrientation}
+                    groupBy={groupBy}
                     searchQuery={searchQuery}
                     onSearchQueryChange={setSearchQuery}
                   />
@@ -1193,17 +1249,29 @@ function GraphInner({
                 onClose={handlePopoverClose}
               />
             )}
-            {edgeFlyoutConnection && (
-              <RequestFlyout
-                key={selectedEdgeForFlyout?.id}
+            {openEdge && isServiceGroupFlyoutEdge(openEdge) ? (
+              <ServiceGroupEdgeFlyout
+                key={openEdge.id}
+                edge={openEdge}
                 deps={requestFlyoutDeps}
-                connection={edgeFlyoutConnection}
-                reverseConnection={edgeFlyoutReverseConnection}
                 environment={environment}
                 rangeFrom={rangeFrom ?? start}
                 rangeTo={rangeTo ?? end}
                 onClose={handlePopoverClose}
               />
+            ) : (
+              edgeFlyoutConnection && (
+                <RequestFlyout
+                  key={openEdge?.id}
+                  deps={requestFlyoutDeps}
+                  connection={edgeFlyoutConnection}
+                  reverseConnection={edgeFlyoutReverseConnection}
+                  environment={environment}
+                  rangeFrom={rangeFrom ?? start}
+                  rangeTo={rangeTo ?? end}
+                  onClose={handlePopoverClose}
+                />
+              )
             )}
           </div>
         </ServiceMapAlertsNavigateProvider>
