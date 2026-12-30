@@ -99,8 +99,13 @@ export const accumulatorToItem = (
   const response = finalResponse(terminal);
   if (response) {
     item.response = response;
-  } else if (streaming?.message) {
-    item.response = { message: streaming.message };
+  } else {
+    if (streaming?.message) {
+      item.response = { message: streaming.message };
+    }
+    if (streaming?.reasoning) {
+      item.modelReasoning = streaming.reasoning;
+    }
   }
 
   if (

@@ -295,21 +295,29 @@ describe('groupSteps', () => {
     ]);
   });
 
-  it('hides model reasoning steps without splitting tool groups', () => {
+  it('emits a model reasoning step as an individual step item that breaks a tool group', () => {
     const a = toolStep('a', 'g1');
     const b = toolStep('b', 'g2');
+    const first = createModelReasoningStep({
+      reasoning: 'provider thoughts',
+      tool_call_group_id: 'g1',
+    });
+    const second = createModelReasoningStep({
+      reasoning: 'more provider thoughts',
+      tool_call_group_id: 'g2',
+    });
 
-    expect(
-      groupSteps([
-        createModelReasoningStep({ reasoning: 'provider thoughts', tool_call_group_id: 'g1' }),
-        a,
-        createModelReasoningStep({ reasoning: 'more provider thoughts', tool_call_group_id: 'g2' }),
-        b,
-      ])
-    ).toEqual([{ kind: 'group', steps: [a, b] }]);
+    expect(groupSteps([first, a, second, b])).toEqual([
+      { kind: 'step', step: first, index: 0 },
+      { kind: 'group', steps: [a] },
+      { kind: 'step', step: second, index: 2 },
+      { kind: 'group', steps: [b] },
+    ]);
   });
 
-  it('returns [] when the only step is model reasoning', () => {
-    expect(groupSteps([createModelReasoningStep({ reasoning: 'provider thoughts' })])).toEqual([]);
+  it('emits the model reasoning behind the answer as a step item', () => {
+    const thought = createModelReasoningStep({ reasoning: 'provider thoughts' });
+
+    expect(groupSteps([thought])).toEqual([{ kind: 'step', step: thought, index: 0 }]);
   });
 });

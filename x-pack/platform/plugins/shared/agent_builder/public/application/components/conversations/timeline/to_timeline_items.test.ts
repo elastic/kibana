@@ -696,6 +696,33 @@ describe('groupTimelineEvents while a run streams', () => {
       expect(turn.terminal).toBe(terminated);
     }
   });
+
+  it('shows the model reasoning streamed so far on the running turn', () => {
+    const started = createExecutionStartedEvent({ execution_id: 'exec-live' });
+    const events = [started, streamingEvent({ message: '', reasoning: 'Let me think.' })];
+
+    const [turn] = groupTimelineEvents(events, makeEventsById(events));
+
+    expect(turn.kind).toBe('agentTurn');
+    if (turn.kind === 'agentTurn') {
+      expect(turn.status).toBe('running');
+      expect(turn.modelReasoning).toBe('Let me think.');
+      expect(turn.response).toBeUndefined();
+    }
+  });
+
+  it('leaves the streamed model reasoning off a completed turn', () => {
+    const started = createExecutionStartedEvent({ execution_id: 'exec-live' });
+    const terminated = createExecutionTerminatedEvent({ execution_id: 'exec-live' });
+    const events = [started, streamingEvent({ message: '', reasoning: 'half' }), terminated];
+
+    const [turn] = groupTimelineEvents(events, makeEventsById(events));
+
+    expect(turn.kind).toBe('agentTurn');
+    if (turn.kind === 'agentTurn') {
+      expect(turn.modelReasoning).toBeUndefined();
+    }
+  });
 });
 
 describe('groupTimelineEvents placing steers', () => {

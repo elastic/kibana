@@ -29,6 +29,7 @@ import {
   isExecutionTerminatedEvent,
   isMessageChunkEvent,
   isMessageCompleteEvent,
+  isModelReasoningChunkEvent,
   isModelReasoningEvent,
   isMessageDeliveredEvent,
   isInterimAnswerEvent,
@@ -62,6 +63,8 @@ export const EXECUTION_STREAMING_EVENT_TYPE = 'execution_streaming' as const;
 export interface ExecutionStreamingEventData {
   /** The answer text received so far. */
   message: string;
+  /** The model reasoning received so far for the LLM response in progress. */
+  reasoning?: string;
   /** Known once `thinking_complete` arrives; the terminal event carries it afterwards. */
   time_to_first_token?: number;
 }
@@ -101,6 +104,8 @@ export interface LiveEventsState {
   steps: ConversationRoundStep[];
   /** Answer text accumulated for the current execution. */
   message: string;
+  /** Model reasoning accumulated for the LLM response in progress, until its step arrives. */
+  reasoning?: { messageId: string; text: string };
   timeToFirstToken?: number;
 }
 
@@ -186,7 +191,8 @@ const withStreamingEvent = (state: LiveEventsState): LiveEventsState => {
   }
   const { roundId, index, executionId, triggerEventId, actor } = cursor;
   const id = executionTerminatedEventId(roundId, index);
-  const hasContent = state.message !== '' || state.timeToFirstToken !== undefined;
+  const hasContent =
+    state.message !== '' || state.reasoning !== undefined || state.timeToFirstToken !== undefined;
   // Nothing to show and nothing to clear: do not put an empty event on the timeline.
   if (!hasContent && !state.events.some((event) => event.id === id)) {
     return state;
@@ -200,6 +206,7 @@ const withStreamingEvent = (state: LiveEventsState): LiveEventsState => {
     ...(triggerEventId ? { trigger_event_id: triggerEventId } : {}),
     data: {
       message: state.message,
+      ...(state.reasoning ? { reasoning: state.reasoning.text } : {}),
       ...(state.timeToFirstToken !== undefined
         ? { time_to_first_token: state.timeToFirstToken }
         : {}),
@@ -238,6 +245,7 @@ export const sseToEvents = (state: LiveEventsState, event: ChatEvent): LiveEvent
       // A new execution starts its own step numbering and its own answer.
       steps: [],
       message: '',
+      reasoning: undefined,
       timeToFirstToken: undefined,
       events: upsertEvent(state.events, event),
     };
@@ -255,6 +263,7 @@ export const sseToEvents = (state: LiveEventsState, event: ChatEvent): LiveEvent
       cursor: undefined,
       steps: [],
       message: '',
+      reasoning: undefined,
       timeToFirstToken: undefined,
       events: upsertEvent(events, event),
     };
@@ -284,14 +293,25 @@ export const sseToEvents = (state: LiveEventsState, event: ChatEvent): LiveEvent
     );
   }
 
+  if (isModelReasoningChunkEvent(event)) {
+    const { message_id: messageId, text_chunk: textChunk } = event.data;
+    // A chunk of another response means the last one never sent its step: start over.
+    const text =
+      state.reasoning?.messageId === messageId ? state.reasoning.text + textChunk : textChunk;
+    return withStreamingEvent({ ...state, reasoning: { messageId, text } });
+  }
+
   if (isModelReasoningEvent(event)) {
-    // Appended so the ids of the later steps match the persisted sequence.
-    return withAppendedStep(
-      state,
-      createModelReasoningStep({
-        reasoning: event.data.reasoning,
-        tool_call_group_id: event.data.tool_call_group_id,
-      })
+    // The whole reasoning replaces the chunks streamed so far. Appended as a step so the ids of
+    // the later steps match the persisted sequence.
+    return withStreamingEvent(
+      withAppendedStep(
+        { ...state, reasoning: undefined },
+        createModelReasoningStep({
+          reasoning: event.data.reasoning,
+          tool_call_group_id: event.data.tool_call_group_id,
+        })
+      )
     );
   }
 
@@ -307,7 +327,12 @@ export const sseToEvents = (state: LiveEventsState, event: ChatEvent): LiveEvent
   }
 
   if (isMessageCompleteEvent(event)) {
-    return withStreamingEvent({ ...state, message: event.data.message_content });
+    // A forced answer streams its reasoning but never sends it as a step; the message ends it.
+    return withStreamingEvent({
+      ...state,
+      message: event.data.message_content,
+      reasoning: undefined,
+    });
   }
 
   if (isThinkingCompleteEvent(event)) {
