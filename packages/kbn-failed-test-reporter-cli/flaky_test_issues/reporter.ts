@@ -506,7 +506,7 @@ export const issueLabels = (
   return [...new Set([FAILED_TEST_LABEL, ...teamLabels])];
 };
 
-// A skipped contributor or the report cap can remove the fifth PR or the only recent failure.
+// Recheck all PR thresholds after skips and the report cap remove contributing tests.
 const eligibleTests = (
   tests: FlakyTestEntry[],
   report: FlakyTestReport,

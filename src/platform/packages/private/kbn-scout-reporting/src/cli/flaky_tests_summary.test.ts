@@ -473,10 +473,10 @@ describe('displaySummary', () => {
     expect(output).not.toContain('PR rule per suite');
     expect(
       renderSummary(
-        { ...report, thresholds: { ...report.thresholds, minFailedPRs: 5, prLookbackDays: 5 } },
+        { ...report, thresholds: { ...report.thresholds, minFailedPRs: 7, prLookbackDays: 5 } },
         1
       )
-    ).toContain('5 distinct PRs in 5d, at least 2 with a merge base at most 24h old at failure');
+    ).toContain('7 distinct PRs in 5d, at least 2 with a merge base at most 24h old at failure');
     expect(output).toContain('Max tests         : 200 per list');
     expect(output).toContain('Consistently failing = qualifying test that never passed');
     expect(output).toContain('Flaky                : 2 (jest: 2)');

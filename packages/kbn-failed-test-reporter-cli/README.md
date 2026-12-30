@@ -98,12 +98,12 @@ fails is logged, the run goes on with the next suite and exits non-zero at the e
 
 The scheduled report files or updates a suite issue when all three conditions hold:
 
-- The suite failed in **at least 5 distinct PRs in the last 5 days**.
+- The suite failed in **at least 7 distinct PRs in the last 5 days**.
 - In at least 2 of those PRs, the merge base was at most 24 hours old when the suite failed.
 - At least one qualifying failure occurred in the last 24 hours. It can be on any of those PRs.
 
 Scout compares `buildkite.merge_base_timestamp` with the failure time. A PR with a missing
-timestamp can count toward the total of 5 but cannot be one of the 2 required for the age check.
+timestamp can count toward the total of 7 but cannot be one of the 2 required for the age check.
 This check helps avoid filing issues for failures already fixed on the target branch.
 
 Branch rules still use 7 days. A suite that qualifies both ways gets one issue. The same issue
@@ -117,7 +117,7 @@ Each contributing test must pass or recover in the same setup and target branch.
 infrastructure-only failures and breakages before rechecking all three conditions.
 Branch filters refer to PR targets.
 
-Run `node scripts/scout discover-flaky-tests --classifications flaky --minFailedPRs 5 --prLookbackDays 5 --prRecentHours 24`
+Run `node scripts/scout discover-flaky-tests --classifications flaky --minFailedPRs 7 --prLookbackDays 5 --prRecentHours 24`
 to generate the report locally. The CLI defaults to branch rules only. Set
 `FLAKY_TESTS_MIN_FAILED_PRS=0` to turn off this rule in CI. The scheduled job uses
 `FLAKY_TESTS_PR_LOOKBACK_DAYS` for the PR window (capped at the report window) and
@@ -189,7 +189,7 @@ fixed for it.
 
 The reporter checks skips for branch builds and PR builds independently. It drops a branch
 qualification when the latest run in every pipeline, config and target was a skip on every branch
-the test failed on. Five active PRs targeting `9.5` can still qualify the suite after a skip on
+the test failed on. Seven active PRs targeting `9.5` can still qualify the suite after a skip on
 `main`. If every test is skipped, the suite gets no issue (`all-tests-skipped`).
 Use `--no-omit-skipped-tests` to keep skipped tests.
 
@@ -277,7 +277,7 @@ share of failed runs and the latest build in the report scope when available. An
 with the PR rule appears once. If only a branch rule qualified the suite, the section also
 lists PR-only errors seen in at least 5 distinct PRs each, after the branch errors. This display
 threshold does not affect filing. A suite that qualifies on PRs can show several different
-errors even when none occurred in 5 PRs on its own.
+errors even when no individual error occurred in 7 PRs.
 
 Issues that mention the same file follow, as possibly related. The body ends with a tip saying
 that an AI agent reviews the failures (the `failed-test-investigator` workflow, started by the new

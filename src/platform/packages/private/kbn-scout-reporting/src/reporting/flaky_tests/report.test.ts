@@ -877,6 +877,8 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
           'owner:branch-3',
           'owner:branch-4',
           'owner:branch-5',
+          'owner:branch-6',
+          'owner:branch-7',
         ],
         freshHeadRefs: ['owner:branch-1', 'owner:branch-2'],
         targetBranches: ['main'],
@@ -885,7 +887,7 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
       };
       if (success) {
         discovery.mockResolvedValue([
-          { row: { ...row, failedBuilds: 5 }, metadata: details, failures },
+          { row: { ...row, failedBuilds: 7 }, metadata: details, failures },
         ]);
       } else {
         discovery.mockRejectedValue(new Error('PR query timed out'));
@@ -894,7 +896,7 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
         es,
         {
           ...options,
-          thresholds: { ...options.thresholds, minFailedPRs: 5, prLookbackDays: prDays },
+          thresholds: { ...options.thresholds, minFailedPRs: 7, prLookbackDays: prDays },
         },
         log
       );

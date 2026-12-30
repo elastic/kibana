@@ -40,7 +40,7 @@ spec:
         # A new issue is only filed for a suite that failed in the last hours of the report window
         FLAKY_TESTS_RECENT_FAILURE_HOURS: '24'
         # Distinct PRs with a qualifying failure in the same suite, independent of branch rates.
-        FLAKY_TESTS_MIN_FAILED_PRS: '5'
+        FLAKY_TESTS_MIN_FAILED_PRS: '7'
         # At least two of these PRs must have a merge base at most 24h old when the suite failed.
         FLAKY_TESTS_PR_LOOKBACK_DAYS: '5'
         # Leave out flaky tests that were skipped since
