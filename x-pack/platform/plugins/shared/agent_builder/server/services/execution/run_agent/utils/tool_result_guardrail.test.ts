@@ -176,7 +176,9 @@ describe('buildGuardedToolContent', () => {
 
     const { content: message } = JSON.parse(content);
     expect(message).not.toContain('full, untruncated');
-    expect(message).toContain('Only the first part of the result was saved');
+    expect(message).toContain(
+      'Only the first part of the result (the rest exceeded the storage limit) was saved to the virtual filesystem at'
+    );
     expect(message).toContain('/tool_calls/my_tool_call-1/result.json');
     expect(message).toContain('`read_file`');
   });

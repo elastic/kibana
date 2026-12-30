@@ -69,10 +69,10 @@ const getRecoveryInstructions = ({
 
   if (results.length === 1) {
     const filePath = getToolCallEntryAbsolutePath(`${dirPath}/${getResultFileName(results[0])}`);
-    if (hasSizeLimitedResult(results)) {
-      return `Only the first part of the result was saved, because it exceeded the storage limit. It is in the virtual filesystem at ${filePath} — use the \`read_file\` tool on that path to access it.`;
-    }
-    return `The full, untruncated result was saved to the virtual filesystem at ${filePath} — use the \`read_file\` tool on that path to access it.`;
+    const saved = hasSizeLimitedResult(results)
+      ? 'Only the first part of the result (the rest exceeded the storage limit)'
+      : 'The full, untruncated result';
+    return `${saved} was saved to the virtual filesystem at ${filePath} — use the \`read_file\` tool on that path to access it.`;
   }
 
   return `The full, untruncated results were saved to the virtual filesystem under ${getToolCallEntryAbsolutePath(
