@@ -11,6 +11,24 @@ import { loggingLevelSchema } from '../runtime_types/logging_level_rt';
 
 export const edotSDKSettings: RawSettingDefinition[] = [
   {
+    key: 'declarative_instrumentation',
+    type: 'text',
+    defaultValue: '',
+    label: i18n.translate('apmCommon.agentConfig.edot.declarativeInstrumentationLabel', {
+      defaultMessage: 'Declarative instrumentation',
+    }),
+    description: i18n.translate(
+      'apmCommon.agentConfig.edot.declarativeInstrumentationDescription',
+      {
+        defaultMessage:
+          'Trace functions and methods without changing application code. Add a target such as `app:OrderService.checkout_*` to trace matching methods.\n\n' +
+          'Select `CALL` to trace calls and optionally capture arguments by name or zero-based index. Select `RETURN` to capture the result on successful return. Captured values can contain sensitive data.\n\n' +
+          'Saving targets here replaces the entire local target list. Removing the last target or choosing **Disable all targets** also disables local targets. Choose **Use local settings** to restore the local configuration.',
+      }
+    ),
+    includeAgents: ['opentelemetry/python/elastic'],
+  },
+  {
     key: 'deactivate_instrumentations',
     type: 'text',
     defaultValue: '',

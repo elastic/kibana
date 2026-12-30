@@ -258,6 +258,7 @@ describe('filterByAgent', () => {
       expect(getSettingKeysForAgent('opentelemetry/python/elastic')).toEqual(
         expect.arrayContaining([
           'deactivate_instrumentations',
+          'declarative_instrumentation',
           'entry_span_name_groups',
           'logging_level',
           'sampling_rate',
