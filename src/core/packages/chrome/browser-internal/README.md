@@ -2,6 +2,10 @@
 
 Implementation of Core's browser-side Chrome service.
 
+## Why this package is separate
+
+Chrome uses `@kbn/core-chrome-navigation-customization`, which depends on the public `@kbn/core-chrome-browser` contract. Moving this implementation into the contract package would create a TypeScript project cycle between Chrome and navigation customization.
+
 ## Responsibilities
 
 - **`ChromeService`** — lifecycle class (`setup` / `start` / `stop`) that wires up all chrome subsystems and returns the `InternalChromeStart` contract.
