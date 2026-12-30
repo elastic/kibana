@@ -9,12 +9,31 @@ import expect from '@kbn/expect';
 import { v4 as uuidv4 } from 'uuid';
 import { AGENT_POLICY_VERSION_SEPARATOR } from '@kbn/fleet-plugin/common/constants';
 import { hasSentinelVersionSuffix } from '@kbn/fleet-plugin/common/services';
-import { getPatchVariantVersionsForMinors } from '@kbn/fleet-plugin/common/services/otel_component_versions';
+import {
+  getPatchVariantVersionsForMinors,
+  supportsOtelFeature,
+  type OtelFeature,
+} from '@kbn/fleet-plugin/common/services/otel_component_versions';
 import type { FtrProviderContext } from '../../../api_integration/ftr_provider_context';
 import { skipIfNoDockerRegistry } from '../../helpers';
 
 const OTEL_PKG = 'test_otel_dynamic';
 const OTEL_PKG_VERSION = '1.0.0';
+
+// Where each gated setting is rendered in the `elasticsearch` exporter
+const GATED_EXPORTER_SETTINGS: Partial<
+  Record<OtelFeature, (exporter: Record<string, any>) => unknown>
+> = {
+  retry_on_document_status: (exporter) => exporter.retry?.retry_on_document_status,
+  sending_queue_batch_sizer: (exporter) => exporter.sending_queue?.batch?.sizer,
+  logs_dynamic_pipeline: (exporter) => exporter.logs_dynamic_pipeline,
+  include_source_on_error: (exporter) => exporter.include_source_on_error,
+  suppress_conflict_errors: (exporter) => exporter.suppress_conflict_errors,
+  bulk_response_filter_path: (exporter) => exporter.bulk_response_filter_path,
+};
+
+// Statuses the exporter retries documents on when it has no `retry_on_document_status`: 429 and 5xx only
+const DOCUMENT_RETRY_STATUSES = [429, 500, 501, 502, 503, 504, 505, 506, 507, 508, 510, 511];
 
 interface FleetPolicyDoc {
   policy_id: string;
@@ -137,6 +156,33 @@ export default function (providerContext: FtrProviderContext) {
         expect(Object.keys(data.receivers ?? {})).to.eql(Object.keys(baseData.receivers));
         expect(Object.keys(data.exporters ?? {})).to.eql(Object.keys(baseData.exporters));
         expect(data.service?.pipelines).to.be.ok();
+      }
+    });
+
+    it('renders only the exporter settings that the agent version of each policy accepts', async () => {
+      const docs = await getFleetPolicyDocs();
+      const policies: Array<[string | undefined, FleetPolicyDoc | undefined]> = [
+        // The base policy is for agents of any version: no gated setting
+        [undefined, docs.get(agentPolicyId)],
+        ...getVariants(docs),
+      ];
+      for (const [version, doc] of policies) {
+        const exporters = Object.entries<Record<string, any>>(doc?.data.exporters ?? {}).filter(
+          ([id]) => id.startsWith('elasticsearch/')
+        );
+        expect(exporters.length).to.be.greaterThan(0);
+        for (const [id, exporter] of exporters) {
+          for (const [feature, getSetting] of Object.entries(GATED_EXPORTER_SETTINGS)) {
+            const supported = supportsOtelFeature(feature as OtelFeature, version);
+            expect(getSetting?.(exporter) !== undefined).to.equal(
+              supported,
+              `${feature} of ${id} for ${version ?? 'any version'}`
+            );
+          }
+          if (!supportsOtelFeature('retry_on_document_status', version)) {
+            expect(exporter.retry.retry_on_status).to.eql(DOCUMENT_RETRY_STATUSES);
+          }
+        }
       }
     });
   });
