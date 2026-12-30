@@ -41,13 +41,7 @@
               ]
             },
             "routing": "",
-            "search_routing": "",
-            "must_exist": {
-              "__one_of": [
-                true,
-                false
-              ]
-            }
+            "search_routing": ""
           },
           "remove": {
             "alias": "",
@@ -63,13 +57,7 @@
           },
           "remove_index": {
             "index": "",
-            "indices": "",
-            "must_exist": {
-              "__one_of": [
-                true,
-                false
-              ]
-            }
+            "indices": ""
           }
         }
       ]

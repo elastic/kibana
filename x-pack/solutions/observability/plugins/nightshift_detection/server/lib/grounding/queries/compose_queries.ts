@@ -5,10 +5,11 @@
  * 2.0.
  */
 
-import { esql as composeEsql } from '@elastic/esql';
+import { BasicPrettyPrinter, esql as composeEsql, mutate, Parser } from '@elastic/esql';
 import type { ComposerQuery } from '@elastic/esql';
+import type { ESQLSingleAstItem } from '@elastic/esql/types';
 import { GROUNDING_BOUNDS } from '../grounding_limits';
-import type { LogExample, ResolvedScope } from '../types';
+import type { LogExample, ResolvedPair, ResolvedScope } from '../types';
 
 export type SampleOrder = 'newest' | 'oldest';
 
@@ -27,6 +28,30 @@ interface PatternsParams {
  * each, not a subtraction or a division. The dots are the column's path, as the response names it.
  */
 export const toColumn = (name: string) => composeEsql.col(name.split('.'));
+
+/** The condition of one `where` or `failing` pair, with its value as an escaped literal. */
+export const toPairCondition = ({ field, value, match }: ResolvedPair): ESQLSingleAstItem => {
+  const column = toColumn(field);
+  switch (match) {
+    case 'value':
+      return composeEsql.exp`MV_CONTAINS(${column}, ${value})`;
+    case 'phrase':
+      return composeEsql.exp`MATCH_PHRASE(${column}, ${value})`;
+    case 'substring':
+      // `CONTAINS` is null on a multi-value cell, so its values are joined first.
+      return composeEsql.exp`CONTAINS(MV_CONCAT(${column}, " | "), ${value})`;
+    case 'equals':
+      return composeEsql.exp`${column} == ${value}`;
+  }
+};
+
+/** The condition a failing line meets: every `failing` pair of the scope. Undefined with none. */
+const toFailingCondition = ({ failing = [] }: ResolvedScope) => {
+  const [first, ...rest] = failing.map(toPairCondition);
+  return first === undefined
+    ? undefined
+    : rest.reduce((all, next) => composeEsql.exp`${all} AND ${next}`, first);
+};
 
 // SAMPLE must select one value: separate aggregates can mix rows. Only encode the prefixes
 // so the message can contain arbitrary delimiters without any escaping.
@@ -110,6 +135,25 @@ export const composePatterns = (
 ): ScopeQuery => {
   const projected = applyProjection(startFromScope(scope), scope);
   if (field === undefined) {
+    const failing = toFailingCondition(scope);
+    if (failing !== undefined) {
+      // The failing share is counted in the same read and window as the total.
+      const missing = countWithout === undefined ? undefined : toColumn(countWithout);
+      if (missing !== undefined) {
+        return overPopulation(
+          hasTimestamp
+            ? projected.pipe`STATS count = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp), without_field = COUNT(*) WHERE ${missing} IS NULL, failing = COUNT(*) WHERE ${failing}`
+            : projected.pipe`STATS count = COUNT(*), without_field = COUNT(*) WHERE ${missing} IS NULL, failing = COUNT(*) WHERE ${failing}`,
+          scope
+        );
+      }
+      return overPopulation(
+        hasTimestamp
+          ? projected.pipe`STATS count = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp), failing = COUNT(*) WHERE ${failing}`
+          : projected.pipe`STATS count = COUNT(*), failing = COUNT(*) WHERE ${failing}`,
+        scope
+      );
+    }
     if (countWithout !== undefined) {
       const missing = toColumn(countWithout);
       return overPopulation(
@@ -128,9 +172,11 @@ export const composePatterns = (
   }
   const column = toColumn(field);
   const example = exampleColumn(field, contextFields);
+  // Words, not a regex, for the model to read. The threshold stays at its default: a higher one
+  // splits short messages by a number in them, and still merges long ones that differ by a word.
   const grouped = hasTimestamp
-    ? projected.pipe`STATS count = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp), example = SAMPLE(${example}, 1) BY pattern = CATEGORIZE(${column})`
-    : projected.pipe`STATS count = COUNT(*), example = SAMPLE(${example}, 1) BY pattern = CATEGORIZE(${column})`;
+    ? projected.pipe`STATS count = COUNT(*), first_seen = MIN(@timestamp), last_seen = MAX(@timestamp), example = SAMPLE(${example}, 1) BY pattern = CATEGORIZE(${column}, {"output_format": "tokens"})`
+    : projected.pipe`STATS count = COUNT(*), example = SAMPLE(${example}, 1) BY pattern = CATEGORIZE(${column}, {"output_format": "tokens"})`;
   return overPopulation(
     grouped.pipe`SORT count DESC`.pipe`LIMIT ${GROUNDING_BOUNDS.patterns_query_limit}`,
     scope
@@ -152,6 +198,14 @@ export const composeExamples = (
   );
 };
 
+/** Adds `METADATA _id, _index` to the `FROM` command, which tells apart documents with equal rows. */
+const withIdentity = (population: string): string => {
+  const { root } = Parser.parse(population);
+  mutate.commands.from.metadata.upsert(root, '_id');
+  mutate.commands.from.metadata.upsert(root, '_index');
+  return BasicPrettyPrinter.print(root);
+};
+
 /**
  * Time-ordered rows, optionally narrowed to named fields after the indicator's projection.
  * `withTimestamp` is false for a scope whose projection hides `@timestamp`.
@@ -162,17 +216,31 @@ export const composeSample = (
     fields,
     order,
     withTimestamp = true,
-  }: { fields?: string[]; order: SampleOrder; withTimestamp?: boolean }
+    limit = GROUNDING_BOUNDS.sample_query_limit,
+    includeIdentity = false,
+  }: {
+    fields?: string[];
+    order: SampleOrder;
+    withTimestamp?: boolean;
+    limit?: number;
+    includeIdentity?: boolean;
+  }
 ): ScopeQuery => {
+  const population = includeIdentity ? withIdentity(scope.population) : scope.population;
+  const sampleScope = { ...scope, population };
   const start = startFromScope(scope);
   const sorted =
     order === 'newest' ? start.pipe`SORT @timestamp DESC` : start.pipe`SORT @timestamp ASC`;
-  const limited = sorted.pipe`LIMIT ${GROUNDING_BOUNDS.sample_query_limit}`;
+  const limited = sorted.pipe`LIMIT ${limit}`;
   const projected = applyProjection(limited, scope);
-  if (!fields) return overPopulation(projected, scope);
-  const columns = [...(withTimestamp ? ['@timestamp'] : []), ...fields].map((name) =>
-    name.split('.')
-  );
+  if (!fields) return overPopulation(projected, sampleScope);
+  const columns = [
+    ...new Set([
+      ...(withTimestamp ? ['@timestamp'] : []),
+      ...fields,
+      ...(includeIdentity ? ['_id', '_index'] : []),
+    ]),
+  ].map((name) => name.split('.'));
   const [first, ...rest] = columns;
-  return overPopulation(projected.keep(first, ...rest), scope);
+  return overPopulation(projected.keep(first, ...rest), sampleScope);
 };

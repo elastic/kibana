@@ -593,47 +593,57 @@ const hitlChannelDescriptions = {
   http: 'Send the response links in an HTTP request. Set a connector-id or a url. Uses the workflow HTTP connector, including its destination controls.',
 } as const;
 
-export const WaitForInputChannelsSchema = z
-  .object({
-    slack: HitlSlackChannelSchema.extend(hitlChannelMessageField)
-      .optional()
-      .describe(hitlChannelDescriptions.slack),
-    slack_api: HitlSlackApiChannelSchema.extend(hitlChannelMessageField)
-      .optional()
-      .describe(hitlChannelDescriptions.slack_api),
-    email: HitlEmailChannelSchema.extend(hitlChannelMessageField)
-      .optional()
-      .describe(hitlChannelDescriptions.email),
-    slack2: HitlSlack2ChannelSchema.extend(hitlChannelMessageField)
-      .optional()
-      .describe(hitlChannelDescriptions.slack2),
-    teams: HitlTeamsChannelSchema.extend(hitlChannelMessageField)
-      .optional()
-      .describe(hitlChannelDescriptions.teams),
-    servicenow: HitlServiceNowChannelSchema.extend(hitlChannelMessageField)
-      .optional()
-      .describe(hitlChannelDescriptions.servicenow),
-    http: HitlHttpChannelSchema.optional().describe(hitlChannelDescriptions.http),
-  })
-  .optional()
-  .describe(HITL_EXTERNAL_CHANNELS_DESCRIPTION);
+export const WaitForInputChannelsSchema = lazySchema(() =>
+  z
+    .object({
+      slack: HitlSlackChannelSchema.extend(hitlChannelMessageField)
+        .optional()
+        .describe(hitlChannelDescriptions.slack)
+        .meta({ doNotSuggest: true }),
+      slack_api: HitlSlackApiChannelSchema.extend(hitlChannelMessageField)
+        .optional()
+        .describe(hitlChannelDescriptions.slack_api)
+        .meta({ doNotSuggest: true }),
+      email: HitlEmailChannelSchema.extend(hitlChannelMessageField)
+        .optional()
+        .describe(hitlChannelDescriptions.email),
+      slack2: HitlSlack2ChannelSchema.extend(hitlChannelMessageField)
+        .optional()
+        .describe(hitlChannelDescriptions.slack2),
+      teams: HitlTeamsChannelSchema.extend(hitlChannelMessageField)
+        .optional()
+        .describe(hitlChannelDescriptions.teams),
+      servicenow: HitlServiceNowChannelSchema.extend(hitlChannelMessageField)
+        .optional()
+        .describe(hitlChannelDescriptions.servicenow),
+      http: HitlHttpChannelSchema.optional().describe(hitlChannelDescriptions.http),
+    })
+    .optional()
+    .describe(HITL_EXTERNAL_CHANNELS_DESCRIPTION)
+);
 
-export const WaitForApprovalChannelsSchema = z
-  .object({
-    slack: HitlSlackChannelSchema.loose().optional().describe(hitlChannelDescriptions.slack),
-    slack_api: HitlSlackApiChannelSchema.loose()
-      .optional()
-      .describe(hitlChannelDescriptions.slack_api),
-    email: HitlEmailChannelSchema.loose().optional().describe(hitlChannelDescriptions.email),
-    slack2: HitlSlack2ChannelSchema.loose().optional().describe(hitlChannelDescriptions.slack2),
-    teams: HitlTeamsChannelSchema.loose().optional().describe(hitlChannelDescriptions.teams),
-    servicenow: HitlServiceNowChannelSchema.loose()
-      .optional()
-      .describe(hitlChannelDescriptions.servicenow),
-    http: HitlHttpChannelSchema.optional().describe(hitlChannelDescriptions.http),
-  })
-  .optional()
-  .describe(HITL_EXTERNAL_CHANNELS_DESCRIPTION);
+export const WaitForApprovalChannelsSchema = lazySchema(() =>
+  z
+    .object({
+      slack: HitlSlackChannelSchema.loose()
+        .optional()
+        .describe(hitlChannelDescriptions.slack)
+        .meta({ doNotSuggest: true }),
+      slack_api: HitlSlackApiChannelSchema.loose()
+        .optional()
+        .describe(hitlChannelDescriptions.slack_api)
+        .meta({ doNotSuggest: true }),
+      email: HitlEmailChannelSchema.loose().optional().describe(hitlChannelDescriptions.email),
+      slack2: HitlSlack2ChannelSchema.loose().optional().describe(hitlChannelDescriptions.slack2),
+      teams: HitlTeamsChannelSchema.loose().optional().describe(hitlChannelDescriptions.teams),
+      servicenow: HitlServiceNowChannelSchema.loose()
+        .optional()
+        .describe(hitlChannelDescriptions.servicenow),
+      http: HitlHttpChannelSchema.optional().describe(hitlChannelDescriptions.http),
+    })
+    .optional()
+    .describe(HITL_EXTERNAL_CHANNELS_DESCRIPTION)
+);
 
 export const WaitForInputStepInputSchema = lazySchema(() =>
   z
@@ -1758,12 +1768,13 @@ export const WorkflowStepTokenUsageSchema = WorkflowTokenUsageSchema.extend({
 export const WorkflowServiceAccountIdentitySchema = lazySchema(() =>
   z.object({
     type: z.literal('service_account'),
-    id: z.string().max(1024),
+    id: z.string().max(1024).describe('ID of the service account used by this run.'),
     inheritedFrom: z
       .object({
         workloadId: z.string().max(1024),
       })
-      .optional(),
+      .optional()
+      .describe('Parent workload that supplied the service account, if inherited.'),
   })
 );
 export type WorkflowServiceAccountIdentity = z.infer<typeof WorkflowServiceAccountIdentitySchema>;
@@ -1776,10 +1787,16 @@ export type WorkflowServiceAccountIdentity = z.infer<typeof WorkflowServiceAccou
 export const WorkflowUserIdentitySchema = lazySchema(() =>
   z.object({
     type: z.literal('user'),
-    mode: z.enum(['owner', 'initiator']),
-    username: z.string().max(1024),
-    realm: z.string().max(1024),
-    profileUid: z.string().max(1024).optional(),
+    mode: z
+      .enum(['owner', 'initiator'])
+      .describe("Whether the run used the owner's or the initiator's permissions."),
+    username: z.string().max(1024).describe('Username of the user whose permissions the run used.'),
+    realm: z.string().max(1024).describe('Authentication realm of the run identity.'),
+    profileUid: z
+      .string()
+      .max(1024)
+      .optional()
+      .describe('Profile UID of the run identity, if available.'),
     activationId: z.string().max(1024).optional(),
   })
 );
@@ -1800,16 +1817,28 @@ export const asServiceAccountIdentity = (
 ): WorkflowServiceAccountIdentity | undefined =>
   identity?.type === 'service_account' ? identity : undefined;
 
-export const WorkflowExecutionContextSchema = z.object({
-  id: z.string(),
-  isTestRun: z.boolean(),
-  startedAt: z.date(),
-  url: z.string(),
-  executedBy: z.string().optional(),
-  effectiveIdentity: WorkflowEffectiveIdentitySchema.optional(),
-  triggeredBy: z.string().optional(),
-  usage: WorkflowTokenUsageSchema.optional(),
-});
+export const WorkflowExecutionContextSchema = lazySchema(() =>
+  z.object({
+    id: z.string(),
+    isTestRun: z.boolean(),
+    startedAt: z.date(),
+    url: z.string(),
+    executedBy: z
+      .string()
+      .optional()
+      .describe(
+        'Who started the run. With no recorded starter, the value is `schedule` for scheduled runs and `unknown` for others.'
+      ),
+    effectiveIdentity: WorkflowEffectiveIdentitySchema.optional().describe(
+      "Identity the run used. It's set only with a `settings.run_as`, either the workflow's own or an inherited one. Check `type` (`user` or `service_account`) before you use other fields."
+    ),
+    triggeredBy: z
+      .string()
+      .optional()
+      .describe('Trigger that started the run, such as manual or scheduled.'),
+    usage: WorkflowTokenUsageSchema.optional(),
+  })
+);
 export type WorkflowExecutionContext = z.infer<typeof WorkflowExecutionContextSchema>;
 
 export const WorkflowDataContextSchema = z.object({

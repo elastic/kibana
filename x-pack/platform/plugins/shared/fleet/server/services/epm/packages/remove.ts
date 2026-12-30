@@ -85,10 +85,6 @@ export async function cleanupDependenciesStep(options: {
   const { savedObjectsClient, pkgName, installation, esClient, force, installSource } = options;
   const parentRef = { name: pkgName, version: installation.version };
 
-  if (appContextService.getExperimentalFeatures().enableResolveDependencies !== true) {
-    return;
-  }
-
   const dependencies = installation.dependencies ?? [];
   if (!dependencies.length) {
     return;
