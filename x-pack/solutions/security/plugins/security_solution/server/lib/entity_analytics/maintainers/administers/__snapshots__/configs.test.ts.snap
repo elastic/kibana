@@ -8,6 +8,7 @@ FROM .entities.v2.latest.security___namespace__-*
 | EVAL actorUserId = entity.id
 | EVAL rawKey0 = entity.relationships.administers.raw_identifiers.host.name
 | MV_EXPAND rawKey0
+| EVAL rawKey0 = TO_LOWER(rawKey0)
 | EVAL t0 = CONCAT(\\"host:\\", rawKey0)
 | EVAL targetEntityId = t0
 | WHERE COALESCE(targetEntityId, \\"\\") != \\"\\" AND targetEntityId RLIKE \\".+:.+\\"
@@ -24,6 +25,7 @@ exports[`ADMINISTERS_INTEGRATION_RELATIONSHIP_CONFIGS golden snapshots entityana
 | EVAL actorUserId = entity.id
 | EVAL rawKey0 = entity.relationships.administers.raw_identifiers.host.name
 | MV_EXPAND rawKey0
+| EVAL rawKey0 = TO_LOWER(rawKey0)
 | EVAL t0 = CONCAT(\\"host:\\", rawKey0)
 | EVAL targetEntityId = t0
 | WHERE COALESCE(targetEntityId, \\"\\") != \\"\\" AND targetEntityId RLIKE \\".+:.+\\"
