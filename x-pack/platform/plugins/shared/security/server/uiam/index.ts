@@ -24,6 +24,7 @@ export type {
   UiamAuthorizationResult,
 } from './authorization_types';
 export { isExternalApiKey } from './is_external_api_key';
+export { isUiamApiKey } from './is_uiam_api_key';
 export {
   getRequestSpacePrefix,
   getProtectedResource,

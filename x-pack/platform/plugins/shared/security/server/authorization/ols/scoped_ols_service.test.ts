@@ -109,7 +109,6 @@ describe('ScopedOlsService', () => {
   let serviceAccountExists: jest.Mock<Promise<boolean>, [string]>;
   let logger: ReturnType<typeof loggingSystemMock.createLogger>;
   let policies: jest.Mocked<AccessPolicyRegistry>;
-  let hasSession: jest.Mock<Promise<boolean>, [KibanaRequest]>;
 
   const toPrivilegesResponse = (
     resource: string | undefined,
@@ -148,12 +147,12 @@ describe('ScopedOlsService', () => {
       policies,
       userProfiles,
       getAuthenticatedPrincipal,
-      hasSession,
       serviceAccountExists,
       logger,
     });
 
-  const asPrincipal = ({ id }: Principal) => userProfiles.getCurrentProfileId.mockResolvedValue(id);
+  const asPrincipal = ({ id }: Principal) =>
+    userProfiles.getCredentialIdentity.mockResolvedValue({ profileId: id });
 
   const getAuditActions = () => auditLogger.log.mock.calls.map(([event]) => event?.event?.action);
 
@@ -188,7 +187,6 @@ describe('ScopedOlsService', () => {
       getAccessPolicy: jest.fn((type: string) => (type === TYPE ? POLICY : undefined)),
       getAllTypes: jest.fn().mockReturnValue([{ name: TYPE }]),
     };
-    hasSession = jest.fn().mockResolvedValue(false);
 
     asPrincipal(OWNER);
   });
@@ -200,15 +198,15 @@ describe('ScopedOlsService', () => {
       await expect(olsService.asScoped(request).getPrincipal()).resolves.toEqual(OWNER);
       await expect(olsService.asScoped(request).getPrincipal()).resolves.toEqual(OWNER);
 
-      expect(userProfiles.getCurrentProfileId).toHaveBeenCalledTimes(1);
-      expect(userProfiles.getCurrentProfileId).toHaveBeenCalledWith({ request });
+      expect(userProfiles.getCredentialIdentity).toHaveBeenCalledTimes(1);
+      expect(userProfiles.getCredentialIdentity).toHaveBeenCalledWith(request);
     });
 
     it('returns no principal when OLS is disabled', async () => {
       await expect(
         createOlsService({ enabled: false }).asScoped(request).getPrincipal()
       ).resolves.toBeUndefined();
-      expect(userProfiles.getCurrentProfileId).not.toHaveBeenCalled();
+      expect(userProfiles.getCredentialIdentity).not.toHaveBeenCalled();
     });
   });
 
@@ -362,7 +360,7 @@ describe('ScopedOlsService', () => {
         new Map([['widget-1', { status: 'allowed' }]])
       );
 
-      expect(userProfiles.getCurrentProfileId).not.toHaveBeenCalled();
+      expect(userProfiles.getCredentialIdentity).not.toHaveBeenCalled();
       expect(authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
       expect(auditLogger.log).not.toHaveBeenCalled();
     });
@@ -378,7 +376,7 @@ describe('ScopedOlsService', () => {
         });
 
       expect(decisions.get('dashboard-1')).toEqual({ status: 'allowed' });
-      expect(userProfiles.getCurrentProfileId).not.toHaveBeenCalled();
+      expect(userProfiles.getCredentialIdentity).not.toHaveBeenCalled();
     });
 
     it('allows every object when OLS is disabled', async () => {
@@ -387,7 +385,7 @@ describe('ScopedOlsService', () => {
       const decisions = await authorize('use', PRIVATE_ACL, createOlsService({ enabled: false }));
 
       expect(decisions.get('widget-1')).toEqual({ status: 'allowed' });
-      expect(userProfiles.getCurrentProfileId).not.toHaveBeenCalled();
+      expect(userProfiles.getCredentialIdentity).not.toHaveBeenCalled();
       expect(authz.checkPrivilegesWithRequest).not.toHaveBeenCalled();
     });
 
@@ -588,7 +586,7 @@ describe('ScopedOlsService', () => {
 
       // A background task request carries no authenticated user, only its credential: here an API
       // key that the owner created.
-      userProfiles.getApiKeyProfileId.mockResolvedValue(OWNER.id);
+      userProfiles.getCredentialIdentity.mockResolvedValue({ profileId: OWNER.id });
       const olsService = createOlsService();
       request = kibanaRequestFactory({
         headers: { authorization: `ApiKey ${Buffer.from('owner-key:secret').toString('base64')}` },
@@ -832,7 +830,7 @@ describe('ScopedOlsService', () => {
       expect(checkPrivileges.atSpace).toHaveBeenCalledWith('default', {
         kibana: [...FEATURE_ACTIONS, LOGIN_ACTION],
       });
-      expect(userProfiles.getCurrentProfileId).not.toHaveBeenCalled();
+      expect(userProfiles.getCredentialIdentity).not.toHaveBeenCalled();
     });
 
     it('allows a type operation that needs manage while OLS is disabled', async () => {
@@ -866,7 +864,7 @@ describe('ScopedOlsService', () => {
           .getReadFilter({ type: TYPE, spaceIds: ['default'] })
       ).resolves.toBeUndefined();
 
-      expect(userProfiles.getCurrentProfileId).not.toHaveBeenCalled();
+      expect(userProfiles.getCredentialIdentity).not.toHaveBeenCalled();
     });
 
     it('splits spaces by recovery and audits the override once per type and space', async () => {
@@ -937,8 +935,7 @@ describe('ScopedOlsService', () => {
           ordinarySpaces: [],
         })
       );
-      expect(userProfiles.getCurrentProfileId).not.toHaveBeenCalled();
-      expect(userProfiles.getApiKeyProfileId).not.toHaveBeenCalled();
+      expect(userProfiles.getCredentialIdentity).not.toHaveBeenCalled();
     });
 
     it('looks up the principal of a fake request alongside the recovery check', async () => {
@@ -959,7 +956,7 @@ describe('ScopedOlsService', () => {
               });
           })
       );
-      userProfiles.getApiKeyProfileId.mockResolvedValue(OWNER.id);
+      userProfiles.getCredentialIdentity.mockResolvedValue({ profileId: OWNER.id });
       request = kibanaRequestFactory({
         headers: { authorization: `ApiKey ${Buffer.from('owner-key:secret').toString('base64')}` },
         auth: { isAuthenticated: true },
@@ -970,7 +967,7 @@ describe('ScopedOlsService', () => {
         .getReadFilter({ type: TYPE, spaceIds: ['space-a', 'space-b'] });
       await new Promise(process.nextTick);
       // The recovery check hasn't answered yet, and the principal lookup has already started.
-      expect(userProfiles.getApiKeyProfileId).toHaveBeenCalledWith(request);
+      expect(userProfiles.getCredentialIdentity).toHaveBeenCalledWith(request);
 
       answerRecovery();
       await expect(filter).resolves.toEqual(
@@ -1097,7 +1094,7 @@ describe('ScopedOlsService', () => {
           .asScoped(request)
           .prepareInitialAcl({ type: TYPE, spaceId: 'default', id: 'widget-1' })
       ).resolves.toBeUndefined();
-      expect(userProfiles.getCurrentProfileId).not.toHaveBeenCalled();
+      expect(userProfiles.getCredentialIdentity).not.toHaveBeenCalled();
     });
 
     it('rejects requested access when disabled', async () => {

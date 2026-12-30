@@ -23,8 +23,6 @@ import { mockAuthenticatedUser } from '../../../common/model/authenticated_user.
 import { securityMock } from '../../mocks';
 import { ROUTE_TAG_ACCEPT_JWT, ROUTE_TAG_ACCEPT_UIAM_OAUTH } from '../../routes/tags';
 import { ServiceAccountFakeRequests } from '../../service_accounts/fake_requests';
-import type { UiamApiKeyCreator } from '../../uiam/uiam_service';
-import { uiamServiceMock } from '../../uiam/uiam_service.mock';
 import { AuthenticationResult } from '../authentication_result';
 import { DeauthenticationResult } from '../deauthentication_result';
 
@@ -805,28 +803,35 @@ describe('HTTPAuthenticationProvider', () => {
       },
     });
 
-    const authenticate = async (options: MockAuthenticationProviderOptions) => {
-      const request = httpServerMock.createKibanaRequest({
-        headers: { authorization: 'ApiKey essu_task_manager_key' },
-      });
+    let options: MockAuthenticationProviderOptions;
+    let getCredentialIdentity: jest.Mock;
+
+    const authenticate = async (
+      providerOptions: MockAuthenticationProviderOptions,
+      authorization = 'ApiKey essu_task_manager_key'
+    ) => {
+      const request = httpServerMock.createKibanaRequest({ headers: { authorization } });
       const scopedClient = elasticsearchServiceMock.createScopedClusterClient();
       scopedClient.asCurrentUser.security.authenticate.mockResponse(keyUser);
-      options.client.asScoped.mockReturnValue(scopedClient);
-      const provider = new HTTPAuthenticationProvider(options, {
+      providerOptions.client.asScoped.mockReturnValue(scopedClient);
+      const provider = new HTTPAuthenticationProvider(providerOptions, {
         supportedSchemes: new Set(['apikey']),
+        getCredentialIdentity,
       });
       return provider.authenticate(request);
     };
 
-    let uiam: ReturnType<typeof uiamServiceMock.create>;
-    let options: MockAuthenticationProviderOptions;
     beforeEach(() => {
-      uiam = uiamServiceMock.create();
-      options = { ...mockAuthenticationProviderOptions({ name: 'http' }), uiam };
+      options = mockAuthenticationProviderOptions({ name: 'http', uiam: true });
+      getCredentialIdentity = jest.fn().mockResolvedValue(undefined);
     });
 
     it('authenticates the key as the user who created it, keeping the key identity', async () => {
-      uiam.getApiKeyCreator.mockResolvedValue({ type: 'user', user_id: 12345 });
+      getCredentialIdentity.mockResolvedValue({
+        username: '12345',
+        profileId: 'u_creator_0',
+        profileIdIsDerived: true,
+      });
 
       const result = await authenticate(options);
 
@@ -840,27 +845,23 @@ describe('HTTPAuthenticationProvider', () => {
           api_key: expect.objectContaining({ id: 'task-key-id' }),
         })
       );
-      const [[lookedUpRequest]] = uiam.getApiKeyCreator.mock.calls;
+      const [[lookedUpRequest]] = getCredentialIdentity.mock.calls;
       expect(HTTPAuthorizationHeader.parseFromRequest(lookedUpRequest)).toEqual(
         new HTTPAuthorizationHeader('ApiKey', 'essu_task_manager_key')
       );
     });
 
-    it.each<[string, UiamApiKeyCreator | undefined]>([
-      ['an API key creator', { type: 'api-key', api_key_id: 'source-key-id' }],
-      [
-        'an organization service account creator',
-        { type: 'organization-service-account', organization_service_account_id: 'sa-id' },
-      ],
-      ['no creator', undefined],
-    ])('keeps the key identity when UIAM reports %s', async (_, creator) => {
-      uiam.getApiKeyCreator.mockResolvedValue(creator);
+    it.each([
+      ['a key that no user created', {}],
+      ['no identity', undefined],
+    ])('keeps the key identity for %s', async (_, identity) => {
+      getCredentialIdentity.mockResolvedValue(identity);
 
       expect((await authenticate(options)).user?.username).toBe('task-key-id');
     });
 
     it('keeps the key identity and logs when the lookup fails', async () => {
-      uiam.getApiKeyCreator.mockRejectedValue(new Error('UIAM is down'));
+      getCredentialIdentity.mockRejectedValue(new Error('UIAM is down'));
 
       const result = await authenticate(options);
 
@@ -875,7 +876,15 @@ describe('HTTPAuthenticationProvider', () => {
       const result = await authenticate(mockOptions);
 
       expect(result.user?.username).toBe('task-key-id');
+      expect(getCredentialIdentity).not.toHaveBeenCalled();
       expect(mockOptions.logger.error).not.toHaveBeenCalled();
+    });
+
+    it('does not look up a Stack API key, which Elasticsearch authenticates as its owner', async () => {
+      const result = await authenticate(options, 'ApiKey c3RhY2sta2V5OnNlY3JldA==');
+
+      expect(result.user?.username).toBe('task-key-id');
+      expect(getCredentialIdentity).not.toHaveBeenCalled();
     });
   });
 

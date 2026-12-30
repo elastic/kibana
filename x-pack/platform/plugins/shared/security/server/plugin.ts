@@ -632,7 +632,6 @@ export class SecurityPlugin implements Plugin<
       policies: core.savedObjects.getTypeRegistry(),
       userProfiles: this.userProfileStart,
       getAuthenticatedPrincipal: core.security.authc.getPrincipal,
-      hasSession: async (request) => !!(await session.getSID(request)),
       // Service accounts are read as Kibana, for UIAM and Elasticsearch alike. A disabled account
       // still exists, while a revoked UIAM account doesn't.
       serviceAccountExists: async (id) =>
