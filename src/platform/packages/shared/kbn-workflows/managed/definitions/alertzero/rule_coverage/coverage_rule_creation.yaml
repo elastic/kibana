@@ -348,10 +348,13 @@ steps:
     with:
       text: |-
         {%- assign preview = steps.preview_creation.output -%}
+        {%- assign count = preview.alert_count | plus: 0 -%}
         {%- if preview.unreadable_indices != blank -%}
         Not run: the Rule Coverage worker's service account cannot read these drafted rule indices: `{{ preview.unreadable_indices }}`. The worker reads only the default security index patterns, so a draft on other indices cannot be backtested. To check the draft yourself, ask the agent in this investigation to preview it.
         {%- elsif preview.no_matching_indices == true -%}
         Not run: no index the Rule Coverage worker can read matches the drafted rule's index patterns. Either they do not exist, or the worker's service account cannot read them: it reads only the default security index patterns. To check the draft yourself, ask the agent in this investigation to preview it.
+        {%- elsif preview.succeeded == true and preview.is_aborted == false and preview.partial_data == true and count == 0 -%}
+        No expected matches over {{ inputs.preview_invocation_count }} simulated runs. Some of the rule's data could not be searched{% if preview.skipped_clusters != blank %} (skipped clusters: `{{ preview.skipped_clusters }}`){% endif %}, so there may be matches there.
         {%- elsif preview.succeeded == true and preview.is_aborted == false -%}
         {%- if preview.alert_limit_reached == true or preview.partial_data == true %}At least {% endif -%}
         {{ preview.alert_count }} expected matches over {{ inputs.preview_invocation_count }} simulated runs.

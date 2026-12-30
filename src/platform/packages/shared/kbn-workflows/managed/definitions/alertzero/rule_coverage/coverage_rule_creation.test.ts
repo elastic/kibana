@@ -308,6 +308,14 @@ describe('Detection Rule Creation worker', () => {
       expect(render({ ...counted, partial_data: true, skipped_clusters: 'remote_lab' })).toBe(
         "At least 5 expected matches over 3 simulated runs. Some of the rule's data could not be searched (skipped clusters: `remote_lab`), so the real number may be higher."
       );
+      expect(
+        render({ ...counted, alert_count: 0, partial_data: true, skipped_clusters: 'remote_lab' })
+      ).toBe(
+        "No expected matches over 3 simulated runs. Some of the rule's data could not be searched (skipped clusters: `remote_lab`), so there may be matches there."
+      );
+      expect(render({ ...counted, alert_count: 0 })).toBe(
+        '0 expected matches over 3 simulated runs.'
+      );
       expect(render({ error_text: 'boom; ' })).toBe(
         `${inconclusive} The error is in the investigation.`
       );
