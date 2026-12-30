@@ -15,6 +15,9 @@ export const buildkiteProperties: Record<PropertyName, MappingProperty> = {
   target_branch: {
     type: 'keyword',
   },
+  merge_base_timestamp: {
+    type: 'date',
+  },
   commit: {
     type: 'wildcard',
   },

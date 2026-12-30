@@ -7,12 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { copyFile, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { createHash } from 'crypto';
+import execa from 'execa';
+import type { ToolingLog } from '@kbn/tooling-log';
 import type { Task } from '../../lib';
-import { downloadToDisk, exec, scanCopy } from '../../lib';
+import { downloadToDisk, exec, scanCopy, untar } from '../../lib';
 import {
   OPENSSL_FIPS_BUILD_IMAGE,
   OPENSSL_FIPS_CERTIFICATE_URL,
@@ -21,6 +23,40 @@ import {
   OPENSSL_FIPS_SOURCE_URL,
   OPENSSL_FIPS_VERSION,
 } from '../../lib/fips_config';
+
+/**
+ * Downloads the provider built natively by .buildkite/scripts/steps/artifacts/build_fips_provider.sh
+ * in a step of the same Buildkite build that this one depends on.
+ */
+async function downloadPrebuiltProvider(
+  log: ToolingLog,
+  step: string,
+  dockerPlatform: string,
+  temporaryDir: string,
+  providerDir: string
+) {
+  const artifact = `fips-provider-${dockerPlatform.replace('/', '-')}`;
+  const downloadDir = join(temporaryDir, `prebuilt-${artifact}`);
+  // buildkite-agent requires the download destination to exist
+  await mkdir(downloadDir, { recursive: true });
+  await execa('buildkite-agent', [
+    'artifact',
+    'download',
+    `${artifact}.*`,
+    downloadDir,
+    '--step',
+    step,
+  ]);
+  const inputs = await readFile(join(downloadDir, `${artifact}.inputs`), 'utf8');
+  if (
+    inputs !==
+    `BUILD_IMAGE=${OPENSSL_FIPS_BUILD_IMAGE}\nOPENSSL_VERSION=${OPENSSL_FIPS_VERSION}\nOPENSSL_SHA256=${OPENSSL_FIPS_SOURCE_SHA256}\n`
+  ) {
+    throw new Error(`Step ${step} built the ${dockerPlatform} FIPS provider from different inputs`);
+  }
+  await untar(join(downloadDir, `${artifact}.tar`), providerDir);
+  log.info(`Using the ${dockerPlatform} FIPS provider built natively by step ${step}`);
+}
 
 export const BundleFipsProvider: Task = {
   description: 'Building and bundling the upstream OpenSSL FIPS provider for Linux distributions',
@@ -48,26 +84,38 @@ export const BundleFipsProvider: Task = {
         const architecture = platform.getArchitecture();
         const dockerPlatform = `linux/${architecture === 'x64' ? 'amd64' : 'arm64'}`;
         const providerDir = join(temporaryDir, architecture);
-        await exec(
-          log,
-          'docker',
-          [
-            'buildx',
-            'build',
-            '--platform',
+        const prebuiltStep =
+          architecture === 'arm64' ? process.env.KBN_FIPS_PROVIDER_ARM64_STEP : undefined;
+        if (prebuiltStep) {
+          await downloadPrebuiltProvider(
+            log,
+            prebuiltStep,
             dockerPlatform,
-            '--build-arg',
-            `BUILD_IMAGE=${OPENSSL_FIPS_BUILD_IMAGE}`,
-            '--build-arg',
-            `OPENSSL_VERSION=${OPENSSL_FIPS_VERSION}`,
-            '--build-arg',
-            `OPENSSL_SHA256=${OPENSSL_FIPS_SOURCE_SHA256}`,
-            '--output',
-            `type=local,dest=${providerDir}`,
-            '.',
-          ],
-          { cwd: temporaryDir }
-        );
+            temporaryDir,
+            providerDir
+          );
+        } else {
+          await exec(
+            log,
+            'docker',
+            [
+              'buildx',
+              'build',
+              '--platform',
+              dockerPlatform,
+              '--build-arg',
+              `BUILD_IMAGE=${OPENSSL_FIPS_BUILD_IMAGE}`,
+              '--build-arg',
+              `OPENSSL_VERSION=${OPENSSL_FIPS_VERSION}`,
+              '--build-arg',
+              `OPENSSL_SHA256=${OPENSSL_FIPS_SOURCE_SHA256}`,
+              '--output',
+              `type=local,dest=${providerDir}`,
+              '.',
+            ],
+            { cwd: temporaryDir }
+          );
+        }
 
         const module = await readFile(join(providerDir, 'modules/fips.so'));
         const expectedMachine = architecture === 'x64' ? 62 : 183;

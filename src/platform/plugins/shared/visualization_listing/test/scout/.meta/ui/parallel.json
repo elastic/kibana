@@ -1,0 +1,22 @@
+{
+  "sha1": "e5c9abf4ce7cd585452d2641bc7f2ceb277abd75",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "151fd8fadd98068-419f641bf100ef9",
+      "title": "Visualizations tab navigation finds and opens a Lens visualization and returns to the Visualizations tab",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/visualization_listing/test/scout/ui/parallel_tests/visualizations_listing_navigation.spec.ts",
+        "line": 31,
+        "column": 5
+      }
+    }
+  ]
+}
