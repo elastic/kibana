@@ -13,6 +13,7 @@ import type {
   IntervalSchedule,
   RruleSchedule,
 } from '@kbn/task-manager-plugin/server';
+import { TaskStatus } from '@kbn/task-manager-plugin/server';
 import moment from 'moment';
 import { MAINTENANCE_WINDOW_SAVED_OBJECT_TYPE } from '@kbn/maintenance-windows-plugin/common';
 import pRetry from 'p-retry';
@@ -135,6 +136,13 @@ export class SyncPrivateLocationMonitorsTask {
 
       const { privateLocationId } = taskInstance.state;
       if (privateLocationId) {
+        await pruneDuplicateIdlePerLocationSyncTasks({
+          server: this.serverSetup,
+          currentTaskId: taskInstance.id,
+          privateLocationId,
+          startedAt: taskInstance.startedAt ?? new Date(),
+        });
+
         // This instance is one-shot, so never return a schedule: task manager
         // would turn a failed run into a recurring task. A failed recreate is
         // re-attempted by the next daily clean up, which finds it missing again.
@@ -445,6 +453,142 @@ export const disableSyncPrivateLocationTask = async ({
   logger.debug(`Synthetics sync private location monitors disableAutoSync set successfully`);
 };
 
+const fetchIdlePerLocationSyncTasks = async (
+  server: SyntheticsServerSetup
+): Promise<ConcreteTaskInstance[]> => {
+  const {
+    logger,
+    pluginsStart: { taskManager },
+  } = server;
+  try {
+    const { docs } = await taskManager.fetch({
+      size: 1000,
+      query: {
+        bool: {
+          filter: [
+            { term: { 'task.taskType': TASK_TYPE } },
+            { term: { 'task.status': TaskStatus.Idle } },
+          ],
+        },
+      },
+    });
+    const candidateIds = docs
+      .filter((doc) =>
+        Boolean((doc.state as Partial<SyncTaskState> | undefined)?.privateLocationId)
+      )
+      .map(({ id }) => id);
+    if (candidateIds.length === 0) {
+      return [];
+    }
+    // `_search` can lag behind claim/complete/remove by up to ES's refresh interval;
+    // re-read via realtime `_mget` so neither dedupe nor pruning acts on stale hits.
+    const fetched = await taskManager.bulkGet(candidateIds);
+    return fetched
+      .filter(
+        (item): item is { tag: 'ok'; value: ConcreteTaskInstance } =>
+          item.tag === 'ok' && item.value.status === TaskStatus.Idle
+      )
+      .map(({ value }) => value);
+  } catch (error) {
+    logger.warn('[SyncPrivateLocationMonitorsTask] Failed to fetch idle per-location sync tasks', {
+      error,
+    });
+    return [];
+  }
+};
+
+/**
+ * Removes redundant idle one-shot sync tasks for the same location that were
+ * already queued before this run started (e.g. a backlog built up while sync
+ * was excluded prior to upgrading). Leaves tasks scheduled after this run
+ * started untouched.
+ */
+const pruneDuplicateIdlePerLocationSyncTasks = async ({
+  server,
+  currentTaskId,
+  privateLocationId,
+  startedAt,
+}: {
+  server: SyntheticsServerSetup;
+  currentTaskId: string;
+  privateLocationId: string;
+  startedAt: Date;
+}): Promise<void> => {
+  const {
+    logger,
+    pluginsStart: { taskManager },
+  } = server;
+  const idleTasks = await fetchIdlePerLocationSyncTasks(server);
+  const duplicateIds = idleTasks
+    .filter((doc) => {
+      if (doc.id === currentTaskId || doc.scheduledAt.getTime() > startedAt.getTime()) {
+        return false;
+      }
+      const state = doc.state as Partial<SyncTaskState> | undefined;
+      return state?.privateLocationId === privateLocationId;
+    })
+    .map(({ id }) => id);
+
+  if (duplicateIds.length === 0) {
+    return;
+  }
+
+  try {
+    await taskManager.bulkRemove(duplicateIds);
+    logger.info(
+      `[SyncPrivateLocationMonitorsTask] Pruned ${duplicateIds.length} duplicate idle sync task(s) for private location [${privateLocationId}]`
+    );
+  } catch (error) {
+    logger.warn(
+      `[SyncPrivateLocationMonitorsTask] Failed to prune duplicate idle sync tasks for private location [${privateLocationId}]`,
+      { error }
+    );
+  }
+};
+
+const hasMatchingIdleTask = (
+  idleTasks: ConcreteTaskInstance[],
+  privateLocationId: string
+): boolean =>
+  idleTasks.some(
+    (task) =>
+      (task.state as Partial<SyncTaskState> | undefined)?.privateLocationId === privateLocationId
+  );
+
+const schedulePerLocationSync = async ({
+  server,
+  privateLocationId,
+  idleTasks,
+}: {
+  server: SyntheticsServerSetup;
+  privateLocationId: string;
+  idleTasks: ConcreteTaskInstance[];
+}) => {
+  const {
+    logger,
+    pluginsStart: { taskManager },
+  } = server;
+
+  if (hasMatchingIdleTask(idleTasks, privateLocationId)) {
+    logger.debug(
+      `Skipping scheduling sync task for private location [${privateLocationId}]: an idle sync task is already queued`
+    );
+    return;
+  }
+
+  // `schedule`, not `ensureScheduled`: this is one-shot work, and a fixed id made
+  // it unreliable (`ensureScheduled` only updates interval schedules, so an in-flight
+  // task swallowed new requests). Checking only `idle` tasks above still lets a
+  // follow-up run queue behind an in-flight task while preventing unbounded duplicate
+  // backlogs if sync is paused or excluded.
+  await taskManager.schedule({
+    params: {},
+    taskType: TASK_TYPE,
+    runAt: new Date(Date.now() + 3 * 1000),
+    state: { privateLocationId },
+  });
+};
+
 export const runTaskPerPrivateLocation = async ({
   server,
   privateLocationId,
@@ -452,21 +596,32 @@ export const runTaskPerPrivateLocation = async ({
   server: SyntheticsServerSetup;
   privateLocationId: string;
 }) => {
-  const {
-    pluginsStart: { taskManager },
-  } = server;
+  const idleTasks = await fetchIdlePerLocationSyncTasks(server);
+  await schedulePerLocationSync({ server, privateLocationId, idleTasks });
+};
 
-  // `schedule`, not `ensureScheduled`: this is one-shot work, and a fixed id made
-  // it unreliable. `ensureScheduled` only updates the schedule of an existing task
-  // (and only for interval schedules), so a still-pending or in-flight instance
-  // left by an earlier cleanup silently swallowed this request — the policies
-  // cleanup had just deleted were then never recreated. A fresh instance per
-  // request always runs; the sync itself is idempotent, and the daily clean up
-  // queues at most one per affected location per day.
-  await taskManager.schedule({
-    params: {},
-    taskType: TASK_TYPE,
-    runAt: new Date(Date.now() + 3 * 1000),
-    state: { privateLocationId },
-  });
+/** Schedules one-shot sync tasks for multiple locations with a single idle-task lookup. */
+export const runTasksForPrivateLocations = async ({
+  server,
+  privateLocationIds,
+}: {
+  server: SyntheticsServerSetup;
+  privateLocationIds: string[];
+}) => {
+  if (privateLocationIds.length === 0) {
+    return;
+  }
+  const idleTasks = await fetchIdlePerLocationSyncTasks(server);
+  for (const privateLocationId of privateLocationIds) {
+    // One location failing to schedule must not stop the others, or the clean up that
+    // called this: its deletions of leftovers on unaffected locations still need to run.
+    try {
+      await schedulePerLocationSync({ server, privateLocationId, idleTasks });
+    } catch (error) {
+      server.logger.error(
+        `[SyncPrivateLocationMonitorsTask] Failed to schedule sync for private location [${privateLocationId}]: ${error.message}`,
+        { error }
+      );
+    }
+  }
 };
