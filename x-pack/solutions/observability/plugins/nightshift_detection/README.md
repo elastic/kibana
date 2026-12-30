@@ -77,8 +77,8 @@ attachment type sorts them oldest first, rejects an empty batch, more than the c
   For a sustained rise, compare the hourly rate with the highest historical hour. For a rise
   under an hour, compare the raw count. Without hourly history, use the actual preceding hour
   or the same number of preceding minutes for shorter rises. The fallback requires complete
-  minute buckets and source data at or before the comparison starts. An on-demand history plan
-  can check the source start without reading hourly counts.
+  minute buckets and a match at or before the comparison starts. An older document elsewhere
+  in the index cannot establish coverage for the indicator.
   The series and history digests come back even when the bucket has no lines (a drop to zero) or the
   lines read failed. For Known Failures signals, the attachment advertises history without reading
   or embedding it. On demand, the triager requests three days by default (seven maximum)

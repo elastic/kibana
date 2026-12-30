@@ -1086,81 +1086,40 @@ describe('summarizeLogs', () => {
       });
     });
 
-    it('keeps on-demand history out of the default summary', async () => {
-      const { esClient, queries } = createEsqlClient((query) =>
-        isNewest(query) ? NEWEST : PATTERNS
+    it('leaves the adjacent baseline unmeasured without evidence of earlier population coverage', async () => {
+      const split = Date.parse('2026-12-01T10:00:00.000Z');
+      const buckets = tableOf(
+        [
+          ['errors', 'long'],
+          ['bucket', 'date'],
+        ],
+        ...Array.from({ length: 120 }, (_, minute): [number, string] => [
+          minute === 30 ? 2 : minute >= 60 ? 4 : 0,
+          new Date(split + (minute - 60) * 60_000).toISOString(),
+        ])
       );
+      const { esClient, queries } = createEsqlClient((query) => {
+        if (query === SERIES_QUERY) return buckets;
+        if (query === DATA_START_QUERY) return DATA_START;
+        return isNewest(query) ? NEWEST : PATTERNS;
+      });
 
-      const summary = await summarizeLogs({
+      const result = await summarizeLogs({
         scope: evidenceScope({
+          seriesQuery: SERIES_QUERY,
+          seriesSplitAt: new Date(split).toISOString(),
           history: { query: HISTORY_QUERY, dataStartQuery: DATA_START_QUERY, onDemand: true },
         }),
         esClient,
         logger,
       });
 
-      expect(summary.status).toBe('found');
-      expect(summary).not.toHaveProperty('history');
+      expect(result).toMatchObject({ status: 'found', series: { since_change: { minutes: 60 } } });
+      expect(result).not.toHaveProperty('series.since_change.before_per_hour');
+      expect(result).not.toHaveProperty('history');
       expect(queries).not.toContain(HISTORY_QUERY);
       expect(queries).not.toContain(DATA_START_QUERY);
     });
-
-    it.each([
-      { earlierMatches: 0, sourceStart: '2026-12-01T08:30:00.000Z', expected: 0 },
-      { earlierMatches: 2, sourceStart: '2026-12-01T08:30:00.000Z', expected: 2 },
-      { earlierMatches: 0, sourceStart: '2026-12-01T09:30:00.000Z', expected: undefined },
-      {
-        earlierMatches: 0,
-        sourceStart: '2026-12-01T08:30:00.000Z',
-        partial: true,
-        expected: undefined,
-      },
-    ])(
-      'uses source coverage for the adjacent comparison ($#)',
-      async ({ earlierMatches, sourceStart, partial, expected }) => {
-        const split = Date.parse('2026-12-01T10:00:00.000Z');
-        const buckets = tableOf(
-          [
-            ['errors', 'long'],
-            ['bucket', 'date'],
-          ],
-          ...Array.from({ length: 120 }, (_, minute): [number, string] => [
-            minute === 30 ? earlierMatches : minute >= 60 ? 4 : 0,
-            new Date(split + (minute - 60) * 60_000).toISOString(),
-          ])
-        );
-        const { esClient, queries } = createEsqlClient((query) => {
-          if (query === SERIES_QUERY) return buckets;
-          if (query === DATA_START_QUERY) {
-            return { ...tableOf([['@timestamp', 'date']], [sourceStart]), is_partial: partial };
-          }
-          return isNewest(query) ? NEWEST : PATTERNS;
-        });
-
-        const result = await summarizeLogs({
-          scope: evidenceScope({
-            seriesQuery: SERIES_QUERY,
-            seriesSplitAt: new Date(split).toISOString(),
-            history: { query: HISTORY_QUERY, dataStartQuery: DATA_START_QUERY, onDemand: true },
-          }),
-          esClient,
-          logger,
-        });
-
-        expect(result).toMatchObject({
-          status: 'found',
-          series: { since_change: { minutes: 60 } },
-        });
-        if (expected === undefined) {
-          expect(result).not.toHaveProperty('series.since_change.before_per_hour');
-        } else {
-          expect(result).toHaveProperty('series.since_change.before_per_hour', expected);
-        }
-        expect(result).not.toHaveProperty('series.unverifiedComparison');
-        expect(queries).toContain(DATA_START_QUERY);
-        expect(queries).not.toContain(HISTORY_QUERY);
-      }
-    );
 
     it.each([1, 3, 7])('reads only the requested %i days of on-demand history', async (days) => {
       const esql = 'FROM logs-* | WHERE level == "error"';

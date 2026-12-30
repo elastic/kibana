@@ -534,7 +534,7 @@ interface SideReadParams {
 }
 
 interface SeriesReading {
-  digest?: SeriesRead['series'];
+  digest?: NonNullable<ReturnType<typeof toSeriesDigest>>;
   error?: string;
   partial: boolean;
 }
@@ -662,7 +662,6 @@ const readSeries = async ({
   esClient,
   logger,
   abortSignal,
-  historyAbortSignal,
 }: SideReadParams): Promise<SeriesReading> => {
   const { seriesQuery, seriesSplitAt } = scope;
   if (seriesQuery === undefined) return { partial: false };
@@ -675,28 +674,10 @@ const readSeries = async ({
     abortSignal,
   });
   if (run.result === 'error') return { error: run.message, partial: false };
-  const result = toSeriesDigest(run.table, seriesSplitAt);
-  if (!result) {
-    return { error: 'the query returned no bucket and count columns', partial: run.partial };
-  }
-  const { unverifiedComparison, ...digest } = result;
-  const { history } = scope;
-  if (unverifiedComparison && digest.since_change && history?.onDemand && !run.partial) {
-    const dataStart = await runEsqlQuery({
-      esClient,
-      logger,
-      toQuery: () => history.dataStartQuery,
-      label: 'series data start',
-      abortSignal: historyAbortSignal ?? abortSignal,
-    });
-    if (dataStart.result === 'read' && !dataStart.partial) {
-      const first = dataStart.table.values?.[0]?.[0];
-      if (typeof first === 'string' && Date.parse(first) <= unverifiedComparison.start) {
-        digest.since_change = { ...digest.since_change, ...unverifiedComparison.counts };
-      }
-    }
-  }
-  return { digest, partial: run.partial };
+  const digest = toSeriesDigest(run.table, seriesSplitAt);
+  return digest
+    ? { digest, partial: run.partial }
+    : { error: 'the query returned no bucket and count columns', partial: run.partial };
 };
 
 const toSeriesRead = ({

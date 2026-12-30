@@ -200,7 +200,8 @@ severity. Start `severity_reason` with the outcome, scope and counts in one or t
     establish a branch's rise. Require `series.digest.last_non_zero` within five minutes
     of `window_end` to allow for ingest lag.
     Require a clear increase above `history.digest.level.highest` when it represents the
-    baseline. Without measured hourly history, use the adjacent comparison below.
+    baseline. Without measured hourly history, use an adjacent comparison only when returned.
+    If neither establishes a baseline for this population, leave the rise unmeasured.
     - At least 60 minutes: compare `since_change.per_hour` with the historical maximum
       or, as fallback, the preceding hour (`since_change.before_per_hour`).
     - Under 60 minutes: use raw `since_change.matches` against that maximum or the same
