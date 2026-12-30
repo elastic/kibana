@@ -64,7 +64,7 @@ export const VALID_PROPOSAL_CONTROLS = [
   { broken: 'proposed_from', complete: SCHEDULE, change: { proposed_from: '  ' } },
   // A query that matches every event tunes nothing out.
   { broken: 'match-all query', complete: QUERY, change: { proposed_query: '*' } },
-  // An exception that matches any value of its field would silence the whole rule.
+  // An exception that matches any value of its field silences every alert that has the field.
   {
     broken: 'match-any exception',
     complete: EXCEPTION,

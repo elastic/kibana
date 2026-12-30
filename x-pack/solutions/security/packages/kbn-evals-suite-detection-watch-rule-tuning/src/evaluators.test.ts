@@ -264,6 +264,9 @@ describe('rule-tuning evaluators', () => {
       { operator: 'is_not', value: 'x' },
       { operator: 'is_not_one_of', values: ['x'] },
       { operator: 'does_not_match', value: 'x*' },
+      // `*` covers any value only under `matches`.
+      { operator: 'is', value: '*' },
+      { operator: 'does_not_match', value: '*' },
     ])('accepts a single entry that leaves values out: %j', async (entry) => {
       expect(await scoreEntries([{ field: 'host.name', ...entry }])).toBe(1);
     });
