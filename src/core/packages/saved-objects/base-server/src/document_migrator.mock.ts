@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { IDocumentMigrator } from '../internal';
+import type { IDocumentMigrator } from './migration/document_migrator';
 import { lazyObject } from '@kbn/lazy-object';
 
 export const createDocumentMigratorMock = (): jest.Mocked<IDocumentMigrator> => {

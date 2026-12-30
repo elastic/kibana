@@ -4,6 +4,10 @@ Follow a read from the [HTTP handler](/src/core/packages/saved-objects/server-in
 
 A “not found” response doesn't necessarily mean the document is absent. The type may be hidden from this client, the object may be outside the current namespace, or object-level security may hide it. Check the [scoped client provider](src/lib/scoped_client_provider.ts) and the operation's checks before investigating [raw IDs](/src/core/packages/saved-objects/base-server/README.md).
 
+## Why this package is separate
+
+The API implementation depends on the Saved Objects service contract (`server`), which in turn imports the API contract (`api-server`). Moving the implementation into `api-server` would make the two contract projects depend on each other.
+
 ## Where to put operation logic
 
 Keep behavior specific to one operation in its [API file](src/lib/apis). For shared code, the distinction is what the caller needs to supply:

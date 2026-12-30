@@ -19,7 +19,7 @@ import type {
   SavedObjectsService,
   InternalSavedObjectsServiceSetup,
   InternalSavedObjectsServiceStart,
-} from '..';
+} from './saved_objects_service';
 import {
   savedObjectsRepositoryMock,
   savedObjectsClientMock,

@@ -9,8 +9,6 @@
 
 import type { ISavedObjectsRepository } from '@kbn/core-saved-objects-api-server';
 
-// mock duplicated from `@kbn/core/saved-objects-api-server-mocks` to avoid cyclic dependencies
-
 const createRepositoryMock = () => {
   const mock: jest.Mocked<ISavedObjectsRepository> = {
     checkConflicts: jest.fn(),

@@ -13,7 +13,8 @@ import type {
   IKibanaMigrator,
   KibanaMigratorStatus,
 } from '@kbn/core-saved-objects-base-server/internal';
-import { buildActiveMappings, buildTypesMappings } from '../internal';
+import { buildActiveMappings } from './core/build_active_mappings';
+import { buildTypesMappings } from './core/build_types_mappings';
 import { createDocumentMigratorMock } from '@kbn/core-saved-objects-base-server/mocks';
 import { lazyObject } from '@kbn/lazy-object';
 
