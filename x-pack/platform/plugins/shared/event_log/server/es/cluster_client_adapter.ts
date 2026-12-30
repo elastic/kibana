@@ -218,14 +218,14 @@ export class ClusterClientAdapter<
       });
 
       if (response.errors) {
+        const failedItems = response.items.filter((item) => item.update?.error);
         const error = new Error('Error updating some bulk events');
-        error.stack +=
-          '\n' +
-          util.inspect(
-            response.items.filter((item) => 'error' in item),
-            { depth: null }
-          );
-        this.logger.error(error);
+        error.stack += '\n' + util.inspect(failedItems, { depth: null, maxArrayLength: 10 });
+        if (failedItems.length > 0 && failedItems.every((item) => item.update?.status === 409)) {
+          this.logger.warn(error);
+        } else {
+          this.logger.error(error);
+        }
       }
 
       return response;

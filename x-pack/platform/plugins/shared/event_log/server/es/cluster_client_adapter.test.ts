@@ -2476,7 +2476,7 @@ describe('updateDocuments', () => {
     );
   });
 
-  test('should log error when bulk response contains errors', async () => {
+  test.each([409, 400])('should log failed bulk update items with status %i', async (status) => {
     const doc = {
       body: { foo: 'updated' },
       index: 'test-index',
@@ -2492,31 +2492,59 @@ describe('updateDocuments', () => {
       update: {
         _index: 'test-index',
         _id: 'test-id',
-        status: 400,
+        status,
         error: {
-          type: 'version_conflict_engine_exception',
-          reason: 'version conflict',
+          type: status === 409 ? 'version_conflict_engine_exception' : 'mapper_parsing_exception',
+          reason: 'update failed',
         },
       },
+    };
+    const successfulItem = {
+      update: { _index: 'test-index', _id: 'successful-id', status: 200 },
+    };
+    const successfulDoc = {
+      ...doc,
+      internalFields: { ...doc.internalFields, _id: 'successful-id' },
     };
 
     const bulkResponse = {
       took: 15,
-      items: [errorItem],
+      items: [successfulItem, errorItem],
       errors: true,
     };
 
     clusterClient.bulk.mockResponse(bulkResponse);
 
-    const response = await clusterClientAdapter.updateDocuments([doc as unknown as Required<Doc>]);
+    const response = await clusterClientAdapter.updateDocuments([
+      successfulDoc as unknown as Required<Doc>,
+      doc as unknown as Required<Doc>,
+    ]);
 
     expect(response).toEqual(bulkResponse);
-    expect(logger.error).toHaveBeenCalled();
-    expect(logger.error).toHaveBeenCalledWith(
+    const expectedLogger = status === 409 ? logger.warn : logger.error;
+    const unexpectedLogger = status === 409 ? logger.error : logger.warn;
+    expect(expectedLogger).toHaveBeenCalledWith(
       expect.objectContaining({
         message: 'Error updating some bulk events',
+        stack: expect.stringContaining('test-id'),
       })
     );
+    expect(expectedLogger).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stack: expect.stringContaining(errorItem.update.error.type),
+      })
+    );
+    expect(expectedLogger).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stack: expect.stringContaining(`status: ${status}`),
+      })
+    );
+    expect(expectedLogger).toHaveBeenCalledWith(
+      expect.objectContaining({
+        stack: expect.not.stringContaining('successful-id'),
+      })
+    );
+    expect(unexpectedLogger).not.toHaveBeenCalled();
   });
 });
 
