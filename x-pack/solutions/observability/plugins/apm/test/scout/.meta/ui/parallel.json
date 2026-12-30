@@ -1,5 +1,5 @@
 {
-  "sha1": "784d2a4cee0e56713aad775be31e18b71c1d1774",
+  "sha1": "ed7fc4e99e316e972101144e8c6cddef5ada71f3",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -3319,7 +3319,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/settings/indices.spec.ts",
         "line": 21,
-        "column": 21
+        "column": 5
       }
     },
     {
@@ -3332,8 +3332,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/settings/indices.spec.ts",
-        "line": 27,
-        "column": 33
+        "line": 28,
+        "column": 20
       }
     },
     {
@@ -3388,8 +3388,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/storage_explorer/storage_explorer_functionality.spec.ts",
-        "line": 20,
-        "column": 28
+        "line": 21,
+        "column": 8
       }
     },
     {

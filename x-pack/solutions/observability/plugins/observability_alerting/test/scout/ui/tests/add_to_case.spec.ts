@@ -6,7 +6,7 @@
  */
 
 import { tags } from '@kbn/scout-oblt';
-import type { KibanaRole } from '@kbn/scout-oblt';
+import type { EsClient, KibanaRole } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
 import { OBSERVABILITY_OWNER } from '@kbn/cases-plugin/common';
 import { test } from '../fixtures';
@@ -19,17 +19,23 @@ import {
   ADD_TO_CASE_DATA_VIEW_ID,
   ADD_TO_CASE_RULE_NAME,
   ADD_TO_CASE_SOURCE_INDEX,
+  ADD_TO_CASE_TEST_ID,
   createAddToCaseRule,
   createAddToCaseSourceIndex,
   deleteAddToCaseAlerts,
   deleteAddToCaseSourceIndex,
   LOGS_READ_WITH_CASES_ROLE,
   LOGS_READ_WITHOUT_CASES_ROLE,
+  waitForAddToCaseAlerts,
 } from '../fixtures/add_to_case_test_data';
-import { deleteV1PrivilegeRule } from '../fixtures/privilege_test_data';
+import {
+  deleteV1PrivilegeRule,
+  OBS_THRESHOLD_ALERTS_INDEX_PATTERN,
+} from '../fixtures/privilege_test_data';
 import type { ObservabilityAlertingPage } from '../fixtures/page_objects';
 
-const CASE_TAGS = ['scout-add-to-case'];
+const CASE_TAGS = [`scout-add-to-case-${ADD_TO_CASE_TEST_ID}`];
+const ALERT_CASE_LINK_TIMEOUT_MS = 30_000;
 
 const CASE_PAYLOAD = {
   description: 'Case created by the add to case Scout suite',
@@ -41,9 +47,35 @@ const CASE_PAYLOAD = {
 
 test.describe(
   'Observability Alerting - add to case for classic alerts',
-  { tag: tags.stateful.classic },
+  { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
     let ruleId: string;
+
+    const waitForCaseAlertLinks = async (
+      esClient: EsClient,
+      caseId: string,
+      expectedCount: number
+    ) => {
+      await expect
+        .poll(
+          async () =>
+            (
+              await esClient.count({
+                index: OBS_THRESHOLD_ALERTS_INDEX_PATTERN,
+                query: {
+                  bool: {
+                    filter: [
+                      { term: { 'kibana.alert.rule.uuid': ruleId } },
+                      { term: { 'kibana.alert.case_ids': caseId } },
+                    ],
+                  },
+                },
+              })
+            ).count,
+          { timeout: ALERT_CASE_LINK_TIMEOUT_MS, intervals: [1_000] }
+        )
+        .toBe(expectedCount);
+    };
 
     const openSeededAlerts = async (observabilityAlerting: ObservabilityAlertingPage) => {
       await observabilityAlerting.gotoInboxFilteredByRule(ruleId);
@@ -77,7 +109,8 @@ test.describe(
         timeFieldName: '@timestamp',
         override: true,
       });
-      ruleId = await createAddToCaseRule({ apiServices, esClient });
+      ruleId = await createAddToCaseRule(apiServices);
+      await waitForAddToCaseAlerts({ apiServices, esClient, ruleId });
     });
 
     test.afterAll(async ({ apiServices, esClient, kbnClient }) => {
@@ -100,7 +133,7 @@ test.describe(
 
       await loginAndOpen(browserAuth, observabilityAlerting, LOGS_READ_WITH_CASES_ROLE);
       await observabilityAlerting.clickAddToCaseRowAction(ADD_TO_CASE_RULE_NAME);
-      await addToCaseModal.createCase(title, CASE_PAYLOAD.description);
+      await addToCaseModal.createCase(title, CASE_PAYLOAD.description, CASE_TAGS[0]);
 
       await expect
         .poll(async () => {
@@ -139,7 +172,7 @@ test.describe(
       await loginAndOpen(browserAuth, observabilityAlerting, LOGS_READ_WITH_CASES_ROLE);
       await observabilityAlerting.selectAllRows(ADD_TO_CASE_ALERT_COUNT);
       await observabilityAlerting.clickAddToCaseBulkAction();
-      await addToCaseModal.createCase(title, CASE_PAYLOAD.description);
+      await addToCaseModal.createCase(title, CASE_PAYLOAD.description, CASE_TAGS[0]);
 
       await expect
         .poll(async () => {
@@ -152,6 +185,7 @@ test.describe(
     test('adds the selected alerts to an existing case, which is then offered as already attached', async ({
       apiServices,
       browserAuth,
+      esClient,
       pageObjects: { addToCaseModal, observabilityAlerting },
     }) => {
       const { data: existingCase } = await apiServices.cases.create({
@@ -168,6 +202,7 @@ test.describe(
         await expect
           .poll(async () => (await apiServices.cases.get(existingCase.id)).data.totalAlerts)
           .toBe(ADD_TO_CASE_ALERT_COUNT);
+        await waitForCaseAlertLinks(esClient, existingCase.id, ADD_TO_CASE_ALERT_COUNT);
       });
 
       await test.step('disables the case once every selected alert is attached', async () => {
@@ -183,6 +218,7 @@ test.describe(
     test('skips the alerts already attached to the chosen case', async ({
       apiServices,
       browserAuth,
+      esClient,
       page,
       pageObjects: { addToCaseModal, observabilityAlerting },
     }) => {
@@ -199,6 +235,7 @@ test.describe(
         await expect
           .poll(async () => (await apiServices.cases.get(existingCase.id)).data.totalAlerts)
           .toBe(1);
+        await waitForCaseAlertLinks(esClient, existingCase.id, 1);
       });
 
       await test.step('sends only the alert that is not attached yet', async () => {

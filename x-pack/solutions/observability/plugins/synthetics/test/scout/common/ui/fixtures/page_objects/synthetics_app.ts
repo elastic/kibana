@@ -301,6 +301,15 @@ export class SyntheticsAppPage {
     await this.page.testSubj.click('checkboxSelectAll');
   }
 
+  async searchMonitors(query: string) {
+    await this.page.testSubj.fill('syntheticsOverviewSearchInput', query);
+  }
+
+  async selectMonitor(monitorName: string) {
+    const monitorRow = await this.getMonitorRowLocator(monitorName);
+    await monitorRow.getByRole('checkbox').check();
+  }
+
   async openBulkActionsMenu() {
     // The bulk actions button only renders once at least one monitor is selected.
     await this.page.testSubj.click('syntheticsBulkActionsButton');

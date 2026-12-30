@@ -1,5 +1,5 @@
 {
-  "sha1": "11276c9b53395e4410ac16c1f26e5b5046a742ea",
+  "sha1": "24be0a4c5120fc0c5613c859fe1f0c97cf32911f",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -749,7 +749,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/landing.spec.ts",
-        "line": 33,
+        "line": 35,
         "column": 10
       }
     },
@@ -764,7 +764,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/landing.spec.ts",
-        "line": 51,
+        "line": 53,
         "column": 15
       }
     },
@@ -779,7 +779,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/landing.spec.ts",
-        "line": 62,
+        "line": 64,
         "column": 18
       }
     },
@@ -794,7 +794,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/landing.spec.ts",
-        "line": 76,
+        "line": 78,
         "column": 13
       }
     },
@@ -809,7 +809,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/landing.spec.ts",
-        "line": 94,
+        "line": 96,
         "column": 7
       }
     },
@@ -824,7 +824,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/landing.spec.ts",
-        "line": 101,
+        "line": 103,
         "column": 7
       }
     },
@@ -838,8 +838,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2_classic.spec.ts",
-        "line": 150,
-        "column": 38
+        "line": 152,
+        "column": 10
       }
     },
     {
@@ -852,8 +852,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2_classic.spec.ts",
-        "line": 164,
-        "column": 9
+        "line": 165,
+        "column": 18
       }
     },
     {
@@ -866,8 +866,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2_classic.spec.ts",
-        "line": 180,
-        "column": 11
+        "line": 179,
+        "column": 31
       }
     },
     {
@@ -880,8 +880,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2_classic.spec.ts",
-        "line": 180,
-        "column": 11
+        "line": 179,
+        "column": 31
       }
     },
     {
@@ -894,8 +894,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2_classic.spec.ts",
-        "line": 180,
-        "column": 11
+        "line": 179,
+        "column": 31
       }
     },
     {
@@ -908,8 +908,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2_classic.spec.ts",
-        "line": 180,
-        "column": 11
+        "line": 179,
+        "column": 31
       }
     },
     {
@@ -922,8 +922,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2_classic.spec.ts",
-        "line": 192,
-        "column": 27
+        "line": 193,
+        "column": 13
       }
     },
     {
@@ -936,8 +936,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2_classic.spec.ts",
-        "line": 205,
-        "column": 16
+        "line": 206,
+        "column": 11
       }
     },
     {
@@ -950,8 +950,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2_classic.spec.ts",
-        "line": 216,
-        "column": 18
+        "line": 217,
+        "column": 20
       }
     },
     {
@@ -964,8 +964,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2_classic.spec.ts",
-        "line": 226,
-        "column": 16
+        "line": 227,
+        "column": 11
       }
     },
     {
@@ -978,8 +978,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2_classic.spec.ts",
-        "line": 242,
-        "column": 11
+        "line": 243,
+        "column": 18
       }
     },
     {
@@ -992,8 +992,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2_classic.spec.ts",
-        "line": 256,
-        "column": 16
+        "line": 257,
+        "column": 11
       }
     },
     {
@@ -1006,8 +1006,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2_classic.spec.ts",
-        "line": 271,
-        "column": 11
+        "line": 272,
+        "column": 7
       }
     },
     {
@@ -1020,8 +1020,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2_classic.spec.ts",
-        "line": 285,
-        "column": 13
+        "line": 286,
+        "column": 11
       }
     },
     {
@@ -1034,8 +1034,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2_classic.spec.ts",
-        "line": 296,
-        "column": 16
+        "line": 297,
+        "column": 11
       }
     },
     {
@@ -1049,7 +1049,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2_classic.spec.ts",
         "line": 307,
-        "column": 10
+        "column": 7
       }
     },
     {
@@ -1063,7 +1063,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2_classic.spec.ts",
         "line": 318,
-        "column": 7
+        "column": 20
       }
     },
     {
@@ -1109,7 +1109,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 179,
+        "line": 181,
         "column": 7
       }
     },
@@ -1124,7 +1124,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 186,
+        "line": 188,
         "column": 56
       }
     },
@@ -1139,7 +1139,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 209,
+        "line": 211,
         "column": 7
       }
     },
@@ -1154,7 +1154,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 242,
+        "line": 244,
         "column": 13
       }
     },
@@ -1169,7 +1169,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 255,
+        "line": 257,
         "column": 9
       }
     },
@@ -1184,7 +1184,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 276,
+        "line": 278,
         "column": 11
       }
     },
@@ -1199,7 +1199,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 294,
+        "line": 296,
         "column": 7
       }
     },
@@ -1214,7 +1214,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 303,
+        "line": 305,
         "column": 7
       }
     },
@@ -1229,7 +1229,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 311,
+        "line": 313,
         "column": 69
       }
     },
@@ -1244,7 +1244,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 324,
+        "line": 326,
         "column": 7
       }
     },
@@ -1259,7 +1259,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 341,
+        "line": 343,
         "column": 71
       }
     },
@@ -1274,7 +1274,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 356,
+        "line": 358,
         "column": 58
       }
     },
@@ -1289,7 +1289,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 366,
+        "line": 368,
         "column": 18
       }
     },
@@ -1304,7 +1304,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 380,
+        "line": 382,
         "column": 10
       }
     },
@@ -1319,7 +1319,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 397,
+        "line": 399,
         "column": 31
       }
     },
@@ -1334,7 +1334,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 419,
+        "line": 421,
         "column": 16
       }
     },
@@ -1349,7 +1349,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 435,
+        "line": 437,
         "column": 7
       }
     },
@@ -1364,7 +1364,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 450,
+        "line": 452,
         "column": 10
       }
     },
@@ -1379,7 +1379,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 461,
+        "line": 463,
         "column": 7
       }
     },
@@ -1394,7 +1394,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 474,
+        "line": 476,
         "column": 7
       }
     },
@@ -1409,7 +1409,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/observability/test/scout/ui/tests/navigation_alerts_v2.spec.ts",
-        "line": 487,
+        "line": 489,
         "column": 7
       }
     },

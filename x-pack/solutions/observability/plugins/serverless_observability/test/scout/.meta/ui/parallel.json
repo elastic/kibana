@@ -1,5 +1,5 @@
 {
-  "sha1": "35635c51c529ca1ffba508103b4ebb84fa1e0d62",
+  "sha1": "718c926ef1371fe44e3a568906968f9b7c48e9d5",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -29,8 +29,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/navigation_complete.spec.ts",
-        "line": 19,
-        "column": 25
+        "line": 18,
+        "column": 43
       }
     },
     {
@@ -42,7 +42,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/navigation_complete.spec.ts",
-        "line": 78,
+        "line": 75,
         "column": 19
       }
     },
@@ -56,7 +56,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/navigation_complete.spec.ts",
         "line": 149,
-        "column": 99
+        "column": 86
       }
     },
     {
@@ -68,8 +68,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/navigation_complete.spec.ts",
-        "line": 209,
-        "column": 11
+        "line": 207,
+        "column": 15
       }
     },
     {
@@ -81,8 +81,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/navigation_complete.spec.ts",
-        "line": 215,
-        "column": 26
+        "line": 213,
+        "column": 90
       }
     },
     {

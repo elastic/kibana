@@ -6,6 +6,7 @@
  */
 
 import { randomUUID } from 'crypto';
+import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import type { ServiceGroupingSource, ServiceMapGrouping, ServiceMapResponse } from '@kbn/apm-types';
 import { ApmDocumentType, RollupInterval } from '@kbn/apm-types';
@@ -129,7 +130,7 @@ const SAVED_GROUPS = {
 apiTest.describe(
   'Service map grouping',
   // Local servers only: the flag can only be overridden there (see `enableServiceMapGrouping`)
-  { tag: ['@local-stateful-classic', '@local-serverless-observability_complete'] },
+  { tag: [...tags.local.stateful.classic, ...tags.local.serverless.observability.complete] },
   () => {
     let headers: Record<string, string>;
     let savedGroupIds: Record<string, string>;

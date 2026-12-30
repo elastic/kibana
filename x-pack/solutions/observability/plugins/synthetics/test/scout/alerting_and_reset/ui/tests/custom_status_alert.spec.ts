@@ -11,7 +11,9 @@ import { test } from '../../../common/ui/fixtures';
 
 test.describe(
   'CustomStatusAlert',
-  { tag: [...tags.stateful.classic, '@local-serverless-observability_complete'] },
+  {
+    tag: [...tags.stateful.classic, ...tags.local.serverless.observability.complete],
+  },
   () => {
     let configId: string;
 

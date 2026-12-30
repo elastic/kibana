@@ -1,5 +1,5 @@
 {
-  "sha1": "8fe461cad99a5aab7f00069ed38ec864cad04bb1",
+  "sha1": "800f30771cde884027eb5f0c8cc43870bd8ba2b8",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -9,12 +9,13 @@
       "title": "AddNewMonitorsUI permissions and warnings can create monitor with API key with proper permissions",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/add_monitor_permissions.spec.ts",
-        "line": 91,
-        "column": 15
+        "line": 99,
+        "column": 25
       }
     },
     {
@@ -22,12 +23,13 @@
       "title": "AddNewMonitorsUI permissions and warnings can not create monitor with API key without proper permissions",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/add_monitor_permissions.spec.ts",
-        "line": 104,
-        "column": 17
+        "line": 112,
+        "column": 27
       }
     },
     {
@@ -35,12 +37,13 @@
       "title": "AddNewMonitorsUI permissions and warnings rejects a monitor pointing at a missing private location and leaves no orphan",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/add_monitor_permissions.spec.ts",
-        "line": 122,
-        "column": 17
+        "line": 130,
+        "column": 25
       }
     },
     {
@@ -48,12 +51,13 @@
       "title": "AddNewMonitorsUI permissions and warnings returns warning for browser timeout with public locations",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/add_monitor_permissions.spec.ts",
-        "line": 145,
-        "column": 12
+        "line": 153,
+        "column": 18
       }
     },
     {
@@ -61,12 +65,13 @@
       "title": "AddNewMonitorsUI permissions and warnings allows lightweight monitor timeout below 30s",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/add_monitor_permissions.spec.ts",
-        "line": 171,
-        "column": 27
+        "line": 179,
+        "column": 25
       }
     },
     {
@@ -74,12 +79,13 @@
       "title": "ApiKeys [POST] internal/security/api_key allows an API key to be created with kibana privileges",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/api_keys.spec.ts",
-        "line": 56,
-        "column": 17
+        "line": 70,
+        "column": 13
       }
     },
     {
@@ -92,7 +98,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/create_monitor.spec.ts",
-        "line": 46,
+        "line": 47,
         "column": 25
       }
     },
@@ -106,7 +112,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/create_monitor.spec.ts",
-        "line": 53,
+        "line": 54,
         "column": 57
       }
     },
@@ -120,7 +126,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/create_monitor.spec.ts",
-        "line": 78,
+        "line": 79,
         "column": 10
       }
     },
@@ -134,7 +140,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/create_monitor.spec.ts",
-        "line": 111,
+        "line": 112,
         "column": 16
       }
     },
@@ -148,7 +154,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/create_monitor.spec.ts",
-        "line": 140,
+        "line": 141,
         "column": 27
       }
     },
@@ -162,7 +168,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/delete_monitor.spec.ts",
-        "line": 57,
+        "line": 58,
         "column": 25
       }
     },
@@ -176,7 +182,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/delete_monitor.spec.ts",
-        "line": 69,
+        "line": 70,
         "column": 84
       }
     },
@@ -190,7 +196,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/delete_monitor.spec.ts",
-        "line": 78,
+        "line": 79,
         "column": 84
       }
     },
@@ -204,7 +210,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/delete_monitor.spec.ts",
-        "line": 85,
+        "line": 86,
         "column": 36
       }
     },
@@ -218,7 +224,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/delete_monitor.spec.ts",
-        "line": 108,
+        "line": 109,
         "column": 75
       }
     },
@@ -232,7 +238,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/delete_monitor.spec.ts",
-        "line": 123,
+        "line": 124,
         "column": 7
       }
     },
@@ -246,7 +252,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/edit_monitor_private_location.spec.ts",
-        "line": 84,
+        "line": 85,
         "column": 29
       }
     },
@@ -260,7 +266,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/edit_monitor_private_location.spec.ts",
-        "line": 129,
+        "line": 130,
         "column": 14
       }
     },
@@ -274,7 +280,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/edit_monitor_private_location.spec.ts",
-        "line": 186,
+        "line": 187,
         "column": 8
       }
     },
@@ -288,7 +294,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/edit_monitor_private_location.spec.ts",
-        "line": 194,
+        "line": 195,
         "column": 25
       }
     },
@@ -302,7 +308,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/edit_monitor_private_location.spec.ts",
-        "line": 205,
+        "line": 206,
         "column": 33
       }
     },
@@ -316,7 +322,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/edit_monitor_private_location.spec.ts",
-        "line": 214,
+        "line": 215,
         "column": 28
       }
     },
@@ -330,7 +336,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/edit_monitor_private_location.spec.ts",
-        "line": 258,
+        "line": 259,
         "column": 28
       }
     },
@@ -344,7 +350,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/edit_monitor_private_location.spec.ts",
-        "line": 305,
+        "line": 306,
         "column": 28
       }
     },
@@ -358,7 +364,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/edit_monitor.spec.ts",
-        "line": 86,
+        "line": 87,
         "column": 25
       }
     },
@@ -372,7 +378,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/edit_monitor.spec.ts",
-        "line": 127,
+        "line": 128,
         "column": 28
       }
     },
@@ -386,7 +392,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/edit_monitor.spec.ts",
-        "line": 165,
+        "line": 166,
         "column": 32
       }
     },
@@ -400,7 +406,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/edit_monitor.spec.ts",
-        "line": 210,
+        "line": 211,
         "column": 11
       }
     },
@@ -414,7 +420,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/edit_monitor.spec.ts",
-        "line": 224,
+        "line": 225,
         "column": 14
       }
     },
@@ -428,7 +434,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/edit_monitor.spec.ts",
-        "line": 238,
+        "line": 239,
         "column": 19
       }
     },
@@ -442,7 +448,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/edit_monitor.spec.ts",
-        "line": 246,
+        "line": 247,
         "column": 21
       }
     },
@@ -456,7 +462,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/edit_monitor.spec.ts",
-        "line": 285,
+        "line": 286,
         "column": 17
       }
     },
@@ -470,7 +476,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/get_filters.spec.ts",
-        "line": 48,
+        "line": 49,
         "column": 23
       }
     },
@@ -484,7 +490,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/get_filters.spec.ts",
-        "line": 61,
+        "line": 62,
         "column": 17
       }
     },
@@ -498,7 +504,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/get_filters.spec.ts",
-        "line": 103,
+        "line": 104,
         "column": 17
       }
     },
@@ -512,7 +518,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/get_filters.spec.ts",
-        "line": 166,
+        "line": 167,
         "column": 8
       }
     },
@@ -526,7 +532,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/get_filters.spec.ts",
-        "line": 258,
+        "line": 259,
         "column": 27
       }
     },
@@ -540,7 +546,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/get_monitor.spec.ts",
-        "line": 93,
+        "line": 94,
         "column": 7
       }
     },
@@ -554,7 +560,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/get_monitor.spec.ts",
-        "line": 127,
+        "line": 128,
         "column": 14
       }
     },
@@ -568,7 +574,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/get_monitor.spec.ts",
-        "line": 148,
+        "line": 149,
         "column": 7
       }
     },
@@ -582,7 +588,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/get_monitor.spec.ts",
-        "line": 165,
+        "line": 166,
         "column": 14
       }
     },
@@ -596,7 +602,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/get_monitor.spec.ts",
-        "line": 189,
+        "line": 190,
         "column": 91
       }
     },
@@ -610,7 +616,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/get_monitor.spec.ts",
-        "line": 217,
+        "line": 218,
         "column": 19
       }
     },
@@ -624,7 +630,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/get_monitor.spec.ts",
-        "line": 268,
+        "line": 269,
         "column": 71
       }
     },
@@ -638,7 +644,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/get_monitor.spec.ts",
-        "line": 300,
+        "line": 301,
         "column": 14
       }
     },
@@ -652,7 +658,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/get_monitor.spec.ts",
-        "line": 339,
+        "line": 340,
         "column": 28
       }
     },
@@ -666,7 +672,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/get_monitor.spec.ts",
-        "line": 349,
+        "line": 350,
         "column": 98
       }
     },
@@ -719,7 +725,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/inspect_monitor.spec.ts",
-        "line": 78,
+        "line": 81,
         "column": 13
       }
     },
@@ -733,7 +739,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/inspect_monitor.spec.ts",
-        "line": 164,
+        "line": 167,
         "column": 22
       }
     },
@@ -747,7 +753,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/inspect_monitor.spec.ts",
-        "line": 243,
+        "line": 246,
         "column": 31
       }
     },
@@ -761,7 +767,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/list_monitors.spec.ts",
-        "line": 89,
+        "line": 92,
         "column": 7
       }
     },
@@ -775,7 +781,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/list_monitors.spec.ts",
-        "line": 92,
+        "line": 95,
         "column": 16
       }
     },
@@ -789,7 +795,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/list_monitors.spec.ts",
-        "line": 98,
+        "line": 101,
         "column": 32
       }
     },
@@ -803,7 +809,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/list_monitors.spec.ts",
-        "line": 108,
+        "line": 111,
         "column": 7
       }
     },
@@ -817,7 +823,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/monitor_validation.spec.ts",
-        "line": 57,
+        "line": 60,
         "column": 31
       }
     },
@@ -831,7 +837,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/monitor_validation.spec.ts",
-        "line": 59,
+        "line": 62,
         "column": 7
       }
     },
@@ -845,7 +851,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/monitor_validation.spec.ts",
-        "line": 62,
+        "line": 65,
         "column": 89
       }
     },
@@ -859,7 +865,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/monitor_validation.spec.ts",
-        "line": 66,
+        "line": 69,
         "column": 61
       }
     },
@@ -873,7 +879,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/monitor_validation.spec.ts",
-        "line": 69,
+        "line": 72,
         "column": 77
       }
     },
@@ -887,7 +893,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/monitor_validation.spec.ts",
-        "line": 73,
+        "line": 76,
         "column": 13
       }
     },
@@ -901,7 +907,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/multi_space_settings.spec.ts",
         "line": 77,
-        "column": 28
+        "column": 47
       }
     },
     {
@@ -913,8 +919,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/multi_space_settings.spec.ts",
-        "line": 87,
-        "column": 31
+        "line": 86,
+        "column": 7
       }
     },
     {
@@ -926,8 +932,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/multi_space_settings.spec.ts",
-        "line": 116,
-        "column": 13
+        "line": 115,
+        "column": 17
       }
     },
     {
@@ -939,8 +945,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/multi_space_settings.spec.ts",
-        "line": 150,
-        "column": 17
+        "line": 149,
+        "column": 27
       }
     },
     {
@@ -952,8 +958,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/multi_space_settings.spec.ts",
-        "line": 184,
-        "column": 31
+        "line": 183,
+        "column": 16
       }
     },
     {
@@ -966,7 +972,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/multi_space_settings.spec.ts",
         "line": 233,
-        "column": 9
+        "column": 16
       }
     },
     {
@@ -978,8 +984,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/multi_space_settings.spec.ts",
-        "line": 275,
-        "column": 19
+        "line": 273,
+        "column": 23
       }
     },
     {
@@ -991,8 +997,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/multi_space_settings.spec.ts",
-        "line": 289,
-        "column": 13
+        "line": 288,
+        "column": 17
       }
     },
     {
@@ -1005,7 +1011,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/overview_status.spec.ts",
-        "line": 192,
+        "line": 193,
         "column": 19
       }
     },
@@ -1019,7 +1025,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/overview_status.spec.ts",
-        "line": 200,
+        "line": 201,
         "column": 85
       }
     },
@@ -1033,7 +1039,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/overview_status.spec.ts",
-        "line": 226,
+        "line": 227,
         "column": 98
       }
     },
@@ -1047,7 +1053,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/overview_status.spec.ts",
-        "line": 272,
+        "line": 273,
         "column": 7
       }
     },
@@ -1061,7 +1067,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/overview_status.spec.ts",
-        "line": 285,
+        "line": 286,
         "column": 93
       }
     },
@@ -1075,7 +1081,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/overview_status.spec.ts",
-        "line": 291,
+        "line": 292,
         "column": 84
       }
     },
@@ -1089,7 +1095,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/overview_status.spec.ts",
-        "line": 305,
+        "line": 306,
         "column": 19
       }
     },
@@ -1103,7 +1109,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/overview_status.spec.ts",
-        "line": 324,
+        "line": 325,
         "column": 27
       }
     },
@@ -1112,12 +1118,13 @@
       "title": "RunTestManuallyPermissions - Elastic managed locations read + can_run_test_manually role cannot run a monitor on managed locations (403)",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/run_test_manually_managed_locations.spec.ts",
-        "line": 132,
-        "column": 6
+        "line": 135,
+        "column": 13
       }
     },
     {
@@ -1125,11 +1132,12 @@
       "title": "RunTestManuallyPermissions - Elastic managed locations read + can_run_test_manually role can run a private-location-only monitor",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/run_test_manually_managed_locations.spec.ts",
-        "line": 137,
+        "line": 141,
         "column": 7
       }
     },
@@ -1138,12 +1146,13 @@
       "title": "RunTestManuallyPermissions - Elastic managed locations writer without the managed locations sub-feature cannot run it (403)",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/run_test_manually_managed_locations.spec.ts",
-        "line": 142,
-        "column": 29
+        "line": 144,
+        "column": 30
       }
     },
     {
@@ -1151,12 +1160,13 @@
       "title": "RunTestManuallyPermissions - Elastic managed locations base `all` role can run a monitor on managed locations",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/run_test_manually_managed_locations.spec.ts",
-        "line": 148,
-        "column": 16
+        "line": 150,
+        "column": 17
       }
     },
     {
@@ -1164,12 +1174,13 @@
       "title": "RunTestManuallyPermissions - Elastic managed locations run once (monitor editor) is also gated on managed locations",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/run_test_manually_managed_locations.spec.ts",
-        "line": 155,
-        "column": 31
+        "line": 157,
+        "column": 25
       }
     },
     {
@@ -1177,11 +1188,12 @@
       "title": "RunTestManuallyPermissions read-only role cannot run tests (403)",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/run_test_manually.spec.ts",
-        "line": 155,
+        "line": 157,
         "column": 27
       }
     },
@@ -1190,11 +1202,12 @@
       "title": "RunTestManuallyPermissions user with no Synthetics access cannot run tests (403)",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/run_test_manually.spec.ts",
-        "line": 162,
+        "line": 164,
         "column": 27
       }
     },
@@ -1203,11 +1216,12 @@
       "title": "RunTestManuallyPermissions read + can_run_test_manually role is authorized to run tests",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/run_test_manually.spec.ts",
-        "line": 167,
+        "line": 169,
         "column": 27
       }
     },
@@ -1216,11 +1230,12 @@
       "title": "RunTestManuallyPermissions base `all` role is still authorized to run tests (non-breaking)",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/run_test_manually.spec.ts",
-        "line": 173,
+        "line": 175,
         "column": 27
       }
     },
@@ -1234,7 +1249,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/suggestions.spec.ts",
-        "line": 122,
+        "line": 125,
         "column": 42
       }
     },
@@ -1248,7 +1263,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/suggestions.spec.ts",
-        "line": 158,
+        "line": 161,
         "column": 29
       }
     },
@@ -1257,12 +1272,13 @@
       "title": "SyntheticsAPISecurity throws permissions errors for un-auth user",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/synthetics_api_security.spec.ts",
-        "line": 149,
-        "column": 5
+        "line": 154,
+        "column": 14
       }
     },
     {
@@ -1270,12 +1286,13 @@
       "title": "SyntheticsAPISecurity throws permissions errors for read user",
       "expectedStatus": "passed",
       "tags": [
-        "@local-stateful-classic"
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/synthetics_api_security.spec.ts",
-        "line": 162,
-        "column": 25
+        "line": 172,
+        "column": 19
       }
     },
     {
@@ -1288,7 +1305,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/test_now_monitor.spec.ts",
-        "line": 44,
+        "line": 45,
         "column": 47
       }
     },
@@ -1302,7 +1319,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/monitor_crud/api/tests/test_now_monitor.spec.ts",
-        "line": 52,
+        "line": 53,
         "column": 60
       }
     }

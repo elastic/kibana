@@ -1,5 +1,5 @@
 {
-  "sha1": "70864c6c3859a3821dba168b15d001e213a81929",
+  "sha1": "c17f371b459f183e558049cbfa3feb4d612ca214",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,7 +14,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout_synthetics_agent_e2e/api/tests/monitor_types.spec.ts",
         "line": 123,
-        "column": 24
+        "column": 7
       }
     },
     {
@@ -27,7 +27,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout_synthetics_agent_e2e/api/tests/monitor_types.spec.ts",
         "line": 123,
-        "column": 24
+        "column": 7
       }
     },
     {
@@ -40,7 +40,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout_synthetics_agent_e2e/api/tests/monitor_types.spec.ts",
         "line": 123,
-        "column": 24
+        "column": 7
       }
     },
     {
@@ -53,7 +53,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout_synthetics_agent_e2e/api/tests/monitor_types.spec.ts",
         "line": 123,
-        "column": 24
+        "column": 7
       }
     },
     {
@@ -65,8 +65,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout_synthetics_agent_e2e/api/tests/monitor_types.spec.ts",
-        "line": 140,
-        "column": 13
+        "line": 141,
+        "column": 22
       }
     }
   ]

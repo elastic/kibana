@@ -63,7 +63,8 @@ export interface SyntheticsServicesFixture {
   deletePings: () => Promise<void>;
   deleteCustomRules: () => Promise<void>;
   deleteConnectors: () => Promise<void>;
-  deleteMonitorByQuery: (query: string) => Promise<void>;
+  deleteMonitor: (monitorId: string) => Promise<void>;
+  deleteMonitorByName: (name: string) => Promise<void>;
   deleteMonitors: () => Promise<void>;
   deleteParams: () => Promise<void>;
   deletePrivateLocations: () => Promise<void>;
@@ -384,20 +385,35 @@ function createSyntheticsServices(
     }
   };
 
-  const deleteMonitorByQuery = async (query: string) => {
-    const { data } = await kbnClient.request({
-      path: SYNTHETICS_API_URLS.SYNTHETICS_MONITORS,
-      query: { perPage: 10, page: 1, sortOrder: 'asc', sortField: 'name.keyword', query },
-      method: 'GET',
+  const deleteMonitor = async (monitorId: string) => {
+    await kbnClient.request({
+      path: `${SYNTHETICS_API_URLS.SYNTHETICS_MONITORS}/${monitorId}`,
+      method: 'DELETE',
       headers: PUBLIC_API_HEADERS,
+      ignoreErrors: [404],
     });
-    const { monitors = [] } = data as any;
-    for (const monitor of monitors) {
-      await kbnClient.request({
-        path: `${SYNTHETICS_API_URLS.SYNTHETICS_MONITORS}/${monitor.config_id}`,
-        method: 'DELETE',
+  };
+
+  const deleteMonitorByName = async (name: string) => {
+    const perPage = 100;
+    for (let page = 1; ; page++) {
+      const { data } = await kbnClient.request<{
+        monitors: Array<{ name: string; config_id: string }>;
+        total: number;
+      }>({
+        path: SYNTHETICS_API_URLS.SYNTHETICS_MONITORS,
+        query: { perPage, page, sortOrder: 'asc', sortField: 'name.keyword', query: name },
+        method: 'GET',
         headers: PUBLIC_API_HEADERS,
       });
+      const monitor = data.monitors.find((candidate) => candidate.name === name);
+      if (monitor) {
+        await deleteMonitor(monitor.config_id);
+        return;
+      }
+      if (page * perPage >= data.total) {
+        return;
+      }
     }
   };
 
@@ -657,8 +673,9 @@ function createSyntheticsServices(
     cleanUpAlerts,
     deletePings,
     deleteCustomRules,
+    deleteMonitor,
     deleteConnectors,
-    deleteMonitorByQuery,
+    deleteMonitorByName,
     deleteMonitors,
     deleteParams,
     deletePrivateLocations,

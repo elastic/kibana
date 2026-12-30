@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
 import type { ApiServicesFixture, EsClient, KibanaRole } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
 import {
@@ -13,11 +14,12 @@ import {
   READER_ES_PRIVILEGES,
 } from './privilege_test_data';
 
-export const ADD_TO_CASE_RULE_NAME = '[scout] Add to case rule';
+export const ADD_TO_CASE_TEST_ID = randomUUID();
+export const ADD_TO_CASE_RULE_NAME = `[scout] Add to case rule ${ADD_TO_CASE_TEST_ID}`;
 
 /** Source index with one document per group, so the grouped rule raises one alert per group. */
-export const ADD_TO_CASE_SOURCE_INDEX = 'scout-add-to-case-threshold';
-export const ADD_TO_CASE_DATA_VIEW_ID = 'scout-add-to-case-threshold-dv';
+export const ADD_TO_CASE_SOURCE_INDEX = `scout-add-to-case-threshold-${ADD_TO_CASE_TEST_ID}`;
+export const ADD_TO_CASE_DATA_VIEW_ID = `scout-add-to-case-threshold-dv-${ADD_TO_CASE_TEST_ID}`;
 const ADD_TO_CASE_GROUPS = ['host-a', 'host-b'] as const;
 
 export const ADD_TO_CASE_ALERT_COUNT = ADD_TO_CASE_GROUPS.length;
@@ -47,15 +49,12 @@ export const LOGS_READ_WITHOUT_CASES_ROLE: KibanaRole = {
 };
 
 export const createAddToCaseSourceIndex = async (esClient: EsClient): Promise<void> => {
-  await esClient.indices.create(
-    {
-      index: ADD_TO_CASE_SOURCE_INDEX,
-      mappings: {
-        properties: { '@timestamp': { type: 'date' }, 'host.name': { type: 'keyword' } },
-      },
+  await esClient.indices.create({
+    index: ADD_TO_CASE_SOURCE_INDEX,
+    mappings: {
+      properties: { '@timestamp': { type: 'date' }, 'host.name': { type: 'keyword' } },
     },
-    { ignore: [400] }
-  );
+  });
   await esClient.bulk({
     operations: ADD_TO_CASE_GROUPS.flatMap((host) => [
       { index: { _index: ADD_TO_CASE_SOURCE_INDEX } },
@@ -69,20 +68,14 @@ export const deleteAddToCaseSourceIndex = async (esClient: EsClient): Promise<vo
   await esClient.indices.delete({ index: ADD_TO_CASE_SOURCE_INDEX }, { ignore: [404] });
 };
 
-export const createAddToCaseRule = async ({
-  apiServices,
-  esClient,
-}: {
-  apiServices: ApiServicesFixture;
-  esClient: EsClient;
-}): Promise<string> => {
+export const createAddToCaseRule = async (apiServices: ApiServicesFixture): Promise<string> => {
   const created = await apiServices.alerting.rules.create({
     name: ADD_TO_CASE_RULE_NAME,
     ruleTypeId: CUSTOM_THRESHOLD_RULE_TYPE_ID,
     consumer: 'logs',
     enabled: true,
     tags: [],
-    schedule: { interval: '10s' },
+    schedule: { interval: '1m' },
     actions: [],
     params: {
       criteria: [
@@ -103,7 +96,18 @@ export const createAddToCaseRule = async ({
       },
     },
   });
-  const ruleId = created.data.id as string;
+  return created.data.id as string;
+};
+
+export const waitForAddToCaseAlerts = async ({
+  apiServices,
+  esClient,
+  ruleId,
+}: {
+  apiServices: ApiServicesFixture;
+  esClient: EsClient;
+  ruleId: string;
+}): Promise<void> => {
   await apiServices.alerting.rules.runSoon(ruleId);
 
   await expect
@@ -121,7 +125,6 @@ export const createAddToCaseRule = async ({
       { timeout: 90_000, intervals: [1_000] }
     )
     .toBe(ADD_TO_CASE_ALERT_COUNT);
-  return ruleId;
 };
 
 /**

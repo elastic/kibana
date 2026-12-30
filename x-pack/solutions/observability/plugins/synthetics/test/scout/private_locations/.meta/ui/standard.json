@@ -1,5 +1,5 @@
 {
-  "sha1": "a913201bc1d8ca88930003d0097e2f14108da1ae",
+  "sha1": "fd0a65b1419012325523cf789bd9ccda59fb456b",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,7 +14,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/ui/tests/private_locations.spec.ts",
-        "line": 23,
+        "line": 25,
         "column": 8
       }
     },
@@ -28,7 +28,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/ui/tests/private_locations.spec.ts",
-        "line": 112,
+        "line": 114,
         "column": 13
       }
     }

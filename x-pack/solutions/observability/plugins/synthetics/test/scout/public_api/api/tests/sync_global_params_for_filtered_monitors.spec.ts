@@ -6,6 +6,7 @@
  */
 
 import type { PackagePolicy } from '@kbn/fleet-plugin/common';
+import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import {
   apiTest,
@@ -50,7 +51,9 @@ const getCompiledHttpUrls = (policy: PackagePolicy) =>
  */
 apiTest.describe(
   'SyncGlobalParamsForFilteredMonitors',
-  { tag: ['@local-stateful-classic', '@local-serverless-observability_complete'] },
+  {
+    tag: [...tags.local.stateful.classic, ...tags.local.serverless.observability.complete],
+  },
   () => {
     let editorHeaders: Record<string, string>;
     let adminHeaders: Record<string, string>;

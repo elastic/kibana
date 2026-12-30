@@ -1,5 +1,5 @@
 {
-  "sha1": "bfac96c7ff599d66d44895124dd13c0bb8ce9e83",
+  "sha1": "7c8a3f5c1312a3a990cc882c7e4a178bbadef531",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -58,11 +58,13 @@
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
-        "@cloud-stateful-classic"
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/ui/tests/bulk_edit_maintenance_windows.spec.ts",
-        "line": 86,
+        "line": 101,
         "column": 11
       }
     },
@@ -77,7 +79,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/ui/tests/custom_status_alert.spec.ts",
-        "line": 26,
+        "line": 28,
         "column": 28
       }
     },
@@ -139,7 +141,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/ui/tests/default_status_alert.spec.ts",
-        "line": 24,
+        "line": 25,
         "column": 8
       }
     }
