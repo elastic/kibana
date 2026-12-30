@@ -118,7 +118,7 @@ const RAG_DEMO: ReferenceAppDemo = {
     'xpack.elasticsearchHome.referenceAppWizard.rag.setupDescription',
     {
       defaultMessage:
-        "From the repository root, install the demo, load the sample data into Elasticsearch, and start the app. If your project can't use an Elastic-managed model, setup asks for a model provider and API key.",
+        "From the repository root, install the demo, load the sample data into Elasticsearch, and start the app. If an Elastic-managed model isn't available, setup asks for a model provider and API key.",
     }
   ),
   thingsToTry: [
