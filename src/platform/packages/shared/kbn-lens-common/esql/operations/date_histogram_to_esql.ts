@@ -64,6 +64,9 @@ export const getDateHistogramSerializedFormat: GetSerializedFormatFn<
   return { id: 'date', params: { pattern } };
 };
 
+/** Makes `BUCKET`/`TBUCKET` emit every bucket of the `from`..`to` range, like `min_doc_count: 0` + `extended_bounds` in DSL. */
+const INCLUDE_EMPTY_BUCKETS_OPTION = '{"include_empty_buckets": true}';
+
 export const dateHistogramToESQL: ToEsqlFn<DateHistogramIndexPatternColumn> = (
   column,
   _columnId,
@@ -72,22 +75,31 @@ export const dateHistogramToESQL: ToEsqlFn<DateHistogramIndexPatternColumn> = (
   _uiSettings,
   dateRange
 ) => {
-  if (column.params?.includeEmptyRows) return;
+  const includeEmptyBuckets = Boolean(column.params?.includeEmptyRows);
+  // Empty buckets need explicit `from`/`to` bounds, which come from the time range.
+  if (includeEmptyBuckets && !hasDateRange(dateRange)) return;
   const { interval } = getTimeZoneAndInterval(column, indexPattern);
   const esqlColumnNode = esql.col(column.sourceField);
   // TBUCKET reads the implicit `@timestamp` field, so it only replaces BUCKET for that field.
   const useTbucket =
     column.sourceField === DEFAULT_TIME_FIELD &&
     usesImplicitTimeFilter({ indexPattern, columns: Object.values(layer.columns) });
+  const [ESQL_TIME_RANGE_START, ESQL_TIME_RANGE_END] = TIME_SYSTEM_PARAMS;
 
   if (interval === AUTO_INTERVAL) {
     if (hasDateRange(dateRange)) {
+      const rangeArgs = `${ESQL_TIME_RANGE_START}, ${ESQL_TIME_RANGE_END}`;
       if (useTbucket) {
-        return { template: `TBUCKET(${AUTO_TARGET_NUMBER_OF_BUCKETS})` };
+        return {
+          template: includeEmptyBuckets
+            ? `TBUCKET(${AUTO_TARGET_NUMBER_OF_BUCKETS}, ${rangeArgs}, ${INCLUDE_EMPTY_BUCKETS_OPTION})`
+            : `TBUCKET(${AUTO_TARGET_NUMBER_OF_BUCKETS})`,
+        };
       }
-      const [ESQL_TIME_RANGE_START, ESQL_TIME_RANGE_END] = TIME_SYSTEM_PARAMS;
       return {
-        template: `BUCKET(${esqlColumnNode}, ${AUTO_TARGET_NUMBER_OF_BUCKETS}, ${ESQL_TIME_RANGE_START}, ${ESQL_TIME_RANGE_END})`,
+        template: `BUCKET(${esqlColumnNode}, ${AUTO_TARGET_NUMBER_OF_BUCKETS}, ${rangeArgs}${
+          includeEmptyBuckets ? `, ${INCLUDE_EMPTY_BUCKETS_OPTION}` : ''
+        })`,
       };
     }
     // Fall back to default 1h when date range is missing
@@ -100,6 +112,12 @@ export const dateHistogramToESQL: ToEsqlFn<DateHistogramIndexPatternColumn> = (
   }
 
   const esqlInterval = mapToEsqlInterval(interval);
+  if (includeEmptyBuckets) {
+    // TBUCKET rejects a span combined with `from`/`to`, so a fixed interval always uses BUCKET.
+    return {
+      template: `BUCKET(${esqlColumnNode}, ${esqlInterval}, ${ESQL_TIME_RANGE_START}, ${ESQL_TIME_RANGE_END}, ${INCLUDE_EMPTY_BUCKETS_OPTION})`,
+    };
+  }
   return {
     template: useTbucket
       ? `TBUCKET(${esqlInterval})`

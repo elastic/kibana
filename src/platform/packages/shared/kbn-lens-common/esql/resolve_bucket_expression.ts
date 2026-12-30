@@ -12,6 +12,7 @@ import { calculateAuto } from '@kbn/calculate-auto';
 import moment from 'moment';
 import type { DateHistogramIndexPatternColumn } from '../datasources/operations';
 import type { GenericIndexPatternColumn } from '../datasources/types';
+import type { IndexPattern } from '../types';
 import { isColumnFormatted, isColumnOfType } from '../datasources/form_based/helpers';
 import { AUTO_TARGET_NUMBER_OF_BUCKETS } from './constants';
 import { resolveTimeShift } from './time_shift';
@@ -32,6 +33,22 @@ const SINGLE_CHAR_INTERVAL: Record<string, string> = {
   s: '1s',
   ms: '1ms',
 } as const;
+
+// TBUCKET resolves the implicit `@timestamp` field, so its output cannot be named `@timestamp`.
+const TBUCKET_ALIAS = 'time_bucket';
+
+const getBucketAliasBase = (
+  col: GenericIndexPatternColumn,
+  colId: string,
+  template: string,
+  indexPattern: IndexPattern
+) => {
+  if (template.startsWith('TBUCKET(')) {
+    // A data view field of the same name would collide with another group key's output name.
+    return indexPattern.getFieldByName(TBUCKET_ALIAS) ? `${TBUCKET_ALIAS}_${colId}` : TBUCKET_ALIAS;
+  }
+  return 'sourceField' in col ? col.sourceField : undefined;
+};
 
 const DEFAULT_DATE_HISTOGRAM_INTERVAL_MS = moment.duration(1, 'h').as('ms');
 
@@ -95,7 +112,9 @@ export const resolveBucketExpression = (
 
   if (
     isColumnOfType<DateHistogramIndexPatternColumn>('date_histogram', col) &&
-    col.params?.includeEmptyRows
+    col.params?.includeEmptyRows &&
+    // Empty buckets are filled across the time range, so it must be known.
+    !hasDateRange(dateRange)
   ) {
     return getEsqlQueryFailedResult('include_empty_rows_not_supported');
   }
@@ -127,7 +146,9 @@ export const resolveBucketExpression = (
     rawResult.template.includes('?_tstart') || rawResult.template.includes('?_tend');
   let bucketAlias = bucketAliasesByExpression.get(rawResult.template);
   if (!bucketAlias) {
-    bucketAlias = needsAlias && 'sourceField' in col ? col.sourceField : undefined;
+    if (needsAlias) {
+      bucketAlias = getBucketAliasBase(col, colId, rawResult.template, indexPattern);
+    }
     // Guard against alias collisions between different expressions. Identical
     // expressions reuse their existing alias so duplicate columns still collapse.
     if (bucketAlias && usedBucketAliases.has(bucketAlias)) {

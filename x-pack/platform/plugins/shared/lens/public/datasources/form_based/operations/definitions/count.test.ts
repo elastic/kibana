@@ -134,7 +134,7 @@ describe('count operation', () => {
             if (field) return { type: 'number', name: field };
           }),
         } as unknown as IndexPattern,
-        {} as unknown as FormBasedLayer,
+        { columns: {}, columnOrder: [], indexPatternId: 'ip' } as FormBasedLayer,
         {} as unknown as IUiSettingsClient,
         {} as unknown as DateRange
       );

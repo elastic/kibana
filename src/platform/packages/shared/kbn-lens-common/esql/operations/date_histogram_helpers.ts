@@ -11,8 +11,24 @@ import type { AggregationRestrictions } from '@kbn/data-plugin/common';
 import { splitStringInterval } from '@kbn/data-plugin/common';
 import type { IndexPattern, DateRange } from '../../types';
 import type { DateHistogramIndexPatternColumn } from '../../datasources/operations';
+import type { FormBasedLayer } from '../../datasources/types';
+import { isColumnOfType } from '../../datasources/form_based/helpers';
 
 export const AUTO_INTERVAL = 'auto';
+
+/**
+ * True when a date histogram of the layer includes empty rows, so ES|QL emits the empty buckets
+ * with its own default values (0 for COUNT, null for other aggregations).
+ */
+export const layerFillsEmptyBuckets = (layer: FormBasedLayer): boolean =>
+  layer.columnOrder.some((columnId) => {
+    const column = layer.columns[columnId];
+    return (
+      column !== undefined &&
+      isColumnOfType<DateHistogramIndexPatternColumn>('date_histogram', column) &&
+      Boolean(column.params?.includeEmptyRows)
+    );
+  });
 /** Default date histogram interval when auto cannot be used. */
 export const DEFAULT_DATE_HISTOGRAM_INTERVAL = '1h';
 

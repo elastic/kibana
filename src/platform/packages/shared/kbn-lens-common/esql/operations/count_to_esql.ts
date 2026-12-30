@@ -9,6 +9,7 @@
 
 import { esql } from '@elastic/esql';
 import type { CountIndexPatternColumn } from '../../datasources/operations';
+import { layerFillsEmptyBuckets } from './date_histogram_helpers';
 import type { GetSerializedFormatFn, ToEsqlFn } from './types';
 
 export const getCountSerializedFormat: GetSerializedFormatFn<CountIndexPatternColumn> = (
@@ -20,14 +21,26 @@ export const getCountSerializedFormat: GetSerializedFormatFn<CountIndexPatternCo
   return field?.format ?? { id: 'number' };
 };
 
-export const countToESQL: ToEsqlFn<CountIndexPatternColumn> = (column, _columnId, indexPattern) => {
-  if (column.params?.emptyAsNull === false || column.timeShift) return;
+export const countToESQL: ToEsqlFn<CountIndexPatternColumn> = (
+  column,
+  _columnId,
+  indexPattern,
+  layer
+) => {
+  if (column.timeShift) return;
+  const fillsEmptyBuckets = layerFillsEmptyBuckets(layer);
+  // Without empty buckets ES|QL has no rows for empty groups, so DSL zeros cannot be reproduced.
+  if (column.params?.emptyAsNull === false && !fillsEmptyBuckets) return;
 
   const field = indexPattern.getFieldByName(column.sourceField);
-  if (!field || field?.type === 'document') {
-    return { template: 'COUNT(*)' };
+  const count =
+    !field || field?.type === 'document' ? 'COUNT(*)' : `COUNT(${esql.col(field.name)})`;
+
+  if (fillsEmptyBuckets && column.params?.emptyAsNull) {
+    // ES|QL counts an empty bucket as 0, where DSL "Hide zero values" returns null. A filter
+    // is appended to the whole expression, so it cannot be combined with the wrapper.
+    if (column.filter?.query) return;
+    return { template: `CASE(${count} == 0, NULL, ${count})` };
   }
-  return {
-    template: `COUNT(${esql.col(field.name)})`,
-  };
+  return { template: count };
 };

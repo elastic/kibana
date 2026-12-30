@@ -9,6 +9,7 @@
 
 import { esql } from '@elastic/esql';
 import type { MetricColumn } from '../../datasources/operations';
+import { layerFillsEmptyBuckets } from './date_histogram_helpers';
 import type { ToEsqlFn } from './types';
 
 const typeToESQLFn: Record<string, string> = {
@@ -26,10 +27,17 @@ const typeToESQLFn: Record<string, string> = {
  */
 export const buildMetricToESQL =
   (type: string): ToEsqlFn<MetricColumn<string>> =>
-  (column) => {
+  (column, _columnId, _indexPattern, layer) => {
     if (column.timeShift) return;
     if (!typeToESQLFn[type]) return;
-    return {
-      template: `${typeToESQLFn[type]}(${esql.col(column.sourceField)})`,
-    };
+    const template = `${typeToESQLFn[type]}(${esql.col(column.sourceField)})`;
+
+    // ES|QL returns null for the sum of an empty bucket, where DSL returns 0 unless "Hide zero
+    // values" is on. A filter is appended to the whole expression, so it cannot be combined
+    // with the wrapper.
+    if (type === 'sum' && !column.params?.emptyAsNull && layerFillsEmptyBuckets(layer)) {
+      if (column.filter?.query) return;
+      return { template: `COALESCE(${template}, 0)` };
+    }
+    return { template };
   };
