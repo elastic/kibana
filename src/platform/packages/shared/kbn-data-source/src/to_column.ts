@@ -12,6 +12,29 @@ import type { DatatableColumn } from '@kbn/expressions-plugin/common';
 import type { KBN_FIELD_TYPES } from '@kbn/field-types';
 import type { Column } from './types';
 
+const COUNTER_PREFIX = 'counter_';
+
+/** An Elasticsearch type without the prefix of an ES|QL time series counter: `counter_long` becomes `long`. */
+export const stripCounterPrefix = (esType: string): string =>
+  esType.startsWith(COUNTER_PREFIX) ? esType.slice(COUNTER_PREFIX.length) : esType;
+
+/** The Elasticsearch types of a column: its single type, without the prefix of a time series counter. */
+export const getColumnEsTypes = (esType: string | undefined): string[] | undefined =>
+  esType ? [stripCounterPrefix(esType)] : undefined;
+
+/** A column as a field; ES|QL counter types (`counter_long`, …) become their base type plus `timeSeriesMetric`. */
+export function columnToFieldBase(
+  column: Column
+): DataViewFieldBase & { timeSeriesMetric?: 'counter' } {
+  const isCounter = column.esType?.startsWith(COUNTER_PREFIX) ?? false;
+  return {
+    name: column.name,
+    type: column.type,
+    esTypes: getColumnEsTypes(column.esType),
+    ...(isCounter ? { timeSeriesMetric: 'counter' as const } : {}),
+  };
+}
+
 /**
  * Source-specific properties (`searchable`, `aggregatable`, runtime field metadata) are
  * intentionally dropped — consumers that need them should narrow to `DataViewSource.getDataView()`.

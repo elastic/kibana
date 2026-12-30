@@ -47,8 +47,17 @@ export interface TrackedAADAlerts<AlertData extends RuleAlertData> {
   all: Record<string, Alert & AlertData>;
   seqNo: Record<string, number | undefined>;
   primaryTerm: Record<string, number | undefined>;
-  get: (uuid: string) => Alert & AlertData;
+  // Alert instance id -> alert uuid, per status. When several documents share an
+  // instance id within a status, the one with the most recent start wins.
+  instanceIdIndex: TrackedAlertsInstanceIdIndex;
+  get: (uuid: string) => (Alert & AlertData) | undefined;
   getById: (id: string) => (Alert & AlertData) | undefined;
+}
+
+export interface TrackedAlertsInstanceIdIndex {
+  active: Record<string, string>;
+  recovered: Record<string, string>;
+  delayed: Record<string, string>;
 }
 
 export interface AlertRuleData {
@@ -95,7 +104,7 @@ export interface IAlertsClient<
   State extends AlertInstanceState,
   Context extends AlertInstanceContext,
   ActionGroupIds extends string,
-  RecoveryActionGroupId extends string
+  RecoveryActionGroupId extends string,
 > {
   initializeExecution(opts: InitializeExecutionOpts): Promise<void>;
   hasReachedAlertLimit(): boolean;
@@ -127,6 +136,8 @@ export interface IAlertsClient<
     rawActiveAlerts: Record<string, RawAlertInstance>;
     rawRecoveredAlerts: Record<string, RawAlertInstance>;
   };
+  /** Returns the task state entry of an alert that was active when the run started. */
+  getRawTrackedActiveAlert(id: string): RawAlertInstance | undefined;
   factory(): PublicAlertFactory<
     State,
     Context,
@@ -169,11 +180,14 @@ export interface InitializeExecutionOpts {
   activeAlertsFromState: Record<string, RawAlertInstance>;
   recoveredAlertsFromState: Record<string, RawAlertInstance>;
   snoozedInstances?: RawRuleSnoozedInstance[];
+  // Only a regular rule run may set this. It untracks active alert documents that are missing
+  // from the task state, so the state passed in must be the rule's own.
+  shouldUntrackOrphanedAlerts?: boolean;
 }
 
 export interface TrackedAlerts<
   State extends AlertInstanceState,
-  Context extends AlertInstanceContext
+  Context extends AlertInstanceContext,
 > {
   active: Record<string, LegacyAlert<State, Context>>;
   recovered: Record<string, LegacyAlert<State, Context>>;
@@ -183,7 +197,7 @@ export interface PublicAlertsClient<
   AlertData extends RuleAlertData,
   State extends AlertInstanceState,
   Context extends AlertInstanceContext,
-  ActionGroupIds extends string
+  ActionGroupIds extends string,
 > {
   report(
     alert: ReportedAlert<AlertData, State, Context, ActionGroupIds>
@@ -199,7 +213,7 @@ export interface ReportedAlert<
   AlertData extends RuleAlertData,
   State extends AlertInstanceState,
   Context extends AlertInstanceContext,
-  ActionGroupIds extends string
+  ActionGroupIds extends string,
 > {
   id: string; // alert instance id
   actionGroup: ActionGroupIds;
@@ -212,7 +226,7 @@ export interface RecoveredAlertData<
   AlertData extends RuleAlertData,
   State extends AlertInstanceState,
   Context extends AlertInstanceContext,
-  ActionGroupIds extends string
+  ActionGroupIds extends string,
 > {
   alert: LegacyAlert<State, Context, ActionGroupIds>;
   hit?: AlertData;
@@ -228,13 +242,14 @@ export type UpdateableAlert<
   AlertData extends RuleAlertData,
   State extends AlertInstanceState,
   Context extends AlertInstanceContext,
-  ActionGroupIds extends string
+  ActionGroupIds extends string,
 > = Pick<ReportedAlert<AlertData, State, Context, ActionGroupIds>, 'id' | 'context' | 'payload'>;
 
 export interface SearchResult<AlertData, Aggregation = unknown> {
   hits: SearchResponseBody<Alert & AlertData>['hits']['hits'];
   total: SearchResponseBody<Alert & AlertData>['hits']['total'];
   aggregations: SearchResponseBody<Alert & AlertData, Aggregation>['aggregations'];
+  _shards: SearchResponseBody<Alert & AlertData>['_shards'];
 }
 
 export type GetSummarizedAlertsParams = {
@@ -270,8 +285,7 @@ export interface GetLifecycleAlertsQueryByExecutionUuidParams {
   alertsFilter?: AlertsFilter | null;
 }
 
-export interface GetQueryByExecutionUuidParams
-  extends GetLifecycleAlertsQueryByExecutionUuidParams {
+export interface GetQueryByExecutionUuidParams extends GetLifecycleAlertsQueryByExecutionUuidParams {
   action?: string;
 }
 
@@ -300,8 +314,9 @@ export interface GetLifecycleAlertsQueryByTimeRangeParams {
   alertsFilter?: AlertsFilter | null;
 }
 
-export interface GetQueryByTimeRangeParams<AlertTypes>
-  extends GetLifecycleAlertsQueryByTimeRangeParams {
+export interface GetQueryByTimeRangeParams<
+  AlertTypes,
+> extends GetLifecycleAlertsQueryByTimeRangeParams {
   type?: AlertTypes;
 }
 

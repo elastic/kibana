@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
 import { renderHook } from '@testing-library/react';
 import { TestProviders } from '../../../../common/mock';
 import { ALERTS_QUERY_NAMES } from '../../../../detections/containers/detection_engine/alerts/constants';
@@ -13,7 +14,7 @@ import type { UseAlertsByStatusProps } from './use_alerts_by_status';
 import { useAlertsByStatus, ENTITY_ID_FIELD } from './use_alerts_by_status';
 import { useUiSetting } from '../../../../common/lib/kibana';
 import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
-import { useEntityFromStore } from '../../../../flyout/entity_details/shared/hooks/use_entity_from_store';
+import { useEntityFromStore } from '../../../../flyout_v2/shared/hooks/use_entity_from_store';
 
 const dateNow = new Date('2022-04-08T12:00:00.000Z').valueOf();
 const mockDateNow = jest.fn().mockReturnValue(dateNow);
@@ -43,7 +44,7 @@ jest.mock('../../../../common/containers/use_global_time', () => {
   };
 });
 
-jest.mock('../../../../flyout/entity_details/shared/hooks/use_entity_from_store', () => ({
+jest.mock('../../../../flyout_v2/shared/hooks/use_entity_from_store', () => ({
   useEntityFromStore: jest.fn(() => ({
     entity: null,
     entityRecord: null,
@@ -194,6 +195,7 @@ describe('useAlertsByStatus', () => {
     mockUseUiSetting.mockReturnValue(false);
     mockUseEntityStoreEuidApi.mockReturnValue({
       euid: { dsl: { getEuidFilterBasedOnDocument: mockGetEuidFilterBasedOnDocument } },
+      getBuiltInEntityDefinition,
     });
 
     renderUseAlertsByStatus({
@@ -224,6 +226,7 @@ describe('useAlertsByStatus', () => {
     mockUseUiSetting.mockReturnValue(true);
     mockUseEntityStoreEuidApi.mockReturnValue({
       euid: { dsl: { getEuidFilterBasedOnDocument: mockGetEuidFilterBasedOnDocument } },
+      getBuiltInEntityDefinition,
     });
 
     renderUseAlertsByStatus({
@@ -232,13 +235,60 @@ describe('useAlertsByStatus', () => {
       identityFields: { 'host.name': 'my-host' },
     });
 
-    expect(mockGetEuidFilterBasedOnDocument).toHaveBeenCalledWith('host', mockEntityRecord);
+    expect(mockGetEuidFilterBasedOnDocument).toHaveBeenCalledWith(
+      getBuiltInEntityDefinition('host'),
+      mockEntityRecord
+    );
     expect(mockUseQueryAlerts).toHaveBeenCalledWith(
       expect.objectContaining({
         query: expect.objectContaining({
           query: {
             bool: {
               filter: expect.arrayContaining([mockFilter]),
+            },
+          },
+        }),
+      })
+    );
+  });
+
+  it('should OR the filters of the entity record and its alias records in the resolution-group view', () => {
+    const mockEntityRecord = { entity: { id: 'host-1' }, host: { name: 'host-1' } };
+    const mockAliasRecords = [{ entity: { id: 'host-2' }, host: { name: 'host-2' } }];
+    const mockGetEuidFilterBasedOnDocument = jest.fn(
+      (_type: string, record: { entity: { id: string } }) => ({
+        term: { 'entity.id': record.entity.id },
+      })
+    );
+    mockUseUiSetting.mockReturnValue(true);
+    mockUseEntityStoreEuidApi.mockReturnValue({
+      euid: { dsl: { getEuidFilterBasedOnDocument: mockGetEuidFilterBasedOnDocument } },
+      getBuiltInEntityDefinition,
+    });
+
+    renderUseAlertsByStatus({
+      entityRecord: mockEntityRecord as never,
+      aliasRecords: mockAliasRecords as never,
+      entityType: 'host',
+      identityFields: { 'host.name': 'host-1' },
+    });
+
+    expect(mockUseQueryAlerts).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: expect.objectContaining({
+          query: {
+            bool: {
+              filter: expect.arrayContaining([
+                {
+                  bool: {
+                    should: [
+                      { term: { 'entity.id': 'host-1' } },
+                      { term: { 'entity.id': 'host-2' } },
+                    ],
+                    minimum_should_match: 1,
+                  },
+                },
+              ]),
             },
           },
         }),

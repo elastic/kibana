@@ -61,6 +61,24 @@ describe('withExecuteToolSpan', () => {
     expect(mockSpan.end).not.toHaveBeenCalled();
   });
 
+  it('does not write the result to an ended span', async () => {
+    jest.mocked(mockSpan.end).mockImplementationOnce(() => {
+      jest.mocked(mockSpan.isRecording).mockReturnValue(false);
+    });
+    const result = { results: [{ type: 'error' }] };
+
+    const value = await withExecuteToolSpan('myTool', { tool: {} }, async () => {
+      markToolSpanAsError(mockSpan, { result: result.results });
+      return result;
+    });
+
+    expect(value).toBe(result);
+    expect(mockSpan.setAttribute).not.toHaveBeenCalledWith(
+      GenAISemanticConventions.GenAIToolCallResult,
+      JSON.stringify(result)
+    );
+  });
+
   it('returns sync value without setting result', () => {
     const result = { value: 42 };
     const value = withExecuteToolSpan('syncTool', { tool: { input: {} } }, () => result);

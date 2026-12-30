@@ -19,11 +19,20 @@ export const buildActionDetailsQuery = ({
   const kueryFilter = kuery ? [getQueryFilter({ filter: kuery })] : [];
 
   // Space scoping is enforced centrally in the search strategy (enforceSpaceScope).
+  // Osquery actions only, like the other reads of the actions indices.
   const dslQuery = {
     allow_no_indices: true,
     index: [componentTemplateExists ? `${ACTIONS_INDEX}*` : AGENT_ACTIONS_INDEX],
     ignore_unavailable: true,
-    query: { bool: { filter: [{ term: { action_id: actionId } }, ...kueryFilter] } },
+    query: {
+      bool: {
+        filter: [
+          { term: { action_id: actionId } },
+          { term: { input_type: 'osquery' } },
+          ...kueryFilter,
+        ],
+      },
+    },
     size: 1,
     fields: ['*'],
   };

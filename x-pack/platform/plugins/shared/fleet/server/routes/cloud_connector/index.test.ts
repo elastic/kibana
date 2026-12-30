@@ -10,9 +10,13 @@ import { httpServerMock } from '@kbn/core-http-server-mocks';
 import type { FleetRequestHandlerContext } from '../../types';
 import type { CloudProvider, CloudConnector } from '../../../common/types/models/cloud_connector';
 
+import { CLOUD_CONNECTOR_API_ROUTES } from '../../../common/constants';
+import { FLEET_API_PRIVILEGES } from '../../constants/api_privileges';
 import { cloudConnectorService } from '../../services';
 import { packagePolicyService } from '../../services';
 import { createSecrets, deleteSecrets } from '../../services/secrets';
+
+import { CloudConnectorNotFoundError } from '../../errors';
 
 import { registerRoutes } from '.';
 import {
@@ -768,6 +772,22 @@ describe('Cloud Connector API', () => {
       });
     });
 
+    it('answers 404 when the identity does not exist', async () => {
+      mockCloudConnectorService.getById.mockRejectedValue(
+        new CloudConnectorNotFoundError('deleted-id')
+      );
+      const request = httpServerMock.createKibanaRequest({
+        params: { cloudConnectorId: 'deleted-id' },
+      });
+
+      await getCloudConnectorHandler(context, request, response);
+
+      expect(response.notFound).toHaveBeenCalledWith({
+        body: { message: expect.stringContaining('deleted-id') },
+      });
+      expect(response.customError).not.toHaveBeenCalled();
+    });
+
     it('should handle missing cloud connector ID parameter', async () => {
       const request = httpServerMock.createKibanaRequest({
         params: {
@@ -1442,6 +1462,29 @@ describe('Cloud Connector API', () => {
           path: expect.any(String),
           security: expect.any(Object),
           summary: 'Delete cloud connector (supports force deletion)',
+        })
+      );
+
+      // POST /internal/fleet/cloud_connectors/{cloudConnectorId}/verify_iac_key
+      // A comparing call persists iac_upgrade_status, so it is gated like the connector update
+      // (ALL), not like a read.
+      expect(mockRouter.versioned.post).toHaveBeenCalledWith(
+        expect.objectContaining({
+          path: CLOUD_CONNECTOR_API_ROUTES.VERIFY_IAC_KEY_PATTERN,
+          access: 'internal',
+          security: {
+            authz: {
+              requiredPrivileges: [
+                {
+                  anyRequired: [
+                    FLEET_API_PRIVILEGES.AGENT_POLICIES.ALL,
+                    FLEET_API_PRIVILEGES.INTEGRATIONS.ALL,
+                  ],
+                },
+              ],
+            },
+          },
+          summary: 'Verify a cloud connector IaC template key',
         })
       );
     });

@@ -7,7 +7,11 @@
   "include": ["**/*.ts", "**/*.json"],
   "exclude": ["target/**/*"],
   "kbn_references": [
+    "@kbn/agent-builder-common",
+    "@kbn/sse-utils",
+    "@kbn/sse-utils-client",
     "@kbn/dev-cli-runner",
+    "@kbn/eis-model-pricing",
     "@kbn/inference-common",
     "@kbn/inference-plugin",
     "@kbn/scout",
@@ -29,6 +33,8 @@
     "@kbn/test",
     "@kbn/es-errors",
     "@kbn/es",
-    "@kbn/dot-text"
+    "@kbn/dot-text",
+    "@kbn/dev-utils",
+    "@kbn/std"
   ]
 }

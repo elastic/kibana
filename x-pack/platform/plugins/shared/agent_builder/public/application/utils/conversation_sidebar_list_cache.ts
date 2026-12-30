@@ -6,185 +6,40 @@
  */
 
 import type { InfiniteData, QueryClient } from '@kbn/react-query';
-import { MAX_CONVERSATIONS_PER_PAGE, MAX_RESULT_WINDOW } from '../../../common/constants';
+import { produce } from 'immer-v9';
+import { isThread, type Conversation, type Thread } from '@kbn/agent-builder-common';
 import type {
   ListConversationsResponse,
   ListConversationsResponseItem,
 } from '../../../common/http_api/conversations';
-import type { ConversationsService } from '../../services/conversations/conversations_service';
 import { queryKeys } from '../query_keys';
 
 type ConversationListCache = InfiniteData<ListConversationsResponse>;
 
-const unpinnedKey = (agentId: string) =>
-  queryKeys.conversations.byAgent(agentId, { pinned: false });
-const pinnedKey = (agentId: string) => queryKeys.conversations.byAgent(agentId, { pinned: true });
+const isSingleConversationQueryKey = (queryKey: readonly unknown[]): boolean =>
+  queryKey.length === 2 &&
+  queryKey[0] === queryKeys.conversations.all[0] &&
+  typeof queryKey[1] === 'string' &&
+  queryKey[1] !== 'list' &&
+  queryKey[1] !== 'search';
 
-const getNextPageParam = (lastPage: ListConversationsResponse) => {
-  const { page, per_page: pp, total } = lastPage.pagination;
-  const next = page + 1;
-  return page * pp < total && next * pp <= MAX_RESULT_WINDOW ? next : undefined;
-};
-
-const buildSidebarConversationListRow = (p: {
-  id: string;
-  agent_id: string;
-  title: string;
-}): ListConversationsResponseItem => {
-  const t = new Date().toISOString();
-  return {
-    id: p.id,
-    agent_id: p.agent_id,
-    user: { id: '', username: '' },
-    title: p.title,
-    created_at: t,
-    updated_at: t,
-    permissions: { rename: true, delete: true, update_access_control: true },
-  };
-};
-
-/**
- * Walk every paged list variant whose key starts with queryKeys.conversations.list and apply
- * `updater` to each page's `results` array. Updates `pagination.total` by `delta`.
- */
-const applyToAllListVariants = (
-  queryClient: QueryClient,
-  updater: (results: ListConversationsResponseItem[]) => ListConversationsResponseItem[],
-  delta: number = 0
-) => {
-  queryClient.setQueriesData<ConversationListCache>(
-    { queryKey: queryKeys.conversations.list },
-    (prev) => {
-      if (!prev) return prev;
-      const newPages = prev.pages.map((page) => {
-        const newResults = updater(page.results);
-        // Only apply delta when results actually changed; otherwise a delete in
-        // the unpinned list would also decrement the pinned list's total.
-        if (newResults === page.results) return page;
-        return {
-          ...page,
-          pagination: { ...page.pagination, total: Math.max(0, page.pagination.total + delta) },
-          results: newResults,
-        };
-      });
-      const pagesChanged = newPages.some((p, i) => p !== prev.pages[i]);
-      return pagesChanged ? { ...prev, pages: newPages } : prev;
-    }
-  );
-};
-
-/**
- * Prepend `row` to the first page of an infinite-query cache entry.
- * Checks ALL loaded pages for duplicates before inserting (not just the first).
- * Synthesises a minimal first page when the cache is empty so the row is
- * visible immediately even if a prefetch failed.
- * Returns true if the row was inserted, false if it was already present.
- */
-const prependConversationToList = (
-  queryClient: QueryClient,
-  key: unknown[],
-  row: ListConversationsResponseItem
-): boolean => {
-  let inserted = false;
-  queryClient.setQueryData<ConversationListCache>(key, (prev) => {
-    const data: ConversationListCache = prev ?? {
-      pages: [
-        { pagination: { total: 0, page: 1, per_page: MAX_CONVERSATIONS_PER_PAGE }, results: [] },
-      ],
-      pageParams: [undefined],
-    };
-    if (data.pages.some((p) => p.results.some((c) => c.id === row.id))) return prev;
-    inserted = true;
-    const [firstPage, ...rest] = data.pages;
-    return {
-      ...data,
-      pages: [
-        {
-          ...firstPage,
-          pagination: { ...firstPage.pagination, total: firstPage.pagination.total + 1 },
-          results: [row, ...firstPage.results],
-        },
-        ...rest,
-      ],
-    };
-  });
-  return inserted;
-};
-
-/**
- * Ensure the unpinned list for `agentId` is in the cache, then prepend a
- * newly created conversation row. New conversations are always unpinned, so
- * both the `pinned: false` cache variant (sidebar) and the `pinned: null`
- * variant (EmbeddableConversationList, which queries without a pinned filter)
- * need updating.
- */
-export const insertSidebarConversationListRow = async ({
-  queryClient,
-  conversationsService,
-  agentId,
-  conversationId,
-  title,
-}: {
-  queryClient: QueryClient;
-  conversationsService: ConversationsService;
-  agentId: string;
-  conversationId: string;
-  title: string;
-}): Promise<boolean> => {
-  const row = buildSidebarConversationListRow({ id: conversationId, agent_id: agentId, title });
-  const key = unpinnedKey(agentId);
-  // EmbeddableConversationList calls useConversationList({ agentId }) without a
-  // pinned option, which resolves to pinned: null — a different React Query key
-  // from pinned: false. Both need the new row.
-  const allKey = queryKeys.conversations.byAgent(agentId);
-
-  // Cold-cache warm-up: must use fetchInfiniteQuery so the stored shape is
-  // { pages, pageParams } rather than a flat array.
-  if (queryClient.getQueryData<ConversationListCache>(key) === undefined) {
-    try {
-      await queryClient.fetchInfiniteQuery({
-        queryKey: key,
-        queryFn: ({ pageParam }: { pageParam?: number }) =>
-          conversationsService.list({ agentId, pinned: false, page: pageParam ?? 1 }),
-        getNextPageParam,
-      });
-    } catch {
-      // Proceed with the optimistic insert even if the prefetch fails; the next
-      // explicit refresh of the sidebar will pick up the server state.
-    }
+const patchThreadItem = (thread: Thread, values: Partial<ListConversationsResponseItem>): void => {
+  if (values.title !== undefined) {
+    thread.title = values.title;
   }
-
-  await queryClient.cancelQueries({ queryKey: key });
-
-  const inserted = prependConversationToList(queryClient, key, row);
-  prependConversationToList(queryClient, allKey, row);
-
-  return inserted;
+  if (values.read !== undefined) {
+    thread.read = values.read;
+  }
+  if (values.status !== undefined) {
+    thread.status = values.status;
+  }
+  if (values.updated_at !== undefined) {
+    thread.updated_at = values.updated_at;
+  }
 };
 
 /**
- * Remove a conversation from every paged list variant (pinned and unpinned).
- */
-export const removeSidebarConversationListRow = ({
-  queryClient,
-  conversationId,
-}: {
-  queryClient: QueryClient;
-  agentId: string; // kept for call-site compatibility; removal is prefix-wide
-  conversationId: string;
-}) => {
-  applyToAllListVariants(
-    queryClient,
-    (results) => {
-      const next = results.filter((c) => c.id !== conversationId);
-      return next.length < results.length ? next : results;
-    },
-    -1
-  );
-};
-
-/**
- * Update a conversation's fields in every paged list variant.
+ * Update a conversation or nested thread's fields in every paged list variant.
  */
 export const patchConversationList = ({
   queryClient,
@@ -192,29 +47,88 @@ export const patchConversationList = ({
   values,
 }: {
   queryClient: QueryClient;
-  agentId: string; // kept for call-site compatibility; patching is prefix-wide
+  agentId?: string; // kept for call-site compatibility; patching is prefix-wide
   conversationId: string;
   values: Partial<ListConversationsResponseItem>;
 }) => {
-  applyToAllListVariants(queryClient, (results) => {
-    let changed = false;
-    const next = results.map((c) => {
-      if (c.id !== conversationId) return c;
-      const hasChanges = (Object.keys(values) as Array<keyof ListConversationsResponseItem>).some(
-        (k) => values[k] !== c[k]
-      );
-      if (!hasChanges) return c;
-      changed = true;
-      return { ...c, ...values };
-    });
-    return changed ? next : results;
-  });
+  queryClient.setQueriesData<ConversationListCache>(
+    { queryKey: queryKeys.conversations.lists },
+    (prev) => {
+      if (!prev) return prev;
+      return produce(prev, (draft) => {
+        draft.pages.forEach((page) => {
+          page.results.forEach((conversation) => {
+            if (conversation.id === conversationId) {
+              Object.assign(conversation, values);
+              return;
+            }
+            const matchingThread = conversation.threads?.results.find(
+              (thread) => thread.id === conversationId
+            );
+            if (matchingThread) {
+              patchThreadItem(matchingThread, values);
+            }
+          });
+        });
+      });
+    }
+  );
 };
 
 /**
- * Move a conversation between the pinned and unpinned list caches.
- * Called optimistically when the user pins or unpins a conversation.
+ * Collects every cached thread ID belonging to `parentConversationId`, checking both
+ * paged list caches (`threads.results`) and single-conversation caches (`parent_conversation.id`).
+ *
+ * @param queryClient - React Query client holding conversation caches.
+ * @param parentConversationId - Parent conversation whose cached thread IDs should be found.
+ * @returns Set of cached thread conversation IDs belonging to the parent.
  */
+export const collectCachedThreadIds = (
+  queryClient: QueryClient,
+  parentConversationId: string
+): Set<string> => {
+  const threadIds = new Set<string>();
+
+  const listEntries = queryClient.getQueriesData<ConversationListCache>({
+    queryKey: queryKeys.conversations.lists,
+  });
+  listEntries.forEach(([, listCache]) => {
+    listCache?.pages.forEach((page) => {
+      page.results.forEach((conversation) => {
+        if (conversation.id !== parentConversationId) return;
+        conversation.threads?.results.forEach((thread) => {
+          threadIds.add(thread.id);
+        });
+      });
+    });
+  });
+
+  const conversationEntries = queryClient.getQueriesData<Conversation>({
+    queryKey: queryKeys.conversations.all,
+    predicate: (query) => isSingleConversationQueryKey(query.queryKey),
+  });
+  conversationEntries.forEach(([, conversation]) => {
+    if (
+      conversation &&
+      isThread(conversation) &&
+      conversation.parent_conversation?.id === parentConversationId
+    ) {
+      threadIds.add(conversation.id);
+    }
+  });
+
+  return threadIds;
+};
+
+/** Mirrors the server sort order (`updated_at` desc, then `created_at` desc). */
+const isListedBefore = (
+  item: ListConversationsResponseItem,
+  other: ListConversationsResponseItem
+): boolean => {
+  if (item.updated_at !== other.updated_at) return item.updated_at > other.updated_at;
+  return item.created_at > other.created_at;
+};
+
 export const movePinnedConversationBetweenLists = ({
   queryClient,
   agentId,
@@ -224,29 +138,39 @@ export const movePinnedConversationBetweenLists = ({
   queryClient: QueryClient;
   agentId: string;
   conversationId: string;
-  /** The new pinned state. */
   pinned: boolean;
 }) => {
-  const sourceKey = pinned ? unpinnedKey(agentId) : pinnedKey(agentId);
-  const targetKey = pinned ? pinnedKey(agentId) : unpinnedKey(agentId);
+  const sourceKey = queryKeys.conversations.list({
+    agentId,
+    pinned: !pinned,
+  });
+  const targetKey = queryKeys.conversations.list({
+    agentId,
+    pinned,
+  });
+
+  const hasSourceCache = queryClient.getQueryData<ConversationListCache>(sourceKey) !== undefined;
+  const hasTargetCache = queryClient.getQueryData<ConversationListCache>(targetKey) !== undefined;
+  if (!hasSourceCache && !hasTargetCache) {
+    return;
+  }
 
   let movedRow: ListConversationsResponseItem | undefined;
 
   // Remove from source list.
   queryClient.setQueryData<ConversationListCache>(sourceKey, (prev) => {
     if (!prev) return prev;
-    const newPages = prev.pages.map((page) => {
-      const idx = page.results.findIndex((c) => c.id === conversationId);
-      if (idx === -1) return page;
-      movedRow = page.results[idx];
-      return {
-        ...page,
-        pagination: { ...page.pagination, total: Math.max(0, page.pagination.total - 1) },
-        results: [...page.results.slice(0, idx), ...page.results.slice(idx + 1)],
-      };
+    return produce(prev, (draft) => {
+      draft.pages.forEach((page, pageIndex) => {
+        const matchIndex = page.results.findIndex(
+          (conversation) => conversation.id === conversationId
+        );
+        if (matchIndex === -1) return;
+        movedRow = prev.pages[pageIndex].results[matchIndex];
+        page.results.splice(matchIndex, 1);
+        page.pagination.total = Math.max(0, page.pagination.total - 1);
+      });
     });
-    const pagesChanged = newPages.some((p, i) => p !== prev.pages[i]);
-    return pagesChanged ? { ...prev, pages: newPages } : prev;
   });
 
   if (!movedRow) {
@@ -259,20 +183,32 @@ export const movePinnedConversationBetweenLists = ({
   }
   const row = { ...movedRow, pinned };
 
-  // Prepend to the first page of the target list, if it's cached.
+  // Insert into the target list at the position the server sorts it to, if it's cached.
   queryClient.setQueryData<ConversationListCache>(targetKey, (prev) => {
     if (!prev) return prev;
-    const [firstPage, ...rest] = prev.pages;
-    return {
-      ...prev,
-      pages: [
-        {
-          ...firstPage,
-          pagination: { ...firstPage.pagination, total: firstPage.pagination.total + 1 },
-          results: [row, ...firstPage.results],
-        },
-        ...rest,
-      ],
-    };
+    return produce(prev, (draft) => {
+      const { pages } = draft;
+      const isAfterRow = (item: ListConversationsResponseItem) => !isListedBefore(item, row);
+
+      let insertPageIndex = pages.findIndex((page) => page.results.some(isAfterRow));
+      let insertIndex =
+        insertPageIndex === -1 ? -1 : pages[insertPageIndex].results.findIndex(isAfterRow);
+
+      // Older than every loaded row: it belongs after them, so only add it when nothing is left
+      // to load. Otherwise it appears when the later pages are fetched.
+      const loadedCount = pages.reduce((sum, page) => sum + page.results.length, 0);
+      const isFullyLoaded = loadedCount >= pages[0].pagination.total;
+      if (insertPageIndex === -1 && isFullyLoaded) {
+        insertPageIndex = pages.length - 1;
+        insertIndex = pages[insertPageIndex].results.length;
+      }
+
+      pages.forEach((page, pageIndex) => {
+        page.pagination.total += 1;
+        if (pageIndex === insertPageIndex) {
+          page.results.splice(insertIndex, 0, row);
+        }
+      });
+    });
   });
 };

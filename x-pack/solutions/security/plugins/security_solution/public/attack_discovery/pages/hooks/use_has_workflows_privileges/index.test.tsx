@@ -46,7 +46,7 @@ const mockServices = ({
         },
       },
       featureFlags: {
-        getBooleanValue: jest.fn().mockResolvedValue(ffValue),
+        useBooleanValue: jest.fn().mockReturnValue(ffValue),
       },
       uiSettings: {
         get: jest.fn().mockReturnValue(settingValue),
@@ -140,6 +140,14 @@ describe('useHasWorkflowsPrivileges', () => {
 
       await waitFor(() => expect(result.current.missingPrivileges.featurePrivileges).toEqual([]));
     });
+
+    it('reports no missing read privilege (inert)', async () => {
+      const { result } = renderHook(() => useHasWorkflowsPrivileges());
+
+      await waitFor(() =>
+        expect(result.current.missingReadPrivileges.featurePrivileges).toEqual([])
+      );
+    });
   });
 
   describe('when the feature flag is ON and all capabilities are present', () => {
@@ -183,12 +191,22 @@ describe('useHasWorkflowsPrivileges', () => {
       await waitFor(() => expect(result.current.hasWorkflowsExecute).toBe(false));
     });
 
-    it('reports both read and execute as missing feature privileges', async () => {
+    it('reports only execute as a missing feature privilege for running Attack Discovery', async () => {
       const { result } = renderHook(() => useHasWorkflowsPrivileges());
 
       await waitFor(() =>
         expect(result.current.missingPrivileges.featurePrivileges).toEqual([
-          ['workflowsManagement', ['read', 'execute']],
+          ['workflowsManagement', ['execute']],
+        ])
+      );
+    });
+
+    it('reports read as a missing feature privilege for viewing execution details', async () => {
+      const { result } = renderHook(() => useHasWorkflowsPrivileges());
+
+      await waitFor(() =>
+        expect(result.current.missingReadPrivileges.featurePrivileges).toEqual([
+          ['workflowsManagement', ['read']],
         ])
       );
     });
@@ -220,6 +238,14 @@ describe('useHasWorkflowsPrivileges', () => {
         ])
       );
     });
+
+    it('reports no missing read privilege', async () => {
+      const { result } = renderHook(() => useHasWorkflowsPrivileges());
+
+      await waitFor(() =>
+        expect(result.current.missingReadPrivileges.featurePrivileges).toEqual([])
+      );
+    });
   });
 
   describe('when the feature flag is ON and only execute is present (partial)', () => {
@@ -227,29 +253,33 @@ describe('useHasWorkflowsPrivileges', () => {
       mockServices({ executeWorkflow: true, readWorkflow: false });
     });
 
-    it('reports only read as a missing feature privilege', async () => {
+    it('reports no missing feature privileges for running Attack Discovery (read is not required)', async () => {
+      const { result } = renderHook(() => useHasWorkflowsPrivileges());
+
+      await waitFor(() => expect(result.current.missingPrivileges.featurePrivileges).toEqual([]));
+    });
+
+    it('reports read as a missing feature privilege for viewing execution details', async () => {
       const { result } = renderHook(() => useHasWorkflowsPrivileges());
 
       await waitFor(() =>
-        expect(result.current.missingPrivileges.featurePrivileges).toEqual([
+        expect(result.current.missingReadPrivileges.featurePrivileges).toEqual([
           ['workflowsManagement', ['read']],
         ])
       );
     });
   });
 
-  it('reads the feature flag with the correct key and a true default (ON by default)', async () => {
+  it('reads the feature flag with the correct key and a true default (ON by default)', () => {
     mockServices({ executeWorkflow: true, readWorkflow: true });
 
     renderHook(() => useHasWorkflowsPrivileges());
 
-    const { getBooleanValue } = mockUseKibana().services.featureFlags;
+    const { useBooleanValue } = mockUseKibana().services.featureFlags;
 
-    await waitFor(() =>
-      expect(getBooleanValue).toHaveBeenCalledWith(
-        'securitySolution.attackDiscoveryWorkflowsEnabled',
-        true
-      )
+    expect(useBooleanValue).toHaveBeenCalledWith(
+      'securitySolution.attackDiscoveryWorkflowsEnabled',
+      true
     );
   });
 });

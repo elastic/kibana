@@ -8,6 +8,7 @@
  */
 
 export { ExecutionError } from './errors/execution_error';
+export { yieldToEventLoop } from './lib/yield_to_event_loop';
 export { loadWorkflowExampleContent } from './examples';
 export { validateWorkflowForExecution } from './lib/validate_workflow_for_execution';
 export { buildWorkflowFilters } from './lib/workflow_filters';
@@ -17,10 +18,16 @@ export type {
   ManagedFilter,
   WorkflowQueryFilter,
 } from './lib/workflow_filters';
-export type { WorkflowsApiRequestHandlerContext, WorkflowsClient } from './types';
+export type {
+  ResumeExternalHitlParams,
+  WorkflowsApiRequestHandlerContext,
+  WorkflowsClient,
+} from './types';
 
 export { WorkflowRepository } from './repositories/workflow_repository';
 export { GLOBAL_WORKFLOW_SPACE_ID } from './constants';
+export { executionIoId, parseExecutionIoId } from './execution_io_id';
+export type { ExecutionIoType } from './execution_io_id';
 
 export {
   EXTERNAL_RESUME_API_PATH,
@@ -32,10 +39,12 @@ export {
 } from './external_resume/constants';
 export { buildExternalResumeUrl } from './external_resume/build_external_resume_url';
 export { buildExternalResumeFormUrl } from './external_resume/build_external_resume_form_url';
-export { computeTokenHmac } from './external_resume/compute_token_hmac';
 
 export type {
   GetManagedWorkflowStatusOptions,
   ManagedWorkflowStatus,
   ManagedWorkflowStatusReport,
 } from './types';
+
+export { computeDefinitionBinding } from './lib/definition_binding';
+export type { DefinitionBindingInput } from './lib/definition_binding';

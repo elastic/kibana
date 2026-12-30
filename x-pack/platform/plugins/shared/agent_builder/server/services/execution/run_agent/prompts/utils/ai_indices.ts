@@ -5,15 +5,19 @@
  * 2.0.
  */
 
+import { kiRetrievalSkillId } from '@kbn/agent-builder-common';
+import { internalTools } from '@kbn/agent-builder-common/tools';
 import { cleanPrompt } from '@kbn/agent-builder-genai-utils/prompts';
+import { sanitizeToolId } from '@kbn/agent-builder-genai-utils/langchain';
 import type { AiIndexCatalogEntry } from '../../types';
+import { getResolvedAiIndices } from '../../utils/resolve_ai_index_catalog';
 
-const PRIVILEGES_PATH = 'permissions.kibana.privileges';
-const SPACE_FIELD = `${PRIVILEGES_PATH}.space`;
+const recallTool = sanitizeToolId(internalTools.recall);
 
 /**
- * Builds the AI INDICES prompt section from the resolved catalog. Empty when disabled or when
- * the catalog has no entries.
+ * Builds the AI INDICES prompt section from the resolved catalog: the agent's AI Indices and when
+ * to recall from them, with the `ki-retrieval` skill for what recall cannot do. Empty when the run
+ * offers no memory tools, or when no AI Index resolved.
  */
 export const getAiIndicesInstructions = ({
   enabled,
@@ -24,82 +28,35 @@ export const getAiIndicesInstructions = ({
   catalog: AiIndexCatalogEntry[];
   spaceId: string;
 }): string => {
-  if (!enabled || catalog.length === 0) {
+  if (!enabled) {
     return '';
   }
 
-  // Unresolved entries are omitted: the id is not a valid `FROM` target.
-  const entries = catalog
-    .filter(({ esqlTarget }) => esqlTarget !== undefined)
-    .map(
-      ({ esqlTarget, description }) =>
-        `- \`${esqlTarget}\`${description ? ` — ${description}` : ''}`
-    );
-  const catalogSection =
-    entries.length > 0 ? `Available to this agent:\n\n${entries.join('\n')}` : '';
-
-  // Mirrors `buildVisibilityFilter` in the SML service, minus its `terms_set` privilege check —
-  // the agent only scopes by space.
-  //
-  // `ignore_unmapped` is the one addition: this filter runs across every `ai-index-*` the agent can
-  // reach and most do not map `permissions.kibana.privileges` at all, where a `nested` clause errors
-  // out by default instead of leaving those documents alone.
-  const spaceFilter = {
-    bool: {
-      should: [
-        {
-          bool: {
-            must_not: {
-              nested: {
-                path: PRIVILEGES_PATH,
-                query: { match_all: {} },
-                ignore_unmapped: true,
-              },
-            },
-          },
-        },
-        {
-          nested: {
-            path: PRIVILEGES_PATH,
-            ignore_unmapped: true,
-            query: {
-              bool: {
-                should: [{ term: { [SPACE_FIELD]: spaceId } }, { term: { [SPACE_FIELD]: '*' } }],
-                minimum_should_match: 1,
-              },
-            },
-          },
-        },
-      ],
-      minimum_should_match: 1,
-    },
-  };
+  // Unresolved entries are omitted: the AI Index is not registered in this space, or the caller cannot read it.
+  const entries = getResolvedAiIndices(catalog).map(
+    ({ id, description }) => `- Registry ID: \`${id}\`${description ? ` — ${description}` : ''}`
+  );
+  if (entries.length === 0) {
+    return '';
+  }
 
   return cleanPrompt(`
 ## AI INDICES
 
-An AI index stores Knowledge Indicators (KIs): context prepared for agents, such as data descriptions, summaries, access patterns, queries, or records of Kibana resources. A KI may answer a question directly or help locate and use another source. AI indices are Elasticsearch indices named \`ai-index-idx-*\`, or data streams named \`ai-index-ds-*\`. Use \`execute_esql\` for direct AI-index queries, and follow specialized tool instructions when they apply.
+An AI Index stores Knowledge Indicators (KIs): context prepared for agents, such as data descriptions, summaries, access patterns, queries, or records of Kibana resources. A KI may answer a question directly or help locate and use another source. AI Indices are Elasticsearch indices named \`ai-index-idx-*\`, or data streams named \`ai-index-ds-*\`.
 
-Search relevant AI indices before broader retrieval when their KIs may help. If they do not cover the question, continue with other relevant data or tools. Fields differ between AI indices, so check what an index holds before filtering on one.
+Available to this agent:
 
-${catalogSection}
+${entries.join('\n')}
 
-### Space scoping
+When the user's request relates to what one of these AI Indices describes, call \`${recallTool}\` with the request as a plain-text query before broader retrieval. Judge an AI Index with no description by its ID. If no AI Index relates to the request and the user does not refer to an earlier conversation, do not call \`${recallTool}\`. If the results do not cover the question, continue with other relevant data or tools.
 
-Documents in an AI index may be restricted to a single Kibana space. This conversation runs in the space \`${spaceId}\`.
+\`${recallTool}\` searches these AI Indices by default. Search the current user's earlier conversations and saved memories only when the request needs them: when the user refers to an earlier conversation or something they told you before, or when the KIs show the answer was worked out in an earlier conversation. Then call \`${recallTool}\` with \`include\` set to \`session_events\` for what was said, \`session_memory\` for saved memories, or both. Use terms from the user's request or from the KIs as the query, for example to find earlier conversations where a term from a KI is mentioned. To read more of one conversation, call \`${recallTool}\` again with its \`session_id\` in \`session_ids\` and \`include\` set to \`session_events\`.
 
-An index is space-aware when its documents carry \`${PRIVILEGES_PATH}\`: one entry per space the document belongs to, each naming that space in its \`space\` field. An entry whose \`space\` is \`*\` means the document belongs to every space. Documents are visible from every space when their index is not space-aware — most AI indices do not define that field at all — and so is a document that carries the field but no entries.
+From AI Indices \`${recallTool}\` returns the best-matching KIs only. To count or group KIs, or to filter them on exact field values such as type or tag, load the \`${kiRetrievalSkillId}\` skill.
 
-When you query AI indices with \`execute_esql\`, pass the query and space \`filter\` together. Adapt the query to the task, but copy the filter verbatim:
+Query everything else, including a source a KI points you to, with your other data tools, such as \`generate_esql\` and \`execute_esql\`, as you would without AI Indices.
 
-\`\`\`json
-${JSON.stringify({ query: 'FROM ai-index-* | LIMIT 100', filter: spaceFilter })}
-\`\`\`
-
-Two caveats:
-
-- Use that filter as written. \`ignore_unmapped\` is what keeps indices that are not space-aware in the query — without it Elasticsearch fails the whole query on those indices instead of returning their documents.
-- Do not express the space condition as a \`WHERE\` clause. \`${PRIVILEGES_PATH}\` is a \`nested\` field, and ES|QL cannot reference nested fields as columns at all, so the condition only works in the \`filter\`.
-
+This conversation runs in the space \`${spaceId}\`.
 `);
 };

@@ -46,9 +46,10 @@ export type ManagementId =
   | 'dataViews'
   | 'data_quality'
   | 'data_usage'
-  | 'episodes'
   | 'content_connectors'
+  | 'web_crawls'
   | 'data_federation'
+  | 'esql_views'
   | 'filesManagement'
   | 'license_management'
   | 'index_lifecycle_management'
@@ -68,7 +69,9 @@ export type ManagementId =
   | 'role_mappings'
   | 'roles'
   | 'rollup_jobs'
+  | 'search_boost'
   | 'search_sessions'
+  | 'service_accounts'
   | 'settings'
   | 'snapshot_restore'
   | 'spaces'
@@ -76,8 +79,6 @@ export type ManagementId =
   | 'tags'
   | 'trained_models'
   | 'transform'
-  | 'action_policies'
-  | 'execution_history'
   | 'rules'
   | 'triggersActions'
   | 'triggersActionsAlerts'
@@ -85,7 +86,8 @@ export type ManagementId =
   | 'upgrade_assistant'
   | 'users'
   | 'watcher'
-  | 'genAiSettings';
+  | 'genAiSettings'
+  | 'aiAnonymizationSettings';
 
 export type ManagementDeepLinkId = MonitoringAppId | `${ManagementAppId}:${ManagementId}`;
 

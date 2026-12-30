@@ -7,18 +7,21 @@
 
 import type { InfiniteData } from '@kbn/react-query';
 import { QueryClient } from '@kbn/react-query';
+import {
+  ConversationParentRelation,
+  type Conversation,
+  type Thread,
+} from '@kbn/agent-builder-common';
 
 import type {
   ListConversationsResponse,
   ListConversationsResponseItem,
 } from '../../../common/http_api/conversations';
-import type { ConversationsService } from '../../services/conversations/conversations_service';
 import { queryKeys } from '../query_keys';
 import {
-  insertSidebarConversationListRow,
+  collectCachedThreadIds,
   movePinnedConversationBetweenLists,
   patchConversationList,
-  removeSidebarConversationListRow,
 } from './conversation_sidebar_list_cache';
 
 type ConversationListCache = InfiniteData<ListConversationsResponse>;
@@ -39,7 +42,23 @@ const buildItem = (
   title,
   created_at: '2020-01-01T00:00:00.000Z',
   updated_at: '2020-01-01T00:00:00.000Z',
-  permissions: { rename: true, delete: true, update_access_control: true },
+  permissions: { rename: true, delete: true, update_access_control: true, feedback: true },
+  ...extra,
+});
+
+const buildThread = (id: string, title = 'Thread title', extra: Partial<Thread> = {}): Thread => ({
+  id,
+  user: { id: 'u', username: 'kim' },
+  title,
+  created_at: '2020-01-02T00:00:00.000Z',
+  updated_at: '2020-01-02T00:00:00.000Z',
+  read: true,
+  permissions: {
+    rename: true,
+    delete: false,
+    update_access_control: false,
+    feedback: true,
+  },
   ...extra,
 });
 
@@ -58,245 +77,14 @@ const buildCache = (...pages: ListConversationsResponse[]): ConversationListCach
   pageParams: pages.map((_, i) => (i === 0 ? undefined : i + 1)),
 });
 
-const buildConversationsService = (response?: ListConversationsResponse) =>
-  ({
-    list: jest.fn().mockResolvedValue(response ?? buildPage([])),
-  } as unknown as ConversationsService);
-
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 
 describe('conversation_sidebar_list_cache', () => {
   const agentId = 'ag';
-  const unpinnedKey = queryKeys.conversations.byAgent(agentId, { pinned: false });
-  const pinnedKey = queryKeys.conversations.byAgent(agentId, { pinned: true });
-  // EmbeddableConversationList queries without a pinned filter → pinned: null key.
-  const allKey = queryKeys.conversations.byAgent(agentId);
-
-  // -------------------------------------------------------------------------
-  describe('insertSidebarConversationListRow', () => {
-    it('prefetches the server list when the cache is empty, then prepends', async () => {
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const existing = [buildItem('existing-1'), buildItem('existing-2')];
-      const conversationsService = buildConversationsService(buildPage(existing, 1, 2));
-
-      const inserted = await insertSidebarConversationListRow({
-        queryClient,
-        conversationsService,
-        agentId,
-        conversationId: 'c1',
-        title: 'New conversation',
-      });
-
-      expect(inserted).toBe(true);
-      // Service is called with the correct params for page 1 of the unpinned list.
-      expect(conversationsService.list).toHaveBeenCalledWith({ agentId, pinned: false, page: 1 });
-      const cached = queryClient.getQueryData<ConversationListCache>(unpinnedKey);
-      expect(cached?.pages[0].results.map((c) => c.id)).toEqual(['c1', 'existing-1', 'existing-2']);
-      // total is bumped
-      expect(cached?.pages[0].pagination.total).toBe(3);
-    });
-
-    it('prefetch stores data in InfiniteData shape (pages / pageParams), not a flat array', async () => {
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const conversationsService = buildConversationsService(buildPage([buildItem('e1')]));
-
-      await insertSidebarConversationListRow({
-        queryClient,
-        conversationsService,
-        agentId,
-        conversationId: 'c1',
-        title: 'New',
-      });
-
-      const cached = queryClient.getQueryData<ConversationListCache>(unpinnedKey);
-      expect(Array.isArray(cached)).toBe(false);
-      expect(cached).toHaveProperty('pages');
-      expect(cached).toHaveProperty('pageParams');
-    });
-
-    it('does not prefetch when the cache already has data', async () => {
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      queryClient.setQueryData<ConversationListCache>(
-        unpinnedKey,
-        buildCache(buildPage([buildItem('existing-1')]))
-      );
-      const conversationsService = buildConversationsService();
-
-      const inserted = await insertSidebarConversationListRow({
-        queryClient,
-        conversationsService,
-        agentId,
-        conversationId: 'c1',
-        title: 'New conversation',
-      });
-
-      expect(inserted).toBe(true);
-      expect(conversationsService.list).not.toHaveBeenCalled();
-      const cached = queryClient.getQueryData<ConversationListCache>(unpinnedKey);
-      expect(cached?.pages[0].results.map((c) => c.id)).toEqual(['c1', 'existing-1']);
-    });
-
-    it('does not duplicate an existing row and returns false', async () => {
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      queryClient.setQueryData<ConversationListCache>(
-        unpinnedKey,
-        buildCache(buildPage([buildItem('c1')]))
-      );
-      const conversationsService = buildConversationsService();
-
-      const inserted = await insertSidebarConversationListRow({
-        queryClient,
-        conversationsService,
-        agentId,
-        conversationId: 'c1',
-        title: 'placeholder',
-      });
-
-      expect(inserted).toBe(false);
-      const cached = queryClient.getQueryData<ConversationListCache>(unpinnedKey);
-      expect(cached?.pages[0].results).toHaveLength(1);
-    });
-
-    it('still inserts when the prefetch fails', async () => {
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const conversationsService = {
-        list: jest.fn().mockRejectedValue(new Error('network')),
-      } as unknown as ConversationsService;
-
-      const inserted = await insertSidebarConversationListRow({
-        queryClient,
-        conversationsService,
-        agentId,
-        conversationId: 'c1',
-        title: 'New conversation',
-      });
-
-      expect(inserted).toBe(true);
-      const cached = queryClient.getQueryData<ConversationListCache>(unpinnedKey);
-      expect(cached?.pages[0].results.map((c) => c.id)).toEqual(['c1']);
-    });
-
-    it('also inserts into the pinned:null (all-conversations) cache used by EmbeddableConversationList', async () => {
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      // Seed the all-conversations (pinned:null) cache that the embeddable uses.
-      queryClient.setQueryData<ConversationListCache>(
-        allKey,
-        buildCache(buildPage([buildItem('existing-1')], 1, 1))
-      );
-      // Also seed the unpinned cache so no prefetch is triggered.
-      queryClient.setQueryData<ConversationListCache>(
-        unpinnedKey,
-        buildCache(buildPage([buildItem('existing-1')], 1, 1))
-      );
-      const conversationsService = buildConversationsService();
-
-      await insertSidebarConversationListRow({
-        queryClient,
-        conversationsService,
-        agentId,
-        conversationId: 'c-new',
-        title: 'New',
-      });
-
-      const cachedAll = queryClient.getQueryData<ConversationListCache>(allKey);
-      expect(cachedAll?.pages[0].results.map((c) => c.id)).toContain('c-new');
-      expect(cachedAll?.pages[0].pagination.total).toBe(2);
-    });
-
-    it('does not duplicate a row that already exists on a later loaded page', async () => {
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      // c1 is on page 2; page 1 only contains c2.
-      queryClient.setQueryData<ConversationListCache>(
-        unpinnedKey,
-        buildCache(buildPage([buildItem('c2')], 1, 2), buildPage([buildItem('c1')], 2, 2))
-      );
-      const conversationsService = buildConversationsService();
-
-      const inserted = await insertSidebarConversationListRow({
-        queryClient,
-        conversationsService,
-        agentId,
-        conversationId: 'c1',
-        title: 'placeholder',
-      });
-
-      expect(inserted).toBe(false);
-      const cached = queryClient.getQueryData<ConversationListCache>(unpinnedKey);
-      // c1 must not appear in page 1.
-      expect(cached?.pages[0].results.map((c) => c.id)).not.toContain('c1');
-      // total must not be incremented.
-      expect(cached?.pages[0].pagination.total).toBe(2);
-    });
-  });
-
-  // -------------------------------------------------------------------------
-  describe('removeSidebarConversationListRow', () => {
-    it('removes the matching row by id and decrements total', () => {
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      queryClient.setQueryData<ConversationListCache>(
-        unpinnedKey,
-        buildCache(buildPage([buildItem('c1'), buildItem('c2')], 1, 2))
-      );
-
-      removeSidebarConversationListRow({ queryClient, agentId, conversationId: 'c1' });
-
-      const cached = queryClient.getQueryData<ConversationListCache>(unpinnedKey);
-      expect(cached?.pages[0].results.map((c) => c.id)).toEqual(['c2']);
-      expect(cached?.pages[0].pagination.total).toBe(1);
-    });
-
-    it('applies to all list variants under the prefix', () => {
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      // Populate both pinned and unpinned caches.
-      queryClient.setQueryData<ConversationListCache>(
-        unpinnedKey,
-        buildCache(buildPage([buildItem('c1'), buildItem('c2')], 1, 2))
-      );
-      queryClient.setQueryData<ConversationListCache>(
-        pinnedKey,
-        buildCache(buildPage([buildItem('c1', agentId, 't', { pinned: true })], 1, 1))
-      );
-
-      removeSidebarConversationListRow({ queryClient, agentId, conversationId: 'c1' });
-
-      const unpinned = queryClient.getQueryData<ConversationListCache>(unpinnedKey);
-      expect(unpinned?.pages[0].results.map((c) => c.id)).toEqual(['c2']);
-      const pinned = queryClient.getQueryData<ConversationListCache>(pinnedKey);
-      expect(pinned?.pages[0].results).toHaveLength(0);
-    });
-
-    it('is a no-op when the cache is empty', () => {
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      removeSidebarConversationListRow({ queryClient, agentId, conversationId: 'c1' });
-      expect(queryClient.getQueryData<ConversationListCache>(unpinnedKey)).toBeUndefined();
-    });
-
-    it('only decrements total in the list variant that actually contained the deleted row', () => {
-      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      // c1 and c2 are unpinned; the pinned list contains a different conversation (c3).
-      queryClient.setQueryData<ConversationListCache>(
-        unpinnedKey,
-        buildCache(buildPage([buildItem('c1'), buildItem('c2')], 1, 2))
-      );
-      queryClient.setQueryData<ConversationListCache>(
-        pinnedKey,
-        buildCache(buildPage([buildItem('c3', agentId, 't', { pinned: true })], 1, 1))
-      );
-
-      removeSidebarConversationListRow({ queryClient, agentId, conversationId: 'c1' });
-
-      const unpinned = queryClient.getQueryData<ConversationListCache>(unpinnedKey);
-      expect(unpinned?.pages[0].results.map((c) => c.id)).toEqual(['c2']);
-      expect(unpinned?.pages[0].pagination.total).toBe(1); // correctly decremented
-
-      const pinned = queryClient.getQueryData<ConversationListCache>(pinnedKey);
-      expect(pinned?.pages[0].results.map((c) => c.id)).toEqual(['c3']); // unchanged
-      // Must NOT be decremented — c1 was never in the pinned list.
-      expect(pinned?.pages[0].pagination.total).toBe(1);
-    });
-  });
+  const unpinnedKey = queryKeys.conversations.list({ agentId, pinned: false });
+  const pinnedKey = queryKeys.conversations.list({ agentId, pinned: true });
 
   // -------------------------------------------------------------------------
   describe('patchConversationList', () => {
@@ -364,6 +152,87 @@ describe('conversation_sidebar_list_cache', () => {
       });
       expect(queryClient.getQueryData<ConversationListCache>(unpinnedKey)).toBeUndefined();
     });
+
+    it('patches a nested thread inside results[].threads without modifying sibling threads', () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      queryClient.setQueryData<ConversationListCache>(
+        unpinnedKey,
+        buildCache(
+          buildPage([
+            buildItem('parent-1', agentId, 'Parent', {
+              threads: {
+                results: [
+                  buildThread('thread-1', 'Old title', { read: false }),
+                  buildThread('thread-2', 'Other thread', { read: true }),
+                ],
+                total: 2,
+              },
+            }),
+          ])
+        )
+      );
+
+      patchConversationList({
+        queryClient,
+        agentId,
+        conversationId: 'thread-1',
+        values: { title: 'Renamed thread', read: true },
+      });
+
+      const cached = queryClient.getQueryData<ConversationListCache>(unpinnedKey);
+      const threads = cached?.pages[0].results[0].threads?.results;
+      expect(threads?.[0].title).toBe('Renamed thread');
+      expect(threads?.[0].read).toBe(true);
+      expect(threads?.[1].title).toBe('Other thread');
+      expect(threads?.[1].read).toBe(true);
+    });
+
+    it('preserves cache reference when patching a nested thread with unchanged values', () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      queryClient.setQueryData<ConversationListCache>(
+        unpinnedKey,
+        buildCache(
+          buildPage([
+            buildItem('parent-1', agentId, 'Parent', {
+              threads: {
+                results: [buildThread('thread-1', 'Same title', { read: true })],
+                total: 1,
+              },
+            }),
+          ])
+        )
+      );
+      const before = queryClient.getQueryData<ConversationListCache>(unpinnedKey);
+
+      patchConversationList({
+        queryClient,
+        agentId,
+        conversationId: 'thread-1',
+        values: { title: 'Same title', read: true },
+      });
+
+      expect(queryClient.getQueryData<ConversationListCache>(unpinnedKey)).toBe(before);
+    });
+
+    it('patches agent-less list caches', () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const agentlessKey = queryKeys.conversations.list();
+
+      queryClient.setQueryData<ConversationListCache>(
+        agentlessKey,
+        buildCache(buildPage([buildItem('A', agentId, 'Old title')]))
+      );
+
+      patchConversationList({
+        queryClient,
+        conversationId: 'A',
+        values: { title: 'Updated title' },
+      });
+
+      expect(
+        queryClient.getQueryData<ConversationListCache>(agentlessKey)?.pages[0].results[0].title
+      ).toBe('Updated title');
+    });
   });
 
   // -------------------------------------------------------------------------
@@ -421,6 +290,98 @@ describe('conversation_sidebar_list_cache', () => {
       expect(unpinned?.pages[0].pagination.total).toBe(2);
     });
 
+    it('inserts the row by updated_at instead of at the top of the target list', () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      queryClient.setQueryData<ConversationListCache>(
+        unpinnedKey,
+        buildCache(
+          buildPage([buildItem('old', agentId, 't', { updated_at: '2020-01-02T00:00:00.000Z' })])
+        )
+      );
+      queryClient.setQueryData<ConversationListCache>(
+        pinnedKey,
+        buildCache(
+          buildPage(
+            [
+              buildItem('newest', agentId, 't', {
+                pinned: true,
+                updated_at: '2025-03-01T00:00:00.000Z',
+              }),
+              buildItem('oldest', agentId, 't', {
+                pinned: true,
+                updated_at: '2019-01-01T00:00:00.000Z',
+              }),
+            ],
+            1,
+            2
+          )
+        )
+      );
+
+      movePinnedConversationBetweenLists({
+        queryClient,
+        agentId,
+        conversationId: 'old',
+        pinned: true,
+      });
+
+      const pinned = queryClient.getQueryData<ConversationListCache>(pinnedKey);
+      expect(pinned?.pages[0].results.map((c) => c.id)).toEqual(['newest', 'old', 'oldest']);
+      expect(pinned?.pages[0].pagination.total).toBe(3);
+    });
+
+    it('appends a row older than every loaded row when the whole list is loaded', () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      queryClient.setQueryData<ConversationListCache>(
+        unpinnedKey,
+        buildCache(
+          buildPage([buildItem('old', agentId, 't', { updated_at: '2018-01-01T00:00:00.000Z' })])
+        )
+      );
+      queryClient.setQueryData<ConversationListCache>(
+        pinnedKey,
+        buildCache(
+          buildPage([buildItem('a', agentId, 't', { pinned: true })], 1, 2),
+          buildPage([buildItem('b', agentId, 't', { pinned: true })], 2, 2)
+        )
+      );
+
+      movePinnedConversationBetweenLists({
+        queryClient,
+        agentId,
+        conversationId: 'old',
+        pinned: true,
+      });
+
+      const pinned = queryClient.getQueryData<ConversationListCache>(pinnedKey);
+      expect(pinned?.pages.map((p) => p.results.map((c) => c.id))).toEqual([['a'], ['b', 'old']]);
+    });
+
+    it('skips inserting a row older than every loaded row when more pages remain', () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      queryClient.setQueryData<ConversationListCache>(
+        unpinnedKey,
+        buildCache(
+          buildPage([buildItem('old', agentId, 't', { updated_at: '2018-01-01T00:00:00.000Z' })])
+        )
+      );
+      queryClient.setQueryData<ConversationListCache>(
+        pinnedKey,
+        buildCache(buildPage([buildItem('a', agentId, 't', { pinned: true })], 1, 60))
+      );
+
+      movePinnedConversationBetweenLists({
+        queryClient,
+        agentId,
+        conversationId: 'old',
+        pinned: true,
+      });
+
+      const pinned = queryClient.getQueryData<ConversationListCache>(pinnedKey);
+      expect(pinned?.pages[0].results.map((c) => c.id)).toEqual(['a']);
+      expect(pinned?.pages[0].pagination.total).toBe(61);
+    });
+
     it('is a no-op on the target when the source conversation is not found', () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       queryClient.setQueryData<ConversationListCache>(
@@ -476,6 +437,93 @@ describe('conversation_sidebar_list_cache', () => {
 
       // The updater must return the original `prev` reference, not a new object.
       expect(queryClient.getQueryData<ConversationListCache>(unpinnedKey)).toBe(sourceCache);
+    });
+
+    it('moves a parent row with its threads intact between pinned and unpinned caches', () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const parentThreads = {
+        results: [buildThread('thread-1', 'Nested thread')],
+        total: 1,
+      };
+
+      queryClient.setQueryData<ConversationListCache>(
+        unpinnedKey,
+        buildCache(
+          buildPage([buildItem('parent-1', agentId, 'Parent', { threads: parentThreads })])
+        )
+      );
+      queryClient.setQueryData<ConversationListCache>(pinnedKey, buildCache(buildPage([], 1, 0)));
+
+      movePinnedConversationBetweenLists({
+        queryClient,
+        agentId,
+        conversationId: 'parent-1',
+        pinned: true,
+      });
+
+      const unpinned = queryClient.getQueryData<ConversationListCache>(unpinnedKey);
+      const pinned = queryClient.getQueryData<ConversationListCache>(pinnedKey);
+      expect(unpinned?.pages[0].results).toHaveLength(0);
+      expect(pinned?.pages[0].results).toHaveLength(1);
+      expect(pinned?.pages[0].results[0].id).toBe('parent-1');
+      expect(pinned?.pages[0].results[0].pinned).toBe(true);
+      expect(pinned?.pages[0].results[0].threads).toEqual(parentThreads);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  describe('collectCachedThreadIds', () => {
+    it('collects thread IDs from both list caches and single-conversation caches', () => {
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+      queryClient.setQueryData<ConversationListCache>(
+        unpinnedKey,
+        buildCache(
+          buildPage([
+            buildItem('parent-1', agentId, 'Parent 1', {
+              threads: {
+                results: [buildThread('thread-1'), buildThread('thread-2')],
+                total: 3,
+              },
+            }),
+            buildItem('parent-2', agentId, 'Parent 2', {
+              threads: {
+                results: [buildThread('other-thread')],
+                total: 1,
+              },
+            }),
+          ])
+        )
+      );
+
+      const olderThread: Conversation = {
+        id: 'thread-3',
+        agent_id: agentId,
+        user: { id: 'u', username: 'kim' },
+        title: 'Older thread outside top 5',
+        created_at: '2020-01-01T00:00:00.000Z',
+        updated_at: '2020-01-01T00:00:00.000Z',
+        rounds: [],
+        parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+      };
+      const subagentChild: Conversation = {
+        id: 'subagent-1',
+        agent_id: agentId,
+        user: { id: 'u', username: 'kim' },
+        title: 'Subagent child',
+        created_at: '2020-01-01T00:00:00.000Z',
+        updated_at: '2020-01-01T00:00:00.000Z',
+        rounds: [],
+        parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.subagent },
+      };
+      queryClient.setQueryData(queryKeys.conversations.byId('thread-3'), olderThread);
+      queryClient.setQueryData(queryKeys.conversations.byId('subagent-1'), subagentChild);
+
+      expect(Array.from(collectCachedThreadIds(queryClient, 'parent-1')).sort()).toEqual([
+        'thread-1',
+        'thread-2',
+        'thread-3',
+      ]);
     });
   });
 });

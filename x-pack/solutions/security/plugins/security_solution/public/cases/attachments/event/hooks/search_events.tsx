@@ -6,9 +6,9 @@
  */
 
 import type { DataView } from '@kbn/data-views-plugin/common';
-import { AbortError } from '@kbn/kibana-utils-plugin/common';
+import { AbortError } from '@kbn/kibana-utils-common';
 import type { SortColumnTable } from '@kbn/securitysolution-data-table';
-import type { TimelineItem } from '@kbn/timelines-plugin/common';
+import type { TimelineItem } from '@kbn/securitysolution-timeline-common';
 import { lastValueFrom } from 'rxjs';
 import { KibanaServices } from '../../../../common/lib/kibana';
 

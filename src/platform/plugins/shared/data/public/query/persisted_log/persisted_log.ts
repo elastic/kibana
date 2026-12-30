@@ -10,7 +10,7 @@
 import { cloneDeep, isEqual, remove, take } from 'lodash';
 import type { Observable } from 'rxjs';
 import { BehaviorSubject, defer, finalize, map } from 'rxjs';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 
 const defaultIsDuplicate = (oldItem: any, newItem: any) => {
   return isEqual(oldItem, newItem);

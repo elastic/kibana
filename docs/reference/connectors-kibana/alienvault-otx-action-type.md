@@ -9,6 +9,8 @@ applies_to:
 
 The AlienVault OTX (Open Threat Exchange) connector communicates with the AlienVault OTX API to retrieve community-driven threat intelligence.
 
+You can use this connector in **Agent Builder** and **Workflows**.
+
 ## Create connectors in {{kib}} [define-alienvault-otx-ui]
 
 You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**. For example:
@@ -30,11 +32,13 @@ Get Indicator
 :   Retrieve information about a specific indicator (IP, domain, hash, URL).  
     - **Indicator Type** (required): Type of indicator (IPv4, IPv6, domain, hostname, url, FileHash-MD5, FileHash-SHA1, FileHash-SHA256).  
     - **Indicator** (required): The indicator value to look up.  
-    - **Section** (optional): Specific section to retrieve.
+    - **Section** (optional): Specific section to retrieve (default `general`). IP addresses have `general`, `reputation`, `geo`, `malware`, `url_list`, and `passive_dns`; domains and hostnames have the same sections except `reputation`; URLs have `general` and `url_list`; file hashes have `general` and `analysis`.
 
 Search Pulses
 :   Search for threat pulses (threat intelligence reports).  
-    - **Query** (optional): Search query string.  
+    - **Query** (optional): Search query string. What it searches depends on your version:
+        - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` With a query, the action searches all public pulses. Without one, it lists the pulses you subscribe to.
+        - {applies_to}`stack: preview 9.3-9.6` With or without a query, the action returns only the pulses you subscribe to.  
     - **Page** (optional): Page number (default 1).  
     - **Limit** (optional): Results per page (1-100, default 20).
 

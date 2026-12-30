@@ -14,7 +14,8 @@ import type { GetFieldsOptions, IDataViewsApiClient } from '../../common';
 import type { FieldsForWildcardResponse } from '../../common/types';
 import { FIELDS_FOR_WILDCARD_PATH, FIELDS_PATH } from '../../common/constants';
 
-const API_BASE_URL: string = `/api/index_patterns/`;
+const HAS_USER_INDEX_PATTERN_PATH = '/api/index_patterns/has_user_index_pattern';
+type DataViewsReadPath = typeof FIELDS_PATH | typeof HAS_USER_INDEX_PATTERN_PATH;
 const version = '1';
 
 async function sha1(str: string) {
@@ -74,7 +75,7 @@ export class DataViewsApiClient implements IDataViewsApiClient {
   }
 
   private async _request<T = unknown>(
-    url: string,
+    readPath: DataViewsReadPath,
     query?: {},
     body?: string,
     forceRefresh?: boolean,
@@ -88,8 +89,14 @@ export class DataViewsApiClient implements IDataViewsApiClient {
     const headers = userHash ? { 'user-hash': userHash } : undefined;
 
     const request = body
-      ? this.http.post<T>(url, { query, body, version, asResponse, signal: abortSignal })
-      : this.http.fetch<T>(url, {
+      ? this.http.post<T>(FIELDS_FOR_WILDCARD_PATH, {
+          query,
+          body,
+          version,
+          asResponse,
+          signal: abortSignal,
+        })
+      : this.http.fetch<T>(readPath, {
           query,
           version,
           ...cacheOptions,
@@ -118,10 +125,6 @@ export class DataViewsApiClient implements IDataViewsApiClient {
     });
   }
 
-  private _getUrl(path: string[]) {
-    return API_BASE_URL + path.filter(Boolean).map(encodeURIComponent).join('/');
-  }
-
   /**
    * Get field list for a given index pattern
    * @param options options for fields request
@@ -143,13 +146,10 @@ export class DataViewsApiClient implements IDataViewsApiClient {
     } = options;
     const projectRouting = options.projectRouting ?? this.getGlobalProjectRouting?.();
     const body = getFieldsForWildcardRequestBody({ ...options, projectRouting });
-    // Use internal path when we have a body (indexFilter, runtimeMappings, or projectRouting)
-    const hasBody = Boolean(body);
-    const path = hasBody ? FIELDS_FOR_WILDCARD_PATH : FIELDS_PATH;
-    const versionQueryParam = hasBody ? {} : { apiVersion: version };
+    const versionQueryParam = body ? {} : { apiVersion: version };
 
     return this._request<FieldsForWildcardResponse>(
-      path,
+      FIELDS_PATH,
       {
         pattern,
         meta_fields: metaFields,
@@ -180,9 +180,7 @@ export class DataViewsApiClient implements IDataViewsApiClient {
    * Does a user created data view exist?
    */
   async hasUserDataView(): Promise<boolean> {
-    const response = await this._request<{ result: boolean }>(
-      this._getUrl(['has_user_index_pattern'])
-    );
+    const response = await this._request<{ result: boolean }>(HAS_USER_INDEX_PATTERN_PATH);
 
     return response?.body?.result ?? false;
   }

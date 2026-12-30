@@ -4,10 +4,9 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { setTimeout } from 'timers/promises';
-
 import { errors as EsErrors } from '@elastic/elasticsearch';
 import type { Logger } from '@kbn/logging';
+import { retryTransientEsErrors as retryWithBackoff } from '@kbn/core-elasticsearch-server-utils';
 
 const MAX_ATTEMPTS = 5;
 
@@ -19,43 +18,48 @@ const retryResponseStatuses = [
 
 const retryMessages = ['no_shard_available_action_exception'];
 
-const isRetryableError = (e: any, additionalResponseStatuses: number[] = []) =>
-  retryMessages.some((msg) => e.message.includes(msg)) ||
+interface RetryOptions {
+  logger?: Logger;
+  /**
+   * Upper bound on retries, for a caller that is itself on a retry loop or has less time than the
+   * default backoff takes. Defaults to `MAX_ATTEMPTS`; `0` disables retrying.
+   */
+  maxAttempts?: number;
+  additionalResponseStatuses?: number[];
+  additionalRetryMessages?: string[];
+}
+
+const isRetryableError = (
+  e: Error,
+  additionalResponseStatuses: number[] = [],
+  additionalRetryMessages: string[] = []
+) =>
+  [...retryMessages, ...additionalRetryMessages].some((msg) => e.message.includes(msg)) ||
   e instanceof EsErrors.NoLivingConnectionsError ||
   e instanceof EsErrors.ConnectionError ||
   e instanceof EsErrors.TimeoutError ||
   (e instanceof EsErrors.ResponseError &&
-    [...retryResponseStatuses, ...additionalResponseStatuses].includes(e?.statusCode!));
+    [...retryResponseStatuses, ...additionalResponseStatuses].includes(e.statusCode ?? 0));
 
 /**
  * Retries any transient network or configuration issues encountered from Elasticsearch with an exponential backoff.
+ * Delays are jittered: each wait falls between the backoff and twice that.
  * Should only be used to wrap operations that are idempotent and can be safely executed more than once.
  */
-export const retryTransientEsErrors = async <T>(
+export const retryTransientEsErrors = <T>(
   esCall: () => Promise<T>,
   {
     logger,
-    attempt = 0,
+    maxAttempts = MAX_ATTEMPTS,
     additionalResponseStatuses = [],
-  }: { logger?: Logger; attempt?: number; additionalResponseStatuses?: number[] } = {}
-): Promise<T> => {
-  try {
-    return await esCall();
-  } catch (e) {
-    if (attempt < MAX_ATTEMPTS && isRetryableError(e, additionalResponseStatuses)) {
-      const retryCount = attempt + 1;
-      const retryDelaySec = Math.min(Math.pow(2, retryCount), 64); // 2s, 4s, 8s, 16s, 32s, 64s, 64s, 64s ...
-
-      logger?.warn(
-        `Retrying Elasticsearch operation after [${retryDelaySec}s] due to error: ${e.toString()} ${
-          e.stack
-        }`
-      );
-
-      await setTimeout(retryDelaySec * 1000);
-      return retryTransientEsErrors(esCall, { logger, attempt: retryCount });
-    }
-
-    throw e;
-  }
-};
+    additionalRetryMessages = [],
+  }: RetryOptions = {}
+): Promise<T> =>
+  retryWithBackoff(esCall, {
+    logger,
+    maxRetries: maxAttempts,
+    initialDelayMs: 2_000,
+    maxDelayMs: 64_000,
+    isRetryable: (error) =>
+      isRetryableError(error, additionalResponseStatuses, additionalRetryMessages),
+  });

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ServiceAnomaliesResponse } from '@kbn/apm-types';
+import type { ServiceAnomaliesResponse, ServiceMapServiceStats } from '@kbn/apm-types';
 import { MarkerType } from '@xyflow/react';
 import { DEFAULT_EDGE_COLOR } from './constants';
 import { transformToReactFlow } from './transform_to_react_flow';
@@ -181,6 +181,103 @@ describe('transformToReactFlow', () => {
           }),
         })
       );
+    });
+  });
+
+  describe('when the services carry stats (service map grouping enabled)', () => {
+    const javaStats: ServiceMapServiceStats = {
+      transactionType: 'request',
+      throughput: 12,
+      failedTransactionRate: 0.1,
+      latency: 2500,
+      requestCount: 180,
+    };
+    const pythonStats: ServiceMapServiceStats = { ...javaStats, throughput: 3, requestCount: 45 };
+
+    const withStats = (service: ServicesResponse, stats: ServiceMapServiceStats) => ({
+      ...service,
+      stats,
+    });
+
+    it('keeps the stats of a standalone service', () => {
+      const rawResponse = createMockRawResponse({
+        servicesData: [withStats(createServiceData('opbeans-java', 'java'), javaStats)],
+      });
+
+      const result = transformToReactFlow(rawResponse);
+
+      expect(result.nodes[0].data).toEqual(expect.objectContaining({ stats: javaStats }));
+    });
+
+    it('adds the stats to services that come from the connections', () => {
+      const rawResponse = createMockRawResponse({
+        servicesData: [
+          withStats(createServiceData('opbeans-java', 'java'), javaStats),
+          withStats(createServiceData('opbeans-python', 'python'), pythonStats),
+        ],
+        spans: [
+          createServiceSpan('opbeans-java', 'java', {
+            serviceName: 'opbeans-python',
+            agentName: 'python',
+          }),
+        ],
+      });
+
+      const result = transformToReactFlow(rawResponse);
+
+      const statsById = Object.fromEntries(
+        result.nodes.map(({ id, data }) => [id, 'stats' in data ? data.stats : undefined])
+      );
+      expect(statsById).toEqual({ 'opbeans-java': javaStats, 'opbeans-python': pythonStats });
+    });
+
+    it('leaves the stats out when the services have none', () => {
+      const rawResponse = createMockRawResponse({
+        servicesData: [
+          createServiceData('opbeans-java', 'java'),
+          createServiceData('opbeans-python', 'python'),
+        ],
+        spans: [
+          createServiceSpan('opbeans-java', 'java', {
+            serviceName: 'opbeans-python',
+            agentName: 'python',
+          }),
+        ],
+      });
+
+      const result = transformToReactFlow(rawResponse);
+
+      expect(result.nodes).toHaveLength(2);
+      result.nodes.forEach(({ data }) => expect(data).not.toHaveProperty('stats'));
+    });
+
+    it('marks services far below the map median throughput as idle', () => {
+      const rawResponse = createMockRawResponse({
+        servicesData: [
+          withStats(createServiceData('busy-a', 'java'), {
+            ...javaStats,
+            throughput: 20,
+            requestCount: 300,
+          }),
+          withStats(createServiceData('busy-b', 'java'), {
+            ...javaStats,
+            throughput: 18,
+            requestCount: 270,
+          }),
+          withStats(createServiceData('quiet', 'python'), {
+            ...pythonStats,
+            throughput: 0.5,
+            requestCount: 8,
+          }),
+        ],
+      });
+
+      const result = transformToReactFlow(rawResponse);
+      const idleById = Object.fromEntries(
+        result.nodes.map(({ id, data }) => [id, Boolean(data.isIdle)])
+      );
+
+      expect(idleById).toEqual({ 'busy-a': false, 'busy-b': false, quiet: true });
     });
   });
 
@@ -377,6 +474,83 @@ describe('transformToReactFlow', () => {
         // This documents the current behavior - may need investigation
         expect(edgesBetweenAB.length).toBeGreaterThanOrEqual(1);
       }
+    });
+  });
+
+  describe('when keeping the other direction of a bidirectional edge', () => {
+    it('keeps one service → service edge and the discarded direction', () => {
+      const result = transformToReactFlow(
+        createMockRawResponse({
+          servicesData: [
+            createServiceData('service-a', 'java'),
+            createServiceData('service-b', 'python'),
+          ],
+          spans: [
+            createServiceSpan('service-a', 'java', {
+              serviceName: 'service-b',
+              agentName: 'python',
+            }),
+            createServiceSpan('service-b', 'python', {
+              serviceName: 'service-a',
+              agentName: 'java',
+            }),
+          ],
+        })
+      );
+
+      const edgesBetweenAB = result.edges.filter(
+        (edge) =>
+          (edge.source === 'service-a' && edge.target === 'service-b') ||
+          (edge.source === 'service-b' && edge.target === 'service-a')
+      );
+
+      expect(edgesBetweenAB).toHaveLength(1);
+      expect(edgesBetweenAB[0].data).toEqual(
+        expect.objectContaining({
+          isBidirectional: true,
+          reverse: expect.objectContaining({
+            sourceLabel: 'service-b',
+            targetLabel: 'service-a',
+            resources: ['service-a'],
+            sourceData: expect.objectContaining({ 'service.name': 'service-b' }),
+            targetData: expect.objectContaining({ 'service.name': 'service-a' }),
+          }),
+        })
+      );
+    });
+
+    it('keeps one service → queue edge and the discarded direction', () => {
+      const result = transformToReactFlow(
+        createMockRawResponse({
+          servicesData: [createServiceData('orders', 'java')],
+          spans: [
+            {
+              serviceName: 'orders',
+              agentName: 'java',
+              spanId: 'span-publish',
+              spanType: 'messaging',
+              spanSubtype: 'kafka',
+              spanDestinationServiceResource: 'kafka/orders',
+              destinationService: { serviceName: 'orders', agentName: 'java' },
+            },
+          ],
+        })
+      );
+
+      const edges = result.edges.filter(
+        (edge) =>
+          (edge.source === 'orders' && edge.target === '>kafka/orders') ||
+          (edge.source === '>kafka/orders' && edge.target === 'orders')
+      );
+
+      expect(edges).toHaveLength(1);
+      expect(edges[0].data?.isBidirectional).toBe(true);
+
+      const forwardResources = edges[0].data?.resources ?? [];
+      const reverseResources = edges[0].data?.reverse?.resources ?? [];
+      expect([forwardResources, reverseResources].sort()).toEqual([[], ['kafka/orders']]);
+      expect(edges[0].data?.reverse?.sourceData).toBeDefined();
+      expect(edges[0].data?.reverse?.targetData).toBeDefined();
     });
   });
 

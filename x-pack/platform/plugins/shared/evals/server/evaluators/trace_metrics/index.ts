@@ -7,6 +7,7 @@
 
 import type { EvaluatorDefinition, EvaluatorResult } from '../types';
 import { createTraceAccessor } from '../trace_accessor';
+import { requireTrace } from './require_trace';
 
 const getTraceMetricResult = async ({
   evaluatorName,
@@ -59,7 +60,7 @@ export const latencyEvaluatorDef: EvaluatorDefinition = {
   direction: 'minimize',
   description: 'Returns total trace latency in seconds.',
   async evaluate({ trace, log }) {
-    const accessor = createTraceAccessor(trace);
+    const accessor = createTraceAccessor(requireTrace(trace, 'latency'));
 
     return getTraceMetricResult({
       evaluatorName: 'latency',
@@ -94,7 +95,7 @@ export const inputTokensEvaluatorDef: EvaluatorDefinition = {
   direction: 'minimize',
   description: 'Returns summed prompt/input token usage across the trace.',
   async evaluate({ trace, log }) {
-    const accessor = createTraceAccessor(trace);
+    const accessor = createTraceAccessor(requireTrace(trace, 'input_tokens'));
 
     return getTraceMetricResult({
       evaluatorName: 'input_tokens',
@@ -128,7 +129,7 @@ export const outputTokensEvaluatorDef: EvaluatorDefinition = {
   direction: 'minimize',
   description: 'Returns summed completion/output token usage across the trace.',
   async evaluate({ trace, log }) {
-    const accessor = createTraceAccessor(trace);
+    const accessor = createTraceAccessor(requireTrace(trace, 'output_tokens'));
 
     return getTraceMetricResult({
       evaluatorName: 'output_tokens',
@@ -162,7 +163,7 @@ export const toolCallsEvaluatorDef: EvaluatorDefinition = {
   direction: 'neutral',
   description: 'Returns count of TOOL spans associated with the trace.',
   async evaluate({ trace, log }) {
-    const accessor = createTraceAccessor(trace);
+    const accessor = createTraceAccessor(requireTrace(trace, 'tool_calls'));
 
     return getTraceMetricResult({
       evaluatorName: 'tool_calls',
@@ -196,3 +197,5 @@ export const toolCallsEvaluatorDef: EvaluatorDefinition = {
     });
   },
 };
+
+export { estimatedCostEvaluatorDef } from './estimated_cost';

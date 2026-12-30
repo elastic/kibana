@@ -16,7 +16,7 @@ import { CreateUserPage } from './create_user_page';
 import { securityMock } from '../../../mocks';
 import { Providers } from '../users_management_app';
 
-jest.mock('@elastic/eui/lib/services/accessibility/html_id_generator', () => ({
+jest.mock('@elastic/eui/es/services/accessibility/html_id_generator', () => ({
   htmlIdGenerator: () => () => `id-${Math.random()}`,
   useGeneratedHtmlId: () => `id-${Math.random()}`,
 }));
@@ -56,7 +56,9 @@ describe('CreateUserPage', () => {
     );
 
     fireEvent.change(await findByLabelText('Username'), { target: { value: 'jdoe' } });
-    fireEvent.change(await findByLabelText('Password'), { target: { value: 'changeme' } });
+    fireEvent.change(await findByLabelText('Password', { selector: 'input' }), {
+      target: { value: 'changeme' },
+    });
     fireEvent.change(await findByLabelText('Confirm password'), {
       target: { value: 'changeme' },
     });
@@ -159,11 +161,15 @@ describe('CreateUserPage', () => {
       /Username must contain only letters, numbers, spaces, punctuation, and symbols/i
     );
 
-    fireEvent.change(await findByLabelText('Password'), { target: { value: '111' } });
+    fireEvent.change(await findByLabelText('Password', { selector: 'input' }), {
+      target: { value: '111' },
+    });
 
     await findAllByText(/Password must be at least 6 characters/i);
 
-    fireEvent.change(await findByLabelText('Password'), { target: { value: '123456' } });
+    fireEvent.change(await findByLabelText('Password', { selector: 'input' }), {
+      target: { value: '123456' },
+    });
     fireEvent.change(await findByLabelText('Confirm password'), { target: { value: '111' } });
 
     await findAllByText(/Passwords do not match/i);

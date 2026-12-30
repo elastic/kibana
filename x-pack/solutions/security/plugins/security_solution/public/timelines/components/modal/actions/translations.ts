@@ -54,16 +54,17 @@ export const ATTACH_TO_CASE = i18n.translate(
   }
 );
 
-export const ATTACH_TO_NEW_CASE = i18n.translate(
-  'xpack.securitySolution.timeline.modal.attachToNewCaseButtonLabel',
+export const ATTACH_TO_CASE_UNSAVED_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.timeline.modal.attachToCaseUnsavedTooltip',
   {
-    defaultMessage: 'Attach to new case',
+    defaultMessage: 'Save the timeline before you attach it to a case.',
   }
 );
-export const ATTACH_TO_EXISTING_CASE = i18n.translate(
-  'xpack.securitySolution.timeline.modal.attachToExistingCaseButtonLabel',
+
+export const ATTACH_TO_CASE_TEMPLATE_TOOLTIP = i18n.translate(
+  'xpack.securitySolution.timeline.modal.attachToCaseTemplateTooltip',
   {
-    defaultMessage: 'Attach to existing case',
+    defaultMessage: "You can't attach a timeline template to a case.",
   }
 );
 

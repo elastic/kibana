@@ -10,6 +10,8 @@ import {
   type RootTransactionByTraceIdResponse,
   type SpanFromTraceByIdResponse,
   type TopTracesPrimaryStatsResponse,
+  type TracesLatencyMapCellsResponse,
+  type TracesLatencyMapStatsResponse,
   type TransactionByIdResponse,
   type TransactionByNameResponse,
   type TransactionFromTraceByIdResponse,
@@ -38,6 +40,7 @@ import { getTransactionByName } from '../transactions/get_transaction_by_name';
 import { getRootTransactionByTraceId } from '../transactions/get_transaction_by_trace';
 import { buildFocusedTraceItems, findRootItem } from './build_focused_trace_items';
 import { getTopTracesPrimaryStats } from './get_top_traces_primary_stats';
+import { getTracesLatencyMapCells, getTracesLatencyMapStats } from './get_traces_latency_map';
 import { getTraceSummaryCount } from './get_trace_summary_count';
 import { getUnifiedTraceErrors } from './get_unified_trace_errors';
 import { getUnifiedTraceItems } from './get_unified_trace_items';
@@ -50,7 +53,18 @@ const tracesRoute = createApmServerRoute({
   handler: async (resources): Promise<TopTracesPrimaryStatsResponse> => {
     const { config, params, request, core } = resources;
 
-    const { environment, kuery, start, end, probability } = params.query;
+    const {
+      environment,
+      kuery,
+      start,
+      end,
+      probability,
+      selectionStart,
+      selectionEnd,
+      selectionMinDuration,
+      selectionMaxDuration,
+      selectionFailedOnly,
+    } = params.query;
 
     const coreStart = await core.start();
     const [apmEventClient, randomSampler] = await Promise.all([
@@ -74,6 +88,72 @@ const tracesRoute = createApmServerRoute({
       start,
       end,
       randomSampler,
+      selection: {
+        start: selectionStart,
+        end: selectionEnd,
+        minDuration: selectionMinDuration,
+        maxDuration: selectionMaxDuration,
+        failedOnly: selectionFailedOnly,
+      },
+    });
+  },
+});
+
+const tracesLatencyMapStatsRoute = createApmServerRoute({
+  endpoint: routeDefinitions.traces.tracesLatencyMapStats.endpoint,
+  params: routeDefinitions.traces.tracesLatencyMapStats.params,
+  security: { authz: { requiredPrivileges: ['apm'] } },
+  handler: async (resources): Promise<TracesLatencyMapStatsResponse> => {
+    const { config, params } = resources;
+    const { environment, kuery, start, end } = params.query;
+    const apmEventClient = await getApmEventClient(resources);
+    // Decided as the trace groups route decides it, so the map reads what the table reads.
+    const searchAggregatedTransactions = await getSearchTransactionsEvents({
+      apmEventClient,
+      config,
+      kuery,
+      start,
+      end,
+    });
+
+    return getTracesLatencyMapStats({
+      environment,
+      kuery,
+      start,
+      end,
+      searchAggregatedTransactions,
+      apmEventClient,
+    });
+  },
+});
+
+const tracesLatencyMapCellsRoute = createApmServerRoute({
+  endpoint: routeDefinitions.traces.tracesLatencyMapCells.endpoint,
+  params: routeDefinitions.traces.tracesLatencyMapCells.params,
+  security: { authz: { requiredPrivileges: ['apm'] } },
+  handler: async (resources): Promise<TracesLatencyMapCellsResponse> => {
+    const { config, params } = resources;
+    const { environment, kuery, start, end, fromMs, binMs, bins, rowEdges } = params.body;
+    const apmEventClient = await getApmEventClient(resources);
+    const searchAggregatedTransactions = await getSearchTransactionsEvents({
+      apmEventClient,
+      config,
+      kuery,
+      start,
+      end,
+    });
+
+    return getTracesLatencyMapCells({
+      environment,
+      kuery,
+      start,
+      end,
+      searchAggregatedTransactions,
+      apmEventClient,
+      fromMs,
+      binMs,
+      bins,
+      rowEdges,
     });
   },
 });
@@ -88,7 +168,7 @@ const unifiedTracesByIdRoute = createApmServerRoute({
       createLogsClient(resources),
     ]);
 
-    const { params, config } = resources;
+    const { params, config, logger } = resources;
     const { traceId } = params.path;
     const { start, end, serviceName, entryTransactionId, ecsOnly } = params.query;
     const maxTraceItems = config.ui.maxTraceItems;
@@ -98,12 +178,14 @@ const unifiedTracesByIdRoute = createApmServerRoute({
         getUnifiedTraceItems({
           apmEventClient,
           logsClient,
+          logger,
           traceId,
           start,
           end,
           maxTraceItems,
           serviceName,
           ecsOnly: ecsOnly ?? false,
+          focusedDocId: entryTransactionId,
         }),
         entryTransactionId
           ? getTransaction({
@@ -138,7 +220,7 @@ const unifiedTracesByIdSummaryRoute = createApmServerRoute({
       createLogsClient(resources),
     ]);
 
-    const { params, config } = resources;
+    const { params, config, logger } = resources;
     const { traceId } = params.path;
     const { start, end, docId } = params.query;
 
@@ -148,10 +230,12 @@ const unifiedTracesByIdSummaryRoute = createApmServerRoute({
       getUnifiedTraceItems({
         apmEventClient,
         logsClient,
+        logger,
         traceId,
         start,
         end,
         maxTraceItems,
+        focusedDocId: docId,
       }),
       getTraceSummaryCount({ apmEventClient, start, end, traceId }),
     ]);
@@ -178,24 +262,24 @@ const unifiedTracesByIdErrorsRoute = createApmServerRoute({
       createLogsClient(resources),
     ]);
 
-    const { params } = resources;
+    const { params, logger } = resources;
     const { traceId } = params.path;
     const { start, end, docId } = params.query;
 
     const { apmErrors, unprocessedOtelErrors } = await getUnifiedTraceErrors({
       apmEventClient,
       logsClient,
+      logger,
       docId,
       traceId,
       start,
       end,
     });
 
-    if (apmErrors.length > 0) {
-      return { traceErrors: apmErrors, source: 'apm' };
-    }
-
-    return { traceErrors: unprocessedOtelErrors, source: 'unprocessedOtel' };
+    const traceErrors = [...apmErrors, ...unprocessedOtelErrors].sort(
+      (a, b): number => b.timestamp.us - a.timestamp.us
+    );
+    return { traceErrors };
   },
 });
 
@@ -379,6 +463,8 @@ const unifiedTraceSpanRoute = createApmServerRoute({
 export const traceRouteRepository = {
   ...unifiedTracesByIdRoute,
   ...tracesRoute,
+  ...tracesLatencyMapStatsRoute,
+  ...tracesLatencyMapCellsRoute,
   ...rootTransactionByTraceIdRoute,
   ...rootItemByTraceIdRoute,
   ...transactionByIdRoute,

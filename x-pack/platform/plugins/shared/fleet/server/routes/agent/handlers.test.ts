@@ -10,6 +10,7 @@ import { errors } from '@elastic/elasticsearch';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 
 import { appContextService } from '../../services';
+import { AgentlessAgentRestrictionError } from '../../errors';
 
 import {
   getAgentStatusForAgentPolicy,
@@ -18,9 +19,14 @@ import {
 } from '../../services/agents/status';
 import { agentPolicyService } from '../../services/agent_policy';
 import { fetchAndAssignAgentMetrics } from '../../services/agents/agent_metrics';
+import { throwIfAgentInAgentlessPolicy } from '../../services/agents/hosted_agent';
 import { getPackageInfo } from '../../services/epm/packages';
 
-import { getAgentEffectiveConfigHandler, getAgentDataHandler } from './handlers';
+import {
+  getAgentEffectiveConfigHandler,
+  getAgentDataHandler,
+  updateAgentHandler,
+} from './handlers';
 
 import {
   getAgentStatusForAgentPolicyHandler,
@@ -40,7 +46,6 @@ jest.mock('../../services/app_context', () => {
     appContextService: {
       getLogger: () => loggerMock.create(),
       getInternalUserESClient: jest.fn(),
-      getExperimentalFeatures: jest.fn(),
     },
   };
 });
@@ -59,6 +64,10 @@ jest.mock('../../services/agent_policy', () => ({
   agentPolicyService: {
     getByIds: jest.fn(),
   },
+}));
+
+jest.mock('../../services/agents/hosted_agent', () => ({
+  throwIfAgentInAgentlessPolicy: jest.fn(),
 }));
 
 jest.mock('../../services/agents/agent_metrics', () => ({
@@ -329,6 +338,44 @@ describe('Handlers', () => {
     });
   });
 
+  describe('updateAgentHandler', () => {
+    const agentId = 'agent1';
+    let mockContext: any;
+    let coreContext: ReturnType<typeof coreMock.createRequestHandlerContext>;
+
+    beforeEach(() => {
+      coreContext = coreMock.createRequestHandlerContext();
+      mockContext = {
+        core: Promise.resolve(coreContext),
+        fleet: Promise.resolve({
+          agentClient: {
+            asCurrentUser: { getAgent: jest.fn().mockResolvedValue({ id: agentId }) },
+          },
+        }),
+      };
+      (throwIfAgentInAgentlessPolicy as jest.Mock).mockReset();
+    });
+
+    it('rejects the update of an agentless agent before writing anything', async () => {
+      (throwIfAgentInAgentlessPolicy as jest.Mock).mockRejectedValue(
+        new AgentlessAgentRestrictionError(`Cannot update agentless agent ${agentId}`)
+      );
+
+      await expect(
+        updateAgentHandler(
+          mockContext,
+          httpServerMock.createKibanaRequest({
+            params: { agentId },
+            body: { tags: ['test'] },
+          }),
+          httpServerMock.createResponseFactory()
+        )
+      ).rejects.toThrow(AgentlessAgentRestrictionError);
+
+      expect(coreContext.elasticsearch.client.asInternalUser.update).not.toHaveBeenCalled();
+    });
+  });
+
   describe('getAgentStatusForAgentPolicyHandler', () => {
     it.each([
       { requested: 'policy-id-1', called: ['policy-id-1'] },
@@ -537,9 +584,6 @@ describe('Handlers', () => {
     });
 
     it('appends the .otel dataset suffix only for data streams on the OTel input', async () => {
-      (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-        enableOtelIntegrations: true,
-      });
       (getPackageInfo as jest.Mock).mockResolvedValue({
         policy_templates: [{ name: 'supabase', inputs: [{ type: 'otelcol' }] }],
         data_streams: [
@@ -588,11 +632,7 @@ describe('Handlers', () => {
         ],
       };
 
-      beforeEach(() => {
-        (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-          enableOtelIntegrations: true,
-        });
-      });
+      beforeEach(() => {});
 
       it('uses getIncomingDataByDataStreams with a namespace-scoped pattern for one agentless agent', async () => {
         (getPackageInfo as jest.Mock).mockResolvedValue(otelPackageInfo);
@@ -888,45 +928,6 @@ describe('Handlers', () => {
         expect(getIncomingDataByAgentsId).toHaveBeenCalled();
       });
 
-      it('falls back and skips agent/policy lookups when enableOtelIntegrations is disabled, even for an otherwise-eligible agentless setup', async () => {
-        (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-          enableOtelIntegrations: false,
-        });
-        (getPackageInfo as jest.Mock).mockResolvedValue(otelPackageInfo);
-        mockGetByIds.mockResolvedValue([{ id: 'agent-1', policy_id: 'policy-1' }]);
-        (agentPolicyService.getByIds as jest.Mock).mockResolvedValue([
-          {
-            id: 'policy-1',
-            namespace: 'default',
-            supports_agentless: true,
-            package_policies: [
-              { package: { name: 'supabase', version: '1.0.0' }, namespace: 'production' },
-            ],
-          },
-        ]);
-
-        await getAgentDataHandler(
-          mockContext,
-          {
-            query: {
-              agentsIds: ['agent-1'],
-              pkgName: 'supabase',
-              pkgVersion: '1.0.0',
-              previewData: false,
-            },
-          } as any,
-          mockResponse
-        );
-
-        // With the flag off, manifestOtelDataStreams stays empty, so the gate never looks up the agent.
-        expect(mockGetByIds).not.toHaveBeenCalled();
-        expect(agentPolicyService.getByIds).not.toHaveBeenCalled();
-        expect(getIncomingDataByDataStreams).not.toHaveBeenCalled();
-        expect(getIncomingDataByAgentsId).toHaveBeenCalledWith(
-          expect.objectContaining({ dataStreamPattern: 'metrics-supabase.metrics-*' })
-        );
-      });
-
       it('passes ignoreMissing so a deleted agent policy falls back instead of throwing', async () => {
         (getPackageInfo as jest.Mock).mockResolvedValue(otelPackageInfo);
         mockGetByIds.mockResolvedValue([{ id: 'agent-1', policy_id: 'policy-1' }]);
@@ -1092,11 +1093,7 @@ describe('Handlers', () => {
         ],
       };
 
-      beforeEach(() => {
-        (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-          enableOtelIntegrations: true,
-        });
-      });
+      beforeEach(() => {});
 
       it('derives the dataset from the package policy and queries the namespaced .otel pattern', async () => {
         (getPackageInfo as jest.Mock).mockResolvedValue(inputOtelPackageInfo);

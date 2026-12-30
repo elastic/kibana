@@ -8,34 +8,20 @@
 import type { CustomCommand } from 'just-bash';
 import { defineCommand } from 'just-bash';
 import type { ZodObject } from '@kbn/zod/v4';
-import type { MaybePromise } from '@kbn/utility-types';
-import type { RunToolReturn } from '@kbn/agent-builder-server/runner';
+import type { ToolScope } from '@kbn/agent-builder-server/runner';
 import { parseExecToolArgs } from './parse_args';
 import { coerceParamValue } from './param_coercion';
 import { formatToolReturn } from './format_tool_return';
 
-export type ExecToolFn = (toolId: string, args: unknown) => Promise<RunToolReturn>;
-export type ResolveToolIdFn = (toolId: string) => string;
-export type GetToolSchemaFn = (resolvedToolId: string) => MaybePromise<ZodObject<any>>;
-
-export interface BashToolAccess {
-  execToolFn: ExecToolFn;
-  resolveToolId: ResolveToolIdFn;
-  getToolSchema: GetToolSchemaFn;
-}
-
-export const createExecToolCommand = ({
-  execToolFn,
-  resolveToolId,
-  getToolSchema,
-}: BashToolAccess): CustomCommand => {
+/** Creates the `exec_tool` bash command, which runs the tools of the given scope. */
+export const createExecToolCommand = (toolScope: ToolScope): CustomCommand => {
   return defineCommand('exec_tool', async (argv) => {
     const parsed = parseExecToolArgs(argv);
     if (parsed.error) {
       return fail(parsed.error);
     }
     const { toolId, argsRaw, params } = parsed;
-    const resolvedToolId = resolveToolId(toolId!);
+    const resolvedToolId = toolScope.resolveToolId(toolId!);
 
     // Parse the optional --args base object.
     let argsValue: unknown;
@@ -64,7 +50,7 @@ export const createExecToolCommand = ({
 
       let schema: ZodObject<any>;
       try {
-        schema = await getToolSchema(resolvedToolId);
+        schema = await toolScope.getSchema(resolvedToolId);
       } catch (err) {
         return fail(errMessage(err));
       }
@@ -83,7 +69,10 @@ export const createExecToolCommand = ({
     }
 
     try {
-      const result = await execToolFn(resolvedToolId, finalArgs);
+      const result = await toolScope.execute({
+        toolId: resolvedToolId,
+        toolParams: (finalArgs ?? {}) as Record<string, unknown>,
+      });
       const formatted = formatToolReturn(result);
       return formatted.ok ? ok(formatted.value) : fail(`exec_tool: ${formatted.error}`);
     } catch (err) {

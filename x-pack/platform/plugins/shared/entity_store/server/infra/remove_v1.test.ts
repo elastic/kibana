@@ -9,7 +9,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
-import { stopAndRemoveV1 } from './remove_v1';
+import { getV1HistorySnapshotIndexPattern, stopAndRemoveV1 } from './remove_v1';
 
 describe('stopAndRemoveV1', () => {
   const namespace = 'default';
@@ -163,5 +163,13 @@ describe('stopAndRemoveV1', () => {
     esClient.transform.stopTransform.mockRejectedValue(new Error('persistent'));
 
     await expect(run()).rejects.toThrow();
+  });
+});
+
+describe('getV1HistorySnapshotIndexPattern', () => {
+  it('matches the dated v1 history indices of one entity type in one namespace', () => {
+    expect(getV1HistorySnapshotIndexPattern('host', 'default')).toBe(
+      '.entities.v1.history.*.security_host_default'
+    );
   });
 });

@@ -1,0 +1,36 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { buildRole } from '@kbn/cases-plugin/test/scout/api/fixtures/roles';
+
+export {
+  secAll,
+  secAllCasesNone,
+  secReadCasesRead,
+} from '@kbn/cases-plugin/test/scout/api/fixtures/roles';
+
+export const secCasesV2All = buildRole({ siem: ['all'], securitySolutionCasesV2: ['all'] });
+export const secCasesV3All = buildRole({ siem: ['all'], securitySolutionCasesV3: ['all'] });
+export const secAllCasesNoDelete = buildRole({
+  siem: ['all'],
+  securitySolutionCases: ['minimal_all'],
+});
+export const secAllCasesOnlyDelete = buildRole({
+  siem: ['all'],
+  securitySolutionCases: ['cases_delete'],
+});
+export const secAllCasesRead = buildRole({ siem: ['all'], securitySolutionCases: ['read'] });
+export const secReadCasesAll = buildRole({ siem: ['read'], securitySolutionCases: ['all'] });
+export const secReadCasesNone = buildRole({ siem: ['read'] });
+export const secCasesV2NoReopenWithCreateComment = buildRole({
+  siem: ['all'],
+  securitySolutionCasesV2: ['read', 'update', 'create', 'cases_delete', 'create_comment'],
+});
+export const secCasesV2NoCreateCommentWithReopen = buildRole({
+  siem: ['all'],
+  securitySolutionCasesV2: ['read', 'update', 'create', 'delete', 'case_reopen'],
+});

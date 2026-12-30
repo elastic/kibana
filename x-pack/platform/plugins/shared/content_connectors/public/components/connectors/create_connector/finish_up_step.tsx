@@ -28,9 +28,8 @@ import {
 
 import { i18n } from '@kbn/i18n';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
-
 import { MANAGEMENT_APP_ID } from '@kbn/deeplinks-management/constants';
+import { useKibanaContextForPlugin } from '../../../utils/use_kibana';
 
 import { DEV_TOOLS_CONSOLE_PATH, CONNECTOR_DETAIL_TAB_PATH } from '../../routes';
 
@@ -48,7 +47,7 @@ interface FinishUpStepProps {
 }
 
 export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
-  const { http, application } = useKibana().services;
+  const { http, application } = useKibanaContextForPlugin().services;
   const { euiTheme } = useEuiTheme();
 
   const [showNext, setShowNext] = useState(false);
@@ -118,7 +117,7 @@ export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
                       'xpack.contentConnectors.createConnector.finishUpStep.euiCard.exploreYourDataDescription',
                       {
                         defaultMessage:
-                          'See your connector documents or make a data view to explore them',
+                          'See the documents synced by your content crawler or make a data view to explore them',
                       }
                     )}
                     footer={
@@ -171,13 +170,13 @@ export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
                     titleSize="s"
                     title={i18n.translate(
                       'xpack.contentConnectors.createConnector.finishUpStep.euiCard.manageYourConnectorLabel',
-                      { defaultMessage: 'Manage your connector' }
+                      { defaultMessage: 'Manage your content crawler' }
                     )}
                     description={i18n.translate(
                       'xpack.contentConnectors.createConnector.finishUpStep.euiCard.manageYourConnectorDescription',
                       {
                         defaultMessage:
-                          'Now you can manage your connector, schedule a sync and much more',
+                          'Now you can manage your content crawler, schedule a sync and much more',
                       }
                     )}
                     footer={
@@ -203,7 +202,7 @@ export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
                           >
                             {i18n.translate(
                               'xpack.contentConnectors.createConnector.finishUpStep.manageConnectorButtonLabel',
-                              { defaultMessage: 'Manage connector' }
+                              { defaultMessage: 'Manage content crawler' }
                             )}
                           </EuiButton>
                         </EuiFlexItem>
@@ -252,9 +251,7 @@ export const FinishUpStep: React.FC<FinishUpStepProps> = ({ title }) => {
                     }
                   )}
                   onClick={() => {
-                    application?.navigateToUrl(
-                      http?.basePath.prepend(DEV_TOOLS_CONSOLE_PATH) ?? ''
-                    );
+                    application?.navigateToUrl(http.basePath.prepend(DEV_TOOLS_CONSOLE_PATH));
                   }}
                   display="subdued"
                 />

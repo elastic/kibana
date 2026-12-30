@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-/* eslint-disable require-atomic-updates */
+/* eslint-disable @kbn/compat/eslint-require-atomic-updates */
 
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
@@ -131,15 +131,18 @@ const migrateArtifactsToSpaceAware = async (
     itemsNeedingUpdates: 0,
     successUpdates: 0,
     failedUpdates: 0,
-    artifacts: listIds.reduce((acc, listId) => {
-      acc[listId] = {
-        success: 0,
-        failed: 0,
-        errors: [],
-      };
+    artifacts: listIds.reduce(
+      (acc, listId) => {
+        acc[listId] = {
+          success: 0,
+          failed: 0,
+          errors: [],
+        };
 
-      return acc;
-    }, {} as Record<string, { success: number; failed: number; errors: string[] }>),
+        return acc;
+      },
+      {} as Record<string, { success: number; failed: number; errors: string[] }>
+    ),
     priorRuns: [] as Array<typeof migrationState.metadata>,
   };
 

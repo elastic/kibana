@@ -131,6 +131,68 @@ describe('Default createCopyToClipboardActionFactory', () => {
       expect(mockSuccessToast).toHaveBeenCalled();
     });
 
+    describe('nested fields', () => {
+      const nestedField = {
+        name: 'threat.enrichments.matched.atomic',
+        type: 'string',
+        subType: { nested: { path: 'threat.enrichments' } },
+      };
+
+      it('should copy a nested query for a single value', async () => {
+        await copyToClipboardAction.execute({
+          ...context,
+          data: [{ field: nestedField, value: 'a' }],
+        } as CellActionExecutionContext);
+        expect(mockCopy).toHaveBeenCalledWith('threat.enrichments:{ matched.atomic: "a" }');
+        expect(mockSuccessToast).toHaveBeenCalled();
+      });
+
+      it('should copy one nested query per value', async () => {
+        await copyToClipboardAction.execute({
+          ...context,
+          data: [{ field: nestedField, value: ['a', 'b'] }],
+        } as CellActionExecutionContext);
+        expect(mockCopy).toHaveBeenCalledWith(
+          'threat.enrichments:{ matched.atomic: "a" } AND threat.enrichments:{ matched.atomic: "b" }'
+        );
+      });
+
+      it('should escape values inside the nested query', async () => {
+        await copyToClipboardAction.execute({
+          ...context,
+          data: [{ field: nestedField, value: 'the "value"' }],
+        } as CellActionExecutionContext);
+        expect(mockCopy).toHaveBeenCalledWith(
+          'threat.enrichments:{ matched.atomic: "the \\"value\\"" }'
+        );
+      });
+
+      it('should copy only the field name when there is no value', async () => {
+        await copyToClipboardAction.execute({
+          ...context,
+          data: [{ field: nestedField, value: [] as string[] }],
+        } as CellActionExecutionContext);
+        expect(mockCopy).toHaveBeenCalledWith('threat.enrichments.matched.atomic');
+      });
+
+      it('should not change the query of a field that is not nested', async () => {
+        await copyToClipboardAction.execute({
+          ...context,
+          data: [
+            {
+              field: {
+                name: 'threat.indicator.name',
+                type: 'string',
+                subType: { multi: { parent: 'x' } },
+              },
+              value: ['a', 'b'],
+            },
+          ],
+        } as CellActionExecutionContext);
+        expect(mockCopy).toHaveBeenCalledWith('threat.indicator.name: "a" AND "b"');
+      });
+    });
+
     it('should notify the user when value type is unsupported', async () => {
       await copyToClipboardAction.execute({
         ...context,

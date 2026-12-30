@@ -5,6 +5,12 @@
  * 2.0.
  */
 
+import { merge } from 'lodash';
+import { coreMock } from '@kbn/core/server/mocks';
+import { typeRegistryMock } from '@kbn/core-saved-objects-base-server-mocks';
+import { plugin as encryptedSavedObjects } from '@kbn/encrypted-saved-objects-plugin/server';
+import { SYNTHETICS_MONITOR_ENCRYPTED_TYPE } from '../../saved_objects/synthetics_monitor/synthetics_monitor_config';
+import { formatSecrets } from '../../synthetics_service/utils';
 import { editSyntheticsMonitorRoute, syncEditedMonitor } from './edit_monitor';
 import type { SavedObject } from '@kbn/core/server';
 import { PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common';
@@ -78,9 +84,9 @@ describe('syncEditedMonitor', () => {
     references: [],
   } as SavedObject<EncryptedSyntheticsMonitorAttributes>;
 
-  const { routeContext, syntheticsService, serverMock } = getRouteContextMock();
-  syntheticsService.editConfig = jest.fn();
-  syntheticsService.getMaintenanceWindows = jest.fn();
+  const { routeContext, serviceManagedLocations, serverMock } = getRouteContextMock();
+  serviceManagedLocations.editMonitors = jest.fn();
+  routeContext.syntheticsMonitorClient.getMaintenanceWindows = jest.fn();
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -95,7 +101,7 @@ describe('syncEditedMonitor', () => {
       spaceId: 'test-space',
     });
 
-    expect(syntheticsService.editConfig).toHaveBeenCalledWith(
+    expect(serviceManagedLocations.editMonitors).toHaveBeenCalledWith(
       expect.arrayContaining([
         expect.objectContaining({
           configId: '7af7e2f0-d5dc-11ec-87ac-bdfdb894c53d',
@@ -113,6 +119,81 @@ describe('syncEditedMonitor', () => {
       }),
       expect.any(Object)
     );
+  });
+
+  it.each(['rejects', 'reports a failed policy'])(
+    'can decrypt the original schedule and secrets after Fleet %s',
+    async (failure) => {
+      const eso = await encryptedSavedObjects(
+        coreMock.createPluginInitializerContext({
+          encryptionKey: 'x'.repeat(32),
+          keyRotation: { decryptionOnlyKeys: [] },
+        })
+      );
+      const setup = eso.setup(coreMock.createSetup());
+      setup.registerType(SYNTHETICS_MONITOR_ENCRYPTED_TYPE);
+      const encryption = setup.__testCreateDangerousExtension(typeRegistryMock.create());
+      const { routeContext: context } = getRouteContextMock();
+      const descriptor = { id: previousMonitor.id, type: SYNTHETICS_MONITOR_ENCRYPTED_TYPE.type };
+      const original = {
+        ...editedMonitor,
+        locations: [
+          { id: 'loc-1', label: 'Private', agentPolicyId: 'agent-1', isServiceManaged: false },
+        ],
+        password: 'test-secret',
+      };
+      const attributes = formatSecrets(original);
+      const update = jest.fn().mockResolvedValue({ ...descriptor, version: 'edited' });
+      context.savedObjectsClient.update = update;
+      const error = new Error('Fleet failed');
+      context.syntheticsMonitorClient.editMonitors =
+        failure === 'rejects'
+          ? jest.fn().mockRejectedValue(error)
+          : jest.fn().mockResolvedValue({ failedPolicyUpdates: [{ error }] });
+
+      await expect(
+        syncEditedMonitor({
+          normalizedMonitor: {
+            ...original,
+            schedule: { ...original.schedule, cron: '*/5 * * * *', timezone: 'UTC', number: '5' },
+          },
+          decryptedPreviousMonitor: { ...descriptor, attributes, references: [] },
+          routeContext: context,
+          spaceId: 'default',
+        })
+      ).rejects.toThrow('Fleet failed');
+
+      const [[, , edited], [type, id, restored, options]] = update.mock.calls;
+      expect(edited.schedule.cron).toBe('*/5 * * * *');
+      // Core encrypts the submitted attributes before applying its default deep merge.
+      const encrypted = await encryption.encryptAttributes({ type, id }, restored);
+      expect(encrypted.secrets).not.toEqual(attributes.secrets);
+      const stored = options?.mergeAttributes === false ? encrypted : merge({}, edited, encrypted);
+      const result = await encryption.decryptOrStripResponseAttributes({
+        ...descriptor,
+        attributes: stored,
+        references: [],
+      });
+      expect(result.attributes.secrets).toEqual(attributes.secrets);
+      expect(result.attributes.schedule).toEqual(original.schedule);
+      expect(options).toMatchObject({ version: 'edited', references: [] });
+    }
+  );
+
+  it('does not overwrite a concurrent change when the saved object write fails', async () => {
+    const { routeContext: context } = getRouteContextMock();
+    const update = jest.fn().mockRejectedValue(new Error('version conflict'));
+    context.savedObjectsClient.update = update;
+    context.syntheticsMonitorClient.editMonitors = jest.fn().mockResolvedValue({});
+    await expect(
+      syncEditedMonitor({
+        normalizedMonitor: editedMonitor,
+        decryptedPreviousMonitor: { ...previousMonitor, attributes: formatSecrets(editedMonitor) },
+        routeContext: context,
+        spaceId: 'default',
+      })
+    ).rejects.toThrow('version conflict');
+    expect(update).toHaveBeenCalledTimes(1);
   });
 
   it('passes package policy references when monitor has private locations', async () => {
@@ -215,7 +296,7 @@ describe('editSyntheticsMonitorRoute', () => {
 
     const { routeContext } = getRouteContextMock();
     routeContext.request = {
-      params: { monitorId },
+      params: { id: monitorId },
       query: {},
       body: { [ConfigKey.KIBANA_SPACES]: ['space-a'] },
     } as any;
@@ -252,5 +333,66 @@ describe('editSyntheticsMonitorRoute', () => {
     // requires bulk_update privileges there.
     expect(spacesArg).toEqual(expect.arrayContaining(['space-a', 'space-b']));
     expect(spacesArg).toHaveLength(2);
+  });
+
+  describe('params that are not a JSON object', () => {
+    const editWithParams = async (storedParams: string, body: Record<string, unknown>) => {
+      const { assertCanPerformMonitorBulkActionInAllSpaces } = jest.requireMock(
+        './monitor_locations_utils'
+      );
+      // Reaching the space authorization check means params validation let the edit through.
+      const forbidden = { status: 403 };
+      assertCanPerformMonitorBulkActionInAllSpaces.mockResolvedValue(forbidden);
+      const { normalizeAPIConfig } = jest.requireMock('./monitor_validation');
+      normalizeAPIConfig.mockImplementation(
+        jest.requireActual('./monitor_validation').normalizeAPIConfig
+      );
+
+      const { routeContext } = getRouteContextMock();
+      routeContext.request = { params: { id: monitorId }, query: {}, body } as any;
+      routeContext.spaceId = 'default';
+      routeContext.response = {
+        badRequest: jest.fn((r) => r),
+        customError: jest.fn((r) => r),
+      } as any;
+      routeContext.monitorConfigRepository.getDecrypted = jest.fn().mockResolvedValue({
+        decryptedMonitor: { id: monitorId, type: 'synthetics-monitor', namespaces: ['default'] },
+        normalizedMonitor: {
+          id: monitorId,
+          attributes: {
+            origin: 'ui',
+            [ConfigKey.MONITOR_TYPE]: 'browser',
+            [ConfigKey.PARAMS]: storedParams,
+            locations: [],
+          },
+        },
+      });
+
+      const result = await editSyntheticsMonitorRoute().handler(routeContext);
+      return { result, forbidden, response: routeContext.response };
+    };
+
+    it('does not re-reject unchanged stored params on an unrelated edit', async () => {
+      const { result, forbidden } = await editWithParams('["secret"]', {
+        [ConfigKey.ENABLED]: false,
+      });
+
+      expect(result).toBe(forbidden);
+    });
+
+    it('rejects an edit that sets params to something that is not a JSON object', async () => {
+      const { result, forbidden, response } = await editWithParams('{"token":"secret"}', {
+        [ConfigKey.PARAMS]: '["secret"]',
+      });
+
+      expect(result).not.toBe(forbidden);
+      expect(response.badRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: expect.objectContaining({
+            message: 'Invalid params: Params must be a JSON object.',
+          }),
+        })
+      );
+    });
   });
 });

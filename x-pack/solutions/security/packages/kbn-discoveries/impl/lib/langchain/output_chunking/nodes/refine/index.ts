@@ -7,12 +7,19 @@
 
 import type { BaseLLM } from '@langchain/core/language_models/llms';
 import type { Logger } from '@kbn/core/server';
+import { isModelRefusalError } from '@kbn/langchain/server';
 import type { ZodType } from '@kbn/zod/v4';
+import { trace } from '@opentelemetry/api';
 
 import type { BaseGraphState, GraphInsightTypes } from '../../../../types';
 import { discardPreviousRefinements } from './helpers/discard_previous_refinements';
 import { extractJson } from '../helpers/extract_json';
+import { getAnonymizedDocsFromState } from '../generate/helpers/get_anonymized_docs_from_state';
 import { getChainWithFormatInstructions } from '../helpers/get_chain_with_format_instructions';
+import {
+  attackDiscoveryRefineTemplateRequest,
+  type AttackDiscoveryTemplateCompletion,
+} from '../../../../../attack_discovery/graphs/template_completion';
 import { getCombined } from '../helpers/get_combined';
 import { getCombinedRefinePrompt } from './helpers/get_combined_refine_prompt';
 import { generationsAreRepeating } from '../helpers/generations_are_repeating';
@@ -20,17 +27,31 @@ import { getMaxHallucinationFailuresReached } from '../../helpers/get_max_halluc
 import { getMaxRetriesReached } from '../../helpers/get_max_retries_reached';
 import { getUseUnrefinedResults } from './helpers/get_use_unrefined_results';
 import { parseCombinedOrThrow } from '../helpers/parse_combined_or_throw';
+import { handleModelRefusal, logModelRefusal } from '../helpers/handle_model_refusal';
+
+/** Span attribute set on the active refine span when a refusal made the node return the unrefined results. */
+export const REFINE_REFUSAL_FALLBACK_ATTRIBUTE = 'attack_discovery.refine_refusal_fallback';
 
 export const getRefineNode = <T extends GraphInsightTypes>({
   llm,
   logger,
+  onRefusal = 'throw',
   responseIsHallucinated,
   generationSchema,
+  completeWithTemplate,
 }: {
   llm: BaseLLM;
   logger?: Logger;
+  /**
+   * What to do when the model refuses (for example a `content_filter` finish) in the refine call:
+   * `throw` (default) ends the run with an error, `useUnrefined` returns the unrefined results of
+   * the generate call instead, when there are any, discarding any partial refinements. Other errors
+   * keep their own retry handling.
+   */
+  onRefusal?: 'throw' | 'useUnrefined';
   responseIsHallucinated: (response: string) => boolean;
   generationSchema: ZodType<{ insights: T[] }>;
+  completeWithTemplate?: AttackDiscoveryTemplateCompletion;
 }): ((state: BaseGraphState<T>) => Promise<BaseGraphState<T>>) => {
   const refine = async (state: BaseGraphState<T>): Promise<BaseGraphState<T>> => {
     logger?.debug(() => '---REFINE---');
@@ -72,10 +93,18 @@ export const getRefineNode = <T extends GraphInsightTypes>({
       );
 
       // LOCAL MUTATION:
-      rawResponse = (await chain.invoke({
-        format_instructions: formatInstructions,
-        query,
-      })) as unknown as string;
+      rawResponse = completeWithTemplate
+        ? await completeWithTemplate(
+            attackDiscoveryRefineTemplateRequest({
+              alerts: getAnonymizedDocsFromState(state),
+              combinedRefinements,
+              unrefinedResults,
+            })
+          )
+        : ((await chain.invoke({
+            format_instructions: formatInstructions,
+            query,
+          })) as unknown as string);
 
       // LOCAL MUTATION:
       partialResponse = extractJson(rawResponse); // remove the surrounding ```json```
@@ -137,6 +166,28 @@ export const getRefineNode = <T extends GraphInsightTypes>({
         refinements: [...refinements, partialResponse],
       };
     } catch (error) {
+      if (onRefusal === 'useUnrefined' && isModelRefusalError(error) && unrefinedResults != null) {
+        const fallbackMessage = logModelRefusal({
+          error,
+          generationAttempts,
+          logger,
+          message: 'using the unrefined results from the generate call',
+          nodeName: 'refine',
+        });
+        trace.getActiveSpan()?.setAttribute(REFINE_REFUSAL_FALLBACK_ATTRIBUTE, true);
+
+        return {
+          ...state,
+          insights: unrefinedResults,
+          errors: [...state.errors, fallbackMessage],
+          // generationAttempts is left as is: the run has its results, so this call must not count towards the
+          // retry limit. The invoke wrappers run `throwIfErrorCountsExceeded` after the graph finishes, and it throws
+          // once the attempts reach the limit even when there are discoveries, which would discard these results.
+        };
+      }
+
+      handleModelRefusal({ error, logger, nodeName: 'refine', state });
+
       const parsingError = `refine node is unable to parse (${llm._llmType()}) response from attempt ${generationAttempts}; (this may be an incomplete response from the model): ${error}`;
       logger?.debug(() => parsingError); // logged at debug level because the error is expected when the model returns an incomplete response
       logger?.debug(

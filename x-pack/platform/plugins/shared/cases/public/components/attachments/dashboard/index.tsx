@@ -7,28 +7,19 @@
 
 import React from 'react';
 import { DASHBOARD_ATTACHMENT_TYPE, DASHBOARD_SO_TYPE } from '../../../../common/constants';
-import {
-  DashboardAttachmentPayloadSchema,
-  type DashboardAttachmentData,
-  type DashboardAttachmentMetadata,
-} from '../../../../common/types/domain_zod/attachment/dashboard/v2';
-import {
-  defineAttachment,
-  type UnifiedReferenceAttachmentViewProps,
-} from '../../../client/attachment_framework/types';
+import { DashboardAttachmentPayloadSchema } from '../../../../common/types/domain/attachment/dashboard/v2';
+import { defineAttachment } from '../../../client/attachment_framework/types';
 import * as i18n from './translations';
-import { SavedObjectAddedEvent } from '../common/saved_object/saved_object_added_event';
+import {
+  SavedObjectAddedEvent,
+  getSavedObjectDeletedEvent,
+} from '../common/saved_object/saved_object_added_event';
 import { createSavedObjectAttachmentsTab } from '../common/saved_object/saved_object_attachments_tab';
+import type { DashboardViewProps } from './dashboard_embed_attachment';
 
-type DashboardViewProps = UnifiedReferenceAttachmentViewProps<
-  DashboardAttachmentMetadata,
-  string,
-  DashboardAttachmentData
->;
-
-const DashboardEmbedAttachmentLazy = React.lazy(async () => {
-  const { DashboardEmbedAttachment } = await import('./dashboard_embed_attachment');
-  return { default: DashboardEmbedAttachment };
+const DashboardChildrenLazy = React.lazy(async () => {
+  const { DashboardChildren } = await import('./dashboard_children');
+  return { default: DashboardChildren };
 });
 
 const DashboardAttachmentsTab = createSavedObjectAttachmentsTab({
@@ -50,7 +41,7 @@ const getDashboardCreationActivity = ({ attachmentId, metadata, data }: Dashboar
   return {
     event,
     hideDefaultActions: false,
-    ...(data ? { children: DashboardEmbedAttachmentLazy } : {}),
+    ...(data ? { children: DashboardChildrenLazy } : {}),
   };
 };
 
@@ -60,8 +51,17 @@ export const getDashboardAttachmentType = () =>
     getIcon: () => 'dashboardApp',
     getLabel: () => i18n.DASHBOARDS,
     getCreationActivity: getDashboardCreationActivity,
-    getRemovalActivity: () => ({ event: i18n.REMOVED_DASHBOARD }),
+    getRemovalActivity: ({ attachmentId, metadata }: DashboardViewProps) => ({
+      event: getSavedObjectDeletedEvent({
+        soType: DASHBOARD_SO_TYPE,
+        attachmentId,
+        title: metadata?.title,
+        label: i18n.REMOVED_DASHBOARD,
+        'data-test-subj': 'cases-dashboard-deleted-event-link',
+      }),
+    }),
     getAttachmentList: () => ({ children: DashboardAttachmentsTab }),
+    getCountLabel: ({ count }) => i18n.DASHBOARDS_COUNT(count),
     schema: DashboardAttachmentPayloadSchema,
     // Exclude pesistable data from the workflow schema
     workflowSchema: DashboardAttachmentPayloadSchema.omit({ data: true }),

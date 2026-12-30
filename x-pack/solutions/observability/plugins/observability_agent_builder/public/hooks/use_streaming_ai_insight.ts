@@ -7,7 +7,7 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { scan, takeUntil, finalize, Observable } from 'rxjs';
-import { AbortError } from '@kbn/kibana-utils-plugin/common';
+import { AbortError } from '@kbn/kibana-utils-common';
 import { isSSEError } from '@kbn/sse-utils';
 import type { ConnectorInfo } from '../../common';
 

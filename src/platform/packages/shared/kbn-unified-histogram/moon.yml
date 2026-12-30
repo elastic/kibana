@@ -42,7 +42,6 @@ dependsOn:
   - '@kbn/shared-ux-utility'
   - '@kbn/resizable-layout'
   - '@kbn/visualization-utils'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/lens-embeddable-utils'
   - '@kbn/esql-types'
   - '@kbn/data-views-plugin'
@@ -54,7 +53,10 @@ dependsOn:
   - '@kbn/react-hooks'
   - '@kbn/ebt-click'
   - '@kbn/i18n-react'
+  - '@kbn/data-source'
   - '@kbn/discover-session-constants'
+  - '@kbn/esql-browser'
+  - '@kbn/kibana-utils-browser'
 tags:
   - shared-browser
   - package
@@ -67,6 +69,4 @@ fileGroups:
     - '**/*.ts'
     - '**/*.tsx'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

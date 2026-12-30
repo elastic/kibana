@@ -49,6 +49,7 @@ export interface Props {
   layerList: ILayer[];
   waitUntilTimeLayersLoad$: Observable<void>;
   euiTheme?: any;
+  isInteractive?: boolean;
 }
 
 interface State {
@@ -210,7 +211,7 @@ export class MapContainer extends Component<Props, State> {
   }
 
   async _loadShowTimesliderButton() {
-    if (!this.props.settings.showTimesliderToggleButton) {
+    if (!this.props.settings.show_timeslider_toggle_button) {
       if (this.state.showTimesliderButton) {
         this.setState({ showTimesliderButton: false });
       }
@@ -239,6 +240,7 @@ export class MapContainer extends Component<Props, State> {
       exitFullScreen,
       mapInitError,
       renderTooltipContent,
+      isInteractive = true,
     } = this.props;
 
     if (mapInitError) {
@@ -262,17 +264,18 @@ export class MapContainer extends Component<Props, State> {
       <EuiFlexGroup gutterSize="none" responsive={false}>
         <EuiFlexItem
           css={mapWrapperStyles}
-          style={{ backgroundColor: this.props.settings.backgroundColor }}
+          style={{ backgroundColor: this.props.settings.background_color }}
         >
-          <MapControlsThemeStyles />
+          {isInteractive && <MapControlsThemeStyles />}
           <MBMap
             addFilters={addFilters}
             getFilterActions={getFilterActions}
             getActionContext={getActionContext}
             onSingleValueTrigger={onSingleValueTrigger}
             renderTooltipContent={renderTooltipContent}
+            isInteractive={isInteractive}
           />
-          {!this.props.settings.hideToolbarOverlay && !isScreenshotMode() && (
+          {isInteractive && !this.props.settings.hide_toolbar_overlay && !isScreenshotMode() && (
             <ToolbarOverlay
               addFilters={addFilters}
               getFilterActions={getFilterActions}
@@ -281,7 +284,7 @@ export class MapContainer extends Component<Props, State> {
               showTimesliderButton={this.state.showTimesliderButton}
             />
           )}
-          <RightSideControls />
+          <RightSideControls isInteractive={isInteractive} />
           {this.props.isTimesliderOpen && (
             <Timeslider waitForTimesliceToLoad$={this.props.waitUntilTimeLayersLoad$} />
           )}

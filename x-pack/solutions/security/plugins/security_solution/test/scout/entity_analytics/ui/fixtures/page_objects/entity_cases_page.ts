@@ -6,15 +6,13 @@
  */
 
 import type { Locator, ScoutPage } from '@kbn/scout-security';
+import { SecurityCasesPage } from '@kbn/scout-security';
 import { SECURITY_ENTITY_ATTACHMENT_TYPE } from '@kbn/cases-plugin/common';
-import {
-  ADD_TO_NEW_CASE_TEST_ID,
-  ADD_TO_EXISTING_CASE_TEST_ID,
-} from '../../../../../../common/cases/attachments/entity/test_ids';
+import { ADD_TO_CASE_TEST_ID } from '../../../../../../common/cases/attachments/entity/test_ids';
 
 /**
  * Page object for entity attachment Cases UI interactions:
- * - Entity flyout Take Action popover (Add to new/existing case)
+ * - Entity flyout Take Action popover (Add to case)
  * - Cases new-case creation flyout
  * - Case view Attachments tab + the "Entities" attachment accordion
  *
@@ -34,8 +32,8 @@ import {
 export class EntityCasesPage {
   // Entity flyout – Take Action popover
   public readonly takeActionButton: Locator;
-  public readonly addToNewCaseItem: Locator;
-  public readonly addToExistingCaseItem: Locator;
+  public readonly addToCaseItem: Locator;
+  public readonly createNewCaseFromModalButton: Locator;
 
   // Case view – Attachments tab + Entities accordion
   public readonly attachmentsTab: Locator;
@@ -51,13 +49,16 @@ export class EntityCasesPage {
   // Toast link that navigates to the newly created case
   public readonly caseToastLink: Locator;
 
-  constructor(private readonly page: ScoutPage) {
-    this.takeActionButton = page.testSubj.locator('take-action-button');
-    this.addToNewCaseItem = page.testSubj.locator(ADD_TO_NEW_CASE_TEST_ID);
-    this.addToExistingCaseItem = page.testSubj.locator(ADD_TO_EXISTING_CASE_TEST_ID);
+  private readonly cases: SecurityCasesPage;
 
-    this.attachmentsTab = page.testSubj.locator('case-view-tab-title-attachments');
-    this.attachmentsContainer = page.testSubj.locator('case-view-attachments');
+  constructor(private readonly page: ScoutPage) {
+    this.cases = new SecurityCasesPage(page);
+    this.takeActionButton = page.testSubj.locator('take-action-button');
+    this.addToCaseItem = page.testSubj.locator(ADD_TO_CASE_TEST_ID);
+    this.createNewCaseFromModalButton = this.cases.createNewCaseFromModalButton;
+
+    this.attachmentsTab = this.cases.attachmentsTab;
+    this.attachmentsContainer = this.cases.attachmentsContainer;
     // The unified attachment framework renders one accordion per registered type
     // that has a tab view AND a non-zero count; the accordion id is the attachment
     // type id (`security.entity`).
@@ -70,21 +71,14 @@ export class EntityCasesPage {
       `case-view-attachment-badge-${SECURITY_ENTITY_ATTACHMENT_TYPE}`
     );
 
-    // Scope to the Cases plugin's stable `caseTitle` form row, then the single
-    // `<input>` within it — avoids matching stray `data-test-subj="input"` fields
-    // elsewhere on the page and survives aria-label/copy changes.
-    this.createCaseNameInput = page.testSubj.locator('caseTitle').locator('input');
-    // A description is required to submit the create-case form; scope to the
-    // `caseDescription` markdown editor row, then its single textarea.
-    this.createCaseDescriptionInput = page.testSubj.locator('caseDescription').locator('textarea');
-    this.createCaseSubmitButton = page.testSubj.locator('create-case-submit');
+    this.createCaseNameInput = this.cases.createCaseNameInput;
+    this.createCaseDescriptionInput = this.cases.createCaseDescriptionInput;
+    this.createCaseSubmitButton = this.cases.createCaseSubmitButton;
 
-    // Exact plugin-owned test-subj for the "View case" link in the case-created
-    // success toast — avoids the brittle `*=toastLink` substring match. Each test
-    // creates a single case in its own space, so only one such toast is present;
-    // if two ever stacked, Playwright strict mode surfaces it rather than
-    // silently clicking the wrong one.
-    this.caseToastLink = page.testSubj.locator('toaster-content-case-view-link');
+    // Each test creates a single case in its own space, so only one such toast is present;
+    // if two ever stacked, Playwright strict mode surfaces it rather than silently clicking
+    // the wrong one.
+    this.caseToastLink = this.cases.caseToastLink;
   }
 
   // Open the host entity flyout directly via URL, no alerts table required. The host
@@ -104,11 +98,8 @@ export class EntityCasesPage {
   }
 
   async clickAddToNewCase() {
-    await this.addToNewCaseItem.click();
-  }
-
-  async clickAddToExistingCase() {
-    await this.addToExistingCaseItem.click();
+    await this.addToCaseItem.click();
+    await this.createNewCaseFromModalButton.click();
   }
 
   async fillCaseName(name: string) {
@@ -126,25 +117,13 @@ export class EntityCasesPage {
   }
 
   async navigateToCase(caseId: string) {
-    await this.page.gotoApp(`security/cases/${caseId}`);
-    // Cold full-page navigation lands on the `case-view-loading` spinner; wait for
-    // the case view's own loaded signal before returning so downstream tab clicks
-    // aren't racing the case fetch. `case-view-tabs` is the tab bar the cases
-    // framework renders only once the case fetch resolves, and — unlike
-    // `case-view-title` — it exists in both the legacy and redesigned case views
-    // (`xpack.cases.casesRedesign.details` defaults to true), so this readiness
-    // wait holds regardless of the redesign flag.
-    await this.page.testSubj
-      .locator('case-view-tabs')
-      .waitFor({ state: 'visible', timeout: 30000 });
+    await this.cases.navigateToCase(caseId);
   }
 
   // Case view lands on the Activity tab; the Entities accordion lives inside the
   // consolidated Attachments tab, so open that tab first.
   async openAttachmentsTab() {
-    await this.attachmentsTab.waitFor();
-    await this.attachmentsTab.click();
-    await this.attachmentsContainer.waitFor();
+    await this.cases.openAttachmentsTab();
   }
 
   async clickCaseToastLink() {

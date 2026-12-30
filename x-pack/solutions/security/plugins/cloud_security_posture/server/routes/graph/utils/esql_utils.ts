@@ -275,26 +275,29 @@ export const buildSourceMetadataEvals = (): string => {
 };
 
 /**
- * Generates the `| EVAL pinned = ...` statement used by both the events and relationships
- * queries. A pinned entity is isolated into its own graph node (never merged into a same-type
- * group) whether it appears as an actor or a target. The `pinned` column is set to the first
- * candidate column whose value is one of the pinned IDs, or null when none match — so pinned
- * entities get a distinct group key downstream.
- *
- * `candidateColumns` is the ordered list of ES|QL columns to test against the pinned IDs
- * (e.g. `['_id', 'actorEntityId', 'targetEntityId']` for events, `['actorId', 'targetId']` for
- * relationships). The pinned IDs are passed as `?pinned_id{idx}` query params by the caller.
+ * Defines one pinned column per role, each holding its source column's value when that value is
+ * a pinned id and null otherwise.
  */
-export const buildPinnedEsql = (candidateColumns: string[], pinnedIds?: string[]): string => {
+export const buildPinnedEsql = (
+  columns: Readonly<Record<string, string>>,
+  pinnedIds?: readonly string[]
+): string => {
+  const entries = Object.entries(columns);
   if (!pinnedIds || pinnedIds.length === 0) {
-    return '| EVAL pinned = TO_STRING(null)';
+    return `| EVAL ${entries.map(([column]) => `${column} = TO_STRING(null)`).join(',\n  ')}`;
   }
   const pinnedParamsStr = pinnedIds.map((_id, idx) => `?pinned_id${idx}`).join(', ');
-  const arms = candidateColumns
-    .map((col) => `COALESCE(${col}, "") IN (${pinnedParamsStr}), ${col}`)
-    .join(',\n    ');
-  return `| EVAL pinned = CASE(
-    ${arms},
-    null
-  )`;
+  // COALESCE keeps a nullable input out of IN (ES|QL planner NPE, elastic/elasticsearch#141579).
+  const definitions = entries.map(
+    ([column, source]) =>
+      `${column} = CASE(COALESCE(${source}, "") IN (${pinnedParamsStr}), ${source}, null)`
+  );
+  return `| EVAL ${definitions.join(',\n  ')}`;
 };
+
+/**
+ * Generates the `| EVAL pinnedSort` flag that sorts rows with any non-null pinned column first
+ * (0) ahead of fully unpinned rows (1).
+ */
+export const buildPinnedSortEsql = (columns: readonly string[]): string =>
+  `| EVAL pinnedSort = CASE(${columns.map((column) => `${column} IS NULL`).join(' AND ')}, 1, 0)`;

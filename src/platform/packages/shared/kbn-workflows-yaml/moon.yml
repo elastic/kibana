@@ -18,7 +18,9 @@ project:
   sourceRoot: src/platform/packages/shared/kbn-workflows-yaml
 dependsOn:
   - '@kbn/workflows'
+  - '@kbn/workflows-extensions'
   - '@kbn/zod'
+  - '@kbn/liquid-engine'
 tags:
   - shared-common
   - package
@@ -30,6 +32,4 @@ fileGroups:
   src:
     - '**/*.ts'
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

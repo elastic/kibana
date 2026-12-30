@@ -13,13 +13,8 @@ export const LOGSTASH_ANCHOR_ID = 'AU_x3_BrGFA8no6QjjaI';
 
 export const KBN_ARCHIVE_VISUALIZE = 'src/platform/test/functional/fixtures/kbn_archiver/visualize';
 
-export const ES_ARCHIVE_DATE_NANOS = 'src/platform/test/functional/fixtures/es_archiver/date_nanos';
-
 export const KBN_ARCHIVE_DATE_NANOS =
   'src/platform/test/functional/fixtures/kbn_archiver/date_nanos';
-
-export const ES_ARCHIVE_DATE_NANOS_CUSTOM =
-  'src/platform/test/functional/fixtures/es_archiver/date_nanos_custom';
 
 export const KBN_ARCHIVE_DATE_NANOS_CUSTOM =
   'src/platform/test/functional/fixtures/kbn_archiver/date_nanos_custom';

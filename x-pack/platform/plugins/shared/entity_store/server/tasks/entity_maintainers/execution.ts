@@ -6,7 +6,7 @@
  */
 
 import type { Logger } from '@kbn/logging';
-import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
+import type { TaskManagerStartContract, RunContext } from '@kbn/task-manager-plugin/server';
 import type { CoreStart, ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
 import type { LicenseCheckState, LicenseType } from '@kbn/licensing-types';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
@@ -21,6 +21,7 @@ import {
 import { CRUDClient, type EntityUpdateClient } from '../../domain/crud';
 import { ResolutionRulesClient } from '../../domain/resolution/rules';
 import { EntityMetadataClient } from '../../domain/entity_metadata';
+import { RelationshipsClient } from '../../domain/relationships';
 import type { TelemetryReporter } from '../../telemetry/events';
 import { ENTITY_MAINTAINER_EVENT } from '../../telemetry/events';
 import { wrapTaskRun } from '../../telemetry/traces';
@@ -29,13 +30,21 @@ import {
   type InternalMaintainerTelemetryClient,
 } from './maintainer_telemetry_client';
 import { createWorkflowTriggerEmitter } from '../../workflow/create_workflow_trigger_emitter';
+import {
+  SYSTEM_EVENT_ACTION,
+  SYSTEM_EVENT_REASON,
+  SystemEventsWriter,
+  type SystemEventTrigger,
+} from '../../domain/system_events';
 
 const ENTITY_MAINTAINER_LICENSE_CHECK_VALID = 'valid' as const satisfies LicenseCheckState;
 
 export interface ExecuteMaintainerRunParams {
+  setCustomTaskRunEventFields?: RunContext['setCustomTaskRunEventFields'];
   status: Partial<EntityMaintainerStatus>;
   request: KibanaRequest;
   taskId: string;
+  executionUuid?: string;
   signal?: AbortSignal;
   namespace?: string;
   id: string;
@@ -97,7 +106,7 @@ export function createMaintainerStatus({
       lastErrorTimestamp: status?.metadata?.lastErrorTimestamp || null,
       namespace: resolvedNamespace,
     },
-    state: status?.metadata?.runs ? status.state ?? initialState : initialState,
+    state: status?.metadata?.runs ? (status.state ?? initialState) : initialState,
     taskStatus: status?.taskStatus ?? EntityMaintainerTaskStatus.STARTED,
   };
 }
@@ -106,6 +115,7 @@ export async function executeMaintainerRun({
   status,
   request,
   taskId,
+  executionUuid,
   signal,
   namespace,
   id,
@@ -119,6 +129,7 @@ export async function executeMaintainerRun({
   workflowsExtensions,
   analytics,
   logger,
+  setCustomTaskRunEventFields,
 }: ExecuteMaintainerRunParams): Promise<{ state: EntityMaintainerStatus } | null> {
   if (status.taskStatus === EntityMaintainerTaskStatus.STOPPED) {
     logger.debug(`Entity maintainer task is stopped, skipping run`);
@@ -157,6 +168,11 @@ export async function executeMaintainerRun({
     esClient: coreStart.elasticsearch.client.asInternalUser,
     namespace: maintainerStatus.metadata.namespace,
   });
+  const relationshipsClient = new RelationshipsClient({
+    logger,
+    esClient,
+    namespace: maintainerStatus.metadata.namespace,
+  });
   const taskLogger = logger.get(taskId);
   const abortSignal = signal ?? new AbortController().signal;
   const telemetryClient = createMaintainerTelemetryClient({
@@ -175,6 +191,7 @@ export async function executeMaintainerRun({
     },
     run: () =>
       runEntityMaintainerTask({
+        setCustomTaskRunEventFields,
         status: maintainerStatus,
         fakeRequest: request,
         logger: taskLogger,
@@ -190,9 +207,17 @@ export async function executeMaintainerRun({
           taskLogger
         ),
         entityMetadataClient,
+        relationshipsClient,
         id,
         analytics,
         telemetryClient,
+        systemEventsWriter: new SystemEventsWriter({
+          esClient: coreStart.elasticsearch.client.asInternalUser,
+          logger: taskLogger,
+          namespace: maintainerStatus.metadata.namespace,
+        }),
+        taskType: type,
+        executionUuid,
       }),
   });
 }
@@ -212,6 +237,7 @@ export async function persistMaintainerState({
 }
 
 export async function runEntityMaintainerTask({
+  setCustomTaskRunEventFields,
   status,
   fakeRequest,
   logger,
@@ -223,10 +249,16 @@ export async function runEntityMaintainerTask({
   crudClient,
   resolutionRulesClient,
   entityMetadataClient,
+  relationshipsClient,
   id,
   analytics,
   telemetryClient,
+  systemEventsWriter,
+  trigger = 'task',
+  taskType,
+  executionUuid,
 }: {
+  setCustomTaskRunEventFields?: RunContext['setCustomTaskRunEventFields'];
   status: EntityMaintainerStatus;
   fakeRequest: KibanaRequest;
   logger: Logger;
@@ -238,9 +270,14 @@ export async function runEntityMaintainerTask({
   crudClient: EntityUpdateClient;
   resolutionRulesClient: ResolutionRulesClient;
   entityMetadataClient: EntityMetadataClient;
+  relationshipsClient: RelationshipsClient;
   id: string;
   analytics: TelemetryReporter;
   telemetryClient: InternalMaintainerTelemetryClient;
+  systemEventsWriter?: SystemEventsWriter;
+  trigger?: SystemEventTrigger;
+  taskType?: string;
+  executionUuid?: string;
 }): Promise<{ state: EntityMaintainerStatus }> {
   const namespace = status.metadata.namespace;
   let aborted = false;
@@ -271,6 +308,7 @@ export async function runEntityMaintainerTask({
         crudClient,
         resolutionRulesClient,
         entityMetadataClient,
+        relationshipsClient,
         telemetry: telemetryClient,
       });
       analytics.reportEvent(ENTITY_MAINTAINER_EVENT, {
@@ -281,6 +319,7 @@ export async function runEntityMaintainerTask({
     }
     logger.debug(`Executing run`);
     status.state = await run({
+      setCustomTaskRunEventFields,
       status: { ...status },
       signal,
       logger,
@@ -290,6 +329,7 @@ export async function runEntityMaintainerTask({
       crudClient,
       resolutionRulesClient,
       entityMetadataClient,
+      relationshipsClient,
       telemetry: telemetryClient,
     });
     analytics.reportEvent(ENTITY_MAINTAINER_EVENT, {
@@ -319,8 +359,8 @@ export async function runEntityMaintainerTask({
           caughtError instanceof Error
             ? caughtError.constructor.name
             : caughtError != null
-            ? 'Error'
-            : undefined,
+              ? 'Error'
+              : undefined,
         errorMessage: caughtError instanceof Error ? caughtError.message : undefined,
       });
     } catch (flushErr) {
@@ -329,6 +369,22 @@ export async function runEntityMaintainerTask({
       );
     }
   }
+
+  await systemEventsWriter?.writeRun({
+    action: SYSTEM_EVENT_ACTION.maintainer,
+    startedAt: runStartedAt,
+    trigger,
+    taskType,
+    executionUuid,
+    maintainerId: id,
+    ...(caughtError === undefined
+      ? { outcome: 'success' }
+      : {
+          outcome: 'failure',
+          ...(aborted ? { reason: SYSTEM_EVENT_REASON.aborted } : {}),
+          error: caughtError,
+        }),
+  });
 
   return {
     state: status,

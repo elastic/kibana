@@ -7,8 +7,15 @@
 
 import type { CoreSetup } from '@kbn/core/public';
 import type { CloudConfigType } from '.';
-import { CLOUD_SNAPSHOTS_PATH, CLOUD_USER_BILLING_ADMIN_ROLE } from '../common/constants';
-import { getFullCloudUrl } from '../common/utils';
+import {
+  CLOUD_BILLING_ROLES,
+  CLOUD_PROJECT_SEARCH_POWER_QUERY,
+  CLOUD_SNAPSHOTS_PATH,
+  ORGANIZATION_ACCESS_ROUTE,
+  SEARCH_POWER_EDITOR_ROLES,
+} from '../common/constants';
+import type { CloudOrganizationAccess, CloudOrganizationAccessResponse } from '../common/types';
+import { getFullCloudUrl, getProjectPageUrl, withTargetOrganization } from '../common/utils';
 import type { CloudBasicUrls, CloudPrivilegedUrls } from './types';
 
 /**
@@ -18,6 +25,7 @@ export class CloudUrlsService {
   private config?: CloudConfigType;
   private coreSetup?: CoreSetup;
   private kibanaUrl?: string;
+  private organizationAccess?: Promise<CloudOrganizationAccess | null>;
 
   public setup(config: CloudConfigType, coreSetup: CoreSetup, kibanaUrl: string | undefined) {
     this.config = config;
@@ -44,30 +52,30 @@ export class CloudUrlsService {
       performance_url: performanceUrl,
       projects_url: projectsUrl,
       create_project_url: createProjectUrl,
+      organization_id: organizationId,
     } = this.config;
 
-    const fullCloudDeploymentsUrl = getFullCloudUrl(baseUrl, deploymentsUrl);
+    const withOrganization = (url: string) => withTargetOrganization(url, organizationId);
     const fullCloudDeploymentUrl = getFullCloudUrl(baseUrl, deploymentUrl);
-    const fullCloudCreateDeploymentUrl = getFullCloudUrl(baseUrl, createDeploymentUrl);
-    const fullCloudProfileUrl = getFullCloudUrl(baseUrl, profileUrl);
-    const fullCloudOrganizationUrl = getFullCloudUrl(baseUrl, organizationUrl);
-    const fullCloudPerformanceUrl = getFullCloudUrl(baseUrl, performanceUrl);
-    const fullCloudProjectsUrl = getFullCloudUrl(baseUrl, projectsUrl);
-    const fullCloudCreateProjectUrl = getFullCloudUrl(baseUrl, createProjectUrl);
-    const fullCloudSnapshotsUrl = `${fullCloudDeploymentUrl}/${CLOUD_SNAPSHOTS_PATH}`;
+    const getDeploymentPageUrl = (suffix: string) =>
+      fullCloudDeploymentUrl ? withOrganization(`${fullCloudDeploymentUrl}${suffix}`) : undefined;
 
     return {
       baseUrl,
       kibanaUrl,
-      deploymentsUrl: fullCloudDeploymentsUrl,
-      deploymentUrl: fullCloudDeploymentUrl,
-      createDeploymentUrl: fullCloudCreateDeploymentUrl,
-      profileUrl: fullCloudProfileUrl,
-      organizationUrl: fullCloudOrganizationUrl,
-      snapshotsUrl: fullCloudSnapshotsUrl,
-      performanceUrl: fullCloudPerformanceUrl,
-      projectsUrl: fullCloudProjectsUrl,
-      createProjectUrl: fullCloudCreateProjectUrl,
+      deploymentsUrl: withOrganization(getFullCloudUrl(baseUrl, deploymentsUrl)),
+      deploymentUrl: withOrganization(fullCloudDeploymentUrl),
+      deploymentEditUrl: getDeploymentPageUrl('/edit'),
+      deploymentSecurityUrl: getDeploymentPageUrl('/security'),
+      deploymentUpgradeUrl: getDeploymentPageUrl('?show_upgrade=true'),
+      createDeploymentUrl: withOrganization(getFullCloudUrl(baseUrl, createDeploymentUrl)),
+      // Cloud UI ignores the target organization on user-scoped pages.
+      profileUrl: getFullCloudUrl(baseUrl, profileUrl),
+      organizationUrl: withOrganization(getFullCloudUrl(baseUrl, organizationUrl)),
+      snapshotsUrl: getDeploymentPageUrl(`/${CLOUD_SNAPSHOTS_PATH}`),
+      performanceUrl: withOrganization(getFullCloudUrl(baseUrl, performanceUrl)),
+      projectsUrl: withOrganization(getFullCloudUrl(baseUrl, projectsUrl)),
+      createProjectUrl: withOrganization(getFullCloudUrl(baseUrl, createProjectUrl)),
     };
   }
 
@@ -81,20 +89,48 @@ export class CloudUrlsService {
 
     const coreStart = await this.getCoreStart();
 
-    const userRoles = await this.getCurrentUserRoles(coreStart);
-    const showBillingUrl = userRoles.includes(CLOUD_USER_BILLING_ADMIN_ROLE);
+    const [userRoles, organizationAccess] = await Promise.all([
+      this.getCurrentUserRoles(coreStart),
+      this.getOrganizationAccess(coreStart),
+    ]);
+    const { base_url: baseUrl, organization_id: organizationId } = this.config;
+
+    // Without UIAM, fall back to role names: the `_ec_billing_admin` role doesn't reach Kibana, so
+    // admins are treated as billing admins. On ECH a custom role named `admin` also gets billing links.
+    const showBillingUrl = organizationAccess
+      ? organizationAccess.canViewBillingDetails
+      : userRoles.some((role) => CLOUD_BILLING_ROLES.includes(role));
     const conditionalFullCloudBillingUrl = showBillingUrl
-      ? getFullCloudUrl(this.config.base_url, this.config.billing_url)
+      ? withTargetOrganization(getFullCloudUrl(baseUrl, this.config.billing_url), organizationId)
       : undefined;
 
-    const hasManageSecurity = Boolean(coreStart.application.capabilities.users?.save);
-    const conditionalFullCloudUsersAndRolesUrl = hasManageSecurity
-      ? getFullCloudUrl(this.config.base_url, this.config.users_and_roles_url)
+    // Without UIAM, fall back to `users.save`, which Kibana grants with the `manage_security` privilege.
+    const showUsersAndRolesUrl = organizationAccess
+      ? organizationAccess.canInviteOrganizationMembers
+      : Boolean(coreStart.application.capabilities.users?.save);
+    const conditionalFullCloudUsersAndRolesUrl = showUsersAndRolesUrl
+      ? withTargetOrganization(
+          getFullCloudUrl(baseUrl, this.config.users_and_roles_url),
+          organizationId
+        )
       : undefined;
+
+    const showSearchPowerUrl =
+      Boolean(this.config.serverless?.project_id) &&
+      userRoles.some((role) => SEARCH_POWER_EDITOR_ROLES.includes(role));
+    const searchPowerUrl = showSearchPowerUrl
+      ? getProjectPageUrl(
+          getFullCloudUrl(baseUrl, this.config.deployment_url),
+          CLOUD_PROJECT_SEARCH_POWER_QUERY
+        )
+      : undefined;
+    const conditionalFullCloudSearchPowerUrl =
+      searchPowerUrl && withTargetOrganization(searchPowerUrl, organizationId);
 
     return {
       billingUrl: conditionalFullCloudBillingUrl,
       usersAndRolesUrl: conditionalFullCloudUsersAndRolesUrl,
+      searchPowerUrl: conditionalFullCloudSearchPowerUrl,
     };
   }
 
@@ -104,6 +140,26 @@ export class CloudUrlsService {
       throw new Error('Core setup is not available');
     }
     return coreStart;
+  }
+
+  /**
+   * Asked once per page load: every `getPrivilegedUrls()` caller shares the answer, and a failed
+   * request falls back to role-based checks rather than retrying.
+   */
+  private getOrganizationAccess(
+    coreStart: Awaited<ReturnType<CoreSetup['getStartServices']>>[0]
+  ): Promise<CloudOrganizationAccess | null> {
+    if (!this.organizationAccess) {
+      this.organizationAccess = this.config?.id
+        ? coreStart.http
+            .get<CloudOrganizationAccessResponse>(ORGANIZATION_ACCESS_ROUTE, {
+              version: '1',
+            })
+            .then(({ access }) => access)
+            .catch(() => null)
+        : Promise.resolve(null);
+    }
+    return this.organizationAccess;
   }
 
   /**

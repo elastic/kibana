@@ -28,8 +28,12 @@ import {
   disableProtections,
   ensureOnlyEventCollectionIsAllowed,
   isBillablePolicy,
+  removeAiDataCollection,
+  removeCustomYaraSignatures,
   removeDeviceControl,
   removeLinuxDnsEvents,
+  removeLinuxRansomware,
+  removeRegistryCredentialHardening,
 } from '../../../common/endpoint/models/policy_config_helpers';
 import type { ProductFeaturesService } from '../../lib/product_features_service/product_features_service';
 
@@ -46,7 +50,7 @@ export const createDefaultPolicy = (
   experimentalFeatures: ExperimentalFeatures
 ): PolicyConfig => {
   // Pass license and cloud information to use in Policy creation
-  const factoryPolicy = policyConfigFactory({
+  let factoryPolicy = policyConfigFactory({
     license: licenseService.getLicenseType(),
     cloud: cloud?.isCloudEnabled,
     licenseUuid: licenseService.getLicenseUID(),
@@ -55,6 +59,22 @@ export const createDefaultPolicy = (
     serverless: cloud?.isServerlessEnabled,
     isGlobalTelemetryEnabled: telemetryConfigProvider.getIsOptedIn(),
   });
+
+  // Sanitize factory defaults before presets turn `true` into `false`, which the shared
+  // sanitizer preserves as an explicit opt-out.
+  if (
+    !productFeatures.isEnabled(ProductFeatureSecurityKey.endpointCustomYaraSignatures) ||
+    !experimentalFeatures.customYaraSignaturesEnabled
+  ) {
+    factoryPolicy = removeCustomYaraSignatures(factoryPolicy);
+  }
+
+  if (
+    !productFeatures.isEnabled(ProductFeatureSecurityKey.endpointRegistryCredentialHardening) ||
+    !experimentalFeatures.registryCredentialHardening
+  ) {
+    factoryPolicy = removeRegistryCredentialHardening(factoryPolicy);
+  }
 
   let defaultPolicyPerType: PolicyConfig =
     config?.type === 'cloud'
@@ -83,6 +103,14 @@ export const createDefaultPolicy = (
     defaultPolicyPerType = removeLinuxDnsEvents(defaultPolicyPerType);
   }
 
+  if (!experimentalFeatures.linuxRansomwareProtection) {
+    defaultPolicyPerType = removeLinuxRansomware(defaultPolicyPerType);
+  }
+
+  if (!experimentalFeatures.endpointAiDataCollection) {
+    defaultPolicyPerType = removeAiDataCollection(defaultPolicyPerType);
+  }
+
   defaultPolicyPerType.meta.billable = isBillablePolicy(defaultPolicyPerType);
 
   return defaultPolicyPerType;
@@ -92,10 +120,13 @@ export const createDefaultPolicy = (
  * Create a copy of an object with all keys set to false
  */
 const falsyObjectKeys = <T extends Record<string, unknown>>(obj: T): Record<keyof T, boolean> => {
-  return Object.keys(obj).reduce((accumulator, key) => {
-    accumulator[key as keyof T] = false;
-    return accumulator;
-  }, {} as Record<keyof T, boolean>);
+  return Object.keys(obj).reduce(
+    (accumulator, key) => {
+      accumulator[key as keyof T] = false;
+      return accumulator;
+    },
+    {} as Record<keyof T, boolean>
+  );
 };
 
 const getEndpointPolicyConfigPreset = (config: PolicyCreateEndpointConfig | undefined) => {

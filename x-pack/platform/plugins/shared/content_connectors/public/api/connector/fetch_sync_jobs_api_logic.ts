@@ -14,7 +14,7 @@ export interface FetchSyncJobsArgs {
   from?: number;
   size?: number;
   type?: 'content' | 'access_control';
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export type FetchSyncJobsResponse = Paginate<ConnectorSyncJob>;
@@ -26,9 +26,11 @@ export const fetchSyncJobs = async ({
   size = 10,
   type,
 }: FetchSyncJobsArgs) => {
-  const route = `/internal/content_connectors/connectors/${connectorId}/sync_jobs`;
+  const route = `/internal/content_connectors/connectors/${encodeURIComponent(
+    connectorId
+  )}/sync_jobs`;
   const query = { from, size, type };
-  return await http?.get<Paginate<ConnectorSyncJob>>(route, { query });
+  return await http.get<Paginate<ConnectorSyncJob>>(route, { query });
 };
 
 export const FetchSyncJobsApiLogic = createApiLogic(

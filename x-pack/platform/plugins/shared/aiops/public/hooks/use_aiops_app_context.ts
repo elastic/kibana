@@ -9,7 +9,7 @@ import { createContext, type FC, useContext } from 'react';
 
 import type { ObservabilityAIAssistantPublicStart } from '@kbn/observability-ai-assistant-plugin/public';
 import type { CPSPluginStart } from '@kbn/cps/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 import type { ChartsPluginStart } from '@kbn/charts-plugin/public';
@@ -133,6 +133,8 @@ export interface AiopsAppContextValue {
   contentManagement?: ContentManagementPublicStart;
   /** Identifier to indicate the plugin utilizing the component */
   embeddingOrigin: string;
+  /** Search session provided by the panel's fetch context. */
+  searchSessionId?: string;
   /** Observability AI Assistant */
   observabilityAIAssistant?: ObservabilityAIAssistantPublicStart;
   /** CPS plugin for project routing */

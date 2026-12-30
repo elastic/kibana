@@ -145,10 +145,12 @@ Good descriptions make typed actions discoverable and usable by LLMs. Apply desc
 
 2. **Param-level `.describe()`**: Add `.describe()` to every Zod field in the input schema. This tells the LLM what each parameter means and what values are valid.
    ```typescript
-   const SearchInputSchema = z.object({
-     query: z.string().describe('GitHub search query using GitHub search syntax (e.g., "repo:elastic/kibana is:open label:bug")'),
-     type: z.enum(['repositories', 'code', 'issues', 'users']).describe('The type of GitHub content to search'),
-   });
+   const SearchInputSchema = lazySchema(() =>
+     z.object({
+       query: z.string().max(1000).describe('GitHub search query using GitHub search syntax (e.g., "repo:elastic/kibana is:open label:bug")'),
+       type: z.enum(['repositories', 'code', 'issues', 'users']).describe('The type of GitHub content to search'),
+     })
+   );
    ```
 
 3. **`skill` property** (optional): Provide a `skill` string on the connector spec to give the LLM high-level guidance on multi-step patterns and gotchas. Use the `[...].join('\n')` pattern:
@@ -166,6 +168,41 @@ Use these utilities from `src/platform/packages/shared/kbn-connector-specs/src/l
 - `with_mcp_client.ts` — wraps a handler to automatically create and manage the MCP client
 - `create_mcp_client_from_axios.ts` — creates an MCP client from an Axios-based connector context
 - `call_tool_helpers.ts` — helpers for calling MCP tools
+
+## Vendor API Contract
+
+The vendor API contract test needs `vendor_api/` artifacts or an exemption for every connector. An
+MCP-native connector calls MCP tools, not operations of an OpenAPI spec. Record it as an MCP source
+first, in this order:
+
+1. A URL that returns the `tools/list` result to a plain `GET` without credentials, bare
+   (`{ "tools": [...] }`) or wrapped in JSON-RPC (`{ "result": { "tools": [...] } }`): use it as the
+   source. This keeps drift checked automatically.
+2. The tool definitions the vendor publishes, one document per tool (`--tool name=url`).
+3. Anything a plain `GET` can't fetch, because it needs credentials or an MCP request: fetch the
+   `tools/list` result yourself, save it to a file and record with
+   `--capture <source>=<file> --note <source>="<what capturing it took>"` (a first capture needs the
+   note). A captured source is never fetched, so drift is only found when someone captures it again.
+
+See [GraphQL and MCP sources](../../../../../kbn-connector-vendor-api-tooling/README.md#graphql-and-mcp-sources) in
+the vendor API tooling README. Only if none of these is possible, add it to
+`src/platform/packages/shared/kbn-connector-vendor-api-tooling/src/vendor_api_exemptions.json`, in the PR that adds the connector:
+
+```json
+".my_connector": {
+  "category": "temporary",
+  "blockedBy": 123456,
+  "apiType": "mcp",
+  "reason": "Calls the vendor's hosted MCP server, whose `tools/list` needs authentication"
+}
+```
+
+Use `temporary` with an open issue that tracks recording this connector in `blockedBy` (open one if
+none does), or `permanent` if nothing could record it. [Vendor API artifacts](../../../../../kbn-connector-vendor-api-tooling/README.md#vendor-api-artifacts) in the vendor
+API tooling README lists the categories and API types.
+
+If some actions also call the vendor's REST API directly, record those instead; see "Record the vendor
+API contract" in the skill.
 
 ## ID Alignment
 

@@ -8,10 +8,14 @@
  */
 
 import type { DataView } from '@kbn/data-views-plugin/common';
+import { DataViewType } from '@kbn/data-views-plugin/common';
 import type { DataViewFieldBase } from '@kbn/es-query';
+import type { FieldFormat } from '@kbn/field-formats-plugin/common';
 import type { SavedObjectReference } from '@kbn/core-saved-objects-common';
-import type { Column, DataSource, SerializedDataSource } from '../types';
+import type { Column, DataSourceBase, FormatterField, SerializedDataSource } from '../types';
 import { columnFromDataViewField } from '../to_column';
+import { getFormatterEsTypes } from '../formatter_field';
+import type { FilterableSource } from '../filterable_source';
 
 /**
  * `DataSource` implementation backed by a {@link DataView}.
@@ -24,7 +28,7 @@ import { columnFromDataViewField } from '../to_column';
  * `getSourceFiltering()`, `getComputedFields()`, etc.) should call
  * {@link getDataView} to access the underlying instance.
  */
-export class DataViewSource implements DataSource {
+export class DataViewSource implements DataSourceBase {
   public readonly kind = 'index-pattern' as const;
   public readonly references: SavedObjectReference[];
 
@@ -72,8 +76,32 @@ export class DataViewSource implements DataSource {
     return field ? columnFromDataViewField(field) : undefined;
   }
 
+  public getFormatter(field: FormatterField): FieldFormat {
+    // a field the data view knows keeps its own metadata, whatever shape it is passed in
+    return this.dataView.getFormatterForField(
+      this.dataView.fields.getByName(field.name) ?? {
+        name: field.name,
+        type: field.type,
+        esTypes: getFormatterEsTypes(field),
+        defaultFormatter: field.defaultFormatter,
+      }
+    );
+  }
+
+  public async getFilterableFields(): Promise<readonly Column[]> {
+    return this.getColumns();
+  }
+
+  public toFilterableSource(): Promise<FilterableSource> {
+    return Promise.resolve(this.dataView);
+  }
+
   public isTimeBased(): boolean {
-    return !!this.dataView.timeFieldName;
+    return this.dataView.isTimeBased();
+  }
+
+  public isRollup(): boolean {
+    return this.dataView.type === DataViewType.ROLLUP;
   }
 
   public isPersisted(): boolean {

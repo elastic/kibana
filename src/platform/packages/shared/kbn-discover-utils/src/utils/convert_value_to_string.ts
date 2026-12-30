@@ -9,6 +9,7 @@
 
 import type { DataView, DataViewField } from '@kbn/data-views-plugin/public';
 import { cellHasFormulas, createEscapeValue } from '@kbn/data-plugin/common';
+import { isMissingValue, NULL_PLACEHOLDER } from '@kbn/field-formats-common';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { DataTableRecord } from '../../types';
 import { formatFieldValueText } from './format_value';
@@ -18,7 +19,50 @@ interface ConvertedResult {
   withFormula: boolean;
 }
 
+export interface CopyValueOptions {
+  compatibleWithCSV?: boolean; // values as one-liner + escaping formulas + adding wrapping quotes
+  compatibleWithMarkdown?: boolean; // values as one-liner
+}
+
 const separator = ',';
+
+export const serializeCell = <T>(
+  values: readonly T[],
+  formatPart: (value: T, escapeText: (text: string) => string) => string,
+  options?: CopyValueOptions
+): ConvertedResult => {
+  let withFormula = false;
+  const escapeText = (text: string): string => {
+    withFormula = withFormula || cellHasFormulas(text);
+    return options?.compatibleWithCSV ? escapeFormattedValue(text) : text;
+  };
+
+  const formattedString = values
+    .map((value) => formatPart(value, escapeText))
+    .join(`${separator} `);
+
+  return {
+    formattedString,
+    withFormula: options?.compatibleWithMarkdown ? false : withFormula,
+  };
+};
+
+/**
+ * The whole document, as shown by copying the summary (_source) column.
+ */
+export const convertSourceToString = ({
+  dataTableRecord,
+  options,
+}: {
+  dataTableRecord: DataTableRecord;
+  options?: CopyValueOptions;
+}): ConvertedResult => ({
+  formattedString: stringify(
+    dataTableRecord.flattened,
+    (options?.compatibleWithMarkdown || options?.compatibleWithCSV) ?? false
+  ),
+  withFormula: false,
+});
 
 export const convertValueToString = ({
   dataView,
@@ -33,26 +77,26 @@ export const convertValueToString = ({
   flattenedValue: unknown;
   dataTableRecord: DataTableRecord;
   fieldFormats: FieldFormatsStart;
-  options?: {
-    compatibleWithCSV?: boolean; // values as one-liner + escaping formulas + adding wrapping quotes
-    compatibleWithMarkdown?: boolean; // values as one-liner
-  };
+  options?: CopyValueOptions;
 }): ConvertedResult => {
   const disableMultiline = (options?.compatibleWithMarkdown || options?.compatibleWithCSV) ?? false;
 
   if (dataViewField?.type === '_source') {
-    return {
-      formattedString: stringify(dataTableRecord.flattened, disableMultiline),
-      withFormula: false,
-    };
+    return convertSourceToString({ dataTableRecord, options });
   }
 
   const valuesArray = Array.isArray(flattenedValue) ? flattenedValue : [flattenedValue];
-  const enableEscapingForValue = options?.compatibleWithCSV ?? false;
-  let withFormula = false;
 
-  const formatted = valuesArray
-    .map((subValue) => {
+  return serializeCell(
+    valuesArray,
+    (subValue, escapeText) => {
+      // Copy and CSV should carry what the grid shows, and the grid renders missing values as
+      // a dash. Returned before escaping: NULL_PLACEHOLDER is our own constant rather than document
+      // content, so the CSV formula guard would only turn a leading "-" into "'-" for nothing.
+      if (isMissingValue(subValue)) {
+        return NULL_PLACEHOLDER;
+      }
+
       const formattedValue = formatFieldValueText({
         value: subValue,
         fieldFormats,
@@ -62,18 +106,13 @@ export const convertValueToString = ({
       });
 
       if (typeof formattedValue === 'string') {
-        withFormula = withFormula || cellHasFormulas(formattedValue);
-        return enableEscapingForValue ? escapeFormattedValue(formattedValue) : formattedValue;
+        return escapeText(formattedValue);
       }
 
       return stringify(formattedValue, disableMultiline) || '';
-    })
-    .join(`${separator} `);
-
-  return {
-    formattedString: formatted,
-    withFormula: options?.compatibleWithMarkdown ? false : withFormula,
-  };
+    },
+    options
+  );
 };
 
 const stringify = (val: object | string, disableMultiline: boolean) => {

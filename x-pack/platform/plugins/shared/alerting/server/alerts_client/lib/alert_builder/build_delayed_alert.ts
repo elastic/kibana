@@ -28,6 +28,7 @@ import {
   ALERT_STATUS,
   ALERT_STATUS_DELAYED,
   ALERT_TIME_RANGE,
+  ALERT_TRACKED,
   ALERT_UUID,
   ALERT_WORKFLOW_STATUS,
   EVENT_KIND,
@@ -51,7 +52,7 @@ interface BuildDelayedAlertOpts<
   LegacyState extends AlertInstanceState,
   LegacyContext extends AlertInstanceContext,
   ActionGroupIds extends string,
-  RecoveryActionGroupId extends string
+  RecoveryActionGroupId extends string,
 > {
   legacyAlert: LegacyAlert<LegacyState, LegacyContext, ActionGroupIds | RecoveryActionGroupId>;
   rule: AlertRule;
@@ -80,7 +81,7 @@ export const buildDelayedAlert = <
   LegacyState extends AlertInstanceState,
   LegacyContext extends AlertInstanceContext,
   ActionGroupIds extends string,
-  RecoveryActionGroupId extends string
+  RecoveryActionGroupId extends string,
 >({
   legacyAlert,
   rule,
@@ -127,6 +128,7 @@ export const buildDelayedAlert = <
         [ALERT_MUTED]: isMuted,
         [ALERT_SNOOZED]: isSnoozed,
         [ALERT_STATUS]: ALERT_STATUS_DELAYED,
+        [ALERT_TRACKED]: true,
         [ALERT_UUID]: legacyAlert.getUuid(),
         [ALERT_WORKFLOW_STATUS]: get(cleanedPayload, ALERT_WORKFLOW_STATUS, 'open'),
         ...(alertState.duration ? { [ALERT_DURATION]: nanosToMicros(alertState.duration) } : {}),

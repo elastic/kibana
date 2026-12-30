@@ -19,7 +19,9 @@ const buildAttachmentAddSchema = (typeField: z.ZodType<string>) =>
     type: typeField,
     data: z
       .record(z.string(), z.any())
-      .describe('The attachment data/content as a JSON object, required'),
+      .describe(
+        'The attachment data/content as a JSON object, required. For a text attachment also set "name" to a file name with the right extension (for example "report.md"), the user can download the content under that name.'
+      ),
     description: z.string().optional().describe('Human-readable description of the attachment'),
   });
 
@@ -30,7 +32,6 @@ type AttachmentAddSchema = ReturnType<typeof buildAttachmentAddSchema>;
  * Creates a new attachment with the specified type and content.
  */
 export const createAttachmentAddTool = ({
-  attachmentManager,
   attachmentsService,
 }: AttachmentToolsOptions): InternalBuiltinToolDefinition<AttachmentAddSchema> => {
   const registeredTypes = (attachmentsService?.getRegisteredTypeIds?.() ?? []).filter(
@@ -51,7 +52,7 @@ export const createAttachmentAddTool = ({
     schema: attachmentAddSchema,
     tags: ['attachment'],
     excludeFromMcp: true,
-    handler: async ({ id, type, data, description }, _context) => {
+    handler: async ({ id, type, data, description }, { attachments: attachmentManager }) => {
       const definition = attachmentsService?.getTypeDefinition(type);
       if (!definition) {
         const validTypes = attachmentsService?.getRegisteredTypeIds() ?? [];

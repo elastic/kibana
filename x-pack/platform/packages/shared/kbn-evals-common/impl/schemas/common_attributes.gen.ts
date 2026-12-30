@@ -16,6 +16,13 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 
+import {
+  TurnId,
+  ConversationId,
+  EvaluatorScopeConfig,
+  Transcript,
+} from './multi_turn/multi_turn_attributes.gen';
+
 /**
  * Free-form labels used to organize datasets. Tags are lowercased and deduplicated on write, so `Golden` and `golden` are the same tag. Commas are not allowed because tag filters are comma-separated. Tags describe what a dataset is about; they never affect who can see it.
  */
@@ -39,6 +46,16 @@ export const Direction = lazySchema(() => z.enum(['maximize', 'minimize', 'neutr
 export type Direction = z.infer<typeof Direction>;
 export type DirectionEnum = typeof Direction.enum;
 export const DirectionEnum = Direction.enum;
+
+/**
+ * Telemetry convention used to reconstruct normalized evaluator evidence.
+ */
+export const InstrumentationProfile = lazySchema(() =>
+  z.enum(['elastic-inference', 'otel-genai-events', 'otel-genai-attributes', 'claude-code'])
+);
+export type InstrumentationProfile = z.infer<typeof InstrumentationProfile>;
+export type InstrumentationProfileEnum = typeof InstrumentationProfile.enum;
+export const InstrumentationProfileEnum = InstrumentationProfile.enum;
 
 /**
  * How curated the dataset is, from raw captures through cleaned data to "golden" reference datasets. Absent when a dataset has no maturity set.
@@ -118,7 +135,13 @@ export const EvaluatorInfo = lazySchema(() =>
     /**
      * The evaluator version that produced the score, so a run stays reproducible after the definition moves on. Absent on documents written before the version was recorded.
      */
-    version: z.string().max(64).optional(),
+    version: z
+      .string()
+      .max(64)
+      .optional()
+      .describe(
+        'The evaluator version that produced the score, so a run stays reproducible after the definition moves on. Absent on documents written before the version was recorded.'
+      ),
     score: z.number().nullable().optional(),
     label: z.string().max(256).nullable().optional(),
     explanation: z.string().max(4096).nullable().optional(),
@@ -129,7 +152,12 @@ export const EvaluatorInfo = lazySchema(() =>
     /**
      * Whether the evaluator invoked a model. Absent on documents written before per-evaluator attribution was introduced.
      */
-    kind: z.enum(['llm', 'code']).optional(),
+    kind: z
+      .enum(['llm', 'code'])
+      .optional()
+      .describe(
+        'Whether the evaluator invoked a model. Absent on documents written before per-evaluator attribution was introduced.'
+      ),
   })
 );
 export type EvaluatorInfo = z.infer<typeof EvaluatorInfo>;
@@ -172,7 +200,14 @@ export const EvaluationScoreDocument = lazySchema(() =>
     /**
      * Spaces this score belongs to. Absent on documents created before space-awareness was introduced (those are treated as the default space).
      */
-    space_ids: z.array(z.string().max(256)).max(100).nullable().optional(),
+    space_ids: z
+      .array(z.string().max(256))
+      .max(100)
+      .nullable()
+      .optional()
+      .describe(
+        'Spaces this score belongs to. Absent on documents created before space-awareness was introduced (those are treated as the default space).'
+      ),
     example: ExampleInfo,
     task: TaskInfo,
     evaluator: EvaluatorInfo,
@@ -189,11 +224,19 @@ export const EvaluatorStats = lazySchema(() =>
     /**
      * Number of unique examples evaluated in this dataset
      */
-    example_count: z.number().int().min(0).optional().default(0),
+    example_count: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .default(0)
+      .describe('Number of unique examples evaluated in this dataset'),
     /**
      * Model this evaluator judged with. Absent for code evaluators, which invoke no model.
      */
-    evaluator_model: Model.optional(),
+    evaluator_model: Model.optional().describe(
+      'Model this evaluator judged with. Absent for code evaluators, which invoke no model.'
+    ),
     stats: z.object({
       mean: z.number(),
       median: z.number(),
@@ -227,6 +270,124 @@ export type EvaluatorOriginEnum = typeof EvaluatorOrigin.enum;
 export const EvaluatorOriginEnum = EvaluatorOrigin.enum;
 
 /**
+ * A 128-bit OpenTelemetry trace identifier encoded as 32 hexadecimal characters.
+ */
+export const EvaluationTraceId = lazySchema(() =>
+  z
+    .string()
+    .max(32)
+    .regex(/^[0-9a-fA-F]{32}$/)
+);
+export type EvaluationTraceId = z.infer<typeof EvaluationTraceId>;
+
+export const EvaluationInstrumentationProfile = lazySchema(() =>
+  z.enum(['elastic-inference', 'otel-genai-events', 'otel-genai-attributes', 'claude-code'])
+);
+export type EvaluationInstrumentationProfile = z.infer<typeof EvaluationInstrumentationProfile>;
+export type EvaluationInstrumentationProfileEnum = typeof EvaluationInstrumentationProfile.enum;
+export const EvaluationInstrumentationProfileEnum = EvaluationInstrumentationProfile.enum;
+
+/**
+ * Optional instrumentation profile selection. When omitted, the elastic-inference profile is used.
+ */
+export const EvaluationInstrumentation = lazySchema(() =>
+  z.object({
+    profile: EvaluationInstrumentationProfile.default('elastic-inference'),
+  })
+);
+export type EvaluationInstrumentation = z.infer<typeof EvaluationInstrumentation>;
+
+export const SingleTurnEvaluationSubject = lazySchema(() =>
+  z.object({
+    mode: z.literal('single-turn').optional().default('single-turn'),
+    traces: z
+      .array(
+        z.object({
+          trace_id: EvaluationTraceId,
+          reference_data: z.object({}).catchall(z.unknown()).optional(),
+        })
+      )
+      .min(1)
+      .max(1),
+    /**
+     * Optional instrumentation profile selection. When omitted, the elastic-inference profile is used.
+     */
+    instrumentation: z
+      .object({
+        profile: EvaluationInstrumentationProfile.default('elastic-inference'),
+      })
+      .optional()
+      .describe(
+        'Optional instrumentation profile selection. When omitted, the elastic-inference profile is used.'
+      ),
+  })
+);
+export type SingleTurnEvaluationSubject = z.infer<typeof SingleTurnEvaluationSubject>;
+
+export const MultiTurnEvaluationSubjectTurn = lazySchema(() =>
+  z.object({
+    turn_id: TurnId,
+    conversation_id: ConversationId,
+    /**
+     * The traces Kibana reads for this turn. They decide what is graded; the optional `transcript` only adds turn statuses and context.
+     */
+    trace_ids: z
+      .array(EvaluationTraceId)
+      .min(1)
+      .max(50)
+      .describe(
+        'The traces Kibana reads for this turn. They decide what is graded; the optional `transcript` only adds turn statuses and context.'
+      ),
+    /**
+     * Reference data for this turn, such as its expected answer.
+     */
+    reference_data: z
+      .object({})
+      .catchall(z.unknown())
+      .optional()
+      .describe('Reference data for this turn, such as its expected answer.'),
+  })
+);
+export type MultiTurnEvaluationSubjectTurn = z.infer<typeof MultiTurnEvaluationSubjectTurn>;
+
+/**
+ * A multi-turn conversation to grade: its turns in order, each with the traces recorded for it. A turn without a trace can't be graded, so clients leave it out. `scope` decides which turns each evaluator grades and applies to every evaluator in the request, so evaluators that need different scopes, such as a per-turn judge and a summed trace metric, go in separate requests; when omitted, each evaluator grades at its default scope. `completed` says whether the run reached its end. The optional `transcript` adds turn statuses, the failure reason, and the conversation for judges that read it; `turns[].trace_ids` decide which traces are read.
+ */
+export const MultiTurnEvaluationSubject = lazySchema(() =>
+  z.object({
+    mode: z.literal('multi-turn'),
+    /**
+     * Whether the run reached the end of the example with a completed final turn. When false, the final-turn and conversation scopes are unavailable, and turns chosen with `scope.turn_ids` that never ran are left out. The run also counts as incomplete when `transcript` records a failure outside teardown, whatever this says.
+     */
+    completed: z
+      .boolean()
+      .describe(
+        'Whether the run reached the end of the example with a completed final turn. When false, the final-turn and conversation scopes are unavailable, and turns chosen with `scope.turn_ids` that never ran are left out. The run also counts as incomplete when `transcript` records a failure outside teardown, whatever this says.'
+      ),
+    turns: z.array(MultiTurnEvaluationSubjectTurn).min(1).max(200),
+    /**
+     * Reference data for the example as a whole, such as `expected` and `rubrics`. A turn's own `reference_data.expected` takes precedence for the turn it belongs to.
+     */
+    reference_data: z
+      .object({})
+      .catchall(z.unknown())
+      .optional()
+      .describe(
+        "Reference data for the example as a whole, such as `expected` and `rubrics`. A turn's own `reference_data.expected` takes precedence for the turn it belongs to."
+      ),
+    scope: EvaluatorScopeConfig.optional(),
+    transcript: Transcript.optional(),
+    instrumentation: EvaluationInstrumentation.optional(),
+  })
+);
+export type MultiTurnEvaluationSubject = z.infer<typeof MultiTurnEvaluationSubject>;
+
+export const EvaluationSubject = lazySchema(() =>
+  z.union([SingleTurnEvaluationSubject, MultiTurnEvaluationSubject])
+);
+export type EvaluationSubject = z.infer<typeof EvaluationSubject>;
+
+/**
  * Which parts of the normalized trace the judge is shown, and therefore requires: the user query (`input`), the agent response (`response`), and the tool calls (`steps`). Rendered into the prompt as `user_query`, `agent_response`, and `tool_calls`. A trace missing any of them is reported as unmet rather than judged.
  */
 export const JudgeEvidence = lazySchema(() =>
@@ -242,11 +403,21 @@ export const JudgeScore = lazySchema(() =>
     /**
      * Score name. Limited so `evaluator.score` fits the score document's evaluator-name field even when the evaluator name is at its limit.
      */
-    name: z.string().min(1).max(127),
+    name: z
+      .string()
+      .min(1)
+      .max(127)
+      .describe(
+        "Score name. Limited so `evaluator.score` fits the score document's evaluator-name field even when the evaluator name is at its limit."
+      ),
     /**
      * `number` asks the judge for a value between 0 and 1. `categorical` asks it to pick one of `labels`, which carry the numeric value each label is worth.
      */
-    type: z.enum(['number', 'categorical']),
+    type: z
+      .enum(['number', 'categorical'])
+      .describe(
+        '`number` asks the judge for a value between 0 and 1. `categorical` asks it to pick one of `labels`, which carry the numeric value each label is worth.'
+      ),
     labels: z
       .array(
         z.object({
@@ -258,6 +429,12 @@ export const JudgeScore = lazySchema(() =>
       .max(20)
       .optional(),
     description: z.string().max(2048).optional(),
+    /**
+     * How comparisons read this score: `maximize` when a higher value is better, `minimize` when a lower value is better, and `neutral` when it is informational only. Applies to numeric values and to the values assigned to labels. Absent means `maximize`.
+     */
+    direction: Direction.optional().describe(
+      'How comparisons read this score: `maximize` when a higher value is better, `minimize` when a lower value is better, and `neutral` when it is informational only. Applies to numeric values and to the values assigned to labels. Absent means `maximize`.'
+    ),
   })
 );
 export type JudgeScore = z.infer<typeof JudgeScore>;
@@ -270,11 +447,23 @@ export const LlmJudgeConfig = lazySchema(() =>
     /**
      * Mustache template for the evaluation request. Use unescaped interpolation (`{{{variable}}}` or `{{& variable}}`) for evidence and reference data so their contents are not HTML-escaped.
      */
-    prompt: z.string().min(1).max(32768),
+    prompt: z
+      .string()
+      .min(1)
+      .max(32768)
+      .describe(
+        'Mustache template for the evaluation request. Use unescaped interpolation (`{{{variable}}}` or `{{& variable}}`) for evidence and reference data so their contents are not HTML-escaped.'
+      ),
     /**
      * System instructions for the judge. Required so every immutable evaluator version contains its complete prompt configuration. Use unescaped Mustache interpolation (`{{{variable}}}` or `{{& variable}}`) when inserting evidence or reference data.
      */
-    system_prompt: z.string().min(1).max(32768),
+    system_prompt: z
+      .string()
+      .min(1)
+      .max(32768)
+      .describe(
+        'System instructions for the judge. Required so every immutable evaluator version contains its complete prompt configuration. Use unescaped Mustache interpolation (`{{{variable}}}` or `{{& variable}}`) when inserting evidence or reference data.'
+      ),
     evidence: JudgeEvidence,
     /**
      * Keys the example's reference data must supply, each exposed to the prompt under its own name. An example missing one is refused before a model is called.
@@ -288,13 +477,25 @@ export const LlmJudgeConfig = lazySchema(() =>
           .regex(/^[a-zA-Z_][a-zA-Z0-9_-]*$/)
       )
       .max(20)
-      .optional(),
+      .optional()
+      .describe(
+        "Keys the example's reference data must supply, each exposed to the prompt under its own name. An example missing one is refused before a model is called."
+      ),
     output: z.object({
       scores: z.array(JudgeScore).min(1).max(10),
     }),
   })
 );
 export type LlmJudgeConfig = z.infer<typeof LlmJudgeConfig>;
+
+export const UserDefinedEvaluatorDraft = lazySchema(() =>
+  z.object({
+    name: EvaluatorName,
+    description: z.string().min(1).max(2048),
+    judge: LlmJudgeConfig,
+  })
+);
+export type UserDefinedEvaluatorDraft = z.infer<typeof UserDefinedEvaluatorDraft>;
 
 /**
  * A persisted evaluator definition.
@@ -312,7 +513,7 @@ export const PersistedEvaluator = lazySchema(() =>
     /**
      * User who created this immutable version.
      */
-    created_by: z.string().max(256).optional(),
+    created_by: z.string().max(256).optional().describe('User who created this immutable version.'),
   })
 );
 export type PersistedEvaluator = z.infer<typeof PersistedEvaluator>;

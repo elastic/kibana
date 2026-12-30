@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { of } from 'rxjs';
 import { fetch as undiciFetch, Agent } from 'undici';
 
 import {
@@ -71,11 +72,11 @@ const jsonResponse = (status: number, body: unknown) =>
     ok: status >= 200 && status < 300,
     status,
     json: async () => body,
-  } as any);
+  }) as any;
 
 function mockFeatureFlag(enabled = true) {
   jest.spyOn(appContextService, 'getFeatureFlags').mockReturnValue({
-    getBooleanValue: jest.fn().mockResolvedValue(enabled),
+    getBooleanValue$: jest.fn().mockReturnValue(of(enabled)),
   } as any);
 }
 

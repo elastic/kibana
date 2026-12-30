@@ -8,6 +8,7 @@
 import { i18n } from '@kbn/i18n';
 import type { InstructionsSchema } from '@kbn/home-plugin/server';
 import { INSTRUCTION_VARIANT } from '@kbn/home-plugin/server';
+import type { DocLinksServiceSetup } from '@kbn/core/server';
 import type { APMIndices } from '@kbn/apm-sources-access-plugin/server';
 import {
   createDjangoAgentInstructions,
@@ -27,9 +28,11 @@ import { getOnPremApmServerInstructionSet } from './on_prem_apm_server_instructi
 export function onPremInstructions({
   apmIndices,
   isFleetPluginEnabled,
+  docLinks,
 }: {
   apmIndices: APMIndices;
   isFleetPluginEnabled: boolean;
+  docLinks: DocLinksServiceSetup;
 }): InstructionsSchema {
   return {
     instructionSets: [
@@ -48,7 +51,7 @@ export function onPremInstructions({
           },
           {
             id: INSTRUCTION_VARIANT.JS,
-            instructions: createJsAgentInstructions(),
+            instructions: createJsAgentInstructions('', docLinks.links.apm.rumConfiguration),
           },
           {
             id: INSTRUCTION_VARIANT.NODE,

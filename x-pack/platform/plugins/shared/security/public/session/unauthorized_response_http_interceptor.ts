@@ -14,10 +14,13 @@ import type {
 
 import type { SessionExpired } from './session_expired';
 import { SESSION_ERROR_REASON_HEADER } from '../../common/constants';
-import { LogoutReason } from '../../common/types';
+import { isSpecificLogoutReason, LogoutReason } from '../../common/types';
 
 export class UnauthorizedResponseHttpInterceptor implements HttpInterceptor {
-  constructor(private sessionExpired: SessionExpired, private anonymousPaths: IAnonymousPaths) {}
+  constructor(
+    private sessionExpired: SessionExpired,
+    private anonymousPaths: IAnonymousPaths
+  ) {}
 
   responseError(
     httpErrorResponse: HttpInterceptorResponseError,
@@ -42,17 +45,8 @@ export class UnauthorizedResponseHttpInterceptor implements HttpInterceptor {
 
     if (response.status === 401) {
       const reason = response.headers.get(SESSION_ERROR_REASON_HEADER);
-      const sessionExpiredReasons: LogoutReason[] = [
-        LogoutReason.SESSION_EXPIRED,
-        LogoutReason.SESSION_IDLE_TIMEOUT,
-        LogoutReason.SESSION_LIFESPAN_TIMEOUT,
-      ];
-      const isSessionExpiredReason = sessionExpiredReasons.includes(reason! as LogoutReason);
-      const isConcurrencyLimitReason = reason === LogoutReason.CONCURRENCY_LIMIT;
       this.sessionExpired.logout(
-        isSessionExpiredReason || isConcurrencyLimitReason
-          ? (reason as LogoutReason)
-          : LogoutReason.AUTHENTICATION_ERROR
+        isSpecificLogoutReason(reason) ? reason : LogoutReason.AUTHENTICATION_ERROR
       );
       controller.halt();
     }

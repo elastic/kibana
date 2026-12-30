@@ -20,8 +20,11 @@ import type { SeverityThreshold } from '@kbn/ml-server-schemas/embeddables/anoma
 import { MultiSuperSelect } from '../../multi_super_select/multi_super_select';
 import { useSeverityOptions } from '../../../explorer/hooks/use_severity_options';
 import {
+  applyCustomOpenEndedFloorToSelection,
+  getCanonicalBandsOverlappingFloor,
   getSeverityRangeDisplay,
   getSeverityThresholdMax,
+  isOpenEndedSeverityThreshold,
   resolveSeverityFormat,
 } from '../../../../../common/util/severity_threshold';
 
@@ -130,42 +133,77 @@ export const SelectSeverityUI: FC<
 > = ({ classNames = '', severity, onChange }) => {
   const { euiTheme } = useEuiTheme();
   const allSeverityOptions = useSeverityOptions();
-  const selectedSeverities = useMemo(
-    () =>
-      allSeverityOptions.filter((option) =>
-        severity.some(
-          (threshold) =>
-            threshold.min === option.threshold.min &&
-            getSeverityThresholdMax(threshold) === getSeverityThresholdMax(option.threshold)
+  const selectedSeverities = useMemo(() => {
+    if (severity.length === 1 && isOpenEndedSeverityThreshold(severity[0])) {
+      const floor = severity[0].min;
+      const exactCanonical = allSeverityOptions.find(
+        (option) =>
+          option.threshold.min === floor && getSeverityThresholdMax(option.threshold) === undefined
+      );
+      if (exactCanonical) {
+        return [exactCanonical];
+      }
+      const overlapping = getCanonicalBandsOverlappingFloor(
+        floor,
+        allSeverityOptions.map((option) => option.threshold)
+      );
+      return allSeverityOptions.filter((option) =>
+        overlapping.some(
+          (band) =>
+            band.min === option.threshold.min &&
+            getSeverityThresholdMax(band) === getSeverityThresholdMax(option.threshold)
         )
-      ),
-    [allSeverityOptions, severity]
-  );
+      );
+    }
+
+    return allSeverityOptions.filter((option) =>
+      severity.some(
+        (threshold) =>
+          threshold.min === option.threshold.min &&
+          getSeverityThresholdMax(threshold) === getSeverityThresholdMax(option.threshold)
+      )
+    );
+  }, [allSeverityOptions, severity]);
 
   // Create a display string for the selected severities
   const inputDisplay = useMemo(() => {
     if (severity.length === 1) {
-      const selectedSeverity = selectedSeverities[0];
-      if (selectedSeverity && typeof selectedSeverity.val === 'number') {
-        const rangeDisplay = getSeverityRangeDisplay(selectedSeverity.val);
+      const [threshold] = severity;
+      const exactSelected = selectedSeverities.find(
+        (selectedSeverity) =>
+          selectedSeverity.threshold.min === threshold.min &&
+          getSeverityThresholdMax(selectedSeverity.threshold) === getSeverityThresholdMax(threshold)
+      );
+      if (exactSelected && typeof exactSelected.val === 'number') {
+        const rangeDisplay = getSeverityRangeDisplay(exactSelected.val);
         return (
           <Fragment>
-            <EuiHealth color={selectedSeverity.color} css={{ lineHeight: 'inherit' }}>
+            <EuiHealth color={exactSelected.color} css={{ lineHeight: 'inherit' }}>
               {rangeDisplay}
             </EuiHealth>
           </Fragment>
         );
       }
+      const max = getSeverityThresholdMax(threshold);
+      const color = selectedSeverities[0]?.color;
+      return (
+        <Fragment>
+          <EuiHealth color={color} css={{ lineHeight: 'inherit' }}>
+            {`${threshold.min}-${max ?? 100}`}
+          </EuiHealth>
+        </Fragment>
+      );
     }
 
     // For multiple selections, show "Multiple" with horizontally overlapping health icons
     return (
       <Fragment>
-        <EuiFlexGroup gutterSize="none" alignItems="center" direction="row">
+        <EuiFlexGroup gutterSize="none" alignItems="center" responsive={false}>
           <EuiFlexGroup
-            direction="row"
+            responsive={false}
             gutterSize="none"
             css={{
+              flex: 'none',
               marginRight: euiTheme.size.s,
               position: 'relative',
             }}
@@ -173,6 +211,7 @@ export const SelectSeverityUI: FC<
             {selectedSeverities.map((selectedSeverity, index) => (
               <EuiFlexItem
                 key={index}
+                grow={false}
                 css={{
                   position: 'relative',
                   marginLeft: index > 0 ? '-6px' : '0',
@@ -193,7 +232,7 @@ export const SelectSeverityUI: FC<
         </EuiFlexGroup>
       </Fragment>
     );
-  }, [euiTheme.border.radius.medium, euiTheme.size.s, selectedSeverities, severity.length]);
+  }, [euiTheme.border.radius.medium, euiTheme.size.s, selectedSeverities, severity]);
 
   // Get the options for the multi-select component
   const multiSelectOptions = useFormattedSeverityOptions(selectedSeverities);
@@ -215,10 +254,31 @@ export const SelectSeverityUI: FC<
       const newSelectedSeverities = allSeverityOptions.filter((option) =>
         selectedOptionKeys.includes(option.val.toString())
       );
+      const adjustedThresholds = applyCustomOpenEndedFloorToSelection(
+        newSelectedSeverities.map((option) => option.threshold),
+        severity
+      );
 
-      onChange(newSelectedSeverities);
+      onChange(
+        adjustedThresholds.map((threshold) => {
+          const match = allSeverityOptions.find(
+            (option) =>
+              option.threshold.min === threshold.min &&
+              getSeverityThresholdMax(option.threshold) === getSeverityThresholdMax(threshold)
+          );
+          if (match) {
+            return match;
+          }
+          return {
+            val: threshold.min,
+            display: `${threshold.min}-100`,
+            color: selectedSeverities[0]?.color ?? allSeverityOptions[0].color,
+            threshold,
+          };
+        })
+      );
     },
-    [onChange, allSeverityOptions]
+    [onChange, allSeverityOptions, selectedSeverities, severity]
   );
 
   const anomalyScoreLabel = i18n.translate('xpack.ml.explorer.severityThresholdLabel', {
@@ -226,7 +286,12 @@ export const SelectSeverityUI: FC<
   });
 
   return (
-    <div data-test-subj={'mlAnomalySeverityThresholdControls'} className={classNames}>
+    <div
+      data-test-subj={'mlAnomalySeverityThresholdControls'}
+      className={classNames}
+      // EUI caps the prepend label at half the field width, so keep the field at least twice the label's width
+      css={{ minInlineSize: euiTheme.base * 14 }}
+    >
       <MultiSuperSelect
         prepend={anomalyScoreLabel}
         aria-label={anomalyScoreLabel}

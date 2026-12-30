@@ -5,18 +5,19 @@
  * 2.0.
  */
 
-import { renderHook, waitFor } from '@testing-library/react';
+import { waitFor } from '@testing-library/react';
 
 import type { CloudStart } from '@kbn/cloud-plugin/public';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 
+import { renderHookWithQueryClient } from './render_hook_with_query_client.mock';
 import { useEnvironmentContext } from './use_environment_context';
 
 describe('useEnvironmentContext', () => {
   it('returns undefined when cloud is not provided', () => {
     const http = httpServiceMock.createStartContract();
 
-    const { result } = renderHook(() => useEnvironmentContext({ http }));
+    const { result } = renderHookWithQueryClient(() => useEnvironmentContext({ http }));
 
     expect(result.current).toBeUndefined();
   });
@@ -30,23 +31,25 @@ describe('useEnvironmentContext', () => {
       deploymentsUrl: 'https://cloud.elastic.co/deployments',
     } as CloudStart;
 
-    const { result } = renderHook(() => useEnvironmentContext({ cloud, http }));
+    const { result } = renderHookWithQueryClient(() => useEnvironmentContext({ cloud, http }));
 
     await waitFor(() => {
       expect(result.current?.name).toBe('My Deployment');
     });
     expect(result.current?.environmentType).toBe('deployment');
-    expect(result.current?.submenuItems).toHaveLength(2);
+    expect(result.current?.submenuItems).toHaveLength(1);
     expect(result.current?.submenuItems[0]).toMatchObject({
       id: 'manage',
       label: 'Manage this deployment',
       href: 'https://cloud.elastic.co/deployment/123',
     });
-    expect(result.current?.submenuItems[1]).toMatchObject({
-      id: 'viewAll',
-      label: 'View all deployments',
-      href: 'https://cloud.elastic.co/deployments',
-    });
+    expect(result.current?.submenuFooterAction).toEqual([
+      expect.objectContaining({
+        id: 'viewAll',
+        label: 'View all deployments',
+        href: 'https://cloud.elastic.co/deployments',
+      }),
+    ]);
   });
 
   it('returns project config for serverless', () => {
@@ -58,7 +61,9 @@ describe('useEnvironmentContext', () => {
       projectsUrl: 'https://cloud.elastic.co/projects',
     } as CloudStart;
 
-    const { result } = renderHook(() => useEnvironmentContext({ cloud, http, isServerless: true }));
+    const { result } = renderHookWithQueryClient(() =>
+      useEnvironmentContext({ cloud, http, isServerless: true })
+    );
 
     expect(result.current?.environmentType).toBe('project');
     expect(result.current?.name).toBe('My Project');
@@ -66,13 +71,17 @@ describe('useEnvironmentContext', () => {
       id: 'manage',
       label: 'Manage this project',
     });
-    expect(result.current?.submenuItems[1]).toMatchObject({
-      id: 'viewAll',
-      label: 'View all projects',
-    });
+    expect(result.current?.submenuItems).toHaveLength(1);
+    expect(result.current?.submenuFooterAction).toEqual([
+      expect.objectContaining({
+        id: 'viewAll',
+        label: 'View all projects',
+        href: 'https://cloud.elastic.co/projects',
+      }),
+    ]);
   });
 
-  it('includes submenuFooterAction with createDeploymentUrl for deployments', async () => {
+  it('lists the create action after "view all" in submenuFooterAction for deployments', async () => {
     const http = httpServiceMock.createStartContract();
     http.get.mockResolvedValue({ resourceData: { deployment: { name: 'Dep' } } });
     const cloud = {
@@ -82,18 +91,21 @@ describe('useEnvironmentContext', () => {
       createDeploymentUrl: 'https://cloud.elastic.co/deployments/create',
     } as CloudStart;
 
-    const { result } = renderHook(() => useEnvironmentContext({ cloud, http }));
+    const { result } = renderHookWithQueryClient(() => useEnvironmentContext({ cloud, http }));
 
     await waitFor(() => {
-      expect(result.current?.submenuFooterAction).toMatchObject({
-        id: 'createDeployment',
-        label: 'Create deployment',
-        href: 'https://cloud.elastic.co/deployments/create',
-      });
+      expect(result.current?.submenuFooterAction).toEqual([
+        expect.objectContaining({ id: 'viewAll', label: 'View all deployments' }),
+        expect.objectContaining({
+          id: 'createDeployment',
+          label: 'Create deployment',
+          href: 'https://cloud.elastic.co/deployments/create',
+        }),
+      ]);
     });
   });
 
-  it('includes submenuFooterAction with createProjectUrl for serverless', () => {
+  it('lists the create action after "view all" in submenuFooterAction for serverless', () => {
     const http = httpServiceMock.createStartContract();
     const cloud = {
       isCloudEnabled: true,
@@ -103,16 +115,21 @@ describe('useEnvironmentContext', () => {
       createProjectUrl: 'https://cloud.elastic.co/projects/create',
     } as CloudStart;
 
-    const { result } = renderHook(() => useEnvironmentContext({ cloud, http, isServerless: true }));
+    const { result } = renderHookWithQueryClient(() =>
+      useEnvironmentContext({ cloud, http, isServerless: true })
+    );
 
-    expect(result.current?.submenuFooterAction).toMatchObject({
-      id: 'createProject',
-      label: 'Create project',
-      href: 'https://cloud.elastic.co/projects/create',
-    });
+    expect(result.current?.submenuFooterAction).toEqual([
+      expect.objectContaining({ id: 'viewAll', label: 'View all projects' }),
+      expect.objectContaining({
+        id: 'createProject',
+        label: 'Create project',
+        href: 'https://cloud.elastic.co/projects/create',
+      }),
+    ]);
   });
 
-  it('omits submenuFooterAction when create URL is not available', () => {
+  it('has an empty submenuFooterAction when neither the "view all" nor the create URL is available', () => {
     const http = httpServiceMock.createStartContract();
     const cloud = {
       isCloudEnabled: true,
@@ -120,8 +137,10 @@ describe('useEnvironmentContext', () => {
       deploymentUrl: 'https://cloud.elastic.co/project/456',
     } as CloudStart;
 
-    const { result } = renderHook(() => useEnvironmentContext({ cloud, http, isServerless: true }));
+    const { result } = renderHookWithQueryClient(() =>
+      useEnvironmentContext({ cloud, http, isServerless: true })
+    );
 
-    expect(result.current?.submenuFooterAction).toBeUndefined();
+    expect(result.current?.submenuFooterAction).toEqual([]);
   });
 });

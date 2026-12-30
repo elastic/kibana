@@ -66,6 +66,14 @@ describe('BarDetails', () => {
     expect(flexGroup).toHaveStyle(`min-width: 0%`);
   });
 
+  it('keeps the details on a single line so a multi-word result cannot grow the row', () => {
+    const { container, getByText } = render(
+      <BarDetails item={{ ...mockItem, result: 'HTTP 2xx' }} left={10} />
+    );
+    expect(getByText('HTTP 2xx')).toBeInTheDocument();
+    expect(container.querySelector('.euiFlexGroup')).toHaveStyle('white-space: nowrap');
+  });
+
   it('applies 8px margin-right to the last EuiFlexItem', () => {
     const { container } = render(<BarDetails item={mockItem} left={10} />);
     const flexItems = container.querySelectorAll('.euiFlexGroup > .euiFlexItem');
@@ -96,6 +104,90 @@ describe('BarDetails', () => {
         } as unknown as TraceWaterfallItem;
         const { getByTestId } = render(<BarDetails item={mockItemWithError} left={10} />);
         expect(getByTestId('apmBarDetailsErrorBadge')).toBeInTheDocument();
+      });
+    });
+
+    // errorSource drives the waterfall routing: 'unprocessedOtel' opens the span flyout while
+    // 'apm' and 'mixed' go to the Errors page. The click-handler tests inject errorSource
+    // themselves, so this is the only coverage of how the badge classifies a row.
+    describe('and the error badge classifies the row', () => {
+      const onErrorClick = jest.fn();
+
+      beforeEach(() => {
+        onErrorClick.mockClear();
+        (useTraceWaterfallContext as jest.Mock).mockReturnValue({ onErrorClick });
+      });
+
+      const clickErrorBadge = async (errors: TraceWaterfallItem['errors']) => {
+        const user = userEvent.setup();
+        const item = {
+          ...mockItem,
+          id: 'span-1',
+          traceId: 'trace-1',
+          errors,
+        } as unknown as TraceWaterfallItem;
+
+        const { getByTestId } = render(<BarDetails item={item} left={10} />);
+        await user.click(getByTestId('apmBarDetailsErrorBadge'));
+
+        return onErrorClick.mock.calls[0][0];
+      };
+
+      it('reports "apm" when every error is a classic APM error', async () => {
+        const payload = await clickErrorBadge([
+          { errorDocId: 'error-doc-id-1', source: 'apm' },
+          { errorDocId: 'error-doc-id-2', source: 'apm' },
+        ]);
+
+        expect(payload.errorSource).toBe('apm');
+      });
+
+      it('reports "unprocessedOtel" when every error is an unprocessed OTel exception', async () => {
+        const payload = await clickErrorBadge([
+          { errorDocId: 'error-doc-id-1', source: 'unprocessedOtel' },
+          { errorDocId: 'error-doc-id-2', source: 'unprocessedOtel' },
+        ]);
+
+        expect(payload.errorSource).toBe('unprocessedOtel');
+      });
+
+      it('reports "mixed" when the row carries both kinds', async () => {
+        const payload = await clickErrorBadge([
+          { errorDocId: 'error-doc-id-1', source: 'apm' },
+          { errorDocId: 'error-doc-id-2', source: 'unprocessedOtel' },
+        ]);
+
+        expect(payload.errorSource).toBe('mixed');
+      });
+
+      it('passes the single error document through when the row has exactly one error', async () => {
+        const payload = await clickErrorBadge([
+          {
+            errorDocId: 'error-doc-id-1',
+            errorDocIndex: 'logs-generic.otel-default',
+            source: 'unprocessedOtel',
+          },
+        ]);
+
+        expect(payload).toEqual({
+          traceId: 'trace-1',
+          docId: 'span-1',
+          errorCount: 1,
+          errorDocId: 'error-doc-id-1',
+          docIndex: 'logs-generic.otel-default',
+          errorSource: 'unprocessedOtel',
+        });
+      });
+
+      it('omits the error document reference when the row has more than one error', async () => {
+        const payload = await clickErrorBadge([
+          { errorDocId: 'error-doc-id-1', errorDocIndex: 'logs-apm.error-default', source: 'apm' },
+          { errorDocId: 'error-doc-id-2', errorDocIndex: 'logs-apm.error-default', source: 'apm' },
+        ]);
+
+        expect(payload.errorDocId).toBeUndefined();
+        expect(payload.docIndex).toBeUndefined();
+        expect(payload.errorCount).toBe(2);
       });
     });
 

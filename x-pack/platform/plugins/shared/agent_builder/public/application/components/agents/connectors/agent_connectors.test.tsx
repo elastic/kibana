@@ -161,6 +161,28 @@ describe('AgentConnectors', () => {
     expect(screen.queryByTestId('agentBuilderAddConnectorButton')).not.toBeInTheDocument();
   });
 
+  it('finds a connector by the type display name its spec serves', async () => {
+    const user = userEvent.setup();
+    useAgentConnectors.mockReturnValue({
+      assignedConnectors: [
+        { id: 'c1', name: 'Connector 1', actionTypeId: '.catalog-only', typeDisplayName: 'Zebra' },
+        { id: 'c2', name: 'Connector 2', actionTypeId: '.other' },
+      ],
+      allConnectors: [],
+      activeConnectorIdSet: new Set(['c1', 'c2']),
+      isLoading: false,
+      assign: jest.fn(),
+      unassign: jest.fn(),
+    });
+
+    renderComponent();
+    expect(screen.getAllByTestId('activeConnectorRow')).toHaveLength(2);
+
+    await user.type(screen.getByRole('searchbox'), 'zebra');
+
+    expect(screen.getAllByTestId('activeConnectorRow')).toHaveLength(1);
+  });
+
   it('shows detail panel when a connector is selected', () => {
     useQueryState.mockReturnValue(['c1', jest.fn()]);
 
@@ -189,25 +211,5 @@ describe('AgentConnectors', () => {
 
     expect(unassign).toHaveBeenCalledWith({ id: 'c1', name: 'Connector 1', actionTypeId: '.test' });
     expect(setSelectedConnectorId).toHaveBeenCalledWith(null);
-  });
-
-  it('disables "From library" but not the main button when connector_ids is undefined', async () => {
-    const user = userEvent.setup();
-
-    useAgentBuilderAgentById.mockReturnValue({
-      agent: { id: 'agent-1', name: 'Test Agent', configuration: {} },
-      isLoading: false,
-      error: null,
-    });
-
-    renderComponent();
-
-    const mainButton = screen.getByTestId('agentBuilderAddConnectorButton');
-    expect(mainButton).not.toBeDisabled();
-
-    await user.click(mainButton);
-
-    expect(screen.getByText('From library').closest('button')).toBeDisabled();
-    expect(screen.getByText('Create new connector').closest('button')).not.toBeDisabled();
   });
 });

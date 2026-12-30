@@ -23,6 +23,7 @@ import { createMockRuleExecutorEventPublisher } from '../events/rule_executor_ev
 import { MetricsMiddleware } from './metrics/metrics_middleware';
 import { EmittedCountersRecorder } from './metrics/recorders/emitted_counters_recorder';
 import { RULE_EXECUTION_COUNTERS } from './metrics/counters';
+import { getRunReport } from './execution_outcome/run_report';
 
 describe('RuleExecutionPipeline', () => {
   describe('execute', () => {
@@ -379,6 +380,83 @@ describe('RuleExecutionPipeline', () => {
       });
     });
 
+    /** Passes every upstream emission through, then fails the run. */
+    const createPassThenThrowStep = (name: string): RuleExecutionStep => ({
+      name,
+      executeStream: async function* passThenThrow(input) {
+        for await (const result of input) {
+          yield result;
+        }
+        throw new Error('Step blew up');
+      },
+    });
+
+    it('tags a thrown error with the counters recorded so far', async () => {
+      const { loggerService } = createLoggerService();
+
+      const throwingStep = createMockStep('store_alert_events', (input) =>
+        pipeStream(input, () => {
+          throw new Error('Step blew up');
+        })
+      );
+
+      const pipeline = new RuleExecutionPipeline(
+        [
+          createEmittingStep('step1', { [RULE_EXECUTION_COUNTERS.signalsGenerated]: 6 }),
+          throwingStep,
+        ],
+        [createMetricsMiddleware(loggerService)],
+        createMetricCollectorFactory({ startedAt }),
+        createMockRuleExecutorEventPublisher()
+      );
+
+      const thrown = await pipeline.execute(createRuleExecutionPipelineInput()).catch((e) => e);
+
+      // Counters survive a failure at any point: the collector is shared and
+      // written as each step emits, rather than rebuilt from what propagates.
+      expect(getRunReport(thrown)?.counters).toEqual({
+        [RULE_EXECUTION_COUNTERS.signalsGenerated]: 6,
+      });
+    });
+
+    it('includes the rule version once an emission has crossed the whole chain', async () => {
+      const rule = createRuleResponse();
+
+      const pipeline = new RuleExecutionPipeline(
+        [createRuleStep(rule), createPassThenThrowStep('store_alert_events')],
+        [],
+        createMetricCollectorFactory({ startedAt }),
+        createMockRuleExecutorEventPublisher()
+      );
+
+      const thrown = await pipeline.execute(createRuleExecutionPipelineInput()).catch((e) => e);
+
+      expect(getRunReport(thrown)?.ruleVersion).toBe(rule.version);
+    });
+
+    it('omits the rule version when the run fails before its first full emission', async () => {
+      const rule = createRuleResponse();
+
+      const throwingStep = createMockStep('store_alert_events', (input) =>
+        pipeStream(input, () => {
+          throw new Error('Step blew up');
+        })
+      );
+
+      const pipeline = new RuleExecutionPipeline(
+        [createRuleStep(rule), throwingStep],
+        [],
+        createMetricCollectorFactory({ startedAt }),
+        createMockRuleExecutorEventPublisher()
+      );
+
+      const thrown = await pipeline.execute(createRuleExecutionPipelineInput()).catch((e) => e);
+
+      // `pipelineState` only advances on emissions that reach the pipeline's
+      // own loop, and nested step generators mean none has yet.
+      expect(getRunReport(thrown)?.ruleVersion).toBeUndefined();
+    });
+
     it('sums step-emitted counters across multiple emissions into the snapshot', async () => {
       const { loggerService } = createLoggerService();
 
@@ -405,13 +483,14 @@ describe('RuleExecutionPipeline', () => {
       });
     });
 
-    it('publishes rule.execution.succeeded with rule identity, kind, tags and ruleEventsGenerated after a successful run', async () => {
+    it('publishes rule.execution.succeeded with rule identity, version, kind, tags and ruleEventsGenerated after a successful run', async () => {
       const { loggerService } = createLoggerService();
       const eventPublisher = createMockRuleExecutorEventPublisher();
 
       const ruleStep = createRuleStep(
         createRuleResponse({
           kind: 'signal',
+          version: 5,
           metadata: { name: 'test-rule', tags: ['security', 'siem'] },
         })
       );
@@ -441,6 +520,7 @@ describe('RuleExecutionPipeline', () => {
         rule: {
           ruleId: 'rule-42',
           spaceId: asSpaceId('space-1'),
+          version: 5,
           kind: 'signal',
           tags: ['security', 'siem'],
         },
@@ -486,7 +566,7 @@ describe('RuleExecutionPipeline', () => {
       expect(eventPublisher.publishExecutionSucceeded).not.toHaveBeenCalled();
     });
 
-    it('publishes rule.execution.failed (not succeeded) with rule (id, spaceId) and error message when a step throws', async () => {
+    it('publishes rule.execution.failed (not succeeded) with rule (id, spaceId, null version) and error message when a step throws before the rule is loaded', async () => {
       const { loggerService } = createLoggerService();
       const eventPublisher = createMockRuleExecutorEventPublisher();
 
@@ -510,9 +590,31 @@ describe('RuleExecutionPipeline', () => {
       expect(eventPublisher.publishExecutionSucceeded).not.toHaveBeenCalled();
       expect(eventPublisher.publishExecutionFailed).toHaveBeenCalledTimes(1);
       expect(eventPublisher.publishExecutionFailed).toHaveBeenCalledWith({
-        rule: { id: 'rule-42', spaceId: 'default' },
+        rule: { id: 'rule-42', spaceId: 'default', version: null },
         error: 'Step blew up',
       });
+    });
+
+    it('publishes rule.execution.failed with the rule version once an emission has crossed the whole chain', async () => {
+      const eventPublisher = createMockRuleExecutorEventPublisher();
+      const rule = createRuleResponse({ version: 4 });
+
+      const pipeline = new RuleExecutionPipeline(
+        [createRuleStep(rule), createPassThenThrowStep('store_alert_events')],
+        [],
+        createMetricCollectorFactory({ startedAt }),
+        eventPublisher
+      );
+
+      await expect(
+        pipeline.execute(createRuleExecutionPipelineInput({ ruleId: 'rule-42' }))
+      ).rejects.toThrow();
+
+      expect(eventPublisher.publishExecutionFailed).toHaveBeenCalledWith(
+        expect.objectContaining({
+          rule: { id: 'rule-42', spaceId: 'default', version: 4 },
+        })
+      );
     });
 
     it('does not publish rule.execution.failed on a successful run', async () => {

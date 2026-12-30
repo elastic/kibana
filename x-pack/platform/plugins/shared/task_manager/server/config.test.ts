@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { configSchema, CLAIM_STRATEGY_MGET } from './config';
+import { configSchema, CLAIM_STRATEGY_MGET, MAX_PAUSED_TASK_IDS } from './config';
 
 describe('config validation', () => {
   test('task manager defaults', () => {
@@ -15,6 +15,9 @@ describe('config validation', () => {
         "allow_reading_invalid_state": true,
         "api_key_type": "es",
         "auto_calculate_default_ech_capacity": false,
+        "claim_nudge": Object {
+          "enabled": true,
+        },
         "claim_strategy": "mget",
         "discovery": Object {
           "active_nodes_lookback": "30s",
@@ -25,6 +28,7 @@ describe('config validation', () => {
           "warn_threshold": 5000,
         },
         "execution_control": Object {
+          "paused_task_ids": Array [],
           "poll_interval": 5000,
         },
         "grant_uiam_api_keys": false,
@@ -82,6 +86,9 @@ describe('config validation', () => {
         "allow_reading_invalid_state": true,
         "api_key_type": "es",
         "auto_calculate_default_ech_capacity": false,
+        "claim_nudge": Object {
+          "enabled": true,
+        },
         "claim_strategy": "mget",
         "discovery": Object {
           "active_nodes_lookback": "30s",
@@ -92,6 +99,7 @@ describe('config validation', () => {
           "warn_threshold": 5000,
         },
         "execution_control": Object {
+          "paused_task_ids": Array [],
           "poll_interval": 5000,
         },
         "grant_uiam_api_keys": false,
@@ -147,6 +155,9 @@ describe('config validation', () => {
         "allow_reading_invalid_state": true,
         "api_key_type": "es",
         "auto_calculate_default_ech_capacity": false,
+        "claim_nudge": Object {
+          "enabled": true,
+        },
         "claim_strategy": "mget",
         "discovery": Object {
           "active_nodes_lookback": "30s",
@@ -157,6 +168,7 @@ describe('config validation', () => {
           "warn_threshold": 5000,
         },
         "execution_control": Object {
+          "paused_task_ids": Array [],
           "poll_interval": 5000,
         },
         "grant_uiam_api_keys": false,
@@ -302,6 +314,45 @@ describe('config validation', () => {
       configSchema.validate(config);
     }).toThrowErrorMatchingInlineSnapshot(
       `"[discovery.active_nodes_lookback]: active node lookback duration cannot exceed five minutes"`
+    );
+  });
+
+  test('claim_nudge.enabled defaults to true', () => {
+    const result = configSchema.validate({});
+    expect(result.claim_nudge.enabled).toEqual(true);
+  });
+
+  test('claim_nudge.enabled can be disabled', () => {
+    const result = configSchema.validate({ claim_nudge: { enabled: false } });
+    expect(result.claim_nudge.enabled).toEqual(false);
+  });
+
+  test('execution_control.paused_task_ids defaults to an empty list', () => {
+    const result = configSchema.validate({});
+    expect(result.execution_control.paused_task_ids).toEqual([]);
+  });
+
+  test('execution_control.paused_task_ids accepts task ids', () => {
+    const result = configSchema.validate({
+      execution_control: { paused_task_ids: ['task-1', 'task-2'] },
+    });
+    expect(result.execution_control.paused_task_ids).toEqual(['task-1', 'task-2']);
+  });
+
+  test('execution_control.paused_task_ids rejects empty ids and more than 100 ids', () => {
+    expect(() =>
+      configSchema.validate({ execution_control: { paused_task_ids: [''] } })
+    ).toThrowErrorMatchingInlineSnapshot(
+      `"[execution_control.paused_task_ids.0]: value has length [0] but it must have a minimum length of [1]."`
+    );
+    expect(() =>
+      configSchema.validate({
+        execution_control: {
+          paused_task_ids: Array.from({ length: MAX_PAUSED_TASK_IDS + 1 }, (_, i) => `task-${i}`),
+        },
+      })
+    ).toThrowErrorMatchingInlineSnapshot(
+      `"[execution_control.paused_task_ids]: array size is [101], but cannot be greater than [100]"`
     );
   });
 

@@ -38,6 +38,7 @@ import {
   DEFAULT_QUICK_ACTIONS,
   EmbeddableRendererContext,
 } from '../../embeddable_renderer_context';
+import { PanelSelectCheckbox } from './panel_select_checkbox';
 
 const getContextMenuAriaLabel = (title?: string, index?: number) => {
   if (title) {
@@ -88,6 +89,14 @@ export interface PresentationPanelHoverActionsProps {
   showBorder?: boolean;
 }
 
+/** Selection state of a panel whose parent supports panel selection, while in edit mode */
+export interface PanelSelection {
+  /** True while any panel is selected; every panel then only offers its select checkbox */
+  isSelectionMode: boolean;
+  isSelected: boolean;
+  toggle: () => void;
+}
+
 export const PresentationPanelHoverActions = ({
   api,
   index,
@@ -96,11 +105,29 @@ export const PresentationPanelHoverActions = ({
   actionPredicate,
   className,
   viewMode,
-}: PresentationPanelHoverActionsProps) => {
+  selection,
+}: PresentationPanelHoverActionsProps & {
+  /**
+   * Owned by the wrapper (which also toggles the `--selectionMode` anchor class) so that the class
+   * and the rendered actions change in the same render; separate subscriptions would commit in
+   * separate frames and briefly show every action while leaving selection mode.
+   * Undefined when the panel cannot be selected.
+   */
+  selection: PanelSelection | undefined;
+}) => {
   const [quickActions, setQuickActions] = useState<Action<EmbeddableApiContext>[]>([]);
   const [contextMenuPanels, setContextMenuPanels] = useState<EuiContextMenuPanelDescriptor[]>([]);
   const [isContextMenuOpen, setIsContextMenuOpen] = useState<boolean>(false);
+  // True until the compatibility checks for the context menu actions and quick actions have
+  // finished. Exposed as `data-actions-loading` so tests can wait for the context menu to be
+  // complete. It only covers the context menu: quick actions added or removed afterwards by the
+  // frequently changing action subscriptions (e.g. Edit) are not reflected.
+  const [isLoading, setIsLoading] = useState<boolean>(true);
   const dragHandleRef = useRef<HTMLButtonElement | null>(null);
+  // Latest subscription result per frequently changing quick action; it wins over older snapshots.
+  const latestQuickActionCompatibility = useRef(
+    new Map<string, { action: Action<EmbeddableApiContext>; isCompatible: boolean }>()
+  );
 
   const { euiTheme } = useEuiTheme();
 
@@ -144,11 +171,14 @@ export const PresentationPanelHoverActions = ({
 
     const apiContext = { embeddable: api };
     const subscriptions = new Subscription();
+    const latestCompatibility = latestQuickActionCompatibility.current;
+    latestCompatibility.clear();
     const handleActionCompatibilityChange = (
       isCompatible: boolean,
       action: Action<EmbeddableApiContext>
     ) => {
       if (canceled) return;
+      latestCompatibility.set(action.id, { action, isCompatible });
       setQuickActions((currentActions) => {
         const newActions = currentActions?.filter((current) => current.id !== action.id);
         if (isCompatible) return [...newActions, action];
@@ -190,12 +220,14 @@ export const PresentationPanelHoverActions = ({
     return () => {
       canceled = true;
       subscriptions.unsubscribe();
+      latestCompatibility.clear();
     };
   }, [api, quickActionIds]);
 
   useEffect(() => {
     let canceled = false;
     const apiContext = { embeddable: api };
+    setIsLoading(true);
 
     (async () => {
       let compatibleActions = (await (async () => {
@@ -235,9 +267,25 @@ export const PresentationPanelHoverActions = ({
         closeMenu: onClose,
       });
       setContextMenuPanels(menuPanels);
-      setQuickActions(
-        compatibleActions.filter(({ id }) => (quickActionIds as readonly string[]).includes(id))
+
+      const latestCompatibility = latestQuickActionCompatibility.current;
+      const nextQuickActions = compatibleActions.filter(
+        ({ id }) =>
+          (quickActionIds as readonly string[]).includes(id) &&
+          latestCompatibility.get(id)?.isCompatible !== false
       );
+      for (const { action, isCompatible } of latestCompatibility.values()) {
+        if (
+          isCompatible &&
+          (quickActionIds as readonly string[]).includes(action.id) &&
+          (!actionPredicate || actionPredicate(action.id)) &&
+          !nextQuickActions.some(({ id }) => id === action.id)
+        ) {
+          nextQuickActions.push(action);
+        }
+      }
+      setQuickActions(nextQuickActions);
+      setIsLoading(false);
     })();
 
     return () => {
@@ -281,7 +329,7 @@ export const PresentationPanelHoverActions = ({
   }, [api, quickActions]);
 
   const contextMenuClasses = classNames({
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line @kbn/compat/typescript-naming-convention
     embPanel__optionsMenuPopover: true,
   });
 
@@ -343,12 +391,33 @@ export const PresentationPanelHoverActions = ({
     return contextMenuPanels.some(({ items }) => items?.length);
   }, [contextMenuPanels]);
 
-  return (
+  if (selection?.isSelectionMode) {
+    return (
+      <>
+        {/* keep the drag handle mounted (but hidden) so its registration with the grid is preserved */}
+        <span
+          css={css`
+            display: none;
+          `}
+        >
+          {dragHandle}
+        </span>
+        <PanelSelectCheckbox
+          panelId={api.uuid}
+          isSelected={selection.isSelected}
+          onToggle={selection.toggle}
+        />
+      </>
+    );
+  }
+
+  return viewMode === 'non-interactive' ? null : (
     <>
       {api && (quickActionElements.length || showContextMenu) && (
         <div
           className={classNames('embPanel__hoverActions', className)}
           data-test-subj={`hover-actions-${api.uuid}`}
+          data-actions-loading={isLoading}
         >
           {dragHandle}
           {/* Wrapping all "right actions" in a span so that flex space-between works as expected */}

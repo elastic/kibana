@@ -39,9 +39,7 @@ const packageInstallContext = {
 describe('EPM index template install', () => {
   beforeEach(async () => {
     appContextService.start(
-      createAppContextStartContractMock({}, undefined, undefined, {
-        enableOtelIntegrations: true,
-      } as ExperimentalFeatures)
+      createAppContextStartContractMock({}, undefined, undefined, {} as ExperimentalFeatures)
     );
 
     mockedLoadFieldsFromYaml.mockReturnValue([
@@ -708,7 +706,7 @@ describe('EPM index template install', () => {
           } as any,
           undefined,
           undefined,
-          { enableOtelIntegrations: true } as ExperimentalFeatures
+          {} as ExperimentalFeatures
         )
       );
 
@@ -859,7 +857,7 @@ describe('EPM index template install', () => {
           } as any,
           undefined,
           undefined,
-          { enableOtelIntegrations: true } as ExperimentalFeatures
+          {} as ExperimentalFeatures
         )
       );
 
@@ -1017,7 +1015,7 @@ describe('EPM index template install', () => {
           { internal: { disableILMPolicies: false } } as any,
           undefined,
           undefined,
-          { enableOtelIntegrations: true } as ExperimentalFeatures
+          {} as ExperimentalFeatures
         )
       );
 
@@ -1051,19 +1049,14 @@ describe('EPM index template install', () => {
       ]);
     });
 
-    it('should NOT apply .otel suffix when enableOtelIntegrations is false, even for named otelcol input', () => {
-      const integrationOtelPackageInstallContext = {
+    it('should apply .otel index pattern suffix for a data stream with use_otel_suffix and no streams', () => {
+      // Packages that ship only field mappings and ingest pipelines have no streams to derive an
+      // otelcol input from, so they opt into OTel asset naming with `use_otel_suffix: true`.
+      const useOtelSuffixPackageInstallContext = {
         packageInfo: {
           name: 'good_integration_otel',
           version: '0.0.1',
           type: 'integration',
-          policy_templates: [
-            {
-              name: 'otel',
-              title: 'OTel template',
-              inputs: [{ name: 'otel_logs', type: 'otelcol', title: 'OTel Logs', description: '' }],
-            },
-          ],
         },
         paths: [],
         archiveIterator: {},
@@ -1074,7 +1067,7 @@ describe('EPM index template install', () => {
           { internal: { disableILMPolicies: false } } as any,
           undefined,
           undefined,
-          { enableOtelIntegrations: false } as ExperimentalFeatures
+          {} as ExperimentalFeatures
         )
       );
 
@@ -1086,19 +1079,21 @@ describe('EPM index template install', () => {
         package: 'good_integration_otel',
         path: 'otel_logs',
         ingest_pipeline: 'default',
-        streams: [{ input: 'otel_logs', title: 'OTel log stream' }],
+        use_otel_suffix: true,
       } as RegistryDataStream;
 
-      const { indexTemplate } = prepareTemplate({
-        packageInstallContext: integrationOtelPackageInstallContext,
+      const { indexTemplate, componentTemplates } = prepareTemplate({
+        packageInstallContext: useOtelSuffixPackageInstallContext,
         fieldAssetsMap: new Map(),
         dataStream,
         ilmMigrationStatusMap: new Map(),
       });
 
       expect(indexTemplate.indexTemplate.index_patterns).toEqual([
-        'logs-good_integration_otel.otel_logs-*',
+        'logs-good_integration_otel.otel_logs.otel-*',
       ]);
+      // OTel @custom component templates are installed alongside the package ones
+      expect(Object.keys(componentTemplates)).toContain('logs-otel@custom');
     });
   });
 

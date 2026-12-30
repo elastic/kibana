@@ -8,24 +8,30 @@
 import { z } from '@kbn/zod/v4';
 import { StateGraph, Annotation } from '@langchain/langgraph';
 import type { TimeRange } from '@kbn/agent-builder-common';
+import type { ESQLControlVariable } from '@kbn/esql-types';
 import type { ScopedModel } from '@kbn/agent-builder-server';
 import type { ChatCompleteCacheControl } from '@kbn/inference-common';
 import type { InferenceChatModelCallOptions } from '@kbn/inference-langchain';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { EsqlDocumentBase } from '@kbn/inference-plugin/server/tasks/nl_to_esql/doc_base';
 import { correctCommonEsqlMistakes } from '@kbn/inference-plugin/common';
-import { extractTextContent } from '../../langchain/messages';
+import type { QuerySourcesCheck } from '@kbn/esql-utils';
+import { checkQuerySources, setProjectRoutingInEsqlQuery } from '@kbn/esql-utils';
+import { extractRefusal, extractTextContent } from '../../langchain/messages';
 import type { EsqlResponse } from '../utils/esql';
 import { resolveResourceForEsqlWithSamplingStats } from '../utils/resources';
 import type { ValidateEsqlQueryCallbacks } from '../utils/esql';
 import {
   extractEsqlQueries,
   executeEsql,
+  isEsqlExecutionTimeoutError,
   validateEsqlQuery,
-  buildTimeRangeParams,
+  buildEsqlParams,
+  buildTimeSeriesTimeRangeFilter,
 } from '../utils/esql';
 import { createRequestDocumentationPrompt, createGenerateEsqlPrompt } from './prompts';
-import type { ResolvedResourceWithSampling } from '../utils/resources';
+import type { SourceGuidance } from './prompts';
+import type { ResolvedResourceWithSampling, ResolveResourceResponse } from '../utils/resources';
 import type {
   Action,
   ExecuteQueryAction,
@@ -42,6 +48,8 @@ import {
   isRequestDocumentationAction,
 } from './actions';
 import type { EsqlLoadedDocumentation } from './documentation';
+import { hasRejectedJoinTarget } from './join_errors';
+import { withPromqlKeyword } from './promql_keyword';
 
 export const requestDocumentationSchema = z
   .object({
@@ -57,13 +65,15 @@ const StateAnnotation = Annotation.Root({
   // inputs
   nlQuery: Annotation<string>(),
   target: Annotation<string>(),
-  executeQuery: Annotation<boolean>(),
+  execute: Annotation<'none' | 'schema' | 'data'>(),
   maxRetries: Annotation<number>(),
   additionalInstructions: Annotation<string | undefined>(),
   additionalContext: Annotation<string | undefined>(),
   rowLimit: Annotation<number | undefined>(),
   disableNamedParams: Annotation<boolean | undefined>(),
   timeRange: Annotation<TimeRange>(),
+  esqlVariables: Annotation<ESQLControlVariable[] | undefined>(),
+  executionTimeoutMs: Annotation<number | undefined>(),
   // internal
   resource: Annotation<ResolvedResourceWithSampling>(),
   currentTry: Annotation<number>({ reducer: (a, b) => b, default: () => 0 }),
@@ -76,9 +86,41 @@ const StateAnnotation = Annotation.Root({
   query: Annotation<string>(),
   results: Annotation<EsqlResponse>(),
   error: Annotation<string>(),
+  /** Set when an attempt switched to other sources, which all exist; the pass ends there. */
+  switchedTarget: Annotation<string | undefined>(),
 });
 
 export type StateType = typeof StateAnnotation.State;
+
+/**
+ * Pins the generated query to its target: every candidate must read exactly the target's sources
+ * and exclusions (with `referenceQuery`, in the same places), or, when `availableSources` is set,
+ * may switch to other sources that all exist and that `allowSwitch` accepts. `sourceCommand`,
+ * when set, must be kept too. A mismatch is fed back to the model as a validation error; a switch
+ * ends the pass. `projectRouting`, when set, is applied to every candidate before it is checked
+ * (a `null` routing: any is removed), as the routing of an edited query is not the model's to change.
+ */
+export interface SourcePin {
+  /** The query being edited, whose subquery structure must be kept. */
+  referenceQuery?: string;
+  /** The names of the sources the query may switch to; without it, no switch is allowed. */
+  availableSources?: string[];
+  /** Decides whether a switch to the given sources was asked for. */
+  allowSwitch?: (target: string) => boolean;
+  sourceCommand?: string;
+  projectRouting?: string | null;
+}
+
+/** Checks a query against the pin: `kept`, `switched` (to sources that exist) or `invalid`. */
+export const checkSourcePin = ({
+  query,
+  target,
+  sourcePin,
+}: {
+  query: string;
+  target: string;
+  sourcePin: SourcePin;
+}): QuerySourcesCheck => checkQuerySources({ query, target, ...sourcePin });
 
 export const createNlToEsqlGraph = ({
   model,
@@ -87,8 +129,14 @@ export const createNlToEsqlGraph = ({
   documentation,
   esqlCallbacks,
   includeDatasets = false,
+  includeViews = false,
+  includeFrozen = false,
   sessionId,
   cacheControl,
+  resolveResource,
+  sourcePin,
+  sourceGuidance,
+  projectRouting,
 }: {
   model: ScopedModel;
   esClient: ElasticsearchClient;
@@ -96,18 +144,50 @@ export const createNlToEsqlGraph = ({
   documentation: EsqlLoadedDocumentation;
   esqlCallbacks?: ValidateEsqlQueryCallbacks;
   includeDatasets?: boolean;
+  includeViews?: boolean;
+  includeFrozen?: boolean;
   sessionId?: string;
   cacheControl?: ChatCompleteCacheControl;
+  /** Replaces the default resolution of the target, e.g. with an already resolved resource. */
+  resolveResource?: (target: string) => Promise<ResolveResourceResponse>;
+  /** When set, candidates are checked against it (see {@link SourcePin}). */
+  sourcePin?: SourcePin;
+  /** When set, the generation prompt says which sources to read and which may replace them. */
+  sourceGuidance?: SourceGuidance;
+  /** CPS project routing for resolving and sampling the target. */
+  projectRouting?: string;
 }) => {
   const resolveTarget = async (state: StateType) => {
     const resolvedResource = await resolveResourceForEsqlWithSamplingStats({
       resourceName: state.target,
       samplingSize: 100,
       includeDatasets,
+      includeViews,
+      includeFrozen,
       esClient,
+      projectRouting,
+      resolve: resolveResource,
     });
 
     return { resource: resolvedResource };
+  };
+
+  /**
+   * When pinned, the source check first: a switch to existing sources ends the pass, since the
+   * query was written with the old sources' fields. Otherwise local validation plus any pin error.
+   */
+  const validateCandidate = async (
+    query: string,
+    target: string
+  ): Promise<{ error?: string; switchedTarget?: string }> => {
+    const sourceCheck = sourcePin ? checkSourcePin({ query, target, sourcePin }) : undefined;
+    if (sourceCheck?.status === 'switched') {
+      return { switchedTarget: sourceCheck.target };
+    }
+    const validationError = await validateEsqlQuery(query, esqlCallbacks);
+    const pinError = sourceCheck?.status === 'invalid' ? sourceCheck.error : undefined;
+    const errors = [validationError, pinError].filter((error): error is string => Boolean(error));
+    return errors.length > 0 ? { error: errors.join('\n') } : {};
   };
 
   const requestDocCallConfig: Partial<InferenceChatModelCallOptions> = {
@@ -130,10 +210,15 @@ export const createNlToEsqlGraph = ({
         nlQuery: state.nlQuery,
         documentation,
         resource: state.resource,
+        additionalContext: state.additionalContext,
       })
     );
 
-    const requestedKeywords = [...commands, ...functions];
+    const requestedKeywords = withPromqlKeyword(
+      [...commands, ...functions],
+      state.nlQuery,
+      state.additionalContext
+    );
     const fetchedDoc = docBase.getDocumentation(requestedKeywords);
 
     const action: RequestDocumentationAction = {
@@ -165,17 +250,20 @@ export const createNlToEsqlGraph = ({
         additionalContext: state.additionalContext,
         rowLimit: state.rowLimit,
         disableNamedParams: state.disableNamedParams,
+        sourceGuidance,
       })
     );
 
     const responseText = extractTextContent(response);
     const queries = extractEsqlQueries(responseText);
+    const refusal = extractRefusal(response);
 
     const action: GenerateQueryAction = {
       type: 'generate_query',
       success: queries.length > 0,
       query: queries[0],
       response: responseText,
+      ...(refusal && queries.length === 0 ? { refusal } : {}),
     };
 
     return {
@@ -184,6 +272,17 @@ export const createNlToEsqlGraph = ({
     };
   };
 
+  /**
+   * Regenerating after a rejected join target cannot produce the answer: this tool returns a
+   * single query, and the question needed more than one index. Further attempts would each cost a
+   * full generation over the accumulated history, and the best they could yield is a query over
+   * the primary index alone — valid, but silently missing the other half. So the call ends and the
+   * caller gets a fast, truthful failure to act on.
+   *
+   * Decided from the errors already in state; no cluster lookup is involved.
+   */
+  const joinTargetRejected = (state: StateType): boolean => hasRejectedJoinTarget(state.actions);
+
   const branchAfterGenerate = async (state: StateType) => {
     const lastAction = state.actions[state.actions.length - 1];
     if (!isGenerateQueryAction(lastAction)) {
@@ -191,7 +290,9 @@ export const createNlToEsqlGraph = ({
     }
     if (lastAction.success) {
       return 'autocorrect_query';
-    } else if (state.currentTry >= state.maxRetries) {
+    } else if (lastAction.refusal || state.currentTry >= state.maxRetries) {
+      // A refusal is the model declining the prompt, not failing at it: re-sending the same
+      // prompt with "please try again" appended gets the same refusal, so stop here.
       return 'finalize';
     } else {
       return 'generate_esql';
@@ -206,12 +307,17 @@ export const createNlToEsqlGraph = ({
     }
 
     const correction = correctCommonEsqlMistakes(lastAction.query);
+    const pinnedRouting = sourcePin?.projectRouting;
+    const output =
+      pinnedRouting === undefined
+        ? correction.output
+        : setProjectRoutingInEsqlQuery(correction.output, pinnedRouting ?? undefined);
 
     const action: AutocorrectQueryAction = {
       type: 'autocorrect_query',
-      wasCorrected: correction.isCorrection,
+      wasCorrected: correction.isCorrection || output !== correction.output,
       input: correction.input,
-      output: correction.output,
+      output,
     };
 
     return {
@@ -220,7 +326,7 @@ export const createNlToEsqlGraph = ({
   };
 
   const branchAfterAutocorrect = async (state: StateType) => {
-    if (state.executeQuery) {
+    if (state.execute !== 'none') {
       return 'execute_query';
     } else {
       return 'validate_query';
@@ -238,7 +344,7 @@ export const createNlToEsqlGraph = ({
       throw new Error(`Last action is not a generate_query or autocorrect_query action`);
     }
 
-    const errorMessage = await validateEsqlQuery(query, esqlCallbacks);
+    const { error: errorMessage, switchedTarget } = await validateCandidate(query, state.target);
     const action: ValidateQueryAction = {
       type: 'validate_query',
       success: !errorMessage,
@@ -248,6 +354,7 @@ export const createNlToEsqlGraph = ({
 
     return {
       actions: [action],
+      ...(switchedTarget ? { switchedTarget } : {}),
     };
   };
 
@@ -256,11 +363,15 @@ export const createNlToEsqlGraph = ({
     if (!isValidateQueryAction(lastAction)) {
       throw new Error(`Last action is not a validate_query action`);
     }
-    if (lastAction.success || state.currentTry >= state.maxRetries) {
+    if (
+      lastAction.success ||
+      state.switchedTarget ||
+      state.currentTry >= state.maxRetries ||
+      joinTargetRejected(state)
+    ) {
       return 'finalize';
-    } else {
-      return 'generate_esql';
     }
+    return 'generate_esql';
   };
 
   // execute query step - validate first (ANTLR), then execute only if valid
@@ -275,7 +386,14 @@ export const createNlToEsqlGraph = ({
       throw new Error(`Last action is not a generate_query or autocorrect_query action`);
     }
 
-    const validationError = await validateEsqlQuery(query, esqlCallbacks);
+    const { error: validationError, switchedTarget } = await validateCandidate(query, state.target);
+    if (switchedTarget) {
+      // Not executed: the caller generates again over the new sources.
+      return {
+        switchedTarget,
+        actions: [{ type: 'execute_query', success: true, query }],
+      };
+    }
     if (validationError) {
       return {
         actions: [
@@ -290,10 +408,26 @@ export const createNlToEsqlGraph = ({
     }
 
     let action: ExecuteQueryAction;
+    const schemaOnly = state.execute === 'schema';
     try {
       const results = await executeEsql({
         query,
-        params: buildTimeRangeParams(state.timeRange),
+        params: buildEsqlParams({
+          query,
+          timeRange: state.timeRange,
+          esqlVariables: state.esqlVariables,
+        }),
+        // The schema probe only collects columns, so bounding it to the time range is safe and
+        // keeps TS and PROMQL queries from aggregating all data.
+        ...(schemaOnly
+          ? {
+              limit: 1,
+              dropNullColumns: false,
+              filter: buildTimeSeriesTimeRangeFilter(query, state.timeRange),
+            }
+          : {}),
+        includeFrozen,
+        timeoutMs: state.executionTimeoutMs,
         esClient,
       });
       action = {
@@ -308,6 +442,7 @@ export const createNlToEsqlGraph = ({
         success: false,
         query,
         error: e.message,
+        ...(isEsqlExecutionTimeoutError(e) ? { timedOut: true } : {}),
       };
     }
 
@@ -316,16 +451,28 @@ export const createNlToEsqlGraph = ({
     };
   };
 
+  /**
+   * A timed-out query is too expensive rather than wrong, so the regular fixer loop would mostly
+   * resubmit it and wait the full deadline each time. One regeneration is allowed (it covers a
+   * transient slow cluster as well as a genuinely narrower query); a second timeout ends the call.
+   */
+  const timeoutRetriesExhausted = (state: StateType): boolean =>
+    state.actions.filter((action) => isExecuteQueryAction(action) && action.timedOut).length > 1;
+
   const branchAfterQueryExecution = async (state: StateType) => {
     const lastAction = state.actions[state.actions.length - 1];
     if (!isExecuteQueryAction(lastAction)) {
       throw new Error(`Last action is not an execute_query action`);
     }
-    if (lastAction.success || state.currentTry >= state.maxRetries) {
+    if (
+      lastAction.success ||
+      state.currentTry >= state.maxRetries ||
+      joinTargetRejected(state) ||
+      (lastAction.timedOut && timeoutRetriesExhausted(state))
+    ) {
       return 'finalize';
-    } else {
-      return 'generate_esql';
     }
+    return 'generate_esql';
   };
 
   // finalize step - process / generate the outputs
@@ -342,7 +489,7 @@ export const createNlToEsqlGraph = ({
         error: lastAction.error,
       };
     }
-    // ended via AST validation when executeQuery=false - success or failure hitting max retries
+    // ended via AST validation when execute is 'none' - success or failure hitting max retries
     if (isValidateQueryAction(lastAction)) {
       return {
         answer: generateActions[generateActions.length - 1].response,
@@ -350,7 +497,7 @@ export const createNlToEsqlGraph = ({
         error: lastAction.error,
       };
     }
-    // ended via autocorrect - when executeQuery=false and validation was skipped (should not happen after adding validate_query)
+    // ended via autocorrect - when execute is 'none' and validation was skipped (should not happen after adding validate_query)
     if (isAutocorrectQueryAction(lastAction)) {
       return {
         answer: generateActions[generateActions.length - 1].response,
@@ -360,7 +507,9 @@ export const createNlToEsqlGraph = ({
     // ended via query generation - because the LLM didn't generate a query for some reason
     if (isGenerateQueryAction(lastAction)) {
       return {
-        error: 'No query was generated',
+        error: lastAction.refusal
+          ? `The model refused to generate a query: ${lastAction.refusal}`
+          : 'No query was generated',
         answer: lastAction.response,
         query: lastAction.query,
       };

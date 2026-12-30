@@ -13,10 +13,11 @@ import {
   areTriggersDisabled,
   initializeTimeRangeManager,
   initializeTitleManager,
-  timeRangeComparators,
-  titleComparators,
   apiPublishesSettings,
   initializeStateApi,
+  getViewModeSubject,
+  useStateFromPublishingSubject,
+  type ViewMode,
 } from '@kbn/presentation-publishing';
 import { BehaviorSubject, merge } from 'rxjs';
 import {
@@ -27,7 +28,7 @@ import {
 import { MAP_SAVED_OBJECT_TYPE } from '../../common/constants';
 import type { MapApi } from './types';
 import { SavedMap } from '../routes/map_page';
-import { initializeReduxSync, reduxSyncComparators } from './initialize_redux_sync';
+import { initializeReduxSync } from './initialize_redux_sync';
 import {
   getByReferenceState,
   getByValueState,
@@ -37,12 +38,11 @@ import { getSpacesApi } from '../kibana_services';
 import { initializeActionHandlers } from './initialize_action_handlers';
 import { MapContainer } from '../connected_components/map_container';
 import { waitUntilTimeLayersLoad$ } from '../routes/map_page/map_app/wait_until_time_layers_load';
-import {
-  crossPanelActionsComparators,
-  initializeCrossPanelActions,
-} from './initialize_cross_panel_actions';
+import { initializeCrossPanelActions } from './initialize_cross_panel_actions';
+import { getComparators } from '../../common/embeddable/get_comparators';
 import { cancelAllInFlightRequests } from '../actions';
 import { initializeDataViews } from './initialize_data_views';
+import { initializeEsql } from './initialize_esql';
 import { initializeFetch } from './initialize_fetch';
 import { initializeEditApi } from './initialize_edit_api';
 import { isMapRendererApi } from './map_renderer/types';
@@ -55,6 +55,7 @@ export function getControlledBy(id: string) {
 
 export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState, MapApi> = {
   type: MAP_SAVED_OBJECT_TYPE,
+  getComparators,
   buildEmbeddable: async ({
     initializeDrilldownsManager,
     initialState,
@@ -70,12 +71,14 @@ export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState
     // eslint-disable-next-line prefer-const
     let api: MapApi | undefined;
     const getApi = () => api;
-    const sharingSavedObjectProps = savedMap.getSharingSavedObjectProps();
+    const resolve = savedMap.getResolve();
+    const sourceId = savedMap.getSavedObjectId();
     const spaces = getSpacesApi();
     const controlledBy = getControlledBy(uuid);
     const titleManager = initializeTitleManager(state);
     const timeRangeManager = initializeTimeRangeManager(state);
     const drilldownsManager = initializeDrilldownsManager(uuid, initialState);
+    const viewMode$ = getViewModeSubject(parentApi) ?? new BehaviorSubject<ViewMode>('view');
 
     const defaultTitle$ = new BehaviorSubject<string | undefined>(savedMap.getAttributes().title);
     const defaultDescription$ = new BehaviorSubject<string | undefined>(
@@ -97,6 +100,7 @@ export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState
       uuid,
     });
     const projectRoutingManager = await initializeProjectRoutingManager(savedMap);
+    const esqlManager = initializeEsql(savedMap.getStore());
 
     function getLatestState() {
       return {
@@ -133,14 +137,8 @@ export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState
       ),
       getComparators: () => {
         return {
-          ...crossPanelActionsComparators,
-          ...drilldownsManager.comparators,
-          ...reduxSyncComparators,
-          ...titleComparators,
-          ...timeRangeComparators,
-          attributes: savedMap.getSavedObjectId() !== undefined ? 'skip' : 'deepEquality',
-          mapSettings: 'deepEquality',
-          savedObjectId: 'skip',
+          ...getComparators(initialState),
+          ...(viewMode$.getValue() === 'non-interactive' && { mapCenter: 'skip' }),
         };
       },
       applySerializedState: async (nextState) => {
@@ -182,6 +180,7 @@ export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState
         serializeByValue
       ),
       ...initializeDataViews(savedMap.getStore()),
+      ...esqlManager.api,
       ...projectRoutingManager.api,
       supportedTriggers: () => {
         return [ON_OPEN_PANEL_MENU, ON_APPLY_FILTER, ON_CLICK_VALUE];
@@ -199,19 +198,20 @@ export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState
     return {
       api,
       Component: () => {
+        const viewMode = useStateFromPublishingSubject(viewMode$);
+
         useEffect(() => {
           return () => {
             crossPanelActions.cleanup();
             drilldownsManager.cleanup();
+            esqlManager.cleanup();
             reduxSync.cleanup();
             unsubscribeFromFetch();
             projectRoutingManager.cleanup();
           };
         }, []);
 
-        return sharingSavedObjectProps &&
-          spaces &&
-          sharingSavedObjectProps?.outcome === 'conflict' ? (
+        return resolve && spaces && resolve.outcome === 'conflict' ? (
           <div className="mapEmbeddedError">
             <EuiEmptyPrompt
               iconType="warning"
@@ -219,7 +219,7 @@ export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState
               data-test-subj="embeddable-maps-failure"
               body={spaces.ui.components.getEmbeddableLegacyUrlConflict({
                 targetType: MAP_SAVED_OBJECT_TYPE,
-                sourceId: sharingSavedObjectProps.sourceId!,
+                sourceId: sourceId!,
               })}
             />
           </div>
@@ -243,6 +243,7 @@ export const mapEmbeddableFactory: EmbeddablePublicDefinition<MapEmbeddableState
                   : undefined
               }
               waitUntilTimeLayersLoad$={waitUntilTimeLayersLoad$(savedMap.getStore())}
+              isInteractive={viewMode !== 'non-interactive'}
             />
           </Provider>
         );

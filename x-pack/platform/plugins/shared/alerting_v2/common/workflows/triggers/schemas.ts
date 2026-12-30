@@ -6,23 +6,35 @@
  */
 
 import { tagsSchema } from '@kbn/alerting-v2-schemas';
-import { z } from '@kbn/zod/v4';
+import { lazySchema, z } from '@kbn/zod/v4';
 
 const MAX_RULE_SNAPSHOT_FIELD_LENGTH = 1024;
 
-export const ruleSnapshotSchema = z.object({
-  ruleId: z.string().max(MAX_RULE_SNAPSHOT_FIELD_LENGTH).describe('Unique rule identifier.'),
-  spaceId: z
-    .string()
-    .max(MAX_RULE_SNAPSHOT_FIELD_LENGTH)
-    .describe('Kibana space ID where the rule lives.'),
-  tags: tagsSchema.describe('Rule tags for categorization.'),
-});
+export const ruleSnapshotSchema = lazySchema(() =>
+  z.object({
+    ruleId: z.string().max(MAX_RULE_SNAPSHOT_FIELD_LENGTH).describe('Unique rule identifier.'),
+    spaceId: z
+      .string()
+      .max(MAX_RULE_SNAPSHOT_FIELD_LENGTH)
+      .describe('Kibana space ID where the rule lives.'),
+    version: z
+      .number()
+      .int()
+      .min(1)
+      .nullable()
+      .describe(
+        'Rule version after the operation, incremented on every change. Matches `rule.version` on the rule events. Null when the rule state could not be read.'
+      ),
+    tags: tagsSchema.describe('Rule tags for categorization.'),
+  })
+);
 
 export type RuleSnapshot = z.infer<typeof ruleSnapshotSchema>;
 
-export const ruleLifecycleEventSchema = z.object({
-  rule: ruleSnapshotSchema.describe('Rule affected by this operation.'),
-});
+export const ruleLifecycleEventSchema = lazySchema(() =>
+  z.object({
+    rule: ruleSnapshotSchema.describe('Rule affected by this operation.'),
+  })
+);
 
 export type RuleLifecycleEvent = z.infer<typeof ruleLifecycleEventSchema>;

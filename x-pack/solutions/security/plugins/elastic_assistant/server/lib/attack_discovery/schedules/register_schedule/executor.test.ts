@@ -230,7 +230,7 @@ describe('attackDiscoveryScheduleExecutor', () => {
     );
   });
 
-  it('should call `findDocuments` with the correct arguments', async () => {
+  it('should read the anonymization fields with the internal user client, not `asCurrentUser`', async () => {
     const options = { ...executorOptions } as unknown as RuleExecutorOptions;
 
     await attackDiscoveryScheduleExecutor({
@@ -243,12 +243,15 @@ describe('attackDiscoveryScheduleExecutor', () => {
     });
 
     expect(findDocuments).toHaveBeenCalledWith({
-      esClient: services.scopedClusterClient.asCurrentUser,
+      esClient: services.scopedClusterClient.asInternalUser,
       page: 1,
       perPage: 1000,
       index: '.kibana-elastic-ai-assistant-anonymization-fields-test-space',
       logger: mockLogger,
     });
+    expect(findDocuments).not.toHaveBeenCalledWith(
+      expect.objectContaining({ esClient: services.scopedClusterClient.asCurrentUser })
+    );
   });
 
   it('should call `generateAttackDiscoveries` with the correct arguments', async () => {
@@ -488,7 +491,7 @@ describe('attackDiscoveryScheduleExecutor', () => {
       context: {
         attack: expect.objectContaining({
           detailsUrl:
-            'http://fake-host.io/test/s/test-space/app/security/attack_discovery?id=fake-alert&timestamp=2023-01-01T00%3A00%3A00.000Z',
+            'http://fake-host.io/test/s/test-space/app/security/attacks/redirect/fake-alert?index=.alerts-security.attack.discovery.alerts-test-space&timestamp=2023-01-01T00%3A00%3A00.000Z',
         }),
       },
     });

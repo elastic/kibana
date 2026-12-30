@@ -8,7 +8,9 @@
  */
 
 import type { TimeRange } from '@kbn/data-plugin/common';
-import { TimeBuckets, UI_SETTINGS } from '@kbn/data-plugin/common';
+import { TimeBuckets, UI_SETTINGS, parseEsInterval } from '@kbn/data-plugin/common';
+import { roundDateToESInterval } from '@elastic/charts';
+import type { ESCalendarInterval, ESFixedInterval } from '@elastic/charts';
 import type { Datatable, DatatableColumn, DatatableRow } from '@kbn/expressions-plugin/common';
 import { omit, pick } from 'lodash';
 import dateMath from '@kbn/datemath';
@@ -125,10 +127,30 @@ export const wrapRowsInDatatable = (rows: DatatableRow[], columns = annotationCo
 
 export const ANNOTATIONS_PER_BUCKET = 10;
 
+/** Start of the date histogram bucket containing `time`, as an ISO string. */
+export const toTimebucket = ({
+  time,
+  interval,
+  timezone,
+}: {
+  time: string;
+  interval: string;
+  timezone: string;
+}): string =>
+  moment(
+    roundDateToESInterval(
+      moment(time).valueOf(),
+      parseEsInterval(interval) as ESCalendarInterval | ESFixedInterval,
+      'start',
+      timezone
+    )
+  ).toISOString();
+
 export const postprocessAnnotations = (
   esaggsResponses: Array<{
     response: Datatable;
     fieldsColIdMap: Record<string, string>;
+    fieldDisplayNames?: Record<string, string>;
   }>,
   queryAnnotationConfigs: QueryPointEventAnnotationOutput[],
   manualAnnotationDatatableRows: Array<{
@@ -146,17 +168,19 @@ export const postprocessAnnotations = (
   }> // todo: simplify types
 ) => {
   const datatableColumns: DatatableColumn[] = esaggsResponses
-    .flatMap(({ response, fieldsColIdMap }) => {
+    .flatMap(({ response, fieldsColIdMap, fieldDisplayNames }) => {
       const swappedFieldsColIdMap = Object.fromEntries(
         Object.entries(fieldsColIdMap).map(([k, v]) => [v, k])
       );
       return response.columns
         .filter((col) => swappedFieldsColIdMap[col.id])
         .map((col) => {
+          const fieldName = swappedFieldsColIdMap[col.id];
           return {
             ...col,
-            name: swappedFieldsColIdMap[col.id], // we need to overwrite the name because esaggs column name is per bucket and not per row (eg. "First 10 fields...")
-            id: `field:${swappedFieldsColIdMap[col.id]}`,
+            // esaggs labels buckets ("First 10 …"); id stays the field, name is the data-view label
+            name: fieldDisplayNames?.[fieldName] ?? fieldName,
+            id: `field:${fieldName}`,
           };
         });
     })
@@ -178,10 +202,13 @@ export const postprocessAnnotations = (
 
         let extraFields: Record<string, string | number | string[] | number[]> = {};
         if (annotationConfig?.extraFields?.length) {
-          extraFields = annotationConfig.extraFields.reduce((acc, field) => {
-            acc[`field:${field}`] = row[fieldsColIdMap[field]];
-            return acc;
-          }, {} as typeof extraFields);
+          extraFields = annotationConfig.extraFields.reduce(
+            (acc, field) => {
+              acc[`field:${field}`] = row[fieldsColIdMap[field]];
+              return acc;
+            },
+            {} as typeof extraFields
+          );
         }
         if (annotationConfig?.textField) {
           extraFields[`field:${annotationConfig.textField}`] =

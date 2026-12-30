@@ -9,6 +9,7 @@ import React from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { EuiButton, EuiToolTip } from '@elastic/eui';
 import styled from 'styled-components';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 
 import type { GetInfoResponse } from '../../../../../../../common/types';
 import {
@@ -25,7 +26,7 @@ import {
 } from '../../../../../../../common/constants';
 import { getDashboardIdForSpace } from '../../services/dashboard_helpers';
 
-function isKibanaAssetsInstalledInSpace(spaceId: string | undefined, res?: GetInfoResponse) {
+export function isKibanaAssetsInstalledInSpace(spaceId: string | undefined, res?: GetInfoResponse) {
   if (res?.item?.status !== 'installed') {
     return false;
   }
@@ -35,9 +36,14 @@ function isKibanaAssetsInstalledInSpace(spaceId: string | undefined, res?: GetIn
   if (!installationInfo || installationInfo.install_status !== 'installed') {
     return false;
   }
+
+  // Packages installed before `installed_kibana_space_id` was recorded, or in a deployment without
+  // the spaces plugin, have no explicit space: those assets live in the default space.
+  const activeSpaceId = spaceId || DEFAULT_SPACE_ID;
+
   return (
-    installationInfo.installed_kibana_space_id === spaceId ||
-    (spaceId && installationInfo.additional_spaces_installed_kibana?.[spaceId])
+    (installationInfo.installed_kibana_space_id || DEFAULT_SPACE_ID) === activeSpaceId ||
+    !!installationInfo.additional_spaces_installed_kibana?.[activeSpaceId]
   );
 }
 function useAgentDashboardLink(agent: Agent, packageName: string) {
@@ -96,8 +102,10 @@ export const AgentDashboardLink: React.FunctionComponent<{
   const { isInstalled, link, isLoading } = useAgentDashboardLink(agent, packageName);
   const { getHref } = useLink();
 
+  // agent metrics are not supported for agentless agents, even if the policy has metrics monitoring on
   const isMetricsEnabled =
-    agentPolicy?.monitoring_enabled?.includes('metrics') || agent.type === 'OPAMP';
+    !agentPolicy?.supports_agentless &&
+    (agentPolicy?.monitoring_enabled?.includes('metrics') || agent.type === 'OPAMP');
 
   const buttonArgs =
     !isInstalled || isLoading || !isMetricsEnabled ? { disabled: true } : { href: link };
@@ -121,10 +129,17 @@ export const AgentDashboardLink: React.FunctionComponent<{
     return (
       <EuiToolTip
         content={
-          <FormattedMessage
-            id="xpack.fleet.agentDetails.viewDashboardButton.disabledNoMetricsTooltip"
-            defaultMessage="Metrics for agent are not enabled in the agent policy."
-          />
+          agentPolicy.supports_agentless ? (
+            <FormattedMessage
+              id="xpack.fleet.agentDetails.viewDashboardButton.disabledAgentlessMetricsTooltip"
+              defaultMessage="Agent metrics are not supported for managed agents."
+            />
+          ) : (
+            <FormattedMessage
+              id="xpack.fleet.agentDetails.viewDashboardButton.disabledNoMetricsTooltip"
+              defaultMessage="Metrics for agent are not enabled in the agent policy."
+            />
+          )
         }
       >
         <EuiButtonCompressed
@@ -132,7 +147,7 @@ export const AgentDashboardLink: React.FunctionComponent<{
           isLoading={isLoading}
           color="primary"
           href={getHref('policy_details', { policyId: agentPolicy.id, tabId: 'settings' })}
-          isDisabled={agentPolicy?.is_managed}
+          isDisabled={!!agentPolicy?.is_managed || !!agentPolicy?.supports_agentless}
         >
           <FormattedMessage
             id="xpack.fleet.agentDetails.enableMetricsLabel"

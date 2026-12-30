@@ -17,10 +17,11 @@ describe('workflowAuthoringSkill', () => {
   });
 
   describe('getRegistryTools', () => {
-    it('includes all surviving workflow tools, generate_workflow, and execute_workflow', () => {
+    it('includes all surviving workflow tools, find_workflows, generate_workflow, and execute_workflow', () => {
       const tools = workflowAuthoringSkill.getRegistryTools!();
       expect(tools).toEqual([
         ...Object.values(workflowTools),
+        platformCoreTools.findWorkflows,
         platformCoreTools.generateWorkflow,
         platformCoreTools.executeWorkflow,
       ]);
@@ -38,14 +39,20 @@ describe('workflowAuthoringSkill', () => {
   });
 
   describe('content', () => {
-    it('mentions SML tools for workflow discovery', () => {
-      expect(workflowAuthoringSkill.content).toContain('platform.core.sml_search');
-      expect(workflowAuthoringSkill.content).toContain('platform.core.sml_attach');
+    it('uses find_workflows, not SML, for workflow discovery', () => {
+      expect(workflowAuthoringSkill.content).toContain(platformCoreTools.findWorkflows);
+      expect(workflowAuthoringSkill.content).not.toContain('sml_search');
+      expect(workflowAuthoringSkill.content).not.toContain('sml_attach');
     });
 
-    it('does not reference list_workflows or get_workflow tools', () => {
+    it('does not reference the removed list_workflows tool', () => {
       expect(workflowAuthoringSkill.content).not.toContain('list_workflows');
-      expect(workflowAuthoringSkill.content).not.toContain('get_workflow');
+    });
+
+    it('names get_workflow with attach for editing a found workflow', () => {
+      expect(workflowAuthoringSkill.content).toContain(
+        `${workflowTools.getWorkflow}\` with \`workflowId\` set to its \`id\` and \`attach: true\``
+      );
     });
 
     it('references the workflow attachment type', () => {
@@ -76,7 +83,7 @@ describe('workflowAuthoringSkill', () => {
       expect(workflowAuthoringSkill.content).not.toMatch(/type: gemini\./);
     });
 
-    it('documents the Context Engine KI steps and the verify-then-write pattern', () => {
+    it('documents the Context Engine KI steps and the verified write pattern', () => {
       expect(workflowAuthoringSkill.content).toContain('context-engine.createKi');
       expect(workflowAuthoringSkill.content).toContain('context-engine.updateKi');
       expect(workflowAuthoringSkill.content).toContain('context-engine.deleteKi');
@@ -84,8 +91,12 @@ describe('workflowAuthoringSkill', () => {
       expect(workflowAuthoringSkill.content).toContain('`contextEngine:enabled` advanced setting');
       expect(workflowAuthoringSkill.content).toContain('attributes.esql');
       expect(workflowAuthoringSkill.content).toContain('passes with empty `results`');
-      expect(workflowAuthoringSkill.content).toContain('steps.verify_ki.output.passed : true');
-      expect(workflowAuthoringSkill.content).not.toContain('if: "steps.verify_ki.output.passed"');
+      expect(workflowAuthoringSkill.content).toContain(
+        'steps.create_ki.output.verification.passed : false'
+      );
+      expect(workflowAuthoringSkill.content).not.toContain(
+        'if: "steps.create_ki.output.verification.passed"'
+      );
     });
 
     it('does not document the deleted low-level edit tools', () => {

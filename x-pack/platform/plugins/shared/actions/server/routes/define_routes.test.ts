@@ -12,6 +12,12 @@ import { OAuthRateLimiter } from '../lib/oauth_rate_limiter';
 import { defineRoutes } from '.';
 import { inboundEventsRoute } from './inbound_events';
 import { rotateInboundIngressRoute } from './connector/rotate_inbound_ingress';
+import { createConnectorRoute } from './connector/create';
+import { getConnectorRoute } from './connector/get';
+import { getAllConnectorsRoute } from './connector/get_all';
+import { updateConnectorRoute } from './connector/update';
+import { getAllConnectorsIncludingSystemRoute } from './connector/get_all_system';
+import { getConnectorIconRoute } from './connector/get_icon';
 
 jest.mock('./inbound_events', () => ({
   inboundEventsRoute: jest.fn(),
@@ -43,6 +49,7 @@ jest.mock('./connector/get_all_system', () => ({
 jest.mock('./connector/auth_status', () => ({ connectorAuthStatusRoute: jest.fn() }));
 jest.mock('./connector/list_types_system', () => ({ listTypesWithSystemRoute: jest.fn() }));
 jest.mock('./connector/get_spec', () => ({ getConnectorSpecRoute: jest.fn() }));
+jest.mock('./connector/get_icon', () => ({ getConnectorIconRoute: jest.fn() }));
 
 const inboundEventsRouteMock = inboundEventsRoute as jest.MockedFunction<typeof inboundEventsRoute>;
 const rotateInboundIngressRouteMock = rotateInboundIngressRoute as jest.MockedFunction<
@@ -68,6 +75,14 @@ describe('defineRoutes', () => {
     jest.clearAllMocks();
   });
 
+  it('registers the connector icon route', () => {
+    const opts = baseOpts();
+
+    defineRoutes(opts);
+
+    expect(getConnectorIconRoute).toHaveBeenCalledWith(opts.router, opts.licenseState);
+  });
+
   it('registers inbound events when inboundEvents opts are provided', () => {
     const inboundEvents = {
       maxBodyBytes: 1024,
@@ -75,13 +90,15 @@ describe('defineRoutes', () => {
       getSpaceId: jest.fn().mockReturnValue('default'),
     };
 
-    defineRoutes({ ...baseOpts(), inboundEvents });
+    const opts = baseOpts();
+    defineRoutes({ ...opts, inboundEvents });
 
     expect(inboundEventsRouteMock).toHaveBeenCalledWith({
       router: expect.any(Object),
       maxBodyBytes: 1024,
       inboundEventsClient: inboundEvents.client,
       getSpaceId: inboundEvents.getSpaceId,
+      logger: opts.logger,
     });
     expect(rotateInboundIngressRouteMock).toHaveBeenCalledWith(
       expect.any(Object),
@@ -93,5 +110,36 @@ describe('defineRoutes', () => {
     defineRoutes(baseOpts());
     expect(inboundEventsRouteMock).not.toHaveBeenCalled();
     expect(rotateInboundIngressRouteMock).not.toHaveBeenCalled();
+  });
+
+  it('passes actionsConfigUtils to connector CRUD routes so is_inbound_events_enabled can be gated', () => {
+    const opts = baseOpts();
+    defineRoutes(opts);
+
+    expect(createConnectorRoute).toHaveBeenCalledWith(
+      opts.router,
+      opts.licenseState,
+      opts.actionsConfigUtils
+    );
+    expect(getConnectorRoute).toHaveBeenCalledWith(
+      opts.router,
+      opts.licenseState,
+      opts.actionsConfigUtils
+    );
+    expect(getAllConnectorsRoute).toHaveBeenCalledWith(
+      opts.router,
+      opts.licenseState,
+      opts.actionsConfigUtils
+    );
+    expect(updateConnectorRoute).toHaveBeenCalledWith(
+      opts.router,
+      opts.licenseState,
+      opts.actionsConfigUtils
+    );
+    expect(getAllConnectorsIncludingSystemRoute).toHaveBeenCalledWith(
+      opts.router,
+      opts.licenseState,
+      opts.actionsConfigUtils
+    );
   });
 });

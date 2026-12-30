@@ -352,6 +352,7 @@ export class CustomIconModal extends Component<Props, State> {
                 helpText={strings.getImageInputDescription()}
               >
                 <EuiFilePicker
+                  aria-label={strings.getImageFilePickerPlaceholder()}
                   initialPromptText={strings.getImageFilePickerPlaceholder()}
                   onChange={this._onFileSelect}
                   className="mapsImageUpload"
@@ -401,7 +402,7 @@ export class CustomIconModal extends Component<Props, State> {
                       'settings_custom_icons_add'
                     );
                   }
-                  onSave({ symbolId: symbolId ?? getCustomIconId(), label, svg, cutoff, radius });
+                  onSave({ symbol_id: symbolId ?? getCustomIconId(), label, svg, cutoff, radius });
                 }}
                 data-test-subj="mapsCustomIconForm-submit"
                 isDisabled={!isComplete}

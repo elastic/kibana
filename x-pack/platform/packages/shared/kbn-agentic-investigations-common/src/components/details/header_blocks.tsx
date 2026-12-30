@@ -5,47 +5,67 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
-import { EuiAvatar, EuiBadge, EuiText } from '@elastic/eui';
-import { InfoBlocks, type InfoBlockItem } from '@kbn/flyout-info-blocks';
-import type { Investigation } from '../../types';
+import React from 'react';
+import { EuiBadge } from '@elastic/eui';
+import type { InfoBlockItem } from '@kbn/flyout-info-blocks';
+import { AssigneeAvatarStack } from '../escalation_queue/assignee_avatar_stack';
 import { getEmptyValue } from '../helpers';
 import { TEMPLATE_UI_LABELS } from '../../template_ui/translations';
 
-export interface InvestigationHeaderBlocksProps {
-  investigation: Investigation;
+export interface HeaderBlockValues {
+  status?: string;
+  /**
+   * Pre-rendered interactive status widget from the consuming plugin (e.g. a toggle).
+   * Falls back to a read-only badge when absent.
+   */
+  statusNode?: React.ReactNode;
+  /** Pre-rendered assignee content. Falls back to a read-only avatar stack when absent. */
+  assigneesNode?: React.ReactNode;
+  /** Fallback assignee uid list used to render read-only avatars when `assigneesNode` is absent. */
+  assigneeUids?: readonly string[];
+  /** Pre-rendered severity widget. Adds a severity tile when present. */
+  severityNode?: React.ReactNode;
 }
 
-/**
- * Status and assignee tiles shown above the flyout tabs.
- *
- * Read-only: the only way to write conversation template metadata today is Agent Builder's
- * internal HTTP route, which is on neither its public start contract nor a package constant.
- */
-export const InvestigationHeaderBlocks = ({ investigation }: InvestigationHeaderBlocksProps) => {
-  const { status, assignee } = investigation;
-
-  const items = useMemo<InfoBlockItem[]>(
-    () => [
-      {
-        id: 'status',
-        title: TEMPLATE_UI_LABELS.status,
-        value: <EuiBadge color="hollow">{status ?? getEmptyValue()}</EuiBadge>,
-      },
-      {
-        id: 'assignees',
-        title: TEMPLATE_UI_LABELS.assignees,
-        value: assignee ? (
-          <EuiAvatar size="s" name={assignee} />
-        ) : (
-          <EuiText size="s" color="subdued">
-            {TEMPLATE_UI_LABELS.unassigned}
-          </EuiText>
-        ),
-      },
-    ],
-    [status, assignee]
+const getStatusValue = ({ status, statusNode }: HeaderBlockValues): React.ReactNode => {
+  if (statusNode !== undefined) {
+    return statusNode;
+  }
+  return (
+    <EuiBadge color={status === 'open' ? 'primary' : 'hollow'}>
+      {status ?? getEmptyValue()}
+    </EuiBadge>
   );
-
-  return <InfoBlocks items={items} maxColumns={2} data-test-subj="investigationHeaderBlocks" />;
 };
+
+const getAssigneesValue = ({
+  assigneesNode,
+  assigneeUids = [],
+}: HeaderBlockValues): React.ReactNode => {
+  if (assigneesNode !== undefined) {
+    return assigneesNode;
+  }
+  if (assigneeUids.length === 0) {
+    return TEMPLATE_UI_LABELS.noAssignees;
+  }
+  const profiles = assigneeUids.map((uid) => ({
+    uid,
+    enabled: true as const,
+    user: { username: uid },
+    data: {},
+  }));
+  return <AssigneeAvatarStack profiles={profiles} />;
+};
+
+/**
+ * The status, severity (when supplied) and assignee tiles shown above the flyout tabs. Takes either
+ * a pre-rendered `assigneesNode` (interactive picker from the consuming plugin) or a list of uids
+ * to show as a read-only avatar stack.
+ */
+export const getHeaderBlocks = (values: HeaderBlockValues): InfoBlockItem[] => [
+  { id: 'status', title: TEMPLATE_UI_LABELS.status, value: getStatusValue(values) },
+  ...(values.severityNode !== undefined
+    ? [{ id: 'severity', title: TEMPLATE_UI_LABELS.severity, value: values.severityNode }]
+    : []),
+  { id: 'assignees', title: TEMPLATE_UI_LABELS.assignees, value: getAssigneesValue(values) },
+];

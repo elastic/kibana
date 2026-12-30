@@ -12,13 +12,19 @@ import type {
   GetAllAutoImportIntegrationsResponse,
 } from '../../../common/model/api/integrations/integration.gen';
 
-import type { UploadSamplesToDataStreamResponse } from '../../../common/model/api/data_streams/data_stream.gen';
+import type {
+  DataStreamResults,
+  FieldTypeChange,
+  UploadSamplesToDataStreamResponse,
+  ApplyDataStreamEditsResponse,
+} from '../../../common/model/api/data_streams/data_stream.gen';
 import type { DataStream, OriginalSource } from '../../../common/model/common_attributes.gen';
 import { getLangSmithOptions } from './lang_smith';
 import type { LangSmithOptions } from './lang_smith';
 
 export const FLEET_PACKAGES_PATH = `/api/fleet/epm/packages`;
 export const AUTOMATIC_IMPORT_INTEGRATIONS_PATH = `/api/automatic_import/integrations`;
+export const AUTOMATIC_IMPORT_INTEGRATION_NAMES_PATH = `/api/automatic_import/integration_names`;
 
 const fleetDefaultHeaders = {
   'Elastic-Api-Version': '2023-10-31',
@@ -29,8 +35,20 @@ export interface RequestDeps {
   abortSignal?: AbortSignal;
 }
 
+export interface EpmPackageInstallationInfo {
+  install_source?: string;
+  version?: string;
+}
+
+export interface EpmPackageItem {
+  id: string;
+  type: string;
+  version?: string;
+  installationInfo?: EpmPackageInstallationInfo;
+}
+
 export interface EpmPackageResponse {
-  items: Array<{ id: string; type: string }>;
+  items: EpmPackageItem[];
   _meta?: {
     install_source: string;
     name: string;
@@ -103,6 +121,20 @@ export const getAllIntegrations = async ({
   abortSignal,
 }: RequestDeps): Promise<GetAllAutoImportIntegrationsResponse> =>
   http.get<GetAllAutoImportIntegrationsResponse>(AUTOMATIC_IMPORT_INTEGRATIONS_PATH, {
+    version: '1',
+    signal: abortSignal,
+  });
+
+export interface AutoImportIntegrationName {
+  integrationId: string;
+  title: string;
+}
+
+export const getAllIntegrationNames = async ({
+  http,
+  abortSignal,
+}: RequestDeps): Promise<AutoImportIntegrationName[]> =>
+  http.get<AutoImportIntegrationName[]>(AUTOMATIC_IMPORT_INTEGRATION_NAMES_PATH, {
     version: '1',
     signal: abortSignal,
   });
@@ -203,10 +235,7 @@ export interface GetDataStreamResultsRequest {
   dataStreamId: string;
 }
 
-export interface GetDataStreamResultsResponse {
-  ingest_pipeline: Record<string, unknown>;
-  results: Array<Record<string, unknown>>;
-}
+export type GetDataStreamResultsResponse = DataStreamResults;
 
 export const getDataStreamResults = async ({
   http,
@@ -224,26 +253,46 @@ export const getDataStreamResults = async ({
     }
   );
 
-export interface UpdateDataStreamPipelineRequest {
+export interface ApplyDataStreamEditsRequest {
   integrationId: string;
   dataStreamId: string;
   ingestPipeline: string;
+  changes: FieldTypeChange[];
+  version: string;
+  dryRun: boolean;
+  acknowledgeBreakingChanges?: boolean;
+  /** Telemetry session ID, so server events can be joined with browser events. */
+  sessionId?: string;
+  /** Cancels the request, for example when a newer check replaces it. */
+  abortSignal?: AbortSignal;
 }
 
-export const updateDataStreamPipeline = async ({
+export const applyDataStreamEdits = async ({
   http,
   abortSignal,
   integrationId,
   dataStreamId,
   ingestPipeline,
-}: RequestDeps & UpdateDataStreamPipelineRequest): Promise<GetDataStreamResultsResponse> =>
-  http.patch<GetDataStreamResultsResponse>(
+  changes,
+  version,
+  dryRun,
+  acknowledgeBreakingChanges = false,
+  sessionId,
+}: RequestDeps & ApplyDataStreamEditsRequest): Promise<ApplyDataStreamEditsResponse> =>
+  http.put<ApplyDataStreamEditsResponse>(
     `${AUTOMATIC_IMPORT_INTEGRATIONS_PATH}/${encodeURIComponent(
       integrationId
-    )}/data_streams/${encodeURIComponent(dataStreamId)}`,
+    )}/data_streams/${encodeURIComponent(dataStreamId)}/edits`,
     {
       version: '1',
-      body: JSON.stringify({ ingest_pipeline: ingestPipeline }),
+      ...(sessionId ? { headers: { 'x-session-id': sessionId } } : {}),
+      body: JSON.stringify({
+        ingest_pipeline: ingestPipeline,
+        changes,
+        version,
+        dry_run: dryRun,
+        acknowledge_breaking_changes: acknowledgeBreakingChanges,
+      }),
       signal: abortSignal,
     }
   );

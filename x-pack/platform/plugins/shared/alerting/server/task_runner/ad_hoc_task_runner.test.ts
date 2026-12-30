@@ -83,6 +83,7 @@ import {
   ALERT_RULE_UUID,
   ALERT_START,
   ALERT_STATUS,
+  ALERT_TRACKED,
   ALERT_TIME_RANGE,
   ALERT_UUID,
   ALERT_WORKFLOW_STATUS,
@@ -554,6 +555,7 @@ describe('Ad Hoc Task Runner', () => {
           [ALERT_SNOOZED]: false,
           [ALERT_START]: schedule1.runAt,
           [ALERT_STATUS]: 'active',
+          [ALERT_TRACKED]: true,
           [ALERT_TIME_RANGE]: { gte: schedule1.runAt },
           [ALERT_UUID]: UUID,
           [ALERT_WORKFLOW_STATUS]: 'open',
@@ -728,6 +730,13 @@ describe('Ad Hoc Task Runner', () => {
     const runnerResult = await taskRunner.run();
     expect(runnerResult).toEqual({ state: {}, runAt: new Date('1970-01-01T00:00:00.000Z') });
     await taskRunner.cleanup();
+
+    // A backfill does not have the rule's task state, so every active alert document of the
+    // rule would look orphaned to it.
+    expect(alertsClient.initializeExecution).toHaveBeenCalledTimes(1);
+    expect(alertsClient.initializeExecution).toHaveBeenCalledWith(
+      expect.not.objectContaining({ shouldUntrackOrphanedAlerts: true })
+    );
 
     // Verify all the expected calls were made before calling the rule executor
     expect(encryptedSavedObjectsClient.getDecryptedAsInternalUser).toHaveBeenCalledWith(

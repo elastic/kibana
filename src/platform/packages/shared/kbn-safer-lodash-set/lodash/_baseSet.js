@@ -5,7 +5,7 @@
  * See `src/platform/packages/shared/kbn-safer-lodash-set/LICENSE` for more information.
  */
 
-/* eslint-disable one-var,prettier/prettier,no-var,eqeqeq,no-nested-ternary */
+/* eslint-disable one-var,no-var,eqeqeq,no-nested-ternary */
 
 var assignValue = require('lodash/_assignValue'),
     castPath = require('lodash/_castPath'),
@@ -13,6 +13,9 @@ var assignValue = require('lodash/_assignValue'),
     isIndex = require('lodash/_isIndex'),
     isObject = require('lodash/isObject'),
     toKey = require('lodash/_toKey');
+
+/** Used to check objects for own properties. */
+var hasOwnProperty = Object.prototype.hasOwnProperty;
 
 /**
  * The base implementation of `_.set`.

@@ -9,13 +9,13 @@ Scout supports two ways to authenticate API tests:
 - **API keys** via the `requestAuth` fixture (best for `api/*` endpoints)
 - **Interactive session cookies** via the `samlAuth` fixture (best for `internal/*` endpoints)
 
-Both return headers you can spread into `apiClient` requests (`apiKeyHeader` or `cookieHeader`).
+Both return headers you can spread into `apiClient` requests (`apiKeyHeader` or `cookieHeader`). For the overall auth model and which fixture uses which identity, see [Authentication in Scout](./scout-auth.md).
 
 ## Choose an auth type [choose-auth-type]
 
 | Endpoint                                                                                  | Recommended auth     | Fixture       |
 | ----------------------------------------------------------------------------------------- | -------------------- | ------------- |
-| [Public APIs](https://www.elastic.co/docs/api/doc/kibana) (usually starting with `api/*`) | API key              | `requestAuth` |
+| [Public APIs](https://www.elastic.co/docs/api/kibana) (usually starting with `api/*`) | API key              | `requestAuth` |
 | Internal APIs (usually starting with `internal/*`)                                        | Cookie-based session | `samlAuth`    |
 
 ## Common headers [common-headers]

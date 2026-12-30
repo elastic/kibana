@@ -16,7 +16,9 @@
     "@kbn/zod",
     "@kbn/security-evals-alerts-snapshot",
     "@kbn/core",
-    "@kbn/kbn-client"
+    "@kbn/discoveries",
+    "@kbn/kbn-client",
+    "@kbn/security-mitre-attack-server"
   ]
 }
 

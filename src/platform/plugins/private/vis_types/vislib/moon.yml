@@ -22,7 +22,6 @@ dependsOn:
   - '@kbn/data-plugin'
   - '@kbn/expressions-plugin'
   - '@kbn/visualizations-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/vis-type-gauge-plugin'
   - '@kbn/vis-type-xy-plugin'
   - '@kbn/vis-type-heatmap-plugin'
@@ -45,6 +44,8 @@ dependsOn:
   - '@kbn/ui-actions-plugin'
   - '@kbn/chart-expressions-common'
   - '@kbn/visualizations-common'
+  - '@kbn/visualizations-components'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
@@ -61,6 +62,4 @@ fileGroups:
     - public/fixtures/dispatch_heatmap_config.json
     - public/fixtures/dispatch_heatmap_data_point.json
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

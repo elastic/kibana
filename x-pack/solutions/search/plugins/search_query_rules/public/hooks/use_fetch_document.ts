@@ -6,7 +6,7 @@
  */
 
 import { useQuery } from '@kbn/react-query';
-import type { KibanaServerError } from '@kbn/kibana-utils-plugin/common';
+import type { KibanaServerError } from '@kbn/kibana-utils-common';
 import { useKibana } from './use_kibana';
 import type { SearchQueryDocumentResponse } from '../types';
 
@@ -19,7 +19,9 @@ export const useFetchDocument = (indexName: string, documentId: string) => {
     queryKey: ['fetchDocument', indexName, documentId],
     queryFn: async () => {
       const response = await http.get<SearchQueryDocumentResponse>(
-        `/internal/search_query_rules/document/${indexName}/${encodeURIComponent(documentId)}`
+        `/internal/search_query_rules/document/${encodeURIComponent(
+          indexName
+        )}/${encodeURIComponent(documentId)}`
       );
       return response;
     },

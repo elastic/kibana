@@ -12,8 +12,8 @@ import type { ExpressionsStart, ExpressionsSetup } from '@kbn/expressions-plugin
 import type { ChartsPluginSetup, ChartsPluginStart } from '@kbn/charts-plugin/public';
 import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
 import type { UsageCollectionStart } from '@kbn/usage-collection-plugin/public';
-import type { StartServicesGetter } from '@kbn/kibana-utils-plugin/public';
-import { createStartServicesGetter } from '@kbn/kibana-utils-plugin/public';
+import type { StartServicesGetter } from '@kbn/kibana-utils-browser';
+import { createStartServicesGetter } from '@kbn/kibana-utils-browser';
 import { tagcloudRenderer } from './expression_renderers';
 import { tagcloudFunction } from '../common/expression_functions';
 import { setFormatService } from './format_service';
@@ -38,10 +38,12 @@ interface StartDeps {
 export type ExpressionTagcloudPluginSetup = void;
 export type ExpressionTagcloudPluginStart = void;
 
-export class ExpressionTagcloudPlugin
-  implements
-    Plugin<ExpressionTagcloudPluginSetup, ExpressionTagcloudPluginStart, SetupDeps, StartDeps>
-{
+export class ExpressionTagcloudPlugin implements Plugin<
+  ExpressionTagcloudPluginSetup,
+  ExpressionTagcloudPluginStart,
+  SetupDeps,
+  StartDeps
+> {
   public setup(
     core: CoreSetup<StartDeps, ExpressionTagcloudPluginStart>,
     { expressions, charts }: SetupDeps

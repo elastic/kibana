@@ -9,18 +9,9 @@ import type { PackageDependencies } from '../../../../common/types';
 
 import type { InstallablePackage } from '../../../../common';
 
-import { appContextService } from '../../app_context';
-
 export function getPackageDependencies(
   packageInfo: InstallablePackage
 ): PackageDependencies | null {
-  const enableResolveDependencies =
-    appContextService.getExperimentalFeatures().enableResolveDependencies;
-
-  if (!enableResolveDependencies) {
-    return null;
-  }
-
   const dependencies =
     packageInfo.requires?.content?.map((pkg) => ({
       name: pkg.package,

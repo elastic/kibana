@@ -24,6 +24,7 @@ import type { PackageInfo } from '../../../../../types';
 import { useGetInputsTemplatesQuery, useStartServices } from '../../../../../hooks';
 
 import { isPackagePrerelease } from '../../../../../../../../common/services';
+import { installationStatuses } from '../../../../../../../../common/constants';
 import { SideBarColumn } from '../../../components/side_bar_column';
 import { PrereleaseCallout } from '../overview/prerelease_callout';
 
@@ -34,7 +35,7 @@ interface ConfigsProps {
 export const Configs: React.FC<ConfigsProps> = ({ packageInfo }) => {
   const { docLinks } = useStartServices();
   const { name: pkgName, version: pkgVersion, title: pkgTitle } = packageInfo;
-  const notInstalled = packageInfo.status !== 'installing';
+  const notInstalled = packageInfo.status !== installationStatuses.Installed;
 
   const isPrerelease = isPackagePrerelease(packageInfo.version);
   const {

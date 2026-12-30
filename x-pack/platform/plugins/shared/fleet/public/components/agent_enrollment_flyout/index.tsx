@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   EuiFlyout,
   EuiFlyoutBody,
@@ -20,6 +20,7 @@ import {
   EuiTab,
   EuiTabs,
   EuiLink,
+  EuiToolTip,
 } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 
@@ -33,7 +34,7 @@ import {
   useAuthz,
 } from '../../hooks';
 import { FLEET_SERVER_PACKAGE, MAX_FLYOUT_WIDTH } from '../../constants';
-import type { PackagePolicy } from '../../types';
+import type { AgentPolicy, PackagePolicy } from '../../types';
 
 import { Loading } from '..';
 
@@ -61,6 +62,7 @@ export const AgentEnrollmentFlyout: React.FunctionComponent<FlyOutProps> = ({
   isIntegrationFlow,
   installedPackagePolicy,
   hideIncomingDataStep,
+  hideViewAgentsButton,
   onAgentPolicyCreated,
   defaultAgentPolicyName,
   forceCreatePolicy,
@@ -83,8 +85,31 @@ export const AgentEnrollmentFlyout: React.FunctionComponent<FlyOutProps> = ({
     refreshAgentPolicies,
   } = useAgentEnrollmentFlyoutData();
 
-  // Have the option to pass agentPolicies from props, otherwise use the fetched ones
-  const agentPolicies = selectedAgentPolicies ? selectedAgentPolicies : fetchedAgentPolicies;
+  const [createdPolicyIds, setCreatedPolicyIds] = useState<string[]>([]);
+
+  // Have the option to pass agentPolicies from props, otherwise use the fetched ones.
+  // Policies created in the flyout are added once the fetched (current space) list has them.
+  const agentPolicies = useMemo(() => {
+    if (!selectedAgentPolicies) {
+      return fetchedAgentPolicies;
+    }
+    const createdPolicies = fetchedAgentPolicies.filter(
+      ({ id }) =>
+        createdPolicyIds.includes(id) && !selectedAgentPolicies.some((policy) => policy.id === id)
+    );
+    return [...selectedAgentPolicies, ...createdPolicies];
+  }, [selectedAgentPolicies, fetchedAgentPolicies, createdPolicyIds]);
+
+  const handleAgentPolicyCreated = useCallback(
+    (policy: AgentPolicy) => {
+      setCreatedPolicyIds((ids) => [...ids, policy.id]);
+      // Callers are only told about policies created in the managed tab.
+      if (mode === 'managed') {
+        onAgentPolicyCreated?.(policy);
+      }
+    },
+    [mode, onAgentPolicyCreated]
+  );
 
   const { agentPolicyWithPackagePolicies } = useAgentPolicyWithPackagePolicies(selectedPolicyId);
 
@@ -190,18 +215,31 @@ export const AgentEnrollmentFlyout: React.FunctionComponent<FlyOutProps> = ({
                   defaultMessage="Enroll in Fleet"
                 />
               </EuiTab>
-              <EuiTab
-                data-test-subj="standaloneTab"
-                isSelected={mode === 'standalone'}
-                onClick={() => setMode('standalone')}
-                // Standalone need read access to agent policies and cannot be used for Fleet Server policies
-                disabled={!authz.fleet.readAgentPolicies || isFleetServerPolicySelected}
+              <EuiToolTip
+                content={
+                  !authz.integrations.readIntegrationPolicies ? (
+                    <FormattedMessage
+                      id="xpack.fleet.agentEnrollment.standaloneTabMissingPermissionsTooltip"
+                      defaultMessage="Read access to Agent policies and Integrations is required to see the standalone instructions."
+                    />
+                  ) : undefined
+                }
               >
-                <FormattedMessage
-                  id="xpack.fleet.agentEnrollment.enrollStandaloneTabLabel"
-                  defaultMessage="Run standalone"
-                />
-              </EuiTab>
+                <EuiTab
+                  data-test-subj="standaloneTab"
+                  isSelected={mode === 'standalone'}
+                  onClick={() => setMode('standalone')}
+                  // Standalone needs read access to agent policies and integrations and cannot be used for Fleet Server policies
+                  disabled={
+                    !authz.integrations.readIntegrationPolicies || isFleetServerPolicySelected
+                  }
+                >
+                  <FormattedMessage
+                    id="xpack.fleet.agentEnrollment.enrollStandaloneTabLabel"
+                    defaultMessage="Run standalone"
+                  />
+                </EuiTab>
+              </EuiToolTip>
             </EuiTabs>
           </>
         ) : null}
@@ -239,10 +277,10 @@ export const AgentEnrollmentFlyout: React.FunctionComponent<FlyOutProps> = ({
             isIntegrationFlow={isIntegrationFlow}
             selectedApiKeyId={selectedApiKeyId}
             setSelectedAPIKeyId={setSelectedAPIKeyId}
-            onClickViewAgents={onClose}
+            onClickViewAgents={hideViewAgentsButton ? undefined : onClose}
             installedPackagePolicy={installedPackagePolicy}
             hideIncomingDataStep={hideIncomingDataStep}
-            onAgentPolicyCreated={onAgentPolicyCreated}
+            onAgentPolicyCreated={handleAgentPolicyCreated}
             defaultAgentPolicyName={defaultAgentPolicyName}
             forceCreatePolicy={forceCreatePolicy}
           />

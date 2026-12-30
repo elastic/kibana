@@ -22,7 +22,6 @@ dependsOn:
   - '@kbn/home-plugin'
   - '@kbn/navigation-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/usage-collection-plugin'
   - '@kbn/alerting-plugin'
   - '@kbn/app-header'
@@ -70,12 +69,15 @@ dependsOn:
   - '@kbn/kql'
   - '@kbn/cloud-connect-plugin'
   - '@kbn/scout'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-platform
   - private
+  - actions-registry-publisher
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
@@ -84,6 +86,4 @@ fileGroups:
     - server/**/*.json
     - test/scout/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

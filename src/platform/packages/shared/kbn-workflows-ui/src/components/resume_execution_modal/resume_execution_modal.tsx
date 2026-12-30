@@ -9,6 +9,7 @@
 
 import {
   EuiButton,
+  EuiButtonGroup,
   EuiFlexGroup,
   EuiFlexItem,
   euiFontSize,
@@ -22,15 +23,15 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { CodeEditor, monaco } from '@kbn/code-editor';
+import { CodeEditor, jsonDefaults, type monaco } from '@kbn/code-editor';
+import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { StepContext } from '@kbn/workflows';
 import type { JsonModelSchemaType } from '@kbn/workflows/spec/schema/common/json_model_schema';
+import type { FormUi } from '@kbn/workflows/spec/schema/triggers/form_trigger_schema';
 import { z } from '@kbn/zod/v4';
-import {
-  useWorkflowsMonacoTheme,
-  WORKFLOWS_MONACO_EDITOR_THEME,
-} from '../../hooks/use_workflows_monaco_theme';
+import { workflowsEditorChromeOverrides } from '../../lib/workflow_monaco_layout_options';
+import { WorkflowForm } from '../workflow_form';
 
 export interface ContextOverrideData {
   stepContext: Partial<StepContext>;
@@ -41,6 +42,9 @@ export interface ContextOverrideData {
 
 const DEFAULT_SCHEMA = z.object({}).catchall(z.unknown());
 const SCHEMA_URI = 'inmemory://schemas/resume-execution-json-editor-schema';
+// The fields get 576px, the field width of the standalone form page, after the body padding.
+const RESUME_MODAL_WIDTH = 624;
+const RESUME_BODY_HEIGHT = 500;
 
 /**
  * JSON Schema `required` means each listed property must exist on the instance.
@@ -65,23 +69,42 @@ const parsedObjectHasRequiredJsonSchemaKeys = (
   );
 };
 
+/** Answer the schema as a form, with the JSON editor one click away. Without it the modal is the JSON editor. */
+export interface ResumeExecutionForm {
+  /** Layout hints for the form. */
+  readonly ui?: FormUi;
+}
+
+type ResumeView = 'form' | 'json';
+
+const isResumeView = (id: string): id is ResumeView => id === 'form' || id === 'json';
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 export interface ResumeExecutionModalProps {
   resumeMessage?: string;
+  /** Opts in to the form; the manual run modal shares this component and stays JSON. */
+  form?: ResumeExecutionForm;
   initialcontextOverride?: ContextOverrideData;
   onSubmit?: (params: { stepInputs: Record<string, unknown> }) => void;
   onClose: () => void;
   /** When true, renders the submit button as a "Run" button (success color, play icon) instead of "Resume" */
   useRunButton?: boolean;
+  title?: string;
+  submitLabel?: string;
 }
 
 export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
   resumeMessage,
   initialcontextOverride,
+  form,
   onSubmit,
   onClose,
   useRunButton = false,
+  title,
+  submitLabel,
 }) => {
-  useWorkflowsMonacoTheme();
   const { euiTheme, colorMode, modifications, highContrastMode } = useEuiTheme();
   const modalTitleId = useGeneratedHtmlId();
 
@@ -92,16 +115,6 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
         fontWeight: 'normal',
       }),
     [euiTheme, colorMode, modifications, highContrastMode]
-  );
-
-  const modalBodyStyle = useMemo(
-    () =>
-      css({
-        backgroundColor: euiTheme.colors.backgroundBaseSubdued,
-        borderTop: `1px solid ${euiTheme.colors.borderBasePlain}`,
-        borderBottom: `1px solid ${euiTheme.colors.borderBasePlain}`,
-      }),
-    [euiTheme]
   );
 
   const [inputsJson, setInputsJson] = useState<string>(
@@ -133,15 +146,13 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
     return z.toJSONSchema(schema, { target: 'draft-7' });
   }, [initialcontextOverride?.rawJsonSchema, initialcontextOverride?.schema]);
 
-  const mountedOnce = useRef(false);
+  // Runs on every mount: the form view unmounts the editor, and the next one gets a new model
+  // whose URI the schema has to match.
   const handleMount = useCallback(
     (editor: monaco.editor.IStandaloneCodeEditor) => {
-      if (mountedOnce.current) return;
-      mountedOnce.current = true;
-
       try {
         const currentModel = editor.getModel();
-        monaco.languages.json.jsonDefaults.setDiagnosticsOptions({
+        jsonDefaults.setDiagnosticsOptions({
           validate: true,
           allowComments: false,
           enableSchemaRequest: false,
@@ -160,7 +171,11 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
     [jsonSchema]
   );
 
+  // Which view holds an answer the other has not seen yet; an untouched view never overwrites one.
+  const unsyncedView = useRef<ResumeView | undefined>(undefined);
+
   const handleInputChange = useCallback((value: string) => {
+    unsyncedView.current = 'json';
     setInputsJson(value);
   }, []);
 
@@ -170,86 +185,197 @@ export const ResumeExecutionModal: React.FC<ResumeExecutionModalProps> = ({
     }
   }, [onSubmit, inputsJson]);
 
+  const formSchema = initialcontextOverride?.rawJsonSchema;
+  const hasForm = form !== undefined && formSchema !== undefined;
+  const [view, setView] = useState<ResumeView>('form');
+  const [formData, setFormData] = useState<Record<string, unknown>>({});
+  const formId = useGeneratedHtmlId({ prefix: 'workflowResumeForm' });
+  const showForm = hasForm && view === 'form';
+
+  // The form sits on the plain background, the JSON editor on the subdued one.
+  const modalBodyStyle = useMemo(
+    () =>
+      css({
+        backgroundColor: showForm
+          ? euiTheme.colors.backgroundBasePlain
+          : euiTheme.colors.backgroundBaseSubdued,
+        borderTop: `1px solid ${euiTheme.colors.borderBasePlain}`,
+        borderBottom: `1px solid ${euiTheme.colors.borderBasePlain}`,
+      }),
+    [euiTheme, showForm]
+  );
+
+  const jsonAsObject = useMemo((): Record<string, unknown> | undefined => {
+    try {
+      const parsed: unknown = JSON.parse(inputsJson);
+      return isRecord(parsed) ? parsed : undefined;
+    } catch {
+      return undefined;
+    }
+  }, [inputsJson]);
+
+  const handleFormChange = useCallback((values: Record<string, unknown>) => {
+    unsyncedView.current = 'form';
+    setFormData(values);
+  }, []);
+
+  // The two views hold one answer: what was typed in one is what the other opens with. A view
+  // nobody typed in keeps what it had, so the JSON sample survives a look at the form.
+  const handleViewChange = useCallback(
+    (next: ResumeView) => {
+      if (next === 'json' && unsyncedView.current === 'form') {
+        setInputsJson(JSON.stringify(formData, null, 2));
+        unsyncedView.current = undefined;
+      } else if (next === 'form' && unsyncedView.current === 'json' && jsonAsObject) {
+        setFormData(jsonAsObject);
+        unsyncedView.current = undefined;
+      }
+      setView(next);
+    },
+    [formData, jsonAsObject]
+  );
+
+  const handleFormSubmit = useCallback(
+    (values: Record<string, unknown>) => onSubmit?.({ stepInputs: values }),
+    [onSubmit]
+  );
+
   return (
     <EuiModal
       aria-labelledby={modalTitleId}
       maxWidth={false}
+      // One size for both views, so the Form/JSON switch does not move under the cursor.
+      css={{ width: RESUME_MODAL_WIDTH }}
       onClose={onClose}
       data-test-subj="workflowResumeExecutionModal"
     >
-      <EuiModalHeader>
+      <EuiModalHeader data-test-subj="workflowResumeHeader">
         <EuiModalHeaderTitle id={modalTitleId}>
           <EuiFlexGroup direction="column" gutterSize="xs">
             <EuiFlexItem>
-              <FormattedMessage
-                id="workflowsManagement.resumeExecutionModal.title"
-                defaultMessage="Provide action"
-              />
+              {title ?? (
+                <FormattedMessage
+                  id="workflowsUi.resumeExecutionModal.title"
+                  defaultMessage="Provide action"
+                />
+              )}
             </EuiFlexItem>
             <EuiFlexItem css={descriptionStyle}>
               {resumeMessage ?? (
                 <FormattedMessage
-                  id="workflowsManagement.resumeExecutionModal.description"
+                  id="workflowsUi.resumeExecutionModal.description"
                   defaultMessage="Provide input to resume the workflow."
                 />
               )}
             </EuiFlexItem>
           </EuiFlexGroup>
         </EuiModalHeaderTitle>
+        {hasForm ? (
+          <EuiButtonGroup
+            legend={i18n.translate('workflowsUi.resumeExecutionModal.viewLegend', {
+              defaultMessage: 'How to answer',
+            })}
+            buttonSize="compressed"
+            idSelected={view}
+            onChange={(id) => {
+              if (isResumeView(id)) handleViewChange(id);
+            }}
+            options={[
+              {
+                id: 'form',
+                label: i18n.translate('workflowsUi.resumeExecutionModal.formView', {
+                  defaultMessage: 'Form',
+                }),
+                'data-test-subj': 'workflowResumeViewForm',
+                // A JSON answer that is not an object has no form to open in.
+                isDisabled: view === 'json' && jsonAsObject === undefined,
+              },
+              {
+                id: 'json',
+                label: i18n.translate('workflowsUi.resumeExecutionModal.jsonView', {
+                  defaultMessage: 'JSON',
+                }),
+                'data-test-subj': 'workflowResumeViewJson',
+              },
+            ]}
+            data-test-subj="workflowResumeViewToggle"
+          />
+        ) : null}
       </EuiModalHeader>
-      <EuiModalBody css={modalBodyStyle}>
-        <CodeEditor
-          languageId="json"
-          value={inputsJson}
-          width={1000}
-          height={500}
-          editorDidMount={handleMount}
-          onChange={handleInputChange}
-          dataTestSubj="workflow-resume-json-editor"
-          overflowWidgetsContainerZIndexOverride={6001}
-          options={{
-            language: 'json',
-            fixedOverflowWidgets: true,
-            lineNumbersMinChars: 2,
-            theme: WORKFLOWS_MONACO_EDITOR_THEME,
-            automaticLayout: true,
-            fontSize: 12,
-            minimap: {
-              enabled: false,
-            },
-            overviewRulerBorder: false,
-            scrollbar: {
-              alwaysConsumeMouseWheel: false,
-            },
-            scrollBeyondLastLine: false,
-            wordWrap: 'on',
-            wrappingIndent: 'indent',
-            hover: {
-              enabled: true,
-            },
-          }}
-        />
+      <EuiModalBody css={modalBodyStyle} data-test-subj="workflowResumeBody">
+        {showForm ? (
+          <div
+            css={{
+              height: RESUME_BODY_HEIGHT,
+              overflowY: 'auto',
+              paddingTop: euiTheme.size.l,
+              paddingBottom: euiTheme.size.l,
+            }}
+            data-test-subj="workflowResumeForm"
+          >
+            <WorkflowForm
+              schema={formSchema}
+              ui={form?.ui}
+              formData={formData}
+              onChange={handleFormChange}
+              onSubmit={handleFormSubmit}
+              formId={formId}
+              hideSubmit
+            />
+          </div>
+        ) : (
+          <CodeEditor
+            languageId="json"
+            value={inputsJson}
+            width="100%"
+            height={RESUME_BODY_HEIGHT}
+            editorDidMount={handleMount}
+            onChange={handleInputChange}
+            dataTestSubj="workflow-resume-json-editor"
+            overflowWidgetsContainerZIndexOverride={6001}
+            chromeOverrides={workflowsEditorChromeOverrides}
+            options={{
+              language: 'json',
+              fixedOverflowWidgets: true,
+              lineNumbersMinChars: 2,
+              automaticLayout: true,
+              fontSize: 12,
+              minimap: {
+                enabled: false,
+              },
+              overviewRulerBorder: false,
+              scrollbar: {
+                alwaysConsumeMouseWheel: false,
+              },
+              scrollBeyondLastLine: false,
+              wordWrap: 'on',
+              wrappingIndent: 'indent',
+              hover: {
+                enabled: 'on',
+              },
+            }}
+          />
+        )}
       </EuiModalBody>
       <EuiModalFooter>
         <EuiButton
-          onClick={handleSubmit}
-          disabled={!isResumePayloadValid}
-          color={useRunButton ? 'success' : 'warning'}
+          {...(showForm ? { type: 'submit', form: formId } : { onClick: handleSubmit })}
+          disabled={!showForm && !isResumePayloadValid}
+          color={useRunButton ? 'success' : 'primary'}
+          fill={!useRunButton}
           iconType={useRunButton ? 'play' : 'check'}
           size="s"
           data-test-subj="workflowSubmitResume"
         >
-          {useRunButton ? (
-            <FormattedMessage
-              id="workflowsManagement.resumeExecutionModal.runBtn"
-              defaultMessage="Run"
-            />
-          ) : (
-            <FormattedMessage
-              id="workflowsManagement.resumeExecutionModal.resumeBtn"
-              defaultMessage="Resume"
-            />
-          )}
+          {submitLabel ??
+            (useRunButton ? (
+              <FormattedMessage id="workflowsUi.resumeExecutionModal.runBtn" defaultMessage="Run" />
+            ) : (
+              <FormattedMessage
+                id="workflowsUi.resumeExecutionModal.resumeBtn"
+                defaultMessage="Resume"
+              />
+            ))}
         </EuiButton>
       </EuiModalFooter>
     </EuiModal>

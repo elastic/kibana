@@ -10,7 +10,11 @@
 import type { UsageCounters } from '../../common';
 export type IncrementCounterParams = UsageCounters.v1.IncrementCounterParams;
 
-export type { UsageCountersServiceSetup, UsageCountersServiceStart } from './types';
+export type {
+  InternalUsageCountersServiceSetup,
+  UsageCountersServiceSetup,
+  UsageCountersServiceStart,
+} from './types';
 export type { UsageCountersSavedObjectAttributes, UsageCountersSavedObject } from './saved_objects';
 export type { IUsageCounter as UsageCounter } from './usage_counter';
 

@@ -14,6 +14,8 @@ export type {
   LoadedApi,
 } from './types';
 export { loadApi } from './load_api';
+export { partitionAutoApprovedApis } from './auto_approved_apis';
+export type { AutoApprovedApiPartition } from './auto_approved_apis';
 export { listApisForTarget } from './list_apis';
 export type { ApiSummary } from './list_apis';
 export { EXPANDABLE_KEY, toDescribedDefinition, toDescribedSchema } from './describe_schema';

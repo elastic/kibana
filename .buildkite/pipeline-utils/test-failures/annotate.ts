@@ -30,7 +30,17 @@ export interface TestFailure {
   jobName: string;
   githubIssue?: string;
   failureCount?: number;
+  /** Set for Scout and FTR failures attributed to infrastructure; no GitHub issue is filed for these. */
+  infraReason?: {
+    category: string;
+    message: string;
+  };
+  /** Set for Scout tests that failed, then passed on a retry in the same run. */
+  flaky?: boolean;
 }
+
+const getInfraTag = ({ infraReason }: TestFailure) =>
+  infraReason ? ` [infra: ${infraReason.category}]` : '';
 
 const recursiveReadDir = (dirPath: string, allFiles: string[] = []) => {
   const files = readdirSync(dirPath);
@@ -67,7 +77,9 @@ export const getAnnotation = (
         const logsLink = artifactUrl ? ` [[logs]](${artifactUrl})` : '';
         const issueLink = failure.githubIssue ? ` [[issue]](${failure.githubIssue})` : '';
 
-        return `[[job]](${jobUrl})${logsLink}${issueLink} ${failure.jobName} / ${failure.name}`;
+        return `[[job]](${jobUrl})${logsLink}${issueLink}${getInfraTag(failure)} ${
+          failure.jobName
+        } / ${failure.name}`;
       })
       .join('<br />\n')
   );
@@ -131,7 +143,9 @@ export const getSlackMessage = (
               }]>`
             : '';
 
-        return `<${jobUrl}|[job]>${logsLink}${failuresCount} ${failure.jobName} / ${failure.name}`;
+        return `<${jobUrl}|[job]>${logsLink}${failuresCount}${getInfraTag(failure)} ${
+          failure.jobName
+        } / ${failure.name}`;
       })
       .join('\n')
   );
@@ -156,7 +170,7 @@ export const annotateTestFailures = async () => {
     `.buildkite/scripts/common/download_artifact.sh --include-retried-jobs "target/test_failures/*.json" "${failureDir}"`
   );
 
-  const failures: TestFailure[] = recursiveReadDir(failureDir)
+  const allFailures: TestFailure[] = recursiveReadDir(failureDir)
     .map((file) => {
       try {
         if (file.endsWith('.json')) {
@@ -170,7 +184,19 @@ export const annotateTestFailures = async () => {
     .filter((f) => f)
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  buildkite.setAnnotation('test_failures', 'error', getAnnotation(failures, failureHtmlArtifacts));
+  const failures = allFailures.filter(({ flaky }) => !flaky);
+  const flakyTests = allFailures.filter(({ flaky }) => flaky);
+
+  buildkite.setAnnotation(
+    'test_failures',
+    'error',
+    getAnnotation([...failures, ...flakyTests], failureHtmlArtifacts)
+  );
+
+  // PR comments and Slack messages only list tests that failed every attempt
+  if (failures.length === 0) {
+    return;
+  }
 
   if (
     process.env.ELASTIC_PR_COMMENTS_ENABLED === 'true' ||

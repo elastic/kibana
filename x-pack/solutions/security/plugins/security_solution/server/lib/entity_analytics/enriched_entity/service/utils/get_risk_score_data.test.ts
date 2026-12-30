@@ -44,7 +44,7 @@ const makeSearchResponse = (riskScore: EntityRiskScoreRecord | undefined, entity
     hits: {
       hits: riskScore ? [{ _source: { [entityType]: { risk: riskScore } } }] : [],
     },
-  } as unknown as SearchResponse<Record<string, { risk: EntityRiskScoreRecord }>>);
+  }) as unknown as SearchResponse<Record<string, { risk: EntityRiskScoreRecord }>>;
 
 const makeFoundDoc = (
   _id: string,
@@ -60,7 +60,7 @@ const makeFoundDoc = (
 const makeMissingDoc = (_id: string) => ({ _id, found: false });
 
 const makeEntity = (id: string, type: string): Entity =>
-  ({ entity: { id, EngineMetadata: { Type: type } } } as unknown as Entity);
+  ({ entity: { id, EngineMetadata: { Type: type } } }) as unknown as Entity;
 
 const baseOptions = {
   logger,
@@ -123,6 +123,37 @@ describe('getRiskScoreData', () => {
         track_total_hits: true,
       });
       expect(result).toEqual([{ riskScore, alertDocuments: [] }]);
+    });
+  });
+
+  describe('when scoreType is provided', () => {
+    it('restricts the risk score search to that score_type', async () => {
+      jest.mocked(esClient.search).mockResolvedValue(makeSearchResponse(makeRiskScore()));
+
+      await getRiskScoreData({
+        ...baseOptions,
+        entities: [makeEntity('carol', 'user')],
+        getAlerts: false,
+        scoreType: 'resolution',
+      });
+
+      expect(jest.mocked(esClient.search).mock.calls[0][0]).toMatchObject({
+        query: {
+          bool: {
+            filter: [
+              {
+                bool: {
+                  filter: [
+                    { terms: { 'user.name': ['carol'] } },
+                    { term: { 'user.risk.score_type': 'resolution' } },
+                  ],
+                },
+              },
+              { exists: { field: 'user.name' } },
+            ],
+          },
+        },
+      });
     });
   });
 

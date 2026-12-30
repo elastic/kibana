@@ -11,7 +11,7 @@ import { combineLatest, map, pairwise, startWith, switchMap, skipWhile, of } fro
 
 import { reportPerformanceMetricEvent } from '@kbn/ebt-tools';
 import type { PublishesPhaseEvents } from '@kbn/presentation-publishing';
-import { apiPublishesPhaseEvents } from '@kbn/presentation-publishing';
+import { apiPublishesEsql, apiPublishesPhaseEvents } from '@kbn/presentation-publishing';
 import {
   clearPerformanceTrackersByType,
   getMeanFromPerformanceMeasures,
@@ -22,7 +22,7 @@ import {
 import { coreServices } from '../../services/kibana_services';
 import { DASHBOARD_LOADED_EVENT } from '../../utils/telemetry_constants';
 import { DASHBOARD_DURATION_START_MARK } from './dashboard_duration_start_mark';
-import type { DashboardApi } from '../types';
+import type { DashboardApi, DashboardInternalApi } from '../types';
 
 type DashboardLoadType = 'sessionFirstLoad' | 'dashboardFirstLoad' | 'dashboardSubsequentLoad';
 
@@ -43,6 +43,7 @@ const loadTypesMapping: { [key in DashboardLoadType]: number } = {
 
 export function startTrackingDashboardLoadTelemetry(
   dashboard: DashboardApi,
+  dashboardInternalApi: Pick<DashboardInternalApi, 'replayCacheLastFetched$'>,
   performanceState: PerformanceState
 ) {
   return dashboard.children$
@@ -84,8 +85,8 @@ export function startTrackingDashboardLoadTelemetry(
       const loadType: DashboardLoadType = isFirstDashboardLoadOfSession
         ? 'sessionFirstLoad'
         : performanceState.firstLoad
-        ? 'dashboardFirstLoad'
-        : 'dashboardSubsequentLoad';
+          ? 'dashboardFirstLoad'
+          : 'dashboardSubsequentLoad';
 
       const queryHasStarted = !wasDashboardStillLoading && isDashboardStillLoading;
       const queryHasFinished = wasDashboardStillLoading && !isDashboardStillLoading;
@@ -121,9 +122,23 @@ export function startTrackingDashboardLoadTelemetry(
           panelCount,
           totalLoadTime: completeLoadDuration,
           loadType,
+          // Only the load that opens the dashboard replays; later loads in the session fetch.
+          isReplayedLoad:
+            loadType !== 'dashboardSubsequentLoad' &&
+            dashboardInternalApi.replayCacheLastFetched$.value !== undefined,
+          children: Object.values(dashboard.children$.getValue()),
         });
       }
     });
+}
+
+/**
+ * Returns whether any panel used ES|QL approximation.
+ */
+function getApproximationApplied(children: unknown[]): boolean {
+  return children.some(
+    (child) => apiPublishesEsql(child) && child.approximationApplied$.getValue() === true
+  );
 }
 
 function reportPerformanceMetrics({
@@ -131,11 +146,15 @@ function reportPerformanceMetrics({
   panelCount,
   totalLoadTime,
   loadType,
+  isReplayedLoad,
+  children,
 }: {
   timeToData: number;
   panelCount: number;
   totalLoadTime: number;
   loadType: DashboardLoadType;
+  isReplayedLoad: boolean;
+  children: unknown[];
 }) {
   const duration =
     loadType === 'dashboardSubsequentLoad' ? timeToData : Math.max(timeToData, totalLoadTime);
@@ -165,6 +184,10 @@ function reportPerformanceMetrics({
     value8: meanPanelPrerender,
     key9: 'mean_panel_rendering',
     value9: meanPanelRenderComplete,
+    meta: {
+      approximationApplied: getApproximationApplied(children),
+      ...(isReplayedLoad ? { isReplayedLoad: true } : {}),
+    },
   };
 
   reportPerformanceMetricEvent(coreServices.analytics, performanceMetricEvent);

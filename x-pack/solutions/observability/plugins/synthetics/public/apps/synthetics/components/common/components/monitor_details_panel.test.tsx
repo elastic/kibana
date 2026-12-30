@@ -109,6 +109,18 @@ describe('MonitorDetailsPanel', () => {
     expect(screen.getByText(/Frequency/i)).toBeInTheDocument();
   });
 
+  it.each([true, false])('shows the next planned run only when enabled is %s', (enabled) => {
+    const cronMonitor = {
+      ...localMonitor,
+      enabled,
+      schedule: { number: '1440', unit: 'm', cron: '0 9 * * *', timezone: 'UTC' },
+    } as EncryptedSyntheticsSavedMonitor;
+    render(<MonitorDetailsPanel monitor={cronMonitor} loading={false} configId="config-1" />);
+
+    expect(screen.getByText(/Frequency/i)).toBeInTheDocument();
+    expect(screen.queryAllByText('Next planned run')).toHaveLength(enabled ? 1 : 0);
+  });
+
   it('hides SO-only sections for a remote monitor (no saved object on this cluster)', () => {
     render(<MonitorDetailsPanel monitor={remoteMonitor} loading={false} configId="config-1" />);
 
@@ -199,5 +211,23 @@ describe('getScheduleFromTimespan', () => {
     expect(
       getScheduleFromTimespan({ gte: '2026-01-01T00:00:00Z', lt: '2026-01-02T00:00:00Z' })
     ).toEqual({ number: '1', unit: 'd' });
+  });
+
+  it('derives the same schedule when synthetic _source returns lte instead of lt', () => {
+    expect(
+      getScheduleFromTimespan({ gte: '2026-01-01T00:00:00.000Z', lte: '2026-01-01T00:00:29.999Z' })
+    ).toEqual({ number: '30', unit: 's' });
+    expect(
+      getScheduleFromTimespan({ gte: '2026-01-01T00:00:00.000Z', lte: '2026-01-01T00:03:59.999Z' })
+    ).toEqual({ number: '4', unit: 'm' });
+    expect(
+      getScheduleFromTimespan({ gte: '2026-01-01T00:00:00.000Z', lte: '2026-01-01T00:59:59.999Z' })
+    ).toEqual({ number: '1', unit: 'h' });
+  });
+
+  it('returns undefined for an empty span when lte is 1ms before gte', () => {
+    expect(
+      getScheduleFromTimespan({ gte: '2026-01-01T00:00:00.000Z', lte: '2025-12-31T23:59:59.999Z' })
+    ).toBeUndefined();
   });
 });

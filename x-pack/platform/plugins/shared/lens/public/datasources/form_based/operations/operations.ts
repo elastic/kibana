@@ -13,31 +13,10 @@ import type {
   IndexPatternField,
 } from '@kbn/lens-common';
 import type { GenericOperationDefinition, OperationType } from './definitions';
-import {
-  operationDefinitionMap,
-  operationDefinitions,
-  renameOperationsMapping,
-} from './definitions';
-import { documentField } from '../document_field';
+import { operationDefinitionMap, operationDefinitions } from './definitions';
 import { hasField } from '../pure_utils';
 
 export { operationDefinitionMap } from './definitions';
-/**
- * Map aggregation names from Elasticsearch to Lens names.
- * Used when loading indexpatterns to map metadata (i.e. restrictions)
- */
-export function translateToOperationName(agg: string): OperationType {
-  return agg in renameOperationsMapping ? renameOperationsMapping[agg] : (agg as OperationType);
-}
-/**
- * Returns all available operation types as a list at runtime.
- * This will be an array of each member of the union type `OperationType`
- * without any guaranteed order
- */
-export function getOperations(): OperationType[] {
-  return Object.keys(operationDefinitionMap) as OperationType[];
-}
-
 /**
  * Returns a list of the display names of all operations with any guaranteed order.
  */
@@ -58,10 +37,7 @@ export const getOperationDisplay = memoize(() => {
   return display;
 });
 
-export function getSortScoreByPriority(
-  a: GenericOperationDefinition,
-  b: GenericOperationDefinition
-) {
+function getSortScoreByPriority(a: GenericOperationDefinition, b: GenericOperationDefinition) {
   return (b.priority || Number.NEGATIVE_INFINITY) - (a.priority || Number.NEGATIVE_INFINITY);
 }
 
@@ -138,16 +114,6 @@ export function getOperationTypesForField(
       return -1;
     })
     .map(({ type }) => type);
-}
-
-let documentOperations: Set<string>;
-
-export function isDocumentOperation(type: string) {
-  // This can't be done at the root level, because it breaks tests, thanks to mocking oddities
-  // so we do it here, and cache the result.
-  documentOperations =
-    documentOperations || new Set(getOperationTypesForField(documentField) as string[]);
-  return documentOperations.has(type);
 }
 
 export type OperationFieldTuple =

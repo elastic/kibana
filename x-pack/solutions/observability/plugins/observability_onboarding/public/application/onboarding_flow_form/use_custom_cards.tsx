@@ -15,7 +15,7 @@ import {
   INGEST_HUB_ONBOARDING_ENABLED_FLAG,
   AWS_ONBOARDING_TITLE,
   AWS_ONBOARDING_DESCRIPTION,
-} from '@kbn/ingest-hub-plugin/common';
+} from '@kbn/fleet-plugin/common';
 import { ObservabilityOnboardingPricingFeature } from '../../../common/pricing_features';
 import type { ObservabilityOnboardingAppServices } from '../..';
 import { LogoIcon } from '../shared/logo_icon';
@@ -46,7 +46,7 @@ export function useCustomCards(
     ObservabilityOnboardingPricingFeature.METRICS_ONBOARDING
   );
   const isManagedOtlpServiceAvailable = useManagedOtlpServiceAvailability();
-  const isIngestHubOnboardingEnabled = featureFlags.getBooleanValue(
+  const isIngestHubOnboardingEnabled = featureFlags.useBooleanValue(
     INGEST_HUB_ONBOARDING_ENABLED_FLAG,
     false
   );

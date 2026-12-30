@@ -283,6 +283,40 @@ describe('Agent Policy-Changing license watcher', () => {
       licenseEmitter.complete();
     });
 
+    it('should log an error and not leave an unhandled rejection when retries are exhausted', async () => {
+      const unhandledRejections: unknown[] = [];
+      const onUnhandledRejection = (reason: unknown) => unhandledRejections.push(reason);
+      process.on('unhandledRejection', onUnhandledRejection);
+
+      const licenseEmitter: Subject<ILicense> = new Subject();
+      const licenseService = new LicenseService();
+      const pw = new PolicyWatcher(logger);
+
+      pw.watch = jest.fn().mockRejectedValue(new Error('Elasticsearch is unavailable'));
+      // retries: 0 and no delay, so the failure is final without waiting for the backoff
+      pRetryMock.mockImplementationOnce((fn: any, options: any) =>
+        jest.requireActual('p-retry')(fn, { ...options, retries: 0 })
+      );
+
+      licenseService.start(licenseEmitter);
+      pw.start(licenseService);
+
+      licenseEmitter.next(Platinum);
+
+      // wait for the async subscriber and for Node to report unhandled rejections
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      process.off('unhandledRejection', onUnhandledRejection);
+
+      expect(logger.error).toHaveBeenCalledWith(
+        'Unable to process agent policy license compliance after retries: Elasticsearch is unavailable'
+      );
+      expect(unhandledRejections).toEqual([]);
+
+      pw.stop();
+      licenseService.stop();
+      licenseEmitter.complete();
+    });
+
     it('should throw error if watch method throws after exhausting retries', async () => {
       const getMockAgentPolicyFetchAllAgentPolicies = (items: AgentPolicy[]) =>
         jest.fn().mockResolvedValue(

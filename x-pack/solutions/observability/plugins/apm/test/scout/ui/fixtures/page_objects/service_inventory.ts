@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { euiSelectors } from '@kbn/scout-oblt';
 import type { KibanaUrl, ScoutPage } from '@kbn/scout-oblt';
 import { ENVIRONMENT_ALL, EXTENDED_TIMEOUT } from '../constants';
 import { testData } from '..';
@@ -12,8 +13,11 @@ import { testData } from '..';
 export class ServiceInventoryPage {
   readonly servicesTable;
 
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {
-    this.servicesTable = this.page.locator('.euiBasicTable');
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {
+    this.servicesTable = this.page.locator(euiSelectors.basicTable.ROOT_SELECTOR);
   }
 
   async gotoServiceInventory(

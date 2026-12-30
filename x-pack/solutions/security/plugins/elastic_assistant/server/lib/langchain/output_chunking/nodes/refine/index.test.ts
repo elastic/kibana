@@ -10,6 +10,7 @@ import type { ActionsClientLlm } from '@kbn/langchain/server';
 import type { ZodType } from '@kbn/zod/v4';
 import { loggerMock } from '@kbn/logging-mocks';
 import { FakeLLM } from '@langchain/core/utils/testing';
+import { ModelRefusalError } from '@kbn/langchain/server';
 
 import {
   getParsedAttackDiscoveriesMock,
@@ -388,6 +389,112 @@ ${ATTACK_DISCOVERY_REFINE}
       ],
       generationAttempts: 10,
       refinements: ['refine1', response],
+    });
+  });
+
+  it('stops on a model refusal, even with unrefined results, instead of retrying', async () => {
+    const mockInvoke = getChainWithFormatInstructions({ llm: mockLlm, generationSchema }).chain
+      .invoke as jest.Mock;
+    mockInvoke.mockRejectedValueOnce(
+      new ModelRefusalError({
+        connectorId: 'mock-connector',
+        partialContentLength: 0,
+        refusal:
+          'The response was stopped by the provider content filter (finish_reason: content_filter).',
+      })
+    );
+
+    const refineNode = getRefineNode({
+      llm: mockLlm,
+      logger: mockLogger,
+      responseIsHallucinated: mockResponseIsHallucinated,
+      generationSchema,
+    });
+
+    await expect(refineNode(initialGraphState)).rejects.toThrow(
+      'content filter (finish_reason: content_filter)'
+    );
+    expect(mockInvoke).toHaveBeenCalledTimes(1);
+  });
+
+  describe("with onRefusal: 'useUnrefined'", () => {
+    const refusal = new ModelRefusalError({
+      connectorId: 'mock-connector',
+      partialContentLength: 0,
+      refusal:
+        'The response was stopped by the provider content filter (finish_reason: content_filter).',
+    });
+
+    const getNode = () =>
+      getRefineNode({
+        llm: mockLlm,
+        logger: mockLogger,
+        onRefusal: 'useUnrefined',
+        responseIsHallucinated: mockResponseIsHallucinated,
+        generationSchema,
+      });
+
+    const getMockInvoke = () =>
+      getChainWithFormatInstructions({ llm: mockLlm, generationSchema }).chain.invoke as jest.Mock;
+
+    it('returns the unrefined results on a refusal, without retrying', async () => {
+      getMockInvoke().mockRejectedValueOnce(refusal);
+
+      const result = await getNode()(initialGraphState);
+
+      expect(result.insights).toEqual(mockUnrefinedAttackDiscoveries);
+      expect(getMockInvoke()).toHaveBeenCalledTimes(1);
+    });
+
+    it('records the fallback in the errors and leaves the attempt count and refinements unchanged', async () => {
+      getMockInvoke().mockRejectedValueOnce(refusal);
+
+      const result = await getNode()(initialGraphState);
+
+      expect(result.errors).toEqual([
+        'refine node received a model refusal on attempt 1 (connector: mock-connector); using the unrefined results from the generate call',
+      ]);
+      expect(result.generationAttempts).toBe(initialGraphState.generationAttempts);
+      expect(result.refinements).toEqual(initialGraphState.refinements);
+    });
+
+    it('logs a warning that names the connector, and keeps the refusal text at debug level', async () => {
+      getMockInvoke().mockRejectedValueOnce(refusal);
+
+      await getNode()(initialGraphState);
+
+      expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('mock-connector'));
+      expect(mockLogger.warn).not.toHaveBeenCalledWith(expect.stringContaining('content_filter'));
+    });
+
+    it('still throws on a refusal when there are no unrefined results to fall back to', async () => {
+      getMockInvoke().mockRejectedValueOnce(refusal);
+
+      await expect(getNode()({ ...initialGraphState, unrefinedResults: null })).rejects.toThrow(
+        'content filter (finish_reason: content_filter)'
+      );
+    });
+
+    it('keeps the usual retry handling for an error that is not a refusal', async () => {
+      getMockInvoke().mockRejectedValueOnce(new Error('connection reset'));
+
+      const result = await getNode()(initialGraphState);
+
+      expect(result.insights).toBeNull();
+      expect(result.generationAttempts).toBe(initialGraphState.generationAttempts + 1);
+      expect(result.errors[0]).toContain('connection reset');
+    });
+
+    it('does not treat an abort as a refusal', async () => {
+      const abortError = new Error('This operation was aborted');
+      abortError.name = 'AbortError';
+      getMockInvoke().mockRejectedValueOnce(abortError);
+
+      const result = await getNode()(initialGraphState);
+
+      expect(result.insights).toBeNull();
+      expect(result.errors[0]).toContain('This operation was aborted');
+      expect(mockLogger.warn).not.toHaveBeenCalled();
     });
   });
 });

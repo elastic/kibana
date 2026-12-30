@@ -11,7 +11,7 @@ import type { Observable } from 'rxjs';
 import { of } from 'rxjs';
 import { catchError } from 'rxjs';
 import type { Adapters } from '@kbn/inspector-plugin/common/adapters';
-import type { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import type { AbortReason } from '@kbn/kibana-utils-common';
 import type { Execution, ExecutionResult } from './execution';
 import type { ExpressionValueError } from '../expression_types/specs';
 import type { ExpressionAstExpression } from '../ast';
@@ -23,7 +23,7 @@ import type { ExpressionAstExpression } from '../ast';
 export class ExecutionContract<
   Input = unknown,
   Output = unknown,
-  InspectorAdapters extends Adapters = object
+  InspectorAdapters extends Adapters = object,
 > {
   public get isPending(): boolean {
     const { state, result } = this.execution.state.get();

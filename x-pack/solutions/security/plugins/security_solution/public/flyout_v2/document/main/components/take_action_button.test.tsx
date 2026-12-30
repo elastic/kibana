@@ -16,6 +16,7 @@ import { useAlertTagsActions } from '../../../../detections/components/alerts_ta
 import { useAlertExceptionActions } from '../../../../detections/components/alerts_table/timeline_actions/use_add_exception_actions';
 import { useInvestigateInTimeline } from '../../../../detections/components/alerts_table/timeline_actions/use_investigate_in_timeline';
 import { useIsInSecurityApp } from '../../../../common/hooks/is_in_security_app';
+import { ALERT_ASSIGNEE_ACTION_IDS } from '../../../../common/constants/action_ids';
 import { useHostIsolationAction } from '../../../../common/components/endpoint/host_isolation/from_alerts/use_host_isolation_action';
 import { useFlyoutTelemetry } from '../../../shared/hooks/use_flyout_telemetry';
 import { FLYOUT_ACTION, FLYOUT_TYPE } from '../../../../common/lib/telemetry';
@@ -50,8 +51,8 @@ jest.mock('../utils/get_timeline_events_details_from_record', () => ({
       values: Array.isArray(value)
         ? value.map(String)
         : value != null
-        ? [String(value)]
-        : undefined,
+          ? [String(value)]
+          : undefined,
       originalValue: value,
       isObjectArray: Array.isArray(value) && value.length > 0 && typeof value[0] === 'object',
       category: field.split('.')[0],
@@ -91,10 +92,14 @@ jest.mock('../hooks/use_explore_actions', () => ({
   useExploreActions: (...args: unknown[]) => mockUseExploreActions(...args),
 }));
 
+const mockAddExceptionFlyoutWrapper = jest.fn();
 jest.mock(
   '../../../../detections/components/alerts_table/timeline_actions/alert_context_menu',
   () => ({
-    AddExceptionFlyoutWrapper: () => <div data-test-subj="addExceptionFlyoutWrapper" />,
+    AddExceptionFlyoutWrapper: (props: unknown) => {
+      mockAddExceptionFlyoutWrapper(props);
+      return <div data-test-subj="addExceptionFlyoutWrapper" />;
+    },
   })
 );
 
@@ -131,12 +136,16 @@ jest.mock('../../../../common/lib/kibana', () => ({
   }),
 }));
 
+const mockOsqueryFlyout = jest.fn();
 jest.mock('../../../../detections/components/osquery/osquery_flyout', () => ({
-  OsqueryFlyout: ({ agentId, onClose }: { agentId: string; onClose: () => void }) => (
-    <button type="button" data-test-subj="osqueryFlyoutMock" onClick={onClose}>
-      {`osquery-mock-${agentId}`}
-    </button>
-  ),
+  OsqueryFlyout: (props: { agentId: string; onClose: () => void }) => {
+    mockOsqueryFlyout(props);
+    return (
+      <button type="button" data-test-subj="osqueryFlyoutMock" onClick={props.onClose}>
+        {`osquery-mock-${props.agentId}`}
+      </button>
+    );
+  },
 }));
 
 const mockUseAddToCaseActions = useAddToCaseActions as jest.Mock;
@@ -155,7 +164,7 @@ const createMockHit = (
     raw: { _id: 'test-id', _index: index },
     flattened,
     isAnchor: false,
-  } as DataTableRecord);
+  }) as DataTableRecord;
 
 const remoteAlertHit = createMockHit(
   { 'event.kind': 'signal' },
@@ -249,6 +258,130 @@ describe('<TakeActionButton />', () => {
     fireEvent.click(getByTestId(FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID));
 
     expect(document.querySelector('[data-test-subj="takeActionPanelMenu"]')).toBeInTheDocument();
+  });
+
+  it('should cap the popover panel height and let it scroll so no items are clipped on short viewports (e.g. 400% zoom)', () => {
+    const { getByTestId } = renderTakeActionButton();
+
+    fireEvent.click(getByTestId(FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID));
+
+    // The menu is taller than a short viewport; without a bounded, scrollable panel the first
+    // items are positioned above the viewport top and cannot be reached (WCAG 1.4.10 Reflow).
+    const panel = document.querySelector('[data-popover-panel]') as HTMLElement;
+    expect(panel).toHaveStyle({ maxHeight: 'calc(100vh - 80px)', overflowY: 'auto' });
+  });
+
+  it('renders explicitly ordered document actions with icons and separators', () => {
+    mockUseAddToCaseActions.mockReturnValue({
+      addToCaseActionItems: [
+        {
+          key: 'add-to-case-action',
+          name: 'Add to case',
+          'data-test-subj': 'add-to-case-action',
+        },
+      ],
+    });
+    mockUseAlertsActions.mockReturnValue({
+      actionItems: [
+        {
+          key: 'open',
+          name: 'Mark as open',
+          'data-test-subj': 'open-alert-status',
+        },
+      ],
+      panels: [],
+    });
+    mockUseAlertTagsActions.mockReturnValue({
+      alertTagsItems: [
+        {
+          key: 'manage-alert-tags',
+          name: 'Apply alert tags',
+          'data-test-subj': 'alert-tags-context-menu-item',
+        },
+      ],
+      alertTagsPanels: [],
+    });
+    mockUseAlertAssigneesActions.mockReturnValue({
+      alertAssigneesItems: [
+        {
+          key: ALERT_ASSIGNEE_ACTION_IDS.assign,
+          name: 'Assign alert',
+          'data-test-subj': 'alert-assignees-context-menu-item',
+        },
+      ],
+      alertAssigneesPanels: [],
+    });
+    mockUseAlertExceptionActions.mockReturnValue({
+      exceptionActionItems: [
+        {
+          key: 'add-endpoint-exception-menu-item',
+          name: 'Add endpoint exception',
+          'data-test-subj': 'add-endpoint-exception-menu-item',
+        },
+      ],
+    });
+    mockUseRunAlertWorkflowPanel.mockReturnValue({
+      runWorkflowMenuItem: [
+        {
+          key: 'run-workflow-action',
+          name: 'Run workflow',
+          'data-test-subj': 'run-workflow-action',
+        },
+      ],
+      runAlertWorkflowPanel: [],
+    });
+    mockUseHostIsolationAction.mockReturnValue([
+      {
+        key: 'isolate-host-action-item',
+        name: 'Isolate host',
+        'data-test-subj': 'isolate-host-action-item',
+      },
+    ]);
+    mockUseResponderActionItem.mockReturnValue([
+      {
+        key: 'endpointResponseActions-action-item',
+        name: 'Respond',
+        'data-test-subj': 'endpointResponseActions-action-item',
+      },
+    ]);
+    mockIsOsqueryAvailable.mockReturnValue(true);
+    mockUseInvestigateInTimeline.mockReturnValue({
+      investigateInTimelineActionItems: [
+        {
+          key: 'investigate-in-timeline-action-item',
+          name: 'Investigate in Timeline',
+          'data-test-subj': 'investigate-in-timeline-action-item',
+        },
+      ],
+    });
+    renderTakeActionButton({
+      ...defaultProps,
+      hit: createMockHit({ 'event.kind': 'signal' }),
+    });
+
+    fireEvent.click(screen.getByTestId(FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID));
+
+    expect(
+      screen.getAllByRole('menuitem').map((item) => item.getAttribute('data-test-subj'))
+    ).toEqual([
+      'open-alert-status',
+      'alert-assignees-context-menu-item',
+      'add-to-case-action',
+      'alert-tags-context-menu-item',
+      'add-endpoint-exception-menu-item',
+      'run-workflow-action',
+      'isolate-host-action-item',
+      'endpointResponseActions-action-item',
+      'osquery-action-item',
+      'investigate-in-timeline-action-item',
+    ]);
+    expect(screen.getAllByTestId('securityActionMenuGroupSeparator')).toHaveLength(4);
+    expect(
+      screen.getByTestId('add-to-case-action').querySelector('[data-euiicon-type="briefcase"]')
+    ).not.toBeNull();
+    expect(
+      screen.getByTestId('open-alert-status').querySelector('[data-euiicon-type="dot"]')
+    ).not.toBeNull();
   });
 
   it('should call useAddToCaseActions with the correct arguments', () => {
@@ -424,13 +557,13 @@ describe('<TakeActionButton />', () => {
     );
   });
 
-  it('should call useRunDocumentWorkflowPanel with the document and closePopover', () => {
+  it('should call useRunDocumentWorkflowPanel with the document id and closePopover', () => {
     const hit = createMockHit({ 'event.kind': 'event' });
     renderTakeActionButton({ ...defaultProps, hit });
 
     expect(mockUseRunDocumentWorkflowPanel).toHaveBeenCalledWith(
       expect.objectContaining({
-        documents: [expect.objectContaining({ _id: 'test-id', _index: 'test-index' })],
+        documentIds: [{ _id: 'test-id', _index: 'test-index' }],
       })
     );
   });
@@ -837,17 +970,17 @@ describe('<TakeActionButton />', () => {
       expect(getByText('Isolate host')).toBeInTheDocument();
     });
 
-    it('should hide the isolate host item for non-alert documents', () => {
+    it('should include the isolate host item for non-alert documents', () => {
       mockUseHostIsolationAction.mockReturnValue([isolateMenuItem]);
 
-      const { getByTestId, queryByText } = renderTakeActionButton({
+      const { getByTestId, getByText } = renderTakeActionButton({
         ...defaultProps,
         hit: createMockHit({ 'event.kind': 'event' }),
       });
 
       fireEvent.click(getByTestId(FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID));
 
-      expect(queryByText('Isolate host')).not.toBeInTheDocument();
+      expect(getByText('Isolate host')).toBeInTheDocument();
     });
 
     it('should hide the isolate host item for remote alerts', () => {
@@ -964,6 +1097,28 @@ describe('<TakeActionButton />', () => {
       });
     });
 
+    it('reports action "add_to_case" when "Add to case" is clicked', () => {
+      mockUseAddToCaseActions.mockReturnValue({
+        addToCaseActionItems: [
+          {
+            key: 'add-to-case-action',
+            'data-test-subj': 'add-to-case-action',
+            name: 'Add to case',
+            onClick: jest.fn(),
+          },
+        ],
+      });
+      const { getByTestId, getByText } = renderTakeActionButton();
+
+      fireEvent.click(getByTestId(FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID));
+      fireEvent.click(getByText('Add to case'));
+
+      expect(mockReportActionClicked).toHaveBeenCalledWith({
+        flyoutType: FLYOUT_TYPE.DOCUMENT,
+        action: FLYOUT_ACTION.ADD_TO_CASE,
+      });
+    });
+
     it('reports action "status_closed" when "Mark as closed" is clicked, without breaking panel navigation', async () => {
       // `alert-close-context-menu-item` is a pure panel-navigation item in production (it opens
       // a closing-reason sub-panel) — no `onClick` of its own, just a `panel` id. EUI defers
@@ -1009,4 +1164,127 @@ describe('<TakeActionButton />', () => {
       expect(mockReportActionClicked).not.toHaveBeenCalled();
     });
   });
+
+  describe('Osquery flyout default values', () => {
+    const openOsquery = (eventKind: string) => {
+      mockIsOsqueryAvailable.mockReturnValue(true);
+      const { getByTestId, getByText } = renderTakeActionButton({
+        ...defaultProps,
+        hit: createMockHit({ 'event.kind': eventKind, 'agent.id': 'agent-1' }),
+      });
+      fireEvent.click(getByTestId(FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID));
+      fireEvent.click(getByText('Run Osquery'));
+    };
+
+    it('scopes the query to the alert id for alert documents', () => {
+      openOsquery('signal');
+      expect(mockOsqueryFlyout).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          agentId: 'agent-1',
+          defaultValues: { alertIds: ['test-id'] },
+          ecsData: mockEcsData,
+        })
+      );
+    });
+
+    it('passes no default values for non-alert documents', () => {
+      openOsquery('event');
+      expect(mockOsqueryFlyout).toHaveBeenLastCalledWith(
+        expect.objectContaining({ agentId: 'agent-1', defaultValues: undefined })
+      );
+    });
+  });
+
+  describe('Add exception flyout', () => {
+    const openExceptionFlyout = (type?: string) => {
+      const utils = renderTakeActionButton();
+      const { onAddExceptionTypeClick } = mockUseAlertExceptionActions.mock.calls[0][0];
+      act(() => {
+        onAddExceptionTypeClick(type);
+      });
+      return utils;
+    };
+    const lastWrapperProps = () => {
+      const { calls } = mockAddExceptionFlyoutWrapper.mock;
+      return calls[calls.length - 1][0];
+    };
+
+    it('is not rendered by default', () => {
+      const { queryByTestId } = renderTakeActionButton();
+      expect(queryByTestId('addExceptionFlyoutWrapper')).not.toBeInTheDocument();
+    });
+
+    it('opens with the requested exception list type', () => {
+      const { getByTestId } = openExceptionFlyout('endpoint');
+
+      expect(getByTestId('addExceptionFlyoutWrapper')).toBeInTheDocument();
+      expect(lastWrapperProps()).toEqual(
+        expect.objectContaining({ hit: defaultProps.hit, exceptionListType: 'endpoint' })
+      );
+    });
+
+    it('opens with a null exception list type when none is provided', () => {
+      openExceptionFlyout();
+      expect(lastWrapperProps().exceptionListType).toBeNull();
+    });
+
+    it('closes on cancel without refreshing the alert', () => {
+      const { queryByTestId } = openExceptionFlyout('detection');
+
+      act(() => {
+        lastWrapperProps().onCancel(false);
+      });
+
+      expect(queryByTestId('addExceptionFlyoutWrapper')).not.toBeInTheDocument();
+      expect(mockOnAlertUpdated).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['the alert was closed', true, false],
+      ['alerts were bulk closed', false, true],
+    ])('refreshes the alert and closes on confirm when %s', (_, didClose, didBulkClose) => {
+      const { queryByTestId } = openExceptionFlyout('detection');
+
+      act(() => {
+        lastWrapperProps().onConfirm(true, didClose, didBulkClose);
+      });
+
+      expect(mockOnAlertUpdated).toHaveBeenCalledTimes(1);
+      expect(queryByTestId('addExceptionFlyoutWrapper')).not.toBeInTheDocument();
+    });
+
+    it('closes on confirm without refreshing when no alert was closed', () => {
+      const { queryByTestId } = openExceptionFlyout('detection');
+
+      act(() => {
+        lastWrapperProps().onConfirm(true, false, false);
+      });
+
+      expect(mockOnAlertUpdated).not.toHaveBeenCalled();
+      expect(queryByTestId('addExceptionFlyoutWrapper')).not.toBeInTheDocument();
+    });
+  });
+
+  it.each([
+    ['remote', 'remote-cluster:logs-endpoint', true],
+    ['local', 'logs-endpoint', false],
+  ])(
+    'reads the %s index from the flattened _index when the raw hit has none',
+    (_, index, disabled) => {
+      const hit = {
+        id: 'test-id',
+        raw: { _id: 'test-id' },
+        flattened: { 'event.kind': 'event', _index: index },
+        isAnchor: false,
+      } as unknown as DataTableRecord;
+
+      const { getByTestId } = renderTakeActionButton({ ...defaultProps, hit });
+
+      // A remote event in the Security app with no timeline items has nothing to act on, while a
+      // local event still offers "Add note".
+      expect(getByTestId(FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID).hasAttribute('disabled')).toBe(
+        disabled
+      );
+    }
+  );
 });

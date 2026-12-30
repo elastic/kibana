@@ -31,7 +31,7 @@ export const updateEntitySourceRoute = (
       path: `${WATCHLISTS_DATA_SOURCE_URL}/{id}`,
       security: {
         authz: {
-          requiredPrivileges: ['securitySolution', `${APP_ID}-entity-analytics`],
+          requiredPrivileges: ['securitySolution', `${APP_ID}-entity-analytics-manage`],
         },
       },
     })

@@ -31,10 +31,8 @@ The Elastic Managed LLMs use third party service providers for {{infer}}. Refer 
 ## Data protection
 
 Customer projects or deployments hosted in any cloud service provider or region have access to Elastic Managed LLMs.
-All data is encrypted in transit. The LLMs are configured for zero data retention: none of the prompts or outputs are stored by the service provider.
+All data is encrypted in transit.
 
-Only request metadata is logged in AWS CloudWatch.
-No information related to prompts is retained.
 Logged metadata includes the timestamp, model used, region, and request status.
 
 Read more at our [AI Data FAQs](https://www.elastic.co/trust/ai-data-faq) to learn about our data practices for AI related features.

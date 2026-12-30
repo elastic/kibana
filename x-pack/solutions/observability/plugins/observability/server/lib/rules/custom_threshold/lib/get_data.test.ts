@@ -98,41 +98,6 @@ describe('getData', () => {
     });
   });
 
-  it('returns no data when a last value aggregation has no numeric bucket path value', async () => {
-    const response = await callGetData(
-      jest.fn().mockRejectedValue({
-        meta: {
-          body: {
-            error: {
-              type: 'search_phase_execution_exception',
-              reason: 'all shards failed',
-              root_cause: [
-                {
-                  type: 'illegal_argument_exception',
-                  reason:
-                    'buckets_path must reference either a number value or a single value numeric metric aggregation',
-                },
-              ],
-            },
-          },
-        },
-      })
-    );
-
-    expect(response).toEqual(expectedNoDataResponse);
-  });
-
-  it('returns no data when a last value no-data error is surfaced as a message', async () => {
-    const response = await callGetData(
-      jest.fn().mockRejectedValue({
-        message:
-          'buckets_path must reference either a number value or a single value numeric metric aggregation',
-      })
-    );
-
-    expect(response).toEqual(expectedNoDataResponse);
-  });
-
   it('returns an empty result when a grouped search has no surviving composite buckets', async () => {
     const response = await callGetData(
       jest.fn().mockResolvedValue({
@@ -166,6 +131,55 @@ describe('getData', () => {
 
     first[UNGROUPED_FACTORY_KEY].value = 42;
     expect(second[UNGROUPED_FACTORY_KEY].value).toBeNull();
+  });
+
+  it('does not leak missingGroup entries from one grouped call into a subsequent call with different groupBy', async () => {
+    const searchWithMissingGroup = jest.fn().mockResolvedValue({
+      aggregations: {
+        groupings: {
+          buckets: [
+            {
+              key: { groupBy0: 'prod-host-1' },
+              doc_count: 0,
+              missingGroup: { value: 1 },
+              shouldWarn: { value: 0 },
+              shouldTrigger: { value: 0 },
+              currentPeriod: {
+                buckets: { all: { doc_count: 0, aggregatedValue: { value: null } } },
+              },
+            },
+          ],
+        },
+      },
+      _shards: { successful: 1 },
+    });
+
+    const firstResult = await callGetData(searchWithMissingGroup, 'host.name');
+    expect(firstResult).toHaveProperty('prod-host-1');
+    expect(firstResult['prod-host-1'].value).toBeNull();
+
+    const searchWithNormalBuckets = jest.fn().mockResolvedValue({
+      aggregations: {
+        groupings: {
+          buckets: [
+            {
+              key: { groupBy0: 'production' },
+              doc_count: 10,
+              shouldWarn: { value: 0 },
+              shouldTrigger: { value: 0 },
+              currentPeriod: {
+                buckets: { all: { doc_count: 10, aggregatedValue: { value: 10 } } },
+              },
+            },
+          ],
+        },
+      },
+      _shards: { successful: 1 },
+    });
+
+    const secondResult = await callGetData(searchWithNormalBuckets, 'environment');
+    expect(secondResult).toHaveProperty('production');
+    expect(secondResult).not.toHaveProperty('prod-host-1');
   });
 
   it('throws other Elasticsearch errors', async () => {

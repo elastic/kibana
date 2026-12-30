@@ -5,8 +5,13 @@
  * 2.0.
  */
 
-import { DocumentationProduct, isArtifactContentFilePath } from '@kbn/product-doc-common';
+import {
+  DocumentationProduct,
+  isArtifactContentFilePath,
+  isEncryptedArtifactContentFilePath,
+} from '@kbn/product-doc-common';
 import type { ZipArchive } from '../utils/zip_archive';
+import { decryptContentFile } from './populate_index';
 
 type ValidationResult = { valid: true } | { valid: false; error: string };
 
@@ -57,11 +62,40 @@ export const validateArtifactArchive = (
       })}`,
     };
   }
-  if (!archive.getEntryPaths().some(isArtifactContentFilePath)) {
+  if (
+    !archive
+      .getEntryPaths()
+      .some((path) => isArtifactContentFilePath(path) || isEncryptedArtifactContentFilePath(path))
+  ) {
     const archiveSuffix = archivePath ? ` in archive [${archivePath}]` : '';
     return { valid: false, error: `No content files were found${archiveSuffix}` };
   }
   return { valid: true };
+};
+
+/**
+ * Decrypts the first encrypted content file, so an artifact that cannot be decrypted is rejected
+ * before the installed content is replaced.
+ */
+export const validateEncryptedArtifactContent = async (
+  archive: ZipArchive,
+  { archivePath }: { archivePath?: string } = {}
+): Promise<ValidationResult> => {
+  const encryptedEntryPath = archive.getEntryPaths().find(isEncryptedArtifactContentFilePath);
+  if (!encryptedEntryPath) {
+    return { valid: true };
+  }
+  try {
+    await decryptContentFile(await archive.getEntryContent(encryptedEntryPath));
+    return { valid: true };
+  } catch (error) {
+    const archiveSuffix = archivePath ? ` in archive [${archivePath}]` : '';
+    const reason = error instanceof Error ? error.message : String(error);
+    return {
+      valid: false,
+      error: `Content file [${encryptedEntryPath}] could not be decrypted${archiveSuffix}: ${reason}`,
+    };
+  }
 };
 
 /**

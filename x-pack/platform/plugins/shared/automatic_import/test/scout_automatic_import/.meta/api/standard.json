@@ -1,21 +1,21 @@
 {
-  "sha1": "e764b777f6c14878350c50f629c0de2722d63509",
+  "sha1": "4d623eb06891555a4274d18d72575432ce8cb988",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
     {
-      "id": "dc7479c9232fce9-71b670e4054330e",
-      "title": "automatic_import Data Stream API (manager) manager flow: upload samples, patch pipeline, read results, delete data stream",
-      "expectedStatus": "skipped",
+      "id": "dc7479c9232fce9-236167d80729e71",
+      "title": "automatic_import Data Stream API (manager) manager flow: upload samples, reject edits before analysis completes, delete data stream",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/data_stream_api_manager.spec.ts",
-        "line": 32,
-        "column": 10
+        "line": 29,
+        "column": 8
       }
     },
     {
@@ -61,8 +61,8 @@
       }
     },
     {
-      "id": "8ff0d363f7003ac-7b8334448fb26e7",
-      "title": "automatic_import Data Stream API (reader) PATCH /data_streams/{id}: returns 403 for reader user",
+      "id": "8ff0d363f7003ac-97979fbfbb1b523",
+      "title": "automatic_import Data Stream API (reader) PUT /data_streams/{id}/edits: returns 403 for reader user",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -84,8 +84,36 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/data_stream_api_reader.spec.ts",
-        "line": 79,
-        "column": 36
+        "line": 87,
+        "column": 18
+      }
+    },
+    {
+      "id": "f073fd2dd0e7eca-db66e12eb6cd076",
+      "title": "automatic_import data stream edits API after approval (manager) needs acknowledgement to save an edit that removes an approved field",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/data_stream_edits_api_approved.spec.ts",
+        "line": 55,
+        "column": 32
+      }
+    },
+    {
+      "id": "196b55b95fe1d43-c9664c5bdd507ad",
+      "title": "automatic_import data stream edits API (pipeline editor) saves a field type change and rejects a save from the replaced version",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/data_stream_edits_api_editor.spec.ts",
+        "line": 50,
+        "column": 7
       }
     },
     {
@@ -98,7 +126,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 71,
+        "line": 72,
         "column": 10
       }
     },
@@ -112,7 +140,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 83,
+        "line": 84,
         "column": 62
       }
     },
@@ -126,7 +154,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 107,
+        "line": 108,
         "column": 41
       }
     },
@@ -140,7 +168,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 126,
+        "line": 127,
         "column": 62
       }
     },
@@ -154,7 +182,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 138,
+        "line": 139,
         "column": 100
       }
     },
@@ -168,7 +196,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 149,
+        "line": 150,
         "column": 36
       }
     },
@@ -182,7 +210,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 161,
+        "line": 162,
         "column": 11
       }
     },
@@ -196,7 +224,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 174,
+        "line": 175,
         "column": 12
       }
     },
@@ -210,7 +238,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 193,
+        "line": 194,
         "column": 38
       }
     },
@@ -224,7 +252,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 209,
+        "line": 210,
         "column": 38
       }
     },
@@ -238,7 +266,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 221,
+        "line": 222,
         "column": 9
       }
     },
@@ -252,8 +280,22 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 231,
+        "line": 232,
         "column": 62
+      }
+    },
+    {
+      "id": "437c4f794ffbbb4-ede0d7b8e04597a",
+      "title": "automatic_import input validation & abuse sketches (manager) POST .../upload: rejects samples that are clearly not logs (binary content, shebang script)",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
+        "line": 257,
+        "column": 11
       }
     },
     {
@@ -266,8 +308,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 256,
-        "column": 11
+        "line": 290,
+        "column": 27
       }
     },
     {
@@ -280,8 +322,22 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 277,
-        "column": 41
+        "line": 307,
+        "column": 48
+      }
+    },
+    {
+      "id": "437c4f794ffbbb4-f1dab5e75f7d910",
+      "title": "automatic_import input validation & abuse sketches (manager) PUT .../edits: rejects more than 1000 field type changes",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
+        "line": 323,
+        "column": 18
       }
     },
     {
@@ -294,8 +350,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 292,
-        "column": 73
+        "line": 336,
+        "column": 23
       }
     },
     {
@@ -308,8 +364,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 305,
-        "column": 13
+        "line": 348,
+        "column": 78
       }
     },
     {
@@ -322,8 +378,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 314,
-        "column": 35
+        "line": 357,
+        "column": 45
       }
     },
     {
@@ -336,8 +392,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 328,
-        "column": 50
+        "line": 371,
+        "column": 64
       }
     },
     {
@@ -350,8 +406,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 342,
-        "column": 62
+        "line": 386,
+        "column": 17
       }
     },
     {
@@ -364,8 +420,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 355,
-        "column": 62
+        "line": 399,
+        "column": 17
       }
     },
     {
@@ -378,8 +434,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 371,
-        "column": 19
+        "line": 414,
+        "column": 35
       }
     },
     {
@@ -392,8 +448,106 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/input_validation_api_manager.spec.ts",
-        "line": 386,
-        "column": 41
+        "line": 430,
+        "column": 29
+      }
+    },
+    {
+      "id": "2c939c3daeb00d9-ced5e88212aef91",
+      "title": "automatic_import Integration API (base \"all\" privilege) GET /integrations: returns 200 for base \"all\" user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/integration_api_base_all.spec.ts",
+        "line": 32,
+        "column": 8
+      }
+    },
+    {
+      "id": "2c939c3daeb00d9-4967df47d00f128",
+      "title": "automatic_import Integration API (base \"all\" privilege) PUT /integrations: passes authorization (400 on an empty body, not 403) for base \"all\" user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/integration_api_base_all.spec.ts",
+        "line": 39,
+        "column": 92
+      }
+    },
+    {
+      "id": "2c939c3daeb00d9-4171da5eb1326df",
+      "title": "automatic_import Integration API (base \"all\" privilege) DELETE /integrations/{id}: passes authorization (404 on a missing id, not 403) for base \"all\" user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/integration_api_base_all.spec.ts",
+        "line": 49,
+        "column": 7
+      }
+    },
+    {
+      "id": "817d7b44ba46bca-d2d8df87f089071",
+      "title": "automatic_import Integration API (base \"read\" privilege) GET /integrations: returns 200 for base \"read\" user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/integration_api_base_read.spec.ts",
+        "line": 28,
+        "column": 8
+      }
+    },
+    {
+      "id": "817d7b44ba46bca-1501b7262e4cad0",
+      "title": "automatic_import Integration API (base \"read\" privilege) GET /integrations/{id}/download: returns 200 for base \"read\" user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/integration_api_base_read.spec.ts",
+        "line": 35,
+        "column": 93
+      }
+    },
+    {
+      "id": "817d7b44ba46bca-4c0b6cfa2ff7998",
+      "title": "automatic_import Integration API (base \"read\" privilege) PUT /integrations: returns 403 for base \"read\" user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/integration_api_base_read.spec.ts",
+        "line": 42,
+        "column": 7
+      }
+    },
+    {
+      "id": "817d7b44ba46bca-9d483037038e023",
+      "title": "automatic_import Integration API (base \"read\" privilege) DELETE /integrations/{id}: returns 403 for base \"read\" user",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/automatic_import/test/scout_automatic_import/api/tests/integration_api_base_read.spec.ts",
+        "line": 54,
+        "column": 25
       }
     },
     {

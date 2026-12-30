@@ -13,8 +13,8 @@ import type { AggregateQuery } from '@kbn/es-query';
 import { QuerySource, type TelemetryQuerySubmittedProps } from '@kbn/esql-types';
 import { prettifyQuery } from '@kbn/esql-utils';
 import { monaco } from '@kbn/code-editor';
+import type { PendingReviewActions } from '../comment_to_esql/use_review_host';
 import type { ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
-import { getToggleCommentLines } from '../helpers';
 import type { ESQLEditorProps } from '../types';
 
 interface UseQueryActionsParams {
@@ -26,6 +26,7 @@ interface UseQueryActionsParams {
   onTextLangQuerySubmit: ESQLEditorProps['onTextLangQuerySubmit'];
   onQueryUpdate: (value: string) => void;
   telemetryService: ESQLEditorTelemetryService;
+  pendingReviewRef: React.MutableRefObject<PendingReviewActions>;
 }
 
 export const useQueryActions = ({
@@ -37,6 +38,7 @@ export const useQueryActions = ({
   onTextLangQuerySubmit,
   onQueryUpdate,
   telemetryService,
+  pendingReviewRef,
 }: UseQueryActionsParams) => {
   const [isQueryLoading, setIsQueryLoading] = useState(true);
   // Read via ref inside onQuerySubmit to avoid recreating the callback on every loading toggle,
@@ -51,6 +53,9 @@ export const useQueryActions = ({
         abortControllerRef.current.abort();
         setIsQueryLoading(false);
       } else {
+        // Running the current query with a pending AI proposal accepts it: the editor still
+        // holds both the original and generated lines, and accepting submits the result itself.
+        if (source === QuerySource.MANUAL && pendingReviewRef.current.accept()) return;
         setIsQueryLoading(true);
         const abc = new AbortController();
         abortControllerRef.current = abc;
@@ -66,7 +71,14 @@ export const useQueryActions = ({
         onTextLangQuerySubmit({ esql: currentValue } as AggregateQuery, abc);
       }
     },
-    [isLoading, allowQueryCancellation, onTextLangQuerySubmit, telemetryService, editorRef]
+    [
+      isLoading,
+      allowQueryCancellation,
+      onTextLangQuerySubmit,
+      telemetryService,
+      editorRef,
+      pendingReviewRef,
+    ]
   );
 
   const onUpdateAndSubmitQuery = useCallback(
@@ -75,6 +87,9 @@ export const useQueryActions = ({
       if (querySource === QuerySource.HISTORY || querySource === QuerySource.STARRED) {
         telemetryService.trackQueryHistoryClicked(querySource === QuerySource.STARRED);
       }
+      // The new query supersedes whatever a pending AI proposal was about to change.
+      pendingReviewRef.current.cancel();
+      pendingReviewRef.current.dismiss();
       // Update the query state first, then submit on the next tick so React
       // processes the state change before the submit reads the editor value.
       onQueryUpdate(newQuery);
@@ -82,10 +97,12 @@ export const useQueryActions = ({
         onQuerySubmit(querySource);
       }, 0);
     },
-    [onQuerySubmit, onQueryUpdate, telemetryService]
+    [onQuerySubmit, onQueryUpdate, telemetryService, pendingReviewRef]
   );
 
   const onPrettifyQuery = useCallback(() => {
+    // Format the query itself, not a query with a pending suggestion inserted in it.
+    pendingReviewRef.current.dismiss();
     const qs = editorRef.current?.getValue();
     if (qs) {
       const editor = editorRef.current;
@@ -99,7 +116,7 @@ export const useQueryActions = ({
         onQueryUpdate(prettyCode);
       }
     }
-  }, [editorRef, onQueryUpdate, measuredEditorWidth]);
+  }, [editorRef, onQueryUpdate, measuredEditorWidth, pendingReviewRef]);
 
   const onCommentLine = useCallback(() => {
     const currentSelection = editorRef?.current?.getSelection();
@@ -165,4 +182,25 @@ export const useQueryActions = ({
     queryRunButtonProperties,
     isQueryLoading,
   };
+};
+
+/**
+ * Computes toggled comment lines for a set of lines, following standard IDE behavior:
+ * comment all lines if any line is uncommented, uncomment all only if every line
+ * is already commented.
+ */
+export const getToggleCommentLines = (lines: string[]): string[] => {
+  const allCommented = lines.every((line) => line.startsWith('//'));
+  const shouldComment = !allCommented;
+
+  return lines.map((line) => {
+    const isCommented = line.startsWith('//');
+    if (shouldComment && !isCommented) {
+      return `//${line}`;
+    }
+    if (!shouldComment && isCommented) {
+      return line.replace('//', '');
+    }
+    return line;
+  });
 };

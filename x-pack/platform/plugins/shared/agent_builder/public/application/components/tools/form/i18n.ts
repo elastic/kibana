@@ -258,6 +258,27 @@ export const i18nMessages = {
           }
         ),
       },
+      dataTiers: {
+        label: i18n.translate(
+          'xpack.agentBuilder.tools.newTool.configuration.form.dataTiers.label',
+          {
+            defaultMessage: 'Data tiers',
+          }
+        ),
+        includeFrozenHelpText: i18n.translate(
+          'xpack.agentBuilder.tools.newTool.configuration.form.dataTiers.includeFrozenHelpText',
+          {
+            defaultMessage:
+              'Frozen tier data is excluded by default. Searching it recovers data from object storage, which is slow and can cause the tool to time out.',
+          }
+        ),
+        includeFrozenCheckboxLabel: i18n.translate(
+          'xpack.agentBuilder.tools.newTool.configuration.form.dataTiers.includeFrozenCheckboxLabel',
+          {
+            defaultMessage: 'Include frozen tier data',
+          }
+        ),
+      },
       workflow: {
         workflowLabel: i18n.translate(
           'xpack.agentBuilder.tools.newTool.configuration.form.workflow.workflowLabel',
@@ -309,6 +330,19 @@ export const i18nMessages = {
           'xpack.agentBuilder.tools.newTool.configuration.form.mcp.mcpToolDetailsTitle',
           {
             defaultMessage: 'MCP Tool Details',
+          }
+        ),
+        includeMetadataLabel: i18n.translate(
+          'xpack.agentBuilder.tools.newTool.configuration.form.mcp.includeMetadataLabel',
+          {
+            defaultMessage: 'Send call details to the MCP server',
+          }
+        ),
+        includeMetadataHelpText: i18n.translate(
+          'xpack.agentBuilder.tools.newTool.configuration.form.mcp.includeMetadataHelpText',
+          {
+            defaultMessage:
+              'Adds the user, agent ID, conversation ID, and agent execution ID to the _meta field of each call. Kibana sets these values, so the agent cannot change them.',
           }
         ),
         addMcpServerButtonLabel: i18n.translate(

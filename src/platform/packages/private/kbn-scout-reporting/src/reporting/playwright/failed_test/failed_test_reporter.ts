@@ -176,21 +176,34 @@ export class ScoutFailedTestReporter implements Reporter {
   onEnd(result: FullResult) {
     // A test's outcome is only knowable once every attempt has run, so flaky tests are excluded
     // here rather than in onTestEnd. Their failing attempt still stays in the report artifact
-    // above (useful debugging material); only the GitHub-issue tracker excludes them, since it
-    // shouldn't open issues for tests that ultimately passed.
+    // above (useful debugging material), marked as flaky; only the GitHub-issue tracker excludes
+    // them, since it shouldn't open issues for tests that ultimately passed.
     const flakyTestIds = new Set(
       (this.suite?.allTests() ?? [])
         .filter((test) => test.outcome() === 'flaky')
         .map((test) => getTestIdentity(test).id)
     );
 
-    // Save & conclude the report
+    // Saved independently, and never throwing: Playwright marks the whole run failed if a
+    // reporter hook throws (see the note in onBegin).
     try {
-      this.report.save(this.reportRootPath);
-      // Save failure tracking file for GitHub issue integration
-      this.failureTracker?.save({ excludeTestIds: flakyTestIds });
+      this.saveOrLog('report artifact', () =>
+        this.report.save(this.reportRootPath, { flakyTestIds })
+      );
+      this.saveOrLog('failure tracking file', () =>
+        this.failureTracker?.save({ excludeTestIds: flakyTestIds })
+      );
     } finally {
       this.report.conclude();
+    }
+  }
+
+  private saveOrLog(what: string, save: () => void) {
+    try {
+      save();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      this.log.error(`Failed to save Scout ${what}: ${message}`);
     }
   }
 }

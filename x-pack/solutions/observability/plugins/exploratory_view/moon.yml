@@ -21,7 +21,6 @@ dependsOn:
   - '@kbn/data-plugin'
   - '@kbn/home-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/usage-collection-plugin'
   - '@kbn/licensing-plugin'
   - '@kbn/cases-plugin'
@@ -60,12 +59,15 @@ dependsOn:
   - '@kbn/chart-expressions-common'
   - '@kbn/scout-oblt'
   - '@kbn/app-header'
+  - '@kbn/event-annotation-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-observability
   - private
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
@@ -74,6 +76,4 @@ fileGroups:
     - public/**/*.json
     - test/scout/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

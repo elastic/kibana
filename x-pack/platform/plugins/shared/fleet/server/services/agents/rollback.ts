@@ -19,7 +19,7 @@ import { agentsKueryNamespaceFilter, buildFilterWithNamespace } from '../spaces/
 import { getCurrentNamespace } from '../spaces/get_current_namespace';
 import { licenseService } from '../license';
 import { LICENSE_FOR_AGENT_ROLLBACK } from '../../../common/constants';
-import { isAgentUpgrading } from '../../../common/services';
+import { isAgentUpgradeBlockingRollback } from '../../../common/services';
 
 import {
   getAgentPolicyForAgent,
@@ -29,6 +29,7 @@ import {
   openPointInTime,
   updateAgent,
 } from './crud';
+import { throwIfAgentlessAgentPolicy } from './hosted_agent';
 import { RollbackActionRunner } from './rollback_action_runner';
 import { rollbackBatch } from './rollback_action_runner';
 import { createAgentAction } from './actions';
@@ -63,7 +64,7 @@ export async function sendRollbackAgentAction(
     throw new AgentRollbackError('cannot roll back an unenrolling or unenrolled agent');
   }
 
-  if (isAgentUpgrading(agent)) {
+  if (isAgentUpgradeBlockingRollback(agent)) {
     throw new AgentRollbackError('cannot roll back an upgrading agent');
   }
 
@@ -83,6 +84,10 @@ export async function sendRollbackAgentAction(
       `Cannot roll back upgrade for agent ${agent.id} on hosted agent policy ${agentPolicy.id}`
     );
   }
+  throwIfAgentlessAgentPolicy(
+    agentPolicy,
+    `Cannot roll back upgrade for managed agent ${agent.id}`
+  );
 
   const now = new Date().toISOString();
   const currentSpaceId = getCurrentNamespace(soClient);

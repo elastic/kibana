@@ -66,24 +66,21 @@ export const resetReactDomCreatePortalMock = () => {
   ReactDOM.createPortal = REAL_REACT_DOM_CREATE_PORTAL;
 };
 
-beforeAll(() => {
-  // Mocks the React DOM module to ensure compatibility with react-testing-library and avoid
-  // error like:
-  // ```
-  // TypeError: parentInstance.children.indexOf is not a function
-  //       at appendChild (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:7183:39)
-  // ```
-  // @see https://github.com/facebook/react/issues/11565
-  ReactDOM.createPortal = jest.fn((...args) => {
-    REAL_REACT_DOM_CREATE_PORTAL(...args);
-    // Needed for react-Test-library. See:
-    // https://github.com/facebook/react/issues/11565
-    return args[0] as ReactPortal;
-  });
-});
-
-afterAll(() => {
-  resetReactDomCreatePortalMock();
+// Mocks the React DOM module to ensure compatibility with react-testing-library and avoid
+// error like:
+// ```
+// TypeError: parentInstance.children.indexOf is not a function
+//       at appendChild (node_modules/react-test-renderer/cjs/react-test-renderer.development.js:7183:39)
+// ```
+// @see https://github.com/facebook/react/issues/11565
+// Applied when this module loads rather than in a `beforeAll()`: Jest rejects hooks registered
+// while a test runs, which is where this module loads when imports are deferred. Each test file
+// gets its own `react-dom`, so nothing has to restore it after the file.
+ReactDOM.createPortal = jest.fn((...args) => {
+  REAL_REACT_DOM_CREATE_PORTAL(...args);
+  // Needed for react-Test-library. See:
+  // https://github.com/facebook/react/issues/11565
+  return args[0] as ReactPortal;
 });
 
 export type UiRender = (ui: React.ReactElement, options?: RenderOptions) => RenderResult;
@@ -113,7 +110,7 @@ type HookRendererFunction<TResult, TProps> = (props: TProps) => TResult;
  */
 export type ReactQueryHookRenderer<
   TProps = unknown,
-  TResult extends UseBaseQueryResult = UseBaseQueryResult
+  TResult extends UseBaseQueryResult = UseBaseQueryResult,
 > = (
   hookFn: HookRendererFunction<TResult, TProps>,
   /**
@@ -323,6 +320,7 @@ export const createAppRootMockRenderer = (): AppContextTestRender => {
 
   const render: UiRender = (ui, options) => {
     applyIntersectionObserverMock();
+    suppressKnownConsoleLogMessages();
 
     return reactRender(ui, {
       wrapper: AppWrapper,
@@ -342,7 +340,7 @@ export const createAppRootMockRenderer = (): AppContextTestRender => {
 
   const renderReactQueryHook: ReactQueryHookRenderer = async <
     TProps,
-    TResult extends UseBaseQueryResult = UseBaseQueryResult
+    TResult extends UseBaseQueryResult = UseBaseQueryResult,
   >(
     hookFn: HookRendererFunction<TResult, TProps>,
     /**
@@ -496,4 +494,32 @@ const applyDefaultCoreHttpMocks = (http: AppContextTestRender['coreStart']['http
   // as the store middleware for Endpoint list is initialized, thus mocking it here would avoid
   // unnecessary errors being output to the console
   fleetGetPackageHttpMock(http, { ignoreUnMockedApiRouteErrors: true });
+};
+
+/** @private */
+let CONSOLE_WARN_WRAPPER: typeof window.console.warn | undefined;
+
+const CONSOLE_WARNING_SURPRESS_MESSAGES = [
+  // Detected not recommended unit (%, vw, cqw, cqi) in cell width settings. Adjust the `width`, `minWidth` and
+  // `maxWidth` values to use absolute length units like `em` for text cells or `px` for static elements like
+  // icons or plots.
+  'Detected not recommended unit',
+];
+
+const suppressKnownConsoleLogMessages = () => {
+  if (CONSOLE_WARN_WRAPPER && window.console.warn === CONSOLE_WARN_WRAPPER) {
+    return;
+  }
+
+  const realWarn = window.console.warn.bind(window.console);
+
+  CONSOLE_WARN_WRAPPER = (...props) => {
+    const consoleWarnMessage = props[0] ?? '';
+
+    if (CONSOLE_WARNING_SURPRESS_MESSAGES.every((msg) => !consoleWarnMessage.includes(msg))) {
+      return realWarn(...props);
+    }
+  };
+
+  window.console.warn = CONSOLE_WARN_WRAPPER;
 };

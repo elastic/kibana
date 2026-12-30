@@ -13,6 +13,7 @@ import {
   EuiIcon,
   EuiTitle,
   EuiButtonEmpty,
+  EuiCallOut,
   EuiSpacer,
   EuiLink,
   EuiCode,
@@ -27,6 +28,7 @@ import {
 } from '@kbn/data-lifecycle-phases';
 
 import { DlmPhasesSelector } from '../../data_lifecycle';
+import { LookupLifecycleWarningCallout } from '../../shared';
 import type { DlmPhasesSelectorProps, SerializedDlmPhases } from '../../data_lifecycle';
 import { resolveLogisticsLifecycle } from '../../../../../common/lib';
 import { buildDataRetentionFromSerializedDlmPhases } from '../../data_lifecycle/dlm_phases_selector/utils/build_data_retention';
@@ -347,6 +349,7 @@ interface Props {
   onChange: (content: Forms.Content) => void;
   isEditing?: boolean;
   isLegacy?: boolean;
+  hasDataStreamOptions?: boolean;
 }
 
 function formDeserializer(formData: LogisticsForm): LogisticsFormInternal {
@@ -367,14 +370,20 @@ function getformSerializer(initialTemplateData: LogisticsForm = {}) {
       indexMode: indexModeValue,
       ...rest
     } = formData;
-    const dataStream = doCreateDataStream ? initialTemplateData.dataStream ?? {} : undefined;
+    const dataStream = doCreateDataStream ? (initialTemplateData.dataStream ?? {}) : undefined;
     const indexMode = setIndexMode ? indexModeValue : undefined;
     return { ...rest, dataStream, indexMode };
   };
 }
 
 export const StepLogistics: React.FunctionComponent<Props> = React.memo(
-  ({ defaultValue, isEditing = false, onChange, isLegacy = false }) => {
+  ({
+    defaultValue,
+    isEditing = false,
+    onChange,
+    isLegacy = false,
+    hasDataStreamOptions = false,
+  }) => {
     const {
       config: { enableIndexMode },
     } = useAppContext();
@@ -396,17 +405,24 @@ export const StepLogistics: React.FunctionComponent<Props> = React.memo(
       updateFieldValues,
     } = form;
 
-    const [{ addMeta, doCreateDataStream, indexPatterns: indexPatternsField, setIndexMode }] =
-      useFormData<{
-        addMeta: boolean;
-        doCreateDataStream: boolean;
-        indexPatterns: string[];
-        indexMode: string;
-        setIndexMode: boolean;
-      }>({
-        form,
-        watch: ['addMeta', 'doCreateDataStream', 'indexPatterns', 'indexMode', 'setIndexMode'],
-      });
+    const [
+      {
+        addMeta,
+        doCreateDataStream,
+        indexPatterns: indexPatternsField,
+        indexMode: indexModeValue,
+        setIndexMode,
+      },
+    ] = useFormData<{
+      addMeta: boolean;
+      doCreateDataStream: boolean;
+      indexPatterns: string[];
+      indexMode: string;
+      setIndexMode: boolean;
+    }>({
+      form,
+      watch: ['addMeta', 'doCreateDataStream', 'indexPatterns', 'indexMode', 'setIndexMode'],
+    });
 
     const {
       config: { isServerless: isDlmPhasesSelectorServerless },
@@ -436,6 +452,12 @@ export const StepLogistics: React.FunctionComponent<Props> = React.memo(
     }, [lifecycle]);
 
     const isStepValid = isFormValid && (!doCreateDataStream || isDlmValid);
+
+    // Data stream templates always serialize a data lifecycle (see `resolveLogisticsLifecycle`),
+    // which ES ignores for lookup index mode, so warn without blocking.
+    const showLookupLifecycleWarning = Boolean(
+      setIndexMode && indexModeValue === LOOKUP_INDEX_MODE && doCreateDataStream
+    );
 
     const getData = useCallback(() => {
       const data = getFormData();
@@ -560,10 +582,34 @@ export const StepLogistics: React.FunctionComponent<Props> = React.memo(
           {/* Create data stream */}
           {isLegacy !== true && (
             <FormRow title={createDataStream.title} description={createDataStream.description}>
-              <UseField
-                path="doCreateDataStream"
-                componentProps={{ 'data-test-subj': createDataStream.testSubject }}
-              />
+              <>
+                <UseField
+                  path="doCreateDataStream"
+                  componentProps={{ 'data-test-subj': createDataStream.testSubject }}
+                />
+                {/* Data stream options are only valid for data stream templates */}
+                {hasDataStreamOptions && !doCreateDataStream && (
+                  <>
+                    <EuiSpacer size="m" />
+                    <EuiCallOut
+                      announceOnMount
+                      color="warning"
+                      iconType="warning"
+                      size="s"
+                      title={i18n.translate(
+                        'xpack.idxMgmt.templateForm.stepLogistics.dataStreamOptionsLostTitle',
+                        { defaultMessage: 'Data stream options will be lost' }
+                      )}
+                      data-test-subj="dataStreamOptionsLostCallout"
+                    >
+                      <FormattedMessage
+                        id="xpack.idxMgmt.templateForm.stepLogistics.dataStreamOptionsLostDescription"
+                        defaultMessage="Create data stream is turned off, so any data stream options in this template will be removed when you save."
+                      />
+                    </EuiCallOut>
+                  </>
+                )}
+              </>
             </FormRow>
           )}
 
@@ -614,6 +660,19 @@ export const StepLogistics: React.FunctionComponent<Props> = React.memo(
                 'data-test-subj': 'dataLifecyclePhasesSelector',
               }}
             >
+              {showLookupLifecycleWarning && (
+                <>
+                  <LookupLifecycleWarningCallout
+                    description={
+                      <FormattedMessage
+                        id="xpack.idxMgmt.templateForm.stepLogistics.lookupLifecycleWarningDescription"
+                        defaultMessage="Elasticsearch skips indices with the lookup index mode when running the data stream lifecycle. The data lifecycle configured here is not applied to the data of data streams created from this template."
+                      />
+                    }
+                  />
+                  <EuiSpacer size="m" />
+                </>
+              )}
               {isDlmPhasesSelectorServerless ? (
                 <ServerlessDlmPhasesSelector
                   defaultValue={dlmDefaultValue}

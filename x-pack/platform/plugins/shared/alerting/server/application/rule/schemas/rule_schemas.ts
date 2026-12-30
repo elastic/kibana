@@ -28,12 +28,9 @@ import { notifyWhenSchema } from './notify_when_schema';
 import { actionSchema, systemActionSchema } from './action_schemas';
 import { flappingSchema } from './flapping_schema';
 import { artifactsSchema } from './artifacts_schema';
+import { scheduleSchema } from './schedule_schema';
 
 export const mappedParamsSchema = schema.recordOf(schema.string(), schema.maybe(schema.any()));
-
-export const intervalScheduleSchema = schema.object({
-  interval: schema.string(),
-});
 
 export const ruleExecutionStatusSchema = schema.object({
   status: schema.oneOf([
@@ -52,6 +49,7 @@ export const ruleExecutionStatusSchema = schema.object({
         schema.literal(ruleExecutionStatusErrorReason.READ),
         schema.literal(ruleExecutionStatusErrorReason.DECRYPT),
         schema.literal(ruleExecutionStatusErrorReason.EXECUTE),
+        schema.literal(ruleExecutionStatusErrorReason.CONFIGURATION),
         schema.literal(ruleExecutionStatusErrorReason.UNKNOWN),
         schema.literal(ruleExecutionStatusErrorReason.LICENSE),
         schema.literal(ruleExecutionStatusErrorReason.TIMEOUT),
@@ -89,6 +87,7 @@ export const ruleLastRunSchema = schema.object({
         schema.literal(ruleExecutionStatusErrorReason.READ),
         schema.literal(ruleExecutionStatusErrorReason.DECRYPT),
         schema.literal(ruleExecutionStatusErrorReason.EXECUTE),
+        schema.literal(ruleExecutionStatusErrorReason.CONFIGURATION),
         schema.literal(ruleExecutionStatusErrorReason.UNKNOWN),
         schema.literal(ruleExecutionStatusErrorReason.LICENSE),
         schema.literal(ruleExecutionStatusErrorReason.TIMEOUT),
@@ -204,7 +203,7 @@ export const ruleDomainSchema = schema.object({
   tags: schema.arrayOf(schema.string()),
   alertTypeId: schema.string(),
   consumer: schema.string(),
-  schedule: intervalScheduleSchema,
+  schedule: scheduleSchema,
   actions: schema.arrayOf(actionSchema),
   systemActions: schema.maybe(schema.arrayOf(systemActionSchema)),
   params: ruleParamsSchema,
@@ -212,10 +211,13 @@ export const ruleDomainSchema = schema.object({
   scheduledTaskId: schema.maybe(schema.string()),
   createdBy: schema.nullable(schema.string()),
   updatedBy: schema.nullable(schema.string()),
+  createdByProfileUid: schema.maybe(schema.nullable(schema.string())),
+  updatedByProfileUid: schema.maybe(schema.nullable(schema.string())),
   createdAt: dateSchema,
   updatedAt: dateSchema,
   apiKey: schema.nullable(schema.string()),
   apiKeyOwner: schema.nullable(schema.string()),
+  apiKeyOwnerProfileUid: schema.maybe(schema.nullable(schema.string())),
   apiKeyCreatedByUser: schema.maybe(schema.nullable(schema.boolean())),
   uiamApiKey: schema.maybe(schema.nullable(schema.string())),
   uiamApiKeyExternal: schema.maybe(schema.nullable(schema.boolean())),
@@ -253,7 +255,7 @@ export const ruleSchema = schema.object({
   tags: schema.arrayOf(schema.string()),
   alertTypeId: schema.string(),
   consumer: schema.string(),
-  schedule: intervalScheduleSchema,
+  schedule: scheduleSchema,
   actions: schema.arrayOf(actionSchema),
   systemActions: schema.maybe(schema.arrayOf(systemActionSchema)),
   params: ruleParamsSchema,
@@ -261,9 +263,12 @@ export const ruleSchema = schema.object({
   scheduledTaskId: schema.maybe(schema.string()),
   createdBy: schema.nullable(schema.string()),
   updatedBy: schema.nullable(schema.string()),
+  createdByProfileUid: schema.maybe(schema.nullable(schema.string())),
+  updatedByProfileUid: schema.maybe(schema.nullable(schema.string())),
   createdAt: dateSchema,
   updatedAt: dateSchema,
   apiKeyOwner: schema.nullable(schema.string()),
+  apiKeyOwnerProfileUid: schema.maybe(schema.nullable(schema.string())),
   apiKeyCreatedByUser: schema.maybe(schema.nullable(schema.boolean())),
   throttle: schema.maybe(schema.nullable(schema.string())),
   muteAll: schema.boolean(),

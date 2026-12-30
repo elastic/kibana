@@ -21,8 +21,8 @@ import type { ObservablePatch, ObservablePost } from '../../../common/types/api'
 import type { Observable } from '../../../common/types/domain';
 import { useGetCaseConfiguration } from '../../containers/configure/use_get_case_configuration';
 import * as i18n from './translations';
-import { fieldsConfig, normalizeValueType } from './fields_config';
-import { getDynamicValueField } from './builder';
+import { fieldsConfig } from './fields_config';
+import { ObservableValueField } from './builder';
 
 export interface ObservableFormFieldsProps {
   observable?: Observable;
@@ -49,10 +49,9 @@ export const ObservableFormFields = memo(({ observable }: ObservableFormFieldsPr
     [validateFields]
   );
 
-  // NOTE: dynamic, because of field config changes, depending on the selectedTypeKey
-  const ValueComponent = useMemo(
-    () => getDynamicValueField(normalizeValueType(selectedTypeKey)),
-    [selectedTypeKey]
+  const selectedTypeLabel = useMemo(
+    () => options.find(({ value }) => value === selectedTypeKey)?.inputDisplay,
+    [options, selectedTypeKey]
   );
 
   return (
@@ -73,7 +72,7 @@ export const ObservableFormFields = memo(({ observable }: ObservableFormFieldsPr
           config={fieldsConfig.typeKey}
         />
       )}
-      <ValueComponent />
+      <ObservableValueField typeKey={selectedTypeKey} typeLabel={selectedTypeLabel} />
       <UseField
         path="description"
         componentProps={{

@@ -50,7 +50,7 @@ function getXScaleType(xColumn?: Column) {
 
 function getLabelOrientation(data?: CategoryAxis, isTimeChart = false) {
   // lens doesn't support 75 as rotate option, we should use 45 instead
-  return -(data?.labels.rotate === 75 ? 45 : data?.labels.rotate ?? (isTimeChart ? 0 : 90));
+  return -(data?.labels.rotate === 75 ? 45 : (data?.labels.rotate ?? (isTimeChart ? 0 : 90)));
 }
 
 function getExtents(axis: ValueAxis, series: SeriesParam[]) {
@@ -83,7 +83,7 @@ function getSeriesType(
   isPercentage?: boolean
 ): XYDataLayerConfig['seriesType'] {
   let seriesType: XYDataLayerConfig['seriesType'] =
-    type === 'histogram' ? SeriesTypes.BAR : type ?? SeriesTypes.AREA;
+    type === 'histogram' ? SeriesTypes.BAR : (type ?? SeriesTypes.AREA);
 
   // only bar chart supports horizontal mode
   if (isHorizontal && seriesType === SeriesTypes.BAR) {
@@ -214,13 +214,15 @@ export const getConfiguration = (
   const xColumn = layers[0].columns.find((c) => c.isBucketed && !c.isSplit);
   const isTimeChart = xColumn?.operationType === 'date_histogram';
   const fittingFunction = vis.params.fittingFunction ?? vis.type.visConfig.defaults.fittingFunction;
+  const dataLayers = getDataLayers(
+    layers.filter((l) => !l.isReferenceLineLayer),
+    series,
+    vis
+  );
+  const hasAreaLayer = dataLayers.some(({ seriesType }) => seriesType.includes('area'));
   return {
     layers: [
-      ...getDataLayers(
-        layers.filter((l) => !l.isReferenceLineLayer),
-        series,
-        vis
-      ),
+      ...dataLayers,
       ...getReferenceLineLayers(
         layers.filter((l) => l.isReferenceLineLayer),
         vis
@@ -242,6 +244,7 @@ export const getConfiguration = (
       ? fittingFunction[0].toUpperCase() + fittingFunction.slice(1)
       : undefined,
     fillOpacity: vis.params.fillOpacity ?? vis.type.visConfig.defaults.fillOpacity,
+    ...(hasAreaLayer ? { areaFill: 'solid' as const } : {}),
     gridlinesVisibilitySettings: {
       x: vis.params.grid.categoryLines ?? vis.type.visConfig.defaults.grid?.categoryLines,
       yLeft:
@@ -270,7 +273,7 @@ export const getConfiguration = (
     yRightTitle: yRightAxis?.title.text,
     xTitle: xAxis.title.text,
     valueLabels:
-      vis.params.labels.show ?? vis.type.visConfig.defaults.labels?.show ? 'show' : 'hide',
+      (vis.params.labels.show ?? vis.type.visConfig.defaults.labels?.show) ? 'show' : 'hide',
     showCurrentTimeMarker: isTimeChart
       ? Boolean(vis.params.addTimeMarker ?? vis.type.visConfig.defaults.addTimeMarker)
       : undefined,

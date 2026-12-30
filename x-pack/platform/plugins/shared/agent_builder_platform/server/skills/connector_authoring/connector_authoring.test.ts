@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
+import type { AgentsStart } from '@kbn/agent-builder-server';
 import type {
   ToolHandlerContext,
   ToolHandlerStandardReturn,
@@ -13,35 +15,29 @@ import type {
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
 import { createAttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import { AgentBuilderConnectorFeatureId } from '@kbn/actions-plugin/common';
-import { getConnectorSpec } from '@kbn/connector-specs';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import { createListConnectorTypesTool } from './list_connector_types';
 import { createProposeConnectorTool } from './propose_connector';
 import { CONNECTOR_SETUP_ATTACHMENT_TYPE } from '../../../common/attachments';
 import { createConnectorSetupAttachmentType } from '../../attachment_types/connector_setup';
 
-jest.mock('@kbn/connector-specs', () => ({
-  connectorsSpecs: {},
-  getConnectorSpec: jest.fn(),
-}));
+interface SpecFixture {
+  displayName: string;
+  description: string;
+  isTechnicalPreview?: boolean;
+  authTypeIds?: string[];
+  actions?: Array<{ name: string; description?: string; isTool: boolean }>;
+}
 
-const getConnectorSpecMock = getConnectorSpec as jest.MockedFunction<typeof getConnectorSpec>;
-
-const githubSpec = {
-  metadata: {
-    id: '.github',
-    displayName: 'GitHub',
-    description: 'Search repositories and issues',
-    minimumLicense: 'enterprise',
-    isTechnicalPreview: true,
-    supportedFeatureIds: ['workflows', 'agentBuilder'],
-  },
-  auth: { types: ['bearer', { type: 'oauth_authorization_code' }] },
-  actions: {
-    searchRepositories: { isTool: true, description: 'Search repos', handler: jest.fn() },
-    internalAction: { isTool: false, description: 'Internal', handler: jest.fn() },
-  },
-  test: { handler: jest.fn(), enabled: false },
+const githubSpec: SpecFixture = {
+  displayName: 'GitHub',
+  description: 'Search repositories and issues',
+  isTechnicalPreview: true,
+  authTypeIds: ['bearer', 'oauth_authorization_code'],
+  actions: [
+    { name: 'searchRepositories', isTool: true, description: 'Search repos' },
+    { name: 'internalAction', isTool: false, description: 'Internal' },
+  ],
 };
 
 const makeActionsStart = (
@@ -55,6 +51,8 @@ const makeActionsStart = (
     isDeprecated?: boolean;
     enabledInConfig?: boolean;
     enabledInLicense?: boolean;
+    /** Spec summary the registry serves for this type, when it is spec-backed. */
+    spec?: SpecFixture;
   }>
 ): ActionsPluginStart =>
   ({
@@ -71,9 +69,22 @@ const makeActionsStart = (
         enabledInConfig: t.enabledInConfig ?? true,
         enabledInLicense: t.enabledInLicense ?? true,
         supportedFeatureIds: ['agentBuilder'],
+        ...(t.spec
+          ? {
+              specSummary: {
+                id: t.id,
+                displayName: t.spec.displayName,
+                description: t.spec.description,
+                isTechnicalPreview: t.spec.isTechnicalPreview ?? false,
+                authTypeIds: t.spec.authTypeIds ?? [],
+                isEarsExperimental: false,
+                actions: (t.spec.actions ?? []).map((action) => ({ ...action, scope: 'read' })),
+              },
+            }
+          : {}),
       }))
     ),
-  } as unknown as ActionsPluginStart);
+  }) as unknown as ActionsPluginStart;
 
 /**
  * Build a minimal `ToolHandlerContext` carrying a real `AttachmentStateManager`
@@ -82,7 +93,11 @@ const makeActionsStart = (
  * drift between the tool schema and the attachment type's `validate`).
  */
 const createTestContext = () => {
-  const setupType = createConnectorSetupAttachmentType();
+  const setupType = createConnectorSetupAttachmentType({
+    getAgentsStart: async () => ({}) as AgentsStart,
+    getActionsStart: async () => ({}) as ActionsPluginStart,
+    logger: loggingSystemMock.createLogger(),
+  });
   const attachments = createAttachmentStateManager([], {
     getTypeDefinition: (type) =>
       type === CONNECTOR_SETUP_ATTACHMENT_TYPE
@@ -100,16 +115,13 @@ describe('connector-authoring inline tools', () => {
 
   describe('list_connector_types', () => {
     it('returns connector types from the actions registry, enriched with spec data', async () => {
-      getConnectorSpecMock.mockImplementation((id) =>
-        id === '.github' ? (githubSpec as never) : undefined
-      );
-
       const actionsStart = makeActionsStart([
         {
           id: '.github',
           name: 'GitHub',
           minimumLicenseRequired: 'enterprise',
           isExperimental: true,
+          spec: githubSpec,
         },
       ]);
       const tool = createListConnectorTypesTool({ getActionsStart: async () => actionsStart });
@@ -132,26 +144,19 @@ describe('connector-authoring inline tools', () => {
           connector_type: '.github',
           name: 'GitHub',
           auth_methods: ['bearer', 'oauth_authorization_code'],
-          tool_actions: [{ name: 'searchRepositories', description: 'Search repos' }],
           available_in_chat: true,
         })
       );
     });
 
     it('prefers spec display name over registry name when they differ', async () => {
-      getConnectorSpecMock.mockReturnValue({
-        metadata: {
+      const actionsStart = makeActionsStart([
+        {
           id: '.slack2',
-          displayName: 'Slack (v2)',
-          description: 'Slack connector',
-          minimumLicense: 'gold',
-          supportedFeatureIds: ['agentBuilder'],
+          name: 'Slack',
+          spec: { displayName: 'Slack (v2)', description: 'Slack connector' },
         },
-        actions: {},
-        test: { handler: jest.fn(), enabled: false },
-      } as never);
-
-      const actionsStart = makeActionsStart([{ id: '.slack2', name: 'Slack' }]);
+      ]);
       const tool = createListConnectorTypesTool({ getActionsStart: async () => actionsStart });
 
       const result = (await tool.handler(
@@ -169,8 +174,6 @@ describe('connector-authoring inline tools', () => {
     });
 
     it('returns non-spec connectors with basic registry metadata', async () => {
-      getConnectorSpecMock.mockReturnValue(undefined);
-
       const actionsStart = makeActionsStart([
         {
           id: '.webhook',
@@ -198,15 +201,60 @@ describe('connector-authoring inline tools', () => {
           description: 'Send a HTTP request',
           minimum_license: 'gold',
           auth_methods: [],
-          tool_actions: [],
           available_in_chat: false,
         })
       );
     });
 
-    it('marks the MCP connector as available in chat despite having no connector-specs entry', async () => {
-      getConnectorSpecMock.mockReturnValue(undefined);
+    it('omits tool_actions by default and includes them when requested', async () => {
+      const actionsStart = makeActionsStart([{ id: '.github', name: 'GitHub', spec: githubSpec }]);
+      const tool = createListConnectorTypesTool({ getActionsStart: async () => actionsStart });
 
+      const getFirst = async (input: Record<string, unknown>) => {
+        const result = (await tool.handler(
+          input,
+          {} as ToolHandlerContext
+        )) as ToolHandlerStandardReturn;
+        return (result.results[0].data as { connector_types: Array<Record<string, unknown>> })
+          .connector_types[0];
+      };
+
+      expect(await getFirst({})).not.toHaveProperty('tool_actions');
+      expect(await getFirst({ include_tool_actions: true })).toMatchObject({
+        tool_actions: [{ name: 'searchRepositories', description: 'Search repos' }],
+      });
+    });
+
+    it('pages through the full list with limit and offset', async () => {
+      const actionsStart = makeActionsStart(
+        ['a', 'b', 'c', 'd', 'e'].map((n) => ({ id: `.${n}`, name: n }))
+      );
+      const tool = createListConnectorTypesTool({ getActionsStart: async () => actionsStart });
+
+      const getPage = async (input: Record<string, unknown>) => {
+        const result = (await tool.handler(
+          input,
+          {} as ToolHandlerContext
+        )) as ToolHandlerStandardReturn;
+        return result.results[0].data as {
+          connector_types: Array<{ name: string }>;
+          total: number;
+          next_offset: number | null;
+        };
+      };
+
+      const names: string[] = [];
+      let offset: number | null = 0;
+      while (offset !== null) {
+        const page: Awaited<ReturnType<typeof getPage>> = await getPage({ limit: 2, offset });
+        expect(page.total).toBe(5);
+        names.push(...page.connector_types.map((t) => t.name));
+        offset = page.next_offset;
+      }
+      expect(names).toEqual(['a', 'b', 'c', 'd', 'e']);
+    });
+
+    it('marks the MCP connector as available in chat despite having no spec', async () => {
       const actionsStart = makeActionsStart([{ id: '.mcp', name: 'MCP' }]);
       const tool = createListConnectorTypesTool({ getActionsStart: async () => actionsStart });
 
@@ -225,8 +273,6 @@ describe('connector-authoring inline tools', () => {
     });
 
     it('excludes system action types, deprecated types, config-disabled types, and unlicensed types', async () => {
-      getConnectorSpecMock.mockReturnValue(undefined);
-
       const actionsStart = makeActionsStart([
         { id: '.system', name: 'System', isSystemActionType: true },
         { id: '.deprecated', name: 'Deprecated', isDeprecated: true },
@@ -252,9 +298,7 @@ describe('connector-authoring inline tools', () => {
 
   describe('propose_connector', () => {
     it('creates a connector_setup attachment for a known connector type', async () => {
-      getConnectorSpecMock.mockReturnValue(githubSpec as never);
-
-      const actionsStart = makeActionsStart([{ id: '.github', name: 'GitHub' }]);
+      const actionsStart = makeActionsStart([{ id: '.github', name: 'GitHub', spec: githubSpec }]);
       const tool = createProposeConnectorTool({ getActionsStart: async () => actionsStart });
       const { context, attachments } = createTestContext();
 
@@ -278,8 +322,6 @@ describe('connector-authoring inline tools', () => {
     });
 
     it('creates a connector_setup attachment for a non-spec connector type', async () => {
-      getConnectorSpecMock.mockReturnValue(undefined);
-
       const actionsStart = makeActionsStart([{ id: '.webhook', name: 'Webhook' }]);
       const tool = createProposeConnectorTool({ getActionsStart: async () => actionsStart });
       const { context, attachments } = createTestContext();

@@ -21,18 +21,27 @@ import {
   OVERVIEW_PAGINATION_DEFAULTS,
 } from '../../../common/constants/monitor_management';
 import { processMonitors } from '../../saved_objects/synthetics_monitor/process_monitors';
+import { getLongestMonitorScheduleMs } from '../../queries/get_longest_monitor_schedule';
 import type { RouteContext } from '../types';
 import type {
   EncryptedSyntheticsMonitorAttributes,
   OverviewStaleStatus,
   OverviewStalePriorRun,
+  OverviewStatusFilterId,
   OverviewStatusMetaData,
 } from '../../../common/runtime_types';
 import {
   HEARTBEAT_UNMAPPED_LOCATION_ID,
   HEARTBEAT_UNMAPPED_LOCATION_LABEL,
 } from '../../../common/runtime_types';
-import { getOverviewConfigKey, isRunStale } from '../../../common/lib';
+import type { RunSchedule } from '../../../common/lib';
+import {
+  getOverviewConfigKey,
+  isRunStale,
+  mergeLinkedRemoteLocations,
+  overviewStatusFilterIdKey,
+  toOverviewStatusFilterId,
+} from '../../../common/lib';
 import { isStatusEnabled } from '../../../common/runtime_types/monitor_management/alert_config';
 import {
   FINAL_SUMMARY_FILTER,
@@ -50,6 +59,78 @@ const STATUS_RANK: Record<string, number> = {
   [MONITOR_STATUS_ENUM.DISABLED]: 2,
   [MONITOR_STATUS_ENUM.PENDING]: 3,
   [MONITOR_STATUS_ENUM.STALE]: 4,
+};
+
+// `processMonitors` only sees saved-object configs. Heartbeat/remote monitors
+// are synthesized later into the status buckets, so union those filter IDs
+// into `allIds` or a free-text search would drop them from the activity chart.
+// Skip the union when a schedule filter is active: schedules only apply to
+// saved-object configs, and ping-synthesized monitors would otherwise leak
+// onto the activity chart. Identity must include cluster + location for
+// one-location external rows — a string `monitorQueryId` list cannot tell two
+// CCS/Heartbeat copies of the same id apart.
+const allIdsIncludingStatusBuckets = (
+  savedObjectIds: string[],
+  buckets: Array<Record<string, OverviewStatusMetaData>>
+): OverviewStatusFilterId[] => {
+  const ids = new Map<string, OverviewStatusFilterId>();
+  const add = (id: OverviewStatusFilterId) => {
+    const key = overviewStatusFilterIdKey(id);
+    const existing = ids.get(key);
+    if (!existing) {
+      ids.set(key, id);
+      return;
+    }
+    const linkedRemoteLocations = mergeLinkedRemoteLocations(
+      existing.linkedRemoteLocations,
+      id.linkedRemoteLocations
+    );
+    ids.set(key, {
+      ...existing,
+      ...id,
+      ...(linkedRemoteLocations ? { linkedRemoteLocations } : {}),
+    });
+  };
+  for (const monitorQueryId of savedObjectIds) {
+    add({ monitorQueryId });
+  }
+  for (const bucket of buckets) {
+    for (const config of Object.values(bucket)) {
+      add(toOverviewStatusFilterId(config));
+    }
+  }
+  return [...ids.values()];
+};
+
+const toStatusFilterIds = (
+  configs: Record<string, OverviewStatusMetaData>
+): OverviewStatusFilterId[] => Object.values(configs).map(toOverviewStatusFilterId);
+
+const savedObjectFilterId = (
+  monitorQueryId: string,
+  buckets: Array<Record<string, OverviewStatusMetaData>>
+): OverviewStatusFilterId => {
+  for (const bucket of buckets) {
+    for (const config of Object.values(bucket)) {
+      if (config.monitorQueryId === monitorQueryId) {
+        return toOverviewStatusFilterId(config);
+      }
+    }
+  }
+  return { monitorQueryId };
+};
+
+const addLinkedRemoteLocation = (
+  meta: OverviewStatusMetaData,
+  remoteName: string | undefined,
+  locationId: string
+) => {
+  if (!remoteName) {
+    return;
+  }
+  meta.linkedRemoteLocations = mergeLinkedRemoteLocations(meta.linkedRemoteLocations, [
+    { remoteName, locationId },
+  ]);
 };
 
 interface LocationStatusEntry {
@@ -88,6 +169,9 @@ interface LocationStatusEntry {
   downSince?: string;
 }
 type LocationStatus = LocationStatusEntry[];
+
+const STATUS_LOOKBACK_MARGIN_MS = 20 * 60 * 1000;
+const DEFAULT_STATUS_LOOKBACK_MS = 4 * 60 * 60 * 1000 + STATUS_LOOKBACK_MARGIN_MS;
 
 export const SUMMARIES_PAGE_SIZE = 5000;
 
@@ -143,7 +227,7 @@ export class OverviewStatusService {
     // overview never silently hides one. Monitors with no run in the queried
     // window surface as `pending`; in a live window, monitors whose latest run
     // went stale surface as `stale` (see `processOverviewStatus`).
-    return this.buildOverviewStatusResult(rawConfigs, statusResult);
+    return await this.buildOverviewStatusResult(rawConfigs, statusResult);
   }
 
   /**
@@ -157,10 +241,10 @@ export class OverviewStatusService {
   ) {
     this.filterData = await getMonitorFilters(this.routeContext);
     const statusResult = await this.getQueryResult();
-    return this.buildOverviewStatusResult(allConfigs, statusResult);
+    return await this.buildOverviewStatusResult(allConfigs, statusResult);
   }
 
-  private buildOverviewStatusResult(
+  private async buildOverviewStatusResult(
     allConfigs: Array<
       SavedObjectsFindResult<EncryptedSyntheticsMonitorAttributes & { [ConfigKey.URLS]?: string }>
     >,
@@ -170,26 +254,40 @@ export class OverviewStatusService {
     const { page, perPage } = params;
     const isPaginated = page != null && perPage != null;
 
-    const {
-      up,
-      down,
-      pending,
-      stale,
-      upConfigs,
-      downConfigs,
-      pendingConfigs,
-      staleConfigs,
-      disabledConfigs,
-    } = this.processOverviewStatus(allConfigs, statusResult);
+    await this.addCronRunsBeforeWindow(allConfigs, statusResult);
+    const processed = this.processOverviewStatus(allConfigs, statusResult);
+    let pending = processed.pending;
+    let stale = processed.stale;
+    const { up, down, upConfigs, downConfigs, pendingConfigs, staleConfigs, disabledConfigs } =
+      processed;
+
+    // Any status filter paginates from one bucket, so a pending-before-window
+    // monitor is dropped from the page before the client can promote it.
+    // Classify first so the counts and unpaginated ids stay in sync while
+    // Up/Down/Disabled is selected, not only after a Stale or Pending click.
+    const statusFilter = params.statusFilter;
+    if (this.shouldApplyFreshnessGuard() && statusFilter) {
+      await this.promotePendingFromPriorWindow(pendingConfigs, staleConfigs);
+      pending = Object.values(pendingConfigs).length;
+      stale = Object.values(staleConfigs).length;
+    }
 
     const {
       enabledMonitorQueryIds,
       disabledMonitorQueryIds,
-      allIds,
+      allIds: savedObjectIds,
       disabledCount,
       disabledMonitorsCount,
       projectMonitorsCount,
     } = processMonitors(allConfigs, this.filterData?.locationIds);
+
+    const statusBuckets = [upConfigs, downConfigs, pendingConfigs, staleConfigs, disabledConfigs];
+    // Schedule filters omit ping-synthesized rows, but a saved-object monitor
+    // can still have a location stored on a linked cluster. Keep that on the
+    // id so the chart does not treat the row as local-index-only.
+    const allIds = isEmpty(params.schedules)
+      ? allIdsIncludingStatusBuckets(savedObjectIds, statusBuckets)
+      : savedObjectIds.map((monitorQueryId) => savedObjectFilterId(monitorQueryId, statusBuckets));
 
     if (!isPaginated) {
       return {
@@ -245,6 +343,19 @@ export class OverviewStatusService {
       pendingConfigs: pagePendingConfigs,
       staleConfigs: pageStaleConfigs,
       disabledConfigs: pageDisabledConfigs,
+      // Unpaginated — computed above, before `paginateConfigs` slices the
+      // `*Configs` maps down to the current page. These buckets are keyed by
+      // `configId` (see `getOverviewConfigKey`), but consumers apply the
+      // result as a `monitor.id` filter, which matches on `monitorQueryId` —
+      // the two differ for e.g. project monitors with multiple locations, so
+      // map to `monitorQueryId` rather than using the map's keys directly.
+      // `remoteName` and `locationId` are required when two CCS/Heartbeat
+      // copies share a query id: a bare id list cannot tell an Up copy from
+      // a Down copy, or one location from another.
+      upIds: toStatusFilterIds(upConfigs),
+      downIds: toStatusFilterIds(downConfigs),
+      pendingIds: toStatusFilterIds(pendingConfigs),
+      staleIds: toStatusFilterIds(staleConfigs),
       configs,
       total,
       page,
@@ -288,23 +399,16 @@ export class OverviewStatusService {
     const monitorIds = (
       Array.isArray(monitorQueryIds) ? monitorQueryIds : monitorQueryIds ? [monitorQueryIds] : []
     ).filter(Boolean);
+
+    return { priorRuns: await this.getPriorRunsBeforeWindow(monitorIds) };
+  }
+
+  private async getPriorRunsBeforeWindow(monitorIds: string[]): Promise<OverviewStalePriorRun[]> {
     if (monitorIds.length === 0) {
-      return { priorRuns: [] };
+      return [];
     }
 
-    const { from } = this.getStatusQueryRange();
-
-    const statusData = await this.getQueryResult({
-      // Latest final summary strictly before the window start, capped to a
-      // bounded lookback so the promotion doesn't reach back through all of
-      // history (a monitor dead longer than this stays `pending`).
-      rangeFilter: {
-        range: {
-          '@timestamp': { gte: `now-${STALE_BEFORE_WINDOW_LOOKBACK_DAYS}d`, lt: from },
-        },
-      },
-      monitorIds,
-    });
+    const statusData = await this.getStatusBeforeWindow(monitorIds);
 
     const queryLocIds = this.filterData?.locationIds;
     const priorRuns: OverviewStalePriorRun[] = [];
@@ -323,7 +427,139 @@ export class OverviewStatusService {
       });
     });
 
-    return { priorRuns };
+    return priorRuns;
+  }
+
+  private getStatusBeforeWindow(monitorIds: string[]) {
+    const { from } = this.getStatusQueryRange();
+
+    return this.getQueryResult({
+      // Latest final summary strictly before the window start, capped to a
+      // bounded lookback so the promotion doesn't reach back through all of
+      // history (a monitor dead longer than this stays `pending`).
+      rangeFilter: {
+        range: {
+          '@timestamp': { gte: `now-${STALE_BEFORE_WINDOW_LOOKBACK_DAYS}d`, lt: from },
+        },
+      },
+      monitorIds,
+    });
+  }
+
+  /**
+   * A cron monitor can go days between runs, so its current status can predate a
+   * live window. Adds that run to `statusData`, where the freshness guard still
+   * turns it `stale` once it is too old for the schedule.
+   */
+  private async addCronRunsBeforeWindow(
+    monitors: Array<
+      SavedObjectsFindResult<EncryptedSyntheticsMonitorAttributes & { [ConfigKey.URLS]?: string }>
+    >,
+    statusData: Map<string, LocationStatus>
+  ) {
+    if (!this.shouldApplyFreshnessGuard()) {
+      return;
+    }
+
+    const queryLocIds = this.filterData?.locationIds;
+    const monitorIds = monitors
+      .filter(({ attributes }) => {
+        if (
+          !attributes[ConfigKey.ENABLED] ||
+          typeof attributes[ConfigKey.SCHEDULE]?.cron !== 'string'
+        ) {
+          return false;
+        }
+        const runs = statusData.get(attributes[ConfigKey.MONITOR_QUERY_ID]);
+        return attributes[ConfigKey.LOCATIONS]?.some(
+          ({ id }) =>
+            (isEmpty(queryLocIds) || queryLocIds?.includes(id)) &&
+            !runs?.some(({ locationId }) => locationId === id)
+        );
+      })
+      .map(({ attributes }) => attributes[ConfigKey.MONITOR_QUERY_ID]);
+
+    if (monitorIds.length === 0) {
+      return;
+    }
+
+    const statusBeforeWindow = await this.getStatusBeforeWindow(monitorIds);
+    statusBeforeWindow.forEach((priorRuns, monitorId) => {
+      const runs = statusData.get(monitorId) ?? [];
+      const reportedLocations = new Set(runs.map(({ locationId }) => locationId));
+      statusData.set(monitorId, [
+        ...runs,
+        ...priorRuns.filter(({ locationId }) => !reportedLocations.has(locationId)),
+      ]);
+    });
+  }
+
+  private async promotePendingFromPriorWindow(
+    pendingConfigs: Record<string, OverviewStatusMetaData>,
+    staleConfigs: Record<string, OverviewStatusMetaData>
+  ) {
+    const monitorQueryIds = [
+      ...new Set(
+        Object.values(pendingConfigs)
+          .map((config) => config.monitorQueryId)
+          .filter(Boolean)
+      ),
+    ];
+    const priorRuns = await this.getPriorRunsBeforeWindow(monitorQueryIds);
+    if (priorRuns.length === 0) {
+      return;
+    }
+
+    const runsByMonitor = new Map<string, Map<string, OverviewStalePriorRun>>();
+    for (const run of priorRuns) {
+      let byLocation = runsByMonitor.get(run.monitorQueryId);
+      if (!byLocation) {
+        byLocation = new Map();
+        runsByMonitor.set(run.monitorQueryId, byLocation);
+      }
+      byLocation.set(run.locationId, run);
+    }
+
+    for (const [configId, meta] of Object.entries(pendingConfigs)) {
+      const byLocation = runsByMonitor.get(meta.monitorQueryId);
+      if (!byLocation) {
+        continue;
+      }
+
+      let hasStale = false;
+      let latestTimestamp: string | undefined;
+
+      const locations = meta.locations.map((location) => {
+        const run = byLocation.get(location.id);
+        if (run && isRunStale(run.timestamp, meta)) {
+          hasStale = true;
+          if (!latestTimestamp || Date.parse(run.timestamp) > Date.parse(latestTimestamp)) {
+            latestTimestamp = run.timestamp;
+          }
+          return { ...location, status: MONITOR_STATUS_ENUM.STALE, lastStatus: run.status };
+        }
+        return { ...location, status: MONITOR_STATUS_ENUM.PENDING };
+      });
+
+      if (!hasStale) {
+        continue;
+      }
+
+      locations.sort((a, b) => {
+        if (a.status === b.status) {
+          return 0;
+        }
+        return a.status === MONITOR_STATUS_ENUM.PENDING ? 1 : -1;
+      });
+
+      staleConfigs[configId] = {
+        ...meta,
+        overallStatus: MONITOR_STATUS_ENUM.STALE,
+        timestamp: latestTimestamp,
+        locations,
+      };
+      delete pendingConfigs[configId];
+    }
   }
 
   paginateConfigs({
@@ -646,14 +882,17 @@ export class OverviewStatusService {
    * Compute the `[from, to]` window we use to pull final-summary docs. The
    * overview page always sends the date picker's range, so we honor it whenever
    * it's present. Callers that don't pass a range (e.g. the diagnostics bundle
-   * or embeddables) fall back to a 4h+20m look-back, which always captures the
-   * latest summary for every enabled monitor (max schedule is 4h) — preserving
-   * the legacy "current status" behavior for those consumers.
+   * or embeddables) fall back to `defaultLookbackMs`, 4h+20m unless given, which
+   * captures the latest summary of every enabled interval monitor (max schedule
+   * is 4h) — preserving the legacy "current status" behavior for those consumers.
    */
-  getStatusQueryRange(): { from: string; to: string } {
+  getStatusQueryRange(defaultLookbackMs: number = DEFAULT_STATUS_LOOKBACK_MS): {
+    from: string;
+    to: string;
+  } {
     const params = this.routeContext.request.query || {};
     const { dateRangeStart, dateRangeEnd } = params;
-    const defaultFrom = moment().subtract(4, 'hours').subtract(20, 'minutes').toISOString();
+    const defaultFrom = moment().subtract(defaultLookbackMs, 'milliseconds').toISOString();
 
     if (!dateRangeStart || !dateRangeEnd) {
       return { from: defaultFrom, to: 'now' };
@@ -671,6 +910,23 @@ export class OverviewStatusService {
       from: fromDate.toISOString(),
       to: toDate.toISOString(),
     };
+  }
+
+  /**
+   * Without a date range, how far back the latest summary of every monitor can be. A cron monitor
+   * can go days between runs, longer than any interval monitor.
+   */
+  private async getDefaultStatusLookbackMs(): Promise<number> {
+    const { dateRangeStart, dateRangeEnd, showFromAllSpaces } =
+      this.routeContext.request.query || {};
+    if (dateRangeStart && dateRangeEnd) {
+      return DEFAULT_STATUS_LOOKBACK_MS;
+    }
+    const longestScheduleMs = await getLongestMonitorScheduleMs(
+      this.routeContext.savedObjectsClient,
+      showFromAllSpaces ? [ALL_SPACES_ID] : undefined
+    );
+    return Math.max(DEFAULT_STATUS_LOOKBACK_MS, longestScheduleMs + STATUS_LOOKBACK_MARGIN_MS);
   }
 
   /**
@@ -694,11 +950,12 @@ export class OverviewStatusService {
 
   /**
    * A run is "stale" when its latest summary in a live window is older than
-   * ~2 schedule intervals (15-minute floor) — the monitor has effectively
+   * ~2 schedule intervals (15-minute floor), or when a cron monitor missed its
+   * next planned run — the monitor has effectively
    * stopped reporting and its last status can no longer be trusted as current.
    */
-  isStaleRun(timestamp: string | undefined, scheduleMinutes: number): boolean {
-    return isRunStale(timestamp, scheduleMinutes);
+  isStaleRun(timestamp: string | undefined, schedule: RunSchedule): boolean {
+    return isRunStale(timestamp, schedule);
   }
 
   async getQueryResult(options?: {
@@ -712,7 +969,7 @@ export class OverviewStatusService {
     const remoteIndexMetadataEnabled = isRemoteIndexMetadataEnabled(this.routeContext.server);
 
     return withApmSpan('monitor_status_data', async () => {
-      const range = this.getStatusQueryRange();
+      const range = this.getStatusQueryRange(await this.getDefaultStatusLookbackMs());
 
       let hasMoreData = true;
       const monitorByIds = new Map<string, LocationStatus>();
@@ -1038,9 +1295,8 @@ export class OverviewStatusService {
         const remote = locData?.index
           ? getRemoteMonitorInfo(locData.index, locData.kibanaUrl)
           : undefined;
-        const scheduleMinutes = Number(monitor.attributes[ConfigKey.SCHEDULE]?.number) || 0;
         const status =
-          applyFreshnessGuard && this.isStaleRun(locData?.timestamp, scheduleMinutes)
+          applyFreshnessGuard && this.isStaleRun(locData?.timestamp, metaInfo)
             ? MONITOR_STATUS_ENUM.STALE
             : locData?.status || MONITOR_STATUS_ENUM.PENDING;
         // Only attach `error` / `downSince` when this location is currently
@@ -1068,6 +1324,7 @@ export class OverviewStatusService {
           locations: [location],
           overallStatus: status,
         };
+        addLinkedRemoteLocation(meta, remote?.remoteName, monLocation.id);
         switch (status) {
           case MONITOR_STATUS_ENUM.DOWN:
             down += 1;
@@ -1087,6 +1344,7 @@ export class OverviewStatusService {
           const existingMeta =
             downConfigs[meta.configId] || upConfigs[meta.configId] || pendingConfigs[meta.configId];
           existingMeta.locations.push(location);
+          addLinkedRemoteLocation(existingMeta, remote?.remoteName, monLocation.id);
           // check if urls is missing from existing meta and update it
           if (!existingMeta.urls && meta.urls) {
             existingMeta.urls = meta.urls;
@@ -1208,7 +1466,7 @@ export class OverviewStatusService {
           ? locData.monitorIntervalSeconds / 60
           : 0;
         const status =
-          applyFreshnessGuard && this.isStaleRun(locData.timestamp, scheduleMinutes)
+          applyFreshnessGuard && this.isStaleRun(locData.timestamp, { schedule: scheduleMinutes })
             ? MONITOR_STATUS_ENUM.STALE
             : locData.status;
         // Mirror local-monitor handling: only attach `error` / `downSince`
@@ -1343,10 +1601,12 @@ export class OverviewStatusService {
       EncryptedSyntheticsMonitorAttributes & { [ConfigKey.URLS]?: string }
     >
   ) {
+    const { number, cron, timezone } = monitor.attributes[ConfigKey.SCHEDULE];
     return {
       name: monitor.attributes[ConfigKey.NAME],
       configId: monitor.attributes[ConfigKey.CONFIG_ID],
-      schedule: monitor.attributes[ConfigKey.SCHEDULE].number,
+      schedule: number,
+      ...(cron ? { cron, timezone } : {}),
       tags: monitor.attributes[ConfigKey.TAGS],
       isEnabled: monitor.attributes[ConfigKey.ENABLED],
       type: monitor.attributes[ConfigKey.MONITOR_TYPE],

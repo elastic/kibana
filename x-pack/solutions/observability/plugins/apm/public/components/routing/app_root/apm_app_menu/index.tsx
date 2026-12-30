@@ -12,7 +12,7 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { enableInspectEsQueries } from '@kbn/observability-plugin/public';
 import { useInspectorContext } from '@kbn/observability-shared-plugin/public';
 import type { ApmRuleType } from '@kbn/rule-data-utils';
-import { ALL_VALUE } from '@kbn/slo-schema';
+import { ALL_VALUE } from '@kbn/slo-constants';
 import React, { useCallback, useMemo, useState } from 'react';
 import { ENVIRONMENT_ALL } from '../../../../../common/environment_filter_values';
 import type { ApmIndicatorType } from '../../../../../common/slo_indicator_types';
@@ -37,9 +37,8 @@ import { getSloMenuItem } from './slo_menu_item';
 import { getStorageExplorerMenuItem } from './storage_explorer_menu_item';
 
 /**
- * Builds the global APM app menu (kibana-team#3549 / #282982) and hosts alert/SLO flyouts.
- * Inline AppHeader pages read the config via context; legacy ApmMainTemplate routes register
- * it with chrome.setAppMenu so ClassicHeader / Chrome Next fallback can render it once.
+ * Builds the global APM app menu and hosts alert/SLO flyouts.
+ * Pages with an inline AppHeader (e.g. ApmMainTemplate) read the config via context.
  */
 export function ApmAppMenu({ children }: { children?: React.ReactNode }) {
   const { core, plugins, config, share, inspector } = useApmPluginContext();

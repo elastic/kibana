@@ -543,7 +543,6 @@ exports[`XYChart component it renders area 1`] = `
               },
             ]
           }
-          footer="default"
           headerFormatter={[Function]}
           type="vertical"
         />
@@ -609,7 +608,7 @@ exports[`XYChart component it renders area 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.5)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -630,7 +629,7 @@ exports[`XYChart component it renders area 1`] = `
                   "visible": true,
                 },
                 "axisPanelTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "sans-serif",
                   "fontSize": 10,
                   "padding": Object {
@@ -640,7 +639,7 @@ exports[`XYChart component it renders area 1`] = `
                   "visible": true,
                 },
                 "axisTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                   "fontSize": 12,
                   "padding": Object {
@@ -760,7 +759,7 @@ exports[`XYChart component it renders area 1`] = `
               },
               "bulletGraph": Object {
                 "angularTickLabelPadding": 10,
-                "barBackground": "#1D2A3E",
+                "barBackground": "#384861",
                 "border": "#E3E8F2",
                 "colorBands": Array [
                   "#AA87D1",
@@ -770,7 +769,7 @@ exports[`XYChart component it renders area 1`] = `
                 "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                 "minHeight": 64,
                 "nonFiniteText": "N/A",
-                "textColor": "#1D2A3E",
+                "textColor": "#384861",
               },
               "chartMargins": Object {
                 "bottom": 0,
@@ -797,11 +796,13 @@ exports[`XYChart component it renders area 1`] = `
                   "#FFC9C2",
                   "#EAAE01",
                   "#FCD883",
+                  "#B386F9",
+                  "#E2D3FE",
                 ],
               },
               "crosshair": Object {
                 "band": Object {
-                  "fill": "rgba(23, 80, 186, 0.04)",
+                  "fill": "rgba(23,80,186, 0.04)",
                   "visible": true,
                 },
                 "crossLine": Object {
@@ -832,8 +833,57 @@ exports[`XYChart component it renders area 1`] = `
                   "buttonTextColor": "#FFFFFF",
                   "textColor": "#111C2C",
                 },
-                "scrollbarThumb": "#8E9FBC",
+                "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
+              },
+              "flow": Object {
+                "funnel": Object {
+                  "dropped": Object {
+                    "fill": "#ECF1F9",
+                  },
+                  "ratio": Object {
+                    "reference": "first",
+                    "textColor": "__use__adaptive__color__",
+                    "visible": true,
+                  },
+                },
+                "label": Object {
+                  "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
+                  "fontSize": 11,
+                  "fontStyle": "normal",
+                  "fontVariant": "normal",
+                  "fontWeight": 600,
+                  "padding": Object {
+                    "stack": 8,
+                    "step": 8,
+                  },
+                  "textColor": "#111C2C",
+                  "truncate": "end",
+                  "valueFont": Object {
+                    "fontWeight": 400,
+                  },
+                  "visible": true,
+                  "wrapLines": 2,
+                },
+                "link": Object {
+                  "borderRadius": 2,
+                  "fill": "__use__series__color__",
+                  "opacity": 0.2,
+                  "stroke": "__use__series__color__",
+                  "strokeWidth": 0,
+                },
+                "linkGap": 2,
+                "node": Object {
+                  "borderRadius": 2,
+                  "fill": "#16C5C0",
+                  "stroke": "#FFFFFF",
+                  "strokeWidth": 0,
+                },
+                "nodeGap": 2,
+                "stepPadding": Object {
+                  "inner": 0.75,
+                  "outer": 0.25,
+                },
               },
               "goal": Object {
                 "arcBoxSamplePitch": 0.08726646259971647,
@@ -1026,7 +1076,7 @@ exports[`XYChart component it renders area 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.35)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -1052,11 +1102,11 @@ exports[`XYChart component it renders area 1`] = `
                 "nonFiniteText": "N/A",
                 "spacing": "small",
                 "textDarkColor": "#111C2C",
-                "textExtraDarkColor": "#1D2A3E",
-                "textExtraLightColor": "#CAD3E2",
+                "textExtraDarkColor": "#384861",
+                "textExtraLightColor": "#B4C1D5",
                 "textLightColor": "#E3E8F2",
-                "textSubtitleDarkColor": "#1D2A3E",
-                "textSubtitleLightColor": "#CAD3E2",
+                "textSubtitleDarkColor": "#384861",
+                "textSubtitleLightColor": "#B4C1D5",
                 "titleWeight": 500,
                 "titlesTextAlign": "left",
                 "valueFontSize": "default",
@@ -1104,7 +1154,7 @@ exports[`XYChart component it renders area 1`] = `
                   "radiusPadding": 10,
                   "spacing": 2,
                   "stemAngle": 0.7853981633974483,
-                  "textColor": "#1D2A3E",
+                  "textColor": "#384861",
                   "valueFont": Object {
                     "fontStyle": "normal",
                     "fontVariant": "normal",
@@ -1175,6 +1225,7 @@ exports[`XYChart component it renders area 1`] = `
               renderComplete={[Function]}
             />
           }
+          onAnnotationClick={[Function]}
           onBrushEnd={[Function]}
           onElementClick={[Function]}
           onPointerUpdate={[Function]}
@@ -2019,7 +2070,6 @@ exports[`XYChart component it renders bar 1`] = `
               },
             ]
           }
-          footer="default"
           headerFormatter={[Function]}
           type="vertical"
         />
@@ -2085,7 +2135,7 @@ exports[`XYChart component it renders bar 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.5)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -2106,7 +2156,7 @@ exports[`XYChart component it renders bar 1`] = `
                   "visible": true,
                 },
                 "axisPanelTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "sans-serif",
                   "fontSize": 10,
                   "padding": Object {
@@ -2116,7 +2166,7 @@ exports[`XYChart component it renders bar 1`] = `
                   "visible": true,
                 },
                 "axisTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                   "fontSize": 12,
                   "padding": Object {
@@ -2236,7 +2286,7 @@ exports[`XYChart component it renders bar 1`] = `
               },
               "bulletGraph": Object {
                 "angularTickLabelPadding": 10,
-                "barBackground": "#1D2A3E",
+                "barBackground": "#384861",
                 "border": "#E3E8F2",
                 "colorBands": Array [
                   "#AA87D1",
@@ -2246,7 +2296,7 @@ exports[`XYChart component it renders bar 1`] = `
                 "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                 "minHeight": 64,
                 "nonFiniteText": "N/A",
-                "textColor": "#1D2A3E",
+                "textColor": "#384861",
               },
               "chartMargins": Object {
                 "bottom": 0,
@@ -2273,11 +2323,13 @@ exports[`XYChart component it renders bar 1`] = `
                   "#FFC9C2",
                   "#EAAE01",
                   "#FCD883",
+                  "#B386F9",
+                  "#E2D3FE",
                 ],
               },
               "crosshair": Object {
                 "band": Object {
-                  "fill": "rgba(23, 80, 186, 0.04)",
+                  "fill": "rgba(23,80,186, 0.04)",
                   "visible": true,
                 },
                 "crossLine": Object {
@@ -2308,8 +2360,57 @@ exports[`XYChart component it renders bar 1`] = `
                   "buttonTextColor": "#FFFFFF",
                   "textColor": "#111C2C",
                 },
-                "scrollbarThumb": "#8E9FBC",
+                "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
+              },
+              "flow": Object {
+                "funnel": Object {
+                  "dropped": Object {
+                    "fill": "#ECF1F9",
+                  },
+                  "ratio": Object {
+                    "reference": "first",
+                    "textColor": "__use__adaptive__color__",
+                    "visible": true,
+                  },
+                },
+                "label": Object {
+                  "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
+                  "fontSize": 11,
+                  "fontStyle": "normal",
+                  "fontVariant": "normal",
+                  "fontWeight": 600,
+                  "padding": Object {
+                    "stack": 8,
+                    "step": 8,
+                  },
+                  "textColor": "#111C2C",
+                  "truncate": "end",
+                  "valueFont": Object {
+                    "fontWeight": 400,
+                  },
+                  "visible": true,
+                  "wrapLines": 2,
+                },
+                "link": Object {
+                  "borderRadius": 2,
+                  "fill": "__use__series__color__",
+                  "opacity": 0.2,
+                  "stroke": "__use__series__color__",
+                  "strokeWidth": 0,
+                },
+                "linkGap": 2,
+                "node": Object {
+                  "borderRadius": 2,
+                  "fill": "#16C5C0",
+                  "stroke": "#FFFFFF",
+                  "strokeWidth": 0,
+                },
+                "nodeGap": 2,
+                "stepPadding": Object {
+                  "inner": 0.75,
+                  "outer": 0.25,
+                },
               },
               "goal": Object {
                 "arcBoxSamplePitch": 0.08726646259971647,
@@ -2502,7 +2603,7 @@ exports[`XYChart component it renders bar 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.35)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -2528,11 +2629,11 @@ exports[`XYChart component it renders bar 1`] = `
                 "nonFiniteText": "N/A",
                 "spacing": "small",
                 "textDarkColor": "#111C2C",
-                "textExtraDarkColor": "#1D2A3E",
-                "textExtraLightColor": "#CAD3E2",
+                "textExtraDarkColor": "#384861",
+                "textExtraLightColor": "#B4C1D5",
                 "textLightColor": "#E3E8F2",
-                "textSubtitleDarkColor": "#1D2A3E",
-                "textSubtitleLightColor": "#CAD3E2",
+                "textSubtitleDarkColor": "#384861",
+                "textSubtitleLightColor": "#B4C1D5",
                 "titleWeight": 500,
                 "titlesTextAlign": "left",
                 "valueFontSize": "default",
@@ -2580,7 +2681,7 @@ exports[`XYChart component it renders bar 1`] = `
                   "radiusPadding": 10,
                   "spacing": 2,
                   "stemAngle": 0.7853981633974483,
-                  "textColor": "#1D2A3E",
+                  "textColor": "#384861",
                   "valueFont": Object {
                     "fontStyle": "normal",
                     "fontVariant": "normal",
@@ -2651,6 +2752,7 @@ exports[`XYChart component it renders bar 1`] = `
               renderComplete={[Function]}
             />
           }
+          onAnnotationClick={[Function]}
           onBrushEnd={[Function]}
           onElementClick={[Function]}
           onPointerUpdate={[Function]}
@@ -3495,7 +3597,6 @@ exports[`XYChart component it renders horizontal bar 1`] = `
               },
             ]
           }
-          footer="default"
           headerFormatter={[Function]}
           type="vertical"
         />
@@ -3561,7 +3662,7 @@ exports[`XYChart component it renders horizontal bar 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.5)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -3582,7 +3683,7 @@ exports[`XYChart component it renders horizontal bar 1`] = `
                   "visible": true,
                 },
                 "axisPanelTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "sans-serif",
                   "fontSize": 10,
                   "padding": Object {
@@ -3592,7 +3693,7 @@ exports[`XYChart component it renders horizontal bar 1`] = `
                   "visible": true,
                 },
                 "axisTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                   "fontSize": 12,
                   "padding": Object {
@@ -3712,7 +3813,7 @@ exports[`XYChart component it renders horizontal bar 1`] = `
               },
               "bulletGraph": Object {
                 "angularTickLabelPadding": 10,
-                "barBackground": "#1D2A3E",
+                "barBackground": "#384861",
                 "border": "#E3E8F2",
                 "colorBands": Array [
                   "#AA87D1",
@@ -3722,7 +3823,7 @@ exports[`XYChart component it renders horizontal bar 1`] = `
                 "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                 "minHeight": 64,
                 "nonFiniteText": "N/A",
-                "textColor": "#1D2A3E",
+                "textColor": "#384861",
               },
               "chartMargins": Object {
                 "bottom": 0,
@@ -3749,11 +3850,13 @@ exports[`XYChart component it renders horizontal bar 1`] = `
                   "#FFC9C2",
                   "#EAAE01",
                   "#FCD883",
+                  "#B386F9",
+                  "#E2D3FE",
                 ],
               },
               "crosshair": Object {
                 "band": Object {
-                  "fill": "rgba(23, 80, 186, 0.04)",
+                  "fill": "rgba(23,80,186, 0.04)",
                   "visible": true,
                 },
                 "crossLine": Object {
@@ -3784,8 +3887,57 @@ exports[`XYChart component it renders horizontal bar 1`] = `
                   "buttonTextColor": "#FFFFFF",
                   "textColor": "#111C2C",
                 },
-                "scrollbarThumb": "#8E9FBC",
+                "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
+              },
+              "flow": Object {
+                "funnel": Object {
+                  "dropped": Object {
+                    "fill": "#ECF1F9",
+                  },
+                  "ratio": Object {
+                    "reference": "first",
+                    "textColor": "__use__adaptive__color__",
+                    "visible": true,
+                  },
+                },
+                "label": Object {
+                  "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
+                  "fontSize": 11,
+                  "fontStyle": "normal",
+                  "fontVariant": "normal",
+                  "fontWeight": 600,
+                  "padding": Object {
+                    "stack": 8,
+                    "step": 8,
+                  },
+                  "textColor": "#111C2C",
+                  "truncate": "end",
+                  "valueFont": Object {
+                    "fontWeight": 400,
+                  },
+                  "visible": true,
+                  "wrapLines": 2,
+                },
+                "link": Object {
+                  "borderRadius": 2,
+                  "fill": "__use__series__color__",
+                  "opacity": 0.2,
+                  "stroke": "__use__series__color__",
+                  "strokeWidth": 0,
+                },
+                "linkGap": 2,
+                "node": Object {
+                  "borderRadius": 2,
+                  "fill": "#16C5C0",
+                  "stroke": "#FFFFFF",
+                  "strokeWidth": 0,
+                },
+                "nodeGap": 2,
+                "stepPadding": Object {
+                  "inner": 0.75,
+                  "outer": 0.25,
+                },
               },
               "goal": Object {
                 "arcBoxSamplePitch": 0.08726646259971647,
@@ -3978,7 +4130,7 @@ exports[`XYChart component it renders horizontal bar 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.35)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -4004,11 +4156,11 @@ exports[`XYChart component it renders horizontal bar 1`] = `
                 "nonFiniteText": "N/A",
                 "spacing": "small",
                 "textDarkColor": "#111C2C",
-                "textExtraDarkColor": "#1D2A3E",
-                "textExtraLightColor": "#CAD3E2",
+                "textExtraDarkColor": "#384861",
+                "textExtraLightColor": "#B4C1D5",
                 "textLightColor": "#E3E8F2",
-                "textSubtitleDarkColor": "#1D2A3E",
-                "textSubtitleLightColor": "#CAD3E2",
+                "textSubtitleDarkColor": "#384861",
+                "textSubtitleLightColor": "#B4C1D5",
                 "titleWeight": 500,
                 "titlesTextAlign": "left",
                 "valueFontSize": "default",
@@ -4056,7 +4208,7 @@ exports[`XYChart component it renders horizontal bar 1`] = `
                   "radiusPadding": 10,
                   "spacing": 2,
                   "stemAngle": 0.7853981633974483,
-                  "textColor": "#1D2A3E",
+                  "textColor": "#384861",
                   "valueFont": Object {
                     "fontStyle": "normal",
                     "fontVariant": "normal",
@@ -4127,6 +4279,7 @@ exports[`XYChart component it renders horizontal bar 1`] = `
               renderComplete={[Function]}
             />
           }
+          onAnnotationClick={[Function]}
           onBrushEnd={[Function]}
           onElementClick={[Function]}
           onPointerUpdate={[Function]}
@@ -4971,7 +5124,6 @@ exports[`XYChart component it renders line 1`] = `
               },
             ]
           }
-          footer="default"
           headerFormatter={[Function]}
           type="vertical"
         />
@@ -5037,7 +5189,7 @@ exports[`XYChart component it renders line 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.5)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -5058,7 +5210,7 @@ exports[`XYChart component it renders line 1`] = `
                   "visible": true,
                 },
                 "axisPanelTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "sans-serif",
                   "fontSize": 10,
                   "padding": Object {
@@ -5068,7 +5220,7 @@ exports[`XYChart component it renders line 1`] = `
                   "visible": true,
                 },
                 "axisTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                   "fontSize": 12,
                   "padding": Object {
@@ -5188,7 +5340,7 @@ exports[`XYChart component it renders line 1`] = `
               },
               "bulletGraph": Object {
                 "angularTickLabelPadding": 10,
-                "barBackground": "#1D2A3E",
+                "barBackground": "#384861",
                 "border": "#E3E8F2",
                 "colorBands": Array [
                   "#AA87D1",
@@ -5198,7 +5350,7 @@ exports[`XYChart component it renders line 1`] = `
                 "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                 "minHeight": 64,
                 "nonFiniteText": "N/A",
-                "textColor": "#1D2A3E",
+                "textColor": "#384861",
               },
               "chartMargins": Object {
                 "bottom": 0,
@@ -5225,11 +5377,13 @@ exports[`XYChart component it renders line 1`] = `
                   "#FFC9C2",
                   "#EAAE01",
                   "#FCD883",
+                  "#B386F9",
+                  "#E2D3FE",
                 ],
               },
               "crosshair": Object {
                 "band": Object {
-                  "fill": "rgba(23, 80, 186, 0.04)",
+                  "fill": "rgba(23,80,186, 0.04)",
                   "visible": true,
                 },
                 "crossLine": Object {
@@ -5260,8 +5414,57 @@ exports[`XYChart component it renders line 1`] = `
                   "buttonTextColor": "#FFFFFF",
                   "textColor": "#111C2C",
                 },
-                "scrollbarThumb": "#8E9FBC",
+                "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
+              },
+              "flow": Object {
+                "funnel": Object {
+                  "dropped": Object {
+                    "fill": "#ECF1F9",
+                  },
+                  "ratio": Object {
+                    "reference": "first",
+                    "textColor": "__use__adaptive__color__",
+                    "visible": true,
+                  },
+                },
+                "label": Object {
+                  "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
+                  "fontSize": 11,
+                  "fontStyle": "normal",
+                  "fontVariant": "normal",
+                  "fontWeight": 600,
+                  "padding": Object {
+                    "stack": 8,
+                    "step": 8,
+                  },
+                  "textColor": "#111C2C",
+                  "truncate": "end",
+                  "valueFont": Object {
+                    "fontWeight": 400,
+                  },
+                  "visible": true,
+                  "wrapLines": 2,
+                },
+                "link": Object {
+                  "borderRadius": 2,
+                  "fill": "__use__series__color__",
+                  "opacity": 0.2,
+                  "stroke": "__use__series__color__",
+                  "strokeWidth": 0,
+                },
+                "linkGap": 2,
+                "node": Object {
+                  "borderRadius": 2,
+                  "fill": "#16C5C0",
+                  "stroke": "#FFFFFF",
+                  "strokeWidth": 0,
+                },
+                "nodeGap": 2,
+                "stepPadding": Object {
+                  "inner": 0.75,
+                  "outer": 0.25,
+                },
               },
               "goal": Object {
                 "arcBoxSamplePitch": 0.08726646259971647,
@@ -5454,7 +5657,7 @@ exports[`XYChart component it renders line 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.35)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -5480,11 +5683,11 @@ exports[`XYChart component it renders line 1`] = `
                 "nonFiniteText": "N/A",
                 "spacing": "small",
                 "textDarkColor": "#111C2C",
-                "textExtraDarkColor": "#1D2A3E",
-                "textExtraLightColor": "#CAD3E2",
+                "textExtraDarkColor": "#384861",
+                "textExtraLightColor": "#B4C1D5",
                 "textLightColor": "#E3E8F2",
-                "textSubtitleDarkColor": "#1D2A3E",
-                "textSubtitleLightColor": "#CAD3E2",
+                "textSubtitleDarkColor": "#384861",
+                "textSubtitleLightColor": "#B4C1D5",
                 "titleWeight": 500,
                 "titlesTextAlign": "left",
                 "valueFontSize": "default",
@@ -5532,7 +5735,7 @@ exports[`XYChart component it renders line 1`] = `
                   "radiusPadding": 10,
                   "spacing": 2,
                   "stemAngle": 0.7853981633974483,
-                  "textColor": "#1D2A3E",
+                  "textColor": "#384861",
                   "valueFont": Object {
                     "fontStyle": "normal",
                     "fontVariant": "normal",
@@ -5603,6 +5806,7 @@ exports[`XYChart component it renders line 1`] = `
               renderComplete={[Function]}
             />
           }
+          onAnnotationClick={[Function]}
           onBrushEnd={[Function]}
           onElementClick={[Function]}
           onPointerUpdate={[Function]}
@@ -6447,7 +6651,6 @@ exports[`XYChart component it renders stacked area 1`] = `
               },
             ]
           }
-          footer="default"
           headerFormatter={[Function]}
           type="vertical"
         />
@@ -6513,7 +6716,7 @@ exports[`XYChart component it renders stacked area 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.5)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -6534,7 +6737,7 @@ exports[`XYChart component it renders stacked area 1`] = `
                   "visible": true,
                 },
                 "axisPanelTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "sans-serif",
                   "fontSize": 10,
                   "padding": Object {
@@ -6544,7 +6747,7 @@ exports[`XYChart component it renders stacked area 1`] = `
                   "visible": true,
                 },
                 "axisTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                   "fontSize": 12,
                   "padding": Object {
@@ -6664,7 +6867,7 @@ exports[`XYChart component it renders stacked area 1`] = `
               },
               "bulletGraph": Object {
                 "angularTickLabelPadding": 10,
-                "barBackground": "#1D2A3E",
+                "barBackground": "#384861",
                 "border": "#E3E8F2",
                 "colorBands": Array [
                   "#AA87D1",
@@ -6674,7 +6877,7 @@ exports[`XYChart component it renders stacked area 1`] = `
                 "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                 "minHeight": 64,
                 "nonFiniteText": "N/A",
-                "textColor": "#1D2A3E",
+                "textColor": "#384861",
               },
               "chartMargins": Object {
                 "bottom": 0,
@@ -6701,11 +6904,13 @@ exports[`XYChart component it renders stacked area 1`] = `
                   "#FFC9C2",
                   "#EAAE01",
                   "#FCD883",
+                  "#B386F9",
+                  "#E2D3FE",
                 ],
               },
               "crosshair": Object {
                 "band": Object {
-                  "fill": "rgba(23, 80, 186, 0.04)",
+                  "fill": "rgba(23,80,186, 0.04)",
                   "visible": true,
                 },
                 "crossLine": Object {
@@ -6736,8 +6941,57 @@ exports[`XYChart component it renders stacked area 1`] = `
                   "buttonTextColor": "#FFFFFF",
                   "textColor": "#111C2C",
                 },
-                "scrollbarThumb": "#8E9FBC",
+                "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
+              },
+              "flow": Object {
+                "funnel": Object {
+                  "dropped": Object {
+                    "fill": "#ECF1F9",
+                  },
+                  "ratio": Object {
+                    "reference": "first",
+                    "textColor": "__use__adaptive__color__",
+                    "visible": true,
+                  },
+                },
+                "label": Object {
+                  "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
+                  "fontSize": 11,
+                  "fontStyle": "normal",
+                  "fontVariant": "normal",
+                  "fontWeight": 600,
+                  "padding": Object {
+                    "stack": 8,
+                    "step": 8,
+                  },
+                  "textColor": "#111C2C",
+                  "truncate": "end",
+                  "valueFont": Object {
+                    "fontWeight": 400,
+                  },
+                  "visible": true,
+                  "wrapLines": 2,
+                },
+                "link": Object {
+                  "borderRadius": 2,
+                  "fill": "__use__series__color__",
+                  "opacity": 0.2,
+                  "stroke": "__use__series__color__",
+                  "strokeWidth": 0,
+                },
+                "linkGap": 2,
+                "node": Object {
+                  "borderRadius": 2,
+                  "fill": "#16C5C0",
+                  "stroke": "#FFFFFF",
+                  "strokeWidth": 0,
+                },
+                "nodeGap": 2,
+                "stepPadding": Object {
+                  "inner": 0.75,
+                  "outer": 0.25,
+                },
               },
               "goal": Object {
                 "arcBoxSamplePitch": 0.08726646259971647,
@@ -6930,7 +7184,7 @@ exports[`XYChart component it renders stacked area 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.35)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -6956,11 +7210,11 @@ exports[`XYChart component it renders stacked area 1`] = `
                 "nonFiniteText": "N/A",
                 "spacing": "small",
                 "textDarkColor": "#111C2C",
-                "textExtraDarkColor": "#1D2A3E",
-                "textExtraLightColor": "#CAD3E2",
+                "textExtraDarkColor": "#384861",
+                "textExtraLightColor": "#B4C1D5",
                 "textLightColor": "#E3E8F2",
-                "textSubtitleDarkColor": "#1D2A3E",
-                "textSubtitleLightColor": "#CAD3E2",
+                "textSubtitleDarkColor": "#384861",
+                "textSubtitleLightColor": "#B4C1D5",
                 "titleWeight": 500,
                 "titlesTextAlign": "left",
                 "valueFontSize": "default",
@@ -7008,7 +7262,7 @@ exports[`XYChart component it renders stacked area 1`] = `
                   "radiusPadding": 10,
                   "spacing": 2,
                   "stemAngle": 0.7853981633974483,
-                  "textColor": "#1D2A3E",
+                  "textColor": "#384861",
                   "valueFont": Object {
                     "fontStyle": "normal",
                     "fontVariant": "normal",
@@ -7079,6 +7333,7 @@ exports[`XYChart component it renders stacked area 1`] = `
               renderComplete={[Function]}
             />
           }
+          onAnnotationClick={[Function]}
           onBrushEnd={[Function]}
           onElementClick={[Function]}
           onPointerUpdate={[Function]}
@@ -7923,7 +8178,6 @@ exports[`XYChart component it renders stacked bar 1`] = `
               },
             ]
           }
-          footer="default"
           headerFormatter={[Function]}
           type="vertical"
         />
@@ -7989,7 +8243,7 @@ exports[`XYChart component it renders stacked bar 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.5)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -8010,7 +8264,7 @@ exports[`XYChart component it renders stacked bar 1`] = `
                   "visible": true,
                 },
                 "axisPanelTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "sans-serif",
                   "fontSize": 10,
                   "padding": Object {
@@ -8020,7 +8274,7 @@ exports[`XYChart component it renders stacked bar 1`] = `
                   "visible": true,
                 },
                 "axisTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                   "fontSize": 12,
                   "padding": Object {
@@ -8140,7 +8394,7 @@ exports[`XYChart component it renders stacked bar 1`] = `
               },
               "bulletGraph": Object {
                 "angularTickLabelPadding": 10,
-                "barBackground": "#1D2A3E",
+                "barBackground": "#384861",
                 "border": "#E3E8F2",
                 "colorBands": Array [
                   "#AA87D1",
@@ -8150,7 +8404,7 @@ exports[`XYChart component it renders stacked bar 1`] = `
                 "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                 "minHeight": 64,
                 "nonFiniteText": "N/A",
-                "textColor": "#1D2A3E",
+                "textColor": "#384861",
               },
               "chartMargins": Object {
                 "bottom": 0,
@@ -8177,11 +8431,13 @@ exports[`XYChart component it renders stacked bar 1`] = `
                   "#FFC9C2",
                   "#EAAE01",
                   "#FCD883",
+                  "#B386F9",
+                  "#E2D3FE",
                 ],
               },
               "crosshair": Object {
                 "band": Object {
-                  "fill": "rgba(23, 80, 186, 0.04)",
+                  "fill": "rgba(23,80,186, 0.04)",
                   "visible": true,
                 },
                 "crossLine": Object {
@@ -8212,8 +8468,57 @@ exports[`XYChart component it renders stacked bar 1`] = `
                   "buttonTextColor": "#FFFFFF",
                   "textColor": "#111C2C",
                 },
-                "scrollbarThumb": "#8E9FBC",
+                "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
+              },
+              "flow": Object {
+                "funnel": Object {
+                  "dropped": Object {
+                    "fill": "#ECF1F9",
+                  },
+                  "ratio": Object {
+                    "reference": "first",
+                    "textColor": "__use__adaptive__color__",
+                    "visible": true,
+                  },
+                },
+                "label": Object {
+                  "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
+                  "fontSize": 11,
+                  "fontStyle": "normal",
+                  "fontVariant": "normal",
+                  "fontWeight": 600,
+                  "padding": Object {
+                    "stack": 8,
+                    "step": 8,
+                  },
+                  "textColor": "#111C2C",
+                  "truncate": "end",
+                  "valueFont": Object {
+                    "fontWeight": 400,
+                  },
+                  "visible": true,
+                  "wrapLines": 2,
+                },
+                "link": Object {
+                  "borderRadius": 2,
+                  "fill": "__use__series__color__",
+                  "opacity": 0.2,
+                  "stroke": "__use__series__color__",
+                  "strokeWidth": 0,
+                },
+                "linkGap": 2,
+                "node": Object {
+                  "borderRadius": 2,
+                  "fill": "#16C5C0",
+                  "stroke": "#FFFFFF",
+                  "strokeWidth": 0,
+                },
+                "nodeGap": 2,
+                "stepPadding": Object {
+                  "inner": 0.75,
+                  "outer": 0.25,
+                },
               },
               "goal": Object {
                 "arcBoxSamplePitch": 0.08726646259971647,
@@ -8406,7 +8711,7 @@ exports[`XYChart component it renders stacked bar 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.35)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -8432,11 +8737,11 @@ exports[`XYChart component it renders stacked bar 1`] = `
                 "nonFiniteText": "N/A",
                 "spacing": "small",
                 "textDarkColor": "#111C2C",
-                "textExtraDarkColor": "#1D2A3E",
-                "textExtraLightColor": "#CAD3E2",
+                "textExtraDarkColor": "#384861",
+                "textExtraLightColor": "#B4C1D5",
                 "textLightColor": "#E3E8F2",
-                "textSubtitleDarkColor": "#1D2A3E",
-                "textSubtitleLightColor": "#CAD3E2",
+                "textSubtitleDarkColor": "#384861",
+                "textSubtitleLightColor": "#B4C1D5",
                 "titleWeight": 500,
                 "titlesTextAlign": "left",
                 "valueFontSize": "default",
@@ -8484,7 +8789,7 @@ exports[`XYChart component it renders stacked bar 1`] = `
                   "radiusPadding": 10,
                   "spacing": 2,
                   "stemAngle": 0.7853981633974483,
-                  "textColor": "#1D2A3E",
+                  "textColor": "#384861",
                   "valueFont": Object {
                     "fontStyle": "normal",
                     "fontVariant": "normal",
@@ -8555,6 +8860,7 @@ exports[`XYChart component it renders stacked bar 1`] = `
               renderComplete={[Function]}
             />
           }
+          onAnnotationClick={[Function]}
           onBrushEnd={[Function]}
           onElementClick={[Function]}
           onPointerUpdate={[Function]}
@@ -9399,7 +9705,6 @@ exports[`XYChart component it renders stacked horizontal bar 1`] = `
               },
             ]
           }
-          footer="default"
           headerFormatter={[Function]}
           type="vertical"
         />
@@ -9465,7 +9770,7 @@ exports[`XYChart component it renders stacked horizontal bar 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.5)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -9486,7 +9791,7 @@ exports[`XYChart component it renders stacked horizontal bar 1`] = `
                   "visible": true,
                 },
                 "axisPanelTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "sans-serif",
                   "fontSize": 10,
                   "padding": Object {
@@ -9496,7 +9801,7 @@ exports[`XYChart component it renders stacked horizontal bar 1`] = `
                   "visible": true,
                 },
                 "axisTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                   "fontSize": 12,
                   "padding": Object {
@@ -9616,7 +9921,7 @@ exports[`XYChart component it renders stacked horizontal bar 1`] = `
               },
               "bulletGraph": Object {
                 "angularTickLabelPadding": 10,
-                "barBackground": "#1D2A3E",
+                "barBackground": "#384861",
                 "border": "#E3E8F2",
                 "colorBands": Array [
                   "#AA87D1",
@@ -9626,7 +9931,7 @@ exports[`XYChart component it renders stacked horizontal bar 1`] = `
                 "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                 "minHeight": 64,
                 "nonFiniteText": "N/A",
-                "textColor": "#1D2A3E",
+                "textColor": "#384861",
               },
               "chartMargins": Object {
                 "bottom": 0,
@@ -9653,11 +9958,13 @@ exports[`XYChart component it renders stacked horizontal bar 1`] = `
                   "#FFC9C2",
                   "#EAAE01",
                   "#FCD883",
+                  "#B386F9",
+                  "#E2D3FE",
                 ],
               },
               "crosshair": Object {
                 "band": Object {
-                  "fill": "rgba(23, 80, 186, 0.04)",
+                  "fill": "rgba(23,80,186, 0.04)",
                   "visible": true,
                 },
                 "crossLine": Object {
@@ -9688,8 +9995,57 @@ exports[`XYChart component it renders stacked horizontal bar 1`] = `
                   "buttonTextColor": "#FFFFFF",
                   "textColor": "#111C2C",
                 },
-                "scrollbarThumb": "#8E9FBC",
+                "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
+              },
+              "flow": Object {
+                "funnel": Object {
+                  "dropped": Object {
+                    "fill": "#ECF1F9",
+                  },
+                  "ratio": Object {
+                    "reference": "first",
+                    "textColor": "__use__adaptive__color__",
+                    "visible": true,
+                  },
+                },
+                "label": Object {
+                  "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
+                  "fontSize": 11,
+                  "fontStyle": "normal",
+                  "fontVariant": "normal",
+                  "fontWeight": 600,
+                  "padding": Object {
+                    "stack": 8,
+                    "step": 8,
+                  },
+                  "textColor": "#111C2C",
+                  "truncate": "end",
+                  "valueFont": Object {
+                    "fontWeight": 400,
+                  },
+                  "visible": true,
+                  "wrapLines": 2,
+                },
+                "link": Object {
+                  "borderRadius": 2,
+                  "fill": "__use__series__color__",
+                  "opacity": 0.2,
+                  "stroke": "__use__series__color__",
+                  "strokeWidth": 0,
+                },
+                "linkGap": 2,
+                "node": Object {
+                  "borderRadius": 2,
+                  "fill": "#16C5C0",
+                  "stroke": "#FFFFFF",
+                  "strokeWidth": 0,
+                },
+                "nodeGap": 2,
+                "stepPadding": Object {
+                  "inner": 0.75,
+                  "outer": 0.25,
+                },
               },
               "goal": Object {
                 "arcBoxSamplePitch": 0.08726646259971647,
@@ -9882,7 +10238,7 @@ exports[`XYChart component it renders stacked horizontal bar 1`] = `
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.35)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -9908,11 +10264,11 @@ exports[`XYChart component it renders stacked horizontal bar 1`] = `
                 "nonFiniteText": "N/A",
                 "spacing": "small",
                 "textDarkColor": "#111C2C",
-                "textExtraDarkColor": "#1D2A3E",
-                "textExtraLightColor": "#CAD3E2",
+                "textExtraDarkColor": "#384861",
+                "textExtraLightColor": "#B4C1D5",
                 "textLightColor": "#E3E8F2",
-                "textSubtitleDarkColor": "#1D2A3E",
-                "textSubtitleLightColor": "#CAD3E2",
+                "textSubtitleDarkColor": "#384861",
+                "textSubtitleLightColor": "#B4C1D5",
                 "titleWeight": 500,
                 "titlesTextAlign": "left",
                 "valueFontSize": "default",
@@ -9960,7 +10316,7 @@ exports[`XYChart component it renders stacked horizontal bar 1`] = `
                   "radiusPadding": 10,
                   "spacing": 2,
                   "stemAngle": 0.7853981633974483,
-                  "textColor": "#1D2A3E",
+                  "textColor": "#384861",
                   "valueFont": Object {
                     "fontStyle": "normal",
                     "fontVariant": "normal",
@@ -10031,6 +10387,7 @@ exports[`XYChart component it renders stacked horizontal bar 1`] = `
               renderComplete={[Function]}
             />
           }
+          onAnnotationClick={[Function]}
           onBrushEnd={[Function]}
           onElementClick={[Function]}
           onPointerUpdate={[Function]}
@@ -10894,7 +11251,6 @@ exports[`XYChart component split chart should render split chart if both, splitR
               },
             ]
           }
-          footer="default"
           headerFormatter={[Function]}
           type="vertical"
         />
@@ -10960,7 +11316,7 @@ exports[`XYChart component split chart should render split chart if both, splitR
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.5)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -10981,7 +11337,7 @@ exports[`XYChart component split chart should render split chart if both, splitR
                   "visible": true,
                 },
                 "axisPanelTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "sans-serif",
                   "fontSize": 10,
                   "padding": Object {
@@ -10991,7 +11347,7 @@ exports[`XYChart component split chart should render split chart if both, splitR
                   "visible": true,
                 },
                 "axisTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                   "fontSize": 12,
                   "padding": Object {
@@ -11111,7 +11467,7 @@ exports[`XYChart component split chart should render split chart if both, splitR
               },
               "bulletGraph": Object {
                 "angularTickLabelPadding": 10,
-                "barBackground": "#1D2A3E",
+                "barBackground": "#384861",
                 "border": "#E3E8F2",
                 "colorBands": Array [
                   "#AA87D1",
@@ -11121,7 +11477,7 @@ exports[`XYChart component split chart should render split chart if both, splitR
                 "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                 "minHeight": 64,
                 "nonFiniteText": "N/A",
-                "textColor": "#1D2A3E",
+                "textColor": "#384861",
               },
               "chartMargins": Object {
                 "bottom": 0,
@@ -11148,11 +11504,13 @@ exports[`XYChart component split chart should render split chart if both, splitR
                   "#FFC9C2",
                   "#EAAE01",
                   "#FCD883",
+                  "#B386F9",
+                  "#E2D3FE",
                 ],
               },
               "crosshair": Object {
                 "band": Object {
-                  "fill": "rgba(23, 80, 186, 0.04)",
+                  "fill": "rgba(23,80,186, 0.04)",
                   "visible": true,
                 },
                 "crossLine": Object {
@@ -11183,8 +11541,57 @@ exports[`XYChart component split chart should render split chart if both, splitR
                   "buttonTextColor": "#FFFFFF",
                   "textColor": "#111C2C",
                 },
-                "scrollbarThumb": "#8E9FBC",
+                "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
+              },
+              "flow": Object {
+                "funnel": Object {
+                  "dropped": Object {
+                    "fill": "#ECF1F9",
+                  },
+                  "ratio": Object {
+                    "reference": "first",
+                    "textColor": "__use__adaptive__color__",
+                    "visible": true,
+                  },
+                },
+                "label": Object {
+                  "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
+                  "fontSize": 11,
+                  "fontStyle": "normal",
+                  "fontVariant": "normal",
+                  "fontWeight": 600,
+                  "padding": Object {
+                    "stack": 8,
+                    "step": 8,
+                  },
+                  "textColor": "#111C2C",
+                  "truncate": "end",
+                  "valueFont": Object {
+                    "fontWeight": 400,
+                  },
+                  "visible": true,
+                  "wrapLines": 2,
+                },
+                "link": Object {
+                  "borderRadius": 2,
+                  "fill": "__use__series__color__",
+                  "opacity": 0.2,
+                  "stroke": "__use__series__color__",
+                  "strokeWidth": 0,
+                },
+                "linkGap": 2,
+                "node": Object {
+                  "borderRadius": 2,
+                  "fill": "#16C5C0",
+                  "stroke": "#FFFFFF",
+                  "strokeWidth": 0,
+                },
+                "nodeGap": 2,
+                "stepPadding": Object {
+                  "inner": 0.75,
+                  "outer": 0.25,
+                },
               },
               "goal": Object {
                 "arcBoxSamplePitch": 0.08726646259971647,
@@ -11377,7 +11784,7 @@ exports[`XYChart component split chart should render split chart if both, splitR
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.35)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -11403,11 +11810,11 @@ exports[`XYChart component split chart should render split chart if both, splitR
                 "nonFiniteText": "N/A",
                 "spacing": "small",
                 "textDarkColor": "#111C2C",
-                "textExtraDarkColor": "#1D2A3E",
-                "textExtraLightColor": "#CAD3E2",
+                "textExtraDarkColor": "#384861",
+                "textExtraLightColor": "#B4C1D5",
                 "textLightColor": "#E3E8F2",
-                "textSubtitleDarkColor": "#1D2A3E",
-                "textSubtitleLightColor": "#CAD3E2",
+                "textSubtitleDarkColor": "#384861",
+                "textSubtitleLightColor": "#B4C1D5",
                 "titleWeight": 500,
                 "titlesTextAlign": "left",
                 "valueFontSize": "default",
@@ -11455,7 +11862,7 @@ exports[`XYChart component split chart should render split chart if both, splitR
                   "radiusPadding": 10,
                   "spacing": 2,
                   "stemAngle": 0.7853981633974483,
-                  "textColor": "#1D2A3E",
+                  "textColor": "#384861",
                   "valueFont": Object {
                     "fontStyle": "normal",
                     "fontVariant": "normal",
@@ -11526,6 +11933,7 @@ exports[`XYChart component split chart should render split chart if both, splitR
               renderComplete={[Function]}
             />
           }
+          onAnnotationClick={[Function]}
           onBrushEnd={[Function]}
           onElementClick={[Function]}
           onPointerUpdate={[Function]}
@@ -12460,7 +12868,6 @@ exports[`XYChart component split chart should render split chart if splitColumnA
               },
             ]
           }
-          footer="default"
           headerFormatter={[Function]}
           type="vertical"
         />
@@ -12526,7 +12933,7 @@ exports[`XYChart component split chart should render split chart if splitColumnA
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.5)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -12547,7 +12954,7 @@ exports[`XYChart component split chart should render split chart if splitColumnA
                   "visible": true,
                 },
                 "axisPanelTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "sans-serif",
                   "fontSize": 10,
                   "padding": Object {
@@ -12557,7 +12964,7 @@ exports[`XYChart component split chart should render split chart if splitColumnA
                   "visible": true,
                 },
                 "axisTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                   "fontSize": 12,
                   "padding": Object {
@@ -12677,7 +13084,7 @@ exports[`XYChart component split chart should render split chart if splitColumnA
               },
               "bulletGraph": Object {
                 "angularTickLabelPadding": 10,
-                "barBackground": "#1D2A3E",
+                "barBackground": "#384861",
                 "border": "#E3E8F2",
                 "colorBands": Array [
                   "#AA87D1",
@@ -12687,7 +13094,7 @@ exports[`XYChart component split chart should render split chart if splitColumnA
                 "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                 "minHeight": 64,
                 "nonFiniteText": "N/A",
-                "textColor": "#1D2A3E",
+                "textColor": "#384861",
               },
               "chartMargins": Object {
                 "bottom": 0,
@@ -12714,11 +13121,13 @@ exports[`XYChart component split chart should render split chart if splitColumnA
                   "#FFC9C2",
                   "#EAAE01",
                   "#FCD883",
+                  "#B386F9",
+                  "#E2D3FE",
                 ],
               },
               "crosshair": Object {
                 "band": Object {
-                  "fill": "rgba(23, 80, 186, 0.04)",
+                  "fill": "rgba(23,80,186, 0.04)",
                   "visible": true,
                 },
                 "crossLine": Object {
@@ -12749,8 +13158,57 @@ exports[`XYChart component split chart should render split chart if splitColumnA
                   "buttonTextColor": "#FFFFFF",
                   "textColor": "#111C2C",
                 },
-                "scrollbarThumb": "#8E9FBC",
+                "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
+              },
+              "flow": Object {
+                "funnel": Object {
+                  "dropped": Object {
+                    "fill": "#ECF1F9",
+                  },
+                  "ratio": Object {
+                    "reference": "first",
+                    "textColor": "__use__adaptive__color__",
+                    "visible": true,
+                  },
+                },
+                "label": Object {
+                  "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
+                  "fontSize": 11,
+                  "fontStyle": "normal",
+                  "fontVariant": "normal",
+                  "fontWeight": 600,
+                  "padding": Object {
+                    "stack": 8,
+                    "step": 8,
+                  },
+                  "textColor": "#111C2C",
+                  "truncate": "end",
+                  "valueFont": Object {
+                    "fontWeight": 400,
+                  },
+                  "visible": true,
+                  "wrapLines": 2,
+                },
+                "link": Object {
+                  "borderRadius": 2,
+                  "fill": "__use__series__color__",
+                  "opacity": 0.2,
+                  "stroke": "__use__series__color__",
+                  "strokeWidth": 0,
+                },
+                "linkGap": 2,
+                "node": Object {
+                  "borderRadius": 2,
+                  "fill": "#16C5C0",
+                  "stroke": "#FFFFFF",
+                  "strokeWidth": 0,
+                },
+                "nodeGap": 2,
+                "stepPadding": Object {
+                  "inner": 0.75,
+                  "outer": 0.25,
+                },
               },
               "goal": Object {
                 "arcBoxSamplePitch": 0.08726646259971647,
@@ -12943,7 +13401,7 @@ exports[`XYChart component split chart should render split chart if splitColumnA
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.35)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -12969,11 +13427,11 @@ exports[`XYChart component split chart should render split chart if splitColumnA
                 "nonFiniteText": "N/A",
                 "spacing": "small",
                 "textDarkColor": "#111C2C",
-                "textExtraDarkColor": "#1D2A3E",
-                "textExtraLightColor": "#CAD3E2",
+                "textExtraDarkColor": "#384861",
+                "textExtraLightColor": "#B4C1D5",
                 "textLightColor": "#E3E8F2",
-                "textSubtitleDarkColor": "#1D2A3E",
-                "textSubtitleLightColor": "#CAD3E2",
+                "textSubtitleDarkColor": "#384861",
+                "textSubtitleLightColor": "#B4C1D5",
                 "titleWeight": 500,
                 "titlesTextAlign": "left",
                 "valueFontSize": "default",
@@ -13021,7 +13479,7 @@ exports[`XYChart component split chart should render split chart if splitColumnA
                   "radiusPadding": 10,
                   "spacing": 2,
                   "stemAngle": 0.7853981633974483,
-                  "textColor": "#1D2A3E",
+                  "textColor": "#384861",
                   "valueFont": Object {
                     "fontStyle": "normal",
                     "fontVariant": "normal",
@@ -13092,6 +13550,7 @@ exports[`XYChart component split chart should render split chart if splitColumnA
               renderComplete={[Function]}
             />
           }
+          onAnnotationClick={[Function]}
           onBrushEnd={[Function]}
           onElementClick={[Function]}
           onPointerUpdate={[Function]}
@@ -14019,7 +14478,6 @@ exports[`XYChart component split chart should render split chart if splitRowAcce
               },
             ]
           }
-          footer="default"
           headerFormatter={[Function]}
           type="vertical"
         />
@@ -14085,7 +14543,7 @@ exports[`XYChart component split chart should render split chart if splitRowAcce
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.5)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -14106,7 +14564,7 @@ exports[`XYChart component split chart should render split chart if splitRowAcce
                   "visible": true,
                 },
                 "axisPanelTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "sans-serif",
                   "fontSize": 10,
                   "padding": Object {
@@ -14116,7 +14574,7 @@ exports[`XYChart component split chart should render split chart if splitRowAcce
                   "visible": true,
                 },
                 "axisTitle": Object {
-                  "fill": "#1D2A3E",
+                  "fill": "#384861",
                   "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                   "fontSize": 12,
                   "padding": Object {
@@ -14236,7 +14694,7 @@ exports[`XYChart component split chart should render split chart if splitRowAcce
               },
               "bulletGraph": Object {
                 "angularTickLabelPadding": 10,
-                "barBackground": "#1D2A3E",
+                "barBackground": "#384861",
                 "border": "#E3E8F2",
                 "colorBands": Array [
                   "#AA87D1",
@@ -14246,7 +14704,7 @@ exports[`XYChart component split chart should render split chart if splitRowAcce
                 "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
                 "minHeight": 64,
                 "nonFiniteText": "N/A",
-                "textColor": "#1D2A3E",
+                "textColor": "#384861",
               },
               "chartMargins": Object {
                 "bottom": 0,
@@ -14273,11 +14731,13 @@ exports[`XYChart component split chart should render split chart if splitRowAcce
                   "#FFC9C2",
                   "#EAAE01",
                   "#FCD883",
+                  "#B386F9",
+                  "#E2D3FE",
                 ],
               },
               "crosshair": Object {
                 "band": Object {
-                  "fill": "rgba(23, 80, 186, 0.04)",
+                  "fill": "rgba(23,80,186, 0.04)",
                   "visible": true,
                 },
                 "crossLine": Object {
@@ -14308,8 +14768,57 @@ exports[`XYChart component split chart should render split chart if splitRowAcce
                   "buttonTextColor": "#FFFFFF",
                   "textColor": "#111C2C",
                 },
-                "scrollbarThumb": "#8E9FBC",
+                "scrollbarThumb": "#5A6D8C",
                 "scrollbarTrack": "#ECF1F9",
+              },
+              "flow": Object {
+                "funnel": Object {
+                  "dropped": Object {
+                    "fill": "#ECF1F9",
+                  },
+                  "ratio": Object {
+                    "reference": "first",
+                    "textColor": "__use__adaptive__color__",
+                    "visible": true,
+                  },
+                },
+                "label": Object {
+                  "fontFamily": "Inter, BlinkMacSystemFont, Helvetica, Arial, sans-serif",
+                  "fontSize": 11,
+                  "fontStyle": "normal",
+                  "fontVariant": "normal",
+                  "fontWeight": 600,
+                  "padding": Object {
+                    "stack": 8,
+                    "step": 8,
+                  },
+                  "textColor": "#111C2C",
+                  "truncate": "end",
+                  "valueFont": Object {
+                    "fontWeight": 400,
+                  },
+                  "visible": true,
+                  "wrapLines": 2,
+                },
+                "link": Object {
+                  "borderRadius": 2,
+                  "fill": "__use__series__color__",
+                  "opacity": 0.2,
+                  "stroke": "__use__series__color__",
+                  "strokeWidth": 0,
+                },
+                "linkGap": 2,
+                "node": Object {
+                  "borderRadius": 2,
+                  "fill": "#16C5C0",
+                  "stroke": "#FFFFFF",
+                  "strokeWidth": 0,
+                },
+                "nodeGap": 2,
+                "stepPadding": Object {
+                  "inner": 0.75,
+                  "outer": 0.25,
+                },
               },
               "goal": Object {
                 "arcBoxSamplePitch": 0.08726646259971647,
@@ -14502,7 +15011,7 @@ exports[`XYChart component split chart should render split chart if splitRowAcce
                 "point": Object {
                   "dimmed": Object {
                     "fill": "#FFFFFF",
-                    "stroke": "rgba(202, 211, 226, 0.15)",
+                    "stroke": "rgba(202, 211, 226, 0.35)",
                   },
                   "fill": "#FFFFFF",
                   "focused": Object {
@@ -14528,11 +15037,11 @@ exports[`XYChart component split chart should render split chart if splitRowAcce
                 "nonFiniteText": "N/A",
                 "spacing": "small",
                 "textDarkColor": "#111C2C",
-                "textExtraDarkColor": "#1D2A3E",
-                "textExtraLightColor": "#CAD3E2",
+                "textExtraDarkColor": "#384861",
+                "textExtraLightColor": "#B4C1D5",
                 "textLightColor": "#E3E8F2",
-                "textSubtitleDarkColor": "#1D2A3E",
-                "textSubtitleLightColor": "#CAD3E2",
+                "textSubtitleDarkColor": "#384861",
+                "textSubtitleLightColor": "#B4C1D5",
                 "titleWeight": 500,
                 "titlesTextAlign": "left",
                 "valueFontSize": "default",
@@ -14580,7 +15089,7 @@ exports[`XYChart component split chart should render split chart if splitRowAcce
                   "radiusPadding": 10,
                   "spacing": 2,
                   "stemAngle": 0.7853981633974483,
-                  "textColor": "#1D2A3E",
+                  "textColor": "#384861",
                   "valueFont": Object {
                     "fontStyle": "normal",
                     "fontVariant": "normal",
@@ -14651,6 +15160,7 @@ exports[`XYChart component split chart should render split chart if splitRowAcce
               renderComplete={[Function]}
             />
           }
+          onAnnotationClick={[Function]}
           onBrushEnd={[Function]}
           onElementClick={[Function]}
           onPointerUpdate={[Function]}

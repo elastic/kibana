@@ -9,8 +9,10 @@ import type {
   ClickTriggerEvent,
   MultiClickTriggerEvent,
   BrushTriggerEvent,
+  AnnotationClickTriggerEvent,
 } from '@kbn/charts-plugin/public';
 import type { ExpressionRendererEvent } from '@kbn/expressions-plugin/public';
+import type { OverlayPointClickEvent } from '@kbn/expression-xy-plugin/public';
 import type {
   DragDropOperation,
   LensEditSupportedActions,
@@ -31,6 +33,18 @@ export function isLensMultiFilterEvent(
 
 export function isLensBrushEvent(event: ExpressionRendererEvent): event is BrushTriggerEvent {
   return event.name === 'brush';
+}
+
+export function isLensAnnotationClickEvent(
+  event: ExpressionRendererEvent
+): event is AnnotationClickTriggerEvent {
+  return event.name === 'annotationClick';
+}
+
+export function isLensOverlayPointClickEvent(
+  event: ExpressionRendererEvent
+): event is OverlayPointClickEvent {
+  return event.name === 'overlayPointClick';
 }
 
 export function isLensEditEvent<T extends LensEditSupportedActions>(
@@ -55,4 +69,8 @@ export function isOperation(operationCandidate: unknown): operationCandidate is 
     operationCandidate !== null &&
     'columnId' in operationCandidate
   );
+}
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

@@ -19,7 +19,6 @@ project:
 dependsOn:
   - '@kbn/core'
   - '@kbn/data-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/spaces-plugin'
   - '@kbn/saved-objects-tagging-oss-plugin'
   - '@kbn/i18n'
@@ -40,13 +39,15 @@ dependsOn:
   - '@kbn/search-types'
   - '@kbn/unified-data-table'
   - '@kbn/core-saved-objects-api-server'
-  - '@kbn/core-http-browser-internal'
   - '@kbn/core-http-browser'
   - '@kbn/discover-utils'
-  - '@kbn/core-saved-objects-base-server-internal'
   - '@kbn/logging-mocks'
   - '@kbn/discover-session-constants'
   - '@kbn/esql-language'
+  - '@kbn/core-test-helpers-model-versions'
+  - '@kbn/core-http-browser-mocks'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod
@@ -59,6 +60,4 @@ fileGroups:
     - public/**/*
     - server/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

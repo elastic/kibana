@@ -10,11 +10,21 @@
 import typeDetect from 'type-detect';
 import { SchemaTypeError, SchemaTypesError } from '../errors';
 import { internals } from '../internals';
-import { META_FIELD_X_OAS_GET_ADDITIONAL_PROPERTIES } from '../oas_meta_fields';
+import {
+  META_FIELD_X_OAS_GET_ADDITIONAL_PROPERTIES,
+  META_FIELD_X_OAS_MAX_PROPERTIES,
+  META_FIELD_X_OAS_MIN_PROPERTIES,
+} from '../oas_meta_fields';
 import type { TypeOptions, ExtendsDeepOptions, UnknownOptions } from './type';
 import { Type } from './type';
 
-export type MapOfOptions<K, V> = TypeOptions<Map<K, V>> & UnknownOptions;
+export type MapOfOptions<K, V> = TypeOptions<Map<K, V>> &
+  UnknownOptions & {
+    /** Minimum number of entries the input must have. */
+    minSize?: number;
+    /** Maximum number of entries the input can have. Checked before validating any entry. */
+    maxSize?: number;
+  };
 
 export class MapOfType<K, V> extends Type<Map<K, V>> {
   private readonly keyType: Type<K>;
@@ -22,28 +32,41 @@ export class MapOfType<K, V> extends Type<Map<K, V>> {
   private readonly mapOptions: MapOfOptions<K, V>;
 
   constructor(keyType: Type<K>, valueType: Type<V>, options: MapOfOptions<K, V> = {}) {
+    options = { ...options };
     const defaultValue = options.defaultValue;
-    let schema = internals
-      .map()
-      .entries(keyType.getSchema(), valueType.getSchema())
-      .meta({
-        [META_FIELD_X_OAS_GET_ADDITIONAL_PROPERTIES]: () => valueType.getSchema(),
-      });
+    super(
+      () => {
+        const { minSize, maxSize } = options;
+        let schema = internals.map();
 
-    // Only set stripUnknown if we have an explicit value of unknowns
-    const { unknowns } = options;
-    if (unknowns) {
-      schema = schema.options({ stripUnknown: { objects: unknowns === 'ignore' } });
-    }
+        if (maxSize !== undefined) {
+          schema = schema.max(maxSize).meta({ [META_FIELD_X_OAS_MAX_PROPERTIES]: maxSize });
+        }
 
-    super(schema, {
-      ...options,
-      // Joi clones default values with `Hoek.clone`, and there is bug in cloning
-      // of Map/Set/Promise/Error: https://github.com/hapijs/hoek/issues/228.
-      // The only way to avoid cloning and hence the bug is to use function for
-      // default value instead.
-      defaultValue: defaultValue instanceof Map ? () => defaultValue : defaultValue,
-    });
+        if (minSize !== undefined) {
+          schema = schema.min(minSize).meta({ [META_FIELD_X_OAS_MIN_PROPERTIES]: minSize });
+        }
+
+        schema = schema.entries(keyType.getSchema(), valueType.getSchema()).meta({
+          [META_FIELD_X_OAS_GET_ADDITIONAL_PROPERTIES]: () => valueType.getSchema(),
+        });
+
+        // Only set stripUnknown if we have an explicit value of unknowns
+        const { unknowns } = options;
+        if (unknowns) {
+          schema = schema.options({ stripUnknown: { objects: unknowns === 'ignore' } });
+        }
+        return schema;
+      },
+      {
+        ...options,
+        // Joi clones default values with `Hoek.clone`, and there is bug in cloning
+        // of Map/Set/Promise/Error: https://github.com/hapijs/hoek/issues/228.
+        // The only way to avoid cloning and hence the bug is to use function for
+        // default value instead.
+        defaultValue: defaultValue instanceof Map ? () => defaultValue : defaultValue,
+      }
+    );
     this.keyType = keyType;
     this.valueType = valueType;
     this.mapOptions = options;
@@ -59,7 +82,7 @@ export class MapOfType<K, V> extends Type<Map<K, V>> {
 
   protected handleError(
     type: string,
-    { entryKey, reason, value }: Record<string, any>,
+    { entryKey, reason, value, limit, size }: Record<string, any>,
     path: string[]
   ) {
     switch (type) {
@@ -68,6 +91,10 @@ export class MapOfType<K, V> extends Type<Map<K, V>> {
         return `expected value of type [Map] or [object] but got [${typeDetect(value)}]`;
       case 'map.parse':
         return `could not parse map value from json input`;
+      case 'map.min':
+        return `map size is [${size}], but cannot be smaller than [${limit}]`;
+      case 'map.max':
+        return `map size is [${size}], but cannot be greater than [${limit}]`;
       case 'map.key':
       case 'map.value':
         const childPathWithIndex = path.slice();

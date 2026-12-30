@@ -6,20 +6,20 @@
  */
 
 import { isObject, transform, snakeCase, isEmpty } from 'lodash';
-import { fold } from 'fp-ts/Either';
-import { identity, pipe as v2Pipe } from 'fp-ts/function';
-import { pipe } from 'fp-ts/pipeable';
+import type { ZodType } from '@kbn/zod/v4';
+import { stringifyZodError } from '@kbn/zod-helpers';
 
 import type { ToastInputFields } from '@kbn/core/public';
 import { builderMap as customFieldsBuilder } from '../components/custom_fields/builder';
 import {
-  CaseRt,
-  CasesRt,
-  ConfigurationRt,
-  ConfigurationsRt,
-  UserActionsRt,
+  CaseSchema,
+  CasesSchema,
+  ConfigurationSchema,
+  ConfigurationsSchema,
+  UnifiedAttachmentsSchema,
+  UserActionsSchema,
 } from '../../common/types/domain';
-import { isAlertAttachmentType } from '../../common/utils/attachments';
+import { isAlertAttachmentType, isAttackAttachmentType } from '../../common/utils/attachments';
 import type {
   CasePatchRequest,
   CaseResolveResponse,
@@ -29,22 +29,25 @@ import type {
   SingleCaseMetricsResponse,
 } from '../../common/types/api';
 import {
-  CaseResolveResponseRt,
-  PatchCasesResponseRt,
-  CaseUserActionStatsResponseRt,
-  FindCasesContainingAllAlertsResponseRt,
-  SingleCaseMetricsResponseRt,
+  CaseResolveResponseSchema,
+  PatchCasesResponseSchema,
+  CaseUserActionStatsResponseSchema,
+  FindCasesContainingAllAlertsResponseSchema,
+  SingleCaseMetricsResponseSchema,
 } from '../../common/types/api';
 import type {
   Case,
   Cases,
   Configuration,
   Configurations,
+  UnifiedAttachments,
   User,
   UserActions,
 } from '../../common/types/domain';
-import { NO_ASSIGNEES_FILTERING_KEYWORD } from '../../common/constants';
-import { throwErrors } from '../../common/api';
+import {
+  CASE_OBSERVABLE_VALUE_SEARCH_FIELD,
+  NO_ASSIGNEES_FILTERING_KEYWORD,
+} from '../../common/constants';
 import type { CaseUI, ExtendedFieldFilter, FilterOptions, UpdateByKey } from './types';
 import * as i18n from './translations';
 import type { CustomFieldFactoryFilterOption } from '../components/custom_fields/types';
@@ -59,55 +62,45 @@ export const covertToSnakeCase = (obj: Record<string, unknown>) =>
 
 export const createToasterPlainError = (message: string) => new ToasterError([message]);
 
-export const decodeCaseResponse = (respCase?: Case) =>
-  pipe(CaseRt.decode(respCase), fold(throwErrors(createToasterPlainError), identity));
-
-export const decodeCaseResolveResponse = (respCase?: CaseResolveResponse) =>
-  pipe(
-    CaseResolveResponseRt.decode(respCase),
-    fold(throwErrors(createToasterPlainError), identity)
-  );
-
-export const decodeSingleCaseMetricsResponse = (respCase?: SingleCaseMetricsResponse) =>
-  pipe(
-    SingleCaseMetricsResponseRt.decode(respCase),
-    fold(throwErrors(createToasterPlainError), identity)
-  );
-
-export const decodeCasesResponse = (respCase?: Cases) =>
-  pipe(CasesRt.decode(respCase), fold(throwErrors(createToasterPlainError), identity));
-
-export const decodeCasesWithUpdateSummaryResponse = (response?: CasesPatchResponse) =>
-  pipe(PatchCasesResponseRt.decode(response), fold(throwErrors(createToasterPlainError), identity));
-
-export const decodeCaseConfigurationsResponse = (respCase?: Configurations) => {
-  return pipe(
-    ConfigurationsRt.decode(respCase),
-    fold(throwErrors(createToasterPlainError), identity)
-  );
+export const decodeWithToasterError = <T>(schema: ZodType<T>, value: unknown): T => {
+  const result = schema.safeParse(value);
+  if (result.success) return result.data;
+  throw new ToasterError([stringifyZodError(result.error)]);
 };
 
+export const decodeCaseResponse = (respCase?: Case) => decodeWithToasterError(CaseSchema, respCase);
+
+export const decodeCaseResolveResponse = (respCase?: CaseResolveResponse) =>
+  decodeWithToasterError(CaseResolveResponseSchema, respCase);
+
+export const decodeSingleCaseMetricsResponse = (respCase?: SingleCaseMetricsResponse) =>
+  decodeWithToasterError(SingleCaseMetricsResponseSchema, respCase);
+
+export const decodeCasesResponse = (respCase?: Cases) =>
+  decodeWithToasterError(CasesSchema, respCase);
+
+export const decodeCasesWithUpdateSummaryResponse = (response?: CasesPatchResponse) =>
+  decodeWithToasterError(PatchCasesResponseSchema, response);
+
+export const decodeUnifiedAttachmentsResponse = (respAttachments?: UnifiedAttachments) =>
+  decodeWithToasterError(UnifiedAttachmentsSchema, respAttachments);
+
+export const decodeCaseConfigurationsResponse = (respCase?: Configurations) =>
+  decodeWithToasterError(ConfigurationsSchema, respCase);
+
 export const decodeCaseConfigureResponse = (respCase?: Configuration) =>
-  pipe(ConfigurationRt.decode(respCase), fold(throwErrors(createToasterPlainError), identity));
+  decodeWithToasterError(ConfigurationSchema, respCase);
 
 export const decodeCaseUserActionsResponse = (respUserActions?: UserActions) =>
-  pipe(UserActionsRt.decode(respUserActions), fold(throwErrors(createToasterPlainError), identity));
+  decodeWithToasterError(UserActionsSchema, respUserActions);
 
 export const decodeCaseUserActionStatsResponse = (
   caseUserActionsStats: CaseUserActionStatsResponse
-) =>
-  pipe(
-    CaseUserActionStatsResponseRt.decode(caseUserActionsStats),
-    fold(throwErrors(createToasterPlainError), identity)
-  );
+) => decodeWithToasterError(CaseUserActionStatsResponseSchema, caseUserActionsStats);
 
 export const decodeFindAllAttachedAlertsResponse = (
   respCase?: FindCasesContainingAllAlertsResponse
-) =>
-  v2Pipe(
-    FindCasesContainingAllAlertsResponseRt.decode(respCase),
-    fold(throwErrors(createToasterPlainError), identity)
-  );
+) => decodeWithToasterError(FindCasesContainingAllAlertsResponseSchema, respCase);
 
 export const valueToUpdateIsSettings = (
   key: UpdateByKey['updateKey'],
@@ -134,8 +127,10 @@ export const createUpdateSuccessToaster = (
   key: UpdateByKey['updateKey'],
   value: UpdateByKey['updateValue']
 ): ToastInputFields => {
-  const caseHasAlerts = caseBeforeUpdate.comments.some((comment) =>
-    isAlertAttachmentType(comment.type)
+  // Attacks sync with the case status too, so turning the toggle on is worth confirming even
+  // when the case has no alerts attached.
+  const caseHasAlerts = caseBeforeUpdate.comments.some(
+    (comment) => isAlertAttachmentType(comment.type) || isAttackAttachmentType(comment.type)
   );
 
   const toast: ToastInputFields = {
@@ -288,6 +283,22 @@ export const parseExtendedFieldSearch = (search: string): ParsedExtendedFieldSea
 
   return { extendedFieldFilters, freeText };
 };
+
+/**
+ * Drops the observable values from the search fields of a one-character search. Their `wildcard`
+ * field indexes 3-character pieces: a two-character search still reads only the values holding a
+ * piece that starts with it, but a one-character search checks every value, however few match.
+ * The API still searches them when asked.
+ */
+export const getObservableValueSearchOverrides = ({
+  search,
+  searchFields,
+}: Pick<FilterOptions, 'search' | 'searchFields'>): Partial<FilterOptions> =>
+  [...search.trim()].length === 1 && searchFields.includes(CASE_OBSERVABLE_VALUE_SEARCH_FIELD)
+    ? {
+        searchFields: searchFields.filter((field) => field !== CASE_OBSERVABLE_VALUE_SEARCH_FIELD),
+      }
+    : {};
 
 export const getIncrementalIdSearchOverrides = (search: string) => {
   const incrementalIdRegEx = /^#(\d{1,50})\s*$/;

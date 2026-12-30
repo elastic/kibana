@@ -22,9 +22,10 @@ import {
 
 import { i18n } from '@kbn/i18n';
 
-import { ConnectorConfigurationComponent, ConnectorStatus } from '@kbn/search-connectors';
+import { ConnectorStatus } from '@kbn/search-connectors';
+import { ConnectorConfigurationComponent } from '@kbn/search-connectors/components';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../utils/use_kibana';
 import { hasNonEmptyAdvancedSnippet } from '../../utils/connector_helpers';
 
 import { ConnectorFilteringLogic } from '../search_index/connector/sync_rules/connector_filtering_logic';
@@ -45,7 +46,7 @@ import { docLinks } from '../shared/doc_links';
 export const ConnectorConfiguration: React.FC = () => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { connector, updateConnectorConfigurationStatus } = useValues(ConnectorViewLogic({ http }));
   const { connectorTypes: connectors, hasPlatinumLicense } = useAppContext();
   const { isSyncing, isWaitingForSync } = useValues(IndexViewLogic({ http }));
@@ -101,11 +102,11 @@ export const ConnectorConfiguration: React.FC = () => {
                 {connector.is_native
                   ? i18n.translate(
                       'xpack.contentConnectors.connector_detail.configurationConnector.badgeType.nativeConnector',
-                      { defaultMessage: 'Elastic managed connector' }
+                      { defaultMessage: 'Elastic managed content crawler' }
                     )
                   : i18n.translate(
                       'xpack.contentConnectors.connector_detail.configurationConnector.badgeType.connectorClient',
-                      { defaultMessage: 'Self-managed connector' }
+                      { defaultMessage: 'Self-managed content crawler' }
                     )}
               </EuiBadge>
             </EuiFlexItem>
@@ -143,7 +144,7 @@ export const ConnectorConfiguration: React.FC = () => {
                         })
                       }
                       subscriptionLink={docLinks.licenseManagement}
-                      stackManagementLink={http?.basePath.prepend(
+                      stackManagementLink={http.basePath.prepend(
                         '/app/management/stack/license_management'
                       )}
                     >

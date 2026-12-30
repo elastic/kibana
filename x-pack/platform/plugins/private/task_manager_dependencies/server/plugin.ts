@@ -34,8 +34,8 @@ export class TaskManagerDependenciesPlugin {
   public setup(_: CoreSetup, plugin: TaskManagerDependenciesPluginSetup) {
     plugin.encryptedSavedObjects.registerType({
       type: 'task',
-      attributesToEncrypt: new Set(['apiKey', 'uiamApiKey']),
-      attributesToIncludeInAAD: new Set(['id', 'taskType']),
+      attributesToEncrypt: new Set(['apiKey', 'uiamApiKey', 'encryptedCredential']),
+      attributesToIncludeInAAD: new Set(['id', 'taskType', 'credential']),
       enforceRandomId: false,
     });
 
@@ -43,6 +43,13 @@ export class TaskManagerDependenciesPlugin {
       type: 'api_key_to_invalidate',
       attributesToEncrypt: new Set(['uiamApiKey']),
       attributesToIncludeInAAD: new Set(['apiKeyId', 'createdAt']),
+    });
+
+    plugin.encryptedSavedObjects.registerType({
+      type: 'execution-credential',
+      attributesToEncrypt: new Set(['secrets']),
+      attributesToIncludeInAAD: new Set(['credentialType', 'ownerType', 'spaceId', 'params']),
+      enforceRandomId: false,
     });
 
     plugin.taskManager.registerCanEncryptedSavedObjects(plugin.encryptedSavedObjects.canEncrypt);
@@ -56,8 +63,9 @@ export class TaskManagerDependenciesPlugin {
   public start(core: CoreStart, plugin: TaskManagerDependenciesPluginStart) {
     plugin.taskManager.registerEncryptedSavedObjectsClient(
       plugin.encryptedSavedObjects.getClient({
-        includedHiddenTypes: ['task', 'api_key_to_invalidate'],
-      })
+        includedHiddenTypes: ['task', 'api_key_to_invalidate', 'execution-credential'],
+      }),
+      plugin.encryptedSavedObjects.isEncryptionError
     );
     plugin.taskManager.registerApiKeyInvalidateFn(
       plugin.security?.authc.apiKeys.invalidateAsInternalUser

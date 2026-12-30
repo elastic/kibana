@@ -36,8 +36,8 @@ const mockAuthenticateAndGetSpace = authenticateAndGetSpace as jest.MockedFuncti
 >;
 
 /**
- * An arbitrary producer identity. No production caller passes a
- * `generationSource` yet — this only exercises the opt-in mechanism.
+ * An arbitrary producer identity. Not a real producer: the AD Worker passes `watch_floor_ad_worker`.
+ * This only exercises the opt-in mechanism.
  */
 const TEST_GENERATION_SOURCE = 'test-producer';
 
@@ -246,6 +246,21 @@ describe('getPersistDiscoveriesStepDefinition', () => {
           with_replacements: false,
         },
       });
+    });
+
+    it('forwards `publicBaseUrl`, so the stored attack URL is absolute', async () => {
+      const stepDefinition = getPersistDiscoveriesStepDefinition({
+        adhocAttackDiscoveryDataClient: mockAdhocAttackDiscoveryDataClient,
+        getStartServices: mockGetStartServices,
+        logger: mockLogger,
+        publicBaseUrl: 'https://example.com/kibana',
+      });
+
+      await stepDefinition.handler(mockContext as never);
+
+      expect(mockValidateAttackDiscoveries).toHaveBeenCalledWith(
+        expect.objectContaining({ publicBaseUrl: 'https://example.com/kibana' })
+      );
     });
 
     describe('generation_source', () => {

@@ -19,6 +19,8 @@ import {
   GetLatestOutputHealthRequestSchema,
   GetLatestOutputHealthResponseSchema,
   GetOneOutputRequestSchema,
+  GetOutputAgentPolicyCountRequestSchema,
+  GetOutputAgentPolicyCountResponseSchema,
   GetOutputsRequestSchema,
   GetOutputsResponseSchema,
   OutputResponseSchema,
@@ -36,12 +38,14 @@ import {
   putOutputHandler,
   postLogstashApiKeyHandler,
   getLatestOutputHealth,
+  getOutputAgentPolicyCountHandler,
 } from './handler';
 
 export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .get({
       path: OUTPUT_API_ROUTES.LIST_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [
@@ -85,6 +89,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .get({
       path: OUTPUT_API_ROUTES.INFO_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [
@@ -128,6 +133,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .put({
       path: OUTPUT_API_ROUTES.UPDATE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],
@@ -165,6 +171,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .post({
       path: OUTPUT_API_ROUTES.CREATE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],
@@ -202,6 +209,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .delete({
       path: OUTPUT_API_ROUTES.DELETE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],
@@ -243,6 +251,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .post({
       path: OUTPUT_API_ROUTES.LOGSTASH_API_KEY_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],
@@ -280,6 +289,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .get({
       path: OUTPUT_API_ROUTES.GET_OUTPUT_HEALTH_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.READ],
@@ -312,5 +322,45 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
         },
       },
       getLatestOutputHealth
+    );
+
+  router.versioned
+    .get({
+      path: OUTPUT_API_ROUTES.GET_OUTPUT_AGENT_POLICY_COUNT_PATTERN,
+      access: 'internal',
+      security: {
+        authz: {
+          requiredPrivileges: [
+            FLEET_API_PRIVILEGES.SETTINGS.READ,
+            FLEET_API_PRIVILEGES.AGENT_POLICIES.READ,
+            FLEET_API_PRIVILEGES.AGENTS.READ,
+            FLEET_API_PRIVILEGES.INTEGRATIONS.READ,
+          ],
+        },
+      },
+      summary: 'Get output agent and policy count',
+    })
+    .addVersion(
+      {
+        version: API_VERSIONS.internal.v1,
+        validate: {
+          request: GetOutputAgentPolicyCountRequestSchema,
+          response: {
+            200: {
+              description: 'OK: A successful request.',
+              body: () => GetOutputAgentPolicyCountResponseSchema,
+            },
+            400: {
+              description: 'A bad request.',
+              body: genericErrorResponse,
+            },
+            404: {
+              description: 'Not found.',
+              body: genericErrorResponse,
+            },
+          },
+        },
+      },
+      getOutputAgentPolicyCountHandler
     );
 };

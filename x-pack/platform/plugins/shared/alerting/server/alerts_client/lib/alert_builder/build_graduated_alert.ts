@@ -28,6 +28,7 @@ import {
   ALERT_STATUS,
   ALERT_STATUS_ACTIVE,
   ALERT_TIME_RANGE,
+  ALERT_TRACKED,
   ALERT_UUID,
   ALERT_WORKFLOW_STATUS,
   EVENT_ACTION,
@@ -57,7 +58,7 @@ interface BuildGraduatedAlertOpts<
   LegacyState extends AlertInstanceState,
   LegacyContext extends AlertInstanceContext,
   ActionGroupIds extends string,
-  RecoveryActionGroupId extends string
+  RecoveryActionGroupId extends string,
 > {
   alert: Alert & AlertData;
   legacyAlert: LegacyAlert<LegacyState, LegacyContext, ActionGroupIds | RecoveryActionGroupId>;
@@ -98,7 +99,7 @@ export const buildGraduatedAlert = <
   LegacyState extends AlertInstanceState,
   LegacyContext extends AlertInstanceContext,
   ActionGroupIds extends string,
-  RecoveryActionGroupId extends string
+  RecoveryActionGroupId extends string,
 >({
   alert,
   legacyAlert,
@@ -154,6 +155,7 @@ export const buildGraduatedAlert = <
     [ALERT_MUTED]: isMuted,
     [ALERT_SNOOZED]: isSnoozed,
     [ALERT_SEVERITY_IMPROVING]: false,
+    [ALERT_TRACKED]: true,
     [ALERT_UUID]: legacyAlert.getUuid(),
     [ALERT_WORKFLOW_STATUS]: get(alert, ALERT_WORKFLOW_STATUS, 'open'),
     ...(alertState.duration ? { [ALERT_DURATION]: nanosToMicros(alertState.duration) } : {}),

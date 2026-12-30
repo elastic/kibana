@@ -14,10 +14,17 @@ import type {
 } from '../../../types';
 
 const rewriteBodyRequest: RewriteResponseCase<
-  Pick<ActionConnectorWithoutId, 'actionTypeId' | 'name' | 'config' | 'secrets'>
-> = ({ actionTypeId, ...res }) => ({
+  Pick<
+    ActionConnectorWithoutId,
+    'actionTypeId' | 'name' | 'config' | 'secrets' | 'isInboundEventsEnabled' | 'specVersion'
+  >
+> = ({ actionTypeId, isInboundEventsEnabled, specVersion, ...res }) => ({
   ...res,
   connector_type_id: actionTypeId,
+  ...(isInboundEventsEnabled !== undefined
+    ? { is_inbound_events_enabled: isInboundEventsEnabled }
+    : {}),
+  ...(specVersion !== undefined ? { spec_version: specVersion } : {}),
 });
 
 const rewriteBodyRes: RewriteRequestCase<
@@ -30,6 +37,8 @@ const rewriteBodyRes: RewriteRequestCase<
   is_system_action: isSystemAction,
   is_connector_type_deprecated: isConnectorTypeDeprecated,
   auth_mode: authMode,
+  spec_version: specVersion,
+  is_inbound_events_enabled: isInboundEventsEnabled,
   ...res
 }) => ({
   ...res,
@@ -40,6 +49,8 @@ const rewriteBodyRes: RewriteRequestCase<
   isSystemAction,
   isConnectorTypeDeprecated,
   ...(authMode !== undefined ? { authMode } : {}),
+  ...(isInboundEventsEnabled !== undefined ? { isInboundEventsEnabled } : {}),
+  ...(specVersion !== undefined ? { specVersion } : {}),
 });
 
 export async function createActionConnector({
@@ -48,7 +59,10 @@ export async function createActionConnector({
   id,
 }: {
   http: HttpSetup;
-  connector: Pick<ActionConnectorWithoutId, 'actionTypeId' | 'name' | 'config' | 'secrets'>;
+  connector: Pick<
+    ActionConnectorWithoutId,
+    'actionTypeId' | 'name' | 'config' | 'secrets' | 'isInboundEventsEnabled' | 'specVersion'
+  >;
   id?: string;
 }): Promise<ActionConnector> {
   const path = id

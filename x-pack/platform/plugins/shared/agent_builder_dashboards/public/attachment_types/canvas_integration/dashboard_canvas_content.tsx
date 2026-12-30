@@ -11,21 +11,22 @@ import type { ActionButton, AttachmentRenderProps } from '@kbn/agent-builder-bro
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { DashboardState } from '@kbn/as-code-dashboard-schema';
 import type { DashboardLocatorParams } from '@kbn/dashboard-plugin/common';
-import type { DashboardApi, DashboardRendererProps } from '@kbn/dashboard-plugin/public';
+import type {
+  DashboardApi,
+  DashboardCreationOptions,
+  DashboardRendererProps,
+} from '@kbn/dashboard-plugin/public';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 import type { UseEuiTheme } from '@elastic/eui';
 import { DashboardRenderer } from '@kbn/dashboard-plugin/public';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import type { DashboardAttachment } from '@kbn/agent-builder-dashboards-common/types';
+import { canvasDashboardApis } from '../../add_to_chat/canvas_dashboard_apis';
 import type { SavedObjectStatus } from './use_register_canvas_action_buttons';
 import { useDashboardPreviewUnifiedSearch } from './use_dashboard_preview_unified_search';
 import { useRegisterCanvasActionButtons } from './use_register_canvas_action_buttons';
 
 const dashboardCanvasContentStyles = {
-  actions: ({ euiTheme }: UseEuiTheme) =>
-    css({
-      padding: euiTheme.size.m,
-    }),
   renderer: ({ euiTheme }: UseEuiTheme) =>
     css({
       flex: 1,
@@ -73,6 +74,15 @@ export const DashboardCanvasContent = ({
 }) => {
   const [dashboardApi, setDashboardApi] = useState<DashboardApi | undefined>();
   const styles = useMemoCss(dashboardCanvasContentStyles);
+
+  useEffect(() => {
+    if (!dashboardApi) return;
+    canvasDashboardApis.add(dashboardApi);
+    return () => {
+      canvasDashboardApis.delete(dashboardApi);
+    };
+  }, [dashboardApi]);
+
   const [savedObjectStatus, setSavedObjectStatus] = useState<SavedObjectStatus>({
     status: 'idle',
   });
@@ -114,8 +124,9 @@ export const DashboardCanvasContent = ({
 
   const getCreationOptions = useCallback(
     () =>
-      Promise.resolve({
+      Promise.resolve<DashboardCreationOptions>({
         getInitialInput: () => ({ ...dashboardState, viewMode: 'view' as const }),
+        changedBy: ['agent'],
       }),
     [dashboardState]
   );

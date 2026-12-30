@@ -7,23 +7,34 @@
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { MockedLogger } from '@kbn/logging-mocks';
+import { z as z4 } from '@kbn/zod/v4';
 import { generateExecutorFunction } from './generate_executor_function';
+import { AllowlistDeniedError } from './connector_network_errors';
+import { RelayRequestError } from '../relay/relay_error';
 import { setConnectorActionErrorMeta, TEST_CONNECTOR_SUB_ACTION } from '@kbn/connector-specs';
 import type {
   ActionContext,
   BuildContext,
   ConnectorNetworkSettings,
   ConnectorSpec,
+  PlatformServices,
 } from '@kbn/connector-specs';
 import type { GetAxiosInstanceWithAuthFn, GetCredentialFn } from '../get_axios_instance';
 import { LeasePool } from '../lease_pool';
 import { createConnectorNetworkSettings } from './create_connector_network_settings';
 import type { ActionsConfigurationUtilities } from '../../actions_config';
-import { TaskErrorSource } from '@kbn/task-manager-plugin/server';
+import { createTaskRunError, TaskErrorSource } from '@kbn/task-manager-plugin/server';
 import { getErrorSource } from '@kbn/task-manager-plugin/server/task_running';
+import {
+  asAgentBuilderExecutionSource,
+  asNotificationExecutionSource,
+} from '../action_execution_source';
+import type { ActionExecutionSource } from '../action_execution_source';
+import type { RelayClientContract } from '../relay';
 
 describe('generateExecutorFunction', () => {
   const connectorId = 'test-connector-id';
+  const runContext = { conversationId: 'conv-1', executionId: 'exec-1' };
 
   let logger: MockedLogger;
   let mockGetAxiosInstanceWithAuth: jest.MockedFunction<GetAxiosInstanceWithAuthFn>;
@@ -33,6 +44,7 @@ describe('generateExecutorFunction', () => {
   let mockHandler: jest.Mock;
   let fakeLeasePool: LeasePool<unknown>;
   let mockNetwork: ConnectorNetworkSettings;
+  let mockPlatform: PlatformServices;
 
   const makeExecOptions = (params: Record<string, unknown>) =>
     ({
@@ -51,7 +63,7 @@ describe('generateExecutorFunction', () => {
       services: {} as never,
       configurationUtilities: {} as never,
       connectorUsageCollector: {} as never,
-    } as Parameters<ReturnType<typeof generateExecutorFunction>>[0]);
+    }) as Parameters<ReturnType<typeof generateExecutorFunction>>[0];
 
   beforeEach(() => {
     jest.resetAllMocks();
@@ -72,6 +84,10 @@ describe('generateExecutorFunction', () => {
       getCustomHostSettings: jest.fn(),
       getResponseSettings: jest.fn(),
     };
+    mockPlatform = {
+      resolveSrvHosts: jest.fn(),
+      buildTlsOptions: jest.fn(),
+    };
   });
 
   const makeActions = (handler: jest.Mock = mockHandler): ConnectorSpec['actions'] => ({
@@ -83,14 +99,18 @@ describe('generateExecutorFunction', () => {
     },
   });
 
-  const makeExecutor = (handler: jest.Mock = mockHandler) =>
+  const makeExecutorForActions = (actions: ConnectorSpec['actions']) =>
     generateExecutorFunction({
-      actions: makeActions(handler),
+      actions,
       getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
       getCredential: mockGetCredential,
       getClientLeasePool: () => fakeLeasePool,
       networkSettings: mockNetwork,
+      platform: mockPlatform,
     });
+
+  const makeExecutor = (handler: jest.Mock = mockHandler) =>
+    makeExecutorForActions(makeActions(handler));
 
   describe('successful execution', () => {
     it('returns status ok with handler result as data', async () => {
@@ -101,6 +121,24 @@ describe('generateExecutorFunction', () => {
       );
 
       expect(result).toEqual({ status: 'ok', data: { result: 'ok' }, actionId: connectorId });
+    });
+
+    it('passes the connector type to the axios instance factory for auth metrics', async () => {
+      const executor = generateExecutorFunction({
+        connectorTypeId: '.test_connector',
+        actions: makeActions(mockHandler),
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+
+      await executor(makeExecOptions({ subAction: 'testAction', subActionParams: {} }));
+
+      expect(mockGetAxiosInstanceWithAuth).toHaveBeenCalledWith(
+        expect.objectContaining({ connectorTypeId: '.test_connector' })
+      );
     });
 
     it('passes subActionParams to the handler', async () => {
@@ -133,8 +171,17 @@ describe('generateExecutorFunction', () => {
       );
     });
 
+    const makeRelay = () =>
+      ({
+        trigger: jest.fn(),
+        listBindings: jest.fn(),
+        readMessages: jest.fn(),
+        readThread: jest.fn(),
+        withRunContext: jest.fn(),
+      }) as unknown as jest.Mocked<RelayClientContract>;
+
     it('passes the Relay client in the handler context for relay-authenticated executions', async () => {
-      const relay = { trigger: jest.fn(), listBindings: jest.fn() };
+      const relay = makeRelay();
       const executor = generateExecutorFunction({
         actions: makeActions(),
         getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
@@ -142,6 +189,7 @@ describe('generateExecutorFunction', () => {
         getClientLeasePool: () => fakeLeasePool,
         getRelayClient: () => relay,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
       });
 
       const opts = makeExecOptions({ subAction: 'testAction', subActionParams: {} });
@@ -150,8 +198,10 @@ describe('generateExecutorFunction', () => {
       expect(mockHandler).toHaveBeenCalledWith(expect.objectContaining({ relay }), {});
     });
 
-    it('leaves the Relay client undefined for non-relay auth types even when one is configured', async () => {
-      const relay = { trigger: jest.fn(), listBindings: jest.fn() };
+    const executeWithRelay = async (
+      relay: RelayClientContract,
+      source: ActionExecutionSource<unknown>
+    ) => {
       const executor = generateExecutorFunction({
         actions: makeActions(),
         getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
@@ -159,12 +209,95 @@ describe('generateExecutorFunction', () => {
         getClientLeasePool: () => fakeLeasePool,
         getRelayClient: () => relay,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+      const opts = makeExecOptions({ subAction: 'testAction', subActionParams: {} });
+      await executor({ ...opts, source, secrets: { authType: 'relay', tenantKey: 'tenant-A' } });
+    };
+
+    it('scopes the Relay client to the run for an Agent Builder source with a run context', async () => {
+      const relay = makeRelay();
+      const scopedRelay = makeRelay();
+      relay.withRunContext.mockReturnValue(scopedRelay);
+
+      await executeWithRelay(
+        relay,
+        asAgentBuilderExecutionSource({ toolId: 'tool-1', runContext })
+      );
+
+      expect(relay.withRunContext).toHaveBeenCalledWith(runContext);
+      expect(mockHandler.mock.calls[0][0].relay).toBe(scopedRelay);
+    });
+
+    it.each([
+      [
+        'an Agent Builder source without a run context',
+        asAgentBuilderExecutionSource({ toolId: 'tool-1' }),
+      ],
+      [
+        'another source type',
+        asNotificationExecutionSource({ requesterId: 'workflows', connectorId }),
+      ],
+    ])('keeps the shared Relay client for %s', async (_label, source) => {
+      const relay = makeRelay();
+
+      await executeWithRelay(relay, source);
+
+      expect(mockHandler.mock.calls[0][0].relay).toBe(relay);
+      expect(relay.withRunContext).not.toHaveBeenCalled();
+    });
+
+    it('leaves the Relay client undefined for non-relay auth types even when one is configured', async () => {
+      const relay = makeRelay();
+      const executor = generateExecutorFunction({
+        actions: makeActions(),
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        getRelayClient: () => relay,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
       });
 
       const opts = makeExecOptions({ subAction: 'testAction', subActionParams: {} });
       await executor({ ...opts, secrets: { authType: 'bearer', token: 'secret' } });
 
       expect(mockHandler.mock.calls[0][0]).toHaveProperty('relay', undefined);
+    });
+
+    it('passes the connector JWT signer, and returns a signer failure as an action error', async () => {
+      const signJwt = jest.fn().mockRejectedValue(new Error('This connector has no signing key.'));
+      const getJwtSigner = jest.fn().mockReturnValue(signJwt);
+      const handler = jest.fn(async (ctx) => ctx.signJwt({ aud: 'receiver' }));
+      const executor = generateExecutorFunction({
+        actions: makeActions(handler),
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+        getJwtSigner,
+      });
+
+      const result = await executor(
+        makeExecOptions({ subAction: 'testAction', subActionParams: {} })
+      );
+
+      expect(getJwtSigner).toHaveBeenCalledWith(connectorId);
+      expect(signJwt).toHaveBeenCalledWith({ aud: 'receiver' });
+      expect(result).toMatchObject({
+        status: 'error',
+        message: 'This connector has no signing key.',
+        actionId: connectorId,
+      });
+    });
+
+    it('leaves the JWT signer undefined when the spec does not publish keys', async () => {
+      const executor = makeExecutor();
+
+      await executor(makeExecOptions({ subAction: 'testAction', subActionParams: {} }));
+
+      expect(mockHandler.mock.calls[0][0]).toHaveProperty('signJwt', undefined);
     });
 
     it('leaves the Relay client undefined when no Relay is configured', async () => {
@@ -228,6 +361,33 @@ describe('generateExecutorFunction', () => {
       });
     });
 
+    it("passes the token URLs declared for the connector's auth type", async () => {
+      const executor = generateExecutorFunction({
+        actions: makeActions(mockHandler),
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+        declaredTokenUrls: {
+          gcp_service_account: ['https://oauth2.googleapis.com/token'],
+          kubernetes_aks: ['https://login.microsoftonline.com/{tenantId}/oauth2/v2.0/token'],
+        },
+      });
+
+      await executor({
+        ...makeExecOptions({ subAction: 'testAction', subActionParams: {} }),
+        secrets: { authType: 'gcp_service_account', serviceAccountJson: '{}' },
+      });
+      await executor(makeExecOptions({ subAction: 'testAction', subActionParams: {} }));
+
+      expect(mockGetAxiosInstanceWithAuth).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ declaredTokenUrls: ['https://oauth2.googleapis.com/token'] })
+      );
+      expect(mockGetAxiosInstanceWithAuth.mock.calls[1][0]).not.toHaveProperty('declaredTokenUrls');
+    });
+
     it('passes fetchOptions max_content_length to getAxiosInstanceWithAuth', async () => {
       const executor = makeExecutor();
 
@@ -247,8 +407,8 @@ describe('generateExecutorFunction', () => {
     });
   });
 
-  describe('ctx.getClient - build receives networkSettings from generateExecutorFunction', () => {
-    it('passes networkSettings to clientType.build', async () => {
+  describe('ctx.getClient - build receives networkSettings and platform from generateExecutorFunction', () => {
+    it('passes networkSettings and platform to clientType.build', async () => {
       const fakeClient = { id: 'x' };
       const buildSpy = jest.fn().mockResolvedValue(fakeClient);
       const fakeClientType = {
@@ -273,13 +433,14 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => fakeLeasePool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { typed: fakeClientType },
       });
 
       await executor(makeExecOptions({ subAction: 'testAction', subActionParams: {} }));
 
       expect(buildSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ networkSettings: mockNetwork })
+        expect.objectContaining({ networkSettings: mockNetwork, platform: mockPlatform })
       );
       expect(buildSpy.mock.calls[0][0]).not.toHaveProperty('axiosInstance');
     });
@@ -309,6 +470,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => fakeLeasePool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { typed: fakeClientType },
       });
 
@@ -361,6 +523,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => fakeLeasePool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { typed: fakeClientType },
       });
 
@@ -405,6 +568,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => fakeLeasePool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { mcp: fakeClientType },
       });
 
@@ -443,6 +607,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => pool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { fake: fakeClientType },
       });
 
@@ -476,6 +641,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => pool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { unused: fakeClientType },
       });
 
@@ -507,6 +673,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => pool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { failing: fakeClientType },
       });
 
@@ -539,6 +706,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => pool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { typed: fakeClientType },
       });
 
@@ -583,6 +751,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => pool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { mcp: fakeClientType },
       });
 
@@ -626,6 +795,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => pool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { mcp: fakeClientType },
       });
 
@@ -678,6 +848,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => pool,
         networkSettings: network,
+        platform: mockPlatform,
         clientTypes: { mcp: fakeClientType },
       });
 
@@ -710,6 +881,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => pool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { wrapped: fakeClientType },
       });
 
@@ -732,7 +904,135 @@ describe('generateExecutorFunction', () => {
         status: 'error',
         message: 'direct handler failure',
         actionId: connectorId,
+        failure: { class: 'handler', errorName: 'Error' },
       });
+    });
+
+    it('invalidates the exact pooled client once for a terminal operation error and does not retry', async () => {
+      const staleClient = { id: 'stale' };
+      const freshClient = { id: 'fresh' };
+      let buildCount = 0;
+      const terminate = jest.fn().mockResolvedValue(undefined);
+      const callTool = jest
+        .fn()
+        .mockRejectedValueOnce(
+          Object.assign(new Error('session gone'), { code: 'UND_ERR_CLOSED' })
+        );
+      const fakeClientType = {
+        id: 'mcp',
+        build: jest.fn(async () => {
+          buildCount++;
+          return buildCount === 1 ? staleClient : freshClient;
+        }),
+        terminate,
+        shouldInvalidateOnError: jest.fn((err: unknown) => {
+          return (
+            typeof err === 'object' &&
+            err !== null &&
+            'code' in err &&
+            (err as { code?: string }).code === 'UND_ERR_CLOSED'
+          );
+        }),
+      };
+      const pool = new LeasePool<unknown>();
+      const handler = jest.fn(async (ctx: ActionContext) => {
+        const client = (await (ctx.getClient as unknown as GetClient)('mcp')) as { id: string };
+        await callTool(client);
+        return {};
+      });
+      const executor = generateExecutorFunction({
+        actions: { testAction: { isTool: true, scope: 'read', input: {} as never, handler } },
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => pool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+        clientTypes: { mcp: fakeClientType },
+      });
+
+      const first = await executor(
+        makeExecOptions({ subAction: 'testAction', subActionParams: {} })
+      );
+      expect(first).toMatchObject({
+        status: 'error',
+        message: 'session gone',
+      });
+      expect(callTool).toHaveBeenCalledTimes(1);
+      expect(terminate).toHaveBeenCalledTimes(1);
+      expect(terminate).toHaveBeenCalledWith(staleClient);
+
+      const second = await executor(
+        makeExecOptions({ subAction: 'testAction', subActionParams: {} })
+      );
+      expect(second).toEqual({ status: 'ok', data: {}, actionId: connectorId });
+      expect(buildCount).toBe(2);
+      expect(callTool).toHaveBeenCalledTimes(2);
+      expect(callTool).toHaveBeenLastCalledWith(freshClient);
+    });
+
+    it('defers termination of an invalidated client until a concurrent execution finishes', async () => {
+      const sharedClient = { id: 'shared' };
+      let signalTerminated!: () => void;
+      const terminated = new Promise<void>((resolve) => {
+        signalTerminated = resolve;
+      });
+      const terminate = jest.fn(async () => signalTerminated());
+      let finishSlow!: () => void;
+      const slowCall = new Promise<void>((resolve) => {
+        finishSlow = resolve;
+      });
+      const fakeClientType = {
+        id: 'mcp',
+        build: jest.fn().mockResolvedValue(sharedClient),
+        terminate,
+        shouldInvalidateOnError: jest.fn(() => true),
+      };
+      const pool = new LeasePool<unknown>();
+      const executor = generateExecutorFunction({
+        actions: {
+          slowAction: {
+            isTool: true,
+            scope: 'read',
+            input: {} as never,
+            handler: jest.fn(async (ctx: ActionContext) => {
+              await (ctx.getClient as unknown as GetClient)('mcp');
+              await slowCall;
+              return {};
+            }),
+          },
+          failingAction: {
+            isTool: true,
+            scope: 'read',
+            input: {} as never,
+            handler: jest.fn(async (ctx: ActionContext) => {
+              await (ctx.getClient as unknown as GetClient)('mcp');
+              throw new Error('session gone');
+            }),
+          },
+        },
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => pool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+        clientTypes: { mcp: fakeClientType },
+      });
+
+      const slow = executor(makeExecOptions({ subAction: 'slowAction', subActionParams: {} }));
+      await Promise.resolve();
+      const failed = await executor(
+        makeExecOptions({ subAction: 'failingAction', subActionParams: {} })
+      );
+
+      expect(failed).toMatchObject({ status: 'error', message: 'session gone' });
+      expect(terminate).not.toHaveBeenCalled();
+
+      finishSlow();
+      await slow;
+      await terminated;
+
+      expect(terminate).toHaveBeenCalledTimes(1);
+      expect(terminate).toHaveBeenCalledWith(sharedClient);
     });
 
     it('surfaces a request for an unknown client type id as an error result', async () => {
@@ -748,6 +1048,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => pool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: {},
       });
 
@@ -785,6 +1086,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => pool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { fake: fakeClientType },
       });
 
@@ -792,7 +1094,7 @@ describe('generateExecutorFunction', () => {
         ({
           ...makeExecOptions({ subAction: 'testAction', subActionParams: {} }),
           actionId: id,
-        } as Parameters<typeof executor>[0]);
+        }) as Parameters<typeof executor>[0];
 
       await executor(makeOptsFor('connector-1'));
       await executor(makeOptsFor('connector-2'));
@@ -836,6 +1138,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => pool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { fake: fakeClientType },
       });
 
@@ -870,6 +1173,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => pool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { fake: fakeClientType },
       });
 
@@ -898,6 +1202,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => fakeLeasePool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { fake: fakeClientType },
       });
 
@@ -931,6 +1236,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => fakeLeasePool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { fake: fakeClientType },
       });
 
@@ -966,6 +1272,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => pool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { fake: fakeClientType },
       });
 
@@ -1004,6 +1311,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => fakeLeasePool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
         clientTypes: { fake: fakeClientType },
       });
 
@@ -1041,6 +1349,116 @@ describe('generateExecutorFunction', () => {
     });
   });
 
+  describe('authentication constraints', () => {
+    const emptyInputSchema = z4.object({});
+    const makeConstrainedActions = (
+      unsupportedAuthTypeMessages?: Readonly<Record<string, string>>
+    ): ConnectorSpec['actions'] => ({
+      constrainedAction: {
+        supportedAuthTypes: ['oauth'],
+        ...(unsupportedAuthTypeMessages ? { unsupportedAuthTypeMessages } : {}),
+        input: emptyInputSchema,
+        handler: mockHandler,
+        scope: 'read',
+      },
+      availableAction: {
+        supportedAuthTypes: ['bearer'],
+        input: emptyInputSchema,
+        handler: mockHandler,
+        scope: 'read',
+      },
+      [TEST_CONNECTOR_SUB_ACTION]: {
+        input: emptyInputSchema,
+        handler: mockHandler,
+        scope: 'read',
+      },
+    });
+
+    it('executes when the configured auth type is supported', async () => {
+      const executor = makeExecutorForActions(makeConstrainedActions());
+
+      const result = await executor({
+        ...makeExecOptions({ subAction: 'constrainedAction', subActionParams: {} }),
+        secrets: { authType: 'oauth' },
+      });
+
+      expect(result.status).toBe('ok');
+      expect(mockHandler).toHaveBeenCalled();
+    });
+
+    it('rejects unsupported auth types before calling the handler', async () => {
+      const executor = makeExecutorForActions(makeConstrainedActions());
+
+      const result = await executor({
+        ...makeExecOptions({ subAction: 'constrainedAction', subActionParams: {} }),
+        secrets: { authType: 'bearer' },
+      });
+
+      expect(result).toEqual({
+        status: 'error',
+        message:
+          'Sub-action "constrainedAction" is not supported by authentication type "bearer". Available sub-actions: "availableAction".',
+        actionId: connectorId,
+        retry: false,
+        errorSource: TaskErrorSource.USER,
+        failure: { class: 'user' },
+      });
+      expect(mockHandler).not.toHaveBeenCalled();
+      expect(mockGetAxiosInstanceWithAuth).not.toHaveBeenCalled();
+    });
+
+    it('lists only actions that are enabled for the connector', async () => {
+      const executor = makeExecutorForActions(makeConstrainedActions());
+
+      const result = await executor({
+        ...makeExecOptions({ subAction: 'constrainedAction', subActionParams: {} }),
+        config: { selectedActions: ['constrainedAction'] },
+        secrets: { authType: 'bearer' },
+      });
+
+      expect(result.message).toBe(
+        'Sub-action "constrainedAction" is not supported by authentication type "bearer".'
+      );
+    });
+
+    it('uses the custom message for an unsupported auth type when provided', async () => {
+      const executor = makeExecutorForActions(
+        makeConstrainedActions({
+          bearer: 'Use OAuth to run this action.',
+        })
+      );
+
+      const result = await executor({
+        ...makeExecOptions({ subAction: 'constrainedAction', subActionParams: {} }),
+        secrets: { authType: 'bearer' },
+      });
+
+      expect(result).toEqual({
+        status: 'error',
+        message: 'Use OAuth to run this action.',
+        actionId: connectorId,
+        retry: false,
+        errorSource: TaskErrorSource.USER,
+        failure: { class: 'user' },
+      });
+      expect(mockHandler).not.toHaveBeenCalled();
+      expect(mockGetAxiosInstanceWithAuth).not.toHaveBeenCalled();
+    });
+
+    it('fails closed when a constrained action has no auth type', async () => {
+      const executor = makeExecutorForActions(makeConstrainedActions());
+
+      const result = await executor({
+        ...makeExecOptions({ subAction: 'constrainedAction', subActionParams: {} }),
+        config: {},
+        secrets: {},
+      });
+
+      expect(result.status).toBe('error');
+      expect(mockHandler).not.toHaveBeenCalled();
+    });
+  });
+
   describe('handler error handling', () => {
     it('returns status error with the error message when handler throws an Error', async () => {
       mockHandler.mockRejectedValue(new Error('handler failed'));
@@ -1055,6 +1473,7 @@ describe('generateExecutorFunction', () => {
         status: 'error',
         message: 'handler failed',
         actionId: connectorId,
+        failure: { class: 'handler', errorName: 'Error' },
       });
     });
 
@@ -1075,6 +1494,7 @@ describe('generateExecutorFunction', () => {
         status: 'error',
         message: 'maxContentLength size of 1048576 exceeded',
         actionId: connectorId,
+        failure: { class: 'handler', errorName: 'Error' },
         errorMeta: { contentLengthBytes: 10 * 1024 * 1024 },
       });
     });
@@ -1100,6 +1520,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => fakeLeasePool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
       });
 
       const result = await executor(
@@ -1110,6 +1531,7 @@ describe('generateExecutorFunction', () => {
         status: 'error',
         message: 'maxContentLength size of 1048576 exceeded',
         actionId: connectorId,
+        failure: { class: 'handler', errorName: 'Error' },
         errorMeta: { contentLengthBytes: 2048 },
       });
     });
@@ -1135,10 +1557,249 @@ describe('generateExecutorFunction', () => {
         status: 'error',
         message: 'maxContentLength size of 1048576 exceeded',
         actionId: connectorId,
+        failure: { class: 'handler', errorName: 'Error' },
         errorMeta: {
           contentLengthBytes: 20 * 1024 * 1024,
           estimatedOutputBytes: 28 * 1024 * 1024,
         },
+      });
+    });
+
+    describe('HTTP status and retry date', () => {
+      const now = Date.parse('2026-10-23T12:00:00Z');
+      const inSeconds = (seconds: number) => new Date(now + seconds * 1000);
+
+      const makeHttpError = (
+        status: number,
+        headers: Record<string, string> = {}
+      ): Error & { response: { status: number; headers: Record<string, string> } } =>
+        Object.assign(new Error(`Request failed with status code ${status}`), {
+          response: { status, headers },
+        });
+
+      const executeWithError = async (error: unknown) => {
+        mockHandler.mockRejectedValue(error);
+        return makeExecutor()(makeExecOptions({ subAction: 'testAction', subActionParams: {} }));
+      };
+
+      let dateNowSpy: jest.SpyInstance<number, []>;
+
+      beforeEach(() => {
+        dateNowSpy = jest.spyOn(Date, 'now').mockReturnValue(now);
+      });
+
+      afterEach(() => {
+        dateNowSpy.mockRestore();
+      });
+
+      it('returns the status code and retries at Retry-After seconds for a 429', async () => {
+        const result = await executeWithError(makeHttpError(429, { 'Retry-After': '30' }));
+
+        expect(result).toEqual({
+          status: 'error',
+          message: 'Request failed with status code 429',
+          actionId: connectorId,
+          failure: { class: 'vendor_4xx', statusCode: 429, errorName: 'Error' },
+          errorMeta: { statusCode: 429 },
+          retry: inSeconds(30),
+        });
+      });
+
+      it('retries at an HTTP-date Retry-After', async () => {
+        const retryAt = new Date(now + 90_000).toUTCString();
+
+        const result = await executeWithError(makeHttpError(503, { 'retry-after': retryAt }));
+
+        expect(result.retry).toEqual(inSeconds(90));
+      });
+
+      it('retries now for an HTTP-date Retry-After in the past', async () => {
+        const retryAt = new Date(now - 60_000).toUTCString();
+
+        const result = await executeWithError(makeHttpError(429, { 'retry-after': retryAt }));
+
+        expect(result.retry).toEqual(new Date(now));
+      });
+
+      it('falls back to a delta-seconds ratelimit-reset header', async () => {
+        const result = await executeWithError(makeHttpError(429, { 'ratelimit-reset': '12' }));
+
+        expect(result.retry).toEqual(inSeconds(12));
+      });
+
+      it('falls back to an epoch-seconds x-ratelimit-reset header', async () => {
+        const resetAt = String(now / 1000 + 45);
+
+        const result = await executeWithError(makeHttpError(403, { 'x-ratelimit-reset': resetAt }));
+
+        expect(result).toMatchObject({ errorMeta: { statusCode: 403 }, retry: inSeconds(45) });
+      });
+
+      it('uses the reset header when the quota is exhausted', async () => {
+        const result = await executeWithError(
+          makeHttpError(403, {
+            'x-ratelimit-remaining': '0',
+            'x-ratelimit-reset': String(now / 1000 + 45),
+          })
+        );
+
+        expect(result.retry).toEqual(inSeconds(45));
+      });
+
+      it('ignores the reset header on a 403 while quota remains', async () => {
+        const result = await executeWithError(
+          makeHttpError(403, {
+            'x-ratelimit-remaining': '4999',
+            'x-ratelimit-reset': String(now / 1000 + 45),
+          })
+        );
+
+        expect(result).toMatchObject({ errorMeta: { statusCode: 403 } });
+        expect(result).not.toHaveProperty('retry');
+      });
+
+      it('ignores a Retry-After too large to be a valid date', async () => {
+        const result = await executeWithError(
+          makeHttpError(429, { 'retry-after': '8640000000000' })
+        );
+
+        expect(result).toMatchObject({ errorMeta: { statusCode: 429 } });
+        expect(result).not.toHaveProperty('retry');
+      });
+
+      it('ignores a reset header too large to be a valid date', async () => {
+        const result = await executeWithError(
+          makeHttpError(429, { 'x-ratelimit-reset': '9000000000000' })
+        );
+
+        expect(result).not.toHaveProperty('retry');
+      });
+
+      it('prefers Retry-After over rate-limit reset headers', async () => {
+        const result = await executeWithError(
+          makeHttpError(429, { 'retry-after': '5', 'x-ratelimit-reset': '60' })
+        );
+
+        expect(result.retry).toEqual(inSeconds(5));
+      });
+
+      it('returns only the status code when no retry header is present', async () => {
+        const result = await executeWithError(makeHttpError(400));
+
+        expect(result.errorMeta).toEqual({ statusCode: 400 });
+        expect(result).not.toHaveProperty('retry');
+      });
+
+      it('ignores an unparseable Retry-After', async () => {
+        const result = await executeWithError(makeHttpError(429, { 'retry-after': 'soon' }));
+
+        expect(result.errorMeta).toEqual({ statusCode: 429 });
+        expect(result).not.toHaveProperty('retry');
+      });
+
+      it('keeps retry false for errors classified as user errors', async () => {
+        const error = createTaskRunError(
+          makeHttpError(429, { 'retry-after': '30' }),
+          TaskErrorSource.USER
+        );
+
+        const result = await executeWithError(error);
+
+        expect(result).toMatchObject({ retry: false, errorSource: TaskErrorSource.USER });
+      });
+
+      it('keeps connector-provided metadata alongside the status code', async () => {
+        const error = makeHttpError(413, { 'content-length': '2048' });
+        setConnectorActionErrorMeta(error, { estimatedOutputBytes: 4096 });
+
+        const result = await executeWithError(error);
+
+        expect(result.errorMeta).toEqual({
+          contentLengthBytes: 2048,
+          estimatedOutputBytes: 4096,
+          statusCode: 413,
+        });
+      });
+
+      it('classifies a vendor 5xx so an outage is not read as a connector bug', async () => {
+        const result = await executeWithError(makeHttpError(503));
+
+        expect(result).toMatchObject({ status: 'error', failure: { class: 'vendor_5xx' } });
+      });
+
+      it('names a crash on the response, which is what a changed vendor looks like', async () => {
+        let thrown: unknown;
+        try {
+          const response = { data: undefined } as { data?: { items: string[] } };
+          // eslint-disable-next-line @typescript-eslint/no-unused-expressions
+          response.data!.items.length;
+        } catch (err) {
+          thrown = err;
+        }
+
+        const result = await executeWithError(thrown);
+
+        expect(result).toMatchObject({
+          failure: { class: 'handler', errorName: 'TypeError' },
+        });
+      });
+
+      it('names a failure the connector raised deliberately', async () => {
+        const result = await executeWithError(new Error('no document id in the response'));
+
+        expect(result).toMatchObject({ failure: { class: 'handler', errorName: 'Error' } });
+      });
+
+      it('carries the vendor status alongside the class', async () => {
+        const result = await executeWithError(makeHttpError(429));
+
+        expect(result).toMatchObject({ failure: { class: 'vendor_4xx', statusCode: 429 } });
+      });
+
+      it('carries the status for a transport that is not axios', async () => {
+        const result = await executeWithError(
+          new RelayRequestError('/chat.postMessage', 503, 'upstream unavailable')
+        );
+
+        expect(result).toMatchObject({ failure: { class: 'vendor_5xx', statusCode: 503 } });
+      });
+
+      it('leaves the status out when the vendor never answered', async () => {
+        const result = await executeWithError(new Error('no document id in the response'));
+
+        expect(result.failure).not.toHaveProperty('statusCode');
+      });
+
+      it('classifies a transport failure as network', async () => {
+        const error = Object.assign(new Error('connect ECONNREFUSED'), {
+          request: {},
+          code: 'ECONNREFUSED',
+        });
+
+        const result = await executeWithError(error);
+
+        expect(result).toMatchObject({ status: 'error', failure: { class: 'network' } });
+      });
+
+      it('classifies an allowlist denial as denied, since the call never left Kibana', async () => {
+        const result = await executeWithError(new AllowlistDeniedError('target url is not added'));
+
+        expect(result).toMatchObject({ status: 'error', failure: { class: 'denied' } });
+      });
+
+      it('adds neither to errors without a response status', async () => {
+        const error = Object.assign(new Error('socket hang up'), {
+          response: { headers: { 'retry-after': '30' } },
+        });
+
+        const result = await executeWithError(error);
+
+        expect(result).toEqual({
+          status: 'error',
+          message: 'socket hang up',
+          actionId: connectorId,
+          failure: { class: 'handler', errorName: 'Error' },
+        });
       });
     });
 
@@ -1165,6 +1826,7 @@ describe('generateExecutorFunction', () => {
         status: 'error',
         message: 'string error',
         actionId: connectorId,
+        failure: { class: 'handler' },
       });
     });
 
@@ -1181,7 +1843,8 @@ describe('generateExecutorFunction', () => {
     it('returns status error with the allowedHosts message and no retry when ctx.client rejects with a policy error', async () => {
       const policyMessage =
         'target url "https://denied.example.com/api" is not added to the Kibana config xpack.actions.allowedHosts';
-      const policyError = new Error(policyMessage);
+      // What the axios allowlist interceptor throws for a denied host.
+      const policyError = new AllowlistDeniedError(policyMessage);
 
       const denyingClient = { get: jest.fn().mockRejectedValue(policyError) };
       mockGetAxiosInstanceWithAuth.mockResolvedValue(denyingClient as never);
@@ -1200,6 +1863,7 @@ describe('generateExecutorFunction', () => {
         status: 'error',
         message: policyMessage,
         actionId: connectorId,
+        failure: { class: 'denied', errorName: 'AllowlistDeniedError' },
       });
       expect(result).not.toHaveProperty('retry');
     });
@@ -1223,6 +1887,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => fakeLeasePool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
       });
 
       const result = await executor(
@@ -1253,6 +1918,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => fakeLeasePool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
       });
 
       const result = await executor(
@@ -1263,7 +1929,174 @@ describe('generateExecutorFunction', () => {
         status: 'error',
         message: 'connection failed',
         actionId: connectorId,
+        failure: { class: 'handler', errorName: 'Error' },
       });
+    });
+  });
+
+  describe('selectedActions enforcement', () => {
+    it('allows all actions when selectedActions is undefined (unset)', async () => {
+      const executor = generateExecutorFunction({
+        actions: makeActions(),
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+
+      const opts = makeExecOptions({ subAction: 'testAction', subActionParams: {} });
+      const result = await executor({ ...opts, config: { selectedActions: undefined } });
+
+      expect(result.status).toBe('ok');
+      expect(mockHandler).toHaveBeenCalled();
+    });
+
+    it('allows non-isTool actions when selectedActions is undefined (unset)', async () => {
+      const hitlHandler = jest.fn().mockResolvedValue({ ok: true });
+      const executor = generateExecutorFunction({
+        actions: {
+          toolAction: {
+            isTool: true,
+            scope: 'read' as const,
+            input: {} as never,
+            handler: mockHandler,
+          },
+          hitlAction: {
+            isTool: false,
+            scope: 'read' as const,
+            input: {} as never,
+            handler: hitlHandler,
+          },
+        },
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+
+      const opts = makeExecOptions({ subAction: 'hitlAction', subActionParams: {} });
+      const result = await executor({ ...opts, config: {} });
+
+      expect(result.status).toBe('ok');
+      expect(hitlHandler).toHaveBeenCalled();
+    });
+
+    it('allows execution when subAction is in selectedActions', async () => {
+      const executor = generateExecutorFunction({
+        actions: makeActions(),
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+
+      const opts = makeExecOptions({ subAction: 'testAction', subActionParams: {} });
+      const result = await executor({ ...opts, config: { selectedActions: ['testAction'] } });
+
+      expect(result.status).toBe('ok');
+      expect(mockHandler).toHaveBeenCalled();
+    });
+
+    it('allows non-isTool actions when explicitly listed in selectedActions', async () => {
+      const hitlHandler = jest.fn().mockResolvedValue({ ok: true });
+      const executor = generateExecutorFunction({
+        actions: {
+          hitlAction: {
+            isTool: false,
+            scope: 'read' as const,
+            input: {} as never,
+            handler: hitlHandler,
+          },
+        },
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+
+      const opts = makeExecOptions({ subAction: 'hitlAction', subActionParams: {} });
+      const result = await executor({ ...opts, config: { selectedActions: ['hitlAction'] } });
+
+      expect(result.status).toBe('ok');
+      expect(hitlHandler).toHaveBeenCalled();
+    });
+
+    it('throws and logs when subAction is not in selectedActions', async () => {
+      const executor = generateExecutorFunction({
+        actions: makeActions(),
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+
+      const opts = makeExecOptions({ subAction: 'testAction', subActionParams: {} });
+      await expect(
+        executor({ ...opts, config: { selectedActions: ['otherAction'] } })
+      ).rejects.toThrow(
+        "[Action][ExternalService] Action 'testAction' is not enabled for this connector."
+      );
+
+      expect(logger.error).toHaveBeenCalledWith(
+        "[Action][ExternalService] Action 'testAction' is not enabled for this connector."
+      );
+      expect(mockHandler).not.toHaveBeenCalled();
+    });
+
+    it('throws when selectedActions is an empty array', async () => {
+      const executor = generateExecutorFunction({
+        actions: makeActions(),
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+
+      const opts = makeExecOptions({ subAction: 'testAction', subActionParams: {} });
+      await expect(executor({ ...opts, config: { selectedActions: [] } })).rejects.toThrow(
+        "[Action][ExternalService] Action 'testAction' is not enabled for this connector."
+      );
+    });
+
+    it('allows _test even when selectedActions is a restricted allowlist', async () => {
+      const testHandler = jest.fn().mockResolvedValue({ connected: true });
+      const executor = generateExecutorFunction({
+        actions: {
+          testAction: {
+            isTool: true,
+            scope: 'read' as const,
+            input: {} as never,
+            handler: mockHandler,
+          },
+          [TEST_CONNECTOR_SUB_ACTION]: {
+            isTool: false,
+            scope: 'read' as const,
+            input: {} as never,
+            handler: testHandler,
+          },
+        },
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+
+      const opts = makeExecOptions({
+        subAction: TEST_CONNECTOR_SUB_ACTION,
+        subActionParams: {},
+      });
+      const result = await executor({ ...opts, config: { selectedActions: ['testAction'] } });
+
+      expect(result.status).toBe('ok');
+      expect(testHandler).toHaveBeenCalled();
+      expect(mockHandler).not.toHaveBeenCalled();
     });
   });
 
@@ -1283,6 +2116,7 @@ describe('generateExecutorFunction', () => {
         getCredential: mockGetCredential,
         getClientLeasePool: () => fakeLeasePool,
         networkSettings: mockNetwork,
+        platform: mockPlatform,
       });
 
       const result1 = await executor(
@@ -1296,6 +2130,57 @@ describe('generateExecutorFunction', () => {
       expect(result2).toEqual({ status: 'ok', data: { from: 'action2' }, actionId: connectorId });
       expect(handler1).toHaveBeenCalledTimes(1);
       expect(handler2).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('sessionCache', () => {
+    it('exposes sessionCache when connectorTokenClient is present on shared connectors', async () => {
+      const mockTokenClient = {
+        get: jest.fn().mockResolvedValue({
+          hasErrors: false,
+          connectorToken: {
+            id: 'shared:tok-1',
+            connectorId,
+            token: 'cached-sid',
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          },
+        }),
+      };
+      const handler = jest.fn(async (ctx: ActionContext) => ({
+        sid: await ctx.sessionCache?.get(),
+      }));
+      const executor = makeExecutor(handler);
+
+      const result = await executor({
+        ...makeExecOptions({ subAction: 'testAction', subActionParams: {} }),
+        connectorTokenClient: mockTokenClient as never,
+      });
+
+      expect(result).toEqual({ status: 'ok', data: { sid: 'cached-sid' }, actionId: connectorId });
+    });
+
+    it('omits sessionCache when connectorTokenClient is absent or authMode is per-user', async () => {
+      const seenCaches: Array<ActionContext['sessionCache']> = [];
+      const handler = jest.fn(async (ctx: ActionContext) => {
+        seenCaches.push(ctx.sessionCache);
+        return {};
+      });
+      const executor = makeExecutor(handler);
+
+      await executor(makeExecOptions({ subAction: 'testAction', subActionParams: {} }));
+      await executor({
+        ...makeExecOptions({ subAction: 'testAction', subActionParams: {} }),
+        connectorTokenClient: {} as never,
+        authMode: 'per-user',
+      });
+      await executor({
+        ...makeExecOptions({ subAction: 'testAction', subActionParams: {} }),
+        connectorTokenClient: {} as never,
+        secrets: { authType: 'oauth_authorization_code' },
+        authMode: undefined,
+      });
+
+      expect(seenCaches).toEqual([undefined, undefined, undefined]);
     });
   });
 });

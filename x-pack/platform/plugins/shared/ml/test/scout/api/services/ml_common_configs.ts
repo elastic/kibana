@@ -91,7 +91,7 @@ export const getADFqFilterStatsJobConfig1 = (jobId: string) =>
     allow_lazy_open: false,
     model_snapshot_retention_days: 0,
     results_index_name: '',
-  } satisfies estypes.MlJob);
+  }) satisfies estypes.MlJob;
 
 /**
  * Returns AD job config 2 used by get_filters_stats tests: max+min(responsetime) with one filter rule.
@@ -136,7 +136,33 @@ export const getADFqFilterStatsJobConfig2 = (jobId: string) =>
     allow_lazy_open: false,
     model_snapshot_retention_days: 0,
     results_index_name: '',
-  } satisfies estypes.MlJob);
+  }) satisfies estypes.MlJob;
+
+/**
+ * Returns a BM classification DFA job config sourcing from the ft_bank_marketing index.
+ * Source: FTR x-pack/platform/test/api_integration/apis/ml/notifications (BM_CLASSIFICATION_CONFIG)
+ */
+export const getDFABmClassificationJobConfig = (
+  dfaId: string
+): { id: string; [key: string]: unknown } => ({
+  id: dfaId,
+  description: 'Classification job based on the bank marketing dataset',
+  source: {
+    index: ['ft_bank_marketing'],
+    query: { match_all: {} },
+  },
+  analysis: {
+    classification: {
+      dependent_variable: 'y',
+      training_percent: 80,
+    },
+  },
+  analyzed_fields: { includes: [], excludes: [] },
+  model_memory_limit: '80mb',
+  allow_lazy_start: false,
+  max_num_threads: 1,
+  dest: { index: `user-${dfaId}` },
+});
 
 /**
  * Returns a datafeed config targeting the ft_farequote index for the given AD job.

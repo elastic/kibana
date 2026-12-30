@@ -14,6 +14,7 @@
 import type {
   AsCodeFilter,
   AsCodeConditionFilter,
+  AsCodeEsqlConditionFilter,
   AsCodeGroupFilter,
   AsCodeDSLFilter,
   AsCodeSpatialFilter,
@@ -98,6 +99,13 @@ export function isConditionFilter(filter: AsCodeFilter): filter is AsCodeConditi
 }
 
 /**
+ * Type guard to check if filter is a condition on a column created by an ES|QL query
+ */
+export function isEsqlConditionFilter(filter: AsCodeFilter): filter is AsCodeEsqlConditionFilter {
+  return filter.type === ASCODE_FILTER_TYPE.ESQL_CONDITION;
+}
+
+/**
  * Type guard to check if a condition filter has a range operator
  * Range filters are the only condition filters that can have a negate property
  */
@@ -145,12 +153,12 @@ export function isGroupCondition(
  * Validates that exactly one of condition, group, dsl, or spatial is present
  */
 export function isAsCodeFilter(filter: AsCodeFilter): boolean {
-  const hasCondition = isConditionFilter(filter);
+  const hasCondition = isConditionFilter(filter) || isEsqlConditionFilter(filter);
   const hasGroup = isGroupFilter(filter);
   const hasDSL = isDSLFilter(filter);
   const hasSpatial = isSpatialFilter(filter);
 
-  // Exactly one of the four must be true
+  // Exactly one of the four must be true (a condition can be a DSL or an ES|QL one)
   const count = [hasCondition, hasGroup, hasDSL, hasSpatial].filter(Boolean).length;
   return count === 1;
 }

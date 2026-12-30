@@ -13,8 +13,11 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 
 import type { PLATFORM_TYPE } from '../../../hooks';
-import { useFleetServerHostsForPolicy } from '../../../hooks';
-import { useStartServices, useKibanaVersion } from '../../../hooks';
+import {
+  useFleetServerHostsForPolicy,
+  FLEET_SERVER_FIPS_SUPPORTED_PLATFORMS,
+} from '../../../hooks';
+import { useStartServices, useKibanaVersion, useFleetStatus } from '../../../hooks';
 
 import { PlatformSelector } from '../..';
 
@@ -63,6 +66,7 @@ const InstallFleetServerStepContent: React.FunctionComponent<{
 }> = ({ serviceToken, fleetServerHost, fleetServerPolicyId, deploymentMode }) => {
   const { docLinks } = useStartServices();
   const kibanaVersion = useKibanaVersion();
+  const { isFipsEnabled } = useFleetStatus();
 
   const { esOutput, esOutputProxy, downloadSource, downloadSourceProxy } =
     useFleetServerHostsForPolicy(
@@ -73,36 +77,42 @@ const InstallFleetServerStepContent: React.FunctionComponent<{
         : null
     );
 
-  const installCommands = (
-    [
-      'linux_aarch64',
-      'linux_x86_64',
-      'mac_aarch64',
-      'mac_x86_64',
-      'windows',
-      'rpm_aarch64',
-      'rpm_x86_64',
-      'deb_aarch64',
-      'deb_x86_64',
-      'windows_msi',
-    ] as PLATFORM_TYPE[]
-  ).reduce((acc, platform) => {
-    acc[platform] = getInstallCommandForPlatform({
-      platform,
-      esOutputHost: esOutput?.hosts?.[0] ?? '<ELASTICSEARCH_HOST>',
-      esOutputProxy,
-      serviceToken: serviceToken ?? '',
-      policyId: fleetServerPolicyId,
-      fleetServerHost,
-      isProductionDeployment: deploymentMode === 'production',
-      sslCATrustedFingerprint: esOutput?.ca_trusted_fingerprint ?? undefined,
-      kibanaVersion,
-      downloadSource,
-      downloadSourceProxy,
-    });
+  const getInstallCommands = (isFips: boolean) =>
+    (
+      [
+        'linux_aarch64',
+        'linux_x86_64',
+        'mac_aarch64',
+        'mac_x86_64',
+        'windows',
+        'windows_arm64',
+        'rpm_aarch64',
+        'rpm_x86_64',
+        'deb_aarch64',
+        'deb_x86_64',
+        'windows_msi',
+      ] as PLATFORM_TYPE[]
+    ).reduce(
+      (acc, platform) => {
+        acc[platform] = getInstallCommandForPlatform({
+          platform,
+          esOutputHost: esOutput?.hosts?.[0] ?? '<ELASTICSEARCH_HOST>',
+          esOutputProxy,
+          serviceToken: serviceToken ?? '',
+          policyId: fleetServerPolicyId,
+          fleetServerHost,
+          isProductionDeployment: deploymentMode === 'production',
+          sslCATrustedFingerprint: esOutput?.ca_trusted_fingerprint ?? undefined,
+          kibanaVersion,
+          downloadSource,
+          downloadSourceProxy,
+          isFips,
+        });
 
-    return acc;
-  }, {} as Record<PLATFORM_TYPE, string>);
+        return acc;
+      },
+      {} as Record<PLATFORM_TYPE, string>
+    );
 
   return (
     <>
@@ -126,7 +136,10 @@ const InstallFleetServerStepContent: React.FunctionComponent<{
       <EuiSpacer size="l" />
 
       <PlatformSelector
-        installCommand={installCommands}
+        installCommand={getInstallCommands(false)}
+        fipsInstallCommand={getInstallCommands(true)}
+        defaultFipsEnabled={Boolean(isFipsEnabled)}
+        fipsSupportedPlatforms={FLEET_SERVER_FIPS_SUPPORTED_PLATFORMS}
         hasK8sIntegration={false}
         hasK8sIntegrationMultiPage={false}
         hasFleetServer={true}

@@ -8,8 +8,8 @@
  */
 
 import type { Observable } from 'rxjs';
-import type { UseEuiTheme } from '@elastic/eui';
 import type { monaco } from './monaco_imports';
+import type { KbnMonacoLanguageThemeResolver } from './languages/theming';
 
 export interface LangModuleType {
   ID: string;
@@ -18,7 +18,7 @@ export interface LangModuleType {
   foldingRangeProvider?: monaco.languages.FoldingRangeProvider;
   getSuggestionProvider?: Function;
   onLanguage?: () => void | Promise<void>;
-  languageThemeResolver?: (args: UseEuiTheme) => monaco.editor.IStandaloneThemeData;
+  languageThemeResolver?: KbnMonacoLanguageThemeResolver;
 }
 
 export interface CompleteLangModuleType extends LangModuleType {
@@ -45,7 +45,8 @@ interface LanguageProvidersModule<Deps = unknown, MarkerDataType = monaco.editor
 }
 
 export interface CustomLangModuleType<Deps = unknown, MarkerDataType = monaco.editor.IMarkerData>
-  extends Omit<LangModuleType, 'getSuggestionProvider' | 'onLanguage'>,
+  extends
+    Omit<LangModuleType, 'getSuggestionProvider' | 'onLanguage'>,
     LanguageProvidersModule<Deps, MarkerDataType> {
   onLanguage: NonNullable<LangModuleType['onLanguage']>;
 }

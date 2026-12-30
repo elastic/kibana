@@ -5,24 +5,37 @@
  * 2.0.
  */
 
+import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
 import { RulesClient } from '../../../../rules_client/rules_client';
 import { ApiKeyType } from '../../../../task_runner/types';
 import { TaskStatus } from '@kbn/task-manager-plugin/server';
 import { getBeforeSetup, setGlobalDate } from '../../../../rules_client/tests/lib';
 import { bulkMarkApiKeysForInvalidation } from '../../../../invalidate_pending_api_keys/bulk_mark_api_keys_for_invalidation';
-import { bulkMigrateLegacyActions } from '../../../../rules_client/lib';
+import {
+  bulkMigrateLegacyActions,
+  deleteLegacyActionsForRules,
+} from '../../../../rules_client/lib';
 import {
   API_KEY_PENDING_INVALIDATION_TYPE,
   RULE_SAVED_OBJECT_TYPE,
 } from '../../../../saved_objects';
 import { alertsServiceMock } from '../../../../alerts_service/alerts_service.mock';
 import { getRulesClientMockParams } from '../../../../test_utils';
+import { Frequency } from '@kbn/rrule';
+import { validateScheduleLimit } from '../get_schedule_frequency';
 
 jest.mock('../../../../rules_client/lib/siem_legacy_actions/migrate_legacy_actions', () => {
   return {
     bulkMigrateLegacyActions: jest.fn(),
   };
 });
+
+jest.mock(
+  '../../../../rules_client/lib/siem_legacy_actions/transform_and_delete_legacy_actions',
+  () => ({
+    deleteLegacyActionsForRules: jest.fn(),
+  })
+);
 
 jest.mock('../../../../invalidate_pending_api_keys/bulk_mark_api_keys_for_invalidation', () => ({
   bulkMarkApiKeysForInvalidation: jest.fn(),
@@ -117,6 +130,7 @@ describe('enable()', () => {
     });
     taskManager.get.mockResolvedValue(mockTask);
     (bulkMigrateLegacyActions as jest.Mock).mockResolvedValue([]);
+    (deleteLegacyActionsForRules as jest.Mock).mockReset();
   });
 
   describe('authorization', () => {
@@ -147,6 +161,33 @@ describe('enable()', () => {
         operation: 'enable',
         ruleTypeId: 'myType',
       });
+    });
+
+    test('rejects enabling the rule when the rule type params authorizer denies the persisted params', async () => {
+      // Simulates params persisted through a path that skips the authorizer (e.g. import).
+      const persistedParams = { responseActions: [{ actionTypeId: '.endpoint' }] };
+      encryptedSavedObjects.getDecryptedAsInternalUser.mockResolvedValue({
+        ...existingRule,
+        attributes: { ...existingRule.attributes, params: persistedParams },
+      });
+      const authorizeParams = jest
+        .fn()
+        .mockRejectedValue(new Error('Unauthorized to enable a privileged param'));
+      (rulesClientParams.ruleTypeRegistry.get as jest.Mock).mockReturnValue({
+        authorize: { params: { authorize: authorizeParams } },
+      });
+
+      await expect(rulesClient.enableRule({ id: '1' })).rejects.toThrowErrorMatchingInlineSnapshot(
+        `"Unauthorized to enable a privileged param"`
+      );
+
+      expect(authorizeParams).toHaveBeenCalledWith(
+        persistedParams,
+        expect.objectContaining({ request: rulesClientParams.request })
+      );
+      expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
+      expect(taskManager.schedule).not.toHaveBeenCalled();
+      expect(taskManager.bulkEnable).not.toHaveBeenCalled();
     });
   });
 
@@ -218,6 +259,7 @@ describe('enable()', () => {
         },
         updatedAt: '2019-02-12T21:01:22.479Z',
         updatedBy: 'elastic',
+        updatedByProfileUid: null,
         apiKey: 'MTIzOmFiYw==',
         apiKeyOwner: 'elastic',
         scheduledTaskId: 'task-123',
@@ -244,7 +286,9 @@ describe('enable()', () => {
       },
       { id: '1', overwrite: true, version: '123', references: [] }
     );
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('enables a rule that does not have an apiKey', async () => {
@@ -279,8 +323,10 @@ describe('enable()', () => {
         },
         updatedAt: '2019-02-12T21:01:22.479Z',
         updatedBy: 'elastic',
+        updatedByProfileUid: null,
         apiKey: 'MTIzOmFiYw==',
         apiKeyOwner: 'elastic',
+        apiKeyOwnerProfileUid: null,
         apiKeyCreatedByUser: false,
         scheduledTaskId: 'task-123',
         actions: [
@@ -306,7 +352,9 @@ describe('enable()', () => {
       },
       { id: '1', overwrite: true, version: '123', references: [] }
     );
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('does not leak stale uiamApiKey when enabling a rule without API key', async () => {
@@ -329,6 +377,55 @@ describe('enable()', () => {
     expect(writtenAttributes).not.toHaveProperty('uiamApiKeyExternal');
   });
 
+  test('invalidates the UIAM key a UIAM-only rule held once it gets a new key set', async () => {
+    const uiamApiKey = Buffer.from('uiam-id:essu_key').toString('base64');
+    encryptedSavedObjects.getDecryptedAsInternalUser.mockResolvedValue({
+      ...existingRuleWithoutApiKey,
+      attributes: {
+        ...existingRuleWithoutApiKey.attributes,
+        apiKeyOwner: 'service-account-id',
+        apiKeyCreatedByUser: false,
+        uiamApiKey,
+      },
+    });
+    rulesClientParams.createAPIKey.mockResolvedValueOnce({
+      apiKeysEnabled: true,
+      result: { id: '123', name: '123', api_key: 'abc' },
+    });
+
+    await rulesClient.enableRule({ id: '1' });
+
+    expect(unsecuredSavedObjectsClient.create.mock.calls[0][1]).toHaveProperty(
+      'apiKey',
+      'MTIzOmFiYw=='
+    );
+    expect(bulkMarkApiKeysForInvalidation).toHaveBeenCalledTimes(1);
+    expect(bulkMarkApiKeysForInvalidation).toHaveBeenCalledWith(
+      { apiKeys: [uiamApiKey] },
+      expect.any(Object),
+      expect.any(Object)
+    );
+  });
+
+  test('does not invalidate a user-created UIAM key when the rule gets a new key set', async () => {
+    encryptedSavedObjects.getDecryptedAsInternalUser.mockResolvedValue({
+      ...existingRuleWithoutApiKey,
+      attributes: {
+        ...existingRuleWithoutApiKey.attributes,
+        apiKeyCreatedByUser: true,
+        uiamApiKey: 'essu_user_key',
+      },
+    });
+    rulesClientParams.createAPIKey.mockResolvedValueOnce({
+      apiKeysEnabled: true,
+      result: { id: '123', name: '123', api_key: 'abc' },
+    });
+
+    await rulesClient.enableRule({ id: '1' });
+
+    expect(bulkMarkApiKeysForInvalidation).not.toHaveBeenCalled();
+  });
+
   test(`doesn't update already enabled alerts but ensures task is enabled`, async () => {
     encryptedSavedObjects.getDecryptedAsInternalUser.mockResolvedValueOnce({
       ...existingRuleWithoutApiKey,
@@ -340,9 +437,12 @@ describe('enable()', () => {
 
     await rulesClient.enableRule({ id: '1' });
     expect(rulesClientParams.getUserName).not.toHaveBeenCalled();
+    expect(rulesClientParams.getProfileUid).not.toHaveBeenCalled();
     expect(rulesClientParams.createAPIKey).not.toHaveBeenCalled();
     expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('sets API key when createAPIKey returns one', async () => {
@@ -367,6 +467,7 @@ describe('enable()', () => {
         apiKeyOwner: 'elastic',
         scheduledTaskId: 'task-123',
         updatedBy: 'elastic',
+        updatedByProfileUid: null,
         updatedAt: '2019-02-12T21:01:22.479Z',
         actions: [
           {
@@ -391,7 +492,9 @@ describe('enable()', () => {
       },
       { id: '1', overwrite: true, version: '123', references: [] }
     );
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('throws an error if API key creation throws', async () => {
@@ -424,7 +527,9 @@ describe('enable()', () => {
     expect(rulesClientParams.logger.error).toHaveBeenCalledWith(
       'enable(): Failed to load API key of alert 1: Fail'
     );
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('throws error when failing to load the saved object using SOC', async () => {
@@ -435,9 +540,51 @@ describe('enable()', () => {
       `"Fail to get"`
     );
     expect(rulesClientParams.getUserName).not.toHaveBeenCalled();
+    expect(rulesClientParams.getProfileUid).not.toHaveBeenCalled();
     expect(rulesClientParams.createAPIKey).not.toHaveBeenCalled();
     expect(unsecuredSavedObjectsClient.create).not.toHaveBeenCalled();
     expect(taskManager.bulkEnable).not.toHaveBeenCalled();
+  });
+
+  test('deletes the migrated legacy actions only after the rule is saved', async () => {
+    (bulkMigrateLegacyActions as jest.Mock).mockResolvedValue(['1']);
+
+    await rulesClient.enableRule({ id: '1' });
+
+    expect(deleteLegacyActionsForRules).toHaveBeenCalledWith(expect.anything(), ['1']);
+    expect(
+      (unsecuredSavedObjectsClient.create as jest.Mock).mock.invocationCallOrder[0]
+    ).toBeLessThan((deleteLegacyActionsForRules as jest.Mock).mock.invocationCallOrder[0]);
+  });
+
+  test('migrates again on the retry after a version conflict, and deletes the legacy actions once the retry saves', async () => {
+    (bulkMigrateLegacyActions as jest.Mock).mockResolvedValue(['1']);
+    unsecuredSavedObjectsClient.create.mockReset();
+    unsecuredSavedObjectsClient.create
+      .mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createConflictError(RULE_SAVED_OBJECT_TYPE, '1')
+      )
+      .mockResolvedValueOnce({} as never);
+
+    await rulesClient.enableRule({ id: '1' });
+
+    expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledTimes(2);
+    expect(bulkMigrateLegacyActions).toHaveBeenCalledTimes(2);
+    expect(deleteLegacyActionsForRules).toHaveBeenCalledTimes(1);
+    expect(deleteLegacyActionsForRules).toHaveBeenCalledWith(expect.anything(), ['1']);
+    expect(
+      (unsecuredSavedObjectsClient.create as jest.Mock).mock.invocationCallOrder[1]
+    ).toBeLessThan((deleteLegacyActionsForRules as jest.Mock).mock.invocationCallOrder[0]);
+  });
+
+  test('keeps the legacy actions when the rule saved object write fails, so the retry can migrate them', async () => {
+    (bulkMigrateLegacyActions as jest.Mock).mockResolvedValue(['1']);
+    unsecuredSavedObjectsClient.create.mockReset();
+    unsecuredSavedObjectsClient.create.mockRejectedValueOnce(new Error('Fail to update'));
+
+    await expect(rulesClient.enableRule({ id: '1' })).rejects.toThrow('Fail to update');
+
+    expect(deleteLegacyActionsForRules).not.toHaveBeenCalled();
   });
 
   test('throws when the rule saved object write fails', async () => {
@@ -452,6 +599,7 @@ describe('enable()', () => {
       `"Fail to update"`
     );
     expect(rulesClientParams.getUserName).toHaveBeenCalled();
+    expect(rulesClientParams.getProfileUid).toHaveBeenCalled();
     expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledTimes(1);
     expect(taskManager.bulkEnable).not.toHaveBeenCalled();
     // The rule already had a key, so enable reused it and minted nothing. The stored key is still
@@ -499,6 +647,36 @@ describe('enable()', () => {
     expect(bulkMarkApiKeysForInvalidation).not.toHaveBeenCalled();
   });
 
+  test('clones the caller API key instead of persisting it when the borrowed-key flag is set', async () => {
+    // A rule created disabled stores no key, so on enable the caller's declaration that its
+    // API key is borrowed (cloneApiKeysOnCreate) must mint a framework-owned clone rather
+    // than persist the borrowed credential.
+    const clientWithBorrowedKey = new RulesClient({
+      ...rulesClientParams,
+      cloneApiKeysOnCreate: true,
+    });
+    encryptedSavedObjects.getDecryptedAsInternalUser.mockResolvedValue(existingRuleWithoutApiKey);
+    rulesClientParams.isAuthenticationTypeAPIKey.mockReturnValue(true);
+    rulesClientParams.cloneAPIKey.mockResolvedValueOnce({
+      apiKeysEnabled: true,
+      result: { id: 'cloned', name: 'Alerting: myType/name', api_key: 'cloned-secret' },
+    });
+
+    await clientWithBorrowedKey.enableRule({ id: '1' });
+
+    expect(rulesClientParams.cloneAPIKey).toHaveBeenCalledWith('Alerting: myType/name');
+    expect(rulesClientParams.getAuthenticationAPIKey).not.toHaveBeenCalled();
+    expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
+      RULE_SAVED_OBJECT_TYPE,
+      expect.objectContaining({
+        enabled: true,
+        apiKey: Buffer.from('cloned:cloned-secret').toString('base64'),
+        apiKeyCreatedByUser: false,
+      }),
+      expect.anything()
+    );
+  });
+
   test('enables task when scheduledTaskId is defined and task exists', async () => {
     await rulesClient.enableRule({ id: '1' });
     expect(unsecuredSavedObjectsClient.get).not.toHaveBeenCalled();
@@ -510,7 +688,9 @@ describe('enable()', () => {
       }
     );
     expect(unsecuredSavedObjectsClient.create).toHaveBeenCalled();
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123']);
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(['task-123'], true, {
+      runRruleAtNextOccurrence: true,
+    });
   });
 
   test('throws error when enabling task fails', async () => {
@@ -711,6 +891,7 @@ describe('enable()', () => {
       `"Fail to schedule"`
     );
     expect(rulesClientParams.getUserName).toHaveBeenCalled();
+    expect(rulesClientParams.getProfileUid).toHaveBeenCalled();
     expect(taskManager.bulkEnable).not.toHaveBeenCalled();
     expect(taskManager.schedule).toHaveBeenCalled();
     expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledTimes(1);
@@ -773,6 +954,7 @@ describe('enable()', () => {
       `"Fail to update after scheduling task"`
     );
     expect(rulesClientParams.getUserName).toHaveBeenCalled();
+    expect(rulesClientParams.getProfileUid).toHaveBeenCalled();
     expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledTimes(1);
     expect(unsecuredSavedObjectsClient.update).toHaveBeenCalledTimes(1);
     expect(taskManager.schedule).toHaveBeenCalled();
@@ -833,7 +1015,7 @@ describe('enable()', () => {
   });
 
   describe('missing UIAM API key tagging', () => {
-    test('should add missing UIAM API key tag when enabling rule with missing UIAM key in serverless', async () => {
+    test('should defer missing UIAM API key tagging until rule execution', async () => {
       // Set up serverless environment
       const serverlessRulesClient = new RulesClient({
         ...rulesClientParams,
@@ -865,17 +1047,17 @@ describe('enable()', () => {
 
       await serverlessRulesClient.enableRule({ id: '1' });
 
-      // Verify the missing UIAM key tag was added
+      // Rule execution owns the missing UIAM key tag.
       expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
         'alert',
         expect.objectContaining({
-          tags: expect.arrayContaining(['existing-tag', 'Missing Elastic Cloud API Key']),
+          tags: ['existing-tag'],
         }),
         expect.anything()
       );
     });
 
-    test('should add missing UIAM API key tag when enabling rule without existing API key', async () => {
+    test('should preserve tags when enabling a rule without an existing API key', async () => {
       // Set up serverless environment
       const serverlessRulesClient = new RulesClient({
         ...rulesClientParams,
@@ -915,11 +1097,11 @@ describe('enable()', () => {
 
       await serverlessRulesClient.enableRule({ id: '1' });
 
-      // Verify the missing UIAM key tag was added
+      // Rule execution owns the missing UIAM key tag.
       expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
         'alert',
         expect.objectContaining({
-          tags: expect.arrayContaining(['existing-tag', 'Missing Elastic Cloud API Key']),
+          tags: ['existing-tag'],
         }),
         expect.anything()
       );
@@ -1004,6 +1186,51 @@ describe('enable()', () => {
         }),
         expect.anything()
       );
+    });
+  });
+  // The saved objects client is mocked, so these tests only cover the rules client logic.
+  // Until rrule rules can be created, the v18 create schema rejects saving them
+  // (see rule_model_versions.test.ts).
+  describe('rrule schedules', () => {
+    const mockRruleSchedule = {
+      rrule: {
+        freq: Frequency.DAILY,
+        interval: 1,
+        tzid: 'UTC',
+        byhour: [9],
+        byminute: [0],
+      },
+    };
+
+    const existingRruleRule = {
+      ...existingRule,
+      attributes: { ...existingRule.attributes, schedule: mockRruleSchedule },
+    };
+
+    beforeEach(() => {
+      encryptedSavedObjects.getDecryptedAsInternalUser.mockResolvedValue(existingRruleRule);
+      unsecuredSavedObjectsClient.get.mockResolvedValue(existingRruleRule);
+    });
+
+    // Without a dtstart the occurrence inherits the milliseconds of "now", the same way
+    // Task Manager builds the first run, so the rule's nextRun matches the task's runAt.
+    it('sets nextRun to the next rrule occurrence', async () => {
+      await rulesClient.enableRule({ id: '1' });
+
+      expect(unsecuredSavedObjectsClient.create).toHaveBeenCalledWith(
+        RULE_SAVED_OBJECT_TYPE,
+        expect.objectContaining({
+          schedule: mockRruleSchedule,
+          nextRun: '2019-02-13T09:00:00.479Z',
+        }),
+        expect.anything()
+      );
+    });
+
+    it('does not run the schedule limit check for rrule schedules', async () => {
+      await rulesClient.enableRule({ id: '1' });
+
+      expect(validateScheduleLimit).not.toHaveBeenCalled();
     });
   });
 });

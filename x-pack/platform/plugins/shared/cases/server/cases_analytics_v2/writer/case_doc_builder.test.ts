@@ -52,11 +52,11 @@ const fullCaseSO = (
         { typeKey: 'ipv4', value: '1.2.3.4', description: 'ip' },
       ] as never,
       customFields: [{ key: 'cf', type: 'text', value: 'x' }] as never,
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line @kbn/compat/typescript-naming-convention
       extended_fields: { riskScore_as_long: '42' },
       ...overrides,
     } as CasePersistedAttributes,
-  } as SavedObject<CasePersistedAttributes>);
+  }) as SavedObject<CasePersistedAttributes>;
 
 describe('buildCaseDoc', () => {
   it('sets @timestamp to updated_at when present', () => {
@@ -151,6 +151,13 @@ describe('buildCaseDoc', () => {
     expect(doc.case.observables).toBeUndefined();
   });
 
+  it('treats imported type keys as data even when they name object properties', () => {
+    const doc = buildCaseDoc(fullCaseSO({ observables: [] }), [
+      { typeKey: 'constructor', value: 'value' },
+    ]);
+    expect(doc.case.observables).toEqual({ constructor: ['value'] });
+  });
+
   it('skips observables without typeKey or value', () => {
     const doc = buildCaseDoc(
       fullCaseSO({
@@ -207,7 +214,7 @@ describe('buildCaseDoc', () => {
 
   it('passes extended_fields through as a plain object', () => {
     const doc = buildCaseDoc(fullCaseSO());
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line @kbn/compat/typescript-naming-convention
     expect(doc.case.extended_fields).toEqual({ riskScore_as_long: '42' });
   });
 

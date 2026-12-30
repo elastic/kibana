@@ -14,7 +14,7 @@
  *   version: 2023-10-31
  */
 
-import { z, lazySchema } from '@kbn/zod/v4';
+import { z, lazySchema, isoDateTime } from '@kbn/zod/v4';
 
 import {
   QueryOrUndefined,
@@ -54,12 +54,14 @@ export const CreateLiveQueryRequestBody = lazySchema(() =>
     ecs_mapping: ECSMappingOrUndefined.optional(),
     pack_id: PackIdOrUndefined.optional(),
     /**
-     * A list of alert IDs associated with the live query.
+     * A list of alert IDs associated with the live query. At most 100 distinct IDs are accepted. Every ID must refer to an alert you can read; otherwise the request fails with a 404. IDs must not be empty.
      */
     alert_ids: z
-      .array(z.string())
+      .array(z.string().min(1))
       .optional()
-      .describe('A list of alert IDs associated with the live query.'),
+      .describe(
+        'A list of alert IDs associated with the live query. At most 100 distinct IDs are accepted. Every ID must refer to an alert you can read; otherwise the request fails with a 404. IDs must not be empty.'
+      ),
     /**
      * A list of case IDs associated with the live query.
      */
@@ -99,15 +101,11 @@ export const CreateLiveQueryResponse = lazySchema(() =>
       /**
        * The timestamp when the action was created.
        */
-      '@timestamp': z
-        .string()
-        .datetime()
-        .optional()
-        .describe('The timestamp when the action was created.'),
+      '@timestamp': isoDateTime().optional().describe('The timestamp when the action was created.'),
       /**
        * The expiration date of the action.
        */
-      expiration: z.string().datetime().optional().describe('The expiration date of the action.'),
+      expiration: isoDateTime().optional().describe('The expiration date of the action.'),
       /**
        * The action type.
        */

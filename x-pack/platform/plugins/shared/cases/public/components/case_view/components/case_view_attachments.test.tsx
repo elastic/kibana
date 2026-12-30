@@ -15,24 +15,28 @@ import {
   externalReferenceAttachment,
 } from '../../../containers/mock';
 import type { CaseUI } from '../../../../common';
-import { renderWithTestingProviders } from '../../../common/mock';
+import { noDeleteCasesPermissions, renderWithTestingProviders } from '../../../common/mock';
 import { CaseViewAttachments } from './case_view_attachments';
 import { screen, waitFor } from '@testing-library/react';
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
 import { useGetCaseFileStats } from '../../../containers/use_get_case_file_stats';
 import { UnifiedAttachmentTypeRegistry } from '../../../client/attachment_framework/unified_attachment_registry';
 import userEvent from '@testing-library/user-event';
+import { useObservablesList } from '../../observables/use_observables_list';
+import { createObservablesListMock } from '../../observables/use_observables_list.mock';
 
 jest.mock('../../../containers/use_get_case_file_stats');
 jest.mock('../../../common/navigation/hooks');
-jest.mock('../use_case_observables', () => ({
-  useCaseObservables: jest.fn(() => ({ observables: [], isLoading: false })),
+jest.mock('../../observables/use_observables_list', () => ({
+  ...jest.requireActual('../../observables/use_observables_list'),
+  useObservablesList: jest.fn(),
 }));
 jest.mock('./sidebar/sidebar_toggle_button', () => ({
   SidebarToggleButton: () => <div data-test-subj="case-view-sidebar-toggle" />,
 }));
 
 const useGetCaseFileStatsMock = useGetCaseFileStats as jest.Mock;
+const useObservablesListMock = useObservablesList as jest.Mock;
 
 const caseData: CaseUI = basicCase;
 
@@ -98,6 +102,9 @@ describe('Case View Attachments tab', () => {
     // filter selected in one test does not leak into the next.
     localStorage.clear();
     useGetCaseFileStatsMock.mockReturnValue({ data: fileStatsData });
+    useObservablesListMock.mockReturnValue(
+      createObservablesListMock({ observables: [], total: 0 })
+    );
   });
 
   afterEach(() => {
@@ -269,6 +276,57 @@ describe('Case View Attachments tab', () => {
     ).not.toBeInTheDocument();
   });
 
+  describe('removal', () => {
+    const buildRemovableRegistry = () => {
+      const registry = new UnifiedAttachmentTypeRegistry();
+      registry.register({
+        id: 'security.alert',
+        getLabel: () => 'Alerts',
+        getIcon: () => 'bell',
+        getCreationActivity: () => ({ event: 'added an alert' }),
+        getAttachmentList: () => ({
+          children: ({ onRemove }) => (
+            <div data-test-subj="test-alerts-table">{onRemove ? 'removable' : 'read-only'}</div>
+          ),
+        }),
+        schema: z.object({}),
+      });
+      return registry;
+    };
+    const caseWithAlert: CaseUI = { ...basicCase, comments: [alertComment] };
+
+    it('passes onRemove to the sections when the user can delete', () => {
+      renderWithTestingProviders(
+        <CaseViewAttachments
+          caseData={caseWithAlert}
+          onSearch={onSearchMock}
+          onUpdateField={onUpdateFieldMock}
+        />,
+        { wrapperProps: { unifiedAttachmentTypeRegistry: buildRemovableRegistry() } }
+      );
+
+      expect(screen.getByTestId('test-alerts-table')).toHaveTextContent('removable');
+    });
+
+    it('does not pass onRemove to the sections without the delete permission', () => {
+      renderWithTestingProviders(
+        <CaseViewAttachments
+          caseData={caseWithAlert}
+          onSearch={onSearchMock}
+          onUpdateField={onUpdateFieldMock}
+        />,
+        {
+          wrapperProps: {
+            unifiedAttachmentTypeRegistry: buildRemovableRegistry(),
+            permissions: noDeleteCasesPermissions(),
+          },
+        }
+      );
+
+      expect(screen.getByTestId('test-alerts-table')).toHaveTextContent('read-only');
+    });
+  });
+
   it('collapses and expands every visible attachment section', async () => {
     const unifiedAttachmentTypeRegistry = buildRegistry();
     const caseWithComments: CaseUI = {
@@ -417,6 +475,67 @@ describe('Case View Attachments tab', () => {
     expect(screen.queryByTestId('case-view-attachment-accordion-file')).not.toBeInTheDocument();
   });
 
+  describe('observables search', () => {
+    const renderSearch = (searchTerm: string) =>
+      renderWithTestingProviders(
+        <CaseViewAttachments
+          caseData={caseData}
+          onSearch={onSearchMock}
+          searchTerm={searchTerm}
+          onUpdateField={onUpdateFieldMock}
+        />,
+        {
+          wrapperProps: {
+            unifiedAttachmentTypeRegistry: buildRegistry(),
+            license: platinumLicense,
+          },
+        }
+      );
+
+    it('lists the observables a page at a time for the search, once they can show', () => {
+      renderSearch('10.0');
+
+      expect(useObservablesListMock).toHaveBeenCalledWith({
+        caseId: caseData.id,
+        searchTerm: '10.0',
+        enabled: true,
+      });
+    });
+
+    it('does not list the observables when the license does not allow them', () => {
+      renderWithTestingProviders(
+        <CaseViewAttachments
+          caseData={caseData}
+          onSearch={onSearchMock}
+          onUpdateField={onUpdateFieldMock}
+        />,
+        { wrapperProps: { unifiedAttachmentTypeRegistry: buildRegistry(), license: basicLicense } }
+      );
+
+      expect(useObservablesListMock).toHaveBeenCalledWith(
+        expect.objectContaining({ enabled: false })
+      );
+    });
+
+    it('hides the observables when the search matches none', () => {
+      useObservablesListMock.mockReturnValue(
+        createObservablesListMock({ observables: [], total: 0, searchMatchesNone: true })
+      );
+      renderSearch('foobar');
+
+      expect(
+        screen.queryByTestId('case-view-attachment-accordion-observables')
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows the observables the search matches', () => {
+      useObservablesListMock.mockReturnValue(createObservablesListMock());
+      renderSearch('10.0');
+
+      expect(screen.getByTestId('case-view-attachment-accordion-observables')).toBeInTheDocument();
+    });
+  });
+
   it('renders the empty state when the case has no attachments and observables is unavailable', () => {
     // e.g. observability: no observables accordion, so an empty case would
     // otherwise render a blank tab.
@@ -514,6 +633,7 @@ describe('Case View Attachments tab', () => {
     const caseWithAlertAndObservable: CaseUI = {
       ...basicCase,
       comments: [alertComment],
+      totalObservables: 1,
       observables: [
         {
           id: 'obs-1',

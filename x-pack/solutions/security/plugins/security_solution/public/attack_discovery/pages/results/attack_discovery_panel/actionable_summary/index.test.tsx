@@ -7,19 +7,21 @@
 
 import { render, screen, fireEvent } from '@testing-library/react';
 import React from 'react';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
-import { createExpandableFlyoutApiMock } from '../../../../../common/mock/expandable_flyout';
 
 import { ActionableSummary } from '.';
 import { TestProviders } from '../../../../../common/mock';
+import { useAgentBuilderAvailability } from '../../../../../agent_builder/hooks/use_agent_builder_availability';
 import { mockAttackDiscovery } from '../../../mock/mock_attack_discovery';
+import { getMockAttackDiscoveryAlerts } from '../../../mock/mock_attack_discovery_alerts';
 import { useKibana } from '../../../../../common/lib/kibana';
 import { SECURITY_FEATURE_ID } from '../../../../../../common';
 import { useFlyoutApi } from '../../../../../flyout_v2/use_flyout_api';
 import { createFlyoutApiMock } from '../../../../../flyout_v2/use_flyout_api.mock';
 
 jest.mock('../../../../../common/lib/kibana');
-jest.mock('@kbn/expandable-flyout');
+jest.mock('../../../../../agent_builder/hooks/use_agent_builder_availability', () => ({
+  useAgentBuilderAvailability: jest.fn(),
+}));
 jest.mock('../../../../../flyout_v2/use_flyout_api');
 
 jest.mock(
@@ -38,18 +40,17 @@ describe('ActionableSummary', () => {
     '3bdc7952-a334-4d95-8092-cd176546e18a': 'bar.username',
   };
 
-  const mockOpenRightPanel = jest.fn();
-  const mockUseExpandableFlyoutApi = useExpandableFlyoutApi as jest.MockedFunction<
-    typeof useExpandableFlyoutApi
-  >;
+  const flyoutApi = createFlyoutApiMock();
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUseExpandableFlyoutApi.mockReturnValue({
-      ...createExpandableFlyoutApiMock(),
-      openRightPanel: mockOpenRightPanel,
-    });
-    jest.mocked(useFlyoutApi).mockReturnValue(createFlyoutApiMock());
+    jest
+      .mocked(useAgentBuilderAvailability)
+      .mockImplementation(
+        jest.requireActual('../../../../../agent_builder/hooks/use_agent_builder_availability')
+          .useAgentBuilderAvailability
+      );
+    jest.mocked(useFlyoutApi).mockReturnValue(flyoutApi);
   });
 
   describe('when entities with replacements are provided', () => {
@@ -72,10 +73,13 @@ describe('ActionableSummary', () => {
       expect(screen.getAllByTestId('entityButton')[1]).toHaveTextContent('bar.username');
     });
 
-    it('opens the right panel when an entity badge is clicked', () => {
+    it('opens the host flyout when an entity badge is clicked', () => {
       const entityButton = screen.getAllByTestId('entityButton')[0];
       fireEvent.click(entityButton);
-      expect(mockOpenRightPanel).toHaveBeenCalledTimes(1);
+      expect(flyoutApi.openHostFlyout).toHaveBeenCalledTimes(1);
+      expect(flyoutApi.openHostFlyout).toHaveBeenCalledWith(
+        expect.objectContaining({ hostName: 'foo.hostname' })
+      );
     });
   });
 
@@ -180,6 +184,46 @@ describe('ActionableSummary', () => {
 
     it('renders a disabled badge with the username value', () => {
       expect(screen.getAllByTestId('disabledActionsBadge')[1]).toHaveTextContent('bar.username');
+    });
+  });
+
+  describe('Add to chat', () => {
+    beforeEach(() => {
+      jest.mocked(useAgentBuilderAvailability).mockReturnValue({
+        hasAgentBuilderPrivilege: true,
+        hasValidAgentBuilderLicense: true,
+        isAgentBuilderEnabled: true,
+        isAgentChatExperienceEnabled: true,
+      });
+    });
+
+    it('renders Add to chat for a persisted discovery', () => {
+      const [persistedAttackDiscovery] = getMockAttackDiscoveryAlerts();
+
+      render(
+        <TestProviders>
+          <ActionableSummary
+            attackDiscovery={persistedAttackDiscovery}
+            replacements={mockReplacements}
+          />
+        </TestProviders>
+      );
+
+      expect(screen.getByTestId('newAgentBuilderAttachment')).toBeInTheDocument();
+    });
+
+    // Only a persisted discovery can be attached, so a no-op action is not offered.
+    it('does not render Add to chat for a discovery that is not persisted', () => {
+      render(
+        <TestProviders>
+          <ActionableSummary
+            attackDiscovery={mockAttackDiscovery}
+            replacements={mockReplacements}
+          />
+        </TestProviders>
+      );
+
+      expect(screen.queryByTestId('newAgentBuilderAttachment')).not.toBeInTheDocument();
     });
   });
 });

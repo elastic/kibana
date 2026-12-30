@@ -34,12 +34,17 @@ import {
   apiIsOfType,
   apiPublishesTitle,
   getInheritedViewMode,
+  getTitle,
   type PublishesSavedObjectId,
   type PublishesUnifiedSearch,
 } from '@kbn/presentation-publishing';
 import { apiPublishesESQLVariables } from '@kbn/esql-types';
 import { toMountPoint } from '@kbn/react-kibana-mount';
-import { CSV_REPORTING_ACTION } from '@kbn/reporting-export-types-csv-common';
+import {
+  CSV_JOB_TYPE,
+  CSV_JOB_TYPE_V2,
+  CSV_REPORTING_ACTION,
+} from '@kbn/reporting-export-types-csv-common';
 import type { SavedSearch } from '@kbn/saved-search-plugin/public';
 import type { UiActionsActionDefinition as ActionDefinition } from '@kbn/ui-actions-plugin/public';
 import { IncompatibleActionError } from '@kbn/ui-actions-plugin/public';
@@ -68,7 +73,7 @@ type StartServices = [
     | 'uiSettings'
   >,
   PanelActionDependencies,
-  unknown
+  unknown,
 ];
 
 interface Params {
@@ -224,7 +229,8 @@ export class ReportingCsvPanelAction implements ActionDefinition<EmbeddableApiCo
       return;
     }
 
-    const title = embeddable.title$.getValue() ?? '';
+    // By-value panels have no saved search the server could derive a title from, so always send one
+    const title = getTitle(embeddable) || this.i18nStrings.generate.fallbackDiscoverTitle;
 
     const { columns, getSearchSource } = await this.getSharingData(savedSearch);
     const searchSource = getSearchSource({
@@ -236,7 +242,7 @@ export class ReportingCsvPanelAction implements ActionDefinition<EmbeddableApiCo
       return this.executeGenerate({
         title,
         searchModeParams: {
-          isEsqlMode: true,
+          reportType: CSV_JOB_TYPE_V2,
           locatorParams: [
             {
               id: DISCOVER_APP_LOCATOR,
@@ -247,9 +253,12 @@ export class ReportingCsvPanelAction implements ActionDefinition<EmbeddableApiCo
       });
     }
 
+    // Non ES|QL panels still use csv_searchsource, unlike the CSV exports of the Discover UI. Moving them to
+    // csv_v2 needs locator params built from the embeddable, and is tracked in
+    // https://github.com/elastic/kibana/issues/151190
     return this.executeGenerate({
       title,
-      searchModeParams: { isEsqlMode: false, searchSource, columns },
+      searchModeParams: { reportType: CSV_JOB_TYPE, searchSource, columns },
     });
   };
 }

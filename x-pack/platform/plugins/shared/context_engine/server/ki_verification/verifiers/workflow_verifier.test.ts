@@ -25,7 +25,7 @@ describe('resolveKiVerifierChain', () => {
   let getWorkflowExecution: jest.Mock;
 
   const execWith = (context: Record<string, unknown>) =>
-    ({ context } as unknown as WorkflowExecutionDto);
+    ({ context }) as unknown as WorkflowExecutionDto;
 
   beforeEach(() => {
     getWorkflowExecution = jest.fn();
@@ -41,6 +41,7 @@ describe('resolveKiVerifierChain', () => {
       parent: args.parent,
       spaceId,
       workflowsManagement: { getWorkflowExecution },
+      request,
     });
 
   it('is just the current workflow when nothing led here', async () => {
@@ -66,8 +67,8 @@ describe('resolveKiVerifierChain', () => {
     await expect(
       resolve({ parent: { workflowId: 'dad', executionId: 'dad-exec' } })
     ).resolves.toEqual(['root', 'grand', 'dad', 'me']);
-    expect(getWorkflowExecution).toHaveBeenNthCalledWith(1, 'dad-exec', spaceId);
-    expect(getWorkflowExecution).toHaveBeenNthCalledWith(2, 'grand-exec', spaceId);
+    expect(getWorkflowExecution).toHaveBeenNthCalledWith(1, 'dad-exec', spaceId, { request });
+    expect(getWorkflowExecution).toHaveBeenNthCalledWith(2, 'grand-exec', spaceId, { request });
   });
 
   it('throws when a parent workflow run record cannot be found', async () => {
@@ -103,7 +104,7 @@ const workflowDto = (overrides: Partial<WorkflowDetailDto> = {}): WorkflowDetail
     definition: { name: 'my-verifier', triggers: [{ type: 'manual' }], steps: [] },
     yaml: '',
     ...overrides,
-  } as unknown as WorkflowDetailDto);
+  }) as unknown as WorkflowDetailDto;
 
 const execution = (
   status: ExecutionStatus,
@@ -113,7 +114,7 @@ const execution = (
     status,
     error: overrides.error ?? null,
     context: 'output' in overrides ? { output: overrides.output } : undefined,
-  } as unknown as WorkflowExecutionDto);
+  }) as unknown as WorkflowExecutionDto;
 
 describe('createWorkflowVerifier', () => {
   let workflowsManagement: jest.Mocked<KiVerifierWorkflowRunner>;
@@ -183,7 +184,7 @@ describe('createWorkflowVerifier', () => {
 
       await makeVerifier().verify(ki, context);
 
-      expect(workflowsManagement.getWorkflow).toHaveBeenCalledWith('my-verifier', spaceId);
+      expect(workflowsManagement.getWorkflow).toHaveBeenCalledWith('my-verifier', spaceId, request);
       expect(workflowsManagement.runWorkflow).toHaveBeenCalledWith(
         expect.objectContaining({ id: 'my-verifier' }),
         spaceId,
@@ -194,6 +195,7 @@ describe('createWorkflowVerifier', () => {
       );
       expect(workflowsManagement.getWorkflowExecution).toHaveBeenCalledWith(executionId, spaceId, {
         includeOutput: true,
+        request,
       });
     });
 

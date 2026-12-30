@@ -20,8 +20,9 @@ import {
 import {
   getPostCaseRequest,
   postCaseReq,
-  postCommentAlertReq,
   postCommentUserReq,
+  postUnifiedAlertReq,
+  postUnifiedCommentReq,
 } from '@kbn/test-suites-xpack-platform/cases_api_integration/common/lib/mock';
 import {
   deleteAllCaseItems,
@@ -108,7 +109,7 @@ export default ({ getService }: FtrProviderContext): void => {
         })) as Error;
 
         expect(error.message).to.be(
-          `This comment ${patchedCase.comments![0].id} does not exist in fake-id.`
+          `This attachment ${patchedCase.comments![0].id} does not exist in case fake-id.`
         );
       });
 
@@ -130,7 +131,8 @@ export default ({ getService }: FtrProviderContext): void => {
           await es.indices.refresh({ index: _alerts.map((alert) => alert._index) });
           const updatedAlerts = await getSecuritySolutionAlerts(
             supertest,
-            alerts.map((alert) => alert._id)
+            alerts.map((alert) => alert._id),
+            'space1'
           );
 
           return updatedAlerts.hits.hits.map((alert) => ({ ...alert._source }));
@@ -139,13 +141,14 @@ export default ({ getService }: FtrProviderContext): void => {
         beforeEach(async () => {
           await esArchiver.load('x-pack/platform/test/fixtures/es_archives/auditbeat/hosts');
           await createAlertsIndex(supertest, log);
-          const signals = await createSecuritySolutionAlerts(supertest, log, 2);
+          // The cases that attach these alerts live in space1, so the alerts must too.
+          const signals = await createSecuritySolutionAlerts(supertest, log, 2, 'space1');
           alerts = [signals.hits.hits[0] as Alerts[number], signals.hits.hits[1] as Alerts[number]];
         });
 
         afterEach(async () => {
           await deleteAllAlerts(supertest, log, es);
-          await deleteAllRules(supertest, log);
+          await deleteAllRules(supertest, log, 'space1');
           await esArchiver.unload('x-pack/platform/test/fixtures/es_archives/auditbeat/hosts');
         });
 
@@ -298,7 +301,7 @@ export default ({ getService }: FtrProviderContext): void => {
         await bulkCreateAttachments({
           supertest,
           caseId: postedCase.id,
-          params: [postCommentUserReq, postCommentUserReq, postCommentAlertReq],
+          params: [postUnifiedCommentReq, postUnifiedCommentReq, postUnifiedAlertReq],
           expectedHttpCode: 200,
         });
 

@@ -9,7 +9,7 @@ import { EuiButton, EuiButtonEmpty, EuiCallOut, EuiEmptyPrompt, EuiSpacer } from
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { FC, PropsWithChildren } from 'react';
 import React from 'react';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import { useLinkProps } from '@kbn/observability-shared-plugin/public';
 import {
   FetchLogViewStatusError,
@@ -20,12 +20,13 @@ import { LogsPageTemplate } from './page_template';
 
 export const LogViewErrorPage: React.FC<{
   errors: Error[];
+  header?: React.ReactNode;
   onRetry?: () => void;
-}> = ({ errors, onRetry }) => {
+}> = ({ errors, header, onRetry }) => {
   const settingsLinkProps = useLinkProps({ app: 'logs', pathname: '/settings' });
 
   return (
-    <LogsPageTemplate isEmptyState={true}>
+    <LogsPageTemplate header={header} isEmptyState={true}>
       <EuiEmptyPrompt
         iconType="warning"
         iconColor="danger"

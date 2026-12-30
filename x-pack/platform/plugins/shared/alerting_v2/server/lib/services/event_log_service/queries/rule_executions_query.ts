@@ -6,7 +6,7 @@
  */
 
 import type { SearchRequest, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
-import { EVENT_LOG_ACTIONS, EVENT_LOG_PROVIDER } from '@kbn/task-manager-plugin/server';
+import { EVENT_LOG_ACTIONS, EVENT_LOG_PROVIDER } from '@kbn/task-manager-plugin/server/constants';
 import { ruleExecutionOutcomeSchema } from '@kbn/alerting-v2-schemas';
 import { ALERTING_RULE_EXECUTOR_TASK_TYPE } from '../../../rule_executor/constants';
 import { getRuleExecutorTaskId } from '../../../rule_executor/schedule';
@@ -85,7 +85,7 @@ export const buildRuleExecutionsQuery = (query: FindRuleExecutionsQuery): Search
     outcomes,
     from,
     to,
-    sort = 'startedAt',
+    sortField = 'startedAt',
     sortOrder = 'desc',
     page,
     perPage,
@@ -127,7 +127,7 @@ export const buildRuleExecutionsQuery = (query: FindRuleExecutionsQuery): Search
 
   return {
     query: { bool: { filter: filters } },
-    sort: [{ [SORT_FIELD_TO_ES[sort]]: { order: sortOrder } }],
+    sort: [{ [SORT_FIELD_TO_ES[sortField]]: { order: sortOrder } }],
     from: (page - 1) * perPage,
     size: perPage,
   };

@@ -8,11 +8,9 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { css } from '@emotion/react';
 
 import type { HasSerializedChildState } from '@kbn/presentation-publishing';
 import { PanelLoader } from '@kbn/panel-loader';
-import { useEuiTheme } from '@elastic/eui';
 import type { PresentationPanelProps } from './panel_component/types';
 import type { DefaultEmbeddableApi } from './types';
 import { untilPluginStartServicesReady } from '../kibana_services';
@@ -25,7 +23,8 @@ import type { PhaseTracker } from './phase_tracker';
 export const EmbeddableRenderer = <
   SerializedState extends object = object,
   Api extends DefaultEmbeddableApi<SerializedState> = DefaultEmbeddableApi<SerializedState>,
-  ParentApi extends HasSerializedChildState<SerializedState> = HasSerializedChildState<SerializedState>
+  ParentApi extends HasSerializedChildState<SerializedState> =
+    HasSerializedChildState<SerializedState>,
 >({
   type,
   maybeId,
@@ -44,8 +43,6 @@ export const EmbeddableRenderer = <
   >;
   hidePanelChrome?: boolean;
 }) => {
-  const { euiTheme } = useEuiTheme();
-
   const [value, setValue] = useState<
     | {
         Component: React.FC;
@@ -129,10 +126,6 @@ export const EmbeddableRenderer = <
     return panelProps?.hideLoader ? null : (
       <PanelLoader
         showShadow={panelProps?.showShadow}
-        showBorder={panelProps?.showBorder}
-        css={css`
-          border-radius: ${euiTheme.border.radius.medium};
-        `}
         dataTestSubj="embeddablePanelLoadingIndicator"
       />
     );

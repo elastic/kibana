@@ -17,12 +17,10 @@ export const changeDataViewStyles = ({
   fullWidth,
   dataViewsList,
   theme,
-  isMobile,
 }: {
   fullWidth?: boolean;
   dataViewsList: DataViewListItemEnhanced[];
   theme: EuiThemeComputed;
-  isMobile: boolean;
 }) => {
   return {
     trigger: {
@@ -31,8 +29,10 @@ export const changeDataViewStyles = ({
     popoverContent: {
       width: calculateWidthFromEntries(dataViewsList, ['name', 'id'], {
         minWidth: DEFAULT_WIDTH,
-        ...(isMobile && { maxWidth: DEFAULT_WIDTH }),
       }),
+      // The popover panel is capped to the viewport by EUI, so the content must shrink with it
+      // instead of overflowing at narrow viewports or high zoom levels (WCAG 1.4.10 Reflow).
+      maxWidth: '100%',
     },
   };
 };

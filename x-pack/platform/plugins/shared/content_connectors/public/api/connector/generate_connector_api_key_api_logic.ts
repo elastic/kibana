@@ -18,7 +18,7 @@ export interface ApiKey {
 export interface GenerateConnectorApiKeyApiArgs {
   indexName: string;
   isNative: boolean;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 
 export const generateApiKey = async ({
@@ -26,11 +26,11 @@ export const generateApiKey = async ({
   isNative,
   http,
 }: GenerateConnectorApiKeyApiArgs) => {
-  const route = `/internal/content_connectors/indices/${indexName}/api_key`;
+  const route = `/internal/content_connectors/indices/${encodeURIComponent(indexName)}/api_key`;
   const params = {
     is_native: isNative,
   };
-  return await http?.post<ApiKey>(route, {
+  return await http.post<ApiKey>(route, {
     body: JSON.stringify(params),
   });
 };

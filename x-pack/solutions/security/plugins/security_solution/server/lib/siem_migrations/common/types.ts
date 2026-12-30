@@ -14,6 +14,7 @@ import type {
 import type { PackageService } from '@kbn/fleet-plugin/server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { RulesClient } from '@kbn/alerting-plugin/server';
+import type { WorkflowsManagementApi } from '@kbn/workflows-management-plugin/server';
 import type { ExperimentalFeatures } from '../../../../common';
 import type {
   DashboardMigration,
@@ -23,6 +24,10 @@ import type {
   RuleMigration,
   RuleMigrationRule,
 } from '../../../../common/siem_migrations/model/rule_migration.gen';
+import type {
+  WorkflowMigration,
+  WorkflowMigrationWorkflow,
+} from '../../../../common/siem_migrations/model/workflow_migration.gen';
 
 export interface SiemMigrationsClientDependencies {
   inferenceService: InferenceServerStart;
@@ -32,6 +37,8 @@ export interface SiemMigrationsClientDependencies {
   packageService?: PackageService;
   telemetry: AnalyticsServiceSetup;
   experimentalFeatures: ExperimentalFeatures;
+  /** Required by workflow migrations to generate and validate workflow YAML. */
+  workflowsManagement?: WorkflowsManagementApi;
 }
 
 export interface SiemMigrationsCreateClientParams {
@@ -45,8 +52,11 @@ export type SiemMigrationsIndexNameProvider = () => Promise<string>;
 
 export type Stored<T extends object> = T & { id: string };
 
-export type MigrationDocument = RuleMigration | DashboardMigration;
-export type ItemDocument = RuleMigrationRule | DashboardMigrationDashboard;
+export type MigrationDocument = RuleMigration | DashboardMigration | WorkflowMigration;
+export type ItemDocument =
+  | RuleMigrationRule
+  | DashboardMigrationDashboard
+  | WorkflowMigrationWorkflow;
 
 export type StoredSiemMigration = Stored<MigrationDocument>;
 export type StoredSiemMigrationItem = Stored<ItemDocument>;

@@ -37,6 +37,9 @@ const ebtAction = {
     PIN_CONVERSATION: 'pin_conversation',
     UNPIN_CONVERSATION: 'unpin_conversation',
   },
+  conversationStarters: {
+    CONVERSATION_STARTER_CLICK: 'conversation_starter_click',
+  },
   agentCustomization: {
     ENTITY_ADD_FROM_LIBRARY: 'entity_add_from_library',
     ENTITY_CREATE_NEW: 'entity_create_new',
@@ -177,7 +180,6 @@ const ebtAction = {
     VIEW_JSON: 'view_json',
     VIEW_TRACE: 'view_trace',
     ROUND_ADD_TO_DATASET: 'round_add_to_dataset',
-    RETRY: 'retry',
     STALE_USE_UPDATED: 'stale_use_updated',
     STALE_DISMISS: 'stale_dismiss',
     SCROLL_DOWN: 'scroll_down',
@@ -197,8 +199,11 @@ const ebtAction = {
     EXTERNAL_LINK_CONFIRM: 'external_link_confirm',
     EXTERNAL_LINK_CANCEL: 'external_link_cancel',
     OPEN_ROUND_METADATA: 'open_round_metadata',
+    VIEW_ROUND_METADATA_TOTAL: 'view_round_metadata_total',
+    VIEW_ROUND_METADATA_BY_MODEL: 'view_round_metadata_by_model',
     EXPAND_TOOL_CALL_STEP: 'expand_tool_call_step',
     EXPAND_TOOL_CALL_GROUP: 'expand_tool_call_group',
+    EXPAND_EXECUTION_ERROR: 'expand_execution_error',
     VIEW_TOOL_RESPONSE: 'view_tool_response',
     VIEW_SUB_AGENT_EXECUTION: 'view_sub_agent_execution',
     OPEN_ESQL_IN_DISCOVER: 'open_esql_in_discover',
@@ -209,6 +214,16 @@ const ebtAction = {
     FEEDBACK_MODAL_CANCEL: 'feedback_modal_cancel',
     FEEDBACK_INVITE_TELL_US_MORE: 'feedback_invite_tell_us_more',
     FEEDBACK_INVITE_DISMISSED: 'feedback_invite_dismissed',
+    DOWNLOAD_CONVERSATION: 'download_conversation',
+    LOAD_TRACE_FROM_FILE: 'load_trace_from_file',
+    OPEN_ACTIVITY_LOG: 'open_activity_log',
+  },
+  threads: {
+    THREAD_OPEN_FROM_MESSAGE: 'thread_open_from_message',
+    THREAD_OPEN_FROM_COMMAND: 'thread_open_from_command',
+    THREAD_GO_TO_PARENT: 'thread_go_to_parent',
+    THREAD_GO_TO_THREAD: 'thread_go_to_thread',
+    THREAD_SIDEBAR_OPEN: 'thread_sidebar_open',
   },
   libraryPanel: {
     MANAGE_ALL: 'manage_all',
@@ -240,6 +255,13 @@ const ebtDetail = {
   sidebarToggle: {
     EXPAND: 'expand',
     CONDENSE: 'condense',
+  },
+  threadOpenFromMessage: {
+    AGENT_MESSAGE: 'agent_message',
+  },
+  threadOpenFromCommand: {
+    WITH_TEXT: 'with_text',
+    WITHOUT_TEXT: 'without_text',
   },
 } as const;
 

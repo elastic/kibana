@@ -7,7 +7,7 @@
 
 import assert from 'assert';
 import type { AuthenticatedUser, KibanaRequest, Logger } from '@kbn/core/server';
-import { abortSignalToPromise, AbortError } from '@kbn/kibana-utils-plugin/server';
+import { abortSignalToPromise, AbortError } from '@kbn/kibana-utils-server';
 import type { RunnableConfig } from '@langchain/core/runnables';
 import { SiemMigrationStatus } from '../../../../../common/siem_migrations/constants';
 import { initPromisePool } from '../../../../utils/promise_pool';
@@ -60,7 +60,7 @@ export type SiemTaskRunnerConstructor<
   I extends ItemDocument = ItemDocument,
   P extends object = {},
   C extends object = {},
-  O extends object = {}
+  O extends object = {},
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
 > = new (...params: any[]) => SiemMigrationTaskRunner<M, I, P, C, O>;
 
@@ -69,7 +69,7 @@ export abstract class SiemMigrationTaskRunner<
   I extends ItemDocument = ItemDocument, // The rule or dashboard document type
   P extends object = {}, // The migration task input parameters schema
   C extends object = {}, // The migration task config schema
-  O extends object = {} // The migration task output schema
+  O extends object = {}, // The migration task output schema
 > {
   protected telemetry?: SiemMigrationTelemetryClient<I>;
   protected task?: MigrationTask<P, C, O>;

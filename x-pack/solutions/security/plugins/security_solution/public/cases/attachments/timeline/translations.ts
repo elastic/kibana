@@ -41,6 +41,12 @@ export const FAILED_TO_RETRIEVE_TIMELINE = (timelineId: string) =>
     values: { timelineId },
   });
 
+export const TIMELINES_COUNT = (count: number) =>
+  i18n.translate('xpack.securitySolution.cases.timelineAttachment.timelinesCount', {
+    defaultMessage: '{count, plural, one {# timeline} other {# timelines}}',
+    values: { count },
+  });
+
 export const TIMELINE_DISPLAY_NAME = i18n.translate(
   'xpack.securitySolution.cases.timelineAttachment.displayName',
   {
@@ -59,5 +65,13 @@ export const NO_TIMELINES_ATTACHED = i18n.translate(
   'xpack.securitySolution.cases.timelineAttachment.tab.empty',
   {
     defaultMessage: 'No timelines have been attached to this case yet.',
+  }
+);
+
+export const NO_TIMELINE_PRIVILEGES = i18n.translate(
+  'xpack.securitySolution.cases.timelineAttachment.tab.noPrivileges',
+  {
+    defaultMessage:
+      "You don't have permission to view timelines. Contact your administrator for access.",
   }
 );

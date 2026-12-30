@@ -7,22 +7,46 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { schema } from '@kbn/config-schema';
 import type { IRouter, PluginInitializerContext } from '@kbn/core/server';
 import { VIEWS_ROUTE } from '@kbn/esql-types';
 import { EsqlService } from '@kbn/esql-server-utils';
-import { esqlRouteRequestCounter, getErrorStatusCode } from '../metrics';
+import { getErrorStatusCode, recordRouteFailure, recordRouteSuccess } from '../metrics';
+import { routeSecurity } from './route_security';
+
+const getErrorBodyMessage = (error: unknown): string | undefined => {
+  if (typeof error !== 'object' || error === null || !('body' in error)) {
+    return;
+  }
+
+  const { body } = error as { body?: unknown };
+  if (typeof body !== 'object' || body === null || !('error' in body)) {
+    return;
+  }
+
+  const bodyError = (body as { error?: unknown }).error;
+  return typeof bodyError === 'string' ? bodyError : undefined;
+};
+
+const getManagementResponseStatusCode = (
+  error: unknown,
+  statusCode: number,
+  message: string
+): number => {
+  const errorDetails = `${message} ${getErrorBodyMessage(error) ?? ''}`.toLowerCase();
+  return statusCode === 400 && errorDetails.includes('no handler found') ? 501 : statusCode;
+};
 
 export const registerGetViewsRoute = (router: IRouter, { logger }: PluginInitializerContext) => {
   router.get(
     {
       path: VIEWS_ROUTE,
-      validate: {},
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
+      validate: {
+        query: schema.object({
+          strict: schema.boolean({ defaultValue: false }),
+        }),
       },
+      security: routeSecurity,
     },
     async (requestHandlerContext, request, response) => {
       try {
@@ -30,25 +54,25 @@ export const registerGetViewsRoute = (router: IRouter, { logger }: PluginInitial
         const service = new EsqlService({ client: core.elasticsearch.client.asCurrentUser });
         const result = await service.getViews();
 
-        esqlRouteRequestCounter.add(1, {
-          route: 'views',
-          outcome: 'success',
-          'http.response.status_code': 200,
-        });
+        recordRouteSuccess('views');
         return response.ok({
           body: result,
         });
       } catch (error) {
-        esqlRouteRequestCounter.add(1, {
-          route: 'views',
-          outcome: 'failure',
-          'http.response.status_code': getErrorStatusCode(error),
-        });
+        const statusCode = getErrorStatusCode(error);
         const message = error instanceof Error ? error.message : String(error);
+        const managementStatusCode = getManagementResponseStatusCode(error, statusCode, message);
+        recordRouteFailure('views', request.query.strict ? managementStatusCode : statusCode);
         logger.get().error(`Failed to fetch ES|QL views: ${message}`, {
           tags: ['esql', 'views'],
           error: { stack_trace: error instanceof Error ? error.stack : undefined },
         });
+        if (request.query.strict) {
+          return response.customError({
+            statusCode: managementStatusCode,
+            body: { message },
+          });
+        }
         return response.ok({
           body: { views: [] },
         });

@@ -12,6 +12,10 @@ import { chartPluginMock } from '@kbn/charts-plugin/public/mocks';
 import type { XYVisualizationState } from './xy_visualization';
 import { getXyVisualization } from './xy_visualization';
 import type { OperationDescriptor } from '@kbn/lens-common';
+import type {
+  EsqlEventAnnotationConfig,
+  QueryPointEventAnnotationConfig,
+} from '@kbn/event-annotation-common';
 import { createMockDatasource, createMockFramePublicAPI } from '../../mocks';
 import { LayerTypes } from '@kbn/expression-xy-plugin/public';
 import { fieldFormatsServiceMock } from '@kbn/field-formats-plugin/public/mocks';
@@ -21,7 +25,7 @@ import { coreMock, themeServiceMock } from '@kbn/core/public/mocks';
 import { DEFAULT_COLOR_MAPPING_CONFIG } from '@kbn/coloring';
 import { LegendSize } from '@kbn/chart-expressions-common';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import { unifiedSearchPluginMock } from '@kbn/unified-search-plugin/public/mocks';
 import type { DataViewsServicePublic } from '@kbn/data-views-plugin/public';
 
@@ -123,6 +127,63 @@ describe('#toExpression', () => {
       )
     ).toMatchSnapshot();
   });
+
+  it.each<EsqlEventAnnotationConfig>([
+    {
+      id: 'events',
+      type: 'esql',
+      query: { esql: 'FROM events | KEEP time' },
+      timeColumn: 'time',
+      key: { type: 'point_in_time' },
+      label: 'Events',
+    },
+    {
+      id: 'events',
+      type: 'esql',
+      query: { esql: 'FROM events | KEEP time, end' },
+      timeColumn: 'time',
+      endTimeColumn: 'end',
+      key: { type: 'range' },
+      label: 'Events',
+    },
+  ])(
+    'includes ES|QL $key.type annotations in the fetch expression without loading data views',
+    (annotation) => {
+      const ast = xyVisualization.toExpression(
+        {
+          legend: { position: Position.Bottom, isVisible: true },
+          valueLabels: 'hide',
+          preferredSeriesType: 'bar',
+          layers: [
+            {
+              layerId: 'first',
+              layerType: LayerTypes.DATA,
+              seriesType: 'bar',
+              xAccessor: 'a',
+              accessors: ['b'],
+            },
+            {
+              layerId: 'annotations',
+              layerType: LayerTypes.ANNOTATIONS,
+              indexPatternId: '',
+              ignoreGlobalFilters: false,
+              annotations: [annotation],
+            },
+          ],
+        },
+        frame.datasourceLayers,
+        undefined,
+        datasourceExpressionsByLayers
+      ) as Ast;
+      const result = ast.chain[0].arguments.annotations[0] as Ast;
+      const fetch = result.chain[0].arguments.datatable[0] as Ast;
+      const group = fetch.chain[1].arguments.groups[0] as Ast;
+      expect(group.chain[0].arguments.dataView).toEqual([]);
+      const event = group.chain[0].arguments.annotations[0] as Ast;
+      expect(event.chain[0].function).toBe('esql_event_annotation');
+      expect(event.chain[0].arguments.query).toEqual([annotation.query.esql]);
+    }
+  );
 
   it('should default the fitting function to Linear', () => {
     const ast = xyVisualization.toExpression(
@@ -447,6 +508,35 @@ describe('#toExpression', () => {
     ).toEqual('small');
   });
 
+  it.each([Position.Left, Position.Right])(
+    'should default to auto legend size for %s legend without a size',
+    (position) => {
+      const expression = xyVisualization.toExpression(
+        {
+          legend: { position, isVisible: true },
+          valueLabels: 'show',
+          preferredSeriesType: 'bar',
+          layers: [
+            {
+              layerId: 'first',
+              layerType: LayerTypes.DATA,
+              seriesType: 'area',
+              splitAccessors: ['d'],
+              xAccessor: 'a',
+              accessors: ['b', 'c'],
+            },
+          ],
+        },
+        frame.datasourceLayers,
+        undefined,
+        datasourceExpressionsByLayers
+      ) as Ast;
+      expect(
+        (expression.chain[0].arguments.legend[0] as Ast).chain[0].arguments.legendSize[0]
+      ).toEqual(LegendSize.AUTO);
+    }
+  );
+
   it('should use auto legend size for bottom/top legend', () => {
     const expression = xyVisualization.toExpression(
       {
@@ -564,7 +654,7 @@ describe('#toExpression', () => {
     const paletteExpression = (expression.chain[0].arguments.layers[0] as Ast).chain[1].arguments
       .palette[0] as Ast;
     expect(paletteExpression.chain[0].function).toEqual('system_palette');
-    expect(paletteExpression.chain[0].arguments.name).toEqual(['elastic_line_optimized']);
+    expect(paletteExpression.chain[0].arguments.name).toEqual(['elastic_lines']);
   });
 
   it('should use the default palette for non-line charts without explicit palette', () => {
@@ -714,7 +804,7 @@ describe('#toExpression', () => {
     const colorMappingConfig = JSON.parse(colorMappingJson);
     expect(colorMappingConfig).toEqual({
       ...DEFAULT_COLOR_MAPPING_CONFIG,
-      paletteId: 'elastic_line_optimized',
+      paletteId: 'elastic_lines',
     });
   });
 
@@ -832,7 +922,7 @@ describe('#toExpression', () => {
     const extendedDataLayer = layerChain[layerChain.length - 1];
     const paletteExpression = extendedDataLayer.arguments.palette[0] as Ast;
     expect(paletteExpression.chain[0].function).toEqual('system_palette');
-    expect(paletteExpression.chain[0].arguments.name).toEqual(['elastic_line_optimized']);
+    expect(paletteExpression.chain[0].arguments.name).toEqual(['elastic_lines']);
   });
 
   it('should ignore legacy palette and use series type default when collapsed', () => {
@@ -863,7 +953,7 @@ describe('#toExpression', () => {
     const extendedDataLayer = layerChain[layerChain.length - 1];
     const paletteExpression = extendedDataLayer.arguments.palette[0] as Ast;
     expect(paletteExpression.chain[0].function).toEqual('system_palette');
-    expect(paletteExpression.chain[0].arguments.name).toEqual(['elastic_line_optimized']);
+    expect(paletteExpression.chain[0].arguments.name).toEqual(['elastic_lines']);
   });
 
   it('should not set colorMapping when a legacy palette is explicitly set with active splits', () => {
@@ -998,6 +1088,46 @@ describe('#toExpression', () => {
     expect(expression.chain[0].arguments.layers).toHaveLength(1);
   });
 
+  it('should ignore query annotations without a filter', () => {
+    // Simulates a freshly switched query annotation whose filter has not been set yet
+    const annotationWithoutFilter = {
+      id: 'query-annotation',
+      type: 'query',
+      key: { type: 'point_in_time' },
+      timeField: 'timestamp',
+      label: 'Query annotation',
+    } as QueryPointEventAnnotationConfig;
+
+    const expression = xyVisualization.toExpression(
+      {
+        legend: { position: Position.Bottom, isVisible: true },
+        valueLabels: 'show',
+        preferredSeriesType: 'bar',
+        layers: [
+          {
+            layerId: 'first',
+            layerType: LayerTypes.DATA,
+            seriesType: 'area',
+            xAccessor: 'a',
+            accessors: ['b'],
+          },
+          {
+            layerId: 'annotations',
+            layerType: LayerTypes.ANNOTATIONS,
+            annotations: [annotationWithoutFilter],
+            indexPatternId: 'my-indexPattern',
+            ignoreGlobalFilters: true,
+          },
+        ],
+      },
+      frame.datasourceLayers,
+      undefined,
+      datasourceExpressionsByLayers
+    ) as Ast;
+
+    expect(expression.chain[0].arguments.annotations).toEqual([]);
+  });
+
   it('should correctly set the current time marker visibility settings', () => {
     // mock the xAccessor column to be of type date
     mockDatasource.publicAPIMock.getOperationForColumnId.mockImplementation((col) => {
@@ -1077,7 +1207,7 @@ describe('#toExpression', () => {
         legend: { position: Position.Bottom, isVisible: true },
         valueLabels: 'hide',
         preferredSeriesType: 'area',
-        areaFill: 'gradient',
+        areaFill: 'solid',
         layers: [
           {
             layerId: 'first',
@@ -1094,10 +1224,10 @@ describe('#toExpression', () => {
       datasourceExpressionsByLayers
     ) as Ast;
 
-    expect(ast.chain[0].arguments.areaFill[0]).toEqual('gradient');
+    expect(ast.chain[0].arguments.areaFill[0]).toEqual('solid');
   });
 
-  it('should default areaFill to solid', () => {
+  it('should default areaFill to gradient', () => {
     const ast = xyVisualization.toExpression(
       {
         legend: { position: Position.Bottom, isVisible: true },
@@ -1119,6 +1249,6 @@ describe('#toExpression', () => {
       datasourceExpressionsByLayers
     ) as Ast;
 
-    expect(ast.chain[0].arguments.areaFill[0]).toEqual('solid');
+    expect(ast.chain[0].arguments.areaFill[0]).toEqual('gradient');
   });
 });

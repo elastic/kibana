@@ -39,7 +39,6 @@ import {
   EuiTextArea,
   EuiTitle,
   EuiToolTip,
-  useEuiTheme,
   type EuiBasicTableColumn,
   type CriteriaWithPagination,
 } from '@elastic/eui';
@@ -125,7 +124,6 @@ const truncatedCellStyles = css`
 export const DatasetDetailPage: React.FC = () => {
   const { datasetId } = useParams<{ datasetId: string }>();
   const history = useHistory();
-  const { euiTheme } = useEuiTheme();
   const { canManage } = useEvalsPermissions();
 
   const { data: dataset, isLoading: isDatasetLoading, error: datasetError } = useDataset(datasetId);
@@ -501,8 +499,8 @@ export const DatasetDetailPage: React.FC = () => {
         render: (_name: string | null | undefined, row: EvaluationExperimentSummary) => {
           const isSuiteRun = !!row.suite_id;
           const displayName = isSuiteRun
-            ? row.suite_id ?? row.experiment_name ?? truncate(row.experiment_id, 12)
-            : row.experiment_name ?? truncate(row.experiment_id, 12);
+            ? (row.suite_id ?? row.experiment_name ?? truncate(row.experiment_id, 12))
+            : (row.experiment_name ?? truncate(row.experiment_id, 12));
           const executionId = row.execution_id ?? row.experiment_id;
           const dsParam = encodeURIComponent(datasetId);
           const query = `?execution_id=${encodeURIComponent(executionId)}&dataset_id=${dsParam}`;
@@ -717,7 +715,7 @@ export const DatasetDetailPage: React.FC = () => {
 
   if (isDatasetLoading) {
     return (
-      <EuiPageSection paddingSize="none" css={{ paddingTop: euiTheme.size.l }}>
+      <EuiPageSection paddingSize="none">
         <EuiLoadingSpinner size="xl" />
       </EuiPageSection>
     );
@@ -726,7 +724,7 @@ export const DatasetDetailPage: React.FC = () => {
   if (datasetError) {
     const isNotFound = isHttpFetchError(datasetError) && datasetError.response?.status === 404;
     return (
-      <EuiPageSection paddingSize="none" css={{ paddingTop: euiTheme.size.l }}>
+      <EuiPageSection paddingSize="none">
         <EuiEmptyPrompt
           color={isNotFound ? 'subdued' : 'danger'}
           iconType={isNotFound ? 'magnify' : 'warning'}
@@ -752,7 +750,7 @@ export const DatasetDetailPage: React.FC = () => {
 
   return (
     <>
-      <EuiPageSection paddingSize="none" css={{ paddingTop: euiTheme.size.l }}>
+      <EuiPageSection paddingSize="none">
         <EuiFlexGroup justifyContent="spaceBetween" alignItems="center" responsive={false}>
           <EuiFlexItem>
             <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>

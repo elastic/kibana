@@ -9,8 +9,8 @@
     "id": "visualizationListing",
     "browser": true,
     "server": false,
-    "requiredPlugins": ["visualizations", "contentManagement", "embeddable"],
-    "optionalPlugins": ["savedObjectsTagging", "dashboard"],
+    "requiredPlugins": ["visualizations", "embeddable"],
+    "optionalPlugins": ["savedObjectsTaggingOss", "dashboard"],
     "requiredBundles": [],
     "extraPublicDirs": []
   }

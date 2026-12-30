@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import styled from 'styled-components';
+import styled from '@emotion/styled';
 import { EuiBadge, EuiToolTip } from '@elastic/eui';
 
 import type { IntegrationDetails } from '../integration_details';
@@ -40,8 +40,8 @@ const IntegrationStatusBadgeComponent: React.FC<IntegrationStatusBadgeProps> = (
   const statusText = isEnabled
     ? i18n.INTEGRATIONS_ENABLED
     : isInstalled
-    ? i18n.INTEGRATIONS_DISABLED
-    : i18n.INTEGRATIONS_UNINSTALLED;
+      ? i18n.INTEGRATIONS_DISABLED
+      : i18n.INTEGRATIONS_UNINSTALLED;
 
   return (
     <EuiToolTip content={tooltipText}>

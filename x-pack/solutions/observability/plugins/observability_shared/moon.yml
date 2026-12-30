@@ -34,16 +34,12 @@ dependsOn:
   - '@kbn/core-application-browser'
   - '@kbn/datemath'
   - '@kbn/rison'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/shared-ux-router'
   - '@kbn/embeddable-plugin'
   - '@kbn/profiling-utils'
   - '@kbn/utility-types'
   - '@kbn/share-plugin'
   - '@kbn/shared-ux-error-boundary'
-  - '@kbn/management-settings-field-definition'
-  - '@kbn/management-settings-types'
-  - '@kbn/management-settings-utilities'
   - '@kbn/core-chrome-browser'
   - '@kbn/rule-data-utils'
   - '@kbn/es-query'
@@ -55,6 +51,8 @@ dependsOn:
   - '@kbn/agent-builder-browser'
   - '@kbn/controls-constants'
   - '@kbn/apm-types'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod
@@ -70,6 +68,4 @@ fileGroups:
     - .storybook/**/*
     - '!target/**/*'
     - '!.storybook/**/*.js'
-  jest-config:
-    - jest.config.js
 tasks: {}

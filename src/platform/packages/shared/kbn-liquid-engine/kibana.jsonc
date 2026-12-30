@@ -1,0 +1,11 @@
+{
+  "type": "shared-common",
+  "id": "@kbn/liquid-engine",
+  "owner": [
+    "@elastic/kibana-security",
+    "@elastic/workflows-eng",
+    "@elastic/kibana-dashboards"
+  ],
+  "group": "platform",
+  "visibility": "shared"
+}

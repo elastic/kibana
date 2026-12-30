@@ -14,9 +14,13 @@ import type {
   AgentBuilderTracking,
   ToolProvider,
 } from '@kbn/agent-builder-server';
-import type { RunContext, SkillsService, ToolManager } from '@kbn/agent-builder-server/runner';
-import { ToolManagerToolType } from '@kbn/agent-builder-server/runner';
+import type {
+  RunContext,
+  SkillLoadRecorder,
+  SkillsService,
+} from '@kbn/agent-builder-server/runner';
 import type { InternalSkillDefinition } from '@kbn/agent-builder-server/skills';
+import { renderDynamicToolDefinition } from '@kbn/agent-builder-genai-utils/langchain';
 import { pickTools } from '../execution/run_agent/utils/select_tools';
 import { classifySkill } from '../../telemetry/utils';
 
@@ -27,7 +31,11 @@ export interface LoadSkillToolsParams {
   skillsService: SkillsService;
   toolProvider: ToolProvider;
   request: KibanaRequest;
-  toolManager: ToolManager;
+  /**
+   * The recorder of the tool call loading the skill (`load_skill`, or a read of its SKILL.md). The
+   * run drains what it records into `skill_loaded` timeline events.
+   */
+  skillLoads: SkillLoadRecorder;
   logger: Logger;
   runContext: RunContext;
   analyticsService?: AgentBuilderAnalytics;
@@ -35,24 +43,28 @@ export interface LoadSkillToolsParams {
 }
 
 /**
- * Loads a skill's inline + registry tools into the active ToolManager and
- * emits SkillInvoked telemetry. Used by both the load_skill builtin tool and
- * the legacy load_skill_tools_after_read hook.
+ * Checks that a skill's inline + registry tools can be made available, records the load on the
+ * run's log and emits SkillInvoked telemetry. Used by both the load_skill builtin tool and the
+ * legacy load_skill_tools_after_read hook.
  *
- * Returns the ids of the tools that were registered (inline first, then
- * registry). Throws if the skill exceeds MAX_SKILL_REGISTRY_TOOLS registry tools.
+ * The tools are not registered or described here: the run turns the recorded load into a
+ * `skill_loaded` event, which registers them as dynamic tools and renders their definitions after
+ * the tool call (see `SkillDynamicTools`). The load is recorded for a skill without tools too.
+ *
+ * Throws, recording nothing, if the skill exceeds MAX_SKILL_REGISTRY_TOOLS registry tools, misses
+ * a tool it requires, or has a tool whose definition cannot be rendered.
  */
 export const loadSkillTools = async ({
   skill,
   skillsService,
   toolProvider,
   request,
-  toolManager,
+  skillLoads,
   logger,
   runContext,
   analyticsService,
   trackingService,
-}: LoadSkillToolsParams): Promise<string[]> => {
+}: LoadSkillToolsParams): Promise<void> => {
   const inlineTools = (await skill.getInlineTools?.()) ?? [];
   const inlineExecutableTools = inlineTools.map((tool) => ({
     ...skillsService.convertSkillTool(tool),
@@ -76,14 +88,22 @@ export const loadSkillTools = async ({
         ).map((tool) => ({ ...tool, origin: ToolOrigin.registry }))
       : [];
 
-  await toolManager.addTools(
-    {
-      type: ToolManagerToolType.executable,
-      tools: [...inlineExecutableTools, ...registryExecutableTools],
-      logger,
-    },
-    { dynamic: true }
-  );
+  // The registry checked the tools it saw; this call may resolve different ids, so check these too.
+  if (skill.requiresAllRegistryTools) {
+    const loadedIds = new Set(registryExecutableTools.map(({ id }) => id));
+    const missing = registryToolIds.filter((id) => !loadedIds.has(id));
+    if (missing.length > 0) {
+      throw new Error(
+        `Skill '${skill.id}' requires tools that are not available: ${missing.join(', ')}.`
+      );
+    }
+  }
+
+  const tools = [...inlineExecutableTools, ...registryExecutableTools];
+  // Rendered before recording: a definition that fails to render fails the load, which must then
+  // leave the run's skills as they were.
+  await Promise.all(tools.map(renderDynamicToolDefinition));
+  skillLoads.record(skill.id);
 
   try {
     const agentContext = getAgentFromRunContext(runContext);
@@ -102,6 +122,4 @@ export const loadSkillTools = async ({
   } catch (e) {
     logger.warn(`Failed to report SkillInvoked telemetry: ${e}`);
   }
-
-  return [...inlineExecutableTools.map((t) => t.id), ...registryExecutableTools.map((t) => t.id)];
 };

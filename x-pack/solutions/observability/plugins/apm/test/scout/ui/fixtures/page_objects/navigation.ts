@@ -10,7 +10,10 @@ import { expect } from '@kbn/scout-oblt/ui';
 import { EXTENDED_TIMEOUT } from '../constants';
 
 export class NavigationPage {
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {}
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {}
 
   async gotoHome() {
     await this.page.goto(this.kbnUrl.app('home'));
@@ -38,7 +41,7 @@ export class NavigationPage {
   }
 
   public get globalSearchButton() {
-    return this.page.getByTestId('chromeNextGlobalHeaderSearchButton');
+    return this.page.getByTestId('kbnChromeHeader-searchButton');
   }
 
   async searchGlobalNav(keyword: string) {
@@ -52,11 +55,11 @@ export class NavigationPage {
   }
 
   private get virtualizedSearchList() {
-    return this.page.locator('[data-test-subj="chromeNextSearchModal"] .euiSelectableList__list');
+    return this.page.locator('[data-test-subj="globalSearchModal"] .euiSelectableList__list');
   }
 
   private get searchPanel() {
-    return this.page.locator('[data-test-subj="chromeNextSearchModal"]');
+    return this.page.locator('[data-test-subj="globalSearchModal"]');
   }
 
   private async waitForSearchResults() {

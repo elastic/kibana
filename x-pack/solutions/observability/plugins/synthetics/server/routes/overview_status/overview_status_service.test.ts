@@ -21,6 +21,7 @@ import {
 import times from 'lodash/times';
 import { flatten } from 'lodash';
 import moment from 'moment';
+import { getLongestMonitorScheduleMs } from '../../queries/get_longest_monitor_schedule';
 const japanLoc = {
   id: 'asia_japan',
   label: 'Asia/Pacific - Japan',
@@ -32,6 +33,10 @@ const germanyLoc = {
 };
 
 const allLocations: any = [japanLoc, germanyLoc];
+jest.mock('../../queries/get_longest_monitor_schedule', () => ({
+  getLongestMonitorScheduleMs: jest.fn().mockResolvedValue(0),
+}));
+
 jest.spyOn(allLocationsFn, 'getAllLocations').mockResolvedValue({
   publicLocations: allLocations,
   privateLocations: [],
@@ -148,8 +153,12 @@ describe('current status route', () => {
       expect(await overviewStatusService.getOverviewStatus()).toMatchInlineSnapshot(`
         Object {
           "allIds": Array [
-            "id1",
-            "id2",
+            Object {
+              "monitorQueryId": "id1",
+            },
+            Object {
+              "monitorQueryId": "id2",
+            },
           ],
           "allMonitorsCount": 2,
           "disabledConfigs": Object {},
@@ -313,8 +322,12 @@ describe('current status route', () => {
       expect(await overviewStatusService.getOverviewStatus()).toMatchInlineSnapshot(`
         Object {
           "allIds": Array [
-            "id1",
-            "id2",
+            Object {
+              "monitorQueryId": "id1",
+            },
+            Object {
+              "monitorQueryId": "id2",
+            },
           ],
           "allMonitorsCount": 2,
           "disabledConfigs": Object {},
@@ -422,8 +435,12 @@ describe('current status route', () => {
       expect(await overviewStatusService.getOverviewStatus()).toMatchInlineSnapshot(`
         Object {
           "allIds": Array [
-            "id1",
-            "id2",
+            Object {
+              "monitorQueryId": "id1",
+            },
+            Object {
+              "monitorQueryId": "id2",
+            },
           ],
           "allMonitorsCount": 2,
           "disabledConfigs": Object {},
@@ -507,6 +524,72 @@ describe('current status route', () => {
           "upConfigs": Object {},
         }
       `);
+    });
+
+    it('builds the paginated upIds/downIds/pendingIds/staleIds from monitorQueryId, not the configId bucket key', async () => {
+      // A managed/project monitor's saved-object `id` (monitorQueryId, what
+      // ping docs' `monitor.id` actually holds) can differ from its
+      // `config_id` (the bucket key) — this must survive that distinction.
+      const monitorsWithDifferingIds = [
+        {
+          attributes: {
+            ...testMonitors[0].attributes,
+            config_id: 'config-up',
+            id: 'query-up',
+          },
+        },
+        {
+          attributes: {
+            ...testMonitors[1].attributes,
+            config_id: 'config-down',
+            id: 'query-down',
+          },
+        },
+      ];
+      const { esClient, syntheticsEsClient } = getUptimeESMockClient();
+      esClient.search.mockResponseOnce(
+        getEsResponse({
+          buckets: [
+            {
+              key: { monitorId: 'query-up', locationId: japanLoc.id },
+              status: {
+                key: japanLoc.id,
+                top: [{ metrics: { 'monitor.status': 'up' }, sort: ['2022-09-15T16:19:16.724Z'] }],
+              },
+            },
+            {
+              key: { monitorId: 'query-down', locationId: japanLoc.id },
+              status: {
+                key: japanLoc.id,
+                top: [
+                  { metrics: { 'monitor.status': 'down' }, sort: ['2022-09-15T16:19:16.724Z'] },
+                ],
+              },
+            },
+          ],
+        })
+      );
+      const routeContext: any = {
+        request: { query: { page: 1, perPage: 10 } },
+        syntheticsEsClient,
+        server: {
+          isElasticsearchServerless: false,
+        },
+      };
+
+      const overviewStatusService = new OverviewStatusService(routeContext);
+      overviewStatusService.getMonitorConfigs = jest
+        .fn()
+        .mockResolvedValue(monitorsWithDifferingIds as any);
+
+      const result = await overviewStatusService.getOverviewStatus();
+
+      expect(result.upIds).toEqual([{ monitorQueryId: 'query-up' }]);
+      expect(result.downIds).toEqual([{ monitorQueryId: 'query-down' }]);
+      expect(result.upIds?.map(({ monitorQueryId }) => monitorQueryId)).not.toContain('config-up');
+      expect(result.downIds?.map(({ monitorQueryId }) => monitorQueryId)).not.toContain(
+        'config-down'
+      );
     });
   });
 
@@ -1454,6 +1537,140 @@ describe('current status route', () => {
       // Counts should include the remote monitor
       expect(result.down).toBe(1);
       expect(result.up).toBe(1);
+      expect(result.allIds.map(({ monitorQueryId }) => monitorQueryId)).toContain(
+        'remote-monitor-1'
+      );
+      expect(result.allIds).toEqual(
+        expect.arrayContaining([
+          {
+            monitorQueryId: 'remote-monitor-1',
+            remoteName: 'cluster-east',
+            locationId: 'us-east-1',
+          },
+        ])
+      );
+    });
+
+    it('does not put remote-only monitor ids into allIds when a schedule filter is active', async () => {
+      const { esClient, syntheticsEsClient } = getUptimeESMockClient();
+
+      esClient.search.mockResponseOnce(
+        getEsResponse({
+          buckets: [
+            {
+              key: {
+                monitorId: 'id1',
+                locationId: japanLoc.id,
+              },
+              status: {
+                key: japanLoc.id,
+                top: [
+                  {
+                    metrics: {
+                      'monitor.status': 'up',
+                    },
+                    sort: ['2022-09-15T16:19:16.724Z'],
+                  },
+                ],
+              },
+            },
+            {
+              key: {
+                monitorId: 'remote-monitor-1',
+                locationId: 'us-east-1',
+              },
+              status: {
+                key: 'us-east-1',
+                top: [
+                  {
+                    metrics: {
+                      'monitor.status': 'down',
+                      kibanaUrl: 'https://east.kibana.example.com',
+                      'monitor.name': 'Remote API Check',
+                      'monitor.type': 'http',
+                      config_id: 'remote-config-1',
+                      _index: 'cluster-east:synthetics-browser-default',
+                    },
+                    sort: ['2022-09-15T16:20:00.000Z'],
+                  },
+                ],
+              },
+            },
+          ],
+        })
+      );
+
+      const routeContext: any = {
+        request: { query: { schedules: ['1'] } },
+        syntheticsEsClient,
+        server: {
+          isElasticsearchServerless: false,
+        },
+      };
+
+      const overviewStatusService = new OverviewStatusService(routeContext);
+      overviewStatusService.getMonitorConfigs = jest.fn().mockResolvedValue(testMonitors as any);
+
+      const result = await overviewStatusService.getOverviewStatus();
+
+      expect(result.downConfigs['cluster-east-remote-config-1-us-east-1']).toBeDefined();
+      expect(result.allIds.map(({ monitorQueryId }) => monitorQueryId)).not.toContain(
+        'remote-monitor-1'
+      );
+      expect(result.allIds.map(({ monitorQueryId }) => monitorQueryId)).toEqual(
+        expect.arrayContaining(['id1', 'id2'])
+      );
+    });
+
+    it('keeps a local monitor linked-cluster location on schedule-filtered allIds', async () => {
+      const { esClient, syntheticsEsClient } = getUptimeESMockClient();
+
+      esClient.search.mockResponseOnce(
+        getEsResponse({
+          buckets: [
+            {
+              key: { monitorId: 'id2', locationId: japanLoc.id },
+              status: {
+                key: japanLoc.id,
+                top: [{ metrics: { 'monitor.status': 'up' }, sort: ['2022-09-15T16:19:16.724Z'] }],
+              },
+            },
+            {
+              key: { monitorId: 'id2', locationId: germanyLoc.id },
+              status: {
+                key: germanyLoc.id,
+                top: [
+                  {
+                    metrics: {
+                      'monitor.status': 'down',
+                      _index: 'cluster-east:synthetics-http-default',
+                    },
+                    sort: ['2022-09-15T16:20:00.000Z'],
+                  },
+                ],
+              },
+            },
+          ],
+        })
+      );
+
+      const routeContext: any = {
+        request: { query: { schedules: ['1'] } },
+        syntheticsEsClient,
+        server: {
+          isElasticsearchServerless: false,
+        },
+      };
+
+      const overviewStatusService = new OverviewStatusService(routeContext);
+      overviewStatusService.getMonitorConfigs = jest.fn().mockResolvedValue(testMonitors as any);
+
+      const result = await overviewStatusService.getOverviewStatus();
+
+      expect(result.allIds.find((id) => id.monitorQueryId === 'id2')).toEqual({
+        monitorQueryId: 'id2',
+        linkedRemoteLocations: [{ remoteName: 'cluster-east', locationId: germanyLoc.id }],
+      });
     });
 
     it('discovers CPS linked-project monitors that have no local saved object', async () => {
@@ -1656,6 +1873,103 @@ describe('current status route', () => {
       });
       expect(result.down).toBe(1);
       expect(result.up).toBe(1);
+    });
+
+    it('keeps remoteName on status id lists so two CCS copies of the same id can differ in status', async () => {
+      const { esClient, syntheticsEsClient } = getUptimeESMockClient();
+
+      esClient.search.mockResponseOnce(
+        getEsResponse({
+          buckets: [
+            {
+              key: {
+                monitorId: 'shared-remote-monitor',
+                locationId: 'us-east-1',
+              },
+              status: {
+                key: 'us-east-1',
+                top: [
+                  {
+                    metrics: {
+                      'monitor.status': 'down',
+                      kibanaUrl: 'https://east.kibana.example.com',
+                      'monitor.name': 'Shared Remote Check',
+                      'monitor.type': 'http',
+                      config_id: 'shared-config',
+                      _index: 'cluster-east:synthetics-http-default',
+                    },
+                    sort: ['2022-09-15T16:20:00.000Z'],
+                  },
+                ],
+              },
+            },
+            {
+              key: {
+                monitorId: 'shared-remote-monitor',
+                locationId: 'us-east-1',
+              },
+              status: {
+                key: 'us-east-1',
+                top: [
+                  {
+                    metrics: {
+                      'monitor.status': 'up',
+                      kibanaUrl: 'https://west.kibana.example.com',
+                      'monitor.name': 'Shared Remote Check',
+                      'monitor.type': 'http',
+                      config_id: 'shared-config',
+                      _index: 'cluster-west:synthetics-http-default',
+                    },
+                    sort: ['2022-09-15T16:21:00.000Z'],
+                  },
+                ],
+              },
+            },
+          ],
+        })
+      );
+
+      const routeContext: any = {
+        request: { query: { page: 1, perPage: 10 } },
+        syntheticsEsClient,
+        server: {
+          isElasticsearchServerless: false,
+        },
+      };
+
+      const overviewStatusService = new OverviewStatusService(routeContext);
+      overviewStatusService.getMonitorConfigs = jest.fn().mockResolvedValue([] as any);
+
+      const result = await overviewStatusService.getOverviewStatus();
+
+      expect(result.downIds).toEqual([
+        {
+          monitorQueryId: 'shared-remote-monitor',
+          remoteName: 'cluster-east',
+          locationId: 'us-east-1',
+        },
+      ]);
+      expect(result.upIds).toEqual([
+        {
+          monitorQueryId: 'shared-remote-monitor',
+          remoteName: 'cluster-west',
+          locationId: 'us-east-1',
+        },
+      ]);
+      expect(result.allIds).toEqual(
+        expect.arrayContaining([
+          {
+            monitorQueryId: 'shared-remote-monitor',
+            remoteName: 'cluster-east',
+            locationId: 'us-east-1',
+          },
+          {
+            monitorQueryId: 'shared-remote-monitor',
+            remoteName: 'cluster-west',
+            locationId: 'us-east-1',
+          },
+        ])
+      );
     });
 
     it('does not place a local no-saved-object ping into the remote branch', async () => {
@@ -2211,6 +2525,49 @@ describe('current status route', () => {
           expectDefaultWindow(service.getStatusQueryRange());
         });
 
+        it('looks back past the longest schedule when no range is provided', async () => {
+          const { esClient, syntheticsEsClient } = getUptimeESMockClient();
+          esClient.search.mockResponseOnce(getEsResponse({ buckets: [] }));
+          (getLongestMonitorScheduleMs as jest.Mock).mockResolvedValueOnce(4320 * 60 * 1000);
+          const service = new OverviewStatusService(buildRouteContext({}, syntheticsEsClient));
+          const getRange = jest.spyOn(service, 'getStatusQueryRange');
+
+          await service.getQueryResult();
+
+          // A Monday to Friday cron monitor goes 3 days between runs, plus the 20 minute margin.
+          expect(getRange).toHaveBeenCalledWith((4320 + 20) * 60 * 1000);
+        });
+
+        it('does not look up the longest schedule when a range is provided', async () => {
+          const { esClient, syntheticsEsClient } = getUptimeESMockClient();
+          esClient.search.mockResponseOnce(getEsResponse({ buckets: [] }));
+          (getLongestMonitorScheduleMs as jest.Mock).mockClear();
+          const service = new OverviewStatusService(
+            buildRouteContext(
+              { dateRangeStart: 'now-24h', dateRangeEnd: 'now' },
+              syntheticsEsClient
+            )
+          );
+
+          await service.getQueryResult();
+
+          expect(getLongestMonitorScheduleMs).not.toHaveBeenCalled();
+        });
+
+        it('returns the cron schedule of a monitor so the table can describe it', () => {
+          const service = new OverviewStatusService(buildRouteContext({}));
+          const meta = (schedule: Record<string, string>) =>
+            service.getMonitorMeta({
+              id: 'id1',
+              attributes: { name: 'cron monitor', config_id: 'id1', schedule, tags: [] },
+            } as unknown as Parameters<typeof service.getMonitorMeta>[0]);
+
+          expect(
+            meta({ number: '1440', unit: 'm', cron: '30 9 * * *', timezone: 'Asia/Kolkata' })
+          ).toMatchObject({ schedule: '1440', cron: '30 9 * * *', timezone: 'Asia/Kolkata' });
+          expect(meta({ number: '10', unit: 'm' })).not.toHaveProperty('cron');
+        });
+
         it('falls back to the default window when datemath cannot parse the bounds', () => {
           const service = new OverviewStatusService(
             buildRouteContext({
@@ -2242,7 +2599,9 @@ describe('current status route', () => {
         // id2 never reported in the window, so it stays in the list as pending
         // rather than being dropped — the overview never hides a configured monitor.
         expect(result.allMonitorsCount).toBe(2);
-        expect(result.allIds).toEqual(expect.arrayContaining(['id1', 'id2']));
+        expect(result.allIds.map(({ monitorQueryId }) => monitorQueryId)).toEqual(
+          expect.arrayContaining(['id1', 'id2'])
+        );
         expect(result.upConfigs.id1).toBeDefined();
         expect(result.pendingConfigs.id2).toBeDefined();
       });
@@ -2259,7 +2618,9 @@ describe('current status route', () => {
         const result = await overviewStatusService.getOverviewStatus();
 
         expect(result.allMonitorsCount).toBe(2);
-        expect(result.allIds).toEqual(expect.arrayContaining(['id1', 'id2']));
+        expect(result.allIds.map(({ monitorQueryId }) => monitorQueryId)).toEqual(
+          expect.arrayContaining(['id1', 'id2'])
+        );
         expect(result.pendingConfigs.id2).toBeDefined();
       });
 
@@ -2304,21 +2665,23 @@ describe('current status route', () => {
 
           it('treats a run older than ~2 schedule intervals (15m floor) as stale', () => {
             // 1m schedule → 15m floor applies.
-            expect(service.isStaleRun(moment().subtract(10, 'minutes').toISOString(), 1)).toBe(
-              false
-            );
-            expect(service.isStaleRun(moment().subtract(20, 'minutes').toISOString(), 1)).toBe(
-              true
-            );
+            expect(
+              service.isStaleRun(moment().subtract(10, 'minutes').toISOString(), { schedule: 1 })
+            ).toBe(false);
+            expect(
+              service.isStaleRun(moment().subtract(20, 'minutes').toISOString(), { schedule: 1 })
+            ).toBe(true);
             // 30m schedule → threshold scales to ~60m.
-            expect(service.isStaleRun(moment().subtract(45, 'minutes').toISOString(), 30)).toBe(
-              false
-            );
-            expect(service.isStaleRun(moment().subtract(2, 'hours').toISOString(), 30)).toBe(true);
+            expect(
+              service.isStaleRun(moment().subtract(45, 'minutes').toISOString(), { schedule: 30 })
+            ).toBe(false);
+            expect(
+              service.isStaleRun(moment().subtract(2, 'hours').toISOString(), { schedule: 30 })
+            ).toBe(true);
           });
 
           it('is never stale when there is no timestamp', () => {
-            expect(service.isStaleRun(undefined, 1)).toBe(false);
+            expect(service.isStaleRun(undefined, { schedule: 1 })).toBe(false);
           });
         });
 
@@ -2358,6 +2721,186 @@ describe('current status route', () => {
           expect(result.staleConfigs.id2).toBeUndefined();
           expect(result.pendingConfigs.id2).toBeDefined();
           expect(result.pendingConfigs.id2.locations[0].status).toBe('pending');
+        });
+
+        describe('cron monitors that last ran before the window', () => {
+          let now: jest.SpyInstance;
+
+          beforeEach(() => {
+            now = jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-16T05:00:00Z'));
+          });
+
+          afterEach(() => {
+            now.mockRestore();
+          });
+
+          const DAY_MINUTES = 24 * 60;
+          const cronMonitors = testMonitors.map((monitor: any) => ({
+            ...monitor,
+            attributes: {
+              ...monitor.attributes,
+              schedule: { number: `${DAY_MINUTES}`, unit: 'm', cron: '0 9 * * *', timezone: 'UTC' },
+            },
+          }));
+
+          const getStatus = async (
+            monitors: unknown[],
+            responses: Array<ReturnType<typeof id1BucketAt>>
+          ) => {
+            const { esClient, syntheticsEsClient } = getUptimeESMockClient();
+            responses.forEach((buckets) =>
+              esClient.search.mockResponseOnce(getEsResponse({ buckets }))
+            );
+            const service = new OverviewStatusService(
+              buildRouteContext(
+                { dateRangeStart: 'now-12h', dateRangeEnd: 'now' },
+                syntheticsEsClient
+              )
+            );
+            service.getMonitorConfigs = jest.fn().mockResolvedValue(monitors);
+            return { result: await service.getOverviewStatus(), esClient };
+          };
+
+          it.each(['up', 'down'])(
+            'shows the %s status of a run that is still current',
+            async (status) => {
+              const lastRun = moment().subtract(20, 'hours').toISOString();
+              const { result } = await getStatus(cronMonitors, [[], id1BucketAt(lastRun, status)]);
+
+              const configs = status === 'up' ? result.upConfigs : result.downConfigs;
+              expect(configs.id1.locations[0].status).toBe(status);
+              expect(result.pendingConfigs.id1).toBeUndefined();
+              // id2 never ran, so it stays pending.
+              expect(result.pendingConfigs.id2).toBeDefined();
+            }
+          );
+
+          it('shows a monitor that missed its runs as stale', async () => {
+            const lastRun = moment().subtract(3, 'days').toISOString();
+            const { result } = await getStatus(cronMonitors, [[], id1BucketAt(lastRun)]);
+
+            expect(result.staleConfigs.id1.locations[0].status).toBe('stale');
+          });
+
+          it('shows a weekday monitor as stale once it misses a run, not after two longest gaps', async () => {
+            // Wednesday, and the last run was on Friday.
+            now.mockReturnValue(Date.parse('2026-12-16T10:00:00Z'));
+            const weekday = cronMonitors.map((monitor: any) => ({
+              ...monitor,
+              attributes: {
+                ...monitor.attributes,
+                schedule: { number: '4320', unit: 'm', cron: '0 9 * * 1-5', timezone: 'UTC' },
+              },
+            }));
+            const { result } = await getStatus(weekday, [[], id1BucketAt('2026-12-11T09:00:05Z')]);
+
+            expect(result.staleConfigs.id1.locations[0].status).toBe('stale');
+          });
+
+          it('does not query before the window for interval monitors', async () => {
+            const { result, esClient } = await getStatus(testMonitors, [[]]);
+
+            expect(esClient.search).toHaveBeenCalledTimes(1);
+            expect(result.pendingConfigs.id1).toBeDefined();
+          });
+        });
+
+        it('classifies pending-before-window as stale before statusFilter pagination', async () => {
+          const { esClient, syntheticsEsClient } = getUptimeESMockClient();
+          const priorTs = moment().subtract(3, 'hours').toISOString();
+          // In-window: neither monitor ran → both pending. Prior-window: id1
+          // stopped reporting, so a `statusFilter=stale` page must include it
+          // rather than paging only the (empty) in-window stale bucket.
+          esClient.search.mockResponseOnce(getEsResponse({ buckets: [] })).mockResponseOnce(
+            getEsResponse({
+              buckets: [
+                {
+                  key: { monitorId: 'id1', locationId: japanLoc.id },
+                  status: {
+                    key: japanLoc.id,
+                    top: [{ metrics: { 'monitor.status': 'up' }, sort: [priorTs] }],
+                  },
+                },
+              ],
+            })
+          );
+
+          const overviewStatusService = new OverviewStatusService(
+            buildRouteContext(
+              {
+                dateRangeStart: 'now-24h',
+                dateRangeEnd: 'now',
+                page: 1,
+                perPage: 20,
+                statusFilter: 'stale',
+              },
+              syntheticsEsClient
+            )
+          );
+          overviewStatusService.getMonitorConfigs = jest
+            .fn()
+            .mockResolvedValue(testMonitors as any);
+
+          const result = await overviewStatusService.getOverviewStatus();
+          if (!result.configs || !result.pendingIds) {
+            throw new Error('expected a paginated overview status');
+          }
+
+          expect(result.configs.map((config) => config.configId)).toEqual(['id1']);
+          expect(result.staleConfigs.id1?.overallStatus).toBe('stale');
+          expect(result.pendingConfigs.id1).toBeUndefined();
+          expect(result.staleIds).toEqual([{ monitorQueryId: 'id1' }]);
+          expect(
+            result.pendingIds.map((id: { monitorQueryId: string }) => id.monitorQueryId)
+          ).toEqual(expect.arrayContaining(['id2']));
+        });
+
+        it('classifies pending-before-window as stale when a non-pending status is selected', async () => {
+          const { esClient, syntheticsEsClient } = getUptimeESMockClient();
+          const priorTs = moment().subtract(3, 'hours').toISOString();
+          // Up pagination never returns the pending configs, so the client
+          // cannot promote them. The unpaginated stale/pending ids still have
+          // to reflect the prior-window classification.
+          esClient.search.mockResponseOnce(getEsResponse({ buckets: [] })).mockResponseOnce(
+            getEsResponse({
+              buckets: [
+                {
+                  key: { monitorId: 'id1', locationId: japanLoc.id },
+                  status: {
+                    key: japanLoc.id,
+                    top: [{ metrics: { 'monitor.status': 'up' }, sort: [priorTs] }],
+                  },
+                },
+              ],
+            })
+          );
+
+          const overviewStatusService = new OverviewStatusService(
+            buildRouteContext(
+              {
+                dateRangeStart: 'now-24h',
+                dateRangeEnd: 'now',
+                page: 1,
+                perPage: 20,
+                statusFilter: 'up',
+              },
+              syntheticsEsClient
+            )
+          );
+          overviewStatusService.getMonitorConfigs = jest
+            .fn()
+            .mockResolvedValue(testMonitors as any);
+
+          const result = await overviewStatusService.getOverviewStatus();
+          if (!result.configs || !result.staleIds || !result.pendingIds) {
+            throw new Error('expected a paginated overview status');
+          }
+
+          expect(result.configs).toEqual([]);
+          expect(result.stale).toBe(1);
+          expect(result.pending).toBe(1);
+          expect(result.staleIds).toEqual([{ monitorQueryId: 'id1' }]);
+          expect(result.pendingIds.map((id) => id.monitorQueryId)).toEqual(['id2']);
         });
 
         it("keeps a stale run's last-known status when inspecting a historical window", async () => {
@@ -2594,26 +3137,34 @@ describe('current status route', () => {
     // A genuine autodiscovery ping carries neither `config_id` nor
     // `meta.space_id` — its identity is `monitor.id`. Tests that want to model a
     // Kibana-pushed (deleted) monitor add those markers explicitly.
-    const heartbeatBucket = (overrides: { monitorId: string; status: string; metrics?: any }) => ({
-      key: { monitorId: overrides.monitorId, locationId: japanLoc.id },
-      status: {
-        key: japanLoc.id,
-        top: [
-          {
-            metrics: {
-              'monitor.status': overrides.status,
-              'monitor.name': 'k8s autodiscovered monitor',
-              'monitor.type': 'http',
-              'monitor.interval': 600,
-              tags: ['kube-system'],
-              ...overrides.metrics,
+    const heartbeatBucket = (overrides: {
+      monitorId: string;
+      status: string;
+      metrics?: any;
+      locationId?: string;
+    }) => {
+      const locationId = overrides.locationId ?? japanLoc.id;
+      return {
+        key: { monitorId: overrides.monitorId, locationId },
+        status: {
+          key: locationId,
+          top: [
+            {
+              metrics: {
+                'monitor.status': overrides.status,
+                'monitor.name': 'k8s autodiscovered monitor',
+                'monitor.type': 'http',
+                'monitor.interval': 600,
+                tags: ['kube-system'],
+                ...overrides.metrics,
+              },
+              sort: ['2025-05-28T10:00:00.000Z'],
             },
-            sort: ['2025-05-28T10:00:00.000Z'],
-          },
-        ],
-      },
-      location_name: { buckets: [{ key: 'My K8s Cluster', doc_count: 1 }] },
-    });
+          ],
+        },
+        location_name: { buckets: [{ key: 'My K8s Cluster', doc_count: 1 }] },
+      };
+    };
 
     it('surfaces a local monitor with no saved object as origin: heartbeat', async () => {
       const { esClient, syntheticsEsClient } = getUptimeESMockClient();
@@ -2639,6 +3190,9 @@ describe('current status route', () => {
       const entry = result.upConfigs['heartbeat-hb-1-asia_japan'];
       expect(entry).toBeDefined();
       expect(entry.origin).toBe('heartbeat');
+      expect(result.allIds).toEqual(
+        expect.arrayContaining([{ monitorQueryId: 'hb-1', locationId: japanLoc.id }])
+      );
       expect(entry.remote).toBeUndefined();
       expect(entry.isEnabled).toBe(true);
       expect(entry.isStatusAlertEnabled).toBe(false);
@@ -2650,6 +3204,71 @@ describe('current status route', () => {
       expect(entry.tags).toEqual(['kube-system']);
       expect(entry.locations).toEqual([{ id: japanLoc.id, label: 'My K8s Cluster', status: 'up' }]);
       expect(result.up).toBe(1);
+    });
+
+    it('does not put Heartbeat monitor ids into allIds when a schedule filter is active', async () => {
+      // Schedules only apply to saved-object configs. The ping-synthesized
+      // Heartbeat monitor must not leak onto the activity chart's allIds set.
+      const { esClient, syntheticsEsClient } = getUptimeESMockClient();
+      esClient.search.mockResponseOnce(
+        getEsResponse({
+          buckets: [heartbeatBucket({ monitorId: 'hb-1', status: 'up' })],
+        })
+      );
+
+      const routeContext: any = {
+        request: { query: { schedules: ['1'] } },
+        syntheticsEsClient,
+        server: {
+          isElasticsearchServerless: false,
+          config: { experimental: { ccs: { enabled: false } } },
+        },
+      };
+      const service = new OverviewStatusService(routeContext);
+      service.getMonitorConfigs = jest.fn().mockResolvedValue([] as any);
+
+      const result = await service.getOverviewStatus();
+
+      expect(result.upConfigs['heartbeat-hb-1-asia_japan']).toBeDefined();
+      expect(result.allIds.map(({ monitorQueryId }) => monitorQueryId)).not.toContain('hb-1');
+    });
+
+    it('keeps locationId on Heartbeat status ids so two locations of the same monitor can differ in status', async () => {
+      const { esClient, syntheticsEsClient } = getUptimeESMockClient();
+      esClient.search.mockResponseOnce(
+        getEsResponse({
+          buckets: [
+            heartbeatBucket({ monitorId: 'hb-1', status: 'down' }),
+            heartbeatBucket({
+              monitorId: 'hb-1',
+              status: 'up',
+              locationId: germanyLoc.id,
+            }),
+          ],
+        })
+      );
+
+      const routeContext: any = {
+        request: { query: { page: 1, perPage: 10 } },
+        syntheticsEsClient,
+        server: {
+          isElasticsearchServerless: false,
+          config: { experimental: { ccs: { enabled: false } } },
+        },
+      };
+      const service = new OverviewStatusService(routeContext);
+      service.getMonitorConfigs = jest.fn().mockResolvedValue([] as any);
+
+      const result = await service.getOverviewStatus();
+
+      expect(result.downIds).toEqual([{ monitorQueryId: 'hb-1', locationId: japanLoc.id }]);
+      expect(result.upIds).toEqual([{ monitorQueryId: 'hb-1', locationId: germanyLoc.id }]);
+      expect(result.allIds).toEqual(
+        expect.arrayContaining([
+          { monitorQueryId: 'hb-1', locationId: japanLoc.id },
+          { monitorQueryId: 'hb-1', locationId: germanyLoc.id },
+        ])
+      );
     });
 
     const runWithBuckets = async (buckets: any[]) => {

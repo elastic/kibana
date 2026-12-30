@@ -30,7 +30,6 @@ dependsOn:
   - '@kbn/i18n-react'
   - '@kbn/saved-objects-tagging-oss-plugin'
   - '@kbn/core-lifecycle-browser'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/content-management-tabbed-table-list-view'
   - '@kbn/content-management-plugin'
   - '@kbn/content-list'
@@ -48,12 +47,14 @@ dependsOn:
   - '@kbn/embeddable-plugin'
   - '@kbn/scout'
   - '@kbn/content-list-provider'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-platform
   - private
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
@@ -61,6 +62,4 @@ fileGroups:
     - server/**/*
     - test/scout/**/*
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

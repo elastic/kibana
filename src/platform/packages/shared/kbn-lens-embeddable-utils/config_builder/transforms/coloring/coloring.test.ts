@@ -7,11 +7,23 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ColorMapping, CustomPaletteParams, PaletteOutput } from '@kbn/coloring';
+import type {
+  ColorMapping,
+  CustomPaletteParams,
+  PaletteContinuity,
+  PaletteOutput,
+} from '@kbn/coloring';
 import { DEFAULT_COLOR_STEPS } from '@kbn/coloring';
+import { getPalettes } from '@kbn/palettes';
 import type { KbnPaletteId } from '@kbn/palettes';
-import type { ColorByValueType, ColorMappingType, StaticColorType } from '../../schema/color';
+import type {
+  ColorByValueStep,
+  ColorByValueType,
+  ColorMappingType,
+  StaticColorType,
+} from '../../schema/color';
 import {
+  getSingleValuePercentColor,
   fromColorByValueAPIToLensState,
   fromColorByValueLensStateToAPI,
   fromStaticColorLensStateToAPI,
@@ -28,6 +40,29 @@ import * as absoluteMocks from './absolute.mocks';
 import * as badMaxStepsMocks from './bad_max_step.mocks';
 
 const SEMANTIC_PALETTE: KbnPaletteId = 'default';
+
+/**
+ * A single band as the Lens editor saves it: the stop is the data max at edit time (3439), not one
+ * of the band's bounds. Open bounds are infinite in memory.
+ */
+const getSingleBandPalette = (
+  params: Partial<CustomPaletteParams>
+): PaletteOutput<CustomPaletteParams> => ({
+  type: 'palette',
+  name: 'custom',
+  params: {
+    name: 'custom',
+    reverse: false,
+    rangeType: 'number',
+    stops: [{ color: 'red', stop: 3439 }],
+    ...params,
+  },
+});
+
+/** A palette as a saved object stores it: JSON turns the infinite bounds into `null`. */
+const toStored = (
+  palette: PaletteOutput<CustomPaletteParams>
+): PaletteOutput<CustomPaletteParams> => JSON.parse(JSON.stringify(palette));
 const CATEGORICAL_PALETTE: KbnPaletteId = 'eui_amsterdam';
 
 describe('Color util transforms', () => {
@@ -55,11 +90,8 @@ describe('Color util transforms', () => {
         params: {
           name: 'custom',
           rangeType: 'number',
-          progression: 'fixed',
           continuity: 'all',
           reverse: false,
-          steps: 3,
-          maxSteps: 5,
           // @ts-expect-error - This can be null
           rangeMax: null,
           // @ts-expect-error - This can be null
@@ -99,10 +131,7 @@ describe('Color util transforms', () => {
           name: 'custom',
           rangeType: 'percent',
           continuity: 'none',
-          progression: 'fixed',
           reverse: false,
-          steps: 2,
-          maxSteps: 5,
           rangeMin: 10,
           rangeMax: 90,
           stops: [
@@ -179,12 +208,10 @@ describe('Color util transforms', () => {
           name: 'status',
           params: {
             name: 'status',
-            progression: 'fixed',
             reverse: false,
             rangeType: 'percent',
             continuity: 'all',
             steps: DEFAULT_COLOR_STEPS,
-            maxSteps: DEFAULT_COLOR_STEPS,
           },
         } satisfies PaletteOutput<CustomPaletteParams>);
       });
@@ -198,8 +225,18 @@ describe('Color util transforms', () => {
         const result = fromColorByValueAPIToLensState(colorByValue, 3);
 
         expect(result?.params?.steps).toBe(3);
-        // maxSteps never drops below the shared default
-        expect(result?.params?.maxSteps).toBe(DEFAULT_COLOR_STEPS);
+      });
+
+      it('should prefer the steps carried by the config over the chart default band count', () => {
+        const colorByValue: ColorByValueType = {
+          type: 'distributed_palette',
+          palette: 'status',
+          steps: 5,
+        };
+
+        const result = fromColorByValueAPIToLensState(colorByValue, 3);
+
+        expect(result?.params?.steps).toBe(5);
       });
 
       it('should use numeric range type when useNumericRange is true', () => {
@@ -235,14 +272,12 @@ describe('Color util transforms', () => {
           name: 'temperature',
           params: {
             name: 'temperature',
-            progression: 'fixed',
             reverse: false,
             // default range type for distributed palettes
             rangeType: 'percent',
             // default continuity for distributed palettes
             continuity: 'all',
             steps: 3,
-            maxSteps: DEFAULT_COLOR_STEPS,
           },
         } satisfies PaletteOutput<CustomPaletteParams>);
       });
@@ -290,12 +325,10 @@ describe('Color util transforms', () => {
           name: 'temperature',
           params: {
             name: 'temperature',
-            progression: 'fixed',
             reverse: false,
             rangeType: 'percent', // default range type for distributed palettes
             continuity: 'all', // default continuity for distributed palettes
             steps: 4, // the number of bands defined as argument
-            maxSteps: DEFAULT_COLOR_STEPS,
           },
         } satisfies PaletteOutput<CustomPaletteParams>);
       });
@@ -339,6 +372,24 @@ describe('Color util transforms', () => {
         { color: 'red', stop: 50 },
         { color: 'green', stop: null },
       ]);
+    });
+
+    it('should store the lower bound as the stop of a single band with no upper bound', () => {
+      const result = fromColorByValueAPIToLensState({
+        type: 'dynamic',
+        range: 'absolute',
+        steps: [{ color: 'red', gte: 11 }],
+      });
+
+      expect(result?.params).toEqual(
+        expect.objectContaining({
+          rangeMin: 11,
+          rangeMax: null,
+          continuity: 'above',
+          stops: [{ color: 'red', stop: 11 }],
+          colorStops: [{ color: 'red', stop: 11 }],
+        })
+      );
     });
   });
 
@@ -447,7 +498,6 @@ describe('Color util transforms', () => {
             { color: 'green', stop: 90 },
           ],
           continuity: 'all',
-          maxSteps: 5,
         },
       };
 
@@ -555,7 +605,9 @@ describe('Color util transforms', () => {
       } satisfies ColorByValueType);
     });
 
-    it('should reverse palette stops to API format', () => {
+    it('should keep stored stop colors when reverse is set (reverse is a no-op)', () => {
+      // `reverse` is a historical flag: the stops already carry the color order, so the
+      // transform must not flip them (that would double-reverse migrated panels).
       const palette: PaletteOutput<CustomPaletteParams> = {
         type: 'palette',
         name: 'custom',
@@ -583,11 +635,88 @@ describe('Color util transforms', () => {
         type: 'dynamic',
         range: 'absolute',
         steps: [
-          { color: 'blue', lt: 0 },
+          { color: 'red', lt: 0 },
           { color: 'green', gte: 0, lt: 50 },
-          { color: 'red', gte: 50 },
+          { color: 'blue', gte: 50 },
         ],
       } satisfies ColorByValueType);
+    });
+
+    describe('single band', () => {
+      it.each<[PaletteContinuity, Partial<CustomPaletteParams>, ColorByValueStep[]]>([
+        [
+          'above',
+          { rangeMin: 2000, rangeMax: Infinity, colorStops: [{ color: 'red', stop: 2000 }] },
+          [{ gte: 2000, color: 'red' }],
+        ],
+        [
+          'none',
+          { rangeMin: 2000, rangeMax: 3000, colorStops: [{ color: 'red', stop: 2000 }] },
+          [{ gte: 2000, lte: 3000, color: 'red' }],
+        ],
+        [
+          'below',
+          { rangeMin: -Infinity, rangeMax: 3000, colorStops: [{ color: 'red', stop: -Infinity }] },
+          [{ lte: 3000, color: 'red' }],
+        ],
+        [
+          'all',
+          {
+            rangeMin: -Infinity,
+            rangeMax: Infinity,
+            colorStops: [{ color: 'red', stop: -Infinity }],
+          },
+          [
+            { lt: 3439, color: 'red' },
+            { gte: 3439, color: 'red' },
+          ],
+        ],
+      ])(
+        'should take the bounds of a band with continuity %s from the range',
+        (continuity, params, steps) => {
+          const palette = getSingleBandPalette({ continuity, ...params });
+
+          for (const config of [palette, toStored(palette)]) {
+            expect(fromColorByValueLensStateToAPI(config)).toEqual({
+              type: 'dynamic',
+              range: 'absolute',
+              steps,
+            } satisfies ColorByValueType);
+          }
+        }
+      );
+
+      it('should export a band with an infinite stop, as converted from TSVB, as one step', () => {
+        const palette = getSingleBandPalette({
+          continuity: 'above',
+          rangeMin: 1000,
+          rangeMax: Infinity,
+          stops: [{ color: 'red', stop: Infinity }],
+          colorStops: [{ color: 'red', stop: 1000 }],
+        });
+
+        for (const config of [palette, toStored(palette)]) {
+          expect(fromColorByValueLensStateToAPI(config)).toEqual({
+            type: 'dynamic',
+            range: 'absolute',
+            steps: [{ gte: 1000, color: 'red' }],
+          } satisfies ColorByValueType);
+        }
+      });
+
+      it('should fall back to the stop for a closed upper bound without a range max', () => {
+        const palette = getSingleBandPalette({
+          continuity: 'none',
+          rangeMin: 0,
+          stops: [{ color: 'red', stop: 50 }],
+        });
+
+        expect(fromColorByValueLensStateToAPI(palette)).toEqual({
+          type: 'dynamic',
+          range: 'absolute',
+          steps: [{ gte: 0, lte: 50, color: 'red' }],
+        } satisfies ColorByValueType);
+      });
     });
 
     describe('named palette (distributed_palette)', () => {
@@ -612,6 +741,46 @@ describe('Color util transforms', () => {
         expect(result).toEqual({
           type: 'distributed_palette',
           palette: 'status',
+        } satisfies ColorByValueType);
+      });
+
+      it('should keep the band count when it differs from the chart default', () => {
+        const palette: PaletteOutput<CustomPaletteParams> = {
+          type: 'palette',
+          name: 'status',
+          params: { name: 'status', rangeType: 'percent', steps: 5 },
+        };
+
+        expect(fromColorByValueLensStateToAPI(palette, 3)).toEqual({
+          type: 'distributed_palette',
+          palette: 'status',
+          steps: 5,
+        } satisfies ColorByValueType);
+      });
+
+      it('should omit the band count when it equals the chart default', () => {
+        const palette: PaletteOutput<CustomPaletteParams> = {
+          type: 'palette',
+          name: 'status',
+          params: { name: 'status', rangeType: 'percent', steps: 3 },
+        };
+
+        expect(fromColorByValueLensStateToAPI(palette, 3)).toEqual({
+          type: 'distributed_palette',
+          palette: 'status',
+        } satisfies ColorByValueType);
+      });
+
+      it('should round-trip a non-default band count', () => {
+        const palette = fromColorByValueAPIToLensState(
+          { type: 'distributed_palette', palette: 'status', steps: 5 },
+          3
+        );
+
+        expect(fromColorByValueLensStateToAPI(palette, 3)).toEqual({
+          type: 'distributed_palette',
+          palette: 'status',
+          steps: 5,
         } satisfies ColorByValueType);
       });
 
@@ -889,9 +1058,7 @@ describe('Color util transforms', () => {
           colorMode: { type: 'categorical' },
           paletteId: SEMANTIC_PALETTE,
           assignments: [],
-          specialAssignments: [
-            { color: { type: 'loop' }, rules: [{ type: 'other' }], touched: false },
-          ],
+          specialAssignments: [{ color: { type: 'loop' }, rules: [{ type: 'other' }] }],
         },
       });
     });
@@ -911,15 +1078,12 @@ describe('Color util transforms', () => {
             {
               color: { type: 'loop' },
               rules: [{ type: 'other' }],
-              touched: false,
             },
           ],
           assignments: [],
           colorMode: {
             type: 'gradient',
-            steps: [
-              { type: 'categorical', colorIndex: 1, paletteId: 'no_default', touched: false },
-            ],
+            steps: [{ type: 'categorical', colorIndex: 1, paletteId: 'no_default' }],
             sort: 'desc',
           },
         },
@@ -1072,7 +1236,6 @@ describe('Color util transforms', () => {
         name: 'custom',
         params: {
           name: 'custom',
-          progression: 'fixed',
           reverse: false,
           rangeType: 'number',
           // @ts-expect-error - open-ended single stop
@@ -1085,8 +1248,6 @@ describe('Color util transforms', () => {
             // @ts-expect-error - This can be null
             { color: 'red', stop: null },
           ],
-          steps: 1,
-          maxSteps: 5,
         },
       };
 
@@ -1094,6 +1255,184 @@ describe('Color util transforms', () => {
       const returnedPaletteState = fromColorByValueAPIToLensState(apiColorByValue);
 
       expect(returnedPaletteState).toEqual(palette);
+    });
+
+    it.each([0, 2000])(
+      'should preserve two same-color steps with an explicit lower bound of %i',
+      (gte) => {
+        const config = {
+          type: 'dynamic',
+          range: 'absolute',
+          steps: [
+            { gte, lt: 3439, color: 'red' },
+            { gte: 3439, color: 'red' },
+          ],
+        } satisfies ColorByValueType;
+
+        expect(fromColorByValueLensStateToAPI(fromColorByValueAPIToLensState(config))).toEqual(
+          config
+        );
+      }
+    );
+
+    describe('single band', () => {
+      it.each<[string, ColorByValueType]>([
+        [
+          'no upper bound',
+          { type: 'dynamic', range: 'absolute', steps: [{ gte: 11, color: 'red' }] },
+        ],
+        [
+          'no upper bound, percentage',
+          { type: 'dynamic', range: 'percentage', steps: [{ gte: 11, color: 'red' }] },
+        ],
+        [
+          'both bounds',
+          { type: 'dynamic', range: 'absolute', steps: [{ gte: 30, lte: 80, color: 'red' }] },
+        ],
+        [
+          'no lower bound',
+          { type: 'dynamic', range: 'absolute', steps: [{ lte: 30, color: 'red' }] },
+        ],
+      ])(
+        'should round-trip a single step with %s from API to state and back',
+        (_, colorByValue) => {
+          expect(
+            fromColorByValueLensStateToAPI(fromColorByValueAPIToLensState(colorByValue))
+          ).toEqual(colorByValue);
+        }
+      );
+
+      it('should normalize a single lt step to the inclusive upper bound stored by Lens', () => {
+        const palette = fromColorByValueAPIToLensState({
+          type: 'dynamic',
+          range: 'absolute',
+          steps: [{ lt: 0, color: 'red' }],
+        });
+
+        expect(fromColorByValueLensStateToAPI(palette)).toEqual({
+          type: 'dynamic',
+          range: 'absolute',
+          steps: [{ lte: 0, color: 'red' }],
+        } satisfies ColorByValueType);
+      });
+
+      it.each<[PaletteContinuity, Partial<CustomPaletteParams>, Partial<CustomPaletteParams>]>([
+        [
+          'none',
+          { rangeMin: 2000, rangeMax: 3000, colorStops: [{ color: 'red', stop: 2000 }] },
+          { rangeMin: 2000, rangeMax: 3000, stops: [{ color: 'red', stop: 3000 }] },
+        ],
+        [
+          'below',
+          { rangeMin: -Infinity, rangeMax: 3000, colorStops: [{ color: 'red', stop: -Infinity }] },
+          { rangeMax: 3000, stops: [{ color: 'red', stop: 3000 }] },
+        ],
+        [
+          'above',
+          { rangeMin: 2000, rangeMax: Infinity, colorStops: [{ color: 'red', stop: 2000 }] },
+          { rangeMin: 2000, stops: [{ color: 'red', stop: 2000 }] },
+        ],
+      ])(
+        'should keep the bounds of an editor-saved band with continuity %s from state to API and back',
+        (continuity, params, expected) => {
+          const palette = getSingleBandPalette({ continuity, ...params });
+
+          expect(
+            fromColorByValueAPIToLensState(fromColorByValueLensStateToAPI(toStored(palette)))
+              ?.params
+          ).toEqual(expect.objectContaining({ continuity, ...expected }));
+        }
+      );
+
+      it.each([-Infinity, Infinity])(
+        'should round-trip a fully open band when the data max is %s',
+        (stop) => {
+          const palette = getSingleBandPalette({
+            continuity: 'all',
+            rangeMin: -Infinity,
+            rangeMax: Infinity,
+            stops: [{ color: 'red', stop }],
+            colorStops: [{ color: 'red', stop: -Infinity }],
+          });
+
+          for (const config of [palette, toStored(palette)]) {
+            const api = fromColorByValueLensStateToAPI(config);
+            expect(api).toEqual({
+              type: 'dynamic',
+              range: 'absolute',
+              steps: [
+                { lt: 0, color: 'red' },
+                { gte: 0, color: 'red' },
+              ],
+            } satisfies ColorByValueType);
+            expect(fromColorByValueAPIToLensState(api)?.params).toMatchObject({
+              continuity: 'all',
+              stops: [{ color: 'red', stop: 0 }],
+            });
+          }
+        }
+      );
+
+      it('should give a band saved through the API with a null stop a finite stop', () => {
+        const savedThroughApi = toStored(
+          getSingleBandPalette({
+            continuity: 'above',
+            rangeMin: 11,
+            rangeMax: Infinity,
+            stops: [{ color: 'red', stop: Infinity }],
+            colorStops: [{ color: 'red', stop: 11 }],
+          })
+        );
+
+        expect(
+          fromColorByValueAPIToLensState(fromColorByValueLensStateToAPI(savedThroughApi))?.params
+            ?.stops
+        ).toEqual([{ color: 'red', stop: 11 }]);
+      });
+    });
+
+    it('should keep colors for a migrated reversed custom palette on round-trip', () => {
+      // Older editors/migrations saved the stops already in display order and kept
+      // `reverse: true` only as a historical memo. The transform must not re-apply it,
+      // so the colors survive a round-trip in their stored order (not flipped) and the
+      // flag is normalized back to `false`.
+      const palette: PaletteOutput<CustomPaletteParams> = {
+        type: 'palette',
+        name: 'custom',
+        params: {
+          name: 'custom',
+          reverse: true,
+          rangeType: 'number',
+          rangeMin: 0,
+          rangeMax: 100,
+          continuity: 'none',
+          stops: [
+            { color: 'red', stop: 33 },
+            { color: 'green', stop: 66 },
+            { color: 'blue', stop: 100 },
+          ],
+          colorStops: [
+            { color: 'red', stop: 0 },
+            { color: 'green', stop: 33 },
+            { color: 'blue', stop: 66 },
+          ],
+        },
+      };
+
+      const api = fromColorByValueLensStateToAPI(palette);
+      expect(api).toEqual({
+        type: 'dynamic',
+        range: 'absolute',
+        steps: [
+          { color: 'red', gte: 0, lt: 33 },
+          { color: 'green', gte: 33, lt: 66 },
+          { color: 'blue', gte: 66, lte: 100 },
+        ],
+      } satisfies ColorByValueType);
+
+      const returned = fromColorByValueAPIToLensState(api);
+      expect(returned?.params?.stops?.map(({ color }) => color)).toEqual(['red', 'green', 'blue']);
+      expect(returned?.params?.reverse).toBe(false);
     });
 
     it('should maintain data integrity for categorical color mapping with specific color codes', () => {
@@ -1201,7 +1540,6 @@ describe('Color util transforms', () => {
                   { type: 'raw', value: 'lowercase_me' },
                 ],
                 color: { type: 'colorCode', colorCode: '#ff0000' },
-                touched: false,
               },
               {
                 rules: [
@@ -1210,14 +1548,348 @@ describe('Color util transforms', () => {
                   { type: 'raw', value: '2500' },
                 ],
                 color: { type: 'colorCode', colorCode: '#00ff00' },
-                touched: false,
               },
             ],
-            specialAssignments: [
-              { color: { type: 'loop' }, rules: [{ type: 'other' }], touched: false },
-            ],
+            specialAssignments: [{ color: { type: 'loop' }, rules: [{ type: 'other' }] }],
             colorMode: { type: 'categorical' },
           },
+        });
+      });
+    });
+
+    // Lens persists the raw cell value as the color rule value, which for ES|QL charts can be a boolean, `null`, or a
+    // multi-value array, and for form-based range buckets can be a range key with an open (`null`) bound.
+    describe('color assignment value types', () => {
+      describe('categorical', () => {
+        it('should round-trip boolean values', () => {
+          const lensState: ColorMapping.Config = {
+            paletteId: SEMANTIC_PALETTE,
+            specialAssignments: [{ rules: [{ type: 'other' }], color: { type: 'loop' } }],
+            assignments: [
+              {
+                rules: [{ type: 'raw', value: true }],
+                color: { type: 'categorical', paletteId: SEMANTIC_PALETTE, colorIndex: 0 },
+              },
+              {
+                rules: [{ type: 'raw', value: false }],
+                color: { type: 'categorical', paletteId: SEMANTIC_PALETTE, colorIndex: 1 },
+              },
+            ],
+            colorMode: { type: 'categorical' },
+          };
+
+          const apiFormat = fromColorMappingLensStateToAPI(lensState);
+
+          expect(apiFormat).toStrictEqual({
+            palette: SEMANTIC_PALETTE,
+            mode: 'categorical',
+            mapping: [
+              {
+                color: { type: 'from_palette', palette: SEMANTIC_PALETTE, index: 0 },
+                values: [true],
+              },
+              {
+                color: { type: 'from_palette', palette: SEMANTIC_PALETTE, index: 1 },
+                values: [false],
+              },
+            ],
+          });
+
+          expect(fromColorMappingAPIToLensState(apiFormat)).toStrictEqual({
+            colorMapping: lensState,
+          });
+        });
+
+        it('should round-trip a `null` value', () => {
+          const lensState: ColorMapping.Config = {
+            paletteId: SEMANTIC_PALETTE,
+            specialAssignments: [{ rules: [{ type: 'other' }], color: { type: 'loop' } }],
+            assignments: [
+              {
+                rules: [{ type: 'raw', value: null }],
+                color: { type: 'categorical', paletteId: SEMANTIC_PALETTE, colorIndex: 0 },
+              },
+            ],
+            colorMode: { type: 'categorical' },
+          };
+
+          const apiFormat = fromColorMappingLensStateToAPI(lensState);
+
+          expect(apiFormat).toStrictEqual({
+            palette: SEMANTIC_PALETTE,
+            mode: 'categorical',
+            mapping: [
+              {
+                color: { type: 'from_palette', palette: SEMANTIC_PALETTE, index: 0 },
+                values: [null],
+              },
+            ],
+          });
+
+          expect(fromColorMappingAPIToLensState(apiFormat)).toStrictEqual({
+            colorMapping: lensState,
+          });
+        });
+
+        it.each<[string, Array<string | number | boolean>]>([
+          ['strings', ['a', 'b']],
+          ['numbers', [1, 2]],
+          ['booleans', [true, false]],
+        ])('should round-trip a multi-value array of %s', (_, value) => {
+          const lensState: ColorMapping.Config = {
+            paletteId: SEMANTIC_PALETTE,
+            specialAssignments: [{ rules: [{ type: 'other' }], color: { type: 'loop' } }],
+            assignments: [
+              {
+                rules: [{ type: 'raw', value }],
+                color: { type: 'categorical', paletteId: SEMANTIC_PALETTE, colorIndex: 0 },
+              },
+            ],
+            colorMode: { type: 'categorical' },
+          };
+
+          const apiFormat = fromColorMappingLensStateToAPI(lensState);
+
+          expect(apiFormat).toStrictEqual({
+            palette: SEMANTIC_PALETTE,
+            mode: 'categorical',
+            mapping: [
+              {
+                color: { type: 'from_palette', palette: SEMANTIC_PALETTE, index: 0 },
+                values: [value],
+              },
+            ],
+          });
+
+          expect(fromColorMappingAPIToLensState(apiFormat)).toStrictEqual({
+            colorMapping: lensState,
+          });
+        });
+
+        describe('range keys', () => {
+          it('should round-trip an open-ended range key value', () => {
+            const openEndedRangeKey = {
+              type: 'rangeKey',
+              from: 1000,
+              to: null,
+              ranges: [{ from: 1000, to: null, label: 'Large' }],
+            };
+
+            const lensState: ColorMapping.Config = {
+              paletteId: SEMANTIC_PALETTE,
+              specialAssignments: [{ rules: [{ type: 'other' }], color: { type: 'loop' } }],
+              assignments: [
+                {
+                  rules: [{ type: 'raw', value: openEndedRangeKey }],
+                  color: { type: 'categorical', paletteId: SEMANTIC_PALETTE, colorIndex: 0 },
+                },
+              ],
+              colorMode: { type: 'categorical' },
+            };
+
+            const apiFormat = fromColorMappingLensStateToAPI(lensState);
+
+            expect(apiFormat).toStrictEqual({
+              palette: SEMANTIC_PALETTE,
+              mode: 'categorical',
+              mapping: [
+                {
+                  color: { type: 'from_palette', palette: SEMANTIC_PALETTE, index: 0 },
+                  values: [
+                    { type: 'range_key', from: 1000, ranges: [{ from: 1000, label: 'Large' }] },
+                  ],
+                },
+              ],
+            });
+
+            expect(fromColorMappingAPIToLensState(apiFormat)).toStrictEqual({
+              colorMapping: lensState,
+            });
+          });
+
+          it('should round-trip an open-start range key value', () => {
+            const openStartRangeKey = {
+              type: 'rangeKey',
+              from: null,
+              to: 0,
+              ranges: [{ from: null, to: 0, label: 'Negative' }],
+            };
+
+            const lensState: ColorMapping.Config = {
+              paletteId: SEMANTIC_PALETTE,
+              specialAssignments: [{ rules: [{ type: 'other' }], color: { type: 'loop' } }],
+              assignments: [
+                {
+                  rules: [{ type: 'raw', value: openStartRangeKey }],
+                  color: { type: 'categorical', paletteId: SEMANTIC_PALETTE, colorIndex: 0 },
+                },
+              ],
+              colorMode: { type: 'categorical' },
+            };
+
+            const apiFormat = fromColorMappingLensStateToAPI(lensState);
+
+            expect(apiFormat).toStrictEqual({
+              palette: SEMANTIC_PALETTE,
+              mode: 'categorical',
+              mapping: [
+                {
+                  color: { type: 'from_palette', palette: SEMANTIC_PALETTE, index: 0 },
+                  values: [{ type: 'range_key', to: 0, ranges: [{ to: 0, label: 'Negative' }] }],
+                },
+              ],
+            });
+
+            expect(fromColorMappingAPIToLensState(apiFormat)).toStrictEqual({
+              colorMapping: lensState,
+            });
+          });
+
+          it('should round-trip a fully open range key value', () => {
+            const fullyOpenRangeKey = {
+              type: 'rangeKey',
+              from: null,
+              to: null,
+              ranges: [{ from: null, to: null, label: 'Full open' }],
+            };
+
+            const lensState: ColorMapping.Config = {
+              paletteId: SEMANTIC_PALETTE,
+              specialAssignments: [{ rules: [{ type: 'other' }], color: { type: 'loop' } }],
+              assignments: [
+                {
+                  rules: [{ type: 'raw', value: fullyOpenRangeKey }],
+                  color: { type: 'categorical', paletteId: SEMANTIC_PALETTE, colorIndex: 0 },
+                },
+              ],
+              colorMode: { type: 'categorical' },
+            };
+
+            const apiFormat = fromColorMappingLensStateToAPI(lensState);
+
+            expect(apiFormat).toStrictEqual({
+              palette: SEMANTIC_PALETTE,
+              mode: 'categorical',
+              mapping: [
+                {
+                  color: { type: 'from_palette', palette: SEMANTIC_PALETTE, index: 0 },
+                  values: [{ type: 'range_key', ranges: [{ label: 'Full open' }] }],
+                },
+              ],
+            });
+
+            expect(fromColorMappingAPIToLensState(apiFormat)).toStrictEqual({
+              colorMapping: lensState,
+            });
+          });
+        });
+      });
+
+      describe('gradient', () => {
+        const COLOR_CODE = '#ff0000';
+
+        it('should round-trip boolean values', () => {
+          const lensState: ColorMapping.Config = {
+            paletteId: SEMANTIC_PALETTE,
+            specialAssignments: [{ rules: [{ type: 'other' }], color: { type: 'loop' } }],
+            assignments: [
+              {
+                rules: [{ type: 'raw', value: true }],
+                color: { type: 'gradient' },
+              },
+              {
+                rules: [{ type: 'raw', value: false }],
+                color: { type: 'gradient' },
+              },
+            ],
+            colorMode: {
+              type: 'gradient',
+              steps: [{ type: 'colorCode', colorCode: COLOR_CODE }],
+              sort: 'asc',
+            },
+          };
+
+          const apiFormat = fromColorMappingLensStateToAPI(lensState);
+
+          expect(apiFormat).toStrictEqual({
+            palette: SEMANTIC_PALETTE,
+            mode: 'gradient',
+            mapping: [{ values: [true] }, { values: [false] }],
+            sort: 'asc',
+            gradient: [{ type: 'color_code', value: COLOR_CODE }],
+          });
+
+          expect(fromColorMappingAPIToLensState(apiFormat)).toStrictEqual({
+            colorMapping: lensState,
+          });
+        });
+
+        it('should round-trip a `null` value', () => {
+          const lensState: ColorMapping.Config = {
+            paletteId: SEMANTIC_PALETTE,
+            specialAssignments: [{ rules: [{ type: 'other' }], color: { type: 'loop' } }],
+            assignments: [
+              {
+                rules: [{ type: 'raw', value: null }],
+                color: { type: 'gradient' },
+              },
+            ],
+            colorMode: {
+              type: 'gradient',
+              steps: [{ type: 'colorCode', colorCode: COLOR_CODE }],
+              sort: 'asc',
+            },
+          };
+
+          const apiFormat = fromColorMappingLensStateToAPI(lensState);
+
+          expect(apiFormat).toStrictEqual({
+            palette: SEMANTIC_PALETTE,
+            mode: 'gradient',
+            mapping: [{ values: [null] }],
+            sort: 'asc',
+            gradient: [{ type: 'color_code', value: COLOR_CODE }],
+          });
+
+          expect(fromColorMappingAPIToLensState(apiFormat)).toStrictEqual({
+            colorMapping: lensState,
+          });
+        });
+
+        it.each<[string, Array<string | number | boolean>]>([
+          ['strings', ['a', 'b']],
+          ['numbers', [1, 2]],
+          ['booleans', [true, false]],
+        ])('should round-trip a multi-value array of %s', (_, value) => {
+          const lensState: ColorMapping.Config = {
+            paletteId: SEMANTIC_PALETTE,
+            specialAssignments: [{ rules: [{ type: 'other' }], color: { type: 'loop' } }],
+            assignments: [
+              {
+                rules: [{ type: 'raw', value }],
+                color: { type: 'gradient' },
+              },
+            ],
+            colorMode: {
+              type: 'gradient',
+              steps: [{ type: 'colorCode', colorCode: COLOR_CODE }],
+              sort: 'asc',
+            },
+          };
+
+          const apiFormat = fromColorMappingLensStateToAPI(lensState);
+
+          expect(apiFormat).toStrictEqual({
+            palette: SEMANTIC_PALETTE,
+            mode: 'gradient',
+            mapping: [{ values: [value] }],
+            sort: 'asc',
+            gradient: [{ type: 'color_code', value: COLOR_CODE }],
+          });
+
+          expect(fromColorMappingAPIToLensState(apiFormat)).toStrictEqual({
+            colorMapping: lensState,
+          });
         });
       });
     });
@@ -1291,6 +1963,101 @@ describe('Color util transforms', () => {
       it('should be false for undefined', () => {
         expect(isColorByValueAbsolute(undefined)).toBe(false);
       });
+    });
+  });
+
+  describe('getSingleValuePercentColor', () => {
+    const customPalette = (
+      continuity: CustomPaletteParams['continuity'],
+      rangeMax: number | undefined = undefined
+    ): PaletteOutput<CustomPaletteParams> => ({
+      type: 'palette',
+      name: 'custom',
+      params: {
+        name: 'custom',
+        rangeType: 'percent',
+        rangeMin: 0,
+        rangeMax,
+        continuity,
+        stops: [
+          { color: 'red', stop: 30 },
+          { color: 'green', stop: 70 },
+          { color: 'blue', stop: 100 },
+        ],
+        colorStops: [
+          { color: 'red', stop: 0 },
+          { color: 'green', stop: 30 },
+          { color: 'blue', stop: 70 },
+        ],
+      },
+    });
+
+    it('returns the color of the band that contains 50%', () => {
+      expect(getSingleValuePercentColor(customPalette('above'))).toBe('green');
+    });
+
+    it('treats a band boundary at 50% as the start of the next band', () => {
+      const palette = customPalette('above');
+      palette.params!.stops = [
+        { color: 'red', stop: 50 },
+        { color: 'green', stop: 100 },
+      ];
+      palette.params!.colorStops = [
+        { color: 'red', stop: 0 },
+        { color: 'green', stop: 50 },
+      ];
+
+      expect(getSingleValuePercentColor(palette)).toBe('green');
+    });
+
+    it('returns the edge color when the band is open towards 50%', () => {
+      const palette = customPalette('all');
+      palette.params!.stops = [{ color: 'red', stop: 20 }];
+      palette.params!.colorStops = [{ color: 'red', stop: 0 }];
+
+      expect(getSingleValuePercentColor(palette)).toBe('red');
+    });
+
+    it('returns undefined when 50% falls outside every band', () => {
+      const palette = customPalette('none', 40);
+      palette.params!.stops = [{ color: 'red', stop: 40 }];
+      palette.params!.colorStops = [{ color: 'red', stop: 0 }];
+
+      expect(getSingleValuePercentColor(palette)).toBeUndefined();
+    });
+
+    describe('named palette', () => {
+      const namedPalette = (name: string, steps: number): PaletteOutput<CustomPaletteParams> => ({
+        type: 'palette',
+        name,
+        params: { name, rangeType: 'percent', steps },
+      });
+
+      it('returns the middle band color of three uniform bands', () => {
+        const colors = getPalettes(false).get('status').colors(3);
+
+        expect(getSingleValuePercentColor(namedPalette('status', 3))).toBe(colors[1]);
+      });
+
+      it('keeps a value on a band boundary in the lower band, like the runtime', () => {
+        const colors = getPalettes(false).get('temperature').colors(4);
+
+        expect(getSingleValuePercentColor(namedPalette('temperature', 4))).toBe(colors[1]);
+      });
+
+      it('uses the first band when two bands split the range at 50%', () => {
+        const colors = getPalettes(false).get('status').colors(2);
+
+        expect(getSingleValuePercentColor(namedPalette('status', 2))).toBe(colors[0]);
+      });
+
+      it('returns undefined for an unknown palette id', () => {
+        expect(getSingleValuePercentColor(namedPalette('not_a_palette', 3))).toBeUndefined();
+      });
+    });
+
+    it('returns undefined without a palette', () => {
+      expect(getSingleValuePercentColor(undefined)).toBeUndefined();
     });
   });
 });

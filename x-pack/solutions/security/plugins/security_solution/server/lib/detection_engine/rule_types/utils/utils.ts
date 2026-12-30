@@ -282,7 +282,10 @@ export const generateId = (
   docId: string,
   version: string,
   ruleId: string
-): string => createHash('sha256').update(docIndex.concat(docId, version, ruleId)).digest('hex');
+): string =>
+  createHash('sha256')
+    .update(docIndex.concat(docId, version, ruleId))
+    .digest('hex');
 
 export const parseInterval = (intervalString: string): moment.Duration | null => {
   try {
@@ -616,8 +619,8 @@ export const getValidDateFromDoc = ({
     doc.fields != null && doc.fields[primaryTimestamp] != null
       ? doc.fields[primaryTimestamp][0]
       : doc._source != null
-      ? (doc._source as { [key: string]: unknown })[primaryTimestamp]
-      : undefined;
+        ? (doc._source as { [key: string]: unknown })[primaryTimestamp]
+        : undefined;
   const lastTimestamp =
     typeof timestampValue === 'string' || typeof timestampValue === 'number'
       ? timestampValue
@@ -642,7 +645,7 @@ export const getValidDateFromDoc = ({
 };
 
 export const createSearchAfterReturnTypeFromResponse = <
-  TAggregations = Record<estypes.AggregateName, estypes.AggregationsAggregate>
+  TAggregations = Record<estypes.AggregateName, estypes.AggregationsAggregate>,
 >({
   searchResult,
   primaryTimestamp,
@@ -786,8 +789,8 @@ export const getTotalHitsValue = (totalHits: number | { value: number } | undefi
   typeof totalHits === 'undefined'
     ? -1
     : typeof totalHits === 'number'
-    ? totalHits
-    : totalHits.value;
+      ? totalHits
+      : totalHits.value;
 
 export const calculateTotal = (
   prevTotal: number | { value: number } | undefined,
@@ -964,6 +967,11 @@ export const getMissingIdFieldWarning = (): string => {
 
 export const getMetadataIdInjectionFailedWarning = (reason: string): string => {
   return `Failed to automatically inject METADATA _id into ES|QL query: ${reason}. This may result in duplicate alerts. Try manually adding "METADATA _id" to the FROM command and ensure _id is returned in the query results.`;
+};
+
+export const getReservedMetadataColumnsWarning = (columns: string[]): string => {
+  const columnNames = columns.join(', ');
+  return `ES|QL query returns the metadata column(s) ${columnNames}, which cannot be stored in alerts. Alerts were created without it. Remove it from the "METADATA" clause or the query to stop this warning.`;
 };
 
 export const getDisabledActionsWarningText = ({

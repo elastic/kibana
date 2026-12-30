@@ -13,6 +13,7 @@ import type {
 } from '@kbn/core/server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import { isResponseError } from '@kbn/es-errors';
+import { formatErrorMessage } from '../utils/format_es_error';
 import { MAX_AI_INDICES } from '../../common/constants';
 import { isIndexPattern } from '../../common/ai_index_dest';
 import type { AiIndexAutomation, AiIndexDest } from '../../common/http_api/ai_indices';
@@ -95,7 +96,7 @@ export const deleteBackingStoreResource = async ({
     if (isResponseError(error) && error.statusCode === 404) {
       return null;
     }
-    const message = error instanceof Error ? error.message : String(error);
+    const message = formatErrorMessage(error);
     logger.warn(
       `Deleted AI index '${aiIndexId}', but failed to delete its backing store '${dest.value}': ${message}`
     );
@@ -103,8 +104,11 @@ export const deleteBackingStoreResource = async ({
   }
 };
 
+const MANAGED_WORKFLOW_ID_PREFIX = 'system-';
+
 /**
- * Best-effort deletion of workflow automations. Returns one error string per failure.
+ * Best-effort deletion of workflow automations, except managed workflows. Returns one error
+ * string per failure.
  */
 export const deleteAutomationResources = async ({
   automations,
@@ -122,7 +126,10 @@ export const deleteAutomationResources = async ({
   aiIndexId: string;
 }): Promise<string[]> => {
   const workflowIds = automations
-    .filter((automation) => automation.type === 'workflow')
+    .filter(
+      (automation) =>
+        automation.type === 'workflow' && !automation.value.startsWith(MANAGED_WORKFLOW_ID_PREFIX)
+    )
     .map((automation) => automation.value);
 
   if (workflowIds.length === 0) {
@@ -153,7 +160,7 @@ export const deleteAutomationResources = async ({
 
     return [];
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = formatErrorMessage(error);
     logger.warn(
       `Deleted AI index '${aiIndexId}', but failed to delete its automations: ${message}`
     );

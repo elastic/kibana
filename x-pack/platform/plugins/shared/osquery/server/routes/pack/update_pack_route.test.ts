@@ -9,10 +9,12 @@ import { keyBy } from 'lodash';
 import { httpServerMock, httpServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { RequestHandler } from '@kbn/core/server';
 import { LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE } from '@kbn/fleet-plugin/common';
+import type { SharedIntegrationWarning } from '../../../common/api/packs/shared_integration_warning';
 import { API_VERSIONS } from '../../../common/constants';
 import type { OsqueryAppContext } from '../../lib/osquery_app_context_services';
 import type { PackSavedObject } from '../../common/types';
 import { updatePackRoute } from './update_pack_route';
+import { updatePackResponseSchema } from './response_schemas';
 import { updatePacksRequestBodySchema } from '../../../common/api/packs/update_packs_route';
 import { buildRouteValidation } from '../../utils/build_validation/route_validation';
 import { createInternalSavedObjectsClientForSpaceId } from '../../utils/get_internal_saved_object_client';
@@ -135,6 +137,146 @@ describe('updatePackRoute', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     (getUserInfo as jest.Mock).mockResolvedValue({ username: 'tester', profile_uid: 'uid-1' });
+  });
+
+  describe('shared integration warnings', () => {
+    const runWarningCase = async (
+      policyIds: string[],
+      enabled = true,
+      global = false,
+      wasEnabled = false,
+      omitTargeting = false
+    ) => {
+      const packagePolicyUpdate = jest.fn().mockResolvedValue({});
+      const packagePolicies = [
+        {
+          id: 'shared',
+          name: 'Shared integration',
+          policy_ids: ['A', 'B', 'C'],
+          package: { name: 'osquery_manager', version: '1.0.0' },
+          inputs: [{ type: 'osquery', streams: [], config: { osquery: { value: { packs: {} } } } }],
+        },
+        {
+          id: 'dedicated',
+          name: 'Dedicated integration',
+          policy_ids: ['D'],
+          package: { name: 'osquery_manager', version: '1.0.0' },
+          inputs: [{ type: 'osquery', streams: [], config: { osquery: { value: { packs: {} } } } }],
+        },
+      ];
+      setupRoute();
+      const currentSO = {
+        ...basePackSO,
+        references: policyIds.map((id) => ({
+          id,
+          name: id,
+          type: LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
+        })),
+        attributes: {
+          ...basePackSO.attributes,
+          enabled: wasEnabled,
+          shards: global ? [{ key: '*', value: 100 }] : [],
+        },
+      };
+      const updatedSO = { ...currentSO, attributes: { ...currentSO.attributes, enabled } };
+      const mockClient = {
+        get: jest.fn().mockResolvedValueOnce(currentSO).mockResolvedValue(updatedSO),
+        find: jest.fn().mockResolvedValue({ saved_objects: [] }),
+        update: jest.fn().mockResolvedValue(updatedSO),
+      };
+      (createInternalSavedObjectsClientForSpaceId as jest.Mock).mockResolvedValue(mockClient);
+      jest.mocked(mockOsqueryContext.service.getAgentPolicyService).mockReturnValue({
+        getByIds: jest.fn().mockResolvedValue(policyIds.map((id) => ({ id, name: id }))),
+      } as unknown as ReturnType<typeof mockOsqueryContext.service.getAgentPolicyService>);
+      jest.mocked(mockOsqueryContext.service.getPackagePolicyService).mockReturnValue({
+        fetchAllItems: mockFetchAllItems(packagePolicies),
+        update: packagePolicyUpdate,
+      } as unknown as ReturnType<typeof mockOsqueryContext.service.getPackagePolicyService>);
+      const request = httpServerMock.createKibanaRequest({
+        params: { id: 'pack-id' },
+        body: {
+          name: 'my-pack',
+          queries: {},
+          ...(omitTargeting
+            ? { description: 'edit only' }
+            : { enabled, policy_ids: policyIds, shards: global ? { '*': 100 } : {} }),
+        },
+      });
+      const response = httpServerMock.createResponseFactory();
+      await routeHandler(buildMockContext() as Parameters<RequestHandler>[0], request, response);
+      expect(response.ok).toHaveBeenCalledTimes(1);
+      const responseBody = response.ok.mock.calls[0][0]?.body as {
+        data: { policy_ids?: string[] };
+        warnings?: SharedIntegrationWarning[];
+      };
+      expect(() => updatePackResponseSchema.validate(responseBody)).not.toThrow();
+      const references = mockClient.update.mock.calls[0][3].references as Array<{ id: string }>;
+      expect(references.map(({ id }) => id)).toEqual(global ? ['A', 'B', 'C', 'D'] : policyIds);
+
+      return { responseBody, writes: packagePolicyUpdate.mock.calls.map((call) => call[3]) };
+    };
+
+    it('warns for a partial selection without expanding persisted policy_ids or Fleet delivery', async () => {
+      const partial = await runWarningCase(['A']);
+      expect(partial.responseBody.warnings).toEqual([
+        {
+          code: 'shared_integration_overdelivery',
+          package_policy_id: 'shared',
+          package_policy_name: 'Shared integration',
+          additional_policy_ids: ['B', 'C'],
+        },
+      ]);
+      const full = await runWarningCase(['A', 'B', 'C']);
+      expect(full.responseBody).not.toHaveProperty('warnings');
+      expect(partial.writes).toHaveLength(1);
+      expect(partial.writes).toEqual(full.writes);
+    });
+
+    it('omits warnings for an unshared integration', async () => {
+      expect((await runWarningCase(['D'])).responseBody).not.toHaveProperty('warnings');
+    });
+
+    it('omits warnings for a global pack', async () => {
+      expect((await runWarningCase([], true, true)).responseBody).not.toHaveProperty('warnings');
+    });
+
+    it('omits warnings for a disabled pack', async () => {
+      expect((await runWarningCase(['A'], false)).responseBody).not.toHaveProperty('warnings');
+    });
+
+    it('omits warnings when disabling a previously enabled pack', async () => {
+      expect((await runWarningCase(['A'], false, false, true)).responseBody).not.toHaveProperty(
+        'warnings'
+      );
+    });
+
+    it('warns when retargeting an already enabled pack', async () => {
+      expect((await runWarningCase(['A'], true, false, true)).responseBody.warnings).toEqual([
+        {
+          code: 'shared_integration_overdelivery',
+          package_policy_id: 'shared',
+          package_policy_name: 'Shared integration',
+          additional_policy_ids: ['B', 'C'],
+        },
+      ]);
+    });
+
+    it('warns when editing an enabled pack without explicit targeting', async () => {
+      expect((await runWarningCase(['A'], true, false, true, true)).responseBody.warnings).toEqual([
+        {
+          code: 'shared_integration_overdelivery',
+          package_policy_id: 'shared',
+          package_policy_name: 'Shared integration',
+          additional_policy_ids: ['B', 'C'],
+        },
+      ]);
+    });
+
+    it('omits warnings on the disabled edit-only early return', async () => {
+      expect(
+        (await runWarningCase(['A'], false, false, false, true)).responseBody
+      ).not.toHaveProperty('warnings');
+    });
   });
 
   describe('schedule_type transition', () => {
@@ -4077,6 +4219,264 @@ describe('updatePackRoute', () => {
       // No heal write committed, so the response reports the pre-heal refs.
       const responseBody = (mockResponse.ok.mock.calls[0][0]?.body as any).data;
       expect(responseBody.policy_ids).toEqual(['policy-1']);
+    });
+  });
+
+  describe('V5: pack-level execution defaults on update', () => {
+    const makeBaseSOWithDefaults = (
+      overrides: Partial<PackSavedObject> = {}
+    ): { id: string; references: unknown[]; attributes: Partial<PackSavedObject> } => ({
+      id: 'pack-id',
+      references: [],
+      attributes: {
+        name: 'my-pack',
+        description: '',
+        queries: [],
+        enabled: false,
+        shards: [],
+        created_at: '2024-01-01T00:00:00.000Z',
+        created_by: 'admin',
+        updated_at: '2024-01-01T00:00:00.000Z',
+        updated_by: 'admin',
+        ...overrides,
+      },
+    });
+
+    const setupV5Route = (
+      currentOverrides: Partial<PackSavedObject> = {},
+      updatedOverrides: Partial<PackSavedObject> = {}
+    ) => {
+      const currentSO = makeBaseSOWithDefaults(currentOverrides);
+      const updatedSO = makeBaseSOWithDefaults({ ...currentOverrides, ...updatedOverrides });
+
+      let getCallCount = 0;
+      const mockClient = {
+        get: jest.fn().mockImplementation(() => {
+          getCallCount += 1;
+
+          return Promise.resolve(getCallCount === 1 ? currentSO : updatedSO);
+        }),
+        find: jest.fn().mockResolvedValue({ saved_objects: [] }),
+        update: jest.fn().mockResolvedValue({
+          id: 'pack-id',
+          attributes: updatedSO.attributes,
+          references: [],
+        }),
+        list: jest.fn().mockResolvedValue({ items: [] }),
+      };
+
+      (createInternalSavedObjectsClientForSpaceId as jest.Mock).mockResolvedValue(mockClient);
+      (getUserInfo as jest.Mock).mockResolvedValue({ username: 'tester' });
+
+      const packagePolicyList = jest.fn().mockResolvedValue({ items: [] });
+      const mockRouter = createMockRouter();
+      mockOsqueryContext = {
+        logFactory: { get: jest.fn().mockReturnValue(loggingSystemMock.createLogger()) },
+        security: {},
+        getStartServices: jest.fn().mockResolvedValue([{}, { security: {} }, {}]),
+        experimentalFeatures: { rruleScheduling: false },
+        service: {
+          getActiveSpace: jest.fn().mockResolvedValue({ id: 'default' }),
+          getAgentPolicyService: jest.fn().mockReturnValue({
+            getByIds: jest.fn().mockResolvedValue([]),
+          }),
+          getPackagePolicyService: jest.fn().mockReturnValue({
+            list: packagePolicyList,
+            fetchAllItems: fetchAllItemsFromListMock(packagePolicyList),
+            update: jest.fn().mockResolvedValue({}),
+          }),
+        },
+      } as unknown as OsqueryAppContext;
+
+      updatePackRoute(mockRouter, mockOsqueryContext);
+      const route = mockRouter.versioned.getRoute('put', '/api/osquery/packs/{id}');
+      const routeVersion = route.versions[API_VERSIONS.public.v1];
+      if (!routeVersion) throw new Error('no route version');
+      routeHandler = routeVersion.handler;
+
+      return { mockClient };
+    };
+
+    it('sets min_osquery_version and result_type on the SO when provided', async () => {
+      const { mockClient } = setupV5Route();
+
+      const mockRequest = httpServerMock.createKibanaRequest({
+        params: { id: 'pack-id' },
+        body: {
+          name: 'my-pack',
+          min_osquery_version: '5.10.0',
+          result_type: 'differential',
+        },
+      });
+      const mockResponse = httpServerMock.createResponseFactory();
+
+      await routeHandler(buildMockContext() as any, mockRequest, mockResponse);
+
+      expect(mockResponse.ok).toHaveBeenCalled();
+      const updateCall = mockClient.update.mock.calls[0];
+      const patchedAttributes = updateCall[2];
+      expect(patchedAttributes.min_osquery_version).toBe('5.10.0');
+      expect(patchedAttributes.result_type).toBe('differential');
+    });
+
+    // Regression: the body destructure pulled only min_osquery_version and
+    // result_type, so a pack-level `platform` was accepted by the request
+    // schema, silently dropped by the handler, and reverted on reload.
+    it('sets pack-level platform on the SO when provided', async () => {
+      const { mockClient } = setupV5Route();
+
+      const mockRequest = httpServerMock.createKibanaRequest({
+        params: { id: 'pack-id' },
+        body: { name: 'my-pack', platform: 'linux,darwin' },
+      });
+      const mockResponse = httpServerMock.createResponseFactory();
+
+      await routeHandler(buildMockContext() as any, mockRequest, mockResponse);
+
+      expect(mockResponse.ok).toHaveBeenCalled();
+      const patchedAttributes = mockClient.update.mock.calls[0][2];
+      expect(patchedAttributes.platform).toBe('linux,darwin');
+    });
+
+    it('clears pack-level platform when null is provided (explicit unset)', async () => {
+      const { mockClient } = setupV5Route({ platform: 'linux' }, { platform: null });
+
+      const mockRequest = httpServerMock.createKibanaRequest({
+        params: { id: 'pack-id' },
+        body: { name: 'my-pack', platform: null },
+      });
+      const mockResponse = httpServerMock.createResponseFactory();
+
+      await routeHandler(buildMockContext() as any, mockRequest, mockResponse);
+
+      expect(mockResponse.ok).toHaveBeenCalled();
+      const patchedAttributes = mockClient.update.mock.calls[0][2];
+      expect(patchedAttributes.platform).toBeNull();
+    });
+
+    it('does not patch pack-level platform when it is absent from the request body', async () => {
+      const { mockClient } = setupV5Route({ platform: 'linux' });
+
+      const mockRequest = httpServerMock.createKibanaRequest({
+        params: { id: 'pack-id' },
+        body: { description: 'only updating description' },
+      });
+      const mockResponse = httpServerMock.createResponseFactory();
+
+      await routeHandler(buildMockContext() as any, mockRequest, mockResponse);
+
+      expect(mockResponse.ok).toHaveBeenCalled();
+      const patchedAttributes = mockClient.update.mock.calls[0][2];
+      expect(patchedAttributes).not.toHaveProperty('platform');
+    });
+
+    it('clears min_osquery_version and result_type when null is provided (explicit unset)', async () => {
+      const { mockClient } = setupV5Route(
+        { min_osquery_version: '5.10.0', result_type: 'differential' as const },
+        { min_osquery_version: null, result_type: null }
+      );
+
+      const mockRequest = httpServerMock.createKibanaRequest({
+        params: { id: 'pack-id' },
+        body: {
+          name: 'my-pack',
+          min_osquery_version: null,
+          result_type: null,
+        },
+      });
+      const mockResponse = httpServerMock.createResponseFactory();
+
+      await routeHandler(buildMockContext() as any, mockRequest, mockResponse);
+
+      expect(mockResponse.ok).toHaveBeenCalled();
+      const updateCall = mockClient.update.mock.calls[0];
+      const patchedAttributes = updateCall[2];
+      expect(patchedAttributes.min_osquery_version).toBeNull();
+      expect(patchedAttributes.result_type).toBeNull();
+    });
+
+    it('does not patch execution defaults when they are absent from request body (preserve existing)', async () => {
+      const { mockClient } = setupV5Route({ min_osquery_version: '5.10.0' });
+
+      const mockRequest = httpServerMock.createKibanaRequest({
+        params: { id: 'pack-id' },
+        body: { description: 'only updating description' },
+      });
+      const mockResponse = httpServerMock.createResponseFactory();
+
+      await routeHandler(buildMockContext() as any, mockRequest, mockResponse);
+
+      expect(mockResponse.ok).toHaveBeenCalled();
+      const updateCall = mockClient.update.mock.calls[0];
+      const patchedAttributes = updateCall[2];
+      // Field absent from request → should not appear in patch at all
+      expect(patchedAttributes).not.toHaveProperty('min_osquery_version');
+      expect(patchedAttributes).not.toHaveProperty('result_type');
+    });
+
+    it('surfaces updated min_osquery_version and result_type in response', async () => {
+      setupV5Route({}, { min_osquery_version: '5.11.0', result_type: 'snapshot' as const });
+
+      const mockRequest = httpServerMock.createKibanaRequest({
+        params: { id: 'pack-id' },
+        body: { name: 'my-pack', min_osquery_version: '5.11.0', result_type: 'snapshot' },
+      });
+      const mockResponse = httpServerMock.createResponseFactory();
+
+      await routeHandler(buildMockContext() as any, mockRequest, mockResponse);
+
+      expect(mockResponse.ok).toHaveBeenCalled();
+      const responseData = (mockResponse.ok.mock.calls[0][0]?.body as any).data;
+      expect(responseData.min_osquery_version).toBe('5.11.0');
+      expect(responseData.result_type).toBe('snapshot');
+    });
+
+    it('io-ts schema rejects an invalid result_type value', () => {
+      // Route handler tests bypass framework validation middleware — test the codec directly.
+      const isRight = (v: unknown) => (v as any)._tag === 'Right';
+      const decode = (body: unknown) => updatePacksRequestBodySchema.decode(body);
+
+      expect(isRight(decode({ result_type: 'bad-value' }))).toBe(false);
+      expect(isRight(decode({ result_type: 'differential' }))).toBe(true);
+      expect(isRight(decode({ result_type: 'snapshot' }))).toBe(true);
+      expect(isRight(decode({ result_type: 'differential_added_only' }))).toBe(true);
+      // null is valid for update (explicit clear)
+      expect(isRight(decode({ result_type: null }))).toBe(true);
+      expect(isRight(decode({ platform: null }))).toBe(true);
+      expect(isRight(decode({ min_osquery_version: null }))).toBe(true);
+
+      expect(isRight(decode({ platform: '' }))).toBe(false);
+      expect(isRight(decode({ platform: '   ' }))).toBe(false);
+      expect(isRight(decode({ min_osquery_version: '' }))).toBe(false);
+      expect(isRight(decode({ platform: 'x'.repeat(257) }))).toBe(false);
+      expect(isRight(decode({ platform: 'linux' }))).toBe(true);
+      expect(isRight(decode({ min_osquery_version: 'x'.repeat(65) }))).toBe(false);
+      // Format validation: non-numeric strings are rejected
+      expect(isRight(decode({ min_osquery_version: 'latest' }))).toBe(false);
+      expect(isRight(decode({ min_osquery_version: '5.x' }))).toBe(false);
+      // Valid numeric versions are accepted
+      expect(isRight(decode({ min_osquery_version: '5.19.0' }))).toBe(true);
+      expect(isRight(decode({ min_osquery_version: '5.12' }))).toBe(true);
+      // null clears the field
+      expect(isRight(decode({ min_osquery_version: null }))).toBe(true);
+      // Per-query version: empty string is valid (no constraint), valid numeric passes
+      expect(isRight(decode({ queries: { q1: { query: 'SELECT 1', version: '' } } }))).toBe(true);
+      expect(isRight(decode({ queries: { q1: { query: 'SELECT 1', version: '5.19.0' } } }))).toBe(
+        true
+      );
+      // Per-query version: non-numeric strings are rejected
+      expect(isRight(decode({ queries: { q1: { query: 'SELECT 1', version: 'latest' } } }))).toBe(
+        false
+      );
+      expect(isRight(decode({ queries: { q1: { query: 'SELECT 1', version: '5.x' } } }))).toBe(
+        false
+      );
+      expect(isRight(decode({ queries: { q1: { query: 'SELECT 1', enabled: null } } }))).toBe(
+        false
+      );
+      expect(isRight(decode({ queries: { q1: { query: 'SELECT 1', result_type: null } } }))).toBe(
+        false
+      );
     });
   });
 });

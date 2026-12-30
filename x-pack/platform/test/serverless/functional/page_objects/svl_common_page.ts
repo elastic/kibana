@@ -5,11 +5,14 @@
  * 2.0.
  */
 
+import { CHROME_HEADER_TEST_SUBJECTS } from '@kbn/core-chrome-browser-components/test_subjects';
 import type { FtrProviderContext } from '../ftr_provider_context';
 
 interface LoginWithRoleOptions {
   /** Path appended to the deployment host after setting the session cookie (defaults to `/`). */
   initialPath?: string;
+  /** UIAM organization roles, such as `organization-admin`, the user holds on top of `role`. */
+  organizationRoles?: string[];
 }
 
 export function SvlCommonPageProvider({ getService, getPageObjects }: FtrProviderContext) {
@@ -73,10 +76,15 @@ export function SvlCommonPageProvider({ getService, getPageObjects }: FtrProvide
     /**
      * Login to Kibana using SAML authentication with provided project-specfic role
      */
-    async loginWithRole(role: string, { initialPath = '' }: LoginWithRoleOptions = {}) {
+    async loginWithRole(
+      role: string,
+      { initialPath = '', organizationRoles }: LoginWithRoleOptions = {}
+    ) {
       svlUserManager.checkRoleIsSupported(role);
       log.debug(`Fetch the cookie for '${role}' role`);
-      const sidCookie = await svlUserManager.getInteractiveUserSessionCookieWithRoleScope(role);
+      const sidCookie = await svlUserManager.getInteractiveUserSessionCookieWithRoleScope(role, {
+        organizationRoles,
+      });
       await retry.waitForWithTimeout(
         `Logging in by setting browser cookie for '${role}' role`,
         30_000,
@@ -105,7 +113,7 @@ export function SvlCommonPageProvider({ getService, getPageObjects }: FtrProvide
             .set(svlCommonApi.getInternalRequestHeader())
             .set({ Cookie: `sid=${sidCookieInBrowser.value}` });
 
-          const email = await svlUserManager.getEmail(role);
+          const email = await svlUserManager.getEmail(role, { organizationRoles });
           // email returned from API call must match the email for the specified role
           if (body.email === email) {
             log.debug(`The new cookie is properly set for  '${role}' role`);
@@ -116,7 +124,7 @@ export function SvlCommonPageProvider({ getService, getPageObjects }: FtrProvide
             );
           }
           // Verifying that we are logged in
-          if (await testSubjects.exists('userMenuButton', { timeout: 10_000 })) {
+          if (await testSubjects.waitForExists('userMenuButton', { timeout: 10_000 })) {
             log.debug('userMenuButton found, login passed');
             return true;
           } else {
@@ -160,8 +168,8 @@ export function SvlCommonPageProvider({ getService, getPageObjects }: FtrProvide
     /**
      * Login to Kibana using SAML authentication with Editor/Developer role
      */
-    async loginWithPrivilegedRole() {
-      await this.loginWithRole(svlUserManager.DEFAULT_ROLE);
+    async loginWithPrivilegedRole(options: LoginWithRoleOptions = {}) {
+      await this.loginWithRole(svlUserManager.DEFAULT_ROLE, options);
     },
 
     /**
@@ -183,9 +191,9 @@ export function SvlCommonPageProvider({ getService, getPageObjects }: FtrProvide
 
     async assertProjectHeaderExists() {
       await retry.try(async () => {
-        const exists = await testSubjects.exists('chromeNextGlobalHeader', { timeout: 0 });
+        const exists = await testSubjects.exists(CHROME_HEADER_TEST_SUBJECTS.root);
         if (!exists) {
-          throw new Error('chromeNextGlobalHeader is not present');
+          throw new Error(`${CHROME_HEADER_TEST_SUBJECTS.root} is not present`);
         }
       });
     },

@@ -34,8 +34,7 @@ interface Props {
 const ID = 'CostSavingsMetricQuery';
 
 const VISUALIZATION_ACTIONS = [
-  VisualizationContextMenuActions.addToExistingCase,
-  VisualizationContextMenuActions.addToNewCase,
+  VisualizationContextMenuActions.addToCase,
   VisualizationContextMenuActions.inspect,
 ];
 
@@ -165,7 +164,7 @@ const CostSavingsMetricComponent: React.FC<Props> = ({
           background: ${backgroundBaseSuccess};
         }
         .embPanel__hoverActionsAnchor {
-          --internalBorderStyle: 1px solid ${success}!important;
+          --internalBorderStyle: 1px solid ${success} !important;
         }
       `}
     >

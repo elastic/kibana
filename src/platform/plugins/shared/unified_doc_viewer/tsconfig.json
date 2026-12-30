@@ -16,10 +16,11 @@
     "@kbn/data-views-plugin",
     "@kbn/test-jest-helpers",
     "@kbn/discover-utils",
+    "@kbn/discover-data-grid",
+    "@kbn/data-source",
     "@kbn/i18n-react",
     "@kbn/i18n",
     "@kbn/unified-doc-viewer",
-    "@kbn/kibana-utils-plugin",
     "@kbn/data-plugin",
     "@kbn/core-analytics-browser",
     "@kbn/field-formats-plugin",
@@ -60,6 +61,8 @@
     "@kbn/ebt-click",
     "@kbn/apm-shared",
     "@kbn/ui-callout",
+    "@kbn/genai-common",
+    "@kbn/kibana-utils-browser"
   ],
   "exclude": ["target/**/*"]
 }

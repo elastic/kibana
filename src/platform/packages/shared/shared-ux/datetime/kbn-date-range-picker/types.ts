@@ -61,13 +61,16 @@ export interface TimeRangeBoundsOption extends TimeRangeBounds {
   isEditable?: boolean;
 }
 
+/** Zero-based weekday index: 0 for Sunday through 6 for Saturday. */
+export type FirstDayOfWeek = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+
 /** Calendar-specific configuration options. */
 export interface CalendarOptions {
   /**
-   * First day of the week: 0 for Sunday, 1 for Monday.
+   * First day of the week: 0 for Sunday through 6 for Saturday.
    * @default 0
    */
-  firstDayOfWeek?: 0 | 1;
+  firstDayOfWeek?: FirstDayOfWeek;
 }
 
 export interface TimeRangeTransformOptions {
@@ -76,10 +79,21 @@ export interface TimeRangeTransformOptions {
   delimiter?: string;
   /**
    * Additional moment format strings accepted when parsing absolute dates typed
-   * by the user. Tried before the built-in formats. Display always uses the
-   * picker's own format, see {@link TimeRangeFormatOptions}.
+   * by the user. Tried before the built-in formats. Does not affect display,
+   * see `dateFormat`.
    */
   inputDateFormats?: string[];
+  /**
+   * Moment format used for absolute dates instead of the picker's own, e.g. a
+   * customized Kibana `dateFormat` setting. The button, list labels and the
+   * Custom range Absolute field show it as written. The main input and the
+   * tooltip add the time, seconds or milliseconds it lacks, so re-applying a
+   * range doesn't shorten it. Dates typed in it also parse.
+   *
+   * Ignored when a date written with it can't be read back exactly, e.g. a
+   * format without a year.
+   */
+  dateFormat?: string;
   /**
    * Controls rounding of relative time range bounds (strings containing
    * `now`); bare `now` bounds are unaffected.
@@ -92,7 +106,14 @@ export interface TimeRangeTransformOptions {
    */
   roundRelativeTime?: boolean;
   /**
-   * Sub-minute precision applied when formatting absolute timestamps.
+   * Epoch milliseconds that relative bounds (e.g. `now-15m`) resolve against.
+   * @default the current time
+   * @beta
+   */
+  displayNow?: number;
+  /**
+   * Sub-minute precision applied when formatting absolute timestamps for display.
+   * Never affects the resolved range bounds. Ignored while `dateFormat` is used.
    * @default 's'
    */
   timePrecision?: TimePrecision;
@@ -110,7 +131,7 @@ export interface TimeRangeTransformOptions {
  * Options accepted by the display formatters. Deliberately excludes
  * `inputDateFormats` and `roundRelativeTime`: those only shape parsing, and
  * the button, presets list, and tooltip must never pick up a consumer's input
- * format (the part-level display parser only understands the built-in one).
+ * format. Only `dateFormat` changes how absolute dates are shown.
  */
 export type TimeRangeFormatOptions = Omit<
   TimeRangeTransformOptions,
@@ -120,11 +141,11 @@ export type TimeRangeFormatOptions = Omit<
 /** Time unit for the auto-refresh interval. */
 export type AutoRefreshIntervalUnit = 's' | 'm' | 'h';
 
-/** Auto-refresh configuration stored in picker settings. */
+/** Auto-refresh state, passed to the picker as `autoRefresh`. */
 export interface AutoRefreshSettings {
   /**
    * When true, shows the play/pause button and allows the timer to run (controlled with `isPaused`).
-   * Toggled from Settings, not from the append control.
+   * Toggled from the auto-refresh switch, not from the append control.
    */
   isEnabled: boolean;
   /**
@@ -134,14 +155,14 @@ export interface AutoRefreshSettings {
   /** Refresh interval in milliseconds. */
   intervalMs: number;
   /**
-   * The unit used to display the interval count in the Settings panel.
+   * The unit used to display the interval count.
    * Auto-determined from `intervalMs` when absent.
    */
-  intervalDisplayUnit: AutoRefreshIntervalUnit;
+  intervalDisplayUnit?: AutoRefreshIntervalUnit;
 }
 
 /** Controls sub-minute precision shown in absolute timestamps. */
-export type TimePrecision = 's' | 'ms' | 'none';
+export type TimePrecision = 's' | 'ms' | 'm';
 
 /** User-facing settings exposed by the date range picker settings panel. */
 export interface DateRangePickerSettings {
@@ -155,17 +176,15 @@ export interface DateRangePickerSettings {
    * Controls sub-minute precision shown in absolute timestamps.
    * - `'s'` — show seconds (default behaviour when omitted).
    * - `'ms'` — show seconds and milliseconds.
-   * - `'none'` — show only hours and minutes.
+   * - `'m'` — show only hours and minutes.
    *
    * When set, a toggle is shown in the Settings panel. When omitted the
    * toggle is hidden and seconds are shown by default.
+   *
+   * Display only: the resolved range bounds always keep full millisecond
+   * precision, so selecting a day in the calendar still ends at `23:59:59.999`.
    */
   timePrecision?: TimePrecision;
-  /**
-   * Auto-refresh preferences. The Settings “Refresh every” row and the toolbar play/pause control
-   * are shown only when both this and `DateRangePickerProps.onRefresh` are set.
-   */
-  autoRefresh?: AutoRefreshSettings;
 }
 
 export interface TimeRange {

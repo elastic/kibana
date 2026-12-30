@@ -5,9 +5,9 @@
  * 2.0.
  */
 
-import type { SortResults } from '@elastic/elasticsearch/lib/api/types';
-import type { Logger, SavedObjectsClientContract, SavedObjectsFindResult } from '@kbn/core/server';
-import { fromKueryExpression, nodeBuilder } from '@kbn/es-query';
+import type { QueryDslQueryContainer, SortResults } from '@elastic/elasticsearch/lib/api/types';
+import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
+import type { SavedObjectsRawDocSource } from '@kbn/core-saved-objects-api-server';
 import { CASE_SAVED_OBJECT } from '../../../common/constants';
 import type { CasePersistedAttributes } from '../../common/types/case';
 import type { CasesAnalyticsV2WriterContract } from '../writer';
@@ -87,6 +87,30 @@ export interface RunReconciliationResult {
   processed: number;
 }
 
+const casesChangedSince = (lastRunAt?: string): QueryDslQueryContainer | undefined => {
+  if (!lastRunAt) return undefined;
+  // Case writes can use refresh:false. A write just before the last tick may not have been
+  // searchable when its PIT opened. Re-read a short window; the mirrored writes are idempotent.
+  const updatedSince = { gt: `${lastRunAt}||-30s` };
+  // Observable edits bump the SO timestamp without changing case activity. SO find's KQL
+  // cannot address a root field when the case maps an attribute of the same name.
+  return {
+    bool: {
+      should: [
+        { range: { updated_at: updatedSince } },
+        { range: { [`${CASE_SAVED_OBJECT}.updated_at`]: updatedSince } },
+        {
+          bool: {
+            must_not: { exists: { field: `${CASE_SAVED_OBJECT}.updated_at` } },
+            filter: { range: { [`${CASE_SAVED_OBJECT}.created_at`]: updatedSince } },
+          },
+        },
+      ],
+      minimum_should_match: 1,
+    },
+  };
+};
+
 /**
  * Single reconciliation tick. Walks every case saved object updated since
  * the last successful tick and re-emits its analytics doc via the writer.
@@ -114,47 +138,9 @@ export async function runReconciliation({
   onPageComplete,
   signal,
 }: RunReconciliationDeps): Promise<RunReconciliationResult> {
-  // Tick start, captured before any I/O. Persisted as the new cursor on a
-  // successful drain so the next tick sees only cases updated after this
-  // moment. Cases updated during the tick fall into the next window
-  // rather than being skipped.
+  // Capture the cursor before any I/O so updates during this tick fall into the next window.
   const tickStartedAt = new Date().toISOString();
-
-  // KQL filter passed to the SO client. The `attributes.` prefix is
-  // required because SOs are stored namespaced under their type.
-  //
-  // Newly-created cases land in the SO store with `updated_at = null`
-  // (see `transformNewCase` in `common/utils.ts`) and stay that way
-  // until someone patches the case. The cursor-based `updated_at`
-  // range therefore can't catch a never-patched case on its own — the
-  // null branch is the path that picks up newly-created cases the
-  // writer missed at create time.
-  //
-  //   - clause 1: updated_at > lastRunAt
-  //                 (existing case, patched since the previous tick)
-  //   - clause 2: updated_at IS MISSING AND created_at > lastRunAt
-  //                 (never-patched case, created since the previous
-  //                  tick — typically the writer missed it at create
-  //                  time)
-  //
-  // The `created_at > lastRunAt` guard on clause 2 keeps the per-tick
-  // walk bounded by recent activity rather than re-emitting every
-  // never-patched case ever created. Drift between the SO store and
-  // `.cases` for a case that was never patched and was created before
-  // `lastRunAt` (e.g. an out-of-band ES delete) is repaired by
-  // `POST /reset`, which clears the cursor and walks every case.
-  //
-  // `fromKueryExpression('not <field>:*')` is the standard KQL idiom for
-  // "field is missing or null"; there's no `nodeBuilder` helper for it.
-  const filter = lastRunAt
-    ? nodeBuilder.or([
-        nodeBuilder.range(`${CASE_SAVED_OBJECT}.attributes.updated_at`, 'gt', lastRunAt),
-        nodeBuilder.and([
-          fromKueryExpression(`not ${CASE_SAVED_OBJECT}.attributes.updated_at:*`),
-          nodeBuilder.range(`${CASE_SAVED_OBJECT}.attributes.created_at`, 'gt', lastRunAt),
-        ]),
-      ])
-    : undefined;
+  const query = casesChangedSince(lastRunAt);
 
   // Open a PIT so paging is consistent against a fixed snapshot of the
   // index — concurrent writes don't shift the results. `NAMESPACES_ALL`
@@ -164,6 +150,7 @@ export async function runReconciliation({
   const pit = await savedObjectsClient.openPointInTimeForType(CASE_SAVED_OBJECT, {
     namespaces: NAMESPACES_ALL,
   });
+  let pitId = pit.id;
 
   let processed = 0;
   let searchAfter: SortResults | undefined;
@@ -182,31 +169,42 @@ export async function runReconciliation({
         );
       }
 
-      const page = await savedObjectsClient.find<CasePersistedAttributes>({
+      const page = await savedObjectsClient.search<
+        SavedObjectsRawDocSource & { [CASE_SAVED_OBJECT]: CasePersistedAttributes }
+      >({
         type: CASE_SAVED_OBJECT,
-        filter,
-        // Must pass `namespaces: ['*']` even with the unscoped internal
-        // SO client. When the spaces extension is absent the SO
-        // repository's `find` defaults `options.namespaces` to
-        // `[DEFAULT_NAMESPACE_STRING]` (see
-        // `core/saved-objects/api-server-internal/.../find.ts`), silently
-        // restricting the walk to `default` and skipping every case in
-        // every other space.
+        query,
         namespaces: NAMESPACES_ALL,
-        // No `sortField` — with a PIT the SO API defaults to `_shard_doc`,
-        // which is unique per doc (no ties → no `searchAfter` skips or
-        // dupes when many cases share the same timestamp, e.g. bulk
-        // imports) and is the recommended sort for PIT walks per the ES
-        // docs. Result order isn't analytically meaningful since upsert
-        // is idempotent.
-        perPage: PAGE_SIZE,
-        pit: { id: pit.id },
-        searchAfter,
+        size: PAGE_SIZE,
+        sort: ['_shard_doc'],
+        pit: { id: pitId, keep_alive: '5m' },
+        search_after: searchAfter,
+        track_total_hits: false,
+        allow_partial_search_results: false,
       });
 
-      if (page.saved_objects.length === 0) {
+      pitId = page.pit_id ?? pitId;
+      // The SO search API returns a zero-shard empty response on 404 (e.g. an expired PIT).
+      // Treat that as a failed walk too, so we never advance past unread cases.
+      if (page.timed_out || page._shards.failed > 0 || page._shards.total === 0) {
+        throw new Error('Incomplete case reconciliation search');
+      }
+      const hits = page.hits.hits;
+      if (hits.length === 0) {
         break;
       }
+      const cases = hits.map(({ _id: rawId, _source: source }) => {
+        if (!rawId?.startsWith(`${CASE_SAVED_OBJECT}:`) || !source?.[CASE_SAVED_OBJECT]) {
+          throw new Error('Missing case source or id in reconciliation search');
+        }
+        return {
+          id: rawId.slice(CASE_SAVED_OBJECT.length + 1),
+          type: CASE_SAVED_OBJECT,
+          attributes: source[CASE_SAVED_OBJECT],
+          namespaces: source.namespaces,
+          references: source.references ?? [],
+        };
+      });
 
       // Dispatch the page as a single `_bulk` request and await it before
       // fetching the next page:
@@ -227,9 +225,9 @@ export async function runReconciliation({
       // per-item failures (e.g. mapper errors) are logged inside the
       // writer but do not throw; those cases can't be repaired by
       // reconciliation and rely on the case's next update to retry.
-      await writer.bulkUpsertCasesAwait(page.saved_objects);
+      await writer.bulkUpsertCasesAwait(cases);
 
-      for (const so of page.saved_objects) {
+      for (const so of cases) {
         processed++;
         // Bucket by space for the summary log. Cases SOs are
         // `multiple-isolated`, so `namespaces` is always a single-element
@@ -246,15 +244,15 @@ export async function runReconciliation({
       // throw or do I/O directly, and the runner doesn't await it.
       onPageComplete?.({ processed });
 
-      // The last result's `sort` field is the cursor for the next page.
-      searchAfter = getLastSort(page.saved_objects);
-
       // Partial page = end of the result set; no point in another round-trip.
-      if (page.saved_objects.length < PAGE_SIZE) {
+      if (hits.length < PAGE_SIZE) {
         break;
       }
+      searchAfter = hits[hits.length - 1].sort;
+      if (!searchAfter?.length)
+        throw new Error('Missing sort cursor in case reconciliation search');
 
-      // Yield to the event loop between pages. Each await on `find` /
+      // Yield to the event loop between pages. Each await on `search` /
       // `bulkUpsert` only yields for the duration of its I/O; on a warm
       // cache or healthy cluster the I/O resolves fast enough that the
       // next page's CPU work (doc-build + operations array + ES client
@@ -278,7 +276,7 @@ export async function runReconciliation({
     }
   } finally {
     // Always close the PIT — leaked PITs hold ES resources until they expire.
-    await savedObjectsClient.closePointInTime(pit.id);
+    await savedObjectsClient.closePointInTime(pitId);
   }
 
   // Top-N spaces by processed count. Bounded selection keeps the log
@@ -292,11 +290,6 @@ export async function runReconciliation({
   );
 
   return { newLastRunAt: tickStartedAt, processed };
-}
-
-/** Last result's `sort` field — the cursor fed back as `searchAfter`. */
-function getLastSort<T>(results: Array<SavedObjectsFindResult<T>>): SortResults | undefined {
-  return results[results.length - 1]?.sort;
 }
 
 /**

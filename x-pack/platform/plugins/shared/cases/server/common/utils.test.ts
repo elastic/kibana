@@ -7,9 +7,14 @@
 
 import type { SavedObject, SavedObjectsFindResponse } from '@kbn/core/server';
 import { makeLensEmbeddableFactory } from '@kbn/lens-plugin/server/embeddable/make_lens_embeddable_factory';
-import { OWNER_INFO, SECURITY_SOLUTION_OWNER } from '../../common/constants';
+import {
+  MAX_OBSERVABLES_PER_CASE,
+  OWNER_INFO,
+  SECURITY_SOLUTION_OWNER,
+} from '../../common/constants';
 import {
   flattenCaseSavedObject,
+  mergeObservablesPreview,
   transformNewComment,
   countAlerts,
   countAlertsForID,
@@ -35,9 +40,11 @@ import { mockCases, mockCaseComments } from '../mocks';
 import { createAlertAttachment, createUserAttachment } from '../services/attachments/test_utils';
 import type {
   AttachmentAttributes,
+  AttachmentAttributesV2,
   Case,
   CaseConnector,
   EventAttachmentPayload,
+  Observable,
   UserCommentAttachmentPayload,
 } from '../../common/types/domain';
 import {
@@ -833,18 +840,20 @@ describe('common utils', () => {
           "closed_by": null,
           "comments": Array [
             Object {
-              "comment": "Wow, good luck catching that bad meanie!",
               "created_at": "2019-11-25T21:55:00.177Z",
               "created_by": Object {
                 "email": "testemail@elastic.co",
                 "full_name": "elastic",
                 "username": "elastic",
               },
+              "data": Object {
+                "content": "Wow, good luck catching that bad meanie!",
+              },
               "id": "mock-comment-1",
               "owner": "securitySolution",
               "pushed_at": null,
               "pushed_by": null,
-              "type": "user",
+              "type": "comment",
               "updated_at": "2019-11-25T21:55:00.177Z",
               "updated_by": Object {
                 "email": "testemail@elastic.co",
@@ -1033,6 +1042,99 @@ describe('common utils', () => {
     });
   });
 
+  describe('mergeObservablesPreview', () => {
+    const createObservables = (count: number, prefix: string): Observable[] =>
+      Array.from({ length: count }, (_, index) => ({
+        id: `${prefix}-${index}`,
+        typeKey: 'observable-type-ipv4',
+        value: `10.0.0.${index}`,
+        description: null,
+        createdAt: '2026-11-06T09:30:00.000Z',
+        updatedAt: null,
+      }));
+
+    const ids = (observables: Observable[]): string[] => observables.map(({ id }) => id);
+
+    it('lists the field first, then the oldest objects until 50 are listed', () => {
+      const field = createObservables(10, 'field');
+      const oldest = createObservables(50, 'type');
+
+      const merged = mergeObservablesPreview(
+        { id: 'case-1', observables: field },
+        { count: 200, oldest }
+      );
+
+      expect(ids(merged.observables)).toEqual([...ids(field), ...ids(oldest.slice(0, 40))]);
+    });
+
+    it('counts both stores in the total', () => {
+      const merged = mergeObservablesPreview(
+        { id: 'case-1', observables: createObservables(10, 'field') },
+        { count: 200, oldest: createObservables(40, 'type') }
+      );
+
+      expect(merged.total_observables).toBe(210);
+    });
+
+    it('keeps the order of the objects the service returned', () => {
+      const oldest = createObservables(3, 'type').reverse();
+
+      const merged = mergeObservablesPreview(
+        { id: 'case-1', observables: [] },
+        { count: 3, oldest }
+      );
+
+      expect(ids(merged.observables)).toEqual(['type-2', 'type-1', 'type-0']);
+    });
+
+    it('lists every observable of a field that holds more than 50, and none of the type', () => {
+      const field = createObservables(MAX_OBSERVABLES_PER_CASE + 10, 'field');
+
+      const merged = mergeObservablesPreview(
+        { id: 'case-1', observables: field },
+        { count: 5, oldest: [] }
+      );
+
+      expect(ids(merged.observables)).toEqual(ids(field));
+      expect(merged.total_observables).toBe(MAX_OBSERVABLES_PER_CASE + 15);
+    });
+
+    it('lists only the type for a case whose field is empty', () => {
+      const oldest = createObservables(MAX_OBSERVABLES_PER_CASE, 'type');
+
+      const merged = mergeObservablesPreview(
+        { id: 'case-1', observables: [] },
+        { count: 75, oldest }
+      );
+
+      expect(ids(merged.observables)).toEqual(ids(oldest));
+      expect(merged.total_observables).toBe(75);
+    });
+
+    it('lists and counts only the field when the case has no objects of the type', () => {
+      const field = createObservables(3, 'field');
+
+      const merged = mergeObservablesPreview({ id: 'case-1', observables: field }, undefined);
+
+      expect(merged.observables).toEqual(field);
+      expect(merged.total_observables).toBe(3);
+    });
+
+    it('keeps the other fields of the case', () => {
+      const merged = mergeObservablesPreview(
+        { id: 'case-1', observables: [], title: 'a case', total_observables: 0 },
+        { count: 1, oldest: createObservables(1, 'type') }
+      );
+
+      expect(merged).toEqual({
+        id: 'case-1',
+        title: 'a case',
+        observables: createObservables(1, 'type'),
+        total_observables: 1,
+      });
+    });
+  });
+
   describe('transformComments', () => {
     it('transforms correctly', () => {
       const comments = {
@@ -1064,13 +1166,23 @@ describe('common utils', () => {
   });
 
   describe('flattenCommentSavedObject', () => {
+    type LegacyCommentAttributes = Extract<
+      (typeof mockCaseComments)[0]['attributes'],
+      { comment: string }
+    >;
+
+    const unifiedAttributes = () => {
+      const { comment, type, ...rest } = mockCaseComments[0].attributes as LegacyCommentAttributes;
+      return { ...rest, type: 'comment', data: { content: comment } };
+    };
+
     it('flattens correctly', () => {
       const comment = { ...mockCaseComments[0] };
       const res = flattenAttachmentSavedObject(comment);
       expect(res).toEqual({
         id: comment.id,
         version: comment.version,
-        ...comment.attributes,
+        ...unifiedAttributes(),
       });
     });
 
@@ -1081,8 +1193,39 @@ describe('common utils', () => {
       expect(res).toEqual({
         id: comment.id,
         version: '0',
-        ...comment.attributes,
+        ...unifiedAttributes(),
       });
+    });
+
+    it('keeps a legacy shape for an unrecognized attachment type (no errors channel to reject it into)', () => {
+      // persistableState is self-contained (no SO-reference injection needed, unlike
+      // externalReference), so it decodes against the legacy Rt without extra setup.
+      const unrecognizedAttachment = {
+        id: 'unrecognized-1',
+        version: '1',
+        references: [],
+        attributes: {
+          type: AttachmentType.persistableState,
+          owner: 'cases',
+          persistableStateAttachmentTypeId: 'unknown-third-party-type',
+          persistableStateAttachmentState: {},
+          created_at: '2020-01-01T00:00:00.000Z',
+          created_by: { username: 'elastic', full_name: null, email: null },
+          pushed_at: null,
+          pushed_by: null,
+          updated_at: null,
+          updated_by: null,
+        },
+      } as unknown as SavedObject<AttachmentAttributesV2>;
+
+      const res = flattenAttachmentSavedObject(unrecognizedAttachment);
+
+      expect(res).toEqual(
+        expect.objectContaining({
+          type: AttachmentType.persistableState,
+          persistableStateAttachmentTypeId: 'unknown-third-party-type',
+        })
+      );
     });
   });
 

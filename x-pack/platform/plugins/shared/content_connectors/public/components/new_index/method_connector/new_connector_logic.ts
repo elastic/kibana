@@ -91,7 +91,7 @@ type NewConnectorActions = {
 };
 
 export interface NewConnectorLogicProps {
-  http?: HttpSetup;
+  http: HttpSetup;
   navigateToApp?: ApplicationStart['navigateToApp'];
 }
 
@@ -261,7 +261,7 @@ export const NewConnectorLogic = kea<
     connectorName: [
       () => [selectors.rawName, selectors.generatedNameData],
       (name: string, generatedName: NewConnectorValues['generatedNameData']) =>
-        name ? name : generatedName?.connectorName ?? '',
+        name ? name : (generatedName?.connectorName ?? ''),
     ],
     isCreateLoading: [
       () => [selectors.createConnectorApiStatus],

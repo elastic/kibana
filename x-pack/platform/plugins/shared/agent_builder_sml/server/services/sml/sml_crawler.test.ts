@@ -30,6 +30,7 @@ jest.mock('./sml_crawler_state_storage', () => {
 
 jest.mock('./sml_storage', () => ({
   smlIndexName: '.test-sml-data',
+  INGESTION_METHOD_FIELD: 'governance.provenance.updated_by.metadata.ingestion_method',
   reconcileSmlIndex: jest.fn(),
 }));
 
@@ -76,10 +77,10 @@ const createMockEsClient = (): jest.Mocked<ElasticsearchClient> =>
     // findManualOriginIds (in sml_crawler.ts) calls search on the SML data index.
     // Default: no manual entries for any origin id.
     search: jest.fn().mockResolvedValue({ hits: { hits: [] } }),
-  } as unknown as jest.Mocked<ElasticsearchClient>);
+  }) as unknown as jest.Mocked<ElasticsearchClient>;
 
 const createMockSavedObjectsClient = (): jest.Mocked<ISavedObjectsRepository> =>
-  ({} as jest.Mocked<ISavedObjectsRepository>);
+  ({}) as jest.Mocked<ISavedObjectsRepository>;
 
 describe('SmlCrawlerImpl', () => {
   let logger: ReturnType<typeof createMockLogger>;
@@ -485,7 +486,7 @@ describe('SmlCrawlerImpl', () => {
       // findManualOriginUris returns one of the candidates as manual
       (esClient.search as jest.Mock).mockResolvedValue({
         hits: {
-          hits: [{ _source: { attributes: { origin: { uri: 'test-type://manual-origin' } } } }],
+          hits: [{ _source: { id: 'test-type:manual-origin' } }],
         },
       });
 

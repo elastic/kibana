@@ -1,76 +1,87 @@
 {
-  "sha1": "970dc0c93f9d3068ec97c4272be791a1a46781f6",
+  "sha1": "35635c51c529ca1ffba508103b4ebb84fa1e0d62",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
     {
-      "id": "08c621ad2871856-3596071962e357d",
-      "title": "Serverless Observability Navigation - Complete tier body renders expected body nav items with working links",
+      "id": "72a167fe5654069-e56c37aa9bfdb56",
+      "title": "Disable alerting v2",
       "expectedStatus": "passed",
       "tags": [
         "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete"
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-observability_logs_essentials",
+        "@cloud-serverless-observability_logs_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/global.setup.ts",
+        "line": 6,
+        "column": 1
+      }
+    },
+    {
+      "id": "08c621ad2871856-3596071962e357d",
+      "title": "Serverless Observability Navigation - Complete tier body renders expected body nav items with working links",
+      "expectedStatus": "skipped",
+      "tags": [
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/navigation_complete.spec.ts",
-        "line": 17,
+        "line": 19,
         "column": 25
       }
     },
     {
       "id": "08c621ad2871856-913984dcecec931",
       "title": "Serverless Observability Navigation - Complete tier body clicking body nav items sets the active link and navigates",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete"
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/navigation_complete.spec.ts",
-        "line": 76,
+        "line": 78,
         "column": 19
       }
     },
     {
       "id": "08c621ad2871856-bb61deb08996fef",
       "title": "Serverless Observability Navigation - Complete tier body footer-panel children navigate to the expected pages",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete"
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/navigation_complete.spec.ts",
-        "line": 151,
+        "line": 149,
         "column": 99
       }
     },
     {
       "id": "08c621ad2871856-364004d2509d6f9",
       "title": "Serverless Observability Navigation - Complete tier body Management landing renders cards navigation",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete"
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/navigation_complete.spec.ts",
-        "line": 211,
+        "line": 209,
         "column": 11
       }
     },
     {
       "id": "08c621ad2871856-740d2af7b5ecc74",
       "title": "Serverless Observability Navigation - Complete tier body navigates between apps without a full page reload (SPA) and restores via logo",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
-        "@local-serverless-observability_complete",
-        "@cloud-serverless-observability_complete"
+        "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/navigation_complete.spec.ts",
-        "line": 217,
+        "line": 215,
         "column": 26
       }
     },
@@ -190,6 +201,22 @@
         "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/navigation_logs_essentials.spec.ts",
         "line": 130,
         "column": 20
+      }
+    },
+    {
+      "id": "a8f6c83862db451-a55560dcd95bea7",
+      "title": "Restore the default alerting v2 setting",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-observability_logs_essentials",
+        "@cloud-serverless-observability_logs_essentials"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/serverless_observability/test/scout/ui/parallel_tests/global.teardown.ts",
+        "line": 5,
+        "column": 1
       }
     }
   ]

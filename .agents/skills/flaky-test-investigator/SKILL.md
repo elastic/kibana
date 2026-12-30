@@ -24,6 +24,7 @@ A link to a GitHub issue with the `failed-test` label is required. If none is pr
 
 - **Is it failing on `kibana-on-merge` (local pipeline), on Cloud pipelines, or both?**
   - _Why it matters:_ tells you whether the test is compatible with Elastic Cloud at all, and whether the failure is more likely environmental (more common on Cloud) or a defect in the test itself (more common when both fail).
+  - If every failure is on one specialized pipeline (FIPS, one serverless project type, Cloud) and the tests in the file fail identically, suspect a deterministic environment difference before a timing race: check whether that environment filters out the data the test depends on (e.g. FIPS mode dropping a package from Fleet's catalog list).
   - Recommended: learn more about local versus Elastic Cloud pipelines in `references/pipelines.md`
 - **Did it fail in Buildkite builds with many other unrelated test failures?**
   - _Why it matters:_ broad failure across unrelated tests points to an environment or infrastructure problem, not a problem with this test.
@@ -31,6 +32,7 @@ A link to a GitHub issue with the `failed-test` label is required. If none is pr
   - _Why it matters:_ custom server configurations are a common source of flakiness — they diverge from the configurations used by the broader test suite, so issues affecting only them won't surface elsewhere. They also tend to be less actively maintained.
 - **For Scout, which lane and neighbors shared servers with the failure?** Scout configs in the same Playwright lane share Kibana/Elasticsearch test servers — state can leak between configs. Map the job's `step_key` (e.g. `scout_test_lane_4`) to its config list by downloading `.scout/test_lane_loads.json` from the build's `Scout Test Run Builder` job (`step_key: build_scout_tests`). The same key is scheduled separately per `<arch>/<server-config>`; the job `name` (e.g. "Scout Lane #4 - stateful-classic / default") disambiguates the physical lane. Parallel configs (`parallel.playwright.config.ts`, `workers > 1`) also have multiple workers competing for the same servers, which can surface as transient timeouts under load.
   - _Why it matters:_ if the same neighbor configs and arch/server-config combo recur across failing builds, suspect lane pollution rather than a test bug. Resource pressure in parallel configs can look test-specific but isn't on its own a reason to drop `workers` to 1.
+  - A neighbor can leave work behind, not only data. The config that ran right before may have started server work that is still running, such as Fleet package installs. The first tests of the next config then time out and pass on retry. A test that fails before it touches any data doesn't rule this out.
 
 ### Inspect the failure artifacts
 
@@ -40,7 +42,7 @@ For every failure, try to retrieve:
 
 - **Screenshot at the failure point.** What is actually on the page? Is the awaited element present but the selector wrong? Is a loading indicator still visible? Is there an error toast or unexpected modal? Is the page blank (app crash) or on a different route than expected?
 - **DOM / HTML snapshot at the failure point.** Confirms whether the element the test was looking for actually existed in the DOM (selector issue vs. rendering issue vs. product missing the element entirely).
-- **Server logs.** Cross-reference the failure timestamp with any server errors — a 500 or unexpected warning is strong evidence of a product bug, not a test bug. Where these logs live depends on the runner (see **Where the Kibana & Elasticsearch logs live** below), and they are captured at **INFO level and above only**.
+- **Server logs.** Cross-reference the failure timestamp with any server errors: a 500 or unexpected warning may indicate a product bug, cluster misconfiguration, or an endpoint invoked in the wrong context or at the wrong time. Where these logs live depends on the runner (see **Where the Kibana & Elasticsearch logs live** below), and they are captured at **INFO level and above only**. When the first tests of a Scout config are slow or time out, also read what the servers were doing in the minutes before the test started, from every plugin and not only the routes the test calls.
 - **Full session trace** when the framework supports it (Scout / Playwright). Lets you scrub through every step, locator query, network call, and DOM snapshot.
 
 Things to specifically check in the artifacts before forming a root-cause hypothesis:
@@ -65,8 +67,10 @@ Some runs ship server logs, others don't — and they're **INFO+ only** (no `deb
 | Test type | Kibana logs | Elasticsearch logs |
 | --- | --- | --- |
 | **FTR** | In the test stdout (`target/test_failures/*.log`, `proc [kibana]` lines) | None |
-| **Scout stateful** | `.scout/server.log` | Startup lines only in `.scout/server.log` |
-| **Scout serverless** | `.scout/server.log` | None (runs in Docker) |
+| **Scout stateful** | `.scout/server_*.log` (e.g. `.scout/server_0_default.log`) | Warnings and errors, in the same file |
+| **Scout serverless** | `.scout/server_*.log` | None (runs in Docker) |
+
+A Scout lane uploads its server log only when a config in the job failed or the servers didn't start. A job where every failed test passed on retry has none. Look for a failed job with the same lane order instead.
 
 ### Understand the scope
 
@@ -100,15 +104,15 @@ Check the test against these best practices — the ones flaky tests most often 
 - **Prefer APIs for setup and teardown** (`docs/extend/testing/ui-best-practices#prefer-kibana-apis-over-ui-for-setup-and-teardown`): driving setup/teardown through the UI is slower and flakier.
 - **Wait for UI updates after actions** (`docs/extend/testing/ui-best-practices#wait-for-ui-updates-when-the-next-action-requires-it`): confirm the action produced the expected result and the UI has rendered before continuing.
 - **Wait for complex UI to finish rendering** (`docs/extend/testing/ui-best-practices#wait-for-complex-components-to-fully-render`).
-- **Don't use manual retry loops** (`docs/extend/testing/ui-best-practices#dont-use-manual-retry-loops`): if a click or type only works "sometimes", don't re-issue it in a retry — that hides an actionability bug a real user would hit. Fix the interaction or wait on a stable readiness signal instead (see the fix guardrails below).
+- **Don't use manual retry loops** (`docs/extend/testing/ui-best-practices#dont-use-manual-retry-loops`): if a click or type only works "sometimes", don't re-issue it in a retry — that hides an actionability bug a real user would hit. Fix the interaction or wait on a stable readiness signal instead (see the fix guidelines below).
 - **Expect a shared test environment** (`docs/extend/testing/scout-best-practices#expect-a-shared-test-environment`): tests can't assume a clean deployment — other suites leave objects behind, and Cloud ships preinstalled content (Fleet dashboards, prebuilt detection rules, preconfigured connectors). Assertions over lists must tolerate entries the test didn't create: narrow queries to the test's own data, address objects by identity (not position), assert containment (not totality), and never assert that data is absent cluster-wide (empty prompts, "no data" redirects).
-- **Don't leak state into the next suite** (`docs/extend/testing/scout-best-practices#dont-leak-state-into-the-next-suite`): whatever a suite creates or changes is still there for the suites that run after it on the same servers. Namespace resource names per run, use a suite-unique time window for fixed-timestamp data, tear down the underlying resource (not just the saved object tracking it), and revert behavior-changing state (settings, feature flags, index templates).
+- **Don't leak state into the next suite** (`docs/extend/testing/scout-best-practices#dont-leak-state-into-the-next-suite`): whatever a suite creates or changes is still there for the suites that run after it on the same servers. Namespace resource names per run, use a suite-unique time window for fixed-timestamp data, tear down the underlying resource (not just the saved object tracking it), revert behavior-changing state (settings, feature flags, index templates), and don't leave server work running (package installs).
 
 Scout and FTR tests should also follow the general best practices in `docs/extend/testing/scout-best-practices.md`, the UI best practices in `docs/extend/testing/ui-best-practices.md`, and the API best practices in `docs/extend/testing/api-best-practices.md`.
 
-### Fix guardrails
+### Fix guidelines
 
-Any fix you recommend must stay within the shared fix guardrails at `.github/workflows/shared/flaky-test-fix-guardrails.md` — the single source of truth for fix anti-patterns, shared with the automated fixer and verifier workflows. Read that file before writing a fix recommendation.
+Any fix you recommend should follow the shared fix guidelines at `.github/workflows/shared/flaky-fix-guidelines.md` — the single source of truth for how to think about a durable fix, shared with the automated fixer and verifier workflows. Read that file before writing a fix recommendation.
 
 ### Investigation pitfalls
 
@@ -118,7 +122,7 @@ Watch out for these pitfalls when investigating the failure:
 - **Trusting flaky-test-runner alone**: a fully green run does not prove a fix held. The runner runs tests in isolation, which isn't always the case (Scout test runs share the same test servers for multiple test configs). It is also a local pipeline that cannot reproduce a real Elastic Cloud environment (see `references/pipelines.md`) — for a failure that happens on Cloud pipelines, a green flaky-runner result says little about whether the fix holds there.
 - **Assuming "fix the test, not the product"**: always ask first whether the product could be at fault. Test-only fixes are meaningfully less durable than fixes that change production code.
 - **Reading fault from the throwing stack frame**: a waiting-side timeout always throws from the waiter (FTR/Playwright service code), so the frame tells you who threw, not whose fault it is. It is not evidence against a product bug.
-- **Blaming a prior fix without matching signatures**: before concluding an earlier fix "didn't hold", confirm the recurrence carries the _same_ error signature (same element/assertion/call site) that fix targeted. A fix can be correct and the test still flaky at a _different_ step — that is a new, separate flake, not a failed fix; diagnose it on its own merits. If the test keeps surfacing fresh races at successive steps, consider reducing UI interactions (API-driven setup/teardown, or splitting the test) rather than stacking waits.
+- **Judging a prior fix by the failure signature alone**: compare the error, failing step, and underlying cause. A different step can expose the same defect, while a similar error can have a different cause. Follow the shared fix guidelines before concluding that the prior fix held or failed.
 - **Counting a pre-fix Cloud build as a recurrence**: a Cloud image trails `main`, so a failure reported soon after a fix merged may have run a checkout that predates the fix. Resolve the run's `Build hash` and confirm the build contains the fix via the GitHub compare API (see `references/pipelines.md`) before treating the failure as a recurrence — otherwise it is propagation lag, not the fix failing.
 - **Reporting false certainty**: "I don't know, here are the two plausible explanations and what would distinguish them" is more useful to the owning team than a confident wrong answer.
 

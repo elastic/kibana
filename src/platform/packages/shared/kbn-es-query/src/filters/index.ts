@@ -30,6 +30,7 @@ export {
   enableFilter,
   disableFilter,
   isFilterDisabled,
+  isEsqlFilter,
   toggleFilterNegated,
   toggleFilterDisabled,
   toggleFilterPinned,
@@ -37,6 +38,7 @@ export {
   extractTimeFilter,
   extractTimeRange,
   convertRangeFilterToTimeRange,
+  convertRangeFilterToTimeRangeString,
   updateFilterReferences,
 } from './helpers';
 

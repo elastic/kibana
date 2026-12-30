@@ -224,4 +224,85 @@ describe('getConnectorList', () => {
     const endpoint = result.find((c) => c.isInferenceEndpoint);
     expect(endpoint?.name).toBe('Display Name Takes Priority');
   });
+
+  it('lists chat completion endpoints by default', async () => {
+    await getConnectorList({ actions, request, esClient, logger });
+
+    expect(getInferenceEndpointsMock).toHaveBeenCalledWith({
+      esClient,
+      taskType: 'chat_completion',
+    });
+  });
+
+  it('lists only the inference endpoints of another task type, without stack connectors', async () => {
+    getInferenceEndpointsMock.mockResolvedValue([
+      {
+        inferenceId: '.jev-decision',
+        taskType: 'decision',
+        service: 'elastic',
+        metadata: { display: { name: 'Jev' } },
+      },
+    ] as any);
+
+    const result = await getConnectorList({
+      actions,
+      request,
+      esClient,
+      logger,
+      taskType: 'decision',
+    });
+
+    expect(getInferenceEndpointsMock).toHaveBeenCalledWith({ esClient, taskType: 'decision' });
+    expect(actions.getActionsClientWithRequest).not.toHaveBeenCalled();
+    expect(result).toEqual([
+      expect.objectContaining({
+        connectorId: '.jev-decision',
+        name: 'Jev',
+        isInferenceEndpoint: true,
+        config: expect.objectContaining({ taskType: 'decision' }),
+      }),
+    ]);
+  });
+
+  it('throws when the inference endpoints of another task type cannot be retrieved', async () => {
+    getInferenceEndpointsMock.mockRejectedValue(new Error('forbidden'));
+
+    await expect(
+      getConnectorList({ actions, request, esClient, logger, taskType: 'decision' })
+    ).rejects.toThrow('forbidden');
+  });
+
+  it('omits ocr-only inference endpoints from the connector list', async () => {
+    getInferenceEndpointsMock.mockResolvedValue([
+      {
+        inferenceId: '.jina-ocr-v1',
+        taskType: 'chat_completion',
+        service: 'elastic',
+        serviceSettings: { model_id: 'jina-ocr-v1' },
+        metadata: {
+          display: { name: 'Jina OCR v1' },
+          heuristics: { properties: ['ocr-only'] },
+        },
+      },
+      {
+        inferenceId: '.claude-sonnet',
+        taskType: 'chat_completion',
+        service: 'elastic',
+        serviceSettings: { model_id: 'claude-sonnet' },
+        metadata: {
+          display: { name: 'Claude Sonnet' },
+          heuristics: { properties: ['kibana-connector'] },
+        },
+      },
+    ]);
+
+    const result = await getConnectorList({ actions, request, esClient, logger });
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      connectorId: '.claude-sonnet',
+      name: 'Claude Sonnet',
+      isInferenceEndpoint: true,
+    });
+  });
 });

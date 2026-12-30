@@ -39,6 +39,7 @@ import type {
 } from '@kbn/core/server';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
+import type { EntityStoreStartContract } from '@kbn/entity-store/server';
 
 const chance = new Chance();
 
@@ -65,6 +66,7 @@ describe('Cloud Security Posture Plugin', () => {
         security: securityMock.createStart(),
         licensing: licensingMock.createStart(),
         dataViews: createIndexPatternsStartMock(),
+        entityStore: {} as EntityStoreStartContract,
       };
 
       contextMock = coreMock.createCustomRequestHandlerContext(mockRouteContext);
@@ -96,7 +98,7 @@ describe('Cloud Security Posture Plugin', () => {
 
       const context = coreMock.createPluginInitializerContext<unknown>();
       plugin = new CspPlugin(context);
-      const spy = jest.spyOn(plugin, 'initialize').mockResolvedValue(undefined);
+      const spy = jest.spyOn(plugin, 'initializeCspResources').mockResolvedValue(undefined);
 
       await plugin.start(coreMock.createStart(), mockPlugins);
       await mockPlugins.fleet.fleetSetupCompleted();
@@ -113,7 +115,7 @@ describe('Cloud Security Posture Plugin', () => {
 
       const context = coreMock.createPluginInitializerContext<unknown>();
       plugin = new CspPlugin(context);
-      const spy = jest.spyOn(plugin, 'initialize').mockResolvedValue(undefined);
+      const spy = jest.spyOn(plugin, 'initializeCspResources').mockResolvedValue(undefined);
 
       await plugin.start(coreMock.createStart(), mockPlugins);
       await mockPlugins.fleet.fleetSetupCompleted();
@@ -141,7 +143,7 @@ describe('Cloud Security Posture Plugin', () => {
 
       const context = coreMock.createPluginInitializerContext<unknown>();
       plugin = new CspPlugin(context);
-      const spy = jest.spyOn(plugin, 'initialize').mockResolvedValue(undefined);
+      const spy = jest.spyOn(plugin, 'initializeCspResources').mockResolvedValue(undefined);
       const loggerWarnSpy = jest.spyOn(context.logger.get(), 'warn');
 
       await plugin.start(coreMock.createStart(), mockPlugins);
@@ -175,7 +177,7 @@ describe('Cloud Security Posture Plugin', () => {
 
       const context = coreMock.createPluginInitializerContext<unknown>();
       plugin = new CspPlugin(context);
-      const spy = jest.spyOn(plugin, 'initialize').mockResolvedValue(undefined);
+      const spy = jest.spyOn(plugin, 'initializeCspResources').mockResolvedValue(undefined);
       const loggerErrorSpy = jest.spyOn(context.logger.get(), 'error');
 
       await plugin.start(coreMock.createStart(), mockPlugins);
@@ -225,7 +227,7 @@ describe('Cloud Security Posture Plugin', () => {
 
       const context = coreMock.createPluginInitializerContext<unknown>();
       plugin = new CspPlugin(context);
-      const spy = jest.spyOn(plugin, 'initialize').mockImplementation();
+      const spy = jest.spyOn(plugin, 'initializeCspResources').mockImplementation();
 
       // Act
       await plugin.start(coreMock.createStart(), mockPlugins);
@@ -293,7 +295,7 @@ describe('Cloud Security Posture Plugin', () => {
 
       const context = coreMock.createPluginInitializerContext<unknown>();
       plugin = new CspPlugin(context);
-      const spy = jest.spyOn(plugin, 'initialize').mockImplementation();
+      const spy = jest.spyOn(plugin, 'initializeCspResources').mockImplementation();
 
       // Act
       await plugin.start(coreMock.createStart(), mockPlugins);

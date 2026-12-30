@@ -20,6 +20,11 @@ export async function getPackagePoliciesCountByPackageName(soClient: SavedObject
   >({
     type: savedObjectType,
     perPage: 0,
+    // Query across all spaces so the count reflects cluster-wide usage, not
+    // just the current space. Required because the caller uses a client with
+    // the Spaces extension excluded; without an explicit namespaces value
+    // Core defaults to ['default'] rather than all spaces.
+    namespaces: ['*'],
     // Use NOT false instead of :true so that policies without the field
     // (8.x policies where latest_revision was never persisted to ES) are
     // treated as current revisions and included in the count.
@@ -37,10 +42,13 @@ export async function getPackagePoliciesCountByPackageName(soClient: SavedObject
   });
 
   return (
-    res.aggregations?.count_by_package_name.buckets.reduce((acc, bucket) => {
-      acc[bucket.key] = bucket.doc_count;
+    res.aggregations?.count_by_package_name.buckets.reduce(
+      (acc, bucket) => {
+        acc[bucket.key] = bucket.doc_count;
 
-      return acc;
-    }, {} as { [k: string]: number }) ?? {}
+        return acc;
+      },
+      {} as { [k: string]: number }
+    ) ?? {}
   );
 }

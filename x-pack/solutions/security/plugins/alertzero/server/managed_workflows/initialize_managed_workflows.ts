@@ -8,7 +8,12 @@
 import type { Logger } from '@kbn/logging';
 import {
   ALERTZERO_ACTION_WORKFLOW_IDS,
+  ALERTZERO_ALERT_TRIAGE_WORKFLOW_IDS,
   ALERTZERO_ATTACK_DISCOVERY_WORKFLOW_IDS,
+  ALERTZERO_FORENSICS_WORKFLOW_IDS,
+  ALERTZERO_HUNT_CHILD_WORKFLOW_IDS,
+  ALERTZERO_INVESTIGATION_SUMMARY_WORKFLOW_IDS,
+  ALERTZERO_PROPOSAL_WORKFLOW_IDS,
   ALERTZERO_RULE_WORKFLOW_IDS,
 } from '@kbn/workflows/managed';
 import { GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
@@ -36,18 +41,53 @@ export const initializeManagedWorkflows = async ({
     ...ALERTZERO_RULE_WORKFLOW_IDS,
     ...ALERTZERO_ACTION_WORKFLOW_IDS,
     ...ALERTZERO_ATTACK_DISCOVERY_WORKFLOW_IDS,
+    ...ALERTZERO_FORENSICS_WORKFLOW_IDS,
+    ...ALERTZERO_ALERT_TRIAGE_WORKFLOW_IDS,
+    ...ALERTZERO_HUNT_CHILD_WORKFLOW_IDS,
+    ...ALERTZERO_PROPOSAL_WORKFLOW_IDS,
+    ...ALERTZERO_INVESTIGATION_SUMMARY_WORKFLOW_IDS,
   ] as const;
 
-  const globalWorkflowInstalls = await Promise.allSettled(
-    globalWorkflowIds.map((id) => client.install(id, { spaceId: GLOBAL_WORKFLOW_SPACE_ID }))
-  );
-  for (const [index, result] of globalWorkflowInstalls.entries()) {
-    if (result.status === 'rejected') {
+  // One pass with `_bulk` writes, so start-up holds at most one of the Elasticsearch threads that
+  // logins also write with. See docs/managed_workflow_startup_install.md.
+  try {
+    const { failed } = await client.installMany(
+      globalWorkflowIds.map((id) => ({ id, spaceId: GLOBAL_WORKFLOW_SPACE_ID }))
+    );
+    for (const { id, error } of failed) {
       canReconcile = false;
-      logger.error(
-        // Covers rule and action workflows, so this stays generic.
-        `Failed to install managed AlertZero workflow "${globalWorkflowIds[index]}": ${
-          result.reason instanceof Error ? result.reason.message : String(result.reason)
+      // Covers rule and action workflows, so this stays generic.
+      logger.error(`Failed to install managed AlertZero workflow "${id}": ${error.message}`);
+    }
+  } catch (error) {
+    canReconcile = false;
+    logger.error(
+      `Failed to install managed AlertZero workflows: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
+
+  // The Worker calls every hunt child by id, so a child that is missing, disabled, invalid or off
+  // the current definition holds reconciliation back. A read that throws (Workflows unavailable,
+  // or a transient failure) proves nothing, so it does not: `ready()` is a no-op without Workflows.
+  if (canReconcile) {
+    try {
+      const reports = await Promise.all(
+        ALERTZERO_HUNT_CHILD_WORKFLOW_IDS.map((id) =>
+          client.getWorkflowStatus(id, { spaceId: GLOBAL_WORKFLOW_SPACE_ID })
+        )
+      );
+      for (const { definitionId, status } of reports) {
+        if (status !== 'intact') {
+          canReconcile = false;
+          logger.error(`Managed AlertZero hunt workflow "${definitionId}" is ${status}`);
+        }
+      }
+    } catch (error) {
+      logger.warn(
+        `Could not check the managed AlertZero hunt workflows, continuing: ${
+          error instanceof Error ? error.message : String(error)
         }`
       );
     }

@@ -5,27 +5,14 @@
  * 2.0.
  */
 
-import type { ActionApprovalPolicy, ActionCategory, ActionImpact } from '@kbn/workflows';
-
-export type { ActionApprovalPolicy, ActionCategory, ActionImpact };
-
-/**
- * One entry of the action catalog: the lightweight, agent-facing projection of
- * an installed action workflow. Mirrors `consts.actionMetadata` on the
- * workflow definition plus the workflow id, so an agent can propose the action
- * without reading the full YAML.
- */
-export interface ActionCatalogEntry {
-  workflowId: string;
-  name: string;
-  description?: string;
-  category?: ActionCategory;
-  impact?: ActionImpact;
-  approvalPolicy?: ActionApprovalPolicy;
-}
-
-/** Response of `GET /internal/alertzero/actions`. */
-export interface ListActionsResponse {
-  actions: ActionCatalogEntry[];
-  total: number;
-}
+// The action catalog is shared with every solution that proposes action workflows, so its
+// contract lives in `@kbn/proposals-common`; re-exported here for existing AlertZero imports.
+export type {
+  ActionApprovalPolicy,
+  ActionCategory,
+  ActionCatalogEntry,
+  ActionImpact,
+  ActionSubjectKind,
+  JsonSchema,
+  ListActionsResponse,
+} from '@kbn/proposals-common';

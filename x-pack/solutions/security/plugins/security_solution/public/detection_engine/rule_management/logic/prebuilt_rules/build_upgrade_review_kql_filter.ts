@@ -13,6 +13,7 @@ import { prepareKQLStringParam } from '../../../../../common/utils/kql';
 const INSTALLED_RULE_ID_FIELD = 'alert.attributes.params.ruleId';
 
 export interface UpgradeReviewKqlFilterOptions {
+  enabled?: boolean;
   tags?: string[];
   customizationStatus?: RuleCustomizationStatus;
   ruleIds?: string[];
@@ -34,6 +35,7 @@ export const buildUpgradeReviewKqlFilter = (
   const parts: string[] = [];
 
   const structuredKql = convertRulesFilterToKQL({
+    enabled: options.enabled,
     tags: options.tags,
     customizationStatus: options.customizationStatus,
   });

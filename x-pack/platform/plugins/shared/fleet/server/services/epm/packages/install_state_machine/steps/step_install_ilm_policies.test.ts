@@ -466,6 +466,7 @@ describe('cleanupILMPoliciesStep', () => {
 
     expect(mockDeletePrerequisiteAssets).toHaveBeenCalledWith(
       {
+        installSource: 'registry',
         indexAssets: [
           {
             id: '.metrics-endpoint.metadata_united_default',
@@ -496,7 +497,7 @@ describe('cleanupILMPoliciesStep', () => {
       },
       esClient
     );
-    expect(mockDeleteILMPolicies).toHaveBeenCalledWith(installedEs, esClient);
+    expect(mockDeleteILMPolicies).toHaveBeenCalledWith(installedEs, esClient, 'test-package');
   });
 
   it('should not clean up assets if force is passed', async () => {

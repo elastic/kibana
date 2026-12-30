@@ -52,6 +52,7 @@ import { isLensAPIFormat } from '@kbn/lens-embeddable-utils';
 import type { StrippedLensState } from '../../common/transforms/helpers';
 import { isFlattenedAPIConfig, unflattenAPIConfig } from '../../common/transforms/utils';
 import { getLensBuilder } from '../lazy_builder';
+import { withLensTransformErrorReporting } from '../lens_transform_error';
 import type { ESQLStartServices } from './esql';
 import { loadESQLAttributes } from './esql';
 import type { LensEmbeddableStartServices } from './types';
@@ -114,8 +115,12 @@ export async function deserializeState(
         sharingSavedObjectProps,
       } satisfies LensRuntimeState;
     } catch (e) {
-      // return an empty Lens document if no saved object is found
-      return { ...state, attributes: fallbackAttributes };
+      // return an empty Lens document and keep the error to report it to the user
+      return {
+        ...state,
+        attributes: fallbackAttributes,
+        loadError: e instanceof Error ? e : new Error(String(e)),
+      };
     }
   }
 
@@ -156,7 +161,9 @@ export function getViewMode(api: unknown) {
 
 export function getRenderMode(api: unknown): RenderMode {
   const mode = getViewMode(api) ?? 'view';
-  return mode === 'print' ? 'view' : mode;
+  if (mode === 'print') return 'view';
+  if (mode === 'non-interactive') return 'preview';
+  return mode;
 }
 
 function apiHasExecutionContextFunction(
@@ -200,7 +207,7 @@ export function getStructuredDatasourceStates(
   };
 }
 
-export function transformFromApiConfig(
+function transformFromApiConfig(
   rawState: LensWireAPIConfig | FlattenedLensByValuePanelSchema
 ): LensSerializedState {
   // The dashboard may provide state in the flat API format (from server-side transforms)
@@ -237,7 +244,11 @@ export function transformFromApiConfig(
     return state as LensSerializedState;
   }
 
-  const attributes = builder.fromAPIFormat(state.attributes);
+  const { attributes: apiAttributes } = state;
+  const attributes = withLensTransformErrorReporting(
+    { builder, direction: 'from_api', source: 'embeddable', config: apiAttributes },
+    () => builder.fromAPIFormat(apiAttributes)
+  );
 
   return {
     ...state,
@@ -275,10 +286,14 @@ export function transformToApiConfig(state: StrippedLensState): LensSerializedAP
     throw new Error('attributes are missing');
   }
 
-  const apiConfigAttributes = builder.toAPIFormat({
+  const lensAttributes = {
     ...attributes,
     visualizationType: attributes.visualizationType ?? LENS_UNKNOWN_VIS,
-  });
+  };
+  const apiConfigAttributes = withLensTransformErrorReporting(
+    { builder, direction: 'to_api', source: 'embeddable', config: lensAttributes },
+    () => builder.toAPIFormat(lensAttributes)
+  );
 
   return {
     ...state,

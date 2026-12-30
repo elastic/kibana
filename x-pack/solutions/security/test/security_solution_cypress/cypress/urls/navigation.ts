@@ -109,9 +109,6 @@ export const APP_DASHBOARDS_URL = '/app/dashboards';
 export const ADVANCED_SETTINGS_URL = '/app/management/kibana/settings';
 
 // Entity Analytics
-export const ENTITY_ANALYTICS_DASHBOARD_URL = '/app/security/entity_analytics';
-export const ENTITY_ANALYTICS_PRIVILEGED_USER_MONITORING_URL =
-  '/app/security/entity_analytics_privileged_user_monitoring';
 export const ENTITY_ANALYTICS_HOME_PAGE_URL = '/app/security/entity_analytics_home_page';
 
 // Asset Inventory
@@ -137,3 +134,4 @@ export const VALUE_REPORTS_URL = 'app/security/reports/ai_value';
 export const MANAGE_AUTOMATIC_MIGRATIONS_URL = 'app/security/siem_migrations/manage';
 export const TRANSLATED_RULES_PAGE_URL = 'app/security/siem_migrations/rules';
 export const TRANSLATED_DASHBOARDS_PAGE_URL = 'app/security/siem_migrations/dashboards';
+export const TRANSLATED_WORKFLOWS_PAGE_URL = 'app/security/siem_migrations/workflows';

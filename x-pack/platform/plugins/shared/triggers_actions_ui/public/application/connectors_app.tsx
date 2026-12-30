@@ -22,7 +22,7 @@ import type { SpacesPluginStart } from '@kbn/spaces-plugin/public';
 import type { CloudSetup } from '@kbn/cloud-plugin/public';
 import { QueryClientProvider } from '@kbn/react-query';
 
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import type { ActionsPublicPluginSetup } from '@kbn/actions-plugin/public';
 import type { SharePluginStart } from '@kbn/share-plugin/public';
 import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
@@ -90,7 +90,12 @@ export const App = ({ deps }: { deps: TriggersAndActionsUiServices }) => {
 
 export const AppWithoutRouter = ({ sectionsRegex }: { sectionsRegex: string }) => {
   const {
-    actions: { validateEmailAddresses, enabledEmailServices, isWebhookSslWithPfxEnabled },
+    actions: {
+      validateEmailAddresses,
+      enabledEmailServices,
+      isWebhookSslWithPfxEnabled,
+      isInboundEventsEnabled,
+    },
     isServerless,
   } = useKibana().services;
 
@@ -101,6 +106,7 @@ export const AppWithoutRouter = ({ sectionsRegex }: { sectionsRegex: string }) =
           validateEmailAddresses,
           enabledEmailServices,
           isWebhookSslWithPfxEnabled,
+          isInboundEventsEnabled,
         },
         isServerless,
       }}

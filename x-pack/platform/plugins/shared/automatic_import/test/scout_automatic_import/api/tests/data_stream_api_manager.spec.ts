@@ -12,89 +12,73 @@ import {
   MANAGER_DS_FLOW_DATA_STREAM_ID,
   MANAGER_DS_FLOW_INTEGRATION_ID,
   dataStreamsApiBasePath,
+  scoutApiErrorText,
 } from '../fixtures/api_test_constants';
 
-// Failing: See https://github.com/elastic/kibana/issues/259261
-apiTest.describe.skip(
-  'automatic_import Data Stream API (manager)',
-  { tag: tags.stateful.all },
-  () => {
-    let cookieHeader: Record<string, string>;
-    const dsBasePath = dataStreamsApiBasePath(MANAGER_DS_FLOW_INTEGRATION_ID);
+apiTest.describe('automatic_import Data Stream API (manager)', { tag: tags.stateful.all }, () => {
+  let cookieHeader: Record<string, string>;
+  const dsBasePath = dataStreamsApiBasePath(MANAGER_DS_FLOW_INTEGRATION_ID);
 
-    apiTest.beforeAll(async ({ apiServices, samlAuth }) => {
-      await apiServices.autoImport.createIntegrationWithDataStream(
-        MANAGER_DS_FLOW_INTEGRATION_ID,
-        'Scout Manager DS Flow Integration',
-        MANAGER_DS_FLOW_DATA_STREAM_ID,
-        'Scout Manager DS Flow'
-      );
-      ({ cookieHeader } = await samlAuth.asAutoImportManager());
-    });
-
-    apiTest.afterAll(async ({ apiServices }) => {
-      await apiServices.autoImport.cleanupIntegrations([MANAGER_DS_FLOW_INTEGRATION_ID]);
-    });
-
-    apiTest(
-      'manager flow: upload samples, patch pipeline, read results, delete data stream',
-      async ({ apiClient }) => {
-        const uploadResponse = await apiClient.post(
-          `${dsBasePath}/${MANAGER_DS_FLOW_DATA_STREAM_ID}/upload`,
-          {
-            headers: { ...COMMON_API_HEADERS, ...cookieHeader },
-            body: {
-              samples: ['{"message":"scout-manager-flow-sample"}'],
-              originalSource: { sourceType: 'file', sourceValue: 'manager-flow.log' },
-            },
-            responseType: 'json',
-          }
-        );
-        expect(uploadResponse).toHaveStatusCode(200);
-
-        const patchResponse = await apiClient.patch(
-          `${dsBasePath}/${MANAGER_DS_FLOW_DATA_STREAM_ID}`,
-          {
-            headers: { ...COMMON_API_HEADERS, ...cookieHeader },
-            body: {
-              ingest_pipeline: {
-                processors: [{ set: { field: 'scout_api_test_marker', value: true } }],
-              },
-            },
-            responseType: 'json',
-          }
-        );
-        expect(patchResponse).toHaveStatusCode(200);
-        const patchBody = patchResponse.body as { ingest_pipeline?: unknown };
-        expect(
-          typeof patchBody.ingest_pipeline === 'object' && patchBody.ingest_pipeline !== null
-        ).toBe(true);
-
-        const resultsResponse = await apiClient.get(
-          `${dsBasePath}/${MANAGER_DS_FLOW_DATA_STREAM_ID}/results`,
-          {
-            headers: { ...COMMON_API_HEADERS, ...cookieHeader },
-            responseType: 'json',
-          }
-        );
-        expect(resultsResponse).toHaveStatusCode(200);
-        const resultsBody = resultsResponse.body as {
-          ingest_pipeline?: unknown;
-          results?: unknown;
-        };
-        expect(
-          typeof resultsBody.ingest_pipeline === 'object' && resultsBody.ingest_pipeline !== null
-        ).toBe(true);
-        expect(Array.isArray(resultsBody.results)).toBe(true);
-
-        const deleteResponse = await apiClient.delete(
-          `${dsBasePath}/${MANAGER_DS_FLOW_DATA_STREAM_ID}`,
-          {
-            headers: { ...COMMON_API_HEADERS, ...cookieHeader },
-          }
-        );
-        expect(deleteResponse).toHaveStatusCode(200);
-      }
+  apiTest.beforeAll(async ({ apiServices, samlAuth }) => {
+    // A pending data stream with no scheduled task, so the edits request below always meets
+    // unfinished analysis.
+    await apiServices.autoImport.createPendingDataStream(
+      MANAGER_DS_FLOW_INTEGRATION_ID,
+      MANAGER_DS_FLOW_DATA_STREAM_ID
     );
-  }
-);
+    ({ cookieHeader } = await samlAuth.asAutoImportManager());
+  });
+
+  apiTest.afterAll(async ({ apiServices }) => {
+    await apiServices.autoImport.cleanupIntegrations([MANAGER_DS_FLOW_INTEGRATION_ID]);
+  });
+
+  apiTest(
+    'manager flow: upload samples, reject edits before analysis completes, delete data stream',
+    async ({ apiClient, apiServices }) => {
+      const uploadResponse = await apiClient.post(
+        `${dsBasePath}/${MANAGER_DS_FLOW_DATA_STREAM_ID}/upload`,
+        {
+          headers: { ...COMMON_API_HEADERS, ...cookieHeader },
+          body: {
+            samples: ['{"message":"scout-manager-flow-sample"}'],
+            originalSource: { sourceType: 'file', sourceValue: 'manager-flow.log' },
+          },
+          responseType: 'json',
+        }
+      );
+      expect(uploadResponse).toHaveStatusCode(200);
+      expect(uploadResponse.body.errors).toBe(false);
+      // The current version, so the request passes the version check and reaches the status check.
+      const version = await apiServices.autoImport.getDataStreamVersion(
+        MANAGER_DS_FLOW_INTEGRATION_ID,
+        MANAGER_DS_FLOW_DATA_STREAM_ID
+      );
+
+      const editsResponse = await apiClient.put(
+        `${dsBasePath}/${MANAGER_DS_FLOW_DATA_STREAM_ID}/edits`,
+        {
+          headers: { ...COMMON_API_HEADERS, ...cookieHeader },
+          body: {
+            ingest_pipeline: {
+              processors: [{ set: { field: 'scout_api_test_marker', value: true } }],
+            },
+            changes: [],
+            version,
+          },
+          responseType: 'json',
+        }
+      );
+      expect(editsResponse).toHaveStatusCode(400);
+      expect(scoutApiErrorText(editsResponse.body)).toContain('has not completed yet');
+
+      const deleteResponse = await apiClient.delete(
+        `${dsBasePath}/${MANAGER_DS_FLOW_DATA_STREAM_ID}`,
+        {
+          headers: { ...COMMON_API_HEADERS, ...cookieHeader },
+        }
+      );
+      expect(deleteResponse).toHaveStatusCode(200);
+    }
+  );
+});

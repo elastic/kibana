@@ -13,7 +13,9 @@ import type { ContentListItem } from '@kbn/content-list-provider';
 import { column, createColumn } from './part';
 import type { ColumnBuilderContext } from './types';
 
-const context = {} as ColumnBuilderContext;
+const context: ColumnBuilderContext = {
+  isSortAllowed: ({ field }) => field === 'typeTitle',
+};
 
 const resolveColumn = (element: ReactElement) => {
   const [part] = column.parseChildren(element);
@@ -25,7 +27,6 @@ describe('createColumn', () => {
     id: 'typeTitle',
     name: 'Type',
     field: 'typeTitle',
-    sortable: true,
     width: '11em',
     truncateText: true,
     render: (item: ContentListItem) => `type:${(item as { typeTitle?: string }).typeTitle ?? ''}`,

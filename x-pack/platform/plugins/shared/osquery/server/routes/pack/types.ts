@@ -6,6 +6,7 @@
  */
 
 import type { RRuleScheduleConfig, ScheduleType } from '../../../common';
+import type { ResultType } from '../../../common/result_type';
 import type { SOShard } from '../../common/types';
 import type { PackQueryInput } from './utils';
 
@@ -23,6 +24,7 @@ export interface PackResponseData {
   updated_by: string | undefined;
   updated_by_profile_uid?: string;
   policy_ids?: string[];
+  effective_policy_ids?: string[];
   shards?: SOShard;
   read_only?: boolean;
   /** Pack-level schedule type (discriminated read response). */
@@ -31,6 +33,12 @@ export interface PackResponseData {
   interval?: number;
   /** Pack-level RRULE schedule — present only when `schedule_type === 'rrule'`. */
   rrule_schedule?: RRuleScheduleConfig;
+  /** V5: Pack-level minimum osquery version default. */
+  min_osquery_version?: string;
+  /** V5: Pack-level result type default. */
+  result_type?: ResultType;
+  /** V5: Pack-level platform (OS) default. */
+  platform?: string;
 }
 
 export interface ReadPackResponseData {
@@ -47,6 +55,7 @@ export interface ReadPackResponseData {
   updated_by: string | undefined;
   updated_by_profile_uid?: string;
   policy_ids?: string[];
+  effective_policy_ids?: string[];
   shards: Record<string, number>;
   read_only?: boolean;
   type: string;
@@ -60,4 +69,10 @@ export interface ReadPackResponseData {
   interval?: number;
   /** Pack-level RRULE schedule — present only when `schedule_type === 'rrule'`. */
   rrule_schedule?: RRuleScheduleConfig;
+  /** V5: Pack-level minimum osquery version default. */
+  min_osquery_version?: string;
+  /** V5: Pack-level result type default. */
+  result_type?: ResultType;
+  /** V5: Pack-level platform (OS) default. */
+  platform?: string;
 }

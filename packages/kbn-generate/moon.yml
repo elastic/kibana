@@ -24,12 +24,15 @@ dependsOn:
   - '@kbn/tooling-log'
   - '@kbn/repo-packages'
   - '@kbn/projects-solutions-groups'
+  - '@kbn/licensing-types'
+  - '@kbn/oxfmt'
 tags:
   - shared-common
   - package
   - dev
   - group-platform
   - private
+  - jest-unit-tests
 fileGroups:
   src:
     - '**/*.ts'

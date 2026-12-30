@@ -15,6 +15,8 @@ import type {
 import { overviewStatusReducer } from '.';
 import {
   appendOverviewStatusAction,
+  cancelAppendOverviewStatusAction,
+  cancelOverviewStatusAction,
   clearOverviewStatusErrorAction,
   fetchOverviewStatusAction,
   fetchStaleStatusAction,
@@ -35,7 +37,7 @@ const makeMeta = (
     overallStatus: 'pending',
     locations: [{ id: 'us_east', label: 'US East', status: 'pending' }],
     ...overrides,
-  } as OverviewStatusMetaData);
+  }) as OverviewStatusMetaData;
 
 const makeStatus = (overrides: Partial<OverviewStatus> = {}): OverviewStatus =>
   ({
@@ -56,7 +58,7 @@ const makeStatus = (overrides: Partial<OverviewStatus> = {}): OverviewStatus =>
     staleConfigs: {},
     disabledConfigs: {},
     ...overrides,
-  } as OverviewStatus);
+  }) as OverviewStatus;
 
 const makePaginated = (
   configs: OverviewStatusMetaData[],
@@ -67,7 +69,7 @@ const makePaginated = (
     configs,
     total: configs.length,
     ...overrides,
-  } as unknown as PaginatedOverviewStatus);
+  }) as unknown as PaginatedOverviewStatus;
 
 // `isRunStale` uses a 15-minute floor, so a run hours old is reliably stale and
 // a run minutes old is reliably fresh — no need to freeze the clock.
@@ -90,6 +92,34 @@ const freshPriorRun = (
 });
 
 describe('overviewStatusReducer', () => {
+  describe('canceled requests', () => {
+    const pageState = { page: 1, perPage: 20 } as any;
+
+    it('settles a canceled overview request without recording an error', () => {
+      const loading = overviewStatusReducer(
+        undefined,
+        fetchOverviewStatusAction.get({ pageState })
+      );
+      const canceled = overviewStatusReducer(loading, cancelOverviewStatusAction());
+
+      expect(canceled.loading).toBe(false);
+      expect(canceled.error).toBeNull();
+      expect(canceled.settled).toBe(false);
+    });
+
+    it('settles a canceled append so a later refresh can proceed', () => {
+      const loading = overviewStatusReducer(
+        undefined,
+        appendOverviewStatusAction.get({ pageState })
+      );
+      const canceled = overviewStatusReducer(loading, cancelAppendOverviewStatusAction());
+
+      expect(canceled.loading).toBe(false);
+      expect(canceled.pendingAppendRequest).toBeUndefined();
+      expect(canceled.error).toBeNull();
+    });
+  });
+
   describe('settled flag (drives the Getting Started redirect)', () => {
     it('is false before any request completes', () => {
       const state = overviewStatusReducer(undefined, { type: '@@INIT' } as any);
@@ -169,6 +199,104 @@ describe('overviewStatusReducer', () => {
 
       expect(next.status?.pendingConfigs.mon1).toBeDefined();
       expect(next.status?.staleConfigs.mon1).toBeUndefined();
+    });
+
+    it('promotes a cron monitor once its next planned run is overdue', () => {
+      const promote = (now: string) => {
+        jest.useFakeTimers().setSystemTime(new Date(now));
+        const mon1 = makeMeta({
+          configId: 'mon1',
+          schedule: '4320',
+          cron: '0 9 * * 1-5',
+          timezone: 'UTC',
+        });
+        const loaded = overviewStatusReducer(
+          undefined,
+          fetchOverviewStatusAction.success(makeStatus({ pendingConfigs: { mon1 } }))
+        );
+        const friday = stalePriorRun({ monitorQueryId: 'mon1', timestamp: '2026-12-11T09:00:05Z' });
+        return overviewStatusReducer(
+          loaded,
+          fetchStaleStatusAction.success({ priorRuns: [friday] })
+        ).status?.staleConfigs.mon1;
+      };
+      try {
+        expect(promote('2026-12-14T09:29:00Z')).toBeUndefined();
+        expect(promote('2026-12-14T09:31:00Z')).toBeDefined();
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('moves the promoted monitor from pendingIds to staleIds (the statusFilter-scoped id arrays)', () => {
+      // `useMonitorFilters` scopes a `statusFilter` via `pendingIds`/`staleIds`
+      // directly, not via `pendingConfigs`/`staleConfigs` — those must move in
+      // lockstep with the promotion below, or "Pending"/"Stale" filtering goes
+      // stale itself.
+      const initial = overviewStatusReducer(
+        undefined,
+        fetchOverviewStatusAction.success(
+          makePaginated([], {
+            pendingConfigs: {
+              mon1: makeMeta({ configId: 'mon1' }),
+              mon2: makeMeta({ configId: 'mon2' }),
+            },
+            pendingIds: [{ monitorQueryId: 'mon1' }, { monitorQueryId: 'mon2' }],
+            staleIds: [],
+          })
+        )
+      );
+
+      const next = overviewStatusReducer(
+        initial,
+        fetchStaleStatusAction.success({ priorRuns: [stalePriorRun({ monitorQueryId: 'mon1' })] })
+      );
+
+      expect(next.status?.pendingIds).toEqual([{ monitorQueryId: 'mon2' }]);
+      expect(next.status?.staleIds).toEqual([{ monitorQueryId: 'mon1' }]);
+    });
+
+    it('promotes only the matching Heartbeat location on pendingIds/staleIds', () => {
+      const japan = makeMeta({
+        configId: 'hb-1',
+        monitorQueryId: 'hb-1',
+        origin: 'heartbeat',
+        locations: [{ id: 'asia_japan', label: 'Japan', status: 'pending' }],
+      });
+      const germany = makeMeta({
+        configId: 'hb-1',
+        monitorQueryId: 'hb-1',
+        origin: 'heartbeat',
+        locations: [{ id: 'europe_germany', label: 'Germany', status: 'pending' }],
+      });
+      const initial = overviewStatusReducer(
+        undefined,
+        fetchOverviewStatusAction.success(
+          makePaginated([], {
+            pendingConfigs: {
+              'heartbeat-hb-1-asia_japan': japan,
+              'heartbeat-hb-1-europe_germany': germany,
+            },
+            pendingIds: [
+              { monitorQueryId: 'hb-1', locationId: 'asia_japan' },
+              { monitorQueryId: 'hb-1', locationId: 'europe_germany' },
+            ],
+            staleIds: [],
+          })
+        )
+      );
+
+      const next = overviewStatusReducer(
+        initial,
+        fetchStaleStatusAction.success({
+          priorRuns: [stalePriorRun({ monitorQueryId: 'hb-1', locationId: 'asia_japan' })],
+        })
+      );
+
+      expect(next.status?.pendingIds).toEqual([
+        { monitorQueryId: 'hb-1', locationId: 'europe_germany' },
+      ]);
+      expect(next.status?.staleIds).toEqual([{ monitorQueryId: 'hb-1', locationId: 'asia_japan' }]);
     });
 
     it('rebuilds allConfigs so consumers see the promoted (stale) metadata', () => {

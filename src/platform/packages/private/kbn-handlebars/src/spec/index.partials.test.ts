@@ -281,23 +281,14 @@ describe('partials', () => {
       .toCompileTo('Dudes: ');
   });
 
-  // Skipping test as this only makes sense when there's no `compile` function (i.e. runtime-only mode).
-  // We do not support that mode with `@kbn/handlebars`, so there's no need to test it
-  it.skip('throw on missing partial', () => {
-    const handlebars = Handlebars.create();
-    (handlebars.compile as any) = undefined;
-    const template = handlebars.precompile('{{> dude}}');
-    const render = handlebars.template(eval('(' + template + ')')); // eslint-disable-line no-eval
-    expect(() => {
-      render(
-        {},
-        {
-          partials: {
-            dude: 'fail',
-          },
-        }
-      );
-    }).toThrow(/The partial dude could not be compiled/);
+  it('throws on a function partial that returns no output', () => {
+    expectTemplate('{{> dude}}')
+      .withPartials({
+        dude() {
+          return null as unknown as string;
+        },
+      })
+      .toThrow('The partial dude returned no output: partials must return a string');
   });
 
   describe('partial blocks', () => {
@@ -451,6 +442,17 @@ describe('partials', () => {
       expectTemplate('{{#*inline "myPartial"}}success{{/inline}}{{> myPartial}}').toCompileTo(
         'success'
       );
+    });
+
+    it('should support recursively invoked inline partials', () => {
+      expectTemplate(
+        '{{#*inline "node"}}{{name}}{{#if children}}<{{#each children}}{{> node}}{{/each}}>{{/if}}{{/inline}}{{> node}}'
+      )
+        .withInput({
+          name: 'root',
+          children: [{ name: 'child', children: [{ name: 'leaf' }] }],
+        })
+        .toCompileTo('root<child<leaf>>');
     });
 
     it('should overwrite multiple partials in the same template', () => {

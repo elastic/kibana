@@ -10,11 +10,11 @@ import type { HttpStart, IHttpFetchError } from '@kbn/core/public';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { i18n } from '@kbn/i18n';
 
+import type { UpdateCloudConnectorRequest } from '../../../../common/types/rest_spec/cloud_connector';
 import { CLOUD_CONNECTOR_API_ROUTES } from '../../../constants';
 
-interface UpdateCloudConnectorRequest {
-  name?: string;
-}
+import { GET_CLOUD_CONNECTOR_QUERY_KEY } from './use_get_cloud_connector';
+import { VERIFY_IAC_KEY_QUERY_KEY } from './use_verify_iac_key';
 
 interface CloudConnector {
   id: string;
@@ -31,7 +31,11 @@ interface UpdateCloudConnectorResponse {
   item: CloudConnector;
 }
 
-const updateCloudConnector = async (
+/**
+ * Raw update request, exported for callers that must not toast (e.g. the silent optimistic
+ * `iac_key` write after a template render); `useUpdateCloudConnector` wraps it with toasts.
+ */
+export const updateCloudConnector = async (
   http: HttpStart,
   cloudConnectorId: string,
   data: UpdateCloudConnectorRequest
@@ -68,6 +72,9 @@ export const useUpdateCloudConnector = (
         // Invalidate relevant queries
         queryClient.invalidateQueries(['get-cloud-connectors']);
         queryClient.invalidateQueries(['cloud-connector-usage', cloudConnectorId]);
+        // A changed identity (a stack ARN added, for example) is checked again where it is shown.
+        queryClient.invalidateQueries([VERIFY_IAC_KEY_QUERY_KEY, cloudConnectorId]);
+        queryClient.invalidateQueries([GET_CLOUD_CONNECTOR_QUERY_KEY, cloudConnectorId]);
 
         notifications?.toasts.addSuccess({
           title: i18n.translate('xpack.fleet.cloudConnector.updateSuccess', {

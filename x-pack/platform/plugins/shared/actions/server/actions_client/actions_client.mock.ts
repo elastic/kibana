@@ -22,6 +22,7 @@ const createActionsClientMock = () => {
     getAllSystemConnectors: jest.fn(),
     getAuthStatus: jest.fn(),
     getConnectorSpec: jest.fn(),
+    getConnectorIcon: jest.fn(),
     getBulk: jest.fn(),
     getOAuthAccessToken: jest.fn(),
     execute: jest.fn(),
@@ -33,6 +34,7 @@ const createActionsClientMock = () => {
     getGlobalExecutionKpiWithAuth: jest.fn(),
     getGlobalExecutionLogWithAuth: jest.fn(),
     getAxiosInstance: jest.fn(),
+    getSandboxCredentials: jest.fn(),
     evictClientPool: jest.fn(),
   };
   return mocked;

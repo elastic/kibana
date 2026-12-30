@@ -10,7 +10,7 @@ import { omit } from 'lodash';
 import { schema } from '@kbn/config-schema';
 import { createResultSchema, updateOptionsSchema } from '@kbn/content-management-utils';
 
-import { lensItemAttributesSchemaV2, lensSavedObjectSchemaV2 } from './common';
+import { lensSavedObjectSchemaV2 } from './common';
 import { pickFromObjectSchema } from '../../../utils';
 
 export const lensCMUpdateOptionsSchema = schema.object(
@@ -21,16 +21,6 @@ export const lensCMUpdateOptionsSchema = schema.object(
     ),
   },
   { unknowns: 'forbid' }
-);
-
-export const lensCMUpdateBodySchema = schema.object(
-  {
-    options: lensCMUpdateOptionsSchema,
-    data: lensItemAttributesSchemaV2,
-  },
-  {
-    unknowns: 'forbid',
-  }
 );
 
 export const lensCMUpdateResultSchema = createResultSchema(lensSavedObjectSchemaV2);

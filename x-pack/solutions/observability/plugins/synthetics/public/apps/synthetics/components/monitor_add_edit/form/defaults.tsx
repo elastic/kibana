@@ -8,7 +8,14 @@ import { formatKibanaNamespace } from '../../../../../../common/formatters';
 import { DEFAULT_FIELDS } from '../constants';
 
 import type { SyntheticsMonitor, BrowserFields, HTTPFields, ScheduleUnit } from '../types';
-import { ConfigKey, MonitorTypeEnum, FormMonitorType } from '../types';
+import { ConfigKey, HttpAuthMethod, MonitorTypeEnum, FormMonitorType } from '../types';
+
+const getHttpAuthType = (monitor: HTTPFields): HttpAuthMethod => {
+  if (monitor[ConfigKey.NTLM]?.enabled) return HttpAuthMethod.NTLM;
+  if (monitor[ConfigKey.KERBEROS]?.enabled) return HttpAuthMethod.KERBEROS;
+  if (monitor[ConfigKey.USERNAME] || monitor[ConfigKey.PASSWORD]) return HttpAuthMethod.BASIC;
+  return HttpAuthMethod.NONE;
+};
 
 export const getDefaultFormFields = (
   spaceId: string = 'default'
@@ -43,6 +50,7 @@ export const getDefaultFormFields = (
     [FormMonitorType.HTTP]: {
       ...DEFAULT_FIELDS[MonitorTypeEnum.HTTP],
       isTLSEnabled: false,
+      authType: HttpAuthMethod.NONE,
       [ConfigKey.FORM_MONITOR_TYPE]: FormMonitorType.HTTP,
       [ConfigKey.NAMESPACE]: kibanaNamespace,
     },
@@ -68,6 +76,11 @@ export const formatDefaultFormValues = (monitor?: SyntheticsMonitor) => {
   let schedule = monitor[ConfigKey.SCHEDULE];
   if (schedule?.unit === 's') {
     schedule = { number: `${schedule.number}s`, unit: 's' as ScheduleUnit };
+  }
+  if (typeof schedule?.cron === 'string') {
+    // The frequency holds the cadence derived from the cron schedule, which is often not one of
+    // its options. It only applies once the cron schedule is turned off, so start at the default.
+    schedule = { ...schedule, ...DEFAULT_FIELDS[monitorType][ConfigKey.SCHEDULE] };
   }
   const monitorWithFormMonitorType = {
     ...monitor,
@@ -131,6 +144,11 @@ export const formatDefaultFormValues = (monitor?: SyntheticsMonitor) => {
         ...monitorWithFormMonitorType,
       };
     case FormMonitorType.HTTP:
+      return {
+        ...monitorWithFormMonitorType,
+        isTLSEnabled: (monitor as HTTPFields)[ConfigKey.METADATA].is_tls_enabled,
+        authType: getHttpAuthType(monitor as HTTPFields),
+      };
     case FormMonitorType.TCP:
       return {
         ...monitorWithFormMonitorType,

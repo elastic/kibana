@@ -5,10 +5,16 @@
  * 2.0.
  */
 
-import type { ElasticsearchClient, Logger, SavedObject } from '@kbn/core/server';
+import type {
+  ElasticsearchClient,
+  Logger,
+  SavedObject,
+  SavedObjectsClientContract,
+} from '@kbn/core/server';
 import type { CasePersistedAttributes } from '../../common/types/case';
 import { CASE_INDEX_NAME } from '../constants';
 import { buildCaseDoc } from './case_doc_builder';
+import { getObservablePreviews } from './observables_preview';
 import { withRetry } from './retry';
 
 /**
@@ -31,6 +37,7 @@ const RETRYABLE_BULK_ITEM_STATUSES = new Set<number>([408, 409, 429, 500, 502, 5
 
 interface CasesAnalyticsV2WriterDeps {
   esClient: ElasticsearchClient;
+  savedObjectsClient: SavedObjectsClientContract;
   logger: Logger;
   /** Override for tests. Production uses the defaults. */
   maxRetries?: number;
@@ -62,12 +69,14 @@ export interface CasesAnalyticsV2WriterContract {
 
 export class CasesAnalyticsV2Writer implements CasesAnalyticsV2WriterContract {
   private readonly esClient: ElasticsearchClient;
+  private readonly savedObjectsClient: SavedObjectsClientContract;
   private readonly logger: Logger;
   private readonly maxRetries: number;
   private readonly retryInitialDelayMs: number;
 
   constructor(deps: CasesAnalyticsV2WriterDeps) {
     this.esClient = deps.esClient;
+    this.savedObjectsClient = deps.savedObjectsClient;
     this.logger = deps.logger.get('writer');
     this.maxRetries = deps.maxRetries ?? DEFAULT_MAX_RETRIES;
     this.retryInitialDelayMs = deps.retryInitialDelayMs ?? DEFAULT_INITIAL_DELAY_MS;
@@ -149,7 +158,8 @@ export class CasesAnalyticsV2Writer implements CasesAnalyticsV2WriterContract {
   // ----- Private "do" methods. Throw on failure so the retry wrapper can see. -----
 
   private async doUpsertCase(so: SavedObject<CasePersistedAttributes>): Promise<void> {
-    const doc = buildCaseDoc(so);
+    const previews = await getObservablePreviews(this.savedObjectsClient, [so]);
+    const doc = buildCaseDoc(so, previews.get(so));
     await this.esClient.index({
       index: CASE_INDEX_NAME,
       id: so.id,
@@ -188,10 +198,11 @@ export class CasesAnalyticsV2Writer implements CasesAnalyticsV2WriterContract {
     // headers and document bodies. `operations` accepts arbitrary header
     // shapes; plain object literals avoid pulling in estypes for one line
     // each.
+    const previews = await getObservablePreviews(this.savedObjectsClient, sos);
     const operations: object[] = [];
     for (const so of sos) {
       operations.push({ index: { _index: CASE_INDEX_NAME, _id: so.id } });
-      operations.push(buildCaseDoc(so));
+      operations.push(buildCaseDoc(so, previews.get(so)));
     }
     const response = await this.esClient.bulk({ operations });
     if (!response.errors) return;

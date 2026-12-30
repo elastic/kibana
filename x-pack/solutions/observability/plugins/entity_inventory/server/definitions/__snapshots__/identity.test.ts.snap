@@ -1,0 +1,121 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`Kubernetes entity identity k8s.cronjob compiles the ES|QL entity id evaluation 1`] = `
+"orchestrator_cluster_name_present = TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\",
+ kubernetes_namespace_present = TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\",
+ kubernetes_cronjob_name_present = TO_STRING(kubernetes.cronjob.name) IS NOT NULL AND TO_STRING(kubernetes.cronjob.name) != \\"\\",
+ orchestrator_cluster_name_present_or_null = CASE(orchestrator_cluster_name_present, TO_STRING(orchestrator.cluster.name)),
+ kubernetes_namespace_present_or_null = CASE(kubernetes_namespace_present, TO_STRING(kubernetes.namespace)),
+ kubernetes_cronjob_name_present_or_null = CASE(kubernetes_cronjob_name_present, TO_STRING(kubernetes.cronjob.name)),
+ entity.id = CONCAT(\\"k8s.cronjob:\\", COALESCE(CONCAT(orchestrator_cluster_name_present_or_null, \\"/\\", kubernetes_namespace_present_or_null, \\"/\\", kubernetes_cronjob_name_present_or_null), CONCAT(kubernetes_namespace_present_or_null, \\"/\\", kubernetes_cronjob_name_present_or_null)))"
+`;
+
+exports[`Kubernetes entity identity k8s.cronjob compiles the ES|QL identity presence predicate 1`] = `"TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\" AND TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.cronjob.name) IS NOT NULL AND TO_STRING(kubernetes.cronjob.name) != \\"\\" OR TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.cronjob.name) IS NOT NULL AND TO_STRING(kubernetes.cronjob.name) != \\"\\""`;
+
+exports[`Kubernetes entity identity k8s.daemonset compiles the ES|QL entity id evaluation 1`] = `
+"orchestrator_cluster_name_present = TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\",
+ kubernetes_namespace_present = TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\",
+ kubernetes_daemonset_name_present = TO_STRING(kubernetes.daemonset.name) IS NOT NULL AND TO_STRING(kubernetes.daemonset.name) != \\"\\",
+ orchestrator_cluster_name_present_or_null = CASE(orchestrator_cluster_name_present, TO_STRING(orchestrator.cluster.name)),
+ kubernetes_namespace_present_or_null = CASE(kubernetes_namespace_present, TO_STRING(kubernetes.namespace)),
+ kubernetes_daemonset_name_present_or_null = CASE(kubernetes_daemonset_name_present, TO_STRING(kubernetes.daemonset.name)),
+ entity.id = CONCAT(\\"k8s.daemonset:\\", COALESCE(CONCAT(orchestrator_cluster_name_present_or_null, \\"/\\", kubernetes_namespace_present_or_null, \\"/\\", kubernetes_daemonset_name_present_or_null), CONCAT(kubernetes_namespace_present_or_null, \\"/\\", kubernetes_daemonset_name_present_or_null)))"
+`;
+
+exports[`Kubernetes entity identity k8s.daemonset compiles the ES|QL identity presence predicate 1`] = `"TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\" AND TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.daemonset.name) IS NOT NULL AND TO_STRING(kubernetes.daemonset.name) != \\"\\" OR TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.daemonset.name) IS NOT NULL AND TO_STRING(kubernetes.daemonset.name) != \\"\\""`;
+
+exports[`Kubernetes entity identity k8s.deployment compiles the ES|QL entity id evaluation 1`] = `
+"orchestrator_cluster_name_present = TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\",
+ kubernetes_namespace_present = TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\",
+ kubernetes_deployment_name_present = TO_STRING(kubernetes.deployment.name) IS NOT NULL AND TO_STRING(kubernetes.deployment.name) != \\"\\",
+ orchestrator_cluster_name_present_or_null = CASE(orchestrator_cluster_name_present, TO_STRING(orchestrator.cluster.name)),
+ kubernetes_namespace_present_or_null = CASE(kubernetes_namespace_present, TO_STRING(kubernetes.namespace)),
+ kubernetes_deployment_name_present_or_null = CASE(kubernetes_deployment_name_present, TO_STRING(kubernetes.deployment.name)),
+ entity.id = CONCAT(\\"k8s.deployment:\\", COALESCE(CONCAT(orchestrator_cluster_name_present_or_null, \\"/\\", kubernetes_namespace_present_or_null, \\"/\\", kubernetes_deployment_name_present_or_null), CONCAT(kubernetes_namespace_present_or_null, \\"/\\", kubernetes_deployment_name_present_or_null)))"
+`;
+
+exports[`Kubernetes entity identity k8s.deployment compiles the ES|QL identity presence predicate 1`] = `"TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\" AND TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.deployment.name) IS NOT NULL AND TO_STRING(kubernetes.deployment.name) != \\"\\" OR TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.deployment.name) IS NOT NULL AND TO_STRING(kubernetes.deployment.name) != \\"\\""`;
+
+exports[`Kubernetes entity identity k8s.job compiles the ES|QL entity id evaluation 1`] = `
+"orchestrator_cluster_name_present = TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\",
+ kubernetes_namespace_present = TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\",
+ kubernetes_job_name_present = TO_STRING(kubernetes.job.name) IS NOT NULL AND TO_STRING(kubernetes.job.name) != \\"\\",
+ orchestrator_cluster_name_present_or_null = CASE(orchestrator_cluster_name_present, TO_STRING(orchestrator.cluster.name)),
+ kubernetes_namespace_present_or_null = CASE(kubernetes_namespace_present, TO_STRING(kubernetes.namespace)),
+ kubernetes_job_name_present_or_null = CASE(kubernetes_job_name_present, TO_STRING(kubernetes.job.name)),
+ entity.id = CONCAT(\\"k8s.job:\\", COALESCE(CONCAT(orchestrator_cluster_name_present_or_null, \\"/\\", kubernetes_namespace_present_or_null, \\"/\\", kubernetes_job_name_present_or_null), CONCAT(kubernetes_namespace_present_or_null, \\"/\\", kubernetes_job_name_present_or_null)))"
+`;
+
+exports[`Kubernetes entity identity k8s.job compiles the ES|QL identity presence predicate 1`] = `"TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\" AND TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.job.name) IS NOT NULL AND TO_STRING(kubernetes.job.name) != \\"\\" OR TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.job.name) IS NOT NULL AND TO_STRING(kubernetes.job.name) != \\"\\""`;
+
+exports[`Kubernetes entity identity k8s.namespace compiles the ES|QL entity id evaluation 1`] = `
+"orchestrator_cluster_name_present = TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\",
+ kubernetes_namespace_present = TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\",
+ orchestrator_cluster_name_present_or_null = CASE(orchestrator_cluster_name_present, TO_STRING(orchestrator.cluster.name)),
+ kubernetes_namespace_present_or_null = CASE(kubernetes_namespace_present, TO_STRING(kubernetes.namespace)),
+ entity.id = CONCAT(\\"k8s.namespace:\\", COALESCE(CONCAT(orchestrator_cluster_name_present_or_null, \\"/\\", kubernetes_namespace_present_or_null), kubernetes_namespace_present_or_null))"
+`;
+
+exports[`Kubernetes entity identity k8s.namespace compiles the ES|QL identity presence predicate 1`] = `"TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\" AND TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" OR TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\""`;
+
+exports[`Kubernetes entity identity k8s.node compiles the ES|QL entity id evaluation 1`] = `
+"orchestrator_cluster_name_present = TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\",
+ kubernetes_node_name_present = TO_STRING(kubernetes.node.name) IS NOT NULL AND TO_STRING(kubernetes.node.name) != \\"\\",
+ orchestrator_cluster_name_present_or_null = CASE(orchestrator_cluster_name_present, TO_STRING(orchestrator.cluster.name)),
+ kubernetes_node_name_present_or_null = CASE(kubernetes_node_name_present, TO_STRING(kubernetes.node.name)),
+ entity.id = CONCAT(\\"k8s.node:\\", COALESCE(CONCAT(orchestrator_cluster_name_present_or_null, \\"/\\", kubernetes_node_name_present_or_null), kubernetes_node_name_present_or_null))"
+`;
+
+exports[`Kubernetes entity identity k8s.node compiles the ES|QL identity presence predicate 1`] = `"TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\" AND TO_STRING(kubernetes.node.name) IS NOT NULL AND TO_STRING(kubernetes.node.name) != \\"\\" OR TO_STRING(kubernetes.node.name) IS NOT NULL AND TO_STRING(kubernetes.node.name) != \\"\\""`;
+
+exports[`Kubernetes entity identity k8s.persistentvolumeclaim compiles the ES|QL entity id evaluation 1`] = `
+"orchestrator_cluster_name_present = TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\",
+ kubernetes_namespace_present = TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\",
+ kubernetes_persistentvolumeclaim_name_present = TO_STRING(kubernetes.persistentvolumeclaim.name) IS NOT NULL AND TO_STRING(kubernetes.persistentvolumeclaim.name) != \\"\\",
+ orchestrator_cluster_name_present_or_null = CASE(orchestrator_cluster_name_present, TO_STRING(orchestrator.cluster.name)),
+ kubernetes_namespace_present_or_null = CASE(kubernetes_namespace_present, TO_STRING(kubernetes.namespace)),
+ kubernetes_persistentvolumeclaim_name_present_or_null = CASE(kubernetes_persistentvolumeclaim_name_present, TO_STRING(kubernetes.persistentvolumeclaim.name)),
+ entity.id = CONCAT(\\"k8s.persistentvolumeclaim:\\", COALESCE(CONCAT(orchestrator_cluster_name_present_or_null, \\"/\\", kubernetes_namespace_present_or_null, \\"/\\", kubernetes_persistentvolumeclaim_name_present_or_null), CONCAT(kubernetes_namespace_present_or_null, \\"/\\", kubernetes_persistentvolumeclaim_name_present_or_null)))"
+`;
+
+exports[`Kubernetes entity identity k8s.persistentvolumeclaim compiles the ES|QL identity presence predicate 1`] = `"TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\" AND TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.persistentvolumeclaim.name) IS NOT NULL AND TO_STRING(kubernetes.persistentvolumeclaim.name) != \\"\\" OR TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.persistentvolumeclaim.name) IS NOT NULL AND TO_STRING(kubernetes.persistentvolumeclaim.name) != \\"\\""`;
+
+exports[`Kubernetes entity identity k8s.pod compiles the ES|QL entity id evaluation 1`] = `"entity.id = CONCAT(\\"k8s.pod:\\", TO_STRING(kubernetes.pod.uid))"`;
+
+exports[`Kubernetes entity identity k8s.pod compiles the ES|QL identity presence predicate 1`] = `"(TO_STRING(kubernetes.pod.uid) IS NOT NULL AND TO_STRING(kubernetes.pod.uid) != \\"\\")"`;
+
+exports[`Kubernetes entity identity k8s.replicaset compiles the ES|QL entity id evaluation 1`] = `
+"orchestrator_cluster_name_present = TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\",
+ kubernetes_namespace_present = TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\",
+ kubernetes_replicaset_name_present = TO_STRING(kubernetes.replicaset.name) IS NOT NULL AND TO_STRING(kubernetes.replicaset.name) != \\"\\",
+ orchestrator_cluster_name_present_or_null = CASE(orchestrator_cluster_name_present, TO_STRING(orchestrator.cluster.name)),
+ kubernetes_namespace_present_or_null = CASE(kubernetes_namespace_present, TO_STRING(kubernetes.namespace)),
+ kubernetes_replicaset_name_present_or_null = CASE(kubernetes_replicaset_name_present, TO_STRING(kubernetes.replicaset.name)),
+ entity.id = CONCAT(\\"k8s.replicaset:\\", COALESCE(CONCAT(orchestrator_cluster_name_present_or_null, \\"/\\", kubernetes_namespace_present_or_null, \\"/\\", kubernetes_replicaset_name_present_or_null), CONCAT(kubernetes_namespace_present_or_null, \\"/\\", kubernetes_replicaset_name_present_or_null)))"
+`;
+
+exports[`Kubernetes entity identity k8s.replicaset compiles the ES|QL identity presence predicate 1`] = `"TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\" AND TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.replicaset.name) IS NOT NULL AND TO_STRING(kubernetes.replicaset.name) != \\"\\" OR TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.replicaset.name) IS NOT NULL AND TO_STRING(kubernetes.replicaset.name) != \\"\\""`;
+
+exports[`Kubernetes entity identity k8s.service compiles the ES|QL entity id evaluation 1`] = `
+"orchestrator_cluster_name_present = TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\",
+ kubernetes_namespace_present = TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\",
+ kubernetes_service_name_present = TO_STRING(kubernetes.service.name) IS NOT NULL AND TO_STRING(kubernetes.service.name) != \\"\\",
+ orchestrator_cluster_name_present_or_null = CASE(orchestrator_cluster_name_present, TO_STRING(orchestrator.cluster.name)),
+ kubernetes_namespace_present_or_null = CASE(kubernetes_namespace_present, TO_STRING(kubernetes.namespace)),
+ kubernetes_service_name_present_or_null = CASE(kubernetes_service_name_present, TO_STRING(kubernetes.service.name)),
+ entity.id = CONCAT(\\"k8s.service:\\", COALESCE(CONCAT(orchestrator_cluster_name_present_or_null, \\"/\\", kubernetes_namespace_present_or_null, \\"/\\", kubernetes_service_name_present_or_null), CONCAT(kubernetes_namespace_present_or_null, \\"/\\", kubernetes_service_name_present_or_null)))"
+`;
+
+exports[`Kubernetes entity identity k8s.service compiles the ES|QL identity presence predicate 1`] = `"TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\" AND TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.service.name) IS NOT NULL AND TO_STRING(kubernetes.service.name) != \\"\\" OR TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.service.name) IS NOT NULL AND TO_STRING(kubernetes.service.name) != \\"\\""`;
+
+exports[`Kubernetes entity identity k8s.statefulset compiles the ES|QL entity id evaluation 1`] = `
+"orchestrator_cluster_name_present = TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\",
+ kubernetes_namespace_present = TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\",
+ kubernetes_statefulset_name_present = TO_STRING(kubernetes.statefulset.name) IS NOT NULL AND TO_STRING(kubernetes.statefulset.name) != \\"\\",
+ orchestrator_cluster_name_present_or_null = CASE(orchestrator_cluster_name_present, TO_STRING(orchestrator.cluster.name)),
+ kubernetes_namespace_present_or_null = CASE(kubernetes_namespace_present, TO_STRING(kubernetes.namespace)),
+ kubernetes_statefulset_name_present_or_null = CASE(kubernetes_statefulset_name_present, TO_STRING(kubernetes.statefulset.name)),
+ entity.id = CONCAT(\\"k8s.statefulset:\\", COALESCE(CONCAT(orchestrator_cluster_name_present_or_null, \\"/\\", kubernetes_namespace_present_or_null, \\"/\\", kubernetes_statefulset_name_present_or_null), CONCAT(kubernetes_namespace_present_or_null, \\"/\\", kubernetes_statefulset_name_present_or_null)))"
+`;
+
+exports[`Kubernetes entity identity k8s.statefulset compiles the ES|QL identity presence predicate 1`] = `"TO_STRING(orchestrator.cluster.name) IS NOT NULL AND TO_STRING(orchestrator.cluster.name) != \\"\\" AND TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.statefulset.name) IS NOT NULL AND TO_STRING(kubernetes.statefulset.name) != \\"\\" OR TO_STRING(kubernetes.namespace) IS NOT NULL AND TO_STRING(kubernetes.namespace) != \\"\\" AND TO_STRING(kubernetes.statefulset.name) IS NOT NULL AND TO_STRING(kubernetes.statefulset.name) != \\"\\""`;

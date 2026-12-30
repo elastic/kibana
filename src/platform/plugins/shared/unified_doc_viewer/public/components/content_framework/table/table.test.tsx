@@ -12,6 +12,7 @@ import { render, screen } from '@testing-library/react';
 import type { ContentFrameworkTableProps } from '.';
 import { ContentFrameworkTable } from '.';
 import { buildDataViewMock, deepMockedFields } from '@kbn/discover-utils/src/__mocks__';
+import { mockDataGridLayout } from '@kbn/discover-data-grid/mocks';
 import { buildHitMock } from '../../../__mocks__';
 import userEvent from '@testing-library/user-event';
 
@@ -39,6 +40,7 @@ jest.mock('../../../plugin', () => ({
       }),
     },
     fieldFormats: {},
+    core: { featureFlags: { useBooleanValue: (_flagName: string, fallback: boolean) => fallback } },
   }),
 }));
 
@@ -51,6 +53,7 @@ jest.mock('@kbn/discover-utils/src/utils/get_formatted_fields', () => ({
     fieldA: 'formattedA',
     fieldB: 'formattedB',
     fieldC: 'formattedC',
+    fieldZero: '0',
   }),
 }));
 jest.mock('@kbn/discover-utils/src/utils/get_flattened_fields', () => ({
@@ -58,6 +61,7 @@ jest.mock('@kbn/discover-utils/src/utils/get_flattened_fields', () => ({
     fieldA: 'valueA',
     fieldB: 'valueB',
     fieldC: null,
+    fieldZero: 0,
   }),
 }));
 
@@ -88,7 +92,6 @@ const defaultProps: ContentFrameworkTableProps = {
     },
   },
   dataView: mockDataView,
-  columnsMeta: {},
   columns: ['fieldA', 'fieldB'],
   id: 'Test Table',
   filter: jest.fn(),
@@ -97,6 +100,22 @@ const defaultProps: ContentFrameworkTableProps = {
 };
 
 describe('ContentFrameworkTable', () => {
+  let restoreLayout: () => void;
+
+  beforeEach(() => {
+    restoreLayout = mockDataGridLayout();
+  });
+
+  afterEach(() => {
+    restoreLayout();
+  });
+
+  // Either renderer opens the details of the focused cell on Enter.
+  const openCellDetails = async (cellText: string) => {
+    await userEvent.click(screen.getByText(cellText));
+    await userEvent.keyboard('{Enter}');
+  };
+
   it('renders the table grid', () => {
     render(<ContentFrameworkTable {...defaultProps} />);
     expect(screen.getByTestId('UnifiedDocViewerTableGrid')).toBeInTheDocument();
@@ -126,6 +145,21 @@ describe('ContentFrameworkTable', () => {
     expect(screen.queryByText('Field C Title')).not.toBeInTheDocument();
   });
 
+  it('renders fields whose value is zero', () => {
+    render(
+      <ContentFrameworkTable
+        {...defaultProps}
+        fieldNames={['fieldA', 'fieldZero']}
+        fieldConfigurations={{
+          ...defaultProps.fieldConfigurations,
+          fieldZero: { title: 'Field Zero Title' },
+        }}
+      />
+    );
+    expect(screen.getByText('Field Zero Title')).toBeInTheDocument();
+    expect(screen.getByText('0')).toBeInTheDocument();
+  });
+
   it('returns null if hit.flattened is empty', () => {
     const props = {
       ...defaultProps,
@@ -138,10 +172,7 @@ describe('ContentFrameworkTable', () => {
   it('renders field descriptions if present', async () => {
     render(<ContentFrameworkTable {...defaultProps} />);
 
-    const tableCell = screen.getByText('Field A Title');
-    await userEvent.hover(tableCell);
-    const expandPopoverButton = screen.getByTestId('euiDataGridCellExpandButton');
-    await userEvent.click(expandPopoverButton);
+    await openCellDetails('Field A Title');
 
     expect(screen.getByText('Custom description A')).toBeInTheDocument();
   });
@@ -149,10 +180,7 @@ describe('ContentFrameworkTable', () => {
   it('renders short description from metadata if no custom description', async () => {
     render(<ContentFrameworkTable {...defaultProps} />);
 
-    const tableCell = screen.getByText('Field B Title');
-    await userEvent.hover(tableCell);
-    const expandPopoverButton = screen.getByTestId('euiDataGridCellExpandButton');
-    await userEvent.click(expandPopoverButton);
+    await openCellDetails('Field B Title');
 
     expect(screen.getByText('Short desc B')).toBeInTheDocument();
   });
@@ -160,10 +188,7 @@ describe('ContentFrameworkTable', () => {
   it('renders field type icon from metadata', async () => {
     render(<ContentFrameworkTable {...defaultProps} />);
 
-    const tableCell = screen.getByText('Field B Title');
-    await userEvent.hover(tableCell);
-    const expandPopoverButton = screen.getByTestId('euiDataGridCellExpandButton');
-    await userEvent.click(expandPopoverButton);
+    await openCellDetails('Field B Title');
 
     expect(screen.getByTestId('fieldIcon')).toBeInTheDocument();
   });

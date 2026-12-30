@@ -48,9 +48,12 @@ export type SpacesPluginSetup = ReturnType<SpacesPlugin['setup']>;
  */
 export type SpacesPluginStart = ReturnType<SpacesPlugin['start']>;
 
-export class SpacesPlugin
-  implements Plugin<SpacesPluginSetup, SpacesPluginStart, PluginsSetup, PluginsStart>
-{
+export class SpacesPlugin implements Plugin<
+  SpacesPluginSetup,
+  SpacesPluginStart,
+  PluginsSetup,
+  PluginsStart
+> {
   private spacesManager!: SpacesManager;
   private spacesApi!: SpacesApi;
   private eventTracker!: EventTracker;
@@ -73,7 +76,10 @@ export class SpacesPlugin
 
     const hasOnlyDefaultSpace = this.config.maxSpaces === 1;
 
-    this.spacesManager = new SpacesManager(core.http);
+    this.spacesManager = new SpacesManager(
+      core.http,
+      this.initializerContext.logger.get('spaces_manager')
+    );
     this.spacesApi = {
       ui: getUiApi({
         spacesManager: this.spacesManager,

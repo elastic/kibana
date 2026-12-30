@@ -36,6 +36,12 @@ describe('BraveSearchConnector', () => {
     mockClient.get.mockResolvedValue(createMockResponse());
   });
 
+  it('supports Context Engine alongside workflows and Agent Builder', () => {
+    expect(BraveSearchConnector.metadata.supportedFeatureIds).toContain('workflows');
+    expect(BraveSearchConnector.metadata.supportedFeatureIds).toContain('agentBuilder');
+    expect(BraveSearchConnector.metadata.supportedFeatureIds).toContain('contextEngine');
+  });
+
   describe('webSearch action', () => {
     it('should perform a basic web search with default parameters and return correct structure', async () => {
       const mockResponse = createMockResponse({
@@ -103,7 +109,7 @@ describe('BraveSearchConnector', () => {
       await BraveSearchConnector.actions.webSearch.handler(mockContext, {
         q: 'test query',
         count: 10,
-        offset: 10,
+        offset: 9,
       });
 
       expect(mockClient.get).toHaveBeenCalledWith(
@@ -112,7 +118,7 @@ describe('BraveSearchConnector', () => {
           params: {
             q: 'test query',
             count: 10,
-            offset: 10,
+            offset: 9,
           },
           headers: {
             Accept: 'application/json',
@@ -120,6 +126,13 @@ describe('BraveSearchConnector', () => {
           },
         }
       );
+    });
+
+    it('accepts an offset of up to 9 pages and rejects anything above it', () => {
+      const { input } = BraveSearchConnector.actions.webSearch;
+
+      expect(input.parse({ q: 'test query', offset: 9 })).toMatchObject({ offset: 9 });
+      expect(() => input.parse({ q: 'test query', offset: 10 })).toThrow();
     });
 
     it('should handle response with no web results', async () => {
@@ -160,6 +173,25 @@ describe('BraveSearchConnector', () => {
           },
         }
       );
+    });
+  });
+
+  describe('webSearch input bounds', () => {
+    const isValid = (input: Record<string, unknown>) =>
+      BraveSearchConnector.actions.webSearch.input.safeParse(input).success;
+
+    it('accepts up to 50 words, ignoring repeated and surrounding whitespace', () => {
+      const words = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`);
+      expect(isValid({ q: `  ${words(50).join(' \t\n ')}  ` })).toBe(true);
+      expect(isValid({ q: words(51).join('   ') })).toBe(false);
+    });
+
+    it.each([
+      [0, true],
+      [9, true],
+      [10, false],
+    ])('offset %d valid=%s', (offset, expected) => {
+      expect(isValid({ q: 'kibana', offset })).toBe(expected);
     });
   });
 

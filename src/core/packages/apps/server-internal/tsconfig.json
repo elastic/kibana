@@ -14,6 +14,7 @@
   "kbn_references": [
     "@kbn/config",
     "@kbn/config-schema",
+    "@kbn/config-mocks",
     "@kbn/ui-shared-deps-npm",
     "@kbn/ui-shared-deps-src",
     "@kbn/logging",
@@ -32,6 +33,7 @@
     "@kbn/core-lifecycle-server-mocks",
     "@kbn/core-ui-settings-server",
     "@kbn/monaco",
+    "@kbn/vega-sandbox",
     "@kbn/core-http-server-internal",
     "@kbn/core-http-router-server-internal",
     "@kbn/core-saved-objects-server-internal",

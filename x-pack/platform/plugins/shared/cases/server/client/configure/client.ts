@@ -28,12 +28,12 @@ import type {
   GetConfigurationFindRequest,
 } from '../../../common/types/api';
 import {
-  ConfigurationPatchRequestRt,
-  ConfigurationRequestRt,
-  GetConfigurationFindRequestRt,
-  FindActionConnectorResponseRt,
+  ConfigurationPatchRequestSchema,
+  ConfigurationRequestSchema,
+  GetConfigurationFindRequestSchema,
+  FindActionConnectorResponseSchema,
 } from '../../../common/types/api';
-import { decodeWithExcessOrThrow, decodeOrThrow } from '../../common/runtime_types';
+import { decodeWithExcessOrThrowZod, decodeOrThrowZod } from '../../common/runtime_types';
 import {
   MAX_CONCURRENT_SEARCHES,
   MAX_SUPPORTED_CONNECTORS_RETURNED,
@@ -48,16 +48,24 @@ import { combineAuthorizedAndOwnerFilter, transformTemplateCustomFields } from '
 import type { MappingsArgs, CreateMappingsArgs, UpdateMappingsArgs } from './types';
 import { createMappings } from './create_mappings';
 import { updateMappings } from './update_mappings';
-import { ConfigurationRt, ConfigurationsRt } from '../../../common/types/domain';
+import { ConfigurationSchema, ConfigurationsSchema } from '../../../common/types/domain';
 import {
   validateDuplicatedKeysInRequest,
   validateDuplicatedObservableTypesInRequest,
+  validateObservableTypeSettingsInRequest,
+  pruneObservableTypeSettings,
 } from '../validators';
 import {
   validateCustomFieldTypesInRequest,
   validateTemplatesCustomFieldsInRequest,
 } from './validators';
 import { LICENSING_CASE_ASSIGNMENT_FEATURE } from '../../common/constants';
+import {
+  assertCanStoreExtractObservables,
+  assertCanStoreObservableTypeSettings,
+} from '../../common/assert_can_store_extract_observables';
+import { OWNER_INFO } from '../../../common/constants/owners';
+import type { Owner } from '../../../common/constants/types';
 import { ensureGlobalFieldDefinitions } from './ensure_field_definitions';
 
 /**
@@ -148,6 +156,37 @@ const validateTemplates = async ({
 };
 
 /**
+ * Rejects an extractObservables value of true, in the configuration or in one of its templates,
+ * when the owner cannot auto-extract observables. A value that is already stored as true is kept.
+ */
+const assertConfigurationCanStoreExtractObservables = ({
+  owner,
+  request,
+  stored,
+}: {
+  owner: string;
+  request: { extractObservables?: boolean; templates?: TemplatesConfiguration };
+  stored?: { extractObservables?: boolean; templates?: TemplatesConfiguration };
+}): void => {
+  const { extractObservables, templates } = request;
+
+  if (stored?.extractObservables !== true) {
+    assertCanStoreExtractObservables({ owner, extractObservables });
+  }
+
+  templates?.forEach(({ key, caseFields }) => {
+    const storedTemplate = stored?.templates?.find((template) => template.key === key);
+
+    if (storedTemplate?.caseFields?.settings?.extractObservables !== true) {
+      assertCanStoreExtractObservables({
+        owner,
+        extractObservables: caseFields?.settings?.extractObservables,
+      });
+    }
+  });
+};
+
+/**
  * These functions should not be exposed on the plugin contract. They are for internal use to support the CRUD of
  * configurations.
  *
@@ -197,7 +236,7 @@ export async function get(
   } = clientArgs;
 
   try {
-    const queryParams = decodeWithExcessOrThrow(GetConfigurationFindRequestRt)(params);
+    const queryParams = decodeWithExcessOrThrowZod(GetConfigurationFindRequestSchema)(params);
 
     const { filter: authorizationFilter, ensureSavedObjectsAreAuthorized } =
       await authorization.getAuthorizationFilter(Operations.findConfigurations);
@@ -245,6 +284,7 @@ export async function get(
         return {
           ...caseConfigureWithoutConnector,
           connector,
+          extractObservables: caseConfigureWithoutConnector.extractObservables,
           mappings: mappings != null ? mappings.mappings : [],
           version: configuration.version ?? '',
           error,
@@ -253,7 +293,7 @@ export async function get(
       }
     );
 
-    return decodeOrThrow(ConfigurationsRt)(configurations);
+    return decodeOrThrowZod(ConfigurationsSchema)(configurations);
   } catch (error) {
     throw createCaseError({ message: `Failed to get case configure: ${error}`, error, logger });
   }
@@ -264,16 +304,19 @@ export async function getConnectors({
   logger,
 }: CasesClientArgs): Promise<FindActionResult[]> {
   try {
-    const actionTypes = (await actionsClient.listTypes()).reduce((types, type) => {
-      types[type.id] = type;
-      return types;
-    }, {} as Record<string, ActionType>);
+    const actionTypes = (await actionsClient.listTypes()).reduce(
+      (types, type) => {
+        types[type.id] = type;
+        return types;
+      },
+      {} as Record<string, ActionType>
+    );
 
     const res = (await actionsClient.getAll())
       .filter((action) => isConnectorSupported(action, actionTypes))
       .slice(0, MAX_SUPPORTED_CONNECTORS_RETURNED);
 
-    return decodeOrThrow(FindActionConnectorResponseRt)(res);
+    return decodeOrThrowZod(FindActionConnectorResponseSchema)(res);
   } catch (error) {
     throw createCaseError({ message: `Failed to get connectors: ${error}`, error, logger });
   }
@@ -290,6 +333,39 @@ function isConnectorSupported(
   );
 }
 
+/**
+ * Validates the settings of a patch request against the observable types that the configuration has
+ * after the request. Returns the stored settings without the ones of the custom types that the
+ * request deletes, or `undefined` when the stored settings stay as they are. Pruning that removes
+ * nothing returns `undefined`, so a request does not write a settings attribute that did not change.
+ */
+const validateAndPruneObservableTypeSettings = ({
+  request,
+  stored,
+}: {
+  request: Pick<ConfigurationPatchRequest, 'observableTypes' | 'observableTypeSettings'>;
+  stored: Pick<ConfigurationAttributes, 'observableTypes' | 'observableTypeSettings'>;
+}) => {
+  const observableTypes = request.observableTypes ?? stored.observableTypes;
+
+  validateObservableTypeSettingsInRequest({
+    observableTypes,
+    observableTypeSettings: request.observableTypeSettings,
+  });
+
+  if (request.observableTypes === undefined || request.observableTypeSettings !== undefined) {
+    return undefined;
+  }
+
+  const storedSettings = stored.observableTypeSettings ?? [];
+  const prunedSettings = pruneObservableTypeSettings({
+    observableTypes,
+    observableTypeSettings: storedSettings,
+  });
+
+  return prunedSettings.length === storedSettings.length ? undefined : prunedSettings;
+};
+
 export async function update(
   configurationId: string,
   req: ConfigurationPatchRequest,
@@ -305,7 +381,7 @@ export async function update(
   } = clientArgs;
 
   try {
-    const request = decodeWithExcessOrThrow(ConfigurationPatchRequestRt)(req);
+    const request = decodeWithExcessOrThrowZod(ConfigurationPatchRequestSchema)(req);
 
     validateDuplicatedKeysInRequest({
       requestFields: request.customFields,
@@ -323,15 +399,32 @@ export async function update(
       configurationId,
     });
 
+    // Authorize before any check that reads the stored configuration, so that an error does not
+    // reveal data of an owner the caller cannot access.
+    await authorization.ensureAuthorized({
+      operation: Operations.updateConfiguration,
+      entities: [{ owner: configuration.attributes.owner, id: configuration.id }],
+    });
+
+    const prunedObservableTypeSettings = validateAndPruneObservableTypeSettings({
+      request,
+      stored: configuration.attributes,
+    });
+
     validateCustomFieldTypesInRequest({
       requestCustomFields: request.customFields,
       originalCustomFields: configuration.attributes.customFields,
     });
 
-    const updatedTemplates = transformTemplateCustomFields({
-      templates,
-      customFields: request.customFields,
-    });
+    // Templates are only rewritten when the patch touches them or the custom fields they mirror;
+    // otherwise unrelated patches (e.g. workflow tags only) would wipe the stored templates.
+    const updatedTemplates =
+      templates === undefined && request.customFields === undefined
+        ? undefined
+        : transformTemplateCustomFields({
+            templates: templates ?? configuration.attributes.templates,
+            customFields: request.customFields,
+          });
 
     await validateTemplates({
       templates: updatedTemplates,
@@ -339,16 +432,22 @@ export async function update(
       customFields: request.customFields,
     });
 
-    await authorization.ensureAuthorized({
-      operation: Operations.updateConfiguration,
-      entities: [{ owner: configuration.attributes.owner, id: configuration.id }],
-    });
-
     if (version !== configuration.version) {
       throw Boom.conflict(
         'This configuration has been updated. Please refresh before saving additional updates.'
       );
     }
+
+    assertConfigurationCanStoreExtractObservables({
+      owner: configuration.attributes.owner,
+      request: { extractObservables: request.extractObservables, templates },
+      stored: configuration.attributes,
+    });
+
+    assertCanStoreObservableTypeSettings({
+      owner: configuration.attributes.owner,
+      observableTypeSettings: request.observableTypeSettings,
+    });
 
     let error = null;
     const updateDate = new Date().toISOString();
@@ -412,6 +511,9 @@ export async function update(
       configurationId: configuration.id,
       updatedAttributes: {
         ...queryWithoutVersionAndConnector,
+        ...(prunedObservableTypeSettings && {
+          observableTypeSettings: prunedObservableTypeSettings,
+        }),
         ...(updatedTemplates && { templates: updatedTemplates }),
         ...(connector != null && { connector }),
         updated_at: updateDate,
@@ -420,17 +522,22 @@ export async function update(
       originalConfiguration: configuration,
     });
 
-    const res = {
+    const merged = {
       ...configuration.attributes,
       ...patch.attributes,
+    };
+
+    const res = {
+      ...merged,
       connector: patch.attributes.connector ?? configuration.attributes.connector,
+      extractObservables: merged.extractObservables,
       mappings,
       version: patch.version ?? '',
       error,
       id: patch.id,
     };
 
-    return decodeOrThrow(ConfigurationRt)(res);
+    return decodeOrThrowZod(ConfigurationSchema)(res);
   } catch (error) {
     throw createCaseError({
       message: `Failed to get patch configure in route: ${error}`,
@@ -454,8 +561,9 @@ export async function create(
   } = clientArgs;
 
   try {
-    const validatedConfigurationRequest =
-      decodeWithExcessOrThrow(ConfigurationRequestRt)(configRequest);
+    const validatedConfigurationRequest = decodeWithExcessOrThrowZod(ConfigurationRequestSchema)(
+      configRequest
+    );
 
     validateDuplicatedKeysInRequest({
       requestFields: validatedConfigurationRequest.customFields,
@@ -470,6 +578,11 @@ export async function create(
 
     validateDuplicatedObservableTypesInRequest({
       requestFields: validatedConfigurationRequest.observableTypes,
+    });
+
+    validateObservableTypeSettingsInRequest({
+      observableTypes: validatedConfigurationRequest.observableTypes,
+      observableTypeSettings: validatedConfigurationRequest.observableTypeSettings,
     });
 
     let error = null;
@@ -507,6 +620,16 @@ export async function create(
     await authorization.ensureAuthorized({
       operation: Operations.createConfiguration,
       entities: [{ owner: validatedConfigurationRequest.owner, id: savedObjectID }],
+    });
+
+    assertConfigurationCanStoreExtractObservables({
+      owner: validatedConfigurationRequest.owner,
+      request: validatedConfigurationRequest,
+    });
+
+    assertCanStoreObservableTypeSettings({
+      owner: validatedConfigurationRequest.owner,
+      observableTypeSettings: validatedConfigurationRequest.observableTypeSettings,
     });
 
     // Ensure linked field definitions BEFORE deleting any existing configuration and BEFORE
@@ -567,6 +690,12 @@ export async function create(
         updated_at: null,
         updated_by: null,
         observableTypes: validatedConfigurationRequest.observableTypes ?? [],
+        extractObservables:
+          validatedConfigurationRequest.extractObservables ??
+          OWNER_INFO[validatedConfigurationRequest.owner as Owner]?.features.observables
+            .autoExtractDefault ??
+          false,
+        workflowTags: validatedConfigurationRequest.workflowTags ?? [],
       },
       id: savedObjectID,
     });
@@ -581,7 +710,7 @@ export async function create(
       id: post.id,
     };
 
-    return decodeOrThrow(ConfigurationRt)(res);
+    return decodeOrThrowZod(ConfigurationSchema)(res);
   } catch (error) {
     throw createCaseError({
       message: `Failed to create case configuration: ${error}`,

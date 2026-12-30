@@ -7,22 +7,34 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { BehaviorSubject, filter, first } from 'rxjs';
-import type { initializeFiltersManager } from './filters_manager';
+import type { Observable } from 'rxjs';
+import { BehaviorSubject, distinctUntilChanged } from 'rxjs';
 
-export function initializePauseFetchManager(
-  filtersManager: ReturnType<typeof initializeFiltersManager>
-) {
+/**
+ * Pauses fetching until children have published their filters, both on load and whenever the grid re-opens
+ */
+export function initializePauseFetchManager(initialPublishPending$: Observable<boolean>) {
   const isFetchPaused$ = new BehaviorSubject<boolean>(true);
-  const setFetchPaused = (paused: boolean) => isFetchPaused$.next(paused);
 
-  const initialFiltersSubscription = filtersManager.api.childFiltersLoading$
-    .pipe(
-      filter((loading) => !loading),
-      first()
-    )
-    .subscribe(() => {
-      setFetchPaused(false);
+  // fetch starts paused, waiting on children; it is tracked so we only resume a pause we caused
+  let isAwaitingPublish = true;
+  const setAwaitingPublish = (paused: boolean) => {
+    isAwaitingPublish = paused;
+    isFetchPaused$.next(paused);
+  };
+
+  // a manual change takes ownership of the pause, so a publish completing never overrides it
+  const setFetchPaused = (paused: boolean) => {
+    isAwaitingPublish = false;
+    isFetchPaused$.next(paused);
+  };
+
+  const initialPublishSubscription = initialPublishPending$
+    .pipe(distinctUntilChanged())
+    .subscribe((publishPending) => {
+      const canPause = !isFetchPaused$.getValue();
+      if (publishPending && canPause) setAwaitingPublish(true);
+      if (!publishPending && isAwaitingPublish) setAwaitingPublish(false);
     });
 
   return {
@@ -31,7 +43,7 @@ export function initializePauseFetchManager(
       setFetchPaused,
     },
     cleanup: () => {
-      initialFiltersSubscription.unsubscribe();
+      initialPublishSubscription.unsubscribe();
     },
   };
 }

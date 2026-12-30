@@ -31,7 +31,9 @@ export default async function ({ readConfigFile }: FtrConfigProviderContext) {
         `--xpack.fleet.autoUpgrades.taskInterval=30s`,
         `--xpack.fleet.autoUpgrades.retryDelays=${JSON.stringify(['1m'])}`,
         `--xpack.fleet.versionSpecificPolicyAssignment.taskInterval=30s`,
-        `--xpack.fleet.enableExperimental=${JSON.stringify(['enableVersionSpecificPolicies'])}`,
+        // sweep the orphans on every run, the tests create orphans after the first run
+        `--xpack.fleet.versionSpecificPolicyAssignment.orphanSweepIntervalMs=0`,
+        `--feature_flags.overrides.fleet.enableSentinelPolicyVersion=true`,
         `--xpack.fleet.unenrollInactiveAgents.taskInterval=10s`,
         `--xpack.fleet.unenrollInactiveAgents.gracePeriodMs=1000`,
         `--xpack.fleet.agentStatusChange.taskInterval=10s`,

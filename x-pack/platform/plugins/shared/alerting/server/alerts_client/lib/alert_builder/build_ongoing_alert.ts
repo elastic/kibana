@@ -28,6 +28,7 @@ import {
   TAGS,
   TIMESTAMP,
   VERSION,
+  ALERT_TRACKED,
   ALERT_STATE_NAMESPACE,
 } from '@kbn/rule-data-utils';
 import type { DeepPartial } from '@kbn/utility-types';
@@ -51,7 +52,7 @@ interface BuildOngoingAlertOpts<
   LegacyState extends AlertInstanceState,
   LegacyContext extends AlertInstanceContext,
   ActionGroupIds extends string,
-  RecoveryActionGroupId extends string
+  RecoveryActionGroupId extends string,
 > {
   alert: Alert & AlertData;
   legacyAlert: LegacyAlert<LegacyState, LegacyContext, ActionGroupIds | RecoveryActionGroupId>;
@@ -75,7 +76,7 @@ export const buildOngoingAlert = <
   LegacyState extends AlertInstanceState,
   LegacyContext extends AlertInstanceContext,
   ActionGroupIds extends string,
-  RecoveryActionGroupId extends string
+  RecoveryActionGroupId extends string,
 >({
   alert,
   legacyAlert,
@@ -140,6 +141,7 @@ export const buildOngoingAlert = <
     [ALERT_MUTED]: isMuted,
     // Set per-alert snooze state
     [ALERT_SNOOZED]: isSnoozed,
+    [ALERT_TRACKED]: true,
     // Set the time range
     ...(alertState.start
       ? {

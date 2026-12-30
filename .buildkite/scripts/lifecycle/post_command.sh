@@ -2,9 +2,14 @@
 
 set -euo pipefail
 
-echo '--- Log out of gcloud'
-./.buildkite/scripts/common/activate_service_account.sh --unset-impersonation || echo "Failed to unset impersonation"
-./.buildkite/scripts/common/activate_service_account.sh --logout-gcloud || echo "Failed to log out of gcloud"
+# Agents from the gobld queue run a single job on a VM that's deleted afterwards, so logging out of
+# gcloud there only costs time (~3 s). Other agents, such as long-lived bare-metal workers, still
+# log out so the next job doesn't inherit this job's credentials.
+if [[ "${BUILDKITE_AGENT_META_DATA_QUEUE:-}" != "gobld" ]]; then
+  echo '--- Log out of gcloud'
+  ./.buildkite/scripts/common/activate_service_account.sh --unset-impersonation || echo "Failed to unset impersonation"
+  ./.buildkite/scripts/common/activate_service_account.sh --logout-gcloud || echo "Failed to log out of gcloud"
+fi
 
 IS_TEST_EXECUTION_STEP="$(buildkite-agent meta-data get "${BUILDKITE_JOB_ID}_is_test_execution_step" --default '')"
 
@@ -24,6 +29,7 @@ if [[ "$IS_TEST_EXECUTION_STEP" == "true" ]]; then
     'target/kibana-fleet/**/*.png'
     'target/test-metrics/*'
     'target/test-suites-ci-plan.json'
+    'target/cypress-results/**/*.ndjson'
     'test/**/screenshots/diff/*.png'
     'test/**/screenshots/failure/*.png'
     'test/**/screenshots/session/*.png'
@@ -76,11 +82,22 @@ if [[ "$IS_TEST_EXECUTION_STEP" == "true" ]]; then
       node scripts/report_failed_tests --build-url="${BUILDKITE_BUILD_URL}#${BUILDKITE_JOB_ID}" $SCOUT_GH_FLAG \
         '.scout/reports/scout-playwright-test-failures-*/scout-failures-*.ndjson'
     fi
+  elif compgen -G '.scout/reports/scout-playwright-test-failures-*/test-failures-summary.json' > /dev/null; then
+    # The job passed, but some Scout tests failed before passing on a retry
+    echo "--- Report flaky Scout tests"
+    timeout 2m node scripts/report_failed_tests --scout-flaky-only || echo "Failed to report flaky Scout tests"
   fi
 
   if [[ -d 'target/test_failures' ]]; then
-    buildkite-agent artifact upload 'target/test_failures/**/*'
-    node .buildkite/scripts/lifecycle/annotate_test_failures.ts
+    if [[ $BUILDKITE_COMMAND_EXIT_STATUS -ne 0 ]]; then
+      buildkite-agent artifact upload 'target/test_failures/**/*'
+      node .buildkite/scripts/lifecycle/annotate_test_failures.ts
+    else
+      # Never fail a job that passed over annotating its flaky tests
+      { buildkite-agent artifact upload 'target/test_failures/**/*' \
+        && node .buildkite/scripts/lifecycle/annotate_test_failures.ts; } \
+        || echo "Failed to annotate flaky Scout tests"
+    fi
   fi
 
   if [[ -d 'target/agent_diagnostics' ]]; then

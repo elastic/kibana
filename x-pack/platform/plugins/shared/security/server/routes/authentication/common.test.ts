@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { Type } from '@kbn/config-schema';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import type { AuthzDisabled, RequestHandler, RouteConfig } from '@kbn/core/server';
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
@@ -82,7 +81,7 @@ describe('Common authentication routes', () => {
       });
       expect(routeConfig.validate).toEqual({
         body: undefined,
-        query: expect.any(Type),
+        query: expect.objectContaining({ parse: expect.any(Function) }),
         params: undefined,
       });
       expect(routeConfig.security).toEqual({
@@ -96,12 +95,12 @@ describe('Common authentication routes', () => {
         },
       });
 
-      const queryValidator = (routeConfig.validate as any).query as Type<any>;
-      expect(queryValidator.validate({ someRandomField: 'some-random' })).toEqual({
+      const queryValidator = (routeConfig.validate as any).query;
+      expect(queryValidator.parse({ someRandomField: 'some-random' })).toEqual({
         someRandomField: 'some-random',
       });
-      expect(queryValidator.validate({})).toEqual({});
-      expect(queryValidator.validate(undefined)).toEqual({});
+      expect(queryValidator.parse({})).toEqual({});
+      expect(queryValidator.parse(undefined)).toEqual({});
     });
 
     it('returns 500 if deauthentication throws unhandled exception.', async () => {
@@ -244,7 +243,7 @@ describe('Common authentication routes', () => {
       expect((routeConfig.security?.authz as AuthzDisabled).enabled).toEqual(false);
 
       expect(routeConfig.validate).toEqual({
-        body: expect.any(Type),
+        body: expect.objectContaining({ parse: expect.any(Function) }),
         query: undefined,
         params: undefined,
       });
@@ -260,259 +259,67 @@ describe('Common authentication routes', () => {
         },
       });
 
-      const bodyValidator = (routeConfig.validate as any).body as Type<any>;
-      expect(
-        bodyValidator.validate({
-          providerType: 'saml',
-          providerName: 'saml1',
-          currentURL: '/some-url',
-        })
-      ).toEqual({
+      const bodyValidator = (routeConfig.validate as any).body;
+      const samlBody = {
         providerType: 'saml',
         providerName: 'saml1',
         currentURL: '/some-url',
-      });
-
-      expect(
-        bodyValidator.validate({
-          providerType: 'saml',
-          providerName: 'saml1',
-          currentURL: '',
-        })
-      ).toEqual({
-        providerType: 'saml',
-        providerName: 'saml1',
+      };
+      expect(bodyValidator.parse(samlBody)).toEqual(samlBody);
+      expect(bodyValidator.parse({ ...samlBody, currentURL: '' })).toEqual({
+        ...samlBody,
         currentURL: '',
       });
 
-      for (const [providerType, providerName] of [
-        ['basic', 'basic1'],
-        ['token', 'token1'],
-      ]) {
-        expect(
-          bodyValidator.validate({
-            providerType,
-            providerName,
-            currentURL: '',
-            params: { username: 'some-user', password: 'some-password' },
-          })
-        ).toEqual({
+      for (const providerType of ['basic', 'token']) {
+        const body = {
           providerType,
-          providerName,
-          currentURL: '',
-          params: { username: 'some-user', password: 'some-password' },
-        });
-
-        expect(
-          bodyValidator.validate({
-            providerType,
-            providerName,
-            currentURL: '/some-url',
-            params: { username: 'some-user', password: 'some-password' },
-          })
-        ).toEqual({
-          providerType,
-          providerName,
+          providerName: `${providerType}1`,
           currentURL: '/some-url',
           params: { username: 'some-user', password: 'some-password' },
-        });
+        };
+        expect(bodyValidator.parse(body)).toEqual(body);
+        for (const params of [
+          undefined,
+          { username: 'some-user' },
+          { password: 'some-password' },
+          { username: '', password: 'some-password' },
+          { username: 'some-user', password: '' },
+          { username: 'a'.repeat(1025), password: 'some-password' },
+          { username: 'some-user', password: 'a'.repeat(1025) },
+          { username: 'some-user', password: 'some-password', extra: 'unexpected' },
+        ]) {
+          expect(bodyValidator.safeParse({ ...body, params }).success).toBe(false);
+        }
       }
 
-      expect(() => bodyValidator.validate({})).toThrowErrorMatchingInlineSnapshot(
-        `"[providerType]: expected value of type [string] but got [undefined]"`
-      );
-
-      expect(() =>
-        bodyValidator.validate({ providerType: 'saml' })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[providerName]: expected value of type [string] but got [undefined]"`
-      );
-
-      expect(() =>
-        bodyValidator.validate({ providerType: 'saml', providerName: 'saml1' })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[currentURL]: expected value of type [string] but got [undefined]"`
-      );
-
-      expect(() =>
-        bodyValidator.validate({
-          providerType: 'saml',
-          providerName: 'saml1',
-          currentURL: '/some-url',
-          UnknownArg: 'arg',
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[UnknownArg]: Additional properties are not allowed ('UnknownArg' was unexpected)"`
-      );
-
-      expect(() =>
-        bodyValidator.validate({
-          providerType: 'saml',
-          providerName: 'saml1',
-          currentURL: '/some-url',
+      expect(bodyValidator.safeParse({}).success).toBe(false);
+      expect(bodyValidator.safeParse({ providerType: 'saml' }).success).toBe(false);
+      expect(bodyValidator.safeParse({ ...samlBody, UnknownArg: 'arg' }).success).toBe(false);
+      expect(
+        bodyValidator.safeParse({
+          ...samlBody,
           params: { username: 'some-user', password: 'some-password' },
-        })
-      ).toThrowErrorMatchingInlineSnapshot(`"[params]: a value wasn't expected to be present"`);
-
-      expect(() =>
-        bodyValidator.validate({
-          providerType: 'basic',
-          providerName: 'basic1',
-          currentURL: '/some-url',
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[params.username]: expected value of type [string] but got [undefined]"`
-      );
-
-      expect(() =>
-        bodyValidator.validate({
-          providerType: 'basic',
-          providerName: 'basic1',
-          currentURL: '/some-url',
-          params: { username: 'some-user' },
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[params.password]: expected value of type [string] but got [undefined]"`
-      );
-
-      expect(() =>
-        bodyValidator.validate({
-          providerType: 'basic',
-          providerName: 'basic1',
-          currentURL: '/some-url',
-          params: { password: 'some-password' },
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[params.username]: expected value of type [string] but got [undefined]"`
-      );
-
-      expect(() =>
-        bodyValidator.validate({
-          providerType: 'basic',
-          providerName: 'basic1',
-          currentURL: '/some-url',
-          params: { username: '', password: 'some-password' },
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[params.username]: value has length [0] but it must have a minimum length of [1]."`
-      );
-
-      expect(() =>
-        bodyValidator.validate({
-          providerType: 'basic',
-          providerName: 'basic1',
-          currentURL: '/some-url',
-          params: { username: 'some-user', password: '' },
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[params.password]: value has length [0] but it must have a minimum length of [1]."`
-      );
-
-      expect(() =>
-        bodyValidator.validate({
-          providerType: 'token',
-          providerName: 'token1',
-          currentURL: '/some-url',
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[params.username]: expected value of type [string] but got [undefined]"`
-      );
-
-      expect(() =>
-        bodyValidator.validate({
-          providerType: 'token',
-          providerName: 'token1',
-          currentURL: '/some-url',
-          params: { username: 'some-user' },
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[params.password]: expected value of type [string] but got [undefined]"`
-      );
-
-      expect(() =>
-        bodyValidator.validate({
-          providerType: 'token',
-          providerName: 'token1',
-          currentURL: '/some-url',
-          params: { password: 'some-password' },
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[params.username]: expected value of type [string] but got [undefined]"`
-      );
-
-      expect(() =>
-        bodyValidator.validate({
-          providerType: 'token',
-          providerName: 'token1',
-          currentURL: '/some-url',
-          params: { username: '', password: 'some-password' },
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[params.username]: value has length [0] but it must have a minimum length of [1]."`
-      );
-
-      expect(() =>
-        bodyValidator.validate({
-          providerType: 'token',
-          providerName: 'token1',
-          currentURL: '/some-url',
-          params: { username: 'some-user', password: '' },
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[params.password]: value has length [0] but it must have a minimum length of [1]."`
-      );
-
-      expect(() =>
-        bodyValidator.validate({
+        }).success
+      ).toBe(false);
+      expect(
+        bodyValidator.safeParse({
+          ...samlBody,
           providerType: 'a'.repeat(1025),
-          providerName: 'saml1',
-          currentURL: '/some-url',
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[providerType]: value has length [1025] but it must have a maximum length of [1024]."`
-      );
-
-      expect(() =>
-        bodyValidator.validate({
-          providerType: 'saml',
+        }).success
+      ).toBe(false);
+      expect(
+        bodyValidator.safeParse({
+          ...samlBody,
           providerName: 'a'.repeat(1025),
-          currentURL: '/some-url',
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[providerName]: value has length [1025] but it must have a maximum length of [1024]."`
-      );
-
-      expect(() =>
-        bodyValidator.validate({
-          providerType: 'saml',
-          providerName: 'saml1',
+        }).success
+      ).toBe(false);
+      expect(
+        bodyValidator.safeParse({
+          ...samlBody,
           currentURL: 'a'.repeat(8193),
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[currentURL]: value has length [8193] but it must have a maximum length of [8192]."`
-      );
-
-      expect(() =>
-        bodyValidator.validate({
-          providerType: 'basic',
-          providerName: 'basic1',
-          currentURL: '/some-url',
-          params: { username: 'a'.repeat(1025), password: 'some-password' },
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[params.username]: value has length [1025] but it must have a maximum length of [1024]."`
-      );
-
-      expect(() =>
-        bodyValidator.validate({
-          providerType: 'basic',
-          providerName: 'basic1',
-          currentURL: '/some-url',
-          params: { username: 'some-user', password: 'a'.repeat(1025) },
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[params.password]: value has length [1025] but it must have a maximum length of [1024]."`
-      );
+        }).success
+      ).toBe(false);
     });
 
     it('returns 500 if login throws unhandled exception.', async () => {

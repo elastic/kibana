@@ -1,0 +1,67 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/",
+        "source": "reader"
+      }
+    ],
+    "browse": [
+      {
+        "method": "post",
+        "pagination": "none",
+        "path": "/",
+        "source": "reader"
+      }
+    ],
+    "fileToMarkdown": [
+      {
+        "method": "post",
+        "pagination": "none",
+        "path": "/",
+        "source": "reader"
+      }
+    ],
+    "fileToRenderedImage": [
+      {
+        "method": "post",
+        "pagination": "none",
+        "path": "/",
+        "source": "reader"
+      }
+    ],
+    "search": [
+      {
+        "method": "post",
+        "pagination": {
+          "request": {
+            "in": "body",
+            "pageParam": "page"
+          },
+          "response": {
+            "itemsPath": "data"
+          },
+          "style": "page"
+        },
+        "path": "/",
+        "source": "search"
+      }
+    ]
+  },
+  "sources": {
+    "reader": {
+      "apiVersion": "0.5.0+be16d45",
+      "fetchedAt": "2026-12-21T11:20:20.362Z",
+      "format": "openapi",
+      "url": "https://r.jina.ai/openapi.json"
+    },
+    "search": {
+      "apiVersion": "0.5.0+be16d45",
+      "fetchedAt": "2026-12-21T11:20:20.578Z",
+      "format": "openapi",
+      "url": "https://s.jina.ai/openapi.json"
+    }
+  }
+}

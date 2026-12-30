@@ -17,6 +17,7 @@ import type { SpaceItem, LinksListItem } from './types';
 
 interface StoryArgs {
   searchThreshold: number;
+  allowSpaceSolutionVisibility: boolean;
 }
 
 const meta: Meta<StoryArgs> = {
@@ -27,9 +28,14 @@ const meta: Meta<StoryArgs> = {
       control: { type: 'number', min: 1, max: 15 },
       description: 'Number of spaces required to show the search box',
     },
+    allowSpaceSolutionVisibility: {
+      control: 'boolean',
+      description: 'Show the space solution (list badges and the active space description)',
+    },
   },
   args: {
     searchThreshold: 15,
+    allowSpaceSolutionVisibility: true,
   },
 };
 
@@ -126,7 +132,10 @@ const useSpacesConfig = (showBadges: boolean, searchThreshold?: number) => {
   };
 };
 
-const CloudScenario = ({ searchThreshold }: { searchThreshold: number }) => {
+const CloudScenario = ({
+  searchThreshold,
+  allowSpaceSolutionVisibility,
+}: Pick<StoryArgs, 'searchThreshold' | 'allowSpaceSolutionVisibility'>) => {
   const spaces = useSpacesConfig(true, searchThreshold);
 
   return (
@@ -150,19 +159,26 @@ const CloudScenario = ({ searchThreshold }: { searchThreshold: number }) => {
               onClick: () => action('view-all-deployments')(),
             },
           ],
-          submenuFooterAction: {
-            id: 'create-deployment',
-            label: 'Create deployment',
-            onClick: () => action('create-deployment')(),
-          },
+          submenuFooterAction: [
+            {
+              id: 'create-deployment',
+              label: 'Create deployment',
+              iconType: 'plus',
+              onClick: () => action('create-deployment')(),
+            },
+          ],
         }}
         footerLinks={MOCK_FOOTER_LINKS}
+        allowSpaceSolutionVisibility={allowSpaceSolutionVisibility}
       />
     </EuiPanel>
   );
 };
 
-const ServerlessScenario = ({ searchThreshold }: { searchThreshold: number }) => {
+const ServerlessScenario = ({
+  searchThreshold,
+  allowSpaceSolutionVisibility,
+}: Pick<StoryArgs, 'searchThreshold' | 'allowSpaceSolutionVisibility'>) => {
   const spaces = useSpacesConfig(false, searchThreshold);
 
   return (
@@ -186,34 +202,44 @@ const ServerlessScenario = ({ searchThreshold }: { searchThreshold: number }) =>
               onClick: () => action('view-all-projects')(),
             },
           ],
-          submenuFooterAction: {
-            id: 'create-project',
-            label: 'Create project',
-            onClick: () => action('create-project')(),
-          },
+          submenuFooterAction: [
+            {
+              id: 'create-project',
+              label: 'Create project',
+              iconType: 'plus',
+              onClick: () => action('create-project')(),
+            },
+          ],
         }}
         footerLinks={MOCK_FOOTER_LINKS}
+        allowSpaceSolutionVisibility={allowSpaceSolutionVisibility}
       />
     </EuiPanel>
   );
 };
 
-const SelfHostedScenario = ({ searchThreshold }: { searchThreshold: number }) => {
+const SelfHostedScenario = ({
+  searchThreshold,
+  allowSpaceSolutionVisibility,
+}: Pick<StoryArgs, 'searchThreshold' | 'allowSpaceSolutionVisibility'>) => {
   const spaces = useSpacesConfig(true, searchThreshold);
 
   return (
     <EuiPanel color="subdued" paddingSize="m" hasBorder hasShadow={false}>
-      <ContextSwitcher spaces={spaces} />
+      <ContextSwitcher
+        spaces={spaces}
+        allowSpaceSolutionVisibility={allowSpaceSolutionVisibility}
+      />
     </EuiPanel>
   );
 };
 
 export const CloudMode: Story = {
-  render: (args) => <CloudScenario searchThreshold={args.searchThreshold} />,
+  render: (args) => <CloudScenario {...args} />,
 };
 export const ServerlessMode: Story = {
-  render: (args) => <ServerlessScenario searchThreshold={args.searchThreshold} />,
+  render: (args) => <ServerlessScenario {...args} />,
 };
 export const SelfHostedMode: Story = {
-  render: (args) => <SelfHostedScenario searchThreshold={args.searchThreshold} />,
+  render: (args) => <SelfHostedScenario {...args} />,
 };

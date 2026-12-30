@@ -106,7 +106,7 @@ const createContext = () =>
       },
     }),
     search: Promise.resolve(mockSearch),
-  } as unknown as RequestHandlerContext & DataRequestHandlerContext);
+  }) as unknown as RequestHandlerContext & DataRequestHandlerContext;
 
 type ExportHandlerRequest = KibanaRequest<
   unknown,
@@ -124,7 +124,7 @@ const createExportRequest = (options: {
       body: options.body ?? {},
     }),
     events: { aborted$: NEVER, completed$: NEVER },
-  } as unknown as ExportHandlerRequest);
+  }) as unknown as ExportHandlerRequest;
 
 const createSecurityMock = (options?: { useRbac?: boolean; authorizedPrivileges?: string[] }) => {
   const useRbac = options?.useRbac ?? false;
@@ -190,7 +190,7 @@ const createOsqueryContext = (options?: {
     config: jest.fn(),
     telemetryEventsSender: {},
     licensing: {},
-  } as unknown as OsqueryAppContext);
+  }) as unknown as OsqueryAppContext;
 
 describe('createExportRouteHandler', () => {
   beforeEach(() => {
@@ -627,6 +627,26 @@ describe('createExportRouteHandler', () => {
         }),
       })
     );
+  });
+
+  it('forwards a route-supplied actionId to the export search request', async () => {
+    const handler = createExportRouteHandler(createOsqueryContext());
+    const response = httpServerMock.createResponseFactory();
+    const request = createExportRequest({ query: { format: 'ndjson' }, body: {} });
+
+    await handler(createContext(), request, response, { ...baseParams, actionId: 'abc' });
+
+    expect(mockExportResultsToStream.mock.calls[0][0].baseRequest.actionId).toBe('abc');
+  });
+
+  it('omits actionId from the export search request when the route does not supply one', async () => {
+    const handler = createExportRouteHandler(createOsqueryContext());
+    const response = httpServerMock.createResponseFactory();
+    const request = createExportRequest({ query: { format: 'ndjson' }, body: {} });
+
+    await handler(createContext(), request, response, baseParams);
+
+    expect(mockExportResultsToStream.mock.calls[0][0].baseRequest).not.toHaveProperty('actionId');
   });
 
   it('sanitizes double-quotes in fileNamePrefix for the Content-Disposition header', async () => {

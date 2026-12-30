@@ -86,6 +86,7 @@ describe('useHasChromeAppHeaderContent', () => {
     chrome.appHeader.set({
       experimentalDashboardAiAction: {
         onClick: jest.fn(),
+        tooltip: 'Enhance this dashboard',
       },
     });
 
@@ -102,6 +103,25 @@ describe('useHasChromeAppHeaderContent', () => {
     const chrome = chromeServiceMock.createStartContract();
     chrome.appHeader.set({
       metadata: [{ type: 'text', label: 'Created by: analyst' }],
+    });
+
+    render(
+      <TestChromeProviders chrome={chrome}>
+        <HasContent />
+      </TestChromeProviders>
+    );
+
+    expect(screen.getByText('has content')).toBeInTheDocument();
+  });
+
+  it('detects status-summary-only registered content', () => {
+    const chrome = chromeServiceMock.createStartContract();
+    chrome.appHeader.set({
+      statusSummary: {
+        total: 220,
+        popoverTitle: 'Agent status',
+        statuses: [{ label: 'Healthy', count: 200, color: 'success' }],
+      },
     });
 
     render(

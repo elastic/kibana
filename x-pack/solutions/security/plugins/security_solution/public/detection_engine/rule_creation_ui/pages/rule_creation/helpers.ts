@@ -62,6 +62,7 @@ import type {
 } from '../../../../../common/api/detection_engine/model/rule_schema';
 import { stepActionsDefaultValue } from '../../../rule_creation/components/step_rule_actions';
 import { DEFAULT_SUPPRESSION_MISSING_FIELDS_STRATEGY } from '../../../../../common/detection_engine/constants';
+import { MITRE_ATTACK_FRAMEWORK } from '../../../../../common/detection_engine/mitre/iterate_mitre_threat_entities';
 import {
   ALERT_SUPPRESSION_DURATION_FIELD_NAME,
   ALERT_SUPPRESSION_DURATION_TYPE_FIELD_NAME,
@@ -451,98 +452,98 @@ export const formatDefineStepData = (defineStepData: DefineStepRule): DefineStep
         ...alertSuppressionFields,
       }
     : isThresholdFields(ruleFields)
-    ? {
-        index: ruleFields.index,
-        filters: ruleFields.queryBar?.filters,
-        language: ruleFields.queryBar?.query?.language,
-        query: ruleFields.queryBar?.query?.query as string,
-        saved_id: ruleFields.queryBar?.saved_id ?? undefined,
-        required_fields: requiredFields,
-        ...(ruleType === 'threshold' && {
-          threshold: {
-            field: ruleFields.threshold?.field ?? [],
-            value: parseInt(ruleFields.threshold?.value, 10) ?? 0,
-            cardinality:
-              !isEmpty(ruleFields.threshold.cardinality?.field) &&
-              ruleFields.threshold.cardinality?.value != null
-                ? [
-                    {
-                      field: ruleFields.threshold.cardinality.field[0],
-                      value: parseInt(ruleFields.threshold.cardinality.value, 10),
-                    },
-                  ]
-                : [],
-          },
-          ...(ruleFields[THRESHOLD_ALERT_SUPPRESSION_ENABLED] && {
-            alert_suppression: { duration: ruleFields[ALERT_SUPPRESSION_DURATION_FIELD_NAME] },
+      ? {
+          index: ruleFields.index,
+          filters: ruleFields.queryBar?.filters,
+          language: ruleFields.queryBar?.query?.language,
+          query: ruleFields.queryBar?.query?.query as string,
+          saved_id: ruleFields.queryBar?.saved_id ?? undefined,
+          required_fields: requiredFields,
+          ...(ruleType === 'threshold' && {
+            threshold: {
+              field: ruleFields.threshold?.field ?? [],
+              value: parseInt(ruleFields.threshold?.value, 10) ?? 0,
+              cardinality:
+                !isEmpty(ruleFields.threshold.cardinality?.field) &&
+                ruleFields.threshold.cardinality?.value != null
+                  ? [
+                      {
+                        field: ruleFields.threshold.cardinality.field[0],
+                        value: parseInt(ruleFields.threshold.cardinality.value, 10),
+                      },
+                    ]
+                  : [],
+            },
+            ...(ruleFields[THRESHOLD_ALERT_SUPPRESSION_ENABLED] && {
+              alert_suppression: { duration: ruleFields[ALERT_SUPPRESSION_DURATION_FIELD_NAME] },
+            }),
           }),
-        }),
-      }
-    : isThreatMatchFields(ruleFields)
-    ? {
-        index: ruleFields.index,
-        filters: ruleFields.queryBar?.filters,
-        language: ruleFields.queryBar?.query?.language,
-        query: ruleFields.queryBar?.query?.query as string,
-        saved_id: ruleFields.queryBar?.saved_id ?? undefined,
-        required_fields: requiredFields,
-        threat_index: ruleFields.threatIndex,
-        threat_query: ruleFields.threatQueryBar?.query?.query as string,
-        threat_filters: ruleFields.threatQueryBar?.filters,
-        threat_mapping: ruleFields.threatMapping,
-        threat_language: ruleFields.threatQueryBar?.query?.language,
-        ...alertSuppressionFields,
-      }
-    : isEqlFields(ruleFields)
-    ? {
-        index: ruleFields.index,
-        filters: ruleFields.queryBar?.filters,
-        language: ruleFields.queryBar?.query?.language,
-        query: ruleFields.queryBar?.query?.query as string,
-        saved_id: ruleFields.queryBar?.saved_id ?? undefined,
-        required_fields: requiredFields,
-        timestamp_field: ruleFields.eqlOptions?.timestampField,
-        event_category_override: ruleFields.eqlOptions?.eventCategoryField,
-        tiebreaker_field: ruleFields.eqlOptions?.tiebreakerField,
-        ...alertSuppressionFields,
-      }
-    : isNewTermsFields(ruleFields)
-    ? {
-        index: ruleFields.index,
-        filters: ruleFields.queryBar?.filters,
-        language: ruleFields.queryBar?.query?.language,
-        query: ruleFields.queryBar?.query?.query as string,
-        required_fields: requiredFields,
-        new_terms_fields: ruleFields.newTermsFields,
-        history_window_start: convertDurationToDateMath(ruleFields.historyWindowSize),
-        ...alertSuppressionFields,
-      }
-    : isEsqlFields(ruleFields) && !('index' in ruleFields)
-    ? {
-        language: ruleFields.queryBar?.query?.language,
-        query: ruleFields.queryBar?.query?.query as string,
-        required_fields: requiredFields,
-        ...alertSuppressionFields,
-      }
-    : {
-        ...alertSuppressionFields,
-        index: ruleFields.index,
-        filters: ruleFields.queryBar?.filters,
-        language: ruleFields.queryBar?.query?.language,
-        query: ruleFields.queryBar?.query?.query as string,
-        saved_id: undefined,
-        required_fields: requiredFields,
-        type: 'query' as const,
-        // rule only be updated as saved_query type if it has saved_id and shouldLoadQueryDynamically checkbox checked
-        ...(['query', 'saved_query'].includes(ruleType) &&
-          ruleFields.queryBar?.saved_id &&
-          ruleFields.shouldLoadQueryDynamically && {
-            type: 'saved_query' as const,
-            query: undefined,
-            filters: undefined,
-            saved_id: ruleFields.queryBar.saved_id,
-          }),
-      };
+        }
+      : isThreatMatchFields(ruleFields)
+        ? {
+            index: ruleFields.index,
+            filters: ruleFields.queryBar?.filters,
+            language: ruleFields.queryBar?.query?.language,
+            query: ruleFields.queryBar?.query?.query as string,
+            saved_id: ruleFields.queryBar?.saved_id ?? undefined,
+            required_fields: requiredFields,
+            threat_index: ruleFields.threatIndex,
+            threat_query: ruleFields.threatQueryBar?.query?.query as string,
+            threat_filters: ruleFields.threatQueryBar?.filters,
+            threat_mapping: ruleFields.threatMapping,
+            threat_language: ruleFields.threatQueryBar?.query?.language,
+            ...alertSuppressionFields,
+          }
+        : isEqlFields(ruleFields)
+          ? {
+              index: ruleFields.index,
+              filters: ruleFields.queryBar?.filters,
+              language: ruleFields.queryBar?.query?.language,
+              query: ruleFields.queryBar?.query?.query as string,
+              saved_id: ruleFields.queryBar?.saved_id ?? undefined,
+              required_fields: requiredFields,
+              timestamp_field: ruleFields.eqlOptions?.timestampField,
+              event_category_override: ruleFields.eqlOptions?.eventCategoryField,
+              tiebreaker_field: ruleFields.eqlOptions?.tiebreakerField,
+              ...alertSuppressionFields,
+            }
+          : isNewTermsFields(ruleFields)
+            ? {
+                index: ruleFields.index,
+                filters: ruleFields.queryBar?.filters,
+                language: ruleFields.queryBar?.query?.language,
+                query: ruleFields.queryBar?.query?.query as string,
+                required_fields: requiredFields,
+                new_terms_fields: ruleFields.newTermsFields,
+                history_window_start: convertDurationToDateMath(ruleFields.historyWindowSize),
+                ...alertSuppressionFields,
+              }
+            : isEsqlFields(ruleFields) && !('index' in ruleFields)
+              ? {
+                  language: ruleFields.queryBar?.query?.language,
+                  query: ruleFields.queryBar?.query?.query as string,
+                  required_fields: requiredFields,
+                  ...alertSuppressionFields,
+                }
+              : {
+                  ...alertSuppressionFields,
+                  index: ruleFields.index,
+                  filters: ruleFields.queryBar?.filters,
+                  language: ruleFields.queryBar?.query?.language,
+                  query: ruleFields.queryBar?.query?.query as string,
+                  saved_id: undefined,
+                  required_fields: requiredFields,
+                  type: 'query' as const,
+                  // rule only be updated as saved_query type if it has saved_id and shouldLoadQueryDynamically checkbox checked
+                  ...(['query', 'saved_query'].includes(ruleType) &&
+                    ruleFields.queryBar?.saved_id &&
+                    ruleFields.shouldLoadQueryDynamically && {
+                      type: 'saved_query' as const,
+                      query: undefined,
+                      filters: undefined,
+                      saved_id: ruleFields.queryBar.saved_id,
+                    }),
+                };
 
   return {
     ...baseFields,
@@ -612,10 +613,10 @@ export const formatAboutStepData = (
           ],
         }
       : exceptionsList != null
-      ? {
-          exceptions_list: [...detectionExceptionLists],
-        }
-      : {}),
+        ? {
+            exceptions_list: [...detectionExceptionLists],
+          }
+        : {}),
     false_positives: falsePositives.filter((item) => !isEmpty(item)),
     references: references.filter((item) => !isEmpty(item)),
     investigation_fields: isinvestigationFieldsEmpty
@@ -632,7 +633,8 @@ export const formatAboutStepData = (
       : [],
     threat: filterEmptyThreats(threat).map((singleThreat) => ({
       ...singleThreat,
-      framework: 'MITRE ATT&CK',
+      // Fallback covers older saved form state and direct API values with no framework (undefined or empty string).
+      framework: singleThreat.framework || MITRE_ATTACK_FRAMEWORK,
     })),
     threat_indicator_path: threatIndicatorPath,
     timestamp_override: timestampOverride !== '' ? timestampOverride : undefined,

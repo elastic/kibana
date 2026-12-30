@@ -14,7 +14,7 @@ import {
 } from '@kbn/elastic-assistant';
 import { useCurrentConversation } from '@kbn/elastic-assistant/impl/assistant/use_current_conversation';
 import { useDataStreamApis } from '@kbn/elastic-assistant/impl/assistant/use_data_stream_apis';
-import { getDefaultConnector } from '@kbn/elastic-assistant/impl/assistant/helpers';
+import { GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR } from '@kbn/management-settings-ids';
 import {
   getGenAiConfig,
   isElasticManagedLlmConnector,
@@ -33,6 +33,7 @@ import { CardSubduedText } from '../common/card_subdued_text';
 import type { AIConnector } from '../common/connectors/types';
 import type { AssistantCardMetadata } from './types';
 import { ElasticAIFeatureMessage } from './ai_feature_message';
+import { getOnboardingDefaultConnector } from './get_onboarding_default_connector';
 
 export const AssistantCard: OnboardingCardComponent<AssistantCardMetadata> = ({
   isCardComplete,
@@ -53,7 +54,11 @@ export const AssistantCard: OnboardingCardComponent<AssistantCardMetadata> = ({
   } = useAssistantContext();
 
   const defaultConnector = useMemo(
-    () => getDefaultConnector(connectors, settings),
+    () =>
+      getOnboardingDefaultConnector(
+        connectors,
+        settings.client.get<string>(GEN_AI_SETTINGS_DEFAULT_AI_CONNECTOR, undefined)
+      ),
     [connectors, settings]
   );
 

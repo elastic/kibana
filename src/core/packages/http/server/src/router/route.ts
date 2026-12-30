@@ -506,6 +506,32 @@ export interface RouteConfigOptions<Method extends RouteMethod> {
   discontinued?: string;
 
   /**
+   * Whether the resources targeted by this operation are isolated to the current
+   * Kibana space (the space in the `/s/{spaceId}` URL prefix, or the default space).
+   *
+   * Consider what the operation exposes or modifies, not its internal dependencies.
+   * For example, consulting global configuration to retrieve a resource exclusive
+   * to the current space does not break isolation.
+   *
+   * Set to `true` only if all target resources are exclusive to the current space.
+   * Set to `false` if the operation can target global resources, resources shared
+   * across spaces, or resources in other spaces. If isolation depends on configuration
+   * or request parameters, set `false` and explain the conditions in the route's
+   * `description`.
+   *
+   * Leave unset if isolation has not been assessed. Callers must not assume
+   * isolation when this option is absent.
+   *
+   * This option documents behavior only. It does not change routing or authorization.
+   * Callers should preserve the current space context regardless of this value,
+   * because authorization may still depend on the space.
+   *
+   * @remarks When set, this is surfaced in OAS documentation as `x-space-isolated`.
+   * @default undefined
+   */
+  spaceIsolated?: boolean;
+
+  /**
    * Whether this endpoint is being used to serve generated or static HTTP resources
    * like JS, CSS or HTML. _Do not set to `true` for HTTP APIs._
    *
@@ -522,9 +548,17 @@ export interface RouteConfigOptions<Method extends RouteMethod> {
   /**
    * When set to `info`, core emits a slim HTTP response log at info for this
    * route (`status`, `path`, `http.request.id`). The full access-log record
-   * remains at debug.
+   * remains at debug unless `httpResponseLogRedact` is enabled.
    */
   httpResponseLogLevel?: 'info';
+
+  /**
+   * When enabled, HTTP response logs at debug omit the query, referrer, and
+   * request and response headers, using the same slim record as info logs.
+   *
+   * @default false
+   */
+  httpResponseLogRedact?: boolean;
 
   /**
    * Based on the the ES API specification (see https://github.com/elastic/elasticsearch-specification)
@@ -586,24 +620,26 @@ export interface RouteConfig<P, Q, B, Method extends RouteMethod> {
    *   path: 'path/{id}',
    *   validate: {
    *     params: schema.object({
-   *       id: schema.string(),
+   *       id: schema.savedObjectId(),
    *     }),
-   *     query: schema.object({...}),
-   *     body: schema.object({...}),
+   *     query: schema.object({}),
+   *     body: schema.object({}),
    *   },
+   *   security: { authz: { requiredPrivileges: ['my-app'] } },
    * },
-   * (context, req, res,) {
+   * (context, req, res) => {
    *   req.params; // type Readonly<{id: string}>
-   *   console.log(req.params.id); // value
+   *   return res.ok({ body: req.params.id });
    * });
    *
    * router.get({
    *   path: 'path/{id}',
    *   validate: false, // handler has no access to params, query, body values.
+   *   security: { authz: { requiredPrivileges: ['my-app'] } },
    * },
-   * (context, req, res,) {
-   *   req.params; // type Readonly<{}>;
-   *   console.log(req.params.id); // undefined
+   * (context, req, res) => {
+   *   req.params; // type unknown (value is {} at runtime)
+   *   return res.ok();
    * });
    *
    * router.get({
@@ -612,11 +648,12 @@ export interface RouteConfig<P, Q, B, Method extends RouteMethod> {
    *     // handler has access to raw non-validated params in runtime
    *     params: schema.object({}, { unknowns: 'allow' })
    *   },
+   *   security: { authz: { requiredPrivileges: ['my-app'] } },
    * },
-   * (context, req, res,) {
-   *   req.params; // type Readonly<{}>;
-   *   console.log(req.params.id); // value
+   * (context, req, res) => {
+   *   req.params; // type Readonly<{}>
    *   myValidationLibrary.validate({ params: req.params });
+   *   return res.ok();
    * });
    * ```
    */

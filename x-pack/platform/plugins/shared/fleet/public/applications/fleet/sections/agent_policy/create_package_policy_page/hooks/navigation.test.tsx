@@ -9,6 +9,8 @@ import React from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { renderHook } from '@testing-library/react';
 
+import type { PackagePolicyReturnTarget } from '../../../../../../services/package_policy_return_target';
+
 import { useCancelAddPackagePolicy } from './navigation';
 
 const mockNavigateToApp = jest.fn();
@@ -34,11 +36,14 @@ jest.mock('../../../../hooks', () => ({
   useIntraAppState: jest.fn(() => undefined),
 }));
 
-const renderWithSearch = (search: string) =>
+const renderWithSearch = (
+  search: string,
+  returnTarget: PackagePolicyReturnTarget = 'integration-overview'
+) =>
   renderHook(
     () =>
       useCancelAddPackagePolicy({
-        from: 'package',
+        returnTarget,
         pkgkey: 'nginx-1.3.0',
         agentPolicyId: undefined,
       }),
@@ -57,6 +62,11 @@ describe('useCancelAddPackagePolicy', () => {
   });
 
   describe('cancelUrl', () => {
+    it('returns to Installed integrations with the policies flyout open', () => {
+      const { result } = renderWithSearch('', 'installed-integrations');
+      expect(result.current.cancelUrl).toBe('/installed?viewPolicies=nginx');
+    });
+
     it('uses returnPath/returnAppId to return to the Integrations catalog with flyout open', () => {
       const { result } = renderWithSearch(
         '?returnAppId=integrations&returnPath=%2Fbrowse%3Fcollection%3Dnginx'

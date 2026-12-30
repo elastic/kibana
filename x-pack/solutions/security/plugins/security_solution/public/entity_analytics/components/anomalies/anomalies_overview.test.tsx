@@ -13,7 +13,7 @@ import type {
   AnomalyOverviewHit,
   GetAnomalyOverviewResponse,
 } from '../../../../common/api/entity_analytics';
-import { EntityDetailsLeftPanelTab } from '../../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+import { EntityDetailsLeftPanelTab } from '../../../flyout_v2/shared/components/left_panel_header';
 import {
   ENTITY_ANOMALY_RECENT_TABLE_EMPTY_MESSAGE,
   ENTITY_ANOMALY_STATE_ERROR_BODY,
@@ -59,6 +59,12 @@ jest.mock('./mitre/components/mitre_attack_chain', () => ({
       data-triggered-tactics={JSON.stringify(triggeredTactics)}
       data-tactic-counts={JSON.stringify(anomalyCountByTactic)}
     />
+  ),
+}));
+
+jest.mock('./mitre/components/mitre_attack_chain_placeholder', () => ({
+  MitreAttackChainPlaceholder: ({ children }: { children?: React.ReactNode }) => (
+    <div data-test-subj="mock-mitre-attack-chain-placeholder">{children}</div>
   ),
 }));
 

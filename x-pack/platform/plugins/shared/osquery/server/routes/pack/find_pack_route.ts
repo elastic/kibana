@@ -21,7 +21,12 @@ import type { PackSavedObject } from '../../common/types';
 import type { PackResponseData } from './types';
 import { findPacksRequestQuerySchema } from '../../../common/api';
 import type { OsqueryAppContext } from '../../lib/osquery_app_context_services';
-import { buildScheduleResponseSlice, stripPerQueryRruleFields } from './utils';
+import {
+  buildScheduleResponseSlice,
+  buildExecutionDefaultsResponseSlice,
+  stripPerQueryRruleFields,
+} from './utils';
+import { getEffectivePolicyIdsForPacks } from './effective_policy_ids';
 import { findPackResponseSchema } from './response_schemas';
 
 export const findPackRoute = (router: IRouter, osqueryContext: OsqueryAppContext) => {
@@ -86,6 +91,21 @@ export const findPackRoute = (router: IRouter, osqueryContext: OsqueryAppContext
           ...(filters.length && { filter: filters.join(' AND ') }),
         });
 
+        // Opt-in: this drains every Osquery integration, and most callers (live query,
+        // response actions, history) never read the field.
+        const effectivePolicyIds =
+          request.query.withEffectivePolicyIds === 'true'
+            ? await getEffectivePolicyIdsForPacks({
+                osqueryContext,
+                request,
+                soClient: spaceScopedClient,
+                packs: soClientResponse.saved_objects.map(({ id, attributes }) => ({
+                  id,
+                  name: attributes.name,
+                })),
+              })
+            : undefined;
+
         const isRruleFeatureEnabled = osqueryContext.experimentalFeatures.rruleScheduling;
 
         const packSavedObjects: PackResponseData[] = map(soClientResponse.saved_objects, (pack) => {
@@ -114,9 +134,13 @@ export const findPackRoute = (router: IRouter, osqueryContext: OsqueryAppContext
             updated_by_profile_uid: attributes.updated_by_profile_uid,
             saved_object_id: pack.id,
             policy_ids: policyIds,
+            ...(effectivePolicyIds && {
+              effective_policy_ids: effectivePolicyIds.get(pack.id),
+            }),
             read_only: attributes.version !== undefined && osqueryPackAssetReference,
             // Discriminated find response — see buildScheduleResponseSlice.
             ...buildScheduleResponseSlice(attributes, isRruleFeatureEnabled),
+            ...buildExecutionDefaultsResponseSlice(attributes),
           };
         });
 

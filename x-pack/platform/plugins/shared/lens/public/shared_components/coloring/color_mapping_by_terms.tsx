@@ -26,10 +26,10 @@ import type {
 } from '@kbn/coloring';
 import {
   DEFAULT_COLOR_MAPPING_CONFIG,
-  CategoricalColorMapping,
   SPECIAL_TOKENS_STRING_CONVERSION,
   getConfigFromPalette,
 } from '@kbn/coloring';
+import { CategoricalColorMapping } from '@kbn/coloring-components';
 import { i18n } from '@kbn/i18n';
 import type { KbnPaletteId, KbnPalettes } from '@kbn/palettes';
 import type { IFieldFormat } from '@kbn/field-formats-plugin/common';
@@ -155,8 +155,8 @@ export function ColorMappingByTerms({
                   const newColorMapping = isLegacy
                     ? undefined
                     : palette
-                    ? getConfigFromPalette(palettes, palette.name as KbnPaletteId)
-                    : { ...DEFAULT_COLOR_MAPPING_CONFIG };
+                      ? getConfigFromPalette(palettes, palette.name as KbnPaletteId)
+                      : { ...DEFAULT_COLOR_MAPPING_CONFIG };
 
                   trackUiCounterEvents(`color_mapping_switch_${isLegacy ? 'disabled' : 'enabled'}`);
 

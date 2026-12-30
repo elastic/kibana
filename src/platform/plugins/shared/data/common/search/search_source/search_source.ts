@@ -78,7 +78,7 @@ import { defer, EMPTY, from, lastValueFrom, Observable } from 'rxjs';
 import type { estypes } from '@elastic/elasticsearch';
 import type { Filter } from '@kbn/es-query';
 import { buildEsQuery, isOfQueryType, isPhraseFilter, isPhrasesFilter } from '@kbn/es-query';
-import { fieldWildcardFilter } from '@kbn/kibana-utils-plugin/common';
+import { fieldWildcardFilter } from '@kbn/kibana-utils-common';
 import { getHighlightRequest } from '@kbn/field-formats-plugin/common';
 import type { DataView, DataViewLazy, DataViewsContract } from '@kbn/data-views-plugin/common';
 import type { ExpressionAstExpression } from '@kbn/expressions-plugin/common';
@@ -100,7 +100,6 @@ import type {
 } from './types';
 import { getSearchParamsFromRequest, RequestFailure } from './fetch';
 import type { FetchHandlers, SearchRequest } from './fetch';
-import { getRequestInspectorStats, getResponseInspectorStats } from './inspect';
 
 import { getEsQueryConfig, isRunningResponse, UI_SETTINGS } from '../..';
 import type { AggsStart } from '../aggs';
@@ -110,6 +109,7 @@ import type {
   ExpressionFunctionKibanaContext,
 } from '../expressions';
 import { filtersToAst, queryToAst } from '../expressions';
+import { getRequestInspectorStats, getResponseInspectorStats } from './inspect';
 
 /** @internal */
 export const searchSourceRequiredUiSettings = [
@@ -144,7 +144,10 @@ interface ExpressionAstOptions {
 
 const omitByIsNil = <T>(object: Record<string, T>) => omitBy<T>(object, isNil);
 
-/** @public **/
+/**
+ * @public
+ * @deprecated Don't use in new code. Use the typed search methods (`data.search.dsl`, `esql`, `eql`, `sql`) instead.
+ */
 export class SearchSource {
   private id: string = uniqueId('data_source');
   private shouldOverwriteDataViewType: boolean = false;
@@ -259,15 +262,15 @@ export class SearchSource {
     const queryString = Array.isArray(query)
       ? query.map((q) => q.query)
       : isOfQueryType(query)
-      ? query?.query
-      : undefined;
+        ? query?.query
+        : undefined;
 
     const indexPatternFromQuery =
       typeof queryString === 'string'
         ? this.parseActiveIndexPatternFromQueryString(queryString)
-        : queryString?.reduce((acc: string[], currStr: string) => {
+        : (queryString?.reduce((acc: string[], currStr: string) => {
             return acc.concat(this.parseActiveIndexPatternFromQueryString(currStr));
-          }, []) ?? [];
+          }, []) ?? []);
 
     const activeIndexPattern = filters?.reduce((acc, f) => {
       const isPhraseFilterType = isPhraseFilter(f);
@@ -402,6 +405,15 @@ export class SearchSource {
   }
 
   /**
+   * Builds the search request by flattening the inheritance chain.
+   * Returns the request ready to be passed to the search service.
+   * @public
+   */
+  build(): SearchRequest {
+    return this.flatten();
+  }
+
+  /**
    * Returns body contents of the search request, often referred as query DSL.
    */
   getSearchRequestBody() {
@@ -467,9 +479,10 @@ export class SearchSource {
         last(undefined, null),
         tap((finalResponse) => {
           if (finalResponse) {
-            const resp = finalResponse.rawResponse as estypes.SearchResponse<unknown>;
+            const { isCached, ...json } = finalResponse;
+            const resp = json.rawResponse as estypes.SearchResponse<unknown>;
             requestResponder?.stats(getResponseInspectorStats(resp, this));
-            requestResponder?.ok({ json: finalResponse });
+            requestResponder?.ok({ json, isCached });
           }
         }),
         finalize(() => {
@@ -645,7 +658,7 @@ export class SearchSource {
       case 'filter':
         return addToRoot(
           'filters',
-          (typeof data.filters === 'function' ? data.filters() : data.filters ?? []).concat(val)
+          (typeof data.filters === 'function' ? data.filters() : (data.filters ?? [])).concat(val)
         );
       case 'nonHighlightingFilters':
         return addToRoot('nonHighlightingFilters', (data.nonHighlightingFilters ?? []).concat(val));

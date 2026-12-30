@@ -4,12 +4,14 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { schema } from '@kbn/config-schema';
+import path from 'path';
+import { z } from '@kbn/zod';
 import type { SavedObjectsUpdateResponse, SavedObject } from '@kbn/core/server';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { getPackagePolicySavedObjectType } from '@kbn/fleet-plugin/server/services/package_policy';
 import { isEmpty } from 'lodash';
-import { syntheticsMonitorSavedObjectType } from '../../../common/types/saved_objects';
+import { queryBoolean, routeId } from '../zod_query';
+import { editMonitorRequestBody } from './monitor_request_body';
 import { invalidOriginError } from './add_monitor';
 import {
   InvalidLocationError,
@@ -44,25 +46,29 @@ import {
 import { formatSecrets } from '../../synthetics_service/utils/secrets';
 import { mapSavedObjectToMonitor } from './formatters/saved_object_to_monitor';
 import { getBrowserTimeoutWarningForMonitor } from './monitor_warnings';
+import { isSecretConnectionsEnabled } from '../../config';
 
 // Simplify return promise type and type it with runtime_types
 export const editSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => ({
   method: 'PUT',
-  path: SYNTHETICS_API_URLS.SYNTHETICS_MONITORS + '/{monitorId}',
+  path: SYNTHETICS_API_URLS.SYNTHETICS_MONITORS + '/{id}',
+  options: {
+    summary: 'Update a monitor',
+    description:
+      "Update a monitor with the specified attributes.\nThe required and default fields may vary based on the monitor type.\n\nYou must have `all` privileges for the Synthetics feature in the Observability section of the Kibana feature privileges.\n\nYou can also partially update a monitor.\nThis will only update the fields that are specified in the request body.\nAll other fields are left unchanged.\nThe specified fields should conform to the monitor type.\nFor example, you can't update the `inline_script` field of a HTTP monitor.",
+    operationId: 'put-synthetic-monitor',
+    oasOperationObject: () => path.join(__dirname, 'examples/put_monitor.yaml'),
+  },
   validate: {},
   validation: {
     request: {
-      params: schema.object({
-        monitorId: schema.string(),
+      params: z.strictObject({
+        id: routeId.describe('The identifier for the monitor that you want to update.'),
       }),
-      query: schema.object({
-        internal: schema.maybe(
-          schema.boolean({
-            defaultValue: false,
-          })
-        ),
+      query: z.strictObject({
+        internal: queryBoolean.optional().default(false).describe('For internal use only.'),
       }),
-      body: schema.any(),
+      body: editMonitorRequestBody,
     },
   },
   handler: async (routeContext): Promise<any> => {
@@ -70,7 +76,7 @@ export const editSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => (
     const { logger } = server;
     const monitor = request.body as SyntheticsMonitor;
     const reqQuery = request.query as { internal?: boolean };
-    const { monitorId } = request.params;
+    const { id: monitorId } = request.params;
 
     if (!monitor || typeof monitor !== 'object' || isEmpty(monitor) || Array.isArray(monitor)) {
       return response.badRequest({
@@ -113,7 +119,8 @@ export const editSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => (
       );
 
       const { errorMessage: unsupportedKeysErrors, formattedConfig } = normalizeAPIConfig(
-        editedMonitor as CreateMonitorPayLoad
+        editedMonitor as CreateMonitorPayLoad,
+        { previousParams: (normalizedPreviousMonitor as MonitorFields)[ConfigKey.PARAMS] }
       );
       if (unsupportedKeysErrors) {
         return response.badRequest({
@@ -126,9 +133,7 @@ export const editSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => (
 
       const maintenanceWindowRefs = formattedConfig?.[ConfigKey.MAINTENANCE_WINDOWS];
       const maintenanceWindows = maintenanceWindowRefs?.length
-        ? (await routeContext.syntheticsMonitorClient.syntheticsService.getMaintenanceWindows(
-            spaceId
-          )) ?? []
+        ? ((await routeContext.syntheticsMonitorClient.getMaintenanceWindows(spaceId)) ?? [])
         : [];
 
       editedMonitor = await editMonitorAPI.normalizeMonitor(
@@ -138,7 +143,28 @@ export const editSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => (
         maintenanceWindows
       );
 
-      const validationResult = validateMonitor(editedMonitor as MonitorFields, spaceId);
+      // When the caller explicitly provides a namespace we honor it verbatim (even `default`),
+      // but still validate it. Omitting it keeps the previous monitor's namespace. See issue #221335.
+      const isNamespaceProvided =
+        (monitor as CreateMonitorPayLoad)[ConfigKey.NAMESPACE] !== undefined;
+      if (isNamespaceProvided) {
+        try {
+          (editedMonitor as MonitorFields)[ConfigKey.NAMESPACE] =
+            editMonitorAPI.getMonitorNamespace(
+              (editedMonitor as MonitorFields)[ConfigKey.NAMESPACE],
+              true
+            );
+        } catch (namespaceError) {
+          return response.badRequest({ body: { message: namespaceError.message } });
+        }
+      }
+
+      const validationResult = validateMonitor(
+        editedMonitor as MonitorFields,
+        spaceId,
+        undefined,
+        isSecretConnectionsEnabled(server.config)
+      );
 
       if (!validationResult.valid || !validationResult.decodedMonitor) {
         const { reason: message, details, payload } = validationResult;
@@ -193,26 +219,14 @@ export const editSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => (
         revision: (previousMonitor.attributes[ConfigKey.REVISION] || 0) + 1,
       };
 
-      const {
-        publicSyncErrors,
-        failedPolicyUpdates,
-        editedMonitor: editedMonitorSavedObject,
-      } = await syncEditedMonitor({
-        routeContext,
-        decryptedPreviousMonitor: decryptedMonitorPrevMonitor,
-        normalizedMonitor: monitorWithRevision,
-        spaceId,
-      });
-      if (failedPolicyUpdates && failedPolicyUpdates.length > 0) {
-        const hasError = failedPolicyUpdates.find((update) => update.error);
-        await rollbackUpdate({
+      const { publicSyncErrors, editedMonitor: editedMonitorSavedObject } = await syncEditedMonitor(
+        {
           routeContext,
-          configId: monitorId,
-          attributes: decryptedMonitorPrevMonitor.attributes,
-        });
-        throw hasError?.error;
-      }
-
+          decryptedPreviousMonitor: decryptedMonitorPrevMonitor,
+          normalizedMonitor: monitorWithRevision,
+          spaceId,
+        }
+      );
       // Return service sync errors in OK response
       if (publicSyncErrors && publicSyncErrors.length > 0) {
         return response.ok({
@@ -262,32 +276,6 @@ export const editSyntheticsMonitorRoute: SyntheticsRestApiRouteFactory = () => (
   },
 });
 
-const rollbackUpdate = async ({
-  routeContext,
-  configId,
-  attributes,
-}: {
-  attributes: SyntheticsMonitorWithSecretsAttributes;
-  configId: string;
-  routeContext: RouteContext;
-}) => {
-  const { savedObjectsClient, server } = routeContext;
-  try {
-    await savedObjectsClient.update<MonitorFields>(
-      syntheticsMonitorSavedObjectType,
-      configId,
-      attributes
-    );
-  } catch (error) {
-    server.logger.error(
-      `Unable to rollback edit for Synthetics monitor with id ${configId}, Error: ${error.message}`,
-      {
-        error,
-      }
-    );
-  }
-};
-
 export const syncEditedMonitor = async ({
   normalizedMonitor,
   decryptedPreviousMonitor,
@@ -312,39 +300,51 @@ export const syncEditedMonitor = async ({
     type: packagePolicySoType,
   }));
 
+  const monitorWithId = {
+    ...normalizedMonitor,
+    [ConfigKey.MONITOR_QUERY_ID]: normalizedMonitor[ConfigKey.CUSTOM_HEARTBEAT_ID] || monitorId,
+    [ConfigKey.CONFIG_ID]: monitorId,
+    [ConfigKey.KIBANA_SPACES]:
+      normalizedMonitor[ConfigKey.KIBANA_SPACES] || decryptedPreviousMonitor.namespaces,
+  };
+  const formattedMonitor = formatSecrets(monitorWithId);
+
+  const monitorSpaces = (monitorWithId as MonitorFields)[ConfigKey.KIBANA_SPACES] ?? [];
+  const namespacesForLookup = [...new Set([spaceId, ...monitorSpaces])].filter(Boolean);
+  const internalClient = server.coreStart.savedObjects.createInternalRepository();
+  const allPrivateLocations = await getPrivateLocationsForNamespaces(
+    internalClient,
+    namespacesForLookup
+  );
+  // Fleet can reject before the write finishes. Roll back only a successful write, using its version.
+  const [write, sync] = await Promise.allSettled([
+    monitorConfigRepository.update(
+      monitorId,
+      formattedMonitor,
+      decryptedPreviousMonitor,
+      references.length > 0 ? references : undefined
+    ),
+    syntheticsMonitorClient.editMonitors(
+      [{ monitor: monitorWithId as MonitorFields, id: monitorId, decryptedPreviousMonitor }],
+      allPrivateLocations,
+      spaceId
+    ),
+  ]);
+  if (write.status === 'rejected') {
+    throw write.reason;
+  }
+  const editedMonitorSavedObject = write.value;
   try {
-    const monitorWithId = {
-      ...normalizedMonitor,
-      [ConfigKey.MONITOR_QUERY_ID]: normalizedMonitor[ConfigKey.CUSTOM_HEARTBEAT_ID] || monitorId,
-      [ConfigKey.CONFIG_ID]: monitorId,
-      [ConfigKey.KIBANA_SPACES]:
-        normalizedMonitor[ConfigKey.KIBANA_SPACES] || decryptedPreviousMonitor.namespaces,
-    };
-    const formattedMonitor = formatSecrets(monitorWithId);
-
-    const monitorSpaces = (monitorWithId as MonitorFields)[ConfigKey.KIBANA_SPACES] ?? [];
-    const namespacesForLookup = [...new Set([spaceId, ...monitorSpaces])].filter(Boolean);
-    const internalClient = server.coreStart.savedObjects.createInternalRepository();
-    const allPrivateLocations = await getPrivateLocationsForNamespaces(
-      internalClient,
-      namespacesForLookup
-    );
-
-    const [editedMonitorSavedObject, { publicSyncErrors, failedPolicyUpdates }] = await Promise.all(
-      [
-        monitorConfigRepository.update(
-          monitorId,
-          formattedMonitor,
-          decryptedPreviousMonitor,
-          references.length > 0 ? references : undefined
-        ),
-        syntheticsMonitorClient.editMonitors(
-          [{ monitor: monitorWithId as MonitorFields, id: monitorId, decryptedPreviousMonitor }],
-          allPrivateLocations,
-          spaceId
-        ),
-      ]
-    );
+    if (sync.status === 'rejected') {
+      throw sync.reason;
+    }
+    const { publicSyncErrors, failedPolicyUpdates } = sync.value;
+    if (failedPolicyUpdates?.length) {
+      throw (
+        failedPolicyUpdates.find((update) => update.error)?.error ??
+        new Error('Failed to sync monitor to Fleet')
+      );
+    }
 
     sendTelemetryEvents(
       server.logger,
@@ -359,7 +359,6 @@ export const syncEditedMonitor = async ({
     );
 
     return {
-      failedPolicyUpdates,
       publicSyncErrors,
       editedMonitor: {
         ...editedMonitorSavedObject,
@@ -370,12 +369,19 @@ export const syncEditedMonitor = async ({
       },
     };
   } catch (e) {
-    await rollbackUpdate({
-      routeContext,
-      configId: decryptedPreviousMonitor.id,
-      attributes: decryptedPreviousMonitor.attributes,
-    });
-
+    // The full schedule is authenticated with the secrets. Merging can retain keys from the failed edit.
+    await routeContext.savedObjectsClient
+      .update(editedMonitorSavedObject.type, monitorId, decryptedPreviousMonitor.attributes, {
+        mergeAttributes: false,
+        references: decryptedPreviousMonitor.references,
+        version: editedMonitorSavedObject.version,
+      })
+      .catch((error) => {
+        server.logger.error(
+          `Unable to roll back edit for Synthetics monitor with id ${monitorId}, Error: ${error.message}`,
+          { error }
+        );
+      });
     throw e;
   }
 };

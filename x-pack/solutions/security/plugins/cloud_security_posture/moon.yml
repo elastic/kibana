@@ -56,7 +56,6 @@ dependsOn:
   - '@kbn/cell-actions'
   - '@kbn/unified-field-list'
   - '@kbn/unified-doc-viewer'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/ui-actions-plugin'
   - '@kbn/core-http-server-mocks'
   - '@kbn/data-view-field-editor-plugin'
@@ -70,7 +69,6 @@ dependsOn:
   - '@kbn/cloud-security-posture'
   - '@kbn/analytics'
   - '@kbn/management-settings-ids'
-  - '@kbn/expandable-flyout'
   - '@kbn/code-editor-mock'
   - '@kbn/core-saved-objects-utils-server'
   - '@kbn/licensing-types'
@@ -84,12 +82,16 @@ dependsOn:
   - '@kbn/core-spaces-common'
   - '@kbn/es-errors'
   - '@kbn/app-header'
+  - '@kbn/app-menu'
+  - '@kbn/security-solution-features'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod
   - group-security
   - private
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*
@@ -100,6 +102,4 @@ fileGroups:
     - server/**/*.json
     - public/**/*.json
     - '!target/**/*'
-  jest-config:
-    - jest.config.js
 tasks: {}

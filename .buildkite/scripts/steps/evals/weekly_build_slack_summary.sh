@@ -150,6 +150,11 @@ jq -n \
 
 slack_body_file="$(mktemp -t kbn-evals-weekly-slack.XXXXXX.md)"
 
+source "${KIBANA_DIR}/.buildkite/scripts/common/llm_gateway_token.sh"
+if ! export_llm_gateway_token; then
+  echo "WARNING: could not get an LLM Gateway token; the weekly summary will be unavailable"
+fi
+
 echo "--- Building condensed weekly Slack summary (executive model summary + by-suite)"
 if EVAL_WEEKLY_CONTEXT_PATH="$context_file" \
   EVAL_WEEKLY_SUMMARY_PATH="$slack_body_file" \
@@ -177,7 +182,7 @@ if [[ "${#slack_body}" -gt 38000 ]]; then
 _(truncated for Slack length limit)_"
 fi
 
-if [[ "${KIBANA_SLACK_NOTIFICATIONS_ENABLED:-}" =~ ^(1|true)$ ]]; then
+if [[ "${ELASTIC_SLACK_NOTIFICATIONS_ENABLED:-}" =~ ^(1|true)$ || "${KIBANA_SLACK_NOTIFICATIONS_ENABLED:-}" =~ ^(1|true)$ ]]; then
   buildkite-agent meta-data set 'slack:kbn_evals_weekly_failures:body' "$slack_body" >/dev/null 2>&1 || true
 fi
 

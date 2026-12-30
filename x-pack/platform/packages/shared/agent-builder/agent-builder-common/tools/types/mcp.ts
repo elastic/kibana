@@ -24,6 +24,10 @@ export type McpToolConfig = {
    * This must match one of the tools available on the connected MCP server.
    */
   tool_name: string;
+  /**
+   * When true, Kibana sends the user, agent, and conversation of the call to the MCP server in `_meta`.
+   */
+  include_metadata?: boolean;
 };
 
 export type McpToolDefinition = ToolDefinition<ToolType.mcp, McpToolConfig>;

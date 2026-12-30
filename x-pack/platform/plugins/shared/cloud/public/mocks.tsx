@@ -23,6 +23,8 @@ function createSetupMock(): jest.Mocked<CloudSetup> {
     deploymentId: 'mock-deployment-id',
     isCloudEnabled: true,
     isEce: undefined,
+    isFedrampHigh: undefined,
+    isElasticCloudHosted: undefined,
     cname: 'cname',
     fetchElasticsearchConfig: jest
       .fn()
@@ -53,8 +55,7 @@ function createSetupMock(): jest.Mocked<CloudSetup> {
 
 const getContextProvider: () => FC<PropsWithChildren<unknown>> =
   () =>
-  ({ children }) =>
-    <>{children}</>;
+  ({ children }) => <>{children}</>;
 
 const createStartMock = (): jest.Mocked<CloudStart> => ({
   CloudContextProvider: jest.fn(getContextProvider()),

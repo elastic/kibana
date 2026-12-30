@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { renderHook } from '@testing-library/react';
 import { useDataGridDensity } from './use_data_grid_density';
 import { DATA_GRID_STYLE_EXPANDED, DataGridDensity } from '../constants';

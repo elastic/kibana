@@ -95,6 +95,7 @@ class AppContextService {
   ];
   private reportingStart: ReportingStart | undefined;
   private featureFlags: FeatureFlagsStart | undefined;
+  private isFipsEnabled: boolean = false;
 
   public start(appContext: FleetAppContext) {
     this.data = appContext.data;
@@ -125,6 +126,7 @@ class AppContextService {
     this.alertingStart = appContext.alertingStart;
     this.reportingStart = appContext.reportingStart;
     this.featureFlags = appContext.featureFlags;
+    this.isFipsEnabled = appContext.isFipsEnabled;
 
     if (appContext.config$) {
       this.config$ = appContext.config$;
@@ -166,6 +168,10 @@ class AppContextService {
 
   public getSecurityLicense() {
     return this.securitySetup!.license;
+  }
+
+  public getIsFipsEnabled() {
+    return this.isFipsEnabled;
   }
 
   public getCloud() {
@@ -237,6 +243,15 @@ class AppContextService {
     });
   }
 
+  /** Internal client that can list the hidden `space` saved object type. */
+  public getInternalUserSOClientForSpaces() {
+    // soClient as kibana internal users, be careful on how you use it, security is not enabled
+    return appContextService.getSavedObjects().getUnsafeInternalClient({
+      excludedExtensions: [SPACES_EXTENSION_ID],
+      includedHiddenTypes: ['space'],
+    });
+  }
+
   public getInternalUserESClient() {
     if (!this.esClient) {
       throw new Error('Elasticsearch start service not set.');
@@ -294,16 +309,16 @@ class AppContextService {
         T extends 'agentPolicyCreate'
           ? PostAgentPolicyCreateCallback
           : T extends 'agentPolicyUpdate'
-          ? PostAgentPolicyUpdateCallback
-          : T extends 'packagePolicyCreate'
-          ? PostPackagePolicyCreateCallback
-          : T extends 'packagePolicyDelete'
-          ? PostPackagePolicyDeleteCallback
-          : T extends 'packagePolicyPostDelete'
-          ? PostPackagePolicyPostDeleteCallback
-          : T extends 'packagePolicyPostCreate'
-          ? PostPackagePolicyPostCreateCallback
-          : PutPackagePolicyUpdateCallback
+            ? PostAgentPolicyUpdateCallback
+            : T extends 'packagePolicyCreate'
+              ? PostPackagePolicyCreateCallback
+              : T extends 'packagePolicyDelete'
+                ? PostPackagePolicyDeleteCallback
+                : T extends 'packagePolicyPostDelete'
+                  ? PostPackagePolicyPostDeleteCallback
+                  : T extends 'packagePolicyPostCreate'
+                    ? PostPackagePolicyPostCreateCallback
+                    : PutPackagePolicyUpdateCallback
       >
     | undefined {
     if (this.externalCallbacks) {
@@ -311,16 +326,16 @@ class AppContextService {
         T extends 'agentPolicyCreate'
           ? PostAgentPolicyCreateCallback
           : T extends 'agentPolicyUpdate'
-          ? PostAgentPolicyUpdateCallback
-          : T extends 'packagePolicyCreate'
-          ? PostPackagePolicyCreateCallback
-          : T extends 'packagePolicyDelete'
-          ? PostPackagePolicyDeleteCallback
-          : T extends 'packagePolicyPostDelete'
-          ? PostPackagePolicyPostDeleteCallback
-          : T extends 'packagePolicyPostCreate'
-          ? PostPackagePolicyPostCreateCallback
-          : PutPackagePolicyUpdateCallback
+            ? PostAgentPolicyUpdateCallback
+            : T extends 'packagePolicyCreate'
+              ? PostPackagePolicyCreateCallback
+              : T extends 'packagePolicyDelete'
+                ? PostPackagePolicyDeleteCallback
+                : T extends 'packagePolicyPostDelete'
+                  ? PostPackagePolicyPostDeleteCallback
+                  : T extends 'packagePolicyPostCreate'
+                    ? PostPackagePolicyPostCreateCallback
+                    : PutPackagePolicyUpdateCallback
       >;
     }
   }

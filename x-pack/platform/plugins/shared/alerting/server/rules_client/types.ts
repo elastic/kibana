@@ -15,7 +15,6 @@ import type {
   UiSettingsServiceStart,
   AnalyticsServiceStart,
 } from '@kbn/core/server';
-import type { FeatureFlagsStart } from '@kbn/core-feature-flags-server';
 import type { ActionsClient, ActionsAuthorization } from '@kbn/actions-plugin/server';
 import type {
   GrantAPIKeyResult as SecurityPluginGrantAPIKeyResult,
@@ -28,7 +27,7 @@ import type { AuditLogger } from '@kbn/security-plugin/server';
 import type { DistributiveOmit } from '@elastic/eui';
 import type {
   RuleTypeRegistry,
-  IntervalSchedule,
+  RuleSchedule,
   RuleSnoozeSchedule,
   RawRuleAlertsFilter,
   RuleSystemAction,
@@ -77,6 +76,7 @@ export interface RulesClientContext {
    */
   readonly request: KibanaRequest;
   readonly getUserName: () => Promise<string | null>;
+  readonly getProfileUid: () => Promise<string | null>;
   readonly spaceId: string;
   readonly namespace?: string;
   readonly taskManager: TaskManagerStartContract;
@@ -130,7 +130,6 @@ export interface RulesClientContext {
   readonly shouldGrantUiam?: boolean;
   readonly apiKeyType?: ApiKeyType;
   readonly isServerless: boolean;
-  readonly featureFlags: FeatureFlagsStart;
   /**
    * Used to report EBT events (e.g. rule create telemetry). Optional on the context so the
    * many hand-constructed test contexts across the codebase aren't forced to wire it. In
@@ -196,7 +195,7 @@ export interface ScheduleTaskOptions {
   id: string;
   consumer: string;
   ruleTypeId: string;
-  schedule: IntervalSchedule;
+  schedule: RuleSchedule;
   throwOnConflict: boolean; // whether to throw conflict errors or swallow them
 }
 

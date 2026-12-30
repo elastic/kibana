@@ -29,6 +29,37 @@ describe('AlertEpisodeMetadataTable', () => {
     expect(renderTable).toHaveBeenCalledWith({ hit: mockHit, dataView: mockDataView });
   });
 
+  it('makes the rendered document viewer fill the scrollable flex item', () => {
+    render(
+      <AlertEpisodeMetadataTable
+        hit={mockHit}
+        dataView={mockDataView}
+        renderTable={() => <div data-test-subj="mockTable" />}
+        isStale={false}
+      />
+    );
+
+    expect(screen.getByTestId('mockTable').parentElement).toHaveStyleRule('block-size', '100%', {
+      target: '>*',
+    });
+  });
+
+  it('pads the document viewer table on all sides', () => {
+    render(
+      <AlertEpisodeMetadataTable
+        hit={mockHit}
+        dataView={mockDataView}
+        renderTable={() => <div data-test-subj="mockTable" />}
+        isStale={false}
+        paddingSize="m"
+      />
+    );
+
+    const tableContainer = screen.getByTestId('mockTable').parentElement;
+    expect(tableContainer).toHaveStyleRule('padding', '12px', { target: '>*' });
+    expect(tableContainer).toHaveStyleRule('box-sizing', 'border-box', { target: '>*' });
+  });
+
   it('renders the stale-data callout when isStale is true', () => {
     render(
       <AlertEpisodeMetadataTable
@@ -41,5 +72,21 @@ describe('AlertEpisodeMetadataTable', () => {
       />
     );
     expect(screen.getByTestId('alertingV2EpisodeMetadataTabStaleCallout')).toBeInTheDocument();
+  });
+
+  it('applies the requested margin directly to the stale-data callout', () => {
+    render(
+      <AlertEpisodeMetadataTable
+        hit={mockHit}
+        dataView={mockDataView}
+        renderTable={() => null}
+        isStale
+        calloutMarginSize="m"
+      />
+    );
+
+    const callout = screen.getByTestId('alertingV2EpisodeMetadataTabStaleCallout');
+    expect(callout).toHaveStyleRule('margin-block-start', '12px');
+    expect(callout).toHaveStyleRule('margin-inline', '12px');
   });
 });

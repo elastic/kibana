@@ -21,7 +21,6 @@ import type {
 } from '@kbn/core/server';
 import { UI_SETTINGS } from '@kbn/data-plugin/server';
 import type { TimeseriesVisData } from '@kbn/vis-type-timeseries-plugin/server';
-import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { TSVBMetricModel } from '@kbn/metrics-data-access-plugin/common';
 import { getProjectRoutingFromRequest } from '@kbn/observability-utils-server/es/get_project_routing_from_request';
 import type { InfraConfig, InfraPluginRequestHandlerContext } from '../../../types';
@@ -151,6 +150,12 @@ export class KibanaFramework {
   ): Promise<InfraDatabaseGetIndicesAliasResponse>;
   callWithRequest(
     requestContext: InfraPluginRequestHandlerContext,
+    method: 'indices.resolveCluster',
+    options?: CallWithRequestParams,
+    request?: KibanaRequest
+  ): Promise<estypes.IndicesResolveClusterResponse>;
+  callWithRequest(
+    requestContext: InfraPluginRequestHandlerContext,
     method: 'indices.get' | 'ml.getBuckets',
     options?: object,
     request?: KibanaRequest
@@ -245,6 +250,18 @@ export class KibanaFramework {
         });
 
         break;
+      case 'indices.resolveCluster':
+        apiResult = callWrapper({
+          makeRequestWithSignal: (signal) =>
+            elasticsearch.client.asCurrentUser.indices.resolveCluster(
+              {
+                ...params,
+              } as estypes.IndicesResolveClusterRequest,
+              { signal, ...(requestTimeout ? { requestTimeout } : {}) }
+            ),
+        });
+
+        break;
       case 'indices.existsAlias':
         apiResult = callWrapper({
           makeRequestWithSignal: (signal) =>
@@ -263,7 +280,7 @@ export class KibanaFramework {
             elasticsearch.client.asCurrentUser.indices.getAlias(
               {
                 ...params,
-              },
+              } as estypes.IndicesGetAliasRequest,
               { signal }
             ),
         });
@@ -338,7 +355,7 @@ export class KibanaFramework {
   }
 
   public getSpaceId(request: KibanaRequest): string {
-    return this.plugins.spaces?.spacesService?.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+    return request.spaceId;
   }
 
   public async makeTSVBRequest(

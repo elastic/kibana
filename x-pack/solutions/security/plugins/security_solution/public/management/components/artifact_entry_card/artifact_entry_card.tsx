@@ -43,6 +43,11 @@ export interface CommonArtifactEntryCardProps extends CommonProps {
    * above the selected OS and the condition entries.
    */
   Decorator?: React.ComponentType<ArtifactEntryCardDecoratorProps>;
+  /**
+   * Replaces the default field, operator, and value criteria block.
+   * When omitted, the card renders `CriteriaConditions`.
+   */
+  CriteriaComponent?: React.ComponentType<CriteriaConditionsProps>;
 }
 
 export interface ArtifactEntryCardProps extends CommonArtifactEntryCardProps {
@@ -50,6 +55,7 @@ export interface ArtifactEntryCardProps extends CommonArtifactEntryCardProps {
   hideDescription?: boolean;
   // A flag to hide comments section, false by default
   hideComments?: boolean;
+  dataUpdatedAt?: CardHeaderProps['dataUpdatedAt'];
 }
 
 export interface ArtifactEntryCardDecoratorProps extends CommonProps {
@@ -69,6 +75,8 @@ export const ArtifactEntryCard = memo<ArtifactEntryCardProps>(
     hideDescription = false,
     hideComments = false,
     Decorator,
+    CriteriaComponent = CriteriaConditions,
+    dataUpdatedAt,
     'data-test-subj': dataTestSubj,
     ...commonProps
   }) => {
@@ -84,6 +92,7 @@ export const ArtifactEntryCard = memo<ArtifactEntryCardProps>(
             createdDate={artifact.created_at}
             updatedDate={artifact.updated_at}
             actions={actions}
+            dataUpdatedAt={dataUpdatedAt}
             data-test-subj={getTestId('header')}
           />
           <CardSubHeader
@@ -116,7 +125,7 @@ export const ArtifactEntryCard = memo<ArtifactEntryCardProps>(
         <CardSectionPanel className="bottom-section">
           {Decorator && <Decorator item={item} data-test-subj={getTestId('decorator')} />}
 
-          <CriteriaConditions
+          <CriteriaComponent
             os={artifact.os as CriteriaConditionsProps['os']}
             entries={artifact.entries}
             data-test-subj={getTestId('criteriaConditions')}

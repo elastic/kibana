@@ -7,8 +7,10 @@
 import { i18n } from '@kbn/i18n';
 
 import { omit, isEmpty } from 'lodash';
-import { schema } from '@kbn/config-schema';
-import { AlertConfigSchema } from '../../../common/runtime_types/monitor_management/alert_config_schema';
+import { z } from '@kbn/zod';
+import { AlertConfigSchema } from '../../../common/runtime_types/schemas/alert_config_schema';
+import { formatZodErrors } from '../../../common/runtime_types/schemas/format_errors';
+import { isJsonObjectString } from '../../../common/utils/is_json_object_string';
 import type { CreateMonitorPayLoad } from './add_monitor/add_monitor_api';
 import { flattenAndFormatObject } from '../../synthetics_service/project_monitor/normalizers/common_fields';
 import type {
@@ -21,10 +23,10 @@ import {
   CodeEditorMode,
   ConfigKey,
   FormMonitorType,
+  KerberosAuthType,
   MonitorTypeEnum,
   type SyntheticsPrivateLocations,
 } from '../../../common/runtime_types';
-import { getZodMonitorCodecs } from './zod_monitor_codecs';
 
 import {
   ALLOWED_SCHEDULES_IN_MINUTES,
@@ -36,6 +38,38 @@ import {
   monitorTypeRequiresPrivateLocations,
 } from '../../../common/utils/monitor_location_support';
 import { privateLocationCoversAllMonitorSpaces } from './monitor_locations_utils';
+import { valueContainsVaultReference } from '../../synthetics_service/formatters/vault_param_formatter';
+import { SCHEDULE_INTERVAL_FIELD } from '../../../common/lib/schedule_to_time';
+import {
+  DEFAULT_CRON_TIMEZONE,
+  MAX_CRON_LENGTH,
+  MAX_TIMEZONE_LENGTH,
+  resolveCronSchedule,
+} from '../../../common/lib/cron_schedule';
+import {
+  APIFieldsCodec,
+  BrowserFieldsCodec,
+  HTTPFieldsCodec,
+  ICMPFieldsCodec,
+  TCPFieldsCodec,
+} from '../../../common/runtime_types/schemas/monitor_types';
+import { MonitorTypeCodec } from '../../../common/runtime_types/schemas/monitor_configs';
+import { ProjectMonitorCodec } from '../../../common/runtime_types/schemas/monitor_types_project';
+
+type MonitorCodecType =
+  | typeof ICMPFieldsCodec
+  | typeof TCPFieldsCodec
+  | typeof HTTPFieldsCodec
+  | typeof BrowserFieldsCodec
+  | typeof APIFieldsCodec;
+
+const monitorTypeToCodecMap: Record<MonitorTypeEnum, MonitorCodecType> = {
+  [MonitorTypeEnum.ICMP]: ICMPFieldsCodec,
+  [MonitorTypeEnum.TCP]: TCPFieldsCodec,
+  [MonitorTypeEnum.HTTP]: HTTPFieldsCodec,
+  [MonitorTypeEnum.BROWSER]: BrowserFieldsCodec,
+  [MonitorTypeEnum.API]: APIFieldsCodec,
+};
 
 export interface ValidationResult {
   valid: boolean;
@@ -71,6 +105,42 @@ const getApiServerlessValidationError = (
 };
 
 /**
+ * Kerberos/NTLM settings that would make a running HTTP monitor send unauthenticated or invalid
+ * requests. `validateMonitor` skips these for disabled monitors; manual test runs execute a
+ * monitor even when it is disabled, so they call this directly. The messages are static, so the
+ * result is safe to return to callers who cannot read the monitor's secrets.
+ */
+export const getKerberosNtlmExecutionError = (
+  monitorFields: MonitorFields
+): Pick<ValidationResult, 'reason' | 'details'> | undefined => {
+  if (monitorFields[ConfigKey.MONITOR_TYPE] !== MonitorTypeEnum.HTTP) {
+    return undefined;
+  }
+
+  const kerberos = monitorFields[ConfigKey.KERBEROS];
+  const ntlm = monitorFields[ConfigKey.NTLM];
+
+  // TODO: Elastic managed locations run a Heartbeat that predates Kerberos/NTLM support for
+  // HTTP monitors, so it would ignore these blocks and send the request unauthenticated.
+  // Lift this check once the synthetics service ships a Heartbeat that includes
+  // elastic/beats#51223.
+  if ((kerberos?.enabled || ntlm?.enabled) && hasPublicServiceLocation(monitorFields.locations)) {
+    return {
+      reason: INVALID_AUTH_CONFIGURATION_ERROR,
+      details: KERBEROS_NTLM_PUBLIC_LOCATION_DETAILS,
+    };
+  }
+
+  // Heartbeat: `realm` is `validate:"required"` in the libbeat Kerberos config.
+  if (kerberos?.enabled && !kerberos.realm?.trim()) {
+    return {
+      reason: INVALID_AUTH_CONFIGURATION_ERROR,
+      details: INVALID_KERBEROS_REALM_DETAILS,
+    };
+  }
+};
+
+/**
  * Validates monitor fields with respect to the relevant Codec identified by object's 'type' property.
  * @param monitorFields {MonitorFields} The mixed type representing the possible monitor payload from UI.
  * @param spaceId
@@ -79,11 +149,9 @@ export function validateMonitor(
   monitorFields: MonitorFields,
   spaceId: string,
   isServerless = false,
+  secretConnectionsEnabled = true,
   allowedMonitorTypes?: string[]
 ): ValidationResult {
-  const { MonitorTypeCodec, formatZodErrors, monitorTypeToCodecMap, ICMPFieldsCodec } =
-    getZodMonitorCodecs();
-
   const { [ConfigKey.MONITOR_TYPE]: monitorType, [ConfigKey.KIBANA_SPACES]: kSpaces } =
     monitorFields;
 
@@ -150,19 +218,68 @@ export function validateMonitor(
 
   const alert = monitorFields.alert;
   if (alert) {
-    try {
-      AlertConfigSchema.validate(alert);
-    } catch (e) {
+    const decodedAlert = AlertConfigSchema.safeParse(alert);
+    if (!decodedAlert.success) {
       return {
         valid: false,
         reason: 'Invalid alert configuration',
-        details: e.message,
+        details: formatZodErrors(decodedAlert.error, { input: alert }).join(' | '),
         payload: monitorFields,
       };
     }
   }
 
-  if (!ALLOWED_SCHEDULES_IN_MINUTES.includes(monitorFields[ConfigKey.SCHEDULE].number)) {
+  const { cron, timezone } = monitorFields[ConfigKey.SCHEDULE];
+  // The bulk update API takes attributes without a schema, so these may not be strings here.
+  const untypedSchedule: { cron?: unknown; timezone?: unknown } = { cron, timezone };
+  if (
+    (untypedSchedule.cron !== undefined && typeof untypedSchedule.cron !== 'string') ||
+    (untypedSchedule.timezone !== undefined && typeof untypedSchedule.timezone !== 'string')
+  ) {
+    return {
+      valid: false,
+      reason: INVALID_SCHEDULE_ERROR,
+      details: CRON_FIELDS_NOT_STRINGS,
+      payload: monitorFields,
+    };
+  }
+  if ((cron?.length ?? 0) > MAX_CRON_LENGTH || (timezone?.length ?? 0) > MAX_TIMEZONE_LENGTH) {
+    return {
+      valid: false,
+      reason: INVALID_SCHEDULE_ERROR,
+      details: CRON_FIELDS_TOO_LONG,
+      payload: monitorFields,
+    };
+  }
+  if (cron !== undefined) {
+    const result = resolveCronSchedule({ cron, timezone: timezone ?? DEFAULT_CRON_TIMEZONE });
+    if (result.error !== undefined) {
+      return {
+        valid: false,
+        reason: INVALID_SCHEDULE_ERROR,
+        details: result.error,
+        payload: monitorFields,
+      };
+    }
+    // Heartbeat on a private location evaluates the cron expression. Whether the Elastic managed
+    // service honors a cron schedule is not confirmed yet.
+    if (monitorFields.locations.some((location) => location.isServiceManaged)) {
+      return {
+        valid: false,
+        reason: INVALID_SCHEDULE_ERROR,
+        details: CRON_PRIVATE_LOCATIONS_ONLY,
+        payload: monitorFields,
+      };
+    }
+    monitorFields[ConfigKey.SCHEDULE] = result.value.schedule;
+  } else if (timezone !== undefined) {
+    return {
+      valid: false,
+      reason: INVALID_SCHEDULE_ERROR,
+      details: TIMEZONE_NEEDS_CRON,
+      payload: monitorFields,
+    };
+  } else if (!ALLOWED_SCHEDULES_IN_MINUTES.includes(monitorFields[ConfigKey.SCHEDULE].number)) {
     return {
       valid: false,
       reason: INVALID_SCHEDULE_ERROR,
@@ -181,6 +298,106 @@ export function validateMonitor(
       details: formatZodErrors(decodedMonitor.error, { input: monitorFields }).join(' | '),
       payload: monitorFields,
     };
+  }
+
+  // Heartbeat never resolves references in scripts.
+  const hasVaultReference = valueContainsVaultReference(
+    omit(monitorFields, [ConfigKey.SOURCE_INLINE, ConfigKey.SOURCE_PROJECT_CONTENT])
+  );
+  if (hasVaultReference && !secretConnectionsEnabled) {
+    return {
+      valid: false,
+      reason: VAULT_DISABLED_ERROR,
+      details: VAULT_DISABLED_DETAILS,
+      payload: monitorFields,
+    };
+  }
+  // Only Heartbeat on a private location resolves Vault references; a managed location
+  // would run the monitor with the literal reference.
+  if (hasVaultReference && hasPublicServiceLocation(monitorFields.locations)) {
+    return {
+      valid: false,
+      reason: VAULT_PUBLIC_LOCATION_ERROR,
+      details: VAULT_PUBLIC_LOCATION_DETAILS,
+      payload: monitorFields,
+    };
+  }
+
+  if (monitorType === MonitorTypeEnum.HTTP) {
+    const hasBasicAuth = Boolean(
+      monitorFields[ConfigKey.USERNAME] || monitorFields[ConfigKey.PASSWORD]
+    );
+    const kerberos = monitorFields[ConfigKey.KERBEROS];
+    const ntlm = monitorFields[ConfigKey.NTLM];
+    const enabledAuthSchemes = [
+      hasBasicAuth,
+      Boolean(kerberos?.enabled),
+      Boolean(ntlm?.enabled),
+    ].filter(Boolean);
+
+    if (enabledAuthSchemes.length > 1) {
+      return {
+        valid: false,
+        reason: INVALID_AUTH_CONFIGURATION_ERROR,
+        details: INVALID_AUTH_CONFIGURATION_DETAILS,
+        payload: monitorFields,
+      };
+    }
+
+    // These checks only guard what a running monitor would send. A disabled monitor never runs,
+    // so it must stay saveable: otherwise monitors created before these checks existed could not
+    // be switched off through the enable toggle, which revalidates the whole monitor.
+    const executionError =
+      monitorFields[ConfigKey.ENABLED] !== false
+        ? getKerberosNtlmExecutionError(monitorFields)
+        : undefined;
+    if (executionError) {
+      return { valid: false, ...executionError, payload: monitorFields };
+    }
+
+    if (kerberos?.enabled) {
+      // Heartbeat: exactly one of config_path / krb5_conf when Kerberos is enabled.
+      const hasPath = Boolean(kerberos.config_path?.trim());
+      const hasInline = Boolean(kerberos.krb5_conf?.trim());
+      if (hasPath === hasInline) {
+        return {
+          valid: false,
+          reason: INVALID_AUTH_CONFIGURATION_ERROR,
+          details: INVALID_KERBEROS_CONFIG_DETAILS,
+          payload: monitorFields,
+        };
+      }
+
+      if (kerberos.auth_type === KerberosAuthType.PASSWORD) {
+        if (!kerberos.username?.trim() || !kerberos.password?.trim()) {
+          return {
+            valid: false,
+            reason: INVALID_AUTH_CONFIGURATION_ERROR,
+            details: INVALID_KERBEROS_PASSWORD_CREDENTIALS_DETAILS,
+            payload: monitorFields,
+          };
+        }
+      } else if (kerberos.auth_type === KerberosAuthType.KEYTAB) {
+        // Heartbeat: NewWithKeytab(config.Username, ...) — principal is required with the keytab path.
+        if (!kerberos.username?.trim() || !kerberos.keytab?.trim()) {
+          return {
+            valid: false,
+            reason: INVALID_AUTH_CONFIGURATION_ERROR,
+            details: INVALID_KERBEROS_KEYTAB_CREDENTIALS_DETAILS,
+            payload: monitorFields,
+          };
+        }
+      }
+    }
+
+    if (ntlm?.enabled && (!ntlm.username?.trim() || !ntlm.password?.trim())) {
+      return {
+        valid: false,
+        reason: INVALID_AUTH_CONFIGURATION_ERROR,
+        details: INVALID_NTLM_CREDENTIALS_DETAILS,
+        payload: monitorFields,
+      };
+    }
   }
 
   if (monitorType === MonitorTypeEnum.BROWSER || monitorType === MonitorTypeEnum.API) {
@@ -261,8 +478,10 @@ export function validateMonitor(
   };
 }
 
-export const normalizeAPIConfig = (monitor: CreateMonitorPayLoad) => {
-  const { MonitorTypeCodec, formatZodErrors } = getZodMonitorCodecs();
+export const normalizeAPIConfig = (
+  monitor: CreateMonitorPayLoad,
+  { previousParams }: { previousParams?: string } = {}
+) => {
   const monitorType = monitor.type as MonitorTypeEnum;
   const decodedType = MonitorTypeCodec.safeParse(monitorType);
 
@@ -334,6 +553,9 @@ export const normalizeAPIConfig = (monitor: CreateMonitorPayLoad) => {
   // needed for SO AAD
   supportedKeys.push(ConfigKey.PROJECT_ID, ConfigKey.ORIGINAL_SPACE);
 
+  // Recomputed from `schedule` on write, so a client-supplied value is ignored.
+  delete rawConfig[SCHEDULE_INTERVAL_FIELD];
+
   let unsupportedKeys = Object.keys(rawConfig).filter((key) => !supportedKeys.includes(key));
 
   const result = omit(rawConfig, unsupportedKeys);
@@ -359,8 +581,13 @@ export const normalizeAPIConfig = (monitor: CreateMonitorPayLoad) => {
     };
   }
 
-  if (rawParams) {
-    const { value, error } = validateParams(rawParams);
+  // An empty string clears params. Any other explicitly supplied value, including falsy ones such
+  // as `false`, `0` or `null`, must be validated: skipping them would silently drop the stored
+  // params. `null` is only tolerated when there was no stored value to lose.
+  const isParamsProvided = rawParams !== undefined && rawParams !== '';
+  const isNullWithoutStoredParams = rawParams == null && previousParams == null;
+  if (isParamsProvided && !isNullWithoutStoredParams) {
+    const { value, error } = validateParams(rawParams, previousParams);
     if (error) {
       formattedConfig[ConfigKey.PARAMS] = rawParams as string;
       return {
@@ -412,21 +639,29 @@ export const normalizeAPIConfig = (monitor: CreateMonitorPayLoad) => {
   }
   return { formattedConfig };
 };
-const RecordSchema = schema.recordOf(schema.string(), schema.string());
+const RecordSchema = z.record(z.string(), z.string());
 
-const validateParams = (jsonString: string | any) => {
+const validateParams = (jsonString: string | any, previousParams?: string) => {
   if (typeof jsonString === 'string') {
     try {
       JSON.parse(jsonString);
+      // Params are spread into an object before reaching Heartbeat, so arrays and scalars never
+      // arrive intact. Stored values are exempt so unrelated edits of older monitors still save.
+      if (!isJsonObjectString(jsonString) && jsonString !== previousParams) {
+        return { error: new Error('Params must be a JSON object.') };
+      }
       return { value: jsonString };
     } catch (e) {
       return { error: e };
     }
   }
   try {
-    RecordSchema.validate(jsonString);
+    RecordSchema.parse(jsonString);
     return { value: JSON.stringify(jsonString) };
   } catch (e) {
+    if (e instanceof z.ZodError) {
+      return { error: new Error(formatZodErrors(e, { input: jsonString }).join(' | ')) };
+    }
     return { error: e };
   }
 };
@@ -462,7 +697,6 @@ export function validateProjectMonitor(
     return serverlessError;
   }
 
-  const { ProjectMonitorCodec, formatZodErrors } = getZodMonitorCodecs();
   const locationsError = validateLocation(monitorFields, publicLocations, privateLocations);
   // Cast it to ICMPCodec to satisfy typing. During runtime, correct codec will be used to decode.
   const decodedMonitor = ProjectMonitorCodec.safeParse(monitorFields);
@@ -605,10 +839,94 @@ const DISALLOWED_MONITOR_TYPE_DETAILS = (monitorType: string, allowedMonitorType
     },
   });
 
+const INVALID_AUTH_CONFIGURATION_ERROR = i18n.translate(
+  'xpack.synthetics.server.monitors.invalidAuthConfigurationError',
+  {
+    defaultMessage: 'Monitor authentication configuration is invalid',
+  }
+);
+
+const INVALID_AUTH_CONFIGURATION_DETAILS = i18n.translate(
+  'xpack.synthetics.server.monitors.invalidAuthConfigurationDetails',
+  {
+    defaultMessage:
+      'Only one authentication method can be enabled per HTTP monitor. Choose one of basic authentication (username/password), Kerberos, or NTLM.',
+  }
+);
+
+const INVALID_KERBEROS_CONFIG_DETAILS = i18n.translate(
+  'xpack.synthetics.server.monitors.invalidKerberosConfigDetails',
+  {
+    defaultMessage:
+      'Kerberos requires exactly one of config_path (file on the agent) or krb5_conf (inline krb5.conf body).',
+  }
+);
+
+const INVALID_KERBEROS_PASSWORD_CREDENTIALS_DETAILS = i18n.translate(
+  'xpack.synthetics.server.monitors.invalidKerberosPasswordCredentialsDetails',
+  {
+    defaultMessage: 'Kerberos password authentication requires both username and password.',
+  }
+);
+
+const INVALID_KERBEROS_KEYTAB_CREDENTIALS_DETAILS = i18n.translate(
+  'xpack.synthetics.server.monitors.invalidKerberosKeytabCredentialsDetails',
+  {
+    defaultMessage: 'Kerberos keytab authentication requires both username and a keytab path.',
+  }
+);
+
+const INVALID_KERBEROS_REALM_DETAILS = i18n.translate(
+  'xpack.synthetics.server.monitors.invalidKerberosRealmDetails',
+  {
+    defaultMessage: 'Kerberos authentication requires a realm.',
+  }
+);
+
+const KERBEROS_NTLM_PUBLIC_LOCATION_DETAILS = i18n.translate(
+  'xpack.synthetics.server.monitors.kerberosNtlmPublicLocationDetails',
+  {
+    defaultMessage:
+      'Kerberos and NTLM authentication are only supported on private locations. Remove the Elastic managed locations from this monitor, or choose a different authentication method.',
+  }
+);
+
+const INVALID_NTLM_CREDENTIALS_DETAILS = i18n.translate(
+  'xpack.synthetics.server.monitors.invalidNtlmCredentialsDetails',
+  {
+    defaultMessage: 'NTLM authentication requires both username and password.',
+  }
+);
+
 const INVALID_SCHEDULE_ERROR = i18n.translate(
   'xpack.synthetics.server.monitors.invalidScheduleError',
   {
     defaultMessage: 'Monitor schedule is invalid',
+  }
+);
+
+const CRON_PRIVATE_LOCATIONS_ONLY = i18n.translate(
+  'xpack.synthetics.server.monitors.cronPrivateLocationsOnly',
+  {
+    defaultMessage: 'Cron schedules are only supported on private locations.',
+  }
+);
+
+const CRON_FIELDS_NOT_STRINGS = i18n.translate(
+  'xpack.synthetics.server.monitors.cronFieldsNotStrings',
+  { defaultMessage: 'schedule.cron and schedule.timezone must be strings.' }
+);
+
+const CRON_FIELDS_TOO_LONG = i18n.translate('xpack.synthetics.server.monitors.cronFieldsTooLong', {
+  defaultMessage:
+    'schedule.cron can have at most {maxCron} characters and schedule.timezone at most {maxTimezone}.',
+  values: { maxCron: MAX_CRON_LENGTH, maxTimezone: MAX_TIMEZONE_LENGTH },
+});
+
+export const TIMEZONE_NEEDS_CRON = i18n.translate(
+  'xpack.synthetics.server.monitors.timezoneNeedsCron',
+  {
+    defaultMessage: 'schedule.timezone can only be used together with schedule.cron.',
   }
 );
 
@@ -670,6 +988,35 @@ export const LOCATION_REQUIRED_ERROR = i18n.translate(
   {
     defaultMessage:
       'At least one location is required, either elastic managed or private e.g locations: ["us-east"] or private_locations:["test private location"]',
+  }
+);
+
+const VAULT_DISABLED_ERROR = i18n.translate(
+  'xpack.synthetics.server.monitors.vaultDisabledErrorMessage',
+  {
+    defaultMessage: 'Vault references are not available in this deployment',
+  }
+);
+
+const VAULT_DISABLED_DETAILS = i18n.translate(
+  'xpack.synthetics.server.monitors.vaultDisabledDetailsErrorMessage',
+  {
+    defaultMessage: 'Remove the vault:// references from this monitor.',
+  }
+);
+
+const VAULT_PUBLIC_LOCATION_ERROR = i18n.translate(
+  'xpack.synthetics.server.monitors.vaultPublicLocationErrorMessage',
+  {
+    defaultMessage: 'Vault references cannot be used on Elastic managed locations',
+  }
+);
+
+const VAULT_PUBLIC_LOCATION_DETAILS = i18n.translate(
+  'xpack.synthetics.server.monitors.vaultPublicLocationDetailsErrorMessage',
+  {
+    defaultMessage:
+      'Vault references are resolved by the agent on a private location. Remove the Elastic managed locations from this monitor, or remove the vault:// references.',
   }
 );
 

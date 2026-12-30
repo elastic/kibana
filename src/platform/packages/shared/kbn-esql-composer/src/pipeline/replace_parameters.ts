@@ -13,7 +13,7 @@ import { ParameterReplacer } from '../transformers/parameter_replacer';
 import type { Params } from '../types';
 
 /**
- * @deprecated Migrate to `@kbn/esql-language` composer.
+ * @deprecated Migrate to the `@elastic/esql` composer.
  */
 export function replaceParameters(queryAst: ESQLAstQueryExpression, params?: Params) {
   const parameterReplacer = new ParameterReplacer(params);

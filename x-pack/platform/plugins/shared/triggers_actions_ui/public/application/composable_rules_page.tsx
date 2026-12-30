@@ -8,7 +8,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { ScopedHistory } from '@kbn/core/public';
 import { createMemoryHistory } from 'history';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { KibanaFeature } from '@kbn/features-plugin/common';
 import { STACK_MANAGEMENT_RULES_HOST } from '@kbn/rule-data-utils';
 import { RulesPageApp } from './rules_page_app';
@@ -22,6 +22,7 @@ export const ComposableClassicRulesPage = ({
   hideListBackButton,
   host = STACK_MANAGEMENT_RULES_HOST,
   tabs,
+  showClassicBadge,
   internalDeps,
 }: ClassicRulesPageProps & { internalDeps: ClassicRulesPageInternalDeps }) => {
   const { pluginsStart } = internalDeps;
@@ -87,6 +88,7 @@ export const ComposableClassicRulesPage = ({
       hideListBackButton,
       host,
       tabs,
+      showClassicBadge,
     }),
     [
       coreStart,
@@ -98,6 +100,7 @@ export const ComposableClassicRulesPage = ({
       hideListBackButton,
       host,
       tabs,
+      showClassicBadge,
     ]
   );
 

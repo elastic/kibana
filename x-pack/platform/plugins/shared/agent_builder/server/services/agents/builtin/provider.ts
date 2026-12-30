@@ -11,14 +11,16 @@ import type { BuiltInAgentDefinition, AgentConfigContext } from '@kbn/agent-buil
 import type { BuiltinAgentRegistry } from './registry';
 import type { AgentProviderFn, GetAgentOptions, ReadonlyAgentProvider } from '../agent_source';
 import type { InternalAgentDefinition } from '../agent_registry';
-import { AgentAvailabilityCache } from './availability_cache';
+import type { AvailabilityCache } from '../../common/availability_cache';
 
 export const createBuiltinProviderFn = ({
   registry,
+  availabilityCache,
 }: {
   registry: BuiltinAgentRegistry;
+  /** Owned by the caller, so that availability results are reused across requests. */
+  availabilityCache: AvailabilityCache;
 }): AgentProviderFn<true> => {
-  const availabilityCache = new AgentAvailabilityCache();
   return ({ request, space }) => {
     return registryToProvider({ registry, request, space, availabilityCache });
   };
@@ -33,7 +35,7 @@ const registryToProvider = ({
   registry: BuiltinAgentRegistry;
   request: KibanaRequest;
   space: string;
-  availabilityCache: AgentAvailabilityCache;
+  availabilityCache: AvailabilityCache;
 }): ReadonlyAgentProvider => {
   const configContext: AgentConfigContext = { request, spaceId: space };
 
@@ -67,7 +69,7 @@ export const toInternalDefinition = async ({
   configContext,
 }: {
   definition: BuiltInAgentDefinition;
-  availabilityCache: AgentAvailabilityCache;
+  availabilityCache: AvailabilityCache;
   configContext: AgentConfigContext;
 }): Promise<InternalAgentDefinition> => {
   const configuration =
@@ -87,12 +89,14 @@ export const toInternalDefinition = async ({
         : {}),
     },
     type,
+    hidden: definition.hidden ?? false,
     access_control: undefined,
     created_by: undefined,
     readonly: true,
     permissions: {
       update_agent: false,
       update_access_control: false,
+      update_approvals: false,
     },
     isAvailable: async (ctx) => {
       if (definition.availability) {

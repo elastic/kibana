@@ -22,10 +22,10 @@ import { ML_PAGES } from '@kbn/ml-common-types/locator_ml_pages';
 import { MlDataSourcePicker } from '@kbn/aiops-components';
 import { DataViewPicker } from '@kbn/unified-search-plugin/public';
 import { SavedObjectFinder } from '@kbn/saved-objects-finder-plugin/public';
-import { useMlApi, useMlKibana, useMlLocator } from '../../contexts/kibana';
+import { useMlKibana, useMlLocator } from '../../contexts/kibana';
 import { HelpMenu } from '../../components/help_menu';
 import { isFullLicense } from '../../license';
-import { mlNodesAvailable, getMlNodeCount } from '../../ml_nodes_check/check_ml_nodes';
+import { mlNodesAvailable } from '../../ml_nodes_check/check_ml_nodes';
 import { checkPermission } from '../../capabilities/check_capabilities';
 import { MlAppHeader, useDataVisualizerBack } from '../../components/ml_app_header';
 import { useEnabledFeatures } from '../../contexts/ml';
@@ -45,17 +45,12 @@ export const IndexDataVisualizerPage: FC<{ esql: boolean }> = ({ esql = false })
       mlApi: { recognizeIndex },
     },
   } = services;
-  const mlApi = useMlApi();
   const { showNodeInfo } = useEnabledFeatures();
   const { selectedDataView: dataView, projectRouting } = useDataSource();
   const mlLocator = useMlLocator()!;
   const mlManagementLocator = useMlManagementLocator();
   const mlFeaturesDisabled = !isFullLicense();
   const dataVisualizerBack = useDataVisualizerBack();
-
-  useEffect(() => {
-    getMlNodeCount(mlApi);
-  }, [mlApi]);
 
   const [IndexDataVisualizer, setIndexDataVisualizer] = useState<IndexDataVisualizerSpec | null>(
     null
@@ -154,37 +149,35 @@ export const IndexDataVisualizerPage: FC<{ esql: boolean }> = ({ esql = false })
     try {
       const modules = await recognizeIndex({ indexPatternTitle: dataViewTitle! });
 
-      return modules?.map(
-        (m): ResultLink => ({
-          id: m.id,
-          title: m.title,
-          description: m.description,
-          icon: m.logo?.icon ?? '',
-          type: 'index',
-          getUrl: async () => {
+      return modules?.map((m): ResultLink => ({
+        id: m.id,
+        title: m.title,
+        description: m.description,
+        icon: m.logo?.icon ?? '',
+        type: 'index',
+        getUrl: async () => {
+          return (
+            (await mlManagementLocator?.getRedirectUrl({
+              sectionId: 'ml',
+              appId: `anomaly_detection/${ML_PAGES.ANOMALY_DETECTION_CREATE_JOB_RECOGNIZER}?id=${m.id}&index=${dataViewId}`,
+            })) ?? ''
+          );
+        },
+        canDisplay: async () => {
+          try {
+            const { timeFieldName } = await getDataView(dataViewId);
             return (
-              (await mlManagementLocator?.getRedirectUrl({
-                sectionId: 'ml',
-                appId: `anomaly_detection/${ML_PAGES.ANOMALY_DETECTION_CREATE_JOB_RECOGNIZER}?id=${m.id}&index=${dataViewId}`,
-              })) ?? ''
+              isFullLicense() &&
+              timeFieldName !== undefined &&
+              checkPermission('canCreateJob') &&
+              mlNodesAvailable()
             );
-          },
-          canDisplay: async () => {
-            try {
-              const { timeFieldName } = await getDataView(dataViewId);
-              return (
-                isFullLicense() &&
-                timeFieldName !== undefined &&
-                checkPermission('canCreateJob') &&
-                mlNodesAvailable()
-              );
-            } catch (error) {
-              return false;
-            }
-          },
-          'data-test-subj': m.id,
-        })
-      );
+          } catch (error) {
+            return false;
+          }
+        },
+        'data-test-subj': m.id,
+      }));
     } catch (error) {
       // eslint-disable-next-line no-console
       console.error('Platinum, Enterprise or trial license needed');

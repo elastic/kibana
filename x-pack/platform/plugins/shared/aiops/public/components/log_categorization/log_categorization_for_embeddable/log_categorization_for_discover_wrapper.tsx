@@ -12,7 +12,7 @@ import { pick } from 'lodash';
 import { DatePickerContextProvider } from '@kbn/ml-date-picker';
 import { StorageContextProvider } from '@kbn/ml-local-storage';
 import { UI_SETTINGS } from '@kbn/data-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 
 import { AIOPS_STORAGE_KEYS } from '../../../types/storage';
 import { AiopsAppContext, type AiopsAppContextValue } from '../../../hooks/use_aiops_app_context';

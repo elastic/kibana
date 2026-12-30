@@ -60,7 +60,7 @@ export const ManyChildren: StoryFn<{}> = () => {
           duration: 5000000,
           serviceName: 'frontend',
           traceId: 'ed1aacaf31264b93e0e405e42b00af74',
-          errors: [{ errorDocId: '1' }],
+          errors: [{ errorDocId: '1', source: 'apm' }],
           spanLinksCount: { incoming: 0, outgoing: 0 },
           docType: 'transaction',
           status: { fieldName: 'event.outcome', value: 'failure' },
@@ -97,7 +97,7 @@ export const ExampleClockSkew: StoryFn<{}> = () => {
           duration: 5000000,
           serviceName: 'frontend',
           traceId: 'ed1aacaf31264b93e0e405e42b00af74',
-          errors: [{ errorDocId: '1' }],
+          errors: [{ errorDocId: '1', source: 'apm' }],
           spanLinksCount: { incoming: 0, outgoing: 0 },
           docType: 'transaction',
         },
@@ -321,7 +321,7 @@ export const HiddenAccordionExample: StoryFn<{}> = () => {
         errors: [],
         spanLinksCount: { incoming: 0, outgoing: 0 },
         docType: 'span',
-      } as TraceItem)
+      }) as TraceItem
   );
   return (
     <TraceWaterfall
@@ -346,7 +346,7 @@ export const OpenTelemetryExample: StoryFn<{}> = () => {
         errors: [],
         spanLinksCount: { incoming: 0, outgoing: 0 },
         docType: 'span',
-      } as TraceItem)
+      }) as TraceItem
   );
   return <TraceWaterfall traceItems={traceItems} />;
 };
@@ -365,7 +365,7 @@ export const APMExample: StoryFn<{}> = () => {
         errors: [],
         spanLinksCount: { incoming: 0, outgoing: 0 },
         docType: 'span',
-      } as TraceItem)
+      }) as TraceItem
   );
 
   return <TraceWaterfall traceItems={traceItems} />;

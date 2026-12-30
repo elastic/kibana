@@ -14,7 +14,7 @@
  *   version: 2023-10-31
  */
 
-import { z, lazySchema } from '@kbn/zod/v4';
+import { z, lazySchema, isoDateTime } from '@kbn/zod/v4';
 
 import {
   PackName,
@@ -22,10 +22,15 @@ import {
   EnabledOrUndefined,
   PolicyIdsOrUndefined,
   Shards,
-  ObjectQueries,
+  ObjectQueriesInput,
   ScheduleType,
   PackInterval,
   RRuleScheduleConfig,
+  MinOsqueryVersionInput,
+  ResultType,
+  PackPlatform,
+  ObjectQueries,
+  MinOsqueryVersion,
 } from '../model/schema/common_attributes.gen';
 
 export const CreatePacksRequestBody = lazySchema(() =>
@@ -35,10 +40,13 @@ export const CreatePacksRequestBody = lazySchema(() =>
     enabled: EnabledOrUndefined.optional(),
     policy_ids: PolicyIdsOrUndefined.optional(),
     shards: Shards.optional(),
-    queries: ObjectQueries.optional(),
+    queries: ObjectQueriesInput.optional(),
     schedule_type: ScheduleType.optional(),
     interval: PackInterval.optional(),
     rrule_schedule: RRuleScheduleConfig.optional(),
+    min_osquery_version: MinOsqueryVersionInput.optional(),
+    result_type: ResultType.optional(),
+    platform: PackPlatform.optional(),
   })
 );
 export type CreatePacksRequestBody = z.infer<typeof CreatePacksRequestBody>;
@@ -48,6 +56,22 @@ export type CreatePacksRequestBody = z.infer<typeof CreatePacksRequestBody>;
  */
 export const CreatePacksResponse = lazySchema(() =>
   z.object({
+    /**
+     * Additional agent policies receiving this enabled pack through a shared integration.
+     */
+    warnings: z
+      .array(
+        z.object({
+          code: z.literal('shared_integration_overdelivery'),
+          package_policy_id: z.string(),
+          package_policy_name: z.string(),
+          additional_policy_ids: z.array(z.string()),
+        })
+      )
+      .optional()
+      .describe(
+        'Additional agent policies receiving this enabled pack through a shared integration.'
+      ),
     data: z.object({
       /**
        * The saved object ID of the pack.
@@ -64,11 +88,7 @@ export const CreatePacksResponse = lazySchema(() =>
       /**
        * The date and time the pack was created.
        */
-      created_at: z
-        .string()
-        .datetime()
-        .optional()
-        .describe('The date and time the pack was created.'),
+      created_at: isoDateTime().optional().describe('The date and time the pack was created.'),
       /**
        * The user who created the pack.
        */
@@ -83,11 +103,7 @@ export const CreatePacksResponse = lazySchema(() =>
       /**
        * The date and time the pack was last updated.
        */
-      updated_at: z
-        .string()
-        .datetime()
-        .optional()
-        .describe('The date and time the pack was last updated.'),
+      updated_at: isoDateTime().optional().describe('The date and time the pack was last updated.'),
       /**
        * The user who last updated the pack.
        */
@@ -115,6 +131,9 @@ export const CreatePacksResponse = lazySchema(() =>
       schedule_type: ScheduleType.optional(),
       interval: PackInterval.optional(),
       rrule_schedule: RRuleScheduleConfig.optional(),
+      min_osquery_version: MinOsqueryVersion.optional(),
+      result_type: ResultType.optional(),
+      platform: PackPlatform.optional(),
     }),
   })
 );

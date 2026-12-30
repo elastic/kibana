@@ -18,12 +18,12 @@ import { executeEsql } from '../utils/esql';
 
 const executeEsqlMock = executeEsql as jest.MockedFunction<typeof executeEsql>;
 
-const createMockEsClient = () => ({} as unknown as ElasticsearchClient);
+const createMockEsClient = () => ({}) as unknown as ElasticsearchClient;
 
 const createMockLogger = () =>
   ({
     debug: jest.fn(),
-  } as unknown as Logger);
+  }) as unknown as Logger;
 
 const textField = (path: string): MappingField => ({ path, type: 'text', meta: {} });
 
@@ -321,6 +321,41 @@ describe('extractSnippetsBatch', () => {
 
       const query = executeEsqlMock.mock.calls[0][0].query;
       expect(query).toContain('{"num_snippets": 5, "num_words": 200}');
+    });
+  });
+
+  describe('frozen tier', () => {
+    it('leaves the frozen tier exclusion to executeEsql by default', async () => {
+      executeEsqlMock.mockResolvedValue({ columns: [], values: [] });
+
+      await extractSnippetsBatch({
+        index: 'my-index',
+        docIds: ['doc1'],
+        term: 'test',
+        fields: [textField('title')],
+        config: defaultConfig,
+        esClient: createMockEsClient(),
+        logger: createMockLogger(),
+      });
+
+      expect(executeEsqlMock.mock.calls[0][0].includeFrozen).toBe(false);
+    });
+
+    it('forwards includeFrozen to executeEsql', async () => {
+      executeEsqlMock.mockResolvedValue({ columns: [], values: [] });
+
+      await extractSnippetsBatch({
+        index: 'my-index',
+        docIds: ['doc1'],
+        term: 'test',
+        fields: [textField('title')],
+        config: defaultConfig,
+        includeFrozen: true,
+        esClient: createMockEsClient(),
+        logger: createMockLogger(),
+      });
+
+      expect(executeEsqlMock.mock.calls[0][0].includeFrozen).toBe(true);
     });
   });
 });

@@ -48,7 +48,8 @@ export const evaluateRule = async <Params extends EvaluatedRuleParams = Evaluate
   dataView?: DataViewBase,
   lastPeriodEnd?: number,
   timeframe?: { start?: number; end: number },
-  missingGroups: MissingGroupsRecord[] = []
+  missingGroups: MissingGroupsRecord[] = [],
+  scheduleInterval?: number
 ): Promise<Array<Record<string, Evaluation>>> => {
   const { criteria, groupBy, filterQuery } = params;
 
@@ -61,7 +62,8 @@ export const evaluateRule = async <Params extends EvaluatedRuleParams = Evaluate
         intervalAsMS,
         criterion.aggType,
         timeframe,
-        lastPeriodEnd
+        lastPeriodEnd,
+        scheduleInterval
       );
 
       const currentValues = await getData(
@@ -110,10 +112,10 @@ export const evaluateRule = async <Params extends EvaluatedRuleParams = Evaluate
               criterion.aggType === 'count'
                 ? DOCUMENT_COUNT_I18N
                 : isCustom(criterion) && criterion.label
-                ? criterion.label
-                : criterion.aggType === 'custom'
-                ? CUSTOM_EQUATION_I18N
-                : criterion.metric,
+                  ? criterion.label
+                  : criterion.aggType === 'custom'
+                    ? CUSTOM_EQUATION_I18N
+                    : criterion.metric,
             currentValue: result.value,
             timestamp: moment(calculatedTimerange.end).toISOString(),
             shouldFire: result.trigger,

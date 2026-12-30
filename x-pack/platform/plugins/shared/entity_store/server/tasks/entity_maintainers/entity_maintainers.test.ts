@@ -31,6 +31,14 @@ jest.mock('./entity_maintainers_registry', () => ({
     hasId: jest.fn(),
   },
 }));
+const mockWriteRun = jest.fn();
+jest.mock('../../domain/system_events', () => ({
+  ...jest.requireActual('../../domain/system_events'),
+  SystemEventsWriter: class {
+    writeRun = (...args: unknown[]) => mockWriteRun(...args);
+  },
+}));
+
 jest.mock('../should_delete_orphaned_task', () => ({
   shouldDeleteOrphanedEntityStoreTask: jest.fn().mockResolvedValue(false),
 }));
@@ -68,6 +76,9 @@ function createMockDeps() {
         asScoped: () => ({ asCurrentUser: mockEsClient }),
       },
     },
+    executionContext: {
+      withContext: jest.fn(<T>(_ctx: unknown, fn: () => T) => fn()),
+    },
   };
   const plugins = {
     licensing: {
@@ -86,6 +97,7 @@ function createMockDeps() {
     taskManagerSetup,
     core,
     analytics,
+    withContextSpy: coreStart.executionContext.withContext as jest.Mock,
   };
 }
 
@@ -282,7 +294,17 @@ describe('entity_maintainer task', () => {
 
     it('should trigger the correct run method upon registration and scheduling', async () => {
       const { logger, taskManagerSetup, core, analytics } = createMockDeps();
-      const run = jest.fn().mockResolvedValue({ key: 'value' });
+      const setCustomTaskRunEventFields = jest.fn();
+      const run = jest
+        .fn()
+        .mockImplementation(
+          async ({
+            setCustomTaskRunEventFields: setFields,
+          }: Parameters<RegisterEntityMaintainerConfig['run']>[0]) => {
+            setFields?.({ calculationRunId: 'risk-calculation-1' });
+            return { key: 'value' };
+          }
+        );
       const config = createMockConfig({ run, minLicense: 'enterprise' });
 
       registerEntityMaintainerTask({
@@ -306,6 +328,7 @@ describe('entity_maintainer task', () => {
       const createTaskRunner = defs[taskType].createTaskRunner;
       const runner = createTaskRunner(
         taskManagerMock.createRunContext({
+          setCustomTaskRunEventFields,
           taskInstance: { id: 'test-maintainer:default', state: { namespace: 'default' } } as any,
           fakeRequest: { headers: {} } as KibanaRequest,
         })
@@ -316,6 +339,9 @@ describe('entity_maintainer task', () => {
       expect(mockGetLicense).toHaveBeenCalled();
       expect(mockLicenseCheck).toHaveBeenCalledWith('entityStore', 'enterprise');
       expect(run).toHaveBeenCalledTimes(1);
+      expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+        calculationRunId: 'risk-calculation-1',
+      });
       expect(run).toHaveBeenCalledWith(
         expect.objectContaining({
           status: expect.objectContaining({
@@ -543,6 +569,45 @@ describe('entity_maintainer task', () => {
       expect(result.state.metadata.runs).toBe(1);
     });
 
+    it('records a failed run doc with the maintainer id', async () => {
+      const { logger, taskManagerSetup, core, analytics } = createMockDeps();
+      const config = createMockConfig({
+        run: jest.fn().mockRejectedValue(new Error('run failed')),
+      });
+      mockWriteRun.mockClear();
+
+      registerEntityMaintainerTask({
+        taskManager: taskManagerSetup as any,
+        logger,
+        config,
+        core: core as any,
+        analytics,
+      });
+      await core.getStartServices();
+
+      const [defs] = mockRegisterTaskDefinitions.mock.calls[0];
+      const taskType = 'entity_store:v2:entity_maintainer_task:test-maintainer';
+      await defs[taskType]
+        .createTaskRunner(
+          taskManagerMock.createRunContext({
+            taskInstance: { id: 'test-maintainer:default', state: { namespace: 'default' } } as any,
+            fakeRequest: { headers: {} } as KibanaRequest,
+          })
+        )
+        .run();
+
+      expect(mockWriteRun).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: 'maintainer',
+          outcome: 'failure',
+          trigger: 'task',
+          maintainerId: 'test-maintainer',
+          taskType,
+          error: new Error('run failed'),
+        })
+      );
+    });
+
     it('should set status.metadata lastSuccessTimestamp and runs correctly', async () => {
       const { logger, taskManagerSetup, core, analytics } = createMockDeps();
       const run = jest.fn().mockResolvedValue({ done: true });
@@ -605,6 +670,40 @@ describe('entity_maintainer task', () => {
       expect(run).not.toHaveBeenCalled();
       expect(result.state.metadata.runs).toBe(currentState.metadata.runs);
       expect(result.state.state).toEqual(currentState.state);
+    });
+
+    it('runs the runner inside an execution context named after the maintainer', async () => {
+      const { logger, taskManagerSetup, core, analytics, withContextSpy } = createMockDeps();
+      const config = createMockConfig();
+
+      registerEntityMaintainerTask({
+        taskManager: taskManagerSetup as any,
+        logger,
+        config,
+        core: core as any,
+        analytics,
+      });
+      await core.getStartServices();
+
+      const [defs] = mockRegisterTaskDefinitions.mock.calls[0];
+      const taskType = 'entity_store:v2:entity_maintainer_task:test-maintainer';
+      const runner = defs[taskType].createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: { id: 'test-maintainer:default', state: { namespace: 'default' } } as any,
+          fakeRequest: { headers: {} } as KibanaRequest,
+        })
+      );
+
+      await runner.run();
+
+      expect(withContextSpy).toHaveBeenCalledWith(
+        {
+          type: 'security_solution',
+          name: 'entity_analytics:entity_maintainers_task:test-maintainer',
+          id: 'test-maintainer:default',
+        },
+        expect.any(Function)
+      );
     });
   });
 });

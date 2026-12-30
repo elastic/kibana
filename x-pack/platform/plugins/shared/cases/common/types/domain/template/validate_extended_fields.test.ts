@@ -20,7 +20,7 @@ const makeInputTextField = (overrides: Partial<FieldSchemaType> = {}): FieldSche
     type: 'keyword',
     control: FieldType.INPUT_TEXT,
     ...overrides,
-  } as FieldSchemaType);
+  }) as FieldSchemaType;
 
 const makeInputNumberField = (overrides: Partial<FieldSchemaType> = {}): FieldSchemaType =>
   ({
@@ -29,7 +29,7 @@ const makeInputNumberField = (overrides: Partial<FieldSchemaType> = {}): FieldSc
     type: 'long',
     control: FieldType.INPUT_NUMBER,
     ...overrides,
-  } as FieldSchemaType);
+  }) as FieldSchemaType;
 
 const makeSelectField = (overrides: Partial<FieldSchemaType> = {}): FieldSchemaType =>
   ({
@@ -39,7 +39,7 @@ const makeSelectField = (overrides: Partial<FieldSchemaType> = {}): FieldSchemaT
     control: FieldType.SELECT_BASIC,
     metadata: { options: ['low', 'medium', 'high'] },
     ...overrides,
-  } as FieldSchemaType);
+  }) as FieldSchemaType;
 
 const makeTextareaField = (overrides: Partial<FieldSchemaType> = {}): FieldSchemaType =>
   ({
@@ -48,7 +48,7 @@ const makeTextareaField = (overrides: Partial<FieldSchemaType> = {}): FieldSchem
     type: 'keyword',
     control: FieldType.TEXTAREA,
     ...overrides,
-  } as FieldSchemaType);
+  }) as FieldSchemaType;
 
 const makeCheckboxGroupField = (overrides: Partial<FieldSchemaType> = {}): FieldSchemaType =>
   ({
@@ -58,7 +58,7 @@ const makeCheckboxGroupField = (overrides: Partial<FieldSchemaType> = {}): Field
     control: FieldType.CHECKBOX_GROUP,
     metadata: { options: ['api', 'database', 'cache'] },
     ...overrides,
-  } as FieldSchemaType);
+  }) as FieldSchemaType;
 
 const makeUserPickerField = (overrides: Partial<FieldSchemaType> = {}): FieldSchemaType =>
   ({
@@ -67,7 +67,7 @@ const makeUserPickerField = (overrides: Partial<FieldSchemaType> = {}): FieldSch
     type: 'keyword',
     control: FieldType.USER_PICKER,
     ...overrides,
-  } as FieldSchemaType);
+  }) as FieldSchemaType;
 
 const makeToggleField = (overrides: Partial<FieldSchemaType> = {}): FieldSchemaType =>
   ({
@@ -76,7 +76,7 @@ const makeToggleField = (overrides: Partial<FieldSchemaType> = {}): FieldSchemaT
     type: 'boolean',
     control: FieldType.TOGGLE,
     ...overrides,
-  } as FieldSchemaType);
+  }) as FieldSchemaType;
 
 const makeMarkdownField = (overrides: Partial<FieldSchemaType> = {}): FieldSchemaType =>
   ({
@@ -86,7 +86,7 @@ const makeMarkdownField = (overrides: Partial<FieldSchemaType> = {}): FieldSchem
     control: FieldType.MARKDOWN,
     metadata: { content: 'Follow these steps.' },
     ...overrides,
-  } as FieldSchemaType);
+  }) as FieldSchemaType;
 
 describe('validateExtendedFields', () => {
   describe('value size backstop', () => {
@@ -353,6 +353,47 @@ describe('validateExtendedFields', () => {
         onClose: true,
       });
       expect(errors).toContain('Field "Summary" is required');
+    });
+  });
+
+  describe('touchedKeys', () => {
+    const fields: FieldSchemaType[] = [
+      makeInputTextField({ name: 'trigger', label: 'Trigger', type: 'keyword' }),
+      makeInputTextField({
+        name: 'code',
+        label: 'Code',
+        type: 'keyword',
+        display: { show_when: { field: 'trigger', operator: 'eq', value: 'yes' } },
+        validation: { pattern: { regex: '^[A-Z]+$' } },
+      }),
+    ];
+
+    it('evaluates show_when against untouched stored values and validates the touched field', () => {
+      const errors = validateExtendedFields(
+        { trigger_as_keyword: 'yes', code_as_keyword: 'lower' },
+        fields,
+        { partial: true, touchedKeys: new Set(['code_as_keyword']) }
+      );
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toContain('Code');
+    });
+
+    it('still skips a touched field hidden by a stored controlling value', () => {
+      const errors = validateExtendedFields(
+        { trigger_as_keyword: 'no', code_as_keyword: 'lower' },
+        fields,
+        { partial: true, touchedKeys: new Set(['code_as_keyword']) }
+      );
+      expect(errors).toEqual([]);
+    });
+
+    it('ignores unknown and invalid untouched keys', () => {
+      const errors = validateExtendedFields(
+        { trigger_as_keyword: 'yes', code_as_keyword: 'lower', stale_as_keyword: 'x' },
+        fields,
+        { partial: true, touchedKeys: new Set(['trigger_as_keyword']) }
+      );
+      expect(errors).toEqual([]);
     });
   });
 
@@ -703,6 +744,21 @@ describe('validateExtendedFields', () => {
       const fields: FieldSchemaType[] = [makeCheckboxGroupField()];
       const errors = validateExtendedFields({ systems_as_keyword: '[]' }, fields);
       expect(errors).toEqual([]);
+    });
+
+    it.each([
+      ['a comma-separated string', 'api,database'],
+      ['a plain string', 'api'],
+      ['a JSON string literal', '"api"'],
+      ['a JSON object', '{"api":true}'],
+      ['a JSON number', '1'],
+      ['an array with non-string items', '["api",1]'],
+    ])('reports error when the value is %s instead of an array of strings', (_name, value) => {
+      const fields: FieldSchemaType[] = [makeCheckboxGroupField()];
+      const errors = validateExtendedFields({ systems_as_keyword: value }, fields);
+      expect(errors).toEqual([
+        'Field "Systems" must be a JSON array of strings, e.g. ["option1","option2"]',
+      ]);
     });
   });
 

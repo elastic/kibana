@@ -87,9 +87,9 @@ const setMockCreateSchedule = ({ mutateAsync }: { mutateAsync: jest.Mock }) => {
   mockUseScheduleApi.mockReturnValue({
     isWorkflowsEnabled: false,
     useCreateSchedule: () =>
-      ({ isLoading: false, mutateAsync } as unknown as ReturnType<
+      ({ isLoading: false, mutateAsync }) as unknown as ReturnType<
         ReturnType<typeof useScheduleApi>['useCreateSchedule']
-      >),
+      >,
   } as unknown as ReturnType<typeof useScheduleApi>);
 };
 
@@ -114,7 +114,7 @@ describe('CreateFlyout', () => {
     mockUseKibana.mockReturnValue({
       services: {
         featureFlags: {
-          getBooleanValue: jest.fn().mockResolvedValue(false),
+          useBooleanValue: jest.fn().mockReturnValue(false),
         },
         lens: {
           EmbeddableComponent: () => <div data-test-subj="mockEmbeddableComponent" />,

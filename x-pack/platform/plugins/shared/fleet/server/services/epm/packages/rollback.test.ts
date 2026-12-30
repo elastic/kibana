@@ -8,11 +8,15 @@
 import { PACKAGES_SAVED_OBJECT_TYPE, PACKAGE_POLICY_SAVED_OBJECT_TYPE } from '../../../../common';
 import { agentPolicyService, appContextService, packagePolicyService } from '../..';
 import type { PackagePolicyClient } from '../../package_policy_service';
-import { getAgentsByKuery } from '../../agents';
+import { getAgentsByKuery, reassignAgents } from '../../agents';
 
 import { sendTelemetryEvents } from '../../upgrade_sender';
 
 import { fetchInfo } from '../registry';
+import {
+  buildAgentVersionVariantsEsFilter,
+  buildAgentVersionVariantsKueryFragment,
+} from '../../../../common/services/version_specific_policies_utils';
 
 import { installPackage } from './install';
 import { removeInstallation } from './remove';
@@ -32,11 +36,10 @@ jest.mock('../..', () => ({
     getTelemetryEventsSender: jest.fn(),
     getConfig: jest.fn().mockReturnValue({}),
     getInternalUserSOClient: jest.fn(),
-    getExperimentalFeatures: jest.fn().mockReturnValue({}),
   },
   packagePolicyService: {
     getPackagePolicySavedObjects: jest.fn(),
-    rollback: jest.fn(),
+    rollback: jest.fn().mockResolvedValue({ updatedPolicies: {} }),
     restoreRollback: jest.fn(),
     cleanupRollbackSavedObjects: jest.fn(),
     bumpAgentPolicyRevisionAfterRollback: jest.fn(),
@@ -390,6 +393,7 @@ describe('rollbackInstallation', () => {
       pkgkey: `${pkgName}-${oldPkgVersion}`,
       spaceId,
       force: true,
+      skipAssetVerification: true,
     });
     expect(packagePolicyServiceMock.restoreRollback).toHaveBeenCalled();
     expect(packagePolicyServiceMock.cleanupRollbackSavedObjects).not.toHaveBeenCalled();
@@ -463,6 +467,7 @@ describe('rollbackInstallation', () => {
       pkgkey: `${pkgName}-${oldPkgVersion}`,
       spaceId,
       force: true,
+      skipAssetVerification: true,
     });
     expect(packagePolicyServiceMock.restoreRollback).not.toHaveBeenCalled();
     expect(packagePolicyServiceMock.cleanupRollbackSavedObjects).toHaveBeenCalled();
@@ -653,19 +658,15 @@ describe('rollbackInstallation', () => {
   });
 });
 
-describe('rollbackInstallation - dependency rollback (enableResolveDependencies=true)', () => {
+describe('rollbackInstallation - dependency rollback', () => {
   const depName = 'dep-pkg';
   const depPreviousVersion = '1.0.0';
 
   beforeEach(() => {
     (installPackage as jest.Mock).mockResolvedValue({ pkgName });
-    (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-      enableResolveDependencies: true,
-    });
   });
 
   afterEach(() => {
-    (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({});
     jest.clearAllMocks();
   });
 
@@ -727,7 +728,11 @@ describe('rollbackInstallation - dependency rollback (enableResolveDependencies=
     await rollbackInstallation({ esClient, currentUserPolicyIds: [], pkgName, spaceId });
 
     expect(installPackage).toHaveBeenCalledWith(
-      expect.objectContaining({ pkgkey: `${depName}-${depPreviousVersion}`, force: true })
+      expect.objectContaining({
+        pkgkey: `${depName}-${depPreviousVersion}`,
+        force: true,
+        skipAssetVerification: true,
+      })
     );
     expect(savedObjectsClient.update).toHaveBeenCalledWith(PACKAGES_SAVED_OBJECT_TYPE, pkgName, {
       previous_dependency_versions: null,
@@ -871,76 +876,16 @@ describe('rollbackInstallation - dependency rollback (enableResolveDependencies=
   });
 });
 
-describe('rollbackInstallation - feature flag disabled with existing snapshot', () => {
-  afterEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it('does not roll back dependencies or clear snapshot when enableResolveDependencies is false', async () => {
-    const depName = 'dep-pkg';
-    const savedObjectsClient = {
-      find: jest.fn().mockImplementation(({ search }: { search: string }) => {
-        if (search === pkgName) {
-          return Promise.resolve({
-            saved_objects: [
-              {
-                id: pkgName,
-                type: PACKAGES_SAVED_OBJECT_TYPE,
-                attributes: {
-                  install_source: 'registry',
-                  previous_version: oldPkgVersion,
-                  version: newPkgVersion,
-                  previous_dependency_versions: [{ name: depName, previous_version: '1.0.0' }],
-                },
-              },
-            ],
-          });
-        }
-        return Promise.resolve({ saved_objects: [] });
-      }),
-      update: jest.fn().mockResolvedValue({}),
-    } as any;
-    (appContextService.getInternalUserSOClientWithoutSpaceExtension as jest.Mock).mockReturnValue(
-      savedObjectsClient
-    );
-    (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-      enableResolveDependencies: false,
-    });
-    (installPackage as jest.Mock).mockResolvedValue({ pkgName });
-    packagePolicyServiceMock.getPackagePolicySavedObjects.mockResolvedValue({
-      saved_objects: [],
-    } as any);
-
-    await rollbackInstallation({ esClient, currentUserPolicyIds: [], pkgName, spaceId });
-
-    // No dep rollback should have been attempted.
-    expect(installPackage).toHaveBeenCalledTimes(1);
-    expect(installPackage).toHaveBeenCalledWith(
-      expect.objectContaining({ pkgkey: `${pkgName}-${oldPkgVersion}` })
-    );
-    // Snapshot must be preserved so it can be used when the flag is re-enabled.
-    expect(savedObjectsClient.update).not.toHaveBeenCalledWith(
-      PACKAGES_SAVED_OBJECT_TYPE,
-      pkgName,
-      { previous_dependency_versions: null }
-    );
-  });
-});
-
-describe('rollbackInstallation - version-specific policy cleanup (enableVersionSpecificPolicies=true)', () => {
+describe('rollbackInstallation - version-specific policy cleanup', () => {
   const mockEsClient = {
     deleteByQuery: jest.fn().mockResolvedValue({ deleted: 0 }),
   } as any;
 
   beforeEach(() => {
     (installPackage as jest.Mock).mockResolvedValue({ pkgName });
-    (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-      enableVersionSpecificPolicies: true,
-    });
   });
 
   afterEach(() => {
-    (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({});
     jest.clearAllMocks();
   });
 
@@ -959,7 +904,7 @@ describe('rollbackInstallation - version-specific policy cleanup (enableVersionS
           },
         ],
       }),
-    } as any);
+    }) as any;
 
   it('triggers variant cleanup when no remaining version conditions after rollback', async () => {
     const soClient = buildSoClient();
@@ -1030,6 +975,96 @@ describe('rollbackInstallation - version-specific policy cleanup (enableVersionS
       { bumpRevision: false, skipValidation: true }
     );
     expect(mockEsClient.deleteByQuery).toHaveBeenCalled();
+  });
+
+  it('only matches the agent version variants of the policy, not #sentinel or other policies', async () => {
+    const soClient = buildSoClient();
+    (appContextService.getInternalUserSOClientWithoutSpaceExtension as jest.Mock).mockReturnValue(
+      soClient
+    );
+    packagePolicyServiceMock.getPackagePolicySavedObjects.mockResolvedValue({
+      saved_objects: [
+        {
+          id: 'pp-1',
+          type: PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+          attributes: {
+            name: `${pkgName}-1`,
+            package: { name: pkgName, title: 'Test Package', version: '1.5.0' },
+            revision: 2,
+            latest_revision: true,
+            policy_ids: ['policy-a'],
+          },
+        },
+        {
+          id: 'pp-1:prev',
+          type: PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+          attributes: {
+            name: `${pkgName}-1`,
+            package: { name: pkgName, title: 'Test Package', version: '1.0.0' },
+            revision: 1,
+            latest_revision: false,
+            policy_ids: ['policy-a'],
+          },
+        },
+      ],
+    } as any);
+    packagePolicyServiceMock.rollback.mockResolvedValue({
+      updatedPolicies: {
+        default: [
+          {
+            id: 'pp-1',
+            type: PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+            namespaces: ['default'],
+            attributes: { policy_ids: ['policy-a'] },
+            references: [],
+            score: 0,
+          },
+        ],
+      },
+      copiedPolicies: { default: [] },
+      previousVersionPolicies: { default: [] },
+    } as any);
+    packagePolicyServiceMock.findAllForAgentPolicy.mockResolvedValue([]);
+    (agentPolicyService.update as jest.Mock).mockResolvedValue({
+      has_agent_version_conditions: false,
+    });
+    (getAgentsByKuery as jest.Mock).mockResolvedValueOnce({ total: 2, agents: [] });
+
+    await rollbackInstallation({
+      esClient: mockEsClient,
+      currentUserPolicyIds: ['pp-1', 'pp-1:prev'],
+      pkgName,
+      spaceId,
+    });
+
+    // agents on the variants are moved back to the policy: `policy-a#*` but not `policy-a#sentinel`
+    const expectedKuery = buildAgentVersionVariantsKueryFragment('policy-a');
+    expect(expectedKuery).toBe('(policy_id:policy-a#* and not policy_id:"policy-a#sentinel")');
+    expect(getAgentsByKuery).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ kuery: expectedKuery })
+    );
+    expect(reassignAgents).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ kuery: expectedKuery }),
+      'policy-a'
+    );
+
+    // variant docs are deleted with the same matcher
+    const { query } = mockEsClient.deleteByQuery.mock.calls[0][0];
+    expect(query).toEqual(buildAgentVersionVariantsEsFilter('policy-a'));
+
+    // the delete filter does not match the sentinel or a policy sharing the prefix
+    const matches = (policyId: string) =>
+      query.bool.filter.every((f: any) => policyId.startsWith(f.prefix.policy_id)) &&
+      !query.bool.must_not.some((f: any) => f.term.policy_id === policyId);
+    expect(matches('policy-a#9.4')).toBe(true);
+    expect(matches('policy-a#sentinel')).toBe(false);
+    expect(matches('policy-a')).toBe(false);
+    expect(matches('policy-a-other#9.4')).toBe(false);
+    expect(matches('policy-a-other')).toBe(false);
   });
 
   it('skips variant deletion when rolled-back package still has version conditions', async () => {
@@ -1312,15 +1347,8 @@ describe('rollbackAvailableCheck', () => {
     });
   });
 
-  describe('dependency rollback availability (enableResolveDependencies=true)', () => {
-    beforeEach(() => {
-      (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({
-        enableResolveDependencies: true,
-      });
-    });
-
+  describe('dependency rollback availability', () => {
     afterEach(() => {
-      (appContextService.getExperimentalFeatures as jest.Mock).mockReturnValue({});
       jest.clearAllMocks();
     });
 

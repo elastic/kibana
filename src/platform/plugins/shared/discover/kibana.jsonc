@@ -13,7 +13,6 @@
     "server": true,
     "requiredPlugins": [
       "charts",
-      "contentManagement",
       "data",
       "dataViews",
       "discoverShared",
@@ -28,10 +27,8 @@
       "savedSearch",
       "dataViewFieldEditor",
       "dataViewEditor",
-      "expressions",
       "unifiedDocViewer",
-      "unifiedSearch",
-      "contentManagement"
+      "unifiedSearch"
     ],
     "optionalPlugins": [
       "agentBuilder",
@@ -52,11 +49,12 @@
       "apmSourcesAccess",
       "fileUpload",
       "cps",
+      "licensing",
       "alertingVTwo",
-      "feedback"
+      "feedback",
+      "searchSessionsManagement"
     ],
     "requiredBundles": [
-      "kibanaUtils",
       "kibanaReact",
       "unifiedSearch",
       "presentationUtil",

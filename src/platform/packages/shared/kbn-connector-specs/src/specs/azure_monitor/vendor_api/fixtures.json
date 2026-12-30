@@ -1,0 +1,11 @@
+{
+  "runLogQuery": {
+    "queries": [
+      {
+        "source": "log_analytics_query",
+        "method": "POST",
+        "path": "/workspaces/{workspaceId}/query"
+      }
+    ]
+  }
+}

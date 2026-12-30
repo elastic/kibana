@@ -631,4 +631,62 @@ describe('getActionErrorLogWithAuth()', () => {
       ],
     });
   });
+
+  test('checks privileges in the requested namespace', async () => {
+    authorization.getFindAuthorizationFilter.mockResolvedValue({
+      filter: fromKueryExpression('*'),
+      ensureRuleTypeIsAuthorized() {},
+    });
+    eventLogClient.findEventsWithAuthFilter.mockResolvedValueOnce(findResults);
+
+    await rulesClient.getActionErrorLogWithAuth({
+      ...getActionErrorLogParams(),
+      namespace: 'other-space',
+    });
+
+    expect(authorization.getFindAuthorizationFilter).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filterOpts: expect.objectContaining({ namespaces: ['other-space'] }),
+      })
+    );
+    expect(eventLogClient.findEventsWithAuthFilter).toHaveBeenCalledWith(
+      RULE_SAVED_OBJECT_TYPE,
+      ['1'],
+      expect.anything(),
+      'other-space',
+      expect.anything()
+    );
+  });
+
+  test('checks privileges in the current space when no namespace is requested', async () => {
+    authorization.getFindAuthorizationFilter.mockResolvedValue({
+      filter: fromKueryExpression('*'),
+      ensureRuleTypeIsAuthorized() {},
+    });
+    eventLogClient.findEventsWithAuthFilter.mockResolvedValueOnce(findResults);
+
+    await rulesClient.getActionErrorLogWithAuth(getActionErrorLogParams());
+
+    expect(authorization.getFindAuthorizationFilter).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filterOpts: expect.objectContaining({ namespaces: undefined }),
+      })
+    );
+  });
+
+  test('throws when user is not authorised in the requested namespace', async () => {
+    authorization.getFindAuthorizationFilter.mockRejectedValueOnce(
+      new Error('Unauthorized to find alerts for any rule types')
+    );
+
+    await expect(
+      rulesClient.getActionErrorLogWithAuth({
+        ...getActionErrorLogParams(),
+        namespace: 'other-space',
+      })
+    ).rejects.toThrowErrorMatchingInlineSnapshot(
+      `"Unauthorized to find alerts for any rule types"`
+    );
+    expect(eventLogClient.findEventsWithAuthFilter).not.toHaveBeenCalled();
+  });
 });

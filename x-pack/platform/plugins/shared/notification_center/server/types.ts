@@ -6,10 +6,6 @@
  */
 
 import type {
-  TaskManagerSetupContract,
-  TaskManagerStartContract,
-} from '@kbn/task-manager-plugin/server';
-import type {
   NotificationNamespace,
   NotificationTypeName,
   NotificationKindOf,
@@ -30,12 +26,12 @@ export interface SubmitNotificationResult {
  */
 export interface NotificationSubmitter<
   N extends NotificationNamespace,
-  T extends NotificationTypeName<N>
+  T extends NotificationTypeName<N>,
 > {
   /**
    * Validate the content, check the type's feature flag, build the `notification_id` from the
    * type's `kind`, stamp `@timestamp`, and append one document to the
-   * `.kibana-notification-center` data stream.
+   * `.kibana-notifications` data stream.
    */
   submit: (input: NotificationSubmitInput<N, T>) => Promise<SubmitNotificationResult>;
 }
@@ -56,11 +52,3 @@ export interface NotificationCenterPluginSetup {
 }
 
 export type NotificationCenterPluginStart = Record<string, never>;
-
-export interface NotificationCenterSetupDependencies {
-  taskManager: TaskManagerSetupContract;
-}
-
-export interface NotificationCenterStartDependencies {
-  taskManager: TaskManagerStartContract;
-}

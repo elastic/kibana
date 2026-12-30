@@ -26,6 +26,7 @@ import {
   CASE_ATTACHMENT_SAVED_OBJECT,
   CASE_COMMENT_SAVED_OBJECT,
   CASE_FIELD_DEFINITION_SAVED_OBJECT,
+  CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   CASE_TEMPLATE_SAVED_OBJECT,
   CASE_USER_ACTION_SAVED_OBJECT,
@@ -81,15 +82,12 @@ import { registerCasesWorkflowEventBridge } from './workflows/triggers/event_bri
 import { CasesWorkflowRunService } from './workflows/execution/service';
 import { initUiSettings } from './ui_settings';
 
-export class CasePlugin
-  implements
-    Plugin<
-      CasesServerSetup,
-      CasesServerStart,
-      CasesServerSetupDependencies,
-      CasesServerStartDependencies
-    >
-{
+export class CasePlugin implements Plugin<
+  CasesServerSetup,
+  CasesServerStart,
+  CasesServerSetupDependencies,
+  CasesServerStartDependencies
+> {
   private readonly caseConfig: ConfigType;
   private readonly logger: Logger;
   private readonly kibanaVersion: PluginInitializerContext['env']['packageInfo']['version'];
@@ -155,6 +153,7 @@ export class CasePlugin
       // backfill within budget. See the config schema.
       resetTaskTimeoutMinutes: this.caseConfig.analyticsV2.resetTaskTimeoutMinutes,
       resetPageDelayMs: this.caseConfig.analyticsV2.resetPageDelayMs,
+      incrementalIdEnabled: this.caseConfig.incrementalId.enabled,
     });
     this.casesAnalyticsV2Service.setup({ core, taskManager: plugins.taskManager });
 
@@ -204,7 +203,10 @@ export class CasePlugin
           plugins.taskManager,
           this.caseConfig.incrementalId,
           this.logger,
-          plugins.usageCollection
+          plugins.usageCollection,
+          this.caseConfig.analyticsV2.enabled
+            ? this.casesAnalyticsV2Service?.getWriter()
+            : undefined
         );
       }
 
@@ -215,9 +217,9 @@ export class CasePlugin
           plugins.usageCollection,
           // When the existing-case `extended_fields` backfill finishes, ask cases-analytics v2 to run
           // a one-time full reconciliation. The backfill bumps only the SO-framework `updated_at`,
-          // which analytics-v2's incremental cursor (keyed on `attributes.updated_at`) never sees —
-          // so without this nudge the backfilled `extended_fields` would be permanently absent from
-          // `.cases`. The callback resolves the service at run time and no-ops when v2 is disabled.
+          // which incremental reconciliation on older releases did not track, so a node on such a
+          // release may have backfilled cases the cursor has already passed. The full walk mirrors
+          // them all. The callback resolves the service at run time and no-ops when v2 is disabled.
           () => this.casesAnalyticsV2Service?.triggerBackfillReconciliation()
         );
       }
@@ -230,7 +232,7 @@ export class CasePlugin
         return DEFAULT_SPACE_ID;
       }
 
-      return plugins.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+      return request.spaceId;
     };
     const workflowRunService =
       this.caseConfig.runWorkflows.enabled && plugins.workflowsManagement
@@ -238,15 +240,24 @@ export class CasePlugin
             management: plugins.workflowsManagement.management,
             logger: this.logger,
             audit: plugins.security.audit,
-            getWorkflowRunAuthorizer: async (request) => {
-              const [{ savedObjects }] = await core.getStartServices();
-              return this.clientFactory.createWorkflowRunAuthorizer({
-                request,
-                savedObjectsService: savedObjects,
-              });
-            },
+            attachmentTypeRegistry: this.unifiedAttachmentTypeRegistry,
           })
         : undefined;
+
+    // Resolves a request-scoped workflow run context. Defined here and threaded directly into
+    // the route so that `getCasesWorkflowRunContext` does not need to live on `CaseRequestContext`
+    // (which would expose it to all ~20 plugins that depend on the `cases` context).
+    const getWorkflowRunContext = workflowRunService
+      ? async (request: KibanaRequest) => {
+          const [coreStart] = await core.getStartServices();
+          return this.clientFactory.createWorkflowRunContext({
+            request,
+            scopedClusterClient: coreStart.elasticsearch.client.asScoped(request).asCurrentUser,
+            savedObjectsService: coreStart.savedObjects,
+            clientSource: 'rest_api',
+          });
+        }
+      : undefined;
 
     registerRoutes({
       router,
@@ -259,7 +270,9 @@ export class CasePlugin
         ...getInternalRoutes(
           this.userProfileService,
           this.caseConfig,
-          workflowRunService ? { service: workflowRunService, getSpaceId } : undefined
+          workflowRunService && getWorkflowRunContext
+            ? { service: workflowRunService, getSpaceId, getWorkflowRunContext }
+            : undefined
         ),
       ],
       logger: this.logger,
@@ -402,7 +415,7 @@ export class CasePlugin
         );
       } else {
         // The internal repo serves five consumers:
-        //  - The cases-surface reconciliation runner walks `cases` SOs.
+        //  - The cases runner walks `cases` SOs; the case writer reads their `cases-observables`.
         //  - The activity-surface reconciliation runner walks
         //    `cases-user-actions` SOs (created-only, no `updated_at`
         //    filter — see `reconciliation/activity_runner.ts`).
@@ -426,6 +439,10 @@ export class CasePlugin
         //    so deleting a data view in space `analytics-1` from a `/reset`
         //    request that arrived in `default` 404s on the existence check
         //    (even with `force: true`).
+        //  - The reconciliation task lists the hidden `space` SOs to delete
+        //    analytics documents of deleted spaces. Only opted in when Spaces
+        //    is enabled: it registers the type, and opting in an unregistered
+        //    type throws.
         // The cases SO types are hidden, so they must be opted in
         // explicitly. `index-pattern` is a globally-registered SO type
         // (data-views plugin); opting it in here grants the internal client
@@ -435,14 +452,17 @@ export class CasePlugin
         // unified `cases-attachments` type is registered unconditionally
         // since #275225), so both are opted in here and the attachments
         // reconciliation runner always walks both source types.
+        const spacesEnabled = plugins.spaces != null;
         const v2InternalRepository = core.savedObjects.createInternalRepository([
           CASE_SAVED_OBJECT,
+          CASE_OBSERVABLE_SAVED_OBJECT,
           CASE_USER_ACTION_SAVED_OBJECT,
           CASE_COMMENT_SAVED_OBJECT,
           CASE_ATTACHMENT_SAVED_OBJECT,
           CASE_TEMPLATE_SAVED_OBJECT,
           CASE_FIELD_DEFINITION_SAVED_OBJECT,
           'index-pattern',
+          ...(spacesEnabled ? ['space'] : []),
         ]);
         const v2InternalSavedObjectsClient = new SavedObjectsClient(v2InternalRepository);
         void this.casesAnalyticsV2Service.start({
@@ -450,6 +470,7 @@ export class CasePlugin
           taskManager: plugins.taskManager,
           internalSavedObjectsClient: v2InternalSavedObjectsClient,
           dataViewsService: plugins.dataViews,
+          spacesEnabled,
         });
       }
     }
@@ -557,7 +578,7 @@ export class CasePlugin
       // `context.core` + the space id just to reach a no-op.
       if (this.caseConfig.analyticsV2.enabled) {
         const coreContext = await context.core;
-        const spaceId = spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+        const spaceId = request.spaceId;
         this.casesAnalyticsV2Service?.ensureDataViewForSpace({
           spaceId,
           request,

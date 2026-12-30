@@ -7,7 +7,14 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorMetadata } from '@kbn/connector-specs';
+import type { ActionScope, ConnectorMetadata } from '@kbn/connector-specs';
+
+export interface ConnectorActionDef {
+  name: string;
+  description?: string;
+  isTool: boolean;
+  scope?: ActionScope;
+}
 
 /**
  * Wire JSON from GET /internal/actions/connector_types/{id}/spec
@@ -23,9 +30,18 @@ export interface ConnectorSpecWireResponse {
     icon?: string;
     docs_url?: string;
     is_technical_preview?: boolean;
+    spec_version?: string;
   };
   schema: Record<string, unknown>;
   is_testable: boolean;
+  actions?: ConnectorActionWireDef[];
+}
+
+export interface ConnectorActionWireDef {
+  name: string;
+  description?: string;
+  is_tool: boolean;
+  scope?: ActionScope;
 }
 
 /** Client-side connector spec after normalising API casing. */
@@ -33,6 +49,7 @@ export interface ConnectorSpecResponse {
   metadata: ConnectorMetadata;
   schema: Record<string, unknown>;
   isTestable: boolean;
+  actions?: ConnectorActionDef[];
 }
 
 export function transformConnectorSpecResponse(
@@ -44,6 +61,7 @@ export function transformConnectorSpecResponse(
     supported_feature_ids: supportedFeatureIds,
     docs_url: docsUrl,
     is_technical_preview: isTechnicalPreview,
+    spec_version: specVersion,
     icon,
     description,
     id,
@@ -56,11 +74,22 @@ export function transformConnectorSpecResponse(
       description,
       minimumLicense: minimumLicense as ConnectorMetadata['minimumLicense'],
       supportedFeatureIds: supportedFeatureIds as ConnectorMetadata['supportedFeatureIds'],
+      ...(specVersion !== undefined ? { specVersion } : {}),
       ...(icon !== undefined ? { icon } : {}),
       ...(docsUrl !== undefined ? { docsUrl } : {}),
       ...(isTechnicalPreview !== undefined ? { isTechnicalPreview } : {}),
     },
     schema: wire.schema,
-    isTestable: wire.is_testable,
+    isTestable: wire.is_testable ?? false,
+    ...(wire.actions !== undefined
+      ? {
+          actions: wire.actions.map(({ name, description: desc, is_tool: isTool, scope }) => ({
+            name,
+            isTool,
+            ...(desc !== undefined ? { description: desc } : {}),
+            ...(scope !== undefined ? { scope } : {}),
+          })),
+        }
+      : {}),
   };
 }

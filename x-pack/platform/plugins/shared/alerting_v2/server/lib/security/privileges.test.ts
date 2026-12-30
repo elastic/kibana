@@ -50,29 +50,42 @@ describe('registerFeaturePrivileges', () => {
 
     expect(rulesFeature.category).toEqual({
       id: 'alerting',
-      label: 'Alerting V2',
+      label: 'Universal Alerting',
       order: 1000,
-      euiIconType: 'watchesApp',
+      euiIconType: 'warning',
     });
   });
 
-  it('describes access for every experimental feature', () => {
+  it('describes access for every feature', () => {
     expect(getRegisteredFeature(ALERTING_V2_FEATURES.rules.id).description).toBe(
-      'Experimental. Controls access to rules in the experimental alerting system.'
+      'Controls access to rules in the alerting system.'
     );
     expect(getRegisteredFeature(ALERTING_V2_FEATURES.alerts.id).description).toBe(
-      'Experimental. Controls access to alerts in the experimental alerting system.'
+      'Controls access to alerts in the alerting system.'
     );
     expect(getRegisteredFeature(ALERTING_V2_FEATURES.actionPolicies.id).description).toBe(
-      'Experimental. Controls access to action policies in the experimental alerting system.'
+      'Controls access to action policies in the alerting system.'
     );
     expect(getRegisteredFeature(ALERTING_V2_FEATURES.executionHistory.id).description).toBe(
-      'Experimental. Controls access to execution history in the experimental alerting system.'
+      'Controls access to execution history in the alerting system.'
     );
 
     for (const feature of Object.values(ALERTING_V2_FEATURES)) {
       expect(getRegisteredFeature(feature.id).privilegesTooltip).toBeUndefined();
     }
+  });
+
+  it('grants write access to external sources on alerts `all` and read access on alerts `read`', () => {
+    const alertsFeature = getRegisteredFeature(ALERTING_V2_FEATURES.alerts.id);
+
+    expect(alertsFeature.privileges?.all.savedObject).toEqual({
+      all: ['alerting_external_source'],
+      read: [],
+    });
+    expect(alertsFeature.privileges?.read.savedObject).toEqual({
+      all: [],
+      read: ['alerting_external_source'],
+    });
   });
 
   it('forwards the `alerts` privilege to the `all` and `read` privileges of the alerts feature', () => {
@@ -127,6 +140,35 @@ describe('registerFeaturePrivileges', () => {
     expect(executionHistoryFeature.privileges?.read.aiIndex).toBeUndefined();
   });
 
+  describe('user profile lookup', () => {
+    /* Features whose pages render people (assignees, acknowledged by, created by, ...)
+     * must grant the platform-owned tag gating POST /internal/security/user_profile/_bulk_get. */
+    it.each([
+      [ALERTING_V2_FEATURES.rules.id, 'all'],
+      [ALERTING_V2_FEATURES.rules.id, 'read'],
+      [ALERTING_V2_FEATURES.alerts.id, 'all'],
+      [ALERTING_V2_FEATURES.alerts.id, 'read'],
+      [ALERTING_V2_FEATURES.actionPolicies.id, 'all'],
+      [ALERTING_V2_FEATURES.actionPolicies.id, 'read'],
+    ] as const)(
+      'grants `bulkGetUserProfiles` on the "%s" feature `%s` privilege',
+      (featureId, level) => {
+        const registered = getRegisteredFeature(featureId);
+
+        expect(registered.privileges?.[level].api).toContain('bulkGetUserProfiles');
+      }
+    );
+
+    it('does not grant `bulkGetUserProfiles` on the execution history feature', () => {
+      const executionHistoryFeature = getRegisteredFeature(
+        ALERTING_V2_FEATURES.executionHistory.id
+      );
+
+      expect(executionHistoryFeature.privileges?.all.api).not.toContain('bulkGetUserProfiles');
+      expect(executionHistoryFeature.privileges?.read.api).not.toContain('bulkGetUserProfiles');
+    });
+  });
+
   describe('management app gating', () => {
     // Regression: without these declarations Kibana Core treats each
     // alerting_v2 management app as unowned/public within Management, which
@@ -139,11 +181,12 @@ describe('registerFeaturePrivileges', () => {
       [ALERTING_V2_FEATURES.executionHistory.id, [ALERTING_V2_EXECUTION_HISTORY_APP_ID]],
     ])('gates the "%s" feature behind the %j management app(s)', (featureId, expectedApps) => {
       const registered = getRegisteredFeature(featureId);
-      const expectedManagement = { [ALERTING_V2_SECTION_ID]: expectedApps };
+      const ownedManagement = { [ALERTING_V2_SECTION_ID]: expectedApps };
+      const readManagement = { [ALERTING_V2_SECTION_ID]: [expectedApps[0]] };
 
-      expect(registered.management).toEqual(expectedManagement);
-      expect(registered.privileges?.all.management).toEqual(expectedManagement);
-      expect(registered.privileges?.read.management).toEqual(expectedManagement);
+      expect(registered.management).toEqual(ownedManagement);
+      expect(registered.privileges?.all.management).toEqual(ownedManagement);
+      expect(registered.privileges?.read.management).toEqual(readManagement);
     });
 
     it.each(Object.values(ALERTING_V2_FEATURES).map((f) => [f.id, f.managementApp]))(

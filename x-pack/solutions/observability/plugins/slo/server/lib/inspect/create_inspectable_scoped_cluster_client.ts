@@ -93,6 +93,10 @@ export async function getScopedClusterClientWithInspect({
   request: KibanaRequest;
   isDev: boolean;
 }): Promise<IScopedClusterClient> {
+  if (!inspectableEsQueriesMap.has(request)) {
+    return scopedClusterClient;
+  }
+
   let isInspectorEnabled = false;
   try {
     isInspectorEnabled = (await uiSettingsClient.get<boolean>(enableInspectEsQueries)) || isDev;
