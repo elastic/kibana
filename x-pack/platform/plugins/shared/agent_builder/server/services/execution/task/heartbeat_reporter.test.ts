@@ -17,7 +17,6 @@ const createMockExecutionClient = (
     create: jest.fn(),
     get: jest.fn(),
     updateStatus: jest.fn(),
-    appendEvents: jest.fn(),
     updateHeartbeat: jest.fn().mockResolvedValue(undefined),
     peek: jest.fn(),
     readEvents: jest.fn(),
