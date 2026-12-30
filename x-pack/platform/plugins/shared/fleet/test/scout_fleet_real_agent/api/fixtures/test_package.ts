@@ -11,6 +11,8 @@ import os from 'os';
 import path from 'path';
 
 const API_VERSION_HEADER = { 'elastic-api-version': '2023-10-31' };
+const UPLOAD_ATTEMPTS = 5;
+const UPLOAD_RETRY_DELAY_MS = 5000;
 
 // The test packages of the Fleet API integration tests. Some are copies of packages of the registry
 // with an agent version condition added, which the packages of the registry do not have (yet).
@@ -62,12 +64,26 @@ export const uploadTestPackage = async (
       { encoding: null }
     );
 
-    await kbnClient.request({
-      method: 'POST',
-      path: '/api/fleet/epm/packages',
-      headers: { ...API_VERSION_HEADER, 'content-type': 'application/gzip' },
-      body: archive,
-    });
+    // Fleet accepts one upload every 10 seconds: retry while it answers with too many requests
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await kbnClient.request({
+          method: 'POST',
+          path: '/api/fleet/epm/packages',
+          headers: { ...API_VERSION_HEADER, 'content-type': 'application/gzip' },
+          body: archive,
+        });
+        break;
+      } catch (error) {
+        const isTooManyRequests =
+          (error as { status?: number }).status === 429 ||
+          String(error).includes('Too many requests');
+        if (attempt >= UPLOAD_ATTEMPTS || !isTooManyRequests) {
+          throw error;
+        }
+        await new Promise((resolve) => setTimeout(resolve, UPLOAD_RETRY_DELAY_MS));
+      }
+    }
   } finally {
     await fs.rm(workDir, { recursive: true, force: true });
   }

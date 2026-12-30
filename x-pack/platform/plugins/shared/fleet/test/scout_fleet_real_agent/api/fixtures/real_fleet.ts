@@ -13,7 +13,7 @@ import type { EsClient, ScoutLogger } from '@kbn/scout';
 const API_VERSION_HEADER = { 'elastic-api-version': '2023-10-31' };
 const FLEET_SERVER_CONTAINER = 'scout-fleet-server';
 const AGENT_IMAGE = 'docker.elastic.co/elastic-agent/elastic-agent';
-const ARTIFACTS_API_VERSIONS_URL = 'https://artifacts-api.elastic.co/v1/versions';
+const AGENT_IMAGE_REGISTRY_AUTH_URL = 'https://docker-auth.elastic.co/auth';
 const FLEET_SERVER_TIMEOUT_MS = 3 * 60 * 1000;
 const AGENT_ONLINE_TIMEOUT_MS = 3 * 60 * 1000;
 export const REAL_FLEET_SETUP_TIMEOUT_MS = 10 * 60 * 1000;
@@ -95,17 +95,29 @@ const getAgentVersion = async (kbnClient: KbnClientLike): Promise<string> => {
   return `${version.number}${isSnapshot ? '-SNAPSHOT' : ''}`;
 };
 
-const hasAgentImage = async (version: string): Promise<boolean> =>
-  execa('docker', ['manifest', 'inspect', `${AGENT_IMAGE}:${version}`]).then(
-    () => true,
-    () => false
+/** The published tags of the agent image, from the registry, which accepts anonymous pulls. */
+const listAgentImageTags = async (): Promise<string[]> => {
+  const repository = AGENT_IMAGE.replace('docker.elastic.co/', '');
+  const tokenResponse = await fetch(
+    `${AGENT_IMAGE_REGISTRY_AUTH_URL}?service=token-service&scope=repository:${repository}:pull`
   );
+  if (!tokenResponse.ok) {
+    throw new Error(`Getting a registry token failed: ${tokenResponse.status}`);
+  }
+  const { token } = (await tokenResponse.json()) as { token: string };
+  const tagsResponse = await fetch(`https://docker.elastic.co/v2/${repository}/tags/list`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!tagsResponse.ok) {
+    throw new Error(`Listing the agent image tags failed: ${tagsResponse.status}`);
+  }
+  return ((await tagsResponse.json()) as { tags: string[] }).tags;
+};
 
 /**
  * Resolves the agent image of the newest minor version older than `currentVersion` that `range`
  * accepts, such as `<major>.x` for the previous minor or `<major - 1>.x` for the last minor of the
- * previous major. The artifacts API also lists versions whose image is not published yet: the newest
- * released patch with an image is used, and a snapshot of the same minor when there is none.
+ * previous major: its newest released patch, or its newest snapshot when no patch is released yet.
  * `envVar` overrides the resolution.
  */
 export const resolveOlderAgentVersion = async (
@@ -118,36 +130,29 @@ export const resolveOlderAgentVersion = async (
     return override;
   }
   const current = semver.coerce(currentVersion)!;
-  const response = await fetch(ARTIFACTS_API_VERSIONS_URL);
-  if (!response.ok) {
-    throw new Error(`Listing the agent versions failed: ${response.status}, set ${envVar}`);
-  }
-  const { versions } = (await response.json()) as { versions: string[] };
-  const olderMinors = versions
-    .map((version) => semver.parse(version))
+  const tags = await listAgentImageTags().catch((error) => {
+    throw new Error(`${error.message}, set ${envVar}`);
+  });
+  const olderMinors = tags
+    // released `x.y.z` and snapshot `x.y.z-SNAPSHOT` images, not the build or architecture ones
+    .filter((tag) => /^\d+\.\d+\.\d+(-SNAPSHOT)?$/.test(tag))
+    .map((tag) => semver.parse(tag)!)
     .filter(
-      (version): version is semver.SemVer =>
-        version !== null &&
+      (version) =>
         semver.satisfies(version.version, range, { includePrerelease: true }) &&
         (version.major < current.major ||
           (version.major === current.major && version.minor < current.minor))
     )
     .sort(semver.rcompare);
   if (!olderMinors.length) {
-    throw new Error(`No agent version older than ${currentVersion} in ${range}, set ${envVar}`);
+    throw new Error(`No agent image older than ${currentVersion} in ${range}, set ${envVar}`);
   }
   const { major, minor } = olderMinors[0];
   const candidates = olderMinors.filter(
     (version) => version.major === major && version.minor === minor
   );
-  const released = candidates.filter(({ prerelease }) => prerelease.length === 0);
-  const snapshots = candidates.filter(({ prerelease }) => prerelease[0] === 'SNAPSHOT');
-  for (const { raw } of [...released, ...snapshots]) {
-    if (await hasAgentImage(raw)) {
-      return raw;
-    }
-  }
-  throw new Error(`No agent image for ${major}.${minor}, set ${envVar}`);
+  // a released patch sorts after the snapshot of the same patch, but not after a newer snapshot
+  return (candidates.find(({ prerelease }) => prerelease.length === 0) ?? candidates[0]).raw;
 };
 
 const removeContainer = async (name: string) => {
