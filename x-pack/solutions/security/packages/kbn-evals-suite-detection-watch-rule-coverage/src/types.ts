@@ -85,4 +85,6 @@ export interface CoverageCheckResult {
   rationale?: string;
   /** One or two sentences. The review shows them in the proposal comment. */
   rationaleSummary?: string;
+  /** The rules the search handed the check, best first. Absent when the review has no search step. */
+  candidates?: Array<{ ruleId: string; name: string }>;
 }

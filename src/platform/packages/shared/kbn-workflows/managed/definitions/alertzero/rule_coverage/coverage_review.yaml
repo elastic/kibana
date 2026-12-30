@@ -406,7 +406,8 @@ steps:
     plugin-id: alertzero_detection_coverage
     aggregate-by: alertzero_parent
     if: "${{ steps.gap.output.ready == true }}"
-    # Without terms the searches still run on the technique, and `find_candidates` decides.
+    # Without terms the search would rank hundreds of rules on the technique alone, which could
+    # read as "no rule covers this". The search and the check skip, and the gap stays pending.
     on-failure:
       continue: true
     with:
@@ -444,14 +445,14 @@ steps:
 
   - name: find_candidates
     type: security.findCoverageCandidates
-    if: "${{ steps.gap.output.ready == true }}"
+    if: "${{ steps.gap.output.ready == true and steps.extract_search_terms.error == null }}"
     # A failed search must not turn into "no rule covers this". `coverage_check` does not
     # run, so the gap stays pending.
     on-failure:
       continue: true
     with:
-      # The gap's own label is searched too, so a failed terms call still searches something.
-      techniques: "${{ steps.extract_search_terms.output.content.techniques | default: '' | join: ',' | append: ',' | append: steps.gap.output.technique | split: ',' }}"
+      # The gap's own label goes first: the step keeps three ids, so the model's can't push it out.
+      techniques: "${{ steps.gap.output.technique | default: '' | split: ',' | concat: steps.extract_search_terms.output.content.techniques | compact }}"
       phrases: "${{ steps.extract_search_terms.output.content.phrases }}"
       word: "{{ steps.extract_search_terms.output.content.word | truncate: 100, '' }}"
       limit: 10
@@ -468,7 +469,7 @@ steps:
     aggregate-by: alertzero_parent
     timeout: "10m"
     # Runs only when the read found the indicator, it has content, and the searches ran.
-    if: "${{ steps.gap.output.ready == true and steps.find_candidates.error == null }}"
+    if: "${{ steps.gap.output.ready == true and steps.extract_search_terms.error == null and steps.find_candidates.error == null }}"
     # A failed check must not kill the run here: with no verdict, no route below matches,
     # and `note_failure` tells the analyst why. Never fall through into an action.
     on-failure:
@@ -767,6 +768,13 @@ steps:
         **On approval**
         The agent applies nothing. If you approve, you acknowledge the follow-up. If you approve or dismiss, the gap is removed from future coverage checks.
 
+  # Which drafting attempt this review is for the gap. `record_creation_attempt` stores it
+  # after a draft that may pass next time, or a drafting run that failed.
+  - name: creation_attempt
+    type: data.set
+    with:
+      number: "${{ steps.read_ki.output.hits.hits[0]._source.attributes.creation_attempts | default: 0 | plus: 1 }}"
+
   # Step 6 of 10: propose the fix, one case per verdict. A missing or unknown verdict
   # matches no case and goes to the default, never to rule creation. Inside a case the
   # investigation exists (its create step has no on-failure), so no step re-checks it.
@@ -785,8 +793,11 @@ steps:
         steps:
           # The creation worker drafts the rule and proposes it on this investigation,
           # so the analyst sees one record for the gap whichever route it takes.
+          # A gap that used up its attempts (failed runs count too) is not drafted again:
+          # `creation_exhausted` retires it.
           - name: run_rule_creation
             type: workflow.execute
+            if: "${{ steps.creation_attempt.output.number <= consts.max_creation_attempts }}"
             on-failure:
               continue: true
             with:
@@ -1171,13 +1182,6 @@ steps:
     on-failure:
       continue: true
 
-  # Which drafting attempt this review is for the gap. `record_creation_attempt` stores it
-  # when the draft may pass next time.
-  - name: creation_attempt
-    type: data.set
-    with:
-      number: "${{ steps.read_ki.output.hits.hits[0]._source.attributes.creation_attempts | default: 0 | plus: 1 }}"
-
   # Step 8 of 10: decide whether each approved action was applied, and whether anyone
   # decided at all. The gate's `succeeded` only says the action workflow completed;
   # each flag below also reads the re-read rule, so a re-read that failed or found the
@@ -1247,6 +1251,12 @@ steps:
           and steps.run_rule_creation.output.no_rule != true
           and steps.run_rule_creation.output.proposed != true
           and steps.creation_attempt.output.number < consts.max_creation_attempts }}
+      # A failed drafting run (a timeout, a model error) still spent tokens, so it counts. A
+      # missing model ran nothing and is fixed in settings, so it doesn't.
+      creation_failed_counted: >-
+        ${{ steps.coverage_check.output.structured_output.verdict == 'no_coverage'
+          and steps.run_rule_creation.error != null
+          and not (steps.run_rule_creation.error.message contains 'No connector available') }}
       creation_exhausted: >-
         ${{ steps.coverage_check.output.structured_output.verdict == 'no_coverage'
           and steps.run_rule_creation.error == null
@@ -1428,16 +1438,16 @@ steps:
               investigation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
               close_reason: other
 
-  # Count a draft that may pass next time, so the gap is retired once it reaches the cap
-  # (`creation_exhausted`). A failed write leaves the count where it was, and the next
-  # sweep tries again. When Hunt re-hunts the report while the gap is pending, it rewrites
+  # Count a draft that may pass next time, or a drafting run that failed, so the gap is
+  # retired once it reaches the cap (`creation_exhausted`, or no draft at all after it). A
+  # failed write leaves the count where it was, and the next sweep tries again. When Hunt re-hunts the report while the gap is pending, it rewrites
   # the whole gap and the count starts over. That is on purpose: the rewrite brings new
   # evidence, so drafting gets fresh attempts, and Hunt's own retry cap bounds the rewrites.
   - name: record_creation_attempt
     type: context-engine.updateKi
     on-failure:
       continue: true
-    if: "${{ steps.resolve_outcome.output.creation_retry == true }}"
+    if: "${{ steps.resolve_outcome.output.creation_retry == true or steps.resolve_outcome.output.creation_failed_counted == true }}"
     with:
       ai_index_id: "{{ inputs.ai_index_id }}"
       ki_id: "{{ inputs.ki_id }}"
@@ -1504,7 +1514,7 @@ steps:
       # Or the indicator has no content, so `mark_invalid` retires it without a check.
       # Or the check ran and returned no verdict. In each case nobody was asked about a fix.
       check_error: >-
-        {% if steps.read_ki.output.hits.total.value == 0 %}knowledge indicator not found in this space{% elsif steps.gap.output.ready != true %}knowledge indicator has no content{% elsif steps.coverage_check.output.structured_output.verdict == null or steps.coverage_check.output.structured_output.verdict == '' %}coverage_check produced no verdict{% if steps.find_candidates.error != null %}: {{ steps.find_candidates.error.message }}{% elsif steps.coverage_check.error != null %}: {{ steps.coverage_check.error.message }}{% endif %}{% endif %}
+        {% if steps.read_ki.output.hits.total.value == 0 %}knowledge indicator not found in this space{% elsif steps.gap.output.ready != true %}knowledge indicator has no content{% elsif steps.coverage_check.output.structured_output.verdict == null or steps.coverage_check.output.structured_output.verdict == '' %}coverage_check produced no verdict{% if steps.extract_search_terms.error != null %}: {{ steps.extract_search_terms.error.message }}{% elsif steps.find_candidates.error != null %}: {{ steps.find_candidates.error.message }}{% elsif steps.coverage_check.error != null %}: {{ steps.coverage_check.error.message }}{% endif %}{% endif %}
       # Set when the rule-creation run failed. The indicator then stays pending and the next
       # sweep opens a new review; this is the only record of why.
       creation_error: >-
@@ -1512,7 +1522,8 @@ steps:
       # Errors are cut to 2000 characters: `system-alertzero-journal-note` rejects messages over 8000.
       note: |-
         {%- assign verdict = steps.coverage_check.output.structured_output.verdict -%}
-        {%- assign check_cause = steps.find_candidates.error.message | default: steps.coverage_check.error.message -%}
+        {%- assign search_cause = steps.extract_search_terms.error.message | default: steps.find_candidates.error.message -%}
+        {%- assign check_cause = search_cause | default: steps.coverage_check.error.message -%}
         {%- assign cause = check_cause | default: steps.run_rule_creation.error.message -%}
         {%- if steps.find_or_create_investigation.output.investigationConversationId != null -%}
         {%- if verdict == null or verdict == '' -%}

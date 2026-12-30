@@ -25,6 +25,7 @@ import {
   COVERAGE_REVIEW_WORKFLOW_ID,
   EVAL_INDICATOR_TAG,
   EVAL_SPACE_ID,
+  FIND_CANDIDATES_STEP_ID,
   INVESTIGATION_STEP_ID,
   SEARCH_TERMS_STEP_ID,
   WORKFLOWS_API_VERSION,
@@ -136,6 +137,13 @@ export const extractCoverageCheck = (
   }
 
   const { prebuilt_version: prebuiltVersion } = structured;
+  const found = stepOutput(steps, FIND_CANDIDATES_STEP_ID)?.candidates;
+  const candidates = Array.isArray(found)
+    ? found.flatMap((candidate) => {
+        const ruleId = asString(asRecord(candidate)?.rule_id);
+        return ruleId ? [{ ruleId, name: asString(asRecord(candidate)?.name) ?? '' }] : [];
+      })
+    : undefined;
   return {
     checkFailed: false,
     connectorId,
@@ -146,6 +154,7 @@ export const extractCoverageCheck = (
     prebuiltVersion: typeof prebuiltVersion === 'number' ? prebuiltVersion : undefined,
     rationale: asString(structured.rationale),
     rationaleSummary: asString(structured.rationale_summary),
+    candidates,
   };
 };
 

@@ -59,6 +59,24 @@ describe('extractCoverageCheck', () => {
     });
   });
 
+  it('reads the candidates the search handed the check, and none without a search step', () => {
+    const candidates: Array<Record<string, string | number>> = [
+      { rule_id: 'r-1', name: 'First', score: 9 },
+      { name: 'No id' },
+      { rule_id: 'r-2', name: 'Second' },
+    ];
+    expect(
+      extractCoverageCheck([
+        step({ stepId: 'find_candidates', output: { candidates } }),
+        step({ output }),
+      ]).candidates
+    ).toEqual([
+      { ruleId: 'r-1', name: 'First' },
+      { ruleId: 'r-2', name: 'Second' },
+    ]);
+    expect(extractCoverageCheck([step({ output })]).candidates).toBeUndefined();
+  });
+
   it('retains zero and ignores invalid or absent token counts', () => {
     expect(
       extractCoverageCheck([

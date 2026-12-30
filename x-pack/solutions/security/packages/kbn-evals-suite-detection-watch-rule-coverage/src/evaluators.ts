@@ -26,6 +26,7 @@ export const COVERAGE_EVALUATOR_NAMES = {
   verdict: 'Verdict',
   ruleMatch: 'Rule Match',
   installable: 'Installable',
+  candidateRecall: 'Candidate Recall',
 } as const;
 
 export const COVERAGE_ERROR_LABELS = {
@@ -349,6 +350,42 @@ export const createRationaleEvaluator = ({
   };
 };
 
+/**
+ * 1 when the search handed the check the primary rule or an accepted alternate, so a miss can be
+ * told apart: a 0 here is the search's, a 0 in Rule Match with a 1 here is the judge's.
+ */
+export const createCandidateRecallEvaluator = (): CoverageEvaluator => ({
+  name: COVERAGE_EVALUATOR_NAMES.candidateRecall,
+  kind: 'CODE',
+  direction: 'maximize',
+  evaluate: async ({ output: { candidates, runError }, expected }) => {
+    if (!expected.primaryRule) {
+      return { score: null, label: 'N/A', explanation: 'The example expects no rule' };
+    }
+    if (runError || !candidates) {
+      return {
+        score: null,
+        label: runError ? COVERAGE_ERROR_LABELS.run : 'no_search',
+        explanation: runError ?? 'The review ran no candidate search',
+      };
+    }
+    const rank = candidates.findIndex(({ ruleId, name }) =>
+      ['primary', 'alternate'].includes(classifyRuleMatch({ ruleId, ruleName: name }, expected))
+    );
+    return rank >= 0
+      ? {
+          score: 1,
+          label: 'found',
+          explanation: `Candidate ${rank + 1} of ${candidates.length} is "${candidates[rank].name}"`,
+        }
+      : {
+          score: 0,
+          label: 'missed',
+          explanation: `None of ${candidates.length} candidates is "${expected.primaryRule.name}" or an alternate`,
+        };
+  },
+});
+
 /** All evaluators of one experiment. They share one rule lookup. */
 export const createCoverageEvaluators = ({
   evaluators,
@@ -362,6 +399,7 @@ export const createCoverageEvaluators = ({
     createVerdictEvaluator(),
     createRuleMatchEvaluator(rules),
     createInstallableEvaluator(rules),
+    createCandidateRecallEvaluator(),
     createRationaleEvaluator({ evaluators, rules }),
     createReportedTokenEvaluator('reported_input_tokens', 'inputTokens'),
     createReportedTokenEvaluator('reported_output_tokens', 'outputTokens'),
