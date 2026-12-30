@@ -13,6 +13,7 @@ import { mapCircuitBreaker } from './mappers/circuit_breaker_mapper';
 import { mapUnknownIndex } from './mappers/unknown_index_mapper';
 import { mapUnknownColumn } from './mappers/unknown_column_mapper';
 import { mapMissingDataSource } from './mappers/missing_data_source_mapper';
+import { mapUnauthorizedIndex } from './mappers/unauthorized_index_mapper';
 
 /** Checked in order: the first mapper that recognizes the error wins. */
 const PANEL_MESSAGE_MAPPERS: readonly PanelMessageMapper[] = [
@@ -20,6 +21,7 @@ const PANEL_MESSAGE_MAPPERS: readonly PanelMessageMapper[] = [
   mapUnknownColumn,
   mapMissingDataSource,
   mapCircuitBreaker,
+  mapUnauthorizedIndex,
 ];
 
 /** Returns the standard message a panel shows for an error, or undefined to keep the existing error rendering. */
