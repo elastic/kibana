@@ -27,4 +27,4 @@ export {
   type HttpIntegrationServiceSetupContractMock,
   type HttpIntegrationServiceStartContractMock,
   type HttpIntegrationServiceStopContractMock,
-} from './src/test_utils';
+} from './src/test_utils.mock';
