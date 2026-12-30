@@ -6,7 +6,7 @@
  */
 
 import React, { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { AutomationTriggerSection } from './trigger_section';
 import type { TriggerFormValues } from '../automation_form_values';
@@ -25,6 +25,9 @@ jest.mock('../../../hooks/use_global_limit', () => ({
   useGlobalLimit: () => ({ isReached: false }),
 }));
 const mockUseRuleCatalog = jest.fn();
+jest.mock('../../../../../data/rules/use_rule_types', () => ({
+  useRuleTypes: () => ({ data: [] }),
+}));
 jest.mock('../../../../../data/rules/use_rule_catalog', () => ({
   useRuleCatalog: () => mockUseRuleCatalog(),
 }));
@@ -46,6 +49,10 @@ const legacyPatternTrigger: TriggerFormValues = {
   severities: [],
   alertSources: [],
   alertSourceMode: 'include',
+  ruleTypeIds: [],
+  actionGroups: [],
+  messageFilter: '',
+  messageFilterRegex: false,
 };
 
 const onTriggerChange = jest.fn();
@@ -145,6 +152,14 @@ describe('AutomationTriggerSection', () => {
     expect(screen.getByRole('textbox', { name: 'Instructions' })).toBeValid();
   });
 
+  it('keeps the existing rule selection when reselecting Alert triggered', async () => {
+    render(<TriggerSection initialTrigger={legacyPatternTrigger} />);
+    await selectTrigger('automationChangeTrigger', 'Alert triggered');
+
+    expect(screen.getByTestId('automationRulePicker')).toHaveTextContent('cpu');
+    expect(screen.getByTestId('automationAlertSources')).toHaveTextContent('any source');
+  });
+
   it('removes the trigger', async () => {
     render(<TriggerSection />);
     await selectTrigger('automationAddTrigger', 'Alert triggered');
@@ -160,6 +175,9 @@ describe('AutomationTriggerSection', () => {
     await selectTrigger('automationAddTrigger', 'Alert triggered');
 
     expect(screen.getByText('When an alert')).toBeInTheDocument();
+    expect(screen.getByTestId('automationAlertSources')).toAppearBefore(
+      screen.getByTestId('automationRulePicker')
+    );
     expect(screen.getByTestId('automationDailyLimit')).toHaveValue(20);
 
     fireEvent.click(screen.getByTestId('automationRulePicker'));
@@ -168,6 +186,89 @@ describe('AutomationTriggerSection', () => {
     expect(screen.getByTestId('automationRulePicker')).toHaveTextContent('CPU usage high');
     expect(screen.getByText('changes to')).toBeInTheDocument();
     expect(screen.getByText('Active')).toBeInTheDocument();
+  });
+
+  it.each(['elastic.significant_events', 'external', 'datadog'])(
+    'hides the rule picker for the source %s',
+    (source) => {
+      render(
+        <TriggerSection
+          initialTrigger={{ ...legacyPatternTrigger, alertSources: [source], ruleNamePattern: '' }}
+        />
+      );
+      expect(screen.queryByTestId('automationRulePicker')).not.toBeInTheDocument();
+    }
+  );
+
+  it.each([
+    { ruleNamePattern: 'cpu', ruleNames: [], ruleTags: [], label: 'cpu' },
+    { ruleNamePattern: '', ruleNames: ['Disk full'], ruleTags: [], label: 'Disk full' },
+    { ruleNamePattern: '', ruleNames: [], ruleTags: ['unknown-tag'], label: 'unknown-tag' },
+  ])(
+    'clears saved filters for a ruleless source using the rule picker ($label)',
+    async ({ label, ...filters }) => {
+      render(
+        <TriggerSection
+          initialTrigger={{
+            ...legacyPatternTrigger,
+            alertSources: ['elastic.significant_events'],
+            ...filters,
+          }}
+        />
+      );
+
+      const rules = screen.getByTestId('automationRulePicker');
+      expect(rules).toHaveTextContent(label);
+      fireEvent.click(rules);
+      fireEvent.click(await screen.findByTestId('automationRuleClear'));
+      expect(lastTrigger()).toMatchObject({ ruleNamePattern: '', ruleNames: [], ruleTags: [] });
+      expect(screen.queryByTestId('automationRulePicker')).not.toBeInTheDocument();
+    }
+  );
+
+  it('shows saved rule filters for ruleless sources in read-only details', () => {
+    render(
+      <TriggerSection
+        initialTrigger={{
+          ...legacyPatternTrigger,
+          alertSources: ['elastic.significant_events'],
+          ruleNames: ['Disk full'],
+          ruleTags: ['infra'],
+        }}
+        readOnly
+      />
+    );
+
+    expect(screen.getByText('cpu, Disk full, infra')).toBeInTheDocument();
+    expect(screen.queryByTestId('automationRulePicker')).not.toBeInTheDocument();
+  });
+
+  it('clears rule filters when switching to Significant events', async () => {
+    render(<TriggerSection initialTrigger={legacyPatternTrigger} />);
+
+    fireEvent.click(screen.getByTestId('automationAlertSources'));
+    fireEvent.click(
+      within(screen.getByTestId('automationAlertSourcesInput')).getByRole('combobox')
+    );
+    fireEvent.click(await screen.findByRole('option', { name: 'Significant events' }));
+
+    expect(screen.queryByTestId('automationRulePicker')).not.toBeInTheDocument();
+    expect(lastTrigger()).toMatchObject({
+      alertSources: ['elastic.significant_events'],
+      ruleNamePattern: '',
+      ruleNames: [],
+      ruleTags: [],
+    });
+  });
+
+  it.each([
+    { alertSources: ['classic'] },
+    { alertSources: ['internal'] },
+    { alertSources: ['internal', 'elastic.significant_events'] },
+    { alertSources: ['elastic.significant_events'], alertSourceMode: 'exclude' as const },
+  ])('offers the rule picker when the source filter allows rules (%j)', (sourceFilter) => {
+    render(<TriggerSection initialTrigger={{ ...legacyPatternTrigger, ...sourceFilter }} />);
+    expect(screen.getByTestId('automationRulePicker')).toBeInTheDocument();
   });
 
   it('selects rules and tags in the rule picker', async () => {

@@ -34,11 +34,12 @@ feature_flags.overrides:
 In Scout, turn the flag on at runtime with the helpers exported from `shared/`:
 
 ```ts
+import { tags } from '@kbn/scout-oblt';
 import { enableServiceMapGrouping, removeServiceMapGroupingOverride } from '../../shared';
 
 test.describe(
   'Service map grouping',
-  { tag: ['@local-stateful-classic', '@local-serverless-observability_complete'] },
+  { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
     test.beforeAll(async ({ apiServices }) => {
       await enableServiceMapGrouping(apiServices);
@@ -53,8 +54,19 @@ test.describe(
 );
 ```
 
-- These tests can only run on local servers, so tag them with the `@local-*` tags as above rather than `tags.stateful.classic` or `tags.serverless.observability.complete`. The helpers call `PUT /internal/core/_settings`, which only exists when Kibana runs with `coreApp.allowDynamicConfigOverrides: true`. Local Scout servers set it, but Cloud deployments (ECH and MKI) don't, so the request fails with a 404 there.
+- Runtime flag overrides are supported on local Scout servers and Elastic Cloud QA deployments. See the [Scout feature flag documentation](../../../../../../../docs/extend/testing/feature-flags.md).
 - Be mindful of adding these tests in parallel suites. Feature flag overrides apply to the whole Kibana server, so enabling the flag from `ui/parallel_tests/` would also affect the other workers.
 - Always remove the override in teardown, so it doesn't leak into the next suite that runs on the same server.
 
 This section, the helpers and the flag are removed in https://github.com/elastic/kibana/issues/300607.
+
+## Tests behind the traces latency map flag
+
+The latency map on the Traces page is behind the `observability.tracesLatencyMapEnabled` feature flag, which is off by default and also turns the map on in Discover. To turn it on locally, add this to `config/kibana.dev.yml`:
+
+```yaml
+feature_flags.overrides:
+  observability.tracesLatencyMapEnabled: true
+```
+
+In Scout, use `enableTracesLatencyMap` and `removeTracesLatencyMapOverride` from `shared/` the same way as the service map grouping helpers above, with the same limits: local servers only (`@local-*` tags), not in parallel suites, and the override removed in teardown. See `ui/tests/09_traces_latency_map.spec.ts`.

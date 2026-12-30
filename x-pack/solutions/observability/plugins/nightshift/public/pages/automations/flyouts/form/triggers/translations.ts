@@ -25,6 +25,28 @@ export const alertSeverityLabels = {
   }),
 };
 
+export const significantEventTriggerLabels = {
+  whenRaised: i18n.translate(
+    'xpack.nightshift.automations.significantEventTrigger.whenRaisedLabel',
+    {
+      defaultMessage: 'When a significant event is raised',
+    }
+  ),
+  severity: i18n.translate(
+    'xpack.nightshift.automations.significantEventTrigger.severityAriaLabel',
+    {
+      defaultMessage: 'Significant event severity',
+    }
+  ),
+  severityHelp: i18n.translate(
+    'xpack.nightshift.automations.significantEventTrigger.severityDescription',
+    {
+      defaultMessage:
+        'Severity is checked when the event is raised. Later severity changes do not trigger an investigation.',
+    }
+  ),
+};
+
 export const alertSeverityOptions: Record<AlertSeverity, string> = {
   critical: i18n.translate(
     'xpack.nightshift.automations.alertSeverity.criticalDropDownOptionLabel',
@@ -127,13 +149,7 @@ export const triggerLabels = {
   every: i18n.translate('xpack.nightshift.automations.flyout.everyOption', {
     defaultMessage: 'Every…',
   }),
-  whenAnAlert: i18n.translate('xpack.nightshift.automations.flyout.whenAnAlert', {
-    defaultMessage: 'When an alert',
-  }),
   from: i18n.translate('xpack.nightshift.automations.flyout.from', { defaultMessage: 'from' }),
-  changesTo: i18n.translate('xpack.nightshift.automations.flyout.changesTo', {
-    defaultMessage: 'changes to',
-  }),
   active: i18n.translate('xpack.nightshift.automations.activeOption', { defaultMessage: 'Active' }),
   anyRule: i18n.translate('xpack.nightshift.automations.flyout.anyRule', {
     defaultMessage: 'Any rule',
@@ -414,4 +430,54 @@ export const rulePickerLabels = {
         'No {kind, select, tags {tags} other {rules}} match “{query}”{tag, select, none {} other { tagged {tag}}}.',
       values: { kind, query, tag: tag || 'none' },
     }),
+};
+
+export const alertFilterLabels = {
+  anyRuleType: i18n.translate('xpack.nightshift.automations.alertFilters.anyRuleType', {
+    defaultMessage: 'any rule type',
+  }),
+  searchRuleTypes: i18n.translate('xpack.nightshift.automations.alertFilters.searchRuleTypes', {
+    defaultMessage: 'Search rule types',
+  }),
+  ruleTypesLoadError: i18n.translate(
+    'xpack.nightshift.automations.alertFilters.ruleTypesLoadError',
+    { defaultMessage: 'Could not load rule types.' }
+  ),
+  ruleTypeCount: (count: number) =>
+    i18n.translate('xpack.nightshift.automations.alertFilters.ruleTypeCount', {
+      defaultMessage: '{count} rule types',
+      values: { count },
+    }),
+  inActionGroup: i18n.translate('xpack.nightshift.automations.alertFilters.inActionGroup', {
+    defaultMessage: 'in action group',
+  }),
+  searchActionGroups: i18n.translate(
+    'xpack.nightshift.automations.alertFilters.searchActionGroups',
+    { defaultMessage: 'Search action groups' }
+  ),
+  anyActionGroup: i18n.translate('xpack.nightshift.automations.alertFilters.anyActionGroup', {
+    defaultMessage: 'any action group',
+  }),
+  withReason: i18n.translate('xpack.nightshift.automations.alertFilters.withReason', {
+    defaultMessage: 'with reason',
+  }),
+  anyReason: i18n.translate('xpack.nightshift.automations.alertFilters.anyReason', {
+    defaultMessage: 'Any reason',
+  }),
+  reasonContains: i18n.translate('xpack.nightshift.automations.alertFilters.reasonContains', {
+    defaultMessage: 'Reason contains…',
+  }),
+  reasonMatches: i18n.translate('xpack.nightshift.automations.alertFilters.reasonMatches', {
+    defaultMessage: 'Regular expression, for example ^CRITICAL:',
+  }),
+  reasonUnsupported: (ruleTypes: string) =>
+    i18n.translate('xpack.nightshift.automations.alertFilters.reasonUnsupported', {
+      defaultMessage:
+        'Reason filters work for these rule types only: {ruleTypes}. Select only these rule types to filter by reason.',
+      values: { ruleTypes },
+    }),
+  help: i18n.translate('xpack.nightshift.automations.alertFilters.help', {
+    defaultMessage:
+      'Rule type, action group and reason filters apply to Kibana rule alerts only. The reason is the alert message, for example "CRITICAL: The burn rate…". A rule type sets its action group when the alert becomes active.',
+  }),
 };

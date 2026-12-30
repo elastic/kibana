@@ -1,0 +1,3332 @@
+{
+  "components": {
+    "parameters": {
+      "organization-id": {
+        "in": "path",
+        "name": "organization-id",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "ApiAsmApiFinding": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ApiAsmFinding"
+          },
+          {
+            "properties": {
+              "api_endpoint_id": {
+                "type": "string"
+              },
+              "domains": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "endpoint_http_method": {
+                "type": "string"
+              },
+              "endpoint_uri": {
+                "type": "string"
+              },
+              "type": {
+                "enum": [
+                  "api"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "ApiAsmCloudExposureFinding": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ApiAsmFinding"
+          },
+          {
+            "properties": {
+              "type": {
+                "enum": [
+                  "cloud_exposure"
+                ],
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "ApiAsmFinding": {
+        "properties": {
+          "cloud_account_id": {
+            "type": "string"
+          },
+          "cloud_organization_id": {
+            "type": "string"
+          },
+          "cloud_organization_unit_id": {
+            "type": "string"
+          },
+          "cloud_provider": {
+            "type": "string"
+          },
+          "first_seen_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "impact_level": {
+            "enum": [
+              "actively_exploited",
+              "public_exposure",
+              "authenticated_exposure",
+              "indirectly_exposed",
+              "exposed_with_validation_error"
+            ],
+            "type": "string"
+          },
+          "last_evaluation_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "read",
+              "write",
+              "execute"
+            ],
+            "type": "string"
+          },
+          "playbook_id": {
+            "type": "string"
+          },
+          "playbook_title": {
+            "type": "string"
+          },
+          "resource_kind": {
+            "type": "string"
+          },
+          "resource_region": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "cloud_exposure",
+              "api"
+            ],
+            "type": "string"
+          },
+          "upwind_asset_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiAuthenticationDetails": {
+        "properties": {
+          "state": {
+            "enum": [
+              "authenticated",
+              "unauthenticated",
+              "unknown"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiCatalogAsset": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "cloud_account_id": {
+            "type": "string"
+          },
+          "cloud_provider": {
+            "type": "string"
+          },
+          "cloud_resource_id": {
+            "type": "string"
+          },
+          "custom_tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "detection_risk": {
+            "$ref": "#/components/schemas/ApiDetectionRiskData"
+          },
+          "high_privilege_risk": {
+            "$ref": "#/components/schemas/ApiHighPrivilegedRiskData"
+          },
+          "id": {
+            "type": "string"
+          },
+          "k8s_cluster_id": {
+            "type": "string"
+          },
+          "k8s_namespace": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "network_risk": {
+            "$ref": "#/components/schemas/ApiNetworkRiskData"
+          },
+          "private_ip_addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "protected_by": {
+            "type": "string"
+          },
+          "public_ip_addresses": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "region": {
+            "type": "string"
+          },
+          "resource_type": {
+            "type": "string"
+          },
+          "sensitive_data_at_rest": {
+            "$ref": "#/components/schemas/ApiSensitiveData"
+          },
+          "sensitive_data_in_transit": {
+            "$ref": "#/components/schemas/ApiSensitiveData"
+          },
+          "status": {
+            "type": "string"
+          },
+          "sub_category": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "technologies": {
+            "items": {
+              "$ref": "#/components/schemas/ApiTechnology"
+            },
+            "type": "array"
+          },
+          "tls": {
+            "$ref": "#/components/schemas/ApiTlsData"
+          },
+          "vulnerability_risk": {
+            "$ref": "#/components/schemas/ApiVulnerabilityRiskData"
+          }
+        },
+        "type": "object"
+      },
+      "ApiCatalogAssetDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "raw_data": {},
+          "resource_type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiCloudAccountOUScopeCondition": {
+        "properties": {
+          "field": {
+            "deprecated": true,
+            "type": "string"
+          },
+          "operator": {
+            "enum": [
+              "equals",
+              "not_equals",
+              "in",
+              "not_in"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "cloud_account_ou_rule"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "operator",
+          "type",
+          "value"
+        ],
+        "type": "object"
+      },
+      "ApiCloudAccountOrganizationScopeCondition": {
+        "properties": {
+          "field": {
+            "deprecated": true,
+            "type": "string"
+          },
+          "operator": {
+            "enum": [
+              "equals",
+              "not_equals",
+              "in",
+              "not_in"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "cloud_account_organization_rule"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "operator",
+          "type",
+          "value"
+        ],
+        "type": "object"
+      },
+      "ApiCloudAccountScopeCondition": {
+        "properties": {
+          "field": {
+            "deprecated": true,
+            "type": "string"
+          },
+          "operator": {
+            "enum": [
+              "equals",
+              "not_equals",
+              "in",
+              "not_in"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "cloud_account_rule"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "operator",
+          "type",
+          "value"
+        ],
+        "type": "object"
+      },
+      "ApiCloudProviderScopeCondition": {
+        "properties": {
+          "field": {
+            "deprecated": true,
+            "type": "string"
+          },
+          "operator": {
+            "enum": [
+              "equals",
+              "not_equals",
+              "in",
+              "not_in"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "cloud_provider_rule"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "operator",
+          "type",
+          "value"
+        ],
+        "type": "object"
+      },
+      "ApiClusterIdScopeCondition": {
+        "properties": {
+          "field": {
+            "deprecated": true,
+            "type": "string"
+          },
+          "operator": {
+            "enum": [
+              "equals",
+              "not_equals",
+              "in",
+              "not_in"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "cluster_id_rule"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "operator",
+          "type",
+          "value"
+        ],
+        "type": "object"
+      },
+      "ApiConfigurationFinding": {
+        "properties": {
+          "evaluation_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "first_seen_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "framework": {
+            "$ref": "#/components/schemas/ApiConfigurationFramework"
+          },
+          "id": {
+            "type": "string"
+          },
+          "resource": {
+            "$ref": "#/components/schemas/ApiConfigurationResource"
+          },
+          "risk_categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "rule": {
+            "$ref": "#/components/schemas/ApiConfigurationRule"
+          },
+          "severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pass",
+              "fail"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiConfigurationFindingDetailed": {
+        "properties": {
+          "evaluation_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "first_seen_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "framework": {
+            "$ref": "#/components/schemas/ApiConfigurationFrameworkDetail"
+          },
+          "id": {
+            "type": "string"
+          },
+          "resource": {
+            "$ref": "#/components/schemas/ApiConfigurationResource"
+          },
+          "risk_categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "rule": {
+            "$ref": "#/components/schemas/ApiConfigurationRule"
+          },
+          "severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pass",
+              "fail"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiConfigurationFramework": {
+        "properties": {
+          "cloud_provider_name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "enabled",
+              "disabled"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiConfigurationFrameworkDetail": {
+        "properties": {
+          "cloud_provider_name": {
+            "type": "string"
+          },
+          "compliance_status": {
+            "$ref": "#/components/schemas/ApiConfigurationFrameworkStatus"
+          },
+          "create_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_scan_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "rollout_state": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "enabled",
+              "disabled"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "update_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiConfigurationFrameworkStatus": {
+        "properties": {
+          "compliance_score": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ApiConfigurationResource": {
+        "properties": {
+          "arn": {
+            "type": "string"
+          },
+          "cloud_account_id": {
+            "type": "string"
+          },
+          "cloud_account_name": {
+            "type": "string"
+          },
+          "cloud_account_tags": {
+            "items": {
+              "$ref": "#/components/schemas/Tag"
+            },
+            "type": "array"
+          },
+          "cloud_provider_name": {
+            "enum": [
+              "aws",
+              "gcp",
+              "azure",
+              "oracle",
+              "byoc"
+            ],
+            "type": "string"
+          },
+          "cluster_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "sync_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "upwind_asset_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiConfigurationRule": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiCreateHashOverrideItem": {
+        "properties": {
+          "action": {
+            "enum": [
+              "allow",
+              "detect"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "hash": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "hash_type": {
+            "enum": [
+              "sha1"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 256,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "hash",
+          "hash_type"
+        ],
+        "type": "object"
+      },
+      "ApiCreateHashOverridesRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiCreateHashOverrideItem"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ApiCustomTag": {
+        "properties": {
+          "key": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "value": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "type": "object"
+      },
+      "ApiDetectionRiskData": {
+        "properties": {
+          "critical_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "high_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "low_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "medium_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "total_count": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "ApiEditPoliciesRequest": {
+        "properties": {
+          "policies": {
+            "items": {
+              "$ref": "#/components/schemas/ApiEditPolicy"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "policies"
+        ],
+        "type": "object"
+      },
+      "ApiEditPolicy": {
+        "properties": {
+          "default_severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "is_enabled": {
+            "type": "boolean"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/ApiEditPolicyMetadata"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_scope": {
+            "$ref": "#/components/schemas/ApiResourceScope"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "ApiEditPolicyMetadata": {
+        "properties": {
+          "detection_description": {
+            "type": "string"
+          },
+          "detection_title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiEndpoint": {
+        "properties": {
+          "domains": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "first_seen_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_24h_error_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "last_24h_request_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "last_seen_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "method": {
+            "enum": [
+              "GET",
+              "POST",
+              "PUT",
+              "DELETE",
+              "PATCH",
+              "HEAD",
+              "OPTIONS",
+              "TRACE"
+            ],
+            "type": "string"
+          },
+          "resource_id": {
+            "type": "string"
+          },
+          "risk_overview": {
+            "$ref": "#/components/schemas/ApiRiskOverview"
+          },
+          "status_codes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "upwind_asset_id": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiError": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object"
+          },
+          "field": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiExploitableFunction": {
+        "properties": {
+          "container_id": {
+            "type": "string"
+          },
+          "container_name": {
+            "type": "string"
+          },
+          "file_path": {
+            "type": "string"
+          },
+          "function_name": {
+            "type": "string"
+          },
+          "last_detection_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "origin_library_id": {
+            "type": "string"
+          },
+          "process_id": {
+            "type": "string"
+          },
+          "process_name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiExposureDetails": {
+        "properties": {
+          "last_seen_time": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiGetStoryItem": {
+        "properties": {
+          "create_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "detection_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "CRITICAL",
+              "HIGH",
+              "MEDIUM",
+              "LOW",
+              "INFO"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "ARCHIVED"
+            ],
+            "type": "string"
+          },
+          "status_reason": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "update_time": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiHashOverride": {
+        "properties": {
+          "action": {
+            "enum": [
+              "allow",
+              "detect"
+            ],
+            "type": "string"
+          },
+          "added_by": {
+            "type": "string"
+          },
+          "create_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "hash": {
+            "type": "string"
+          },
+          "hash_type": {
+            "enum": [
+              "sha1"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiHighPrivilegedRiskData": {
+        "properties": {
+          "has_elevated_privilege": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ApiImage": {
+        "properties": {
+          "architecture": {
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "os_name": {
+            "type": "string"
+          },
+          "os_technologies": {
+            "items": {
+              "$ref": "#/components/schemas/VulnerabilityFindingTechnologyLifecycle"
+            },
+            "type": "array"
+          },
+          "os_version": {
+            "type": "string"
+          },
+          "registry": {
+            "type": "string"
+          },
+          "registry_region": {
+            "type": "string"
+          },
+          "registry_type": {
+            "enum": [
+              "ecr",
+              "gar",
+              "gcr",
+              "acr",
+              "docker_hub",
+              "other"
+            ],
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "scan_source": {
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          },
+          "zip_file": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiInternetExposure": {
+        "properties": {
+          "ingress": {
+            "$ref": "#/components/schemas/ApiExposureDetails"
+          }
+        },
+        "type": "object"
+      },
+      "ApiListStoryItem": {
+        "properties": {
+          "create_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "detection_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "CRITICAL",
+              "HIGH",
+              "MEDIUM",
+              "LOW",
+              "INFO"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "ARCHIVED"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "update_time": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiNamespaceScopeCondition": {
+        "properties": {
+          "field": {
+            "deprecated": true,
+            "type": "string"
+          },
+          "operator": {
+            "enum": [
+              "equals",
+              "not_equals",
+              "in",
+              "not_in"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "namespace_rule"
+            ],
+            "type": "string"
+          },
+          "value": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "operator",
+          "type",
+          "value"
+        ],
+        "type": "object"
+      },
+      "ApiNetworkRiskData": {
+        "properties": {
+          "internet_exposure_type": {
+            "type": "string"
+          },
+          "last_access_from_internet_in_ssh_or_rdp_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_access_from_internet_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_application_layer_internet_ingress_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_communication_with_database_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_communication_with_internet_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_imds_v1_access_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "last_imds_v2_access_time": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiOfficialFix": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/ApiOfficialFixData"
+          },
+          "type": {
+            "enum": [
+              "official_fix"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "ApiOfficialFixData": {
+        "properties": {
+          "fixed_in_version": {
+            "type": "string"
+          },
+          "kb_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ApiPackage": {
+        "properties": {
+          "framework": {
+            "type": "string"
+          },
+          "in_use": {
+            "type": "boolean"
+          },
+          "layer_types": {
+            "items": {
+              "enum": [
+                "base",
+                "app"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "layers": {
+            "items": {
+              "$ref": "#/components/schemas/ApiPackageLayer"
+            },
+            "type": "array"
+          },
+          "manager": {
+            "type": "string"
+          },
+          "manager_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "technologies": {
+            "items": {
+              "$ref": "#/components/schemas/VulnerabilityFindingTechnologyLifecycle"
+            },
+            "type": "array"
+          },
+          "type": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiPackageLayer": {
+        "properties": {
+          "layer_index": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "layer_sha": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiPaginationMetadata": {
+        "properties": {
+          "limit": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "previous_cursor": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiPatchAssetRequest": {
+        "properties": {
+          "custom_tags": {
+            "items": {
+              "$ref": "#/components/schemas/ApiCustomTag"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "custom_tags"
+        ],
+        "type": "object"
+      },
+      "ApiPolicy": {
+        "properties": {
+          "create_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "creator_id": {
+            "type": "string"
+          },
+          "default_values": {
+            "$ref": "#/components/schemas/ApiPolicyDefaultValues"
+          },
+          "is_enabled": {
+            "type": "boolean"
+          },
+          "last_modifier_id": {
+            "type": "string"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/ApiPolicyMetadata"
+          },
+          "name": {
+            "type": "string"
+          },
+          "policy_id": {
+            "type": "string"
+          },
+          "resource_scope": {
+            "$ref": "#/components/schemas/ApiResourceScope"
+          },
+          "severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "source_type": {
+            "enum": [
+              "cloud_logs",
+              "sensor",
+              "k8s_audit_logs"
+            ],
+            "type": "string"
+          },
+          "update_time": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiPolicyDefaultValues": {
+        "properties": {
+          "is_enabled": {
+            "type": "boolean"
+          },
+          "resource_scope": {
+            "$ref": "#/components/schemas/ApiResourceScope"
+          },
+          "severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiPolicyMetadata": {
+        "properties": {
+          "detection_description": {
+            "type": "string"
+          },
+          "detection_title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiResourceScope": {
+        "properties": {
+          "condition": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ApiCloudAccountOUScopeCondition"
+              },
+              {
+                "$ref": "#/components/schemas/ApiCloudAccountOrganizationScopeCondition"
+              },
+              {
+                "$ref": "#/components/schemas/ApiCloudAccountScopeCondition"
+              },
+              {
+                "$ref": "#/components/schemas/ApiCloudProviderScopeCondition"
+              },
+              {
+                "$ref": "#/components/schemas/ApiClusterIdScopeCondition"
+              },
+              {
+                "$ref": "#/components/schemas/ApiNamespaceScopeCondition"
+              },
+              {
+                "$ref": "#/components/schemas/ApiScopeConditionFilter"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "ApiRiskOverview": {
+        "properties": {
+          "authentication": {
+            "$ref": "#/components/schemas/ApiAuthenticationDetails"
+          },
+          "internet_exposure": {
+            "$ref": "#/components/schemas/ApiInternetExposure"
+          },
+          "sensitive_data": {
+            "items": {
+              "$ref": "#/components/schemas/ApiSensitiveDataFinding"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ApiScopeConditionFilter": {
+        "properties": {
+          "conditions": {
+            "items": {
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "match": {
+            "enum": [
+              "all",
+              "any",
+              "not_any",
+              "not_all"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "filter"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "conditions",
+          "match",
+          "type"
+        ],
+        "type": "object"
+      },
+      "ApiSensitiveData": {
+        "properties": {
+          "has_pci": {
+            "type": "boolean"
+          },
+          "has_phi": {
+            "type": "boolean"
+          },
+          "has_pii": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "ApiSensitiveDataFinding": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "last_seen_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiTechnology": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "end_of_life_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "end_of_support_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "sub_category": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiTlsData": {
+        "properties": {
+          "minimum_version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiUpdateStoriesRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiUpdateStoryItem"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "ApiUpdateStoryItem": {
+        "properties": {
+          "detections_action": {
+            "enum": [
+              "ARCHIVE",
+              "KEEP"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "ARCHIVE"
+            ],
+            "minLength": 1,
+            "type": "string"
+          },
+          "status_reason": {
+            "maxLength": 120,
+            "minLength": 0,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "type": "object"
+      },
+      "ApiVulnerability": {
+        "properties": {
+          "cve_first_seen_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "epss_score": {
+            "format": "double",
+            "type": "number"
+          },
+          "epss_severity": {
+            "enum": [
+              "none",
+              "unclassified",
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "exploitable": {
+            "type": "boolean"
+          },
+          "exploitable_functions_in_use": {
+            "items": {
+              "$ref": "#/components/schemas/ApiExploitableFunction"
+            },
+            "type": "array"
+          },
+          "known_exploit_sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nvd_cve_id": {
+            "type": "string"
+          },
+          "nvd_cvss_v2_score": {
+            "format": "double",
+            "type": "number"
+          },
+          "nvd_cvss_v2_severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "type": "string"
+          },
+          "nvd_cvss_v3_score": {
+            "format": "double",
+            "type": "number"
+          },
+          "nvd_cvss_v3_severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "nvd_cvss_v4_score": {
+            "format": "double",
+            "type": "number"
+          },
+          "nvd_cvss_v4_severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "nvd_description": {
+            "type": "string"
+          },
+          "nvd_publish_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "$ref": "#/components/schemas/ApiVulnerabilityReference"
+            },
+            "type": "array"
+          },
+          "sbom_artifact_locations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "severity": {
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "unclassified",
+              "other"
+            ],
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ApiVulnerabilityFinding": {
+        "properties": {
+          "first_seen_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "$ref": "#/components/schemas/ApiImage"
+          },
+          "last_scan_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "package": {
+            "$ref": "#/components/schemas/ApiPackage"
+          },
+          "remediation": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ApiOfficialFix"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "resource": {
+            "$ref": "#/components/schemas/ApiVulnerabilityResource"
+          },
+          "scan_at_stage": {
+            "enum": [
+              "store",
+              "runtime"
+            ],
+            "type": "string"
+          },
+          "slas": {
+            "items": {
+              "$ref": "#/components/schemas/VulnerabilityFindingSla"
+            },
+            "type": "array"
+          },
+          "source": {
+            "enum": [
+              "sensor",
+              "cloud_scanner"
+            ],
+            "type": "string"
+          },
+          "tickets": {
+            "items": {
+              "$ref": "#/components/schemas/VulnerabilityFindingTicket"
+            },
+            "type": "array"
+          },
+          "vulnerability": {
+            "$ref": "#/components/schemas/ApiVulnerability"
+          }
+        },
+        "type": "object"
+      },
+      "ApiVulnerabilityReference": {
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiVulnerabilityResource": {
+        "properties": {
+          "location": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "upwind_asset_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiVulnerabilityRiskData": {
+        "properties": {
+          "critical_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "high_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "low_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "medium_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "total_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "unclassified_count": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "RestApiErrorResponse": {
+        "properties": {
+          "errors": {
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RestApiPaginatedResponseApiAsmFinding": {
+        "properties": {
+          "items": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/ApiAsmApiFinding"
+                },
+                {
+                  "$ref": "#/components/schemas/ApiAsmCloudExposureFinding"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/ApiPaginationMetadata"
+          }
+        },
+        "type": "object"
+      },
+      "RestApiPaginatedResponseApiCatalogAsset": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiCatalogAsset"
+            },
+            "type": "array"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/ApiPaginationMetadata"
+          }
+        },
+        "type": "object"
+      },
+      "RestApiPaginatedResponseApiConfigurationFinding": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiConfigurationFinding"
+            },
+            "type": "array"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/ApiPaginationMetadata"
+          }
+        },
+        "type": "object"
+      },
+      "RestApiPaginatedResponseApiEndpoint": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiEndpoint"
+            },
+            "type": "array"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/ApiPaginationMetadata"
+          }
+        },
+        "type": "object"
+      },
+      "RestApiPaginatedResponseApiHashOverride": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiHashOverride"
+            },
+            "type": "array"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/ApiPaginationMetadata"
+          }
+        },
+        "type": "object"
+      },
+      "RestApiPaginatedResponseApiListStoryItem": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiListStoryItem"
+            },
+            "type": "array"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/ApiPaginationMetadata"
+          }
+        },
+        "type": "object"
+      },
+      "RestApiPaginatedResponseApiPolicy": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiPolicy"
+            },
+            "type": "array"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/ApiPaginationMetadata"
+          }
+        },
+        "type": "object"
+      },
+      "RestApiPaginatedResponseApiVulnerabilityFinding": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiVulnerabilityFinding"
+            },
+            "type": "array"
+          },
+          "metadata": {
+            "$ref": "#/components/schemas/ApiPaginationMetadata"
+          }
+        },
+        "type": "object"
+      },
+      "RestApiResponseApiCatalogAsset": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiCatalogAsset"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RestApiResponseApiCatalogAssetDetailResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiCatalogAssetDetailResponse"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RestApiResponseApiConfigurationFindingDetailed": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiConfigurationFindingDetailed"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RestApiResponseApiGetStoryItem": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiGetStoryItem"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RestApiResponseApiHashOverride": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiHashOverride"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "RestApiResponseApiPolicy": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ApiPolicy"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "Tag": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "VulnerabilityFindingSla": {
+        "properties": {
+          "breach_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "in_sla",
+              "in_risk",
+              "breached"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "VulnerabilityFindingTechnologyLifecycle": {
+        "properties": {
+          "end_of_life_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "end_of_support_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "lifecycle_status": {
+            "enum": [
+              "supported",
+              "approaching_end_of_life",
+              "end_of_support",
+              "end_of_life"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "VulnerabilityFindingTicket": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "link": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Introduction"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v2/organizations/{organization-id}/api-security/endpoints/search": {
+      "post": {
+        "operationId": "searchEndpoints",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "conditions": {
+                    "items": {
+                      "properties": {
+                        "field": {
+                          "enum": [
+                            "method",
+                            "authentication_state",
+                            "cloud_account_id",
+                            "cloud_provider",
+                            "resource_type",
+                            "cloud_organization_id",
+                            "cloud_organization_unit_id",
+                            "upwind_asset_id",
+                            "domain",
+                            "cluster_id",
+                            "namespace",
+                            "has_internet_ingress",
+                            "has_vulnerability",
+                            "has_sensitive_data",
+                            "first_seen_time",
+                            "last_seen_time"
+                          ],
+                          "type": "string"
+                        },
+                        "operator": {
+                          "enum": [
+                            "eq",
+                            "in",
+                            "gt",
+                            "lt"
+                          ],
+                          "type": "string"
+                        },
+                        "value": {
+                          "items": {},
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "conditions"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiPaginatedResponseApiEndpoint"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "429": {}
+        }
+      }
+    },
+    "/v2/organizations/{organization-id}/asm/findings/search": {
+      "post": {
+        "operationId": "searchAsmFindings",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "conditions": {
+                    "items": {
+                      "properties": {
+                        "field": {
+                          "enum": [
+                            "id",
+                            "playbook_id",
+                            "type",
+                            "impact_level",
+                            "mode",
+                            "first_seen_time",
+                            "last_evaluation_time",
+                            "upwind_asset_id",
+                            "resource_kind",
+                            "resource_region",
+                            "cloud_provider",
+                            "cloud_account_id",
+                            "cloud_organization_id",
+                            "cloud_organization_unit_id",
+                            "domains",
+                            "api_endpoint_id",
+                            "endpoint_http_method",
+                            "endpoint_uri"
+                          ],
+                          "type": "string"
+                        },
+                        "operator": {
+                          "enum": [
+                            "eq",
+                            "in",
+                            "gt",
+                            "lt"
+                          ],
+                          "type": "string"
+                        },
+                        "value": {
+                          "items": {},
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "conditions"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiPaginatedResponseApiAsmFinding"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "429": {}
+        }
+      }
+    },
+    "/v2/organizations/{organization-id}/configurations/findings/search": {
+      "post": {
+        "operationId": "searchFindings",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "conditions": {
+                    "items": {
+                      "properties": {
+                        "field": {
+                          "enum": [
+                            "status",
+                            "severity",
+                            "evaluation_time",
+                            "first_seen_time",
+                            "upwind_asset_id",
+                            "resource_name",
+                            "rule_title",
+                            "rule_id",
+                            "framework_id",
+                            "framework_title",
+                            "cloud_account_tags",
+                            "cloud_provider"
+                          ],
+                          "type": "string"
+                        },
+                        "operator": {
+                          "enum": [
+                            "eq",
+                            "in",
+                            "gt",
+                            "lt"
+                          ],
+                          "type": "string"
+                        },
+                        "value": {
+                          "items": {},
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "conditions"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiPaginatedResponseApiConfigurationFinding"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "429": {}
+        }
+      }
+    },
+    "/v2/organizations/{organization-id}/configurations/findings/{finding-id}": {
+      "get": {
+        "operationId": "getFinding",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          },
+          {
+            "in": "path",
+            "name": "finding-id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiResponseApiConfigurationFindingDetailed"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "429": {}
+        }
+      }
+    },
+    "/v2/organizations/{organization-id}/inventory/assets/{id}": {
+      "patch": {
+        "operationId": "patchAsset",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiPatchAssetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiResponseApiCatalogAsset"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {}
+        }
+      }
+    },
+    "/v2/organizations/{organization-id}/inventory/catalog/assets/search": {
+      "post": {
+        "operationId": "searchAssets",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "format": "int32",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "conditions": {
+                    "items": {
+                      "properties": {
+                        "field": {
+                          "type": "string"
+                        },
+                        "operator": {
+                          "enum": [
+                            "eq",
+                            "in",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte",
+                            "exists",
+                            "contains"
+                          ],
+                          "type": "string"
+                        },
+                        "value": {
+                          "items": {},
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "operator"
+                      ],
+                      "type": "object"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "conditions"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiPaginatedResponseApiCatalogAsset"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "429": {}
+        }
+      }
+    },
+    "/v2/organizations/{organization-id}/inventory/catalog/assets/{id}": {
+      "get": {
+        "operationId": "getAsset",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiResponseApiCatalogAssetDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "429": {}
+        }
+      }
+    },
+    "/v2/organizations/{organization-id}/threats/management/indicators/malware/bulk": {
+      "post": {
+        "operationId": "createMalwareIndicators",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiCreateHashOverridesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiResponseApiHashOverride"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "429": {}
+        }
+      }
+    },
+    "/v2/organizations/{organization-id}/threats/management/indicators/malware/search": {
+      "post": {
+        "operationId": "searchMalwareIndicators",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "conditions": {
+                    "items": {
+                      "properties": {
+                        "field": {
+                          "enum": [
+                            "hash",
+                            "hash_type",
+                            "action",
+                            "create_time"
+                          ],
+                          "type": "string"
+                        },
+                        "operator": {
+                          "enum": [
+                            "eq",
+                            "in",
+                            "gt",
+                            "lt"
+                          ],
+                          "type": "string"
+                        },
+                        "value": {
+                          "items": {},
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "conditions"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiPaginatedResponseApiHashOverride"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "429": {}
+        }
+      }
+    },
+    "/v2/organizations/{organization-id}/threats/policies/bulk": {
+      "patch": {
+        "operationId": "bulkEditPolicies",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiEditPoliciesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiResponseApiPolicy"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "429": {}
+        }
+      }
+    },
+    "/v2/organizations/{organization-id}/threats/policies/search": {
+      "post": {
+        "operationId": "searchPolicies",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "conditions": {
+                    "items": {
+                      "properties": {
+                        "field": {
+                          "enum": [
+                            "name",
+                            "policy_id",
+                            "source_type",
+                            "severity",
+                            "is_enabled",
+                            "creator_id",
+                            "last_modifier_id",
+                            "create_time",
+                            "update_time"
+                          ],
+                          "type": "string"
+                        },
+                        "operator": {
+                          "enum": [
+                            "eq",
+                            "in",
+                            "gte",
+                            "lte",
+                            "like"
+                          ],
+                          "type": "string"
+                        },
+                        "value": {
+                          "items": {},
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "conditions"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiPaginatedResponseApiPolicy"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "429": {}
+        }
+      }
+    },
+    "/v2/organizations/{organization-id}/threats/stories/bulk": {
+      "patch": {
+        "operationId": "updateStories",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiUpdateStoriesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiResponseApiGetStoryItem"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "429": {}
+        }
+      }
+    },
+    "/v2/organizations/{organization-id}/threats/stories/search": {
+      "post": {
+        "operationId": "searchStories",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "conditions": {
+                    "items": {
+                      "properties": {
+                        "field": {
+                          "enum": [
+                            "severity",
+                            "status",
+                            "create_time",
+                            "update_time"
+                          ],
+                          "type": "string"
+                        },
+                        "operator": {
+                          "enum": [
+                            "eq",
+                            "in",
+                            "gte",
+                            "lte"
+                          ],
+                          "type": "string"
+                        },
+                        "value": {
+                          "items": {},
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "conditions"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiPaginatedResponseApiListStoryItem"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "429": {}
+        }
+      }
+    },
+    "/v2/organizations/{organization-id}/threats/stories/{story-id}": {
+      "get": {
+        "operationId": "getStory",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          },
+          {
+            "in": "path",
+            "name": "story-id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiResponseApiGetStoryItem"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "429": {}
+        }
+      }
+    },
+    "/v2/organizations/{organization-id}/vulnerabilities/findings/search": {
+      "post": {
+        "operationId": "searchVulnerabilityFindings",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "conditions": {
+                    "items": {
+                      "properties": {
+                        "field": {
+                          "enum": [
+                            "cve_id",
+                            "severity",
+                            "epss_severity",
+                            "cluster_id",
+                            "namespace",
+                            "cloud_account_id",
+                            "cloud_organization_id",
+                            "cloud_organization_unit_id",
+                            "image_name",
+                            "upwind_asset_id",
+                            "known_exploit_sources",
+                            "resource_type",
+                            "resource_tags",
+                            "package_in_use",
+                            "has_exploitable_functions_in_use",
+                            "exploitable",
+                            "fix_available",
+                            "ingress_active_communication",
+                            "internet_exposure",
+                            "internet_exposure_type",
+                            "first_seen_time",
+                            "resource_id",
+                            "endpoint_id",
+                            "layer_index",
+                            "image_digest",
+                            "package_name",
+                            "cve_name",
+                            "resource_name",
+                            "is_disputed_cve",
+                            "is_upwind_vulnerability",
+                            "scan_at_stage",
+                            "registry",
+                            "registry_type",
+                            "repository",
+                            "registry_region",
+                            "layer_type",
+                            "package_manager",
+                            "package_manager_type",
+                            "active_kernel",
+                            "high_privileged",
+                            "sensitive_data",
+                            "has_ticket",
+                            "resource_location",
+                            "custom_labels",
+                            "package_license",
+                            "os_lifecycle_status",
+                            "package_lifecycle_status",
+                            "cve_published_year",
+                            "source",
+                            "sla_id",
+                            "sla_status"
+                          ],
+                          "type": "string"
+                        },
+                        "operator": {
+                          "enum": [
+                            "eq",
+                            "in",
+                            "like",
+                            "gte",
+                            "lte"
+                          ],
+                          "type": "string"
+                        },
+                        "value": {
+                          "items": {},
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "field",
+                        "operator",
+                        "value"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "conditions"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestApiPaginatedResponseApiVulnerabilityFinding"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "429": {}
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.upwind.io"
+    },
+    {
+      "url": "https://api.eu.upwind.io"
+    },
+    {
+      "url": "https://api.me.upwind.io"
+    },
+    {
+      "url": "https://api.au.upwind.io"
+    }
+  ]
+}

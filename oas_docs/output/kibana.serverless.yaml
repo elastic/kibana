@@ -1630,7 +1630,7 @@ paths:
                       properties:
                         auto_approved_apis:
                           additionalProperties: false
-                          description: Destructive Elasticsearch or Kibana APIs this agent may call without a user confirmation, keyed by backend.
+                          description: Elasticsearch and Kibana write APIs that this agent can call without asking for confirmation. A write API creates, modifies, or deletes data.
                           type: object
                           properties:
                             elasticsearch:
@@ -2182,7 +2182,7 @@ paths:
                       properties:
                         auto_approved_apis:
                           additionalProperties: false
-                          description: Destructive Elasticsearch or Kibana APIs this agent may call without a user confirmation, keyed by backend.
+                          description: Elasticsearch and Kibana write APIs that this agent can call without asking for confirmation. A write API creates, modifies, or deletes data.
                           type: object
                           properties:
                             elasticsearch:
@@ -6032,7 +6032,7 @@ paths:
                   properties:
                     auto_approved_apis:
                       additionalProperties: false
-                      description: Destructive Elasticsearch or Kibana APIs the tool may call without a user confirmation, keyed by backend. A tool run has no live user to answer the confirmation prompt, so a destructive API is refused unless it is listed here.
+                      description: Elasticsearch and Kibana write APIs that this tool run can call. A write API creates, modifies, or deletes data. A tool run cannot ask for confirmation, so it refuses any write API that is not listed.
                       type: object
                       properties:
                         elasticsearch:
@@ -22957,7 +22957,7 @@ paths:
 
         Send a message to an agent and get its text answer. Use this synchronous endpoint in scripts and command-line tools. The response contains only the answer and the conversation ID. To continue the conversation, include the returned `conversation_id` in the next request.
 
-        The agent runs without a user, so the endpoint declines every prompt that the agent raises, such as a tool confirmation, a question, or a destructive API approval. The `declined_prompts` property lists these prompts. This endpoint does not support attachments.<br/><br/>[Required authorization] Route required privileges: agentBuilder:read.
+        The agent runs without a user, so the endpoint declines every prompt that the agent raises, such as a tool confirmation, a question, or a write API approval. The `declined_prompts` property lists these prompts. This endpoint does not support attachments.<br/><br/>[Required authorization] Route required privileges: agentBuilder:read.
       operationId: post-chat-message
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -23036,7 +23036,7 @@ paths:
                     description: 'The conversation the message was added to: the one requested, or the one created for it.'
                     type: string
                   declined_prompts:
-                    description: The prompts that the endpoint declined. In an interactive conversation, these prompts pause the agent until the user answers. Examples are tool confirmations, questions to the user, and destructive API approvals. This endpoint has no user, so it declines each prompt and tells the agent why. The property is absent if the agent raised no prompts.
+                    description: The prompts that the endpoint declined. In an interactive conversation, these prompts pause the agent until the user answers. Examples are tool confirmations, questions to the user, and write API approvals. This endpoint has no user, so it declines each prompt and tells the agent why. The property is absent if the agent raised no prompts.
                     items:
                       additionalProperties: false
                       type: object
@@ -24243,7 +24243,7 @@ paths:
                         type: string
                       - type: number
                       - type: boolean
-                  description: Values for `?name` placeholders in the query.
+                  description: Values for `?name` placeholders in the query. At most 100 entries, with keys of up to 256 characters and string values of up to 4096 characters.
                   type: object
                 query:
                   description: The ES|QL query to run. Its FROM decides which Elasticsearch indices are read (normally `ai-index-*`); the server adds the space filter and a row limit.
@@ -25414,7 +25414,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Returns a free-form text context block for an agent. The block describes the AI Index and its ES|QL target. It also includes up to 500 fields exposed by the backing indices, identifies which fields are semantic, provides knowledge item type and tag counts for the current space, and includes example ES|QL queries.
+        Returns a free-form text context block for an agent. The block describes the AI Index and its ES|QL target. It also includes up to 500 fields exposed by the backing indices, identifies which fields are semantic, provides counts for the top 20 knowledge item types and top 20 tags in the current space, and includes example ES|QL queries. The counts include only active, unexpired knowledge items. A field with different types across the backing indices has the type `conflict`.
 
         The API reads data as the current user. Elasticsearch index privileges limit which indices the current user can access. A caller who cannot read the backing indices gets a 403 response. When `user_id` is given, the counts are limited to documents with that `user_id` or no `user_id`.
 
@@ -47646,7 +47646,7 @@ paths:
       tags:
         - Elastic Agents
       x-space-isolated: false
-      x-state: Experimental
+      x-state: Generally available
   /api/fleet/agents/{agentId}/reassign:
     post:
       description: |-
@@ -49044,7 +49044,7 @@ paths:
       tags:
         - Elastic Agents
       x-space-isolated: false
-      x-state: Experimental
+      x-state: Generally available
   /api/fleet/agents/bulk_reassign:
     post:
       description: |-
@@ -64412,6 +64412,7 @@ paths:
               properties:
                 allowed_namespace_prefixes:
                   items:
+                    maxLength: 100
                     type: string
                   maxItems: 10
                   type: array
@@ -70563,7 +70564,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Global SLO settings apply to all spaces. You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges in all spaces. To update `sliRetention`, you must also have the `delete_index` index privilege on `.slo-observability.sli-*`, because the SLI retention deletes SLI data for SLOs in all spaces. Each settings block is optional and replaced as a whole; send at least one. When `xpack.slo.sliRetention` is set in `kibana.yml`, the request still saves the value, and the `kibana.yml` value stays effective until it is removed. A change of `sliIndexRounding` applies to SLI data from the next UTC day, or from the start of the pending segment of `sliIndexRounding.schedule` when there is one.<br/><br/>[Required authorization] Route required privileges: slo_write.
+        Global SLO settings apply to all spaces. You must have `all` privileges for the **SLOs** feature in the **Observability** section of the Kibana feature privileges in all spaces. To update `sliRetention`, you must also have the `delete_index` index privilege on `.slo-observability.sli-*`, because the SLI retention deletes SLI data for SLOs in all spaces. Each settings block is optional and replaced as a whole; send at least one. When `xpack.slo.sliRetention` is set in `kibana.yml`, the request still saves the value, and the `kibana.yml` value stays effective until it is removed. A change of `sliIndexRounding` applies to SLI data from the next UTC day (or the day after, when saved in the last 5 minutes before UTC midnight), or from the start of the pending segment of `sliIndexRounding.schedule` when it starts at least 5 minutes later.<br/><br/>[Required authorization] Route required privileges: slo_write.
       operationId: updateSloGlobalSettingsOp
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -70584,7 +70585,7 @@ paths:
                     enabled: true
                     periodDays: 365
               setSliIndexRounding:
-                summary: Write SLI data to weekly indices from the next UTC day
+                summary: Write SLI data to weekly indices from the next UTC day or the day after
                 value:
                   sliIndexRounding:
                     rounding: weekly
@@ -70594,7 +70595,7 @@ paths:
               properties:
                 sliIndexRounding:
                   additionalProperties: false
-                  description: The SLI index rounding settings. The request replaces the whole block. A change applies from the next UTC day, or from the start of the pending schedule segment when there is one.
+                  description: The SLI index rounding settings. The request replaces the whole block. A change applies from the next UTC day (or the day after, when saved in the last 5 minutes before UTC midnight), or from the start of the pending schedule segment when it starts at least 5 minutes later.
                   type: object
                   properties:
                     rounding:
@@ -70780,6 +70781,68 @@ paths:
                 title: Forbidden
                 type: object
           description: Forbidden response
+        '409':
+          content:
+            application/json:
+              examples:
+                roundingScheduleFullExample:
+                  summary: SLI index rounding schedule is full
+                  value:
+                    error: Conflict
+                    message: The SLI index rounding schedule is full, the rounding cannot change
+                    statusCode: 409
+              schema:
+                properties:
+                  error:
+                    example: Conflict
+                    type: string
+                  message:
+                    example: SLO [d077e940-1515-11ee-9c50-9d096392f520] already exists
+                    type: string
+                  statusCode:
+                    example: 409
+                    type: number
+                required:
+                  - statusCode
+                  - error
+                  - message
+                title: Conflict
+                type: object
+          description: Conflict - The SLI index rounding schedule is full, so the rounding cannot change. Nothing is saved.
+        '503':
+          content:
+            application/json:
+              examples:
+                resourcesBeingInstalledExample:
+                  summary: SLO resources are being installed by another process
+                  value:
+                    error: Service Unavailable
+                    message: SLO resources are being installed by another process
+                    statusCode: 503
+                roundingNotAppliedExample:
+                  summary: SLI index rounding saved but not applied yet
+                  value:
+                    error: Service Unavailable
+                    message: SLO resources are not installed yet, try again later
+                    statusCode: 503
+              schema:
+                properties:
+                  error:
+                    example: Service Unavailable
+                    type: string
+                  message:
+                    example: Operation did not complete within 60000ms
+                    type: string
+                  statusCode:
+                    example: 503
+                    type: number
+                required:
+                  - statusCode
+                  - error
+                  - message
+                title: Service unavailable
+                type: object
+          description: Service unavailable - The SLO resources are being installed by another process, and nothing is saved; or the SLI index rounding could not be applied after the save, and the next reconcile run applies it.
       summary: Update the global SLO settings
       tags:
         - slo
@@ -149731,6 +149794,35 @@ paths:
               type: string
             maxItems: 2
             type: array
+        - description: Profile UID of the user whose permissions the execution used.
+          in: query
+          name: ranAsProfileUid
+          required: false
+          schema:
+            maxLength: 1024
+            minLength: 1
+            type: string
+            x-state: Technical Preview; added in 9.7.0
+        - description: Filter by the ID of the service account the execution ran as, as set in `settings.run_as`. Includes accounts inherited from a parent workflow. For the ID format, refer to [Run a workflow as a service account](https://www.elastic.co/docs/explore-analyze/workflows/authoring-techniques/run-workflow-as-service-account#assign-workflow-service-account).
+          in: query
+          name: ranAsServiceAccountId
+          required: false
+          schema:
+            maxLength: 1024
+            minLength: 1
+            type: string
+            x-state: Generally available; added in 9.7.0
+        - description: "Filter by whose permissions the execution used: `owner` for the workflow owner, `initiator` for the user who started the execution, or `service_account`. Executions that used neither their own nor an inherited `settings.run_as` don't match any value."
+          in: query
+          name: runAsMode
+          required: false
+          schema:
+            enum:
+              - owner
+              - initiator
+              - service_account
+            type: string
+            x-state: Technical Preview; added in 9.7.0
         - description: Filter by the user who triggered the execution.
           in: query
           name: executedBy
@@ -150120,6 +150212,35 @@ paths:
               type: string
             maxItems: 2
             type: array
+        - description: Profile UID of the user whose permissions the execution used.
+          in: query
+          name: ranAsProfileUid
+          required: false
+          schema:
+            maxLength: 1024
+            minLength: 1
+            type: string
+            x-state: Technical Preview; added in 9.7.0
+        - description: Filter by the ID of the service account the execution ran as, as set in `settings.run_as`. Includes accounts inherited from a parent workflow. For the ID format, refer to [Run a workflow as a service account](https://www.elastic.co/docs/explore-analyze/workflows/authoring-techniques/run-workflow-as-service-account#assign-workflow-service-account).
+          in: query
+          name: ranAsServiceAccountId
+          required: false
+          schema:
+            maxLength: 1024
+            minLength: 1
+            type: string
+            x-state: Generally available; added in 9.7.0
+        - description: "Filter by whose permissions the execution used: `owner` for the workflow owner, `initiator` for the user who started the execution, or `service_account`. Executions that used neither their own nor an inherited `settings.run_as` don't match any value."
+          in: query
+          name: runAsMode
+          required: false
+          schema:
+            enum:
+              - owner
+              - initiator
+              - service_account
+            type: string
+            x-state: Technical Preview; added in 9.7.0
         - description: Filter by the user who triggered the execution.
           in: query
           name: executedBy
@@ -187827,7 +187948,7 @@ components:
                 - daily
               type: string
             schedule:
-              description: 'The rounding schedule applied to the SLI data of every SLO, oldest segment first, or null when it was not created yet. A segment in effect never changes: a saved rounding applies from the next UTC day, or replaces the rounding of the pending segment when there is one.'
+              description: 'The rounding schedule applied to the SLI data of every SLO, oldest segment first, or null when it was not created yet. A segment in effect never changes: a saved rounding applies from the next UTC day (or the day after, when saved in the last 5 minutes before UTC midnight), or replaces the rounding of a pending segment that starts at least 5 minutes later.'
               items:
                 type: object
                 properties:
@@ -192894,7 +193015,7 @@ components:
             - categorical
           type: string
         palette:
-          description: "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`."
+          description: "Color palette name. Accepted values: 'default' (12 colors, alias 'elastic_12'), 'elastic_lines' (12-color line chart default, alias 'elastic_lines_12'), 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Legacy 10-color palettes kept for compatibility: 'elastic_10', 'elastic_line_optimized' (alias 'elastic_lines_10'). Defaults to `default`."
           type: string
         unassigned:
           $ref: '#/components/schemas/Kibana_HTTP_APIs_visUnassignedColorSchema'
@@ -193084,7 +193205,7 @@ components:
           description: The index of the color in the palette.
           type: number
         palette:
-          description: "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`."
+          description: "Color palette name. Accepted values: 'default' (12 colors, alias 'elastic_12'), 'elastic_lines' (12-color line chart default, alias 'elastic_lines_12'), 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Legacy 10-color palettes kept for compatibility: 'elastic_10', 'elastic_line_optimized' (alias 'elastic_lines_10'). Defaults to `default`."
           type: string
         type:
           enum:
@@ -195071,7 +195192,7 @@ components:
             - gradient
           type: string
         palette:
-          description: "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`."
+          description: "Color palette name. Accepted values: 'default' (12 colors, alias 'elastic_12'), 'elastic_lines' (12-color line chart default, alias 'elastic_lines_12'), 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Legacy 10-color palettes kept for compatibility: 'elastic_10', 'elastic_line_optimized' (alias 'elastic_lines_10'). Defaults to `default`."
           type: string
         sort:
           anyOf:
@@ -195825,7 +195946,7 @@ components:
           type: boolean
         palette:
           default: compare_to
-          description: "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`."
+          description: "Color palette name for the secondary metric trend. Accepted values: 'compare_to', 'compare_to_reversed', 'complementary', 'temperature'."
           type: string
         to:
           enum:
@@ -195848,7 +195969,7 @@ components:
           type: boolean
         palette:
           default: compare_to
-          description: "Color palette name. Accepted values: 'default', 'elastic_line_optimized', 'severity', 'eui_amsterdam', 'kibana_v7_legacy', 'elastic_brand_2023'. Defaults to `default`."
+          description: "Color palette name for the secondary metric trend. Accepted values: 'compare_to', 'compare_to_reversed', 'complementary', 'temperature'."
           type: string
         to:
           enum:

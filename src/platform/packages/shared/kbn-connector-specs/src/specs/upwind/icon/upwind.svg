@@ -1,0 +1,15 @@
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="-30.83 0 177.024 177.024">
+<style type="text/css">
+	.st0{fill:#141217;}
+	.st1{fill:url(#SVGID_1_);}
+</style>
+<linearGradient id="SVGID_1_" gradientUnits="userSpaceOnUse" x1="0" y1="14.9177" x2="115.3639" y2="14.9177">
+	<stop offset="0" style="stop-color:#F2583C"/>
+	<stop offset="0.5417" style="stop-color:#9214C4"/>
+	<stop offset="1" style="stop-color:#1E71ED"/>
+</linearGradient>
+<rect class="st1" width="115.364" height="29.835"/>
+<path class="st0" d="M57.682,177.024C25.876,177.024,0,151.148,0,119.342V51.715h31.825v69.616
+	c0,14.258,11.599,25.858,25.858,25.858c14.258,0,25.857-11.599,25.857-25.858V51.715h31.825v67.627
+	C115.364,151.148,89.488,177.024,57.682,177.024z"/>
+</svg>

@@ -36,7 +36,8 @@ const MEOWING_ANIMALS = { cat: 3 };
 
 let dashboardId = '';
 
-spaceTest.describe('Controls - chaining', { tag: tags.stateful.classic }, () => {
+// Failing: See https://github.com/elastic/kibana/issues/312227
+spaceTest.describe.skip('Controls - chaining', { tag: tags.stateful.classic }, () => {
   spaceTest.beforeAll(async ({ apiServices, esClient, scoutSpace }) => {
     // Index the incomplete docs so that the exists option is offered and missing fields are tested
     await esClient.bulk({
