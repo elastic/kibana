@@ -10,10 +10,6 @@ workspace:
 
 fileGroups:
   runner:
-    - '/.buildkite/ftr-manifests/**/*'
-    - '/.buildkite/scripts/moon_ftr.ts'
-    - '/.buildkite/scripts/steps/test/{ftr_configs,ftr_smart_retry}.sh'
-    - '/.buildkite/scripts/steps/functional/**/*'
     - '/scripts/{functional_tests,functional_tests_server,functional_test_runner,ftr_check_retry_result}.js'
 
   projectGraph:
@@ -67,6 +63,7 @@ tasks:
       - '@group(suites)'
     deps:
       - '~:ftr-source'
+      - 'kibana-buildkite:ftr-source'
       # Include private code consumed outside its solution.
       - '#shared:ftr-source'
       - '#group-platform:ftr-source'
@@ -76,6 +73,8 @@ tasks:
   ftr-source:
     inputs:
       - '/**/*'
+      # The Buildkite project declares its own FTR inputs.
+      - '!/.buildkite/**/*'
       - '@group(excludePrivateSolutions)'
       - '@group(excludeTooling)'
       - '!/packages/kbn-rspack-optimizer/limits.yml'

@@ -40,9 +40,13 @@ queries the affected tasks and distributes their configs across workers.
   and workspace paths. The internal `ftr-source` task follows project dependencies
   through `^:ftr-source`. A private change affects platform and its solution.
   A consumer in a shared or platform project affects every workload.
-- The workspace `ftr-source` includes unowned paths. Only exact private solution
-  roots are delegated to their projects. Regenerate [those roots](tasks/ftr-inputs.yml)
+- The workspace `ftr-source` includes unowned paths. It delegates exact private
+  solution roots to their projects. Regenerate [those roots](tasks/ftr-inputs.yml)
   from `kibana.jsonc` with `node scripts/regenerate_moon_projects.js --update`.
+- The [Buildkite project](../.buildkite/moon.yml) owns the CI inputs through
+  `kibana-buildkite:ftr-source`. Include changes to the PR picker, build, job
+  environment and FTR runner there. Unrelated pipeline definitions and Jest
+  or Scout step scripts do not affect FTR.
 - Every workload depends on `ftr:shared`. It protects the runner, project graph,
   Node environment, Kibana configuration and FTR suites. Moon applies exclusions
   across all groups of a task, so this separate dependency keeps FTR fixtures

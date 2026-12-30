@@ -75,6 +75,7 @@ describe('Moon test task inputs', () => {
     browser: browser
     registry: registry
     ftr: .moon/projects/ftr
+    kibana-buildkite: .buildkite
     jest-tooling: .moon/projects/jest-tooling
     '@kbn/scout': scout
 vcs:
@@ -92,6 +93,7 @@ pipeline:
     write('config/node.options', '');
     write('fleet_packages.json', '{}');
     write('.moon/toolchains.yml', 'node: {}\n');
+    write('.buildkite/moon.yml', readFileSync(path.join(REPO_ROOT, '.buildkite/moon.yml'), 'utf8'));
     for (const project of ['ftr', 'jest-tooling']) {
       const config = `.moon/projects/${project}/moon.yml`;
       write(config, readFileSync(path.join(REPO_ROOT, config), 'utf8'));
@@ -364,6 +366,34 @@ if (process.env.MOON_FIXTURE_ARGS_OUTPUT) fs.appendFileSync(process.env.MOON_FIX
           '.buildkite/pipeline-utils/affected-packages/strategy_moon.test.ts'
         )
       ).toEqual([]);
+    });
+
+    it('ignores unrelated CI changes both alone and alongside private solution changes', () => {
+      const files = [
+        '.buildkite/pipeline-resource-definitions/evals/kibana-evals-daily.yml',
+        '.buildkite/scripts/pipelines/static_checks/pipeline.ts',
+        '.buildkite/scripts/steps/test/jest.sh',
+        '.buildkite/scripts/steps/test/scout/test_run_builder.ts',
+      ];
+      expect(affected(...files)).toEqual([]);
+      expect(affected(...files, 'apm/index.ts')).toEqual(['observability', 'platform']);
+    });
+
+    it.each([
+      '.buildkite/pipeline-resource-definitions/kibana-pr.yml',
+      '.buildkite/pipeline-utils/step-library/steps/pull_request_base.ts',
+      '.buildkite/pipeline-utils/ci-stats/pick_test_group_run_order/selective_ftr.ts',
+      '.buildkite/scripts/steps/test/pick_test_group_run_order.sh',
+      '.buildkite/scripts/steps/test/ftr_configs.sh',
+      '.buildkite/scripts/steps/functional/common.sh',
+      '.buildkite/scripts/moon_ftr.ts',
+      '.buildkite/scripts/common/setup_job_env.sh',
+      '.buildkite/scripts/bootstrap.sh',
+      '.buildkite/scripts/download_build_artifacts.sh',
+      '.buildkite/scripts/setup_es_snapshot_cache.sh',
+      '.buildkite/scripts/steps/build_kibana.sh',
+    ])('keeps full coverage when %s changes alongside private code', (file) => {
+      expect(affected('apm/index.ts', file)).toEqual(all);
     });
 
     it('ignores isolated tools before considering other affected sources', () => {

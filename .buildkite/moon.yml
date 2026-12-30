@@ -19,7 +19,45 @@ workspace:
   inheritedTasks:
     include: []
 
+fileGroups:
+  ftrRunner:
+    - 'ftr-manifests/**/*'
+    - 'scripts/moon_ftr.ts'
+    - 'scripts/steps/test/{ftr_configs,ftr_smart_retry}.sh'
+    - 'scripts/steps/functional/**/*'
+
+  ftrScheduling:
+    - 'pipeline-resource-definitions/kibana-pr.yml'
+    - 'scripts/pipelines/pull_request/**/*'
+    - 'scripts/steps/test/pick_test_group_run_order.{sh,ts}'
+    - 'pipeline-utils/*.ts'
+    - 'pipeline-utils/{affected-packages,buildkite,ci-stats,github,on-merge}/**/*'
+    - 'pipeline-utils/step-library/*.ts'
+    - 'pipeline-utils/step-library/steps/pull_request_base.ts'
+
+  ftrEnvironment:
+    - '.npmrc'
+    - 'package.json'
+    - 'package-lock.json'
+    - 'hooks/**/*'
+    - 'scripts/{common,lifecycle}/**/*'
+    - 'scripts/steps/build_kibana.sh'
+    - 'scripts/{bootstrap,build_kibana,post_build_kibana,download_build_artifacts,setup_es_snapshot_cache}.sh'
+
 tasks:
+  # Only CI code that schedules, prepares or runs the standard FTR jobs affects them.
+  ftr-source:
+    command: noop
+    options:
+      internal: true
+      cache: false
+    inputs:
+      - '@group(ftrRunner)'
+      - '@group(ftrScheduling)'
+      - '@group(ftrEnvironment)'
+      - '@group(excludeJestTests)'
+      - '@group(excludeProjectDocs)'
+
   # `.buildkite` tests read fixtures via process.cwd() expecting the repo root
   # (matching how the pipeline scripts run in CI), so jest must run from the
   # workspace root. Jest still scopes discovery to `.buildkite` because rootDir
