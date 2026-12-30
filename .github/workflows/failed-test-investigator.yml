@@ -88,6 +88,7 @@ jobs:
     timeout-minutes: 90
     permissions:
       contents: read
+      pull-requests: read
       # sign in to River
       id-token: write
       # post the comment, remove labels and close the issue
@@ -101,6 +102,7 @@ jobs:
 
       - name: Investigate the issue in River
         env:
+          GH_TOKEN: ${{ github.token }}
           RESULT_FILE: ${{ runner.temp }}/verdict.json
         run: .github/scripts/river/failed_test_investigator.sh
 

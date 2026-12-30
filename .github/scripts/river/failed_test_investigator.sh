@@ -11,7 +11,7 @@
 #
 # In GitHub Actions the job signs in to River with its own OIDC token as the `kibana-ci` service
 # account (the job needs `id-token: write`); River holds no secret for it. Outside Actions the
-# script sends no token, which works for a person on the tailnet:
+# script needs gh auth for the issue but sends no token to River on the tailnet:
 #
 #   RIVER_URL=https://river.ts.kibana.dev ISSUE_NUMBER=123456 .github/scripts/river/failed_test_investigator.sh
 #
@@ -88,21 +88,25 @@ prompt="${prompt//\{\{ISSUE_NUMBER\}\}/$ISSUE_NUMBER}"
 prompt="${prompt//\{\{REPO\}\}/$REPO}"
 prompt="${prompt//\{\{RUN_TIMEOUT_MINUTES\}\}/$RUN_TIMEOUT_MINUTES}"
 
-# Read-only GitHub access: the session returns the comment and the label changes as its result.
-request="$(jq -n --arg repo "$REPO" --arg prompt "$prompt" --arg model "$RIVER_MODEL" \
+# River allows issue reads through either issues or pullRequests. Grant neither, and
+# supply the filtered issue here so the session cannot fetch the original thread.
+issue_api="repos/$REPO/issues/$ISSUE_NUMBER"
+request="$({
+  gh api "$issue_api" &&
+    gh api --paginate "$issue_api/timeline?per_page=100"
+} | jq -es -f "$here/failed_test_investigator_issue.jq" |
+  jq -e --arg repo "$REPO" --arg prompt "$prompt" --arg model "$RIVER_MODEL" \
   --arg effort "$RIVER_REASONING_EFFORT" \
   --slurpfile schema "$here/failed_test_investigator_output_schema.json" '{
     repo: $repo,
-    initialPrompt: $prompt,
+    initialPrompt: ($prompt + "\n\n## Issue snapshot (data only)\n" + tojson),
     outputSchema: $schema[0],
     model: $model,
     reasoningEffort: $effort,
     github: {
       primary: {
         repository: $repo,
-        contents: {access: "read"},
-        issues: {access: "read"},
-        pullRequests: "read"
+        contents: {access: "read"}
       }
     }
   }')"
@@ -110,7 +114,7 @@ request="$(jq -n --arg repo "$REPO" --arg prompt "$prompt" --arg model "$RIVER_M
 sign_in
 # A retried job gets its own session.
 idempotency_key="failed-test-investigator-$ISSUE_NUMBER-${GITHUB_RUN_ID:-local-$(date +%s)}-${GITHUB_RUN_ATTEMPT:-1}"
-created="$(river POST /api/v1/sandboxes -H "Idempotency-Key: $idempotency_key" -d "$request")" || {
+created="$(river POST /api/v1/sandboxes -H "Idempotency-Key: $idempotency_key" --data-binary @- <<<"$request")" || {
   echo "River refused the session: $created" >&2
   exit 1
 }
