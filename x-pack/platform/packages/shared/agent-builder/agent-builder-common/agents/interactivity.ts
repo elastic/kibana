@@ -28,7 +28,7 @@ export interface InteractivityConfigInput {
    */
   enabled?: boolean;
   /**
-   * Destructive APIs pre-approved for this execution.
+   * Write APIs pre-approved for this execution.
    */
   auto_approved_apis?: AutoApprovedApi[];
 }
@@ -55,7 +55,7 @@ export const normalizeInteractive = (
 });
 
 /**
- * Determines whether a destructive API call is covered by the run's pre-approvals.
+ * Determines whether a write API call is covered by the run's pre-approvals.
  *
  * @param interactivity - Canonical interactivity config for the run.
  * @param target - Backend the API belongs to.
@@ -117,7 +117,7 @@ export const applyAgentApprovals = ({
 /**
  * Builds the interactivity config for runs with no live user, carrying over pre-approved APIs.
  *
- * @param autoApprovedApis - Destructive APIs pre-approved for the run.
+ * @param autoApprovedApis - Write APIs pre-approved for the run.
  * @returns A disabled interactivity config.
  */
 export const createNonInteractiveConfig = (

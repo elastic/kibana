@@ -48,6 +48,7 @@ export interface PlannedV2Alerts {
 }
 
 const CART_API_GROUP = {
+  'orchestrator.cluster.name': 'scout-cluster',
   'kubernetes.namespace': 'checkout',
   'kubernetes.deployment.name': 'cart-api',
 };
@@ -55,7 +56,7 @@ const CART_API_GROUP = {
 const IDENTITY_FIELDS = Object.keys(CART_API_GROUP);
 
 /**
- * Plans the alerts of the archive's `checkout/cart-api` deployment. In the test space the kept rule
+ * Plans the alerts of the archive's `scout-cluster/checkout/cart-api` deployment. In the test space the kept rule
  * has two active alerts (one has a later event without group values), a recovered one and one that
  * groups by the deployment name only, so its identity is incomplete. The removed rule has one active
  * alert. Two more rules carry the entity's values in the rows of their events without grouping by
@@ -182,7 +183,7 @@ export const buildDisabledRule = ({ id, groupingFields }: PlannedV2Rule) => ({
   time_field: '@timestamp',
   schedule: { every: '1m', lookback: '5m' },
   query: {
-    base: 'FROM metrics-kubernetes.state_deployment-* | STATS n = COUNT(*) BY kubernetes.namespace, kubernetes.deployment.name',
+    base: 'FROM metrics-kubernetes.state_deployment-* | STATS n = COUNT(*) BY orchestrator.cluster.name, kubernetes.namespace, kubernetes.deployment.name',
     breach: { segment: 'WHERE n > 0' },
   },
   recovery: { strategy: 'no_breach' as const },

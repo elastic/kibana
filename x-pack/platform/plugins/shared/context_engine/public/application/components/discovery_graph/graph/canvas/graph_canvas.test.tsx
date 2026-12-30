@@ -27,6 +27,10 @@ jest.mock('./edges/get_edge_label_position', () => ({
   getEdgeLabelFlowPosition: () => ({ x: 0, y: 0 }),
 }));
 
+jest.mock('./minimap', () => ({
+  DiscoveryGraphMinimap: () => <div data-test-subj="mockDiscoveryGraphMinimap" />,
+}));
+
 jest.mock('./use_canvas_colors', () => ({
   useCanvasColors: () => ({
     background: '#mock-bg',

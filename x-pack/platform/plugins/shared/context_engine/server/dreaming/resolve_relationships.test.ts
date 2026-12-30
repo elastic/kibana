@@ -10,7 +10,7 @@ import {
   type DreamRelationshipChangeSet,
 } from '../../common/step_types/apply_dream_relationships';
 import type { DreamedKi } from './dreamed_ki';
-import { relationshipId, relationshipKey } from './ids';
+import { relationshipId } from './ids';
 import type { KiPermissions } from './permissions';
 import {
   relationshipRefsOf,
@@ -61,10 +61,9 @@ const reviews: DreamedKi = {
   references: [{ uri: 'ki://m-2', relation: 'derived_from' }],
 };
 
-const managesKey = relationshipKey(priya.id, 'manages', alex.id);
 const existingManages: DreamedKi = {
-  id: relationshipId(managesKey),
-  type: 'memory.relationship',
+  id: relationshipId(priya.id, 'manages', alex.id),
+  type: 'relationship',
   title: 'Priya manages Alex',
   description: 'Priya is the team lead Alex reports to.',
 };
@@ -109,10 +108,7 @@ describe('relationshipRefsOf', () => {
       )
     ).toEqual({
       ends: [priya.id, alex.id, lyon.id],
-      relationships: [
-        existingManages.id,
-        relationshipId(relationshipKey(alex.id, 'lives_in', lyon.id)),
-      ],
+      relationships: [existingManages.id, relationshipId(alex.id, 'lives_in', lyon.id)],
     });
   });
 });
@@ -126,7 +122,6 @@ describe('resolveRelationships', () => {
         {
           op: 'upsert_relationship',
           id: existingManages.id,
-          key: managesKey,
           relation: 'manages',
           from: { id: priya.id, title: 'Priya' },
           to: { id: alex.id, title: 'Alex' },
@@ -156,8 +151,10 @@ describe('resolveRelationships', () => {
     expect(rejected).toEqual([]);
     expect(operations).toEqual([
       expect.objectContaining({
+        id: relationshipId(reviews.id, 'about', alex.id),
         relation: 'about',
-        key: relationshipKey(reviews.id, 'about', alex.id),
+        from: { id: reviews.id, title: reviews.title },
+        to: { id: alex.id, title: alex.title },
         sourceMemoryIds: ['m-2'],
       }),
     ]);
@@ -353,10 +350,9 @@ describe('resolveRelationships', () => {
     });
 
     it('still deletes an existing relationship whose ends no longer fit', () => {
-      const livesInKey = relationshipKey(priya.id, 'lives_in', alex.id);
       const stale: DreamedKi = {
-        id: relationshipId(livesInKey),
-        type: 'memory.relationship',
+        id: relationshipId(priya.id, 'lives_in', alex.id),
+        type: 'relationship',
         title: 'Priya lives in Alex',
       };
 

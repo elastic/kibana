@@ -59,17 +59,15 @@ export async function getIndexPatterns(defaultIndex: string, dataViewsService: D
     };
   });
 
-  return (
-    indexPatternsListItems.sort((a, b) => {
-      if (a.sort < b.sort) {
-        return -1;
-      } else if (a.sort > b.sort) {
-        return 1;
-      } else {
-        return 0;
-      }
-    }) || []
-  );
+  return indexPatternsListItems.sort((a, b) => {
+    if (a.sort < b.sort) {
+      return -1;
+    } else if (a.sort > b.sort) {
+      return 1;
+    } else {
+      return 0;
+    }
+  });
 }
 
 export const getTags = (

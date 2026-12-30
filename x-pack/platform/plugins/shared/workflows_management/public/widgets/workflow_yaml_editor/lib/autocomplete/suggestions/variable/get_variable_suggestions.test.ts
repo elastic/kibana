@@ -7,6 +7,8 @@
 
 import { Document, LineCounter, Scalar } from 'yaml';
 import { monaco } from '@kbn/monaco';
+import { DynamicWorkflowContextSchema } from '@kbn/workflows';
+import { getSchemaAtPath } from '@kbn/workflows/common/utils/zod';
 import type { ForeachVariableLineParseResult, VariableLineParseResult } from '@kbn/workflows-yaml';
 import { z } from '@kbn/zod/v4';
 import { getVariableSuggestions } from './get_variable_suggestions';
@@ -76,6 +78,41 @@ describe('getVariableSuggestions', () => {
   });
 
   describe('basic functionality', () => {
+    it('suggests both recorded run identities and distinguishes them from the starter', () => {
+      const suggestionsFor = (path: string) => {
+        const { schema } = getSchemaAtPath(DynamicWorkflowContextSchema, path);
+        if (!schema) throw new Error(`Missing template path: ${path}`);
+        return getVariableSuggestions(
+          createMockAutocompleteContext({
+            contextSchema: schema,
+            contextScopedToPath: path,
+            lineParseResult: createMockVariableLineParseResult({
+              fullKey: path,
+              pathSegments: path.split('.'),
+            }),
+          })
+        );
+      };
+      const fields = suggestionsFor('execution').map(({ label }) => label);
+      expect(fields).toEqual(
+        expect.arrayContaining(['executedBy', 'triggeredBy', 'effectiveIdentity'])
+      );
+      expect(fields).not.toContain('admittedProfileUid');
+      const identity = suggestionsFor('execution.effectiveIdentity');
+      expect(identity.map(({ label }) => label)).toEqual(
+        expect.arrayContaining([
+          'type',
+          'mode',
+          'username',
+          'realm',
+          'profileUid',
+          'id',
+          'inheritedFrom',
+        ])
+      );
+      expect(identity.find(({ label }) => label === 'username')?.detail).toContain('permissions');
+    });
+
     it('should return suggestions for object properties', () => {
       const context = createMockAutocompleteContext();
       const suggestions = getVariableSuggestions(context);

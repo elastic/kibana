@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import semver from 'semver';
+
 import type { SavedObjectsClientContract } from '@kbn/core/server';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 
@@ -37,19 +39,27 @@ export async function removeOldAssets(options: {
 
   // find all assets of older versions
   const aggs = {
-    versions: { terms: { field: `${ASSETS_SAVED_OBJECT_TYPE}.attributes.package_version` } },
+    versions: {
+      terms: {
+        field: `${ASSETS_SAVED_OBJECT_TYPE}.attributes.package_version`,
+        size: 1000,
+      },
+    },
   };
-  const oldVersionsAgg = await soClient.find<any, any>({
+  const versionsAgg = await soClient.find<any, any>({
     type: ASSETS_SAVED_OBJECT_TYPE,
-    filter: `${ASSETS_SAVED_OBJECT_TYPE}.attributes.package_name:${pkgName} AND ${ASSETS_SAVED_OBJECT_TYPE}.attributes.package_version<${currentVersion}`,
+    filter: `${ASSETS_SAVED_OBJECT_TYPE}.attributes.package_name:${pkgName}`,
     aggs,
     page: 0,
     perPage: 0,
   });
 
-  const oldVersions = oldVersionsAgg.aggregations.versions.buckets.map(
-    (obj: { key: string }) => obj.key
-  );
+  // package_version is a keyword, so a range filter on it compares strings and never selects a
+  // version such as 2.8.2 when 2.12.0 is installed. Compare the versions themselves.
+  const installedVersion = semver.valid(currentVersion);
+  const oldVersions = versionsAgg.aggregations.versions.buckets
+    .map((obj: { key: string }) => obj.key)
+    .filter((version: string) => isOlderVersion(version, installedVersion));
 
   const packageAssetRefsRes = await soClient.find({
     type: PACKAGES_SAVED_OBJECT_TYPE,
@@ -117,4 +127,12 @@ async function removeAssetsFromVersion(
     await removeArchiveEntries({ savedObjectsClient: soClient, refs: unusedRefs });
   }
   await finder.close();
+}
+
+function isOlderVersion(version: string, installedVersion: string | null) {
+  if (installedVersion === null) {
+    return false;
+  }
+  const parsed = semver.valid(version);
+  return parsed !== null && semver.lt(parsed, installedVersion);
 }

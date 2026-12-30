@@ -46,10 +46,8 @@ import { formatAppStart } from '../../../../utils/format_app_start';
 import { formatSessionDuration } from '../../../../utils/format_session_duration';
 import { formatStartTime } from '../../../../utils/format_start_time';
 import { SESSIONS_PAGE_SIZES } from '../../../../utils/sessions_list_query';
-import {
-  MAX_LISTED_SESSIONS,
-  shouldSkipRowClick,
-} from '../../../sessions/components/sessions_table';
+import { shouldSkipRowClick } from '../../../../utils/should_skip_row_click';
+import { MAX_LISTED_SESSIONS } from '../../../sessions/components/sessions_table';
 import type { MobileSessionsListState } from '../hooks/use_mobile_sessions_query';
 
 // The columns the user hid, as `useVisibleColumns` keeps them, so a column added later shows up.

@@ -2950,17 +2950,27 @@
           },
           {
             "in": "query",
-            "name": "uploadType",
+            "name": "$.xgafv",
+            "schema": {
+              "enum": [
+                "1",
+                "2"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "key",
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "prettyPrint",
+            "name": "access_token",
             "schema": {
-              "default": "true",
-              "type": "boolean"
+              "type": "string"
             }
           },
           {
@@ -2972,7 +2982,34 @@
           },
           {
             "in": "query",
-            "name": "key",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "uploadType",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "alt",
+            "schema": {
+              "default": "json",
+              "enum": [
+                "json",
+                "media",
+                "proto"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "upload_protocol",
             "schema": {
               "type": "string"
             }
@@ -2993,53 +3030,9 @@
           },
           {
             "in": "query",
-            "name": "alt",
+            "name": "prettyPrint",
             "schema": {
-              "default": "json",
-              "enum": [
-                "json",
-                "media",
-                "proto"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "$.xgafv",
-            "schema": {
-              "enum": [
-                "1",
-                "2"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "upload_protocol",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "fields",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "access_token",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "includeTabsContent",
-            "schema": {
+              "default": "true",
               "type": "boolean"
             }
           },
@@ -3054,6 +3047,13 @@
                 "COMMENTS_VIEW_MODE_INCLUDED"
               ],
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeTabsContent",
+            "schema": {
+              "type": "boolean"
             }
           },
           {

@@ -37,13 +37,25 @@ export interface LifecycleTimelinePeriod {
   /** Panel settings for content with its own title and footer. */
   popoverProps?: Pick<EuiPopoverProps, 'panelPaddingSize' | 'aria-labelledby'>;
   onClick?: () => void;
+  /** Accessible name of the bar, when its text isn't enough. */
+  ariaLabel?: string;
+  /** Marks where the data ends, for example when it is deleted. Shown as a narrow bar with `label` as the title of its icon. */
+  isEndMarker?: boolean;
+  /** Shows a warning icon before the name, with this accessible label. */
+  warning?: string;
   /** Outlines the bar, for example while the period is being edited. It is also outlined while its popover is open. */
   isHighlighted?: boolean;
   /**
    * Replace the default test subjects: `{prefix}-period-{id}` and its `-name` and `-size`.
    * `name` and `size` left out are derived from `bar`.
    */
-  testSubjects?: { bar?: string; name?: string; size?: string };
+  testSubjects?: {
+    bar?: string;
+    name?: string;
+    size?: string;
+    icon?: string;
+    warningIcon?: string;
+  };
 }
 
 /** Columns of a timeline row. Rows of the same timeline can use different grids. */
@@ -74,7 +86,7 @@ export interface LifecycleTimelineEndLabel {
 
 export interface LifecycleTimelineTick {
   id: string;
-  /** Shown where the column starts. */
+  /** Shown where the column starts. Leave it empty for a column with no boundary label. */
   label: string;
   /** Shows the label in the danger color and adds `-invalid` to its default test subject. */
   isInvalid?: boolean;

@@ -9,7 +9,6 @@ import React, { useMemo, useState } from 'react';
 import { EuiBetaBadge, EuiFlexGroup, EuiFlexItem, EuiPortal } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
 
-import { ExperimentalFeaturesService } from '../../../../services';
 import type { Agent, AgentPolicy } from '../../../../types';
 import {
   AgentReassignAgentPolicyModal,
@@ -80,9 +79,6 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
   const isLicenceAllowingScheduleUpgrade = licenseService.hasAtLeast(LICENSE_FOR_SCHEDULE_UPGRADE);
   const doesLicenseAllowMigration = licenseService.hasAtLeast(LICENSE_FOR_AGENT_MIGRATION);
   const doesLicenseAllowRollback = licenseService.hasAtLeast(LICENSE_FOR_AGENT_ROLLBACK);
-  const agentPrivilegeLevelChangeEnabled =
-    ExperimentalFeaturesService.get().enableAgentPrivilegeLevelChange;
-  const agentRollbackEnabled = ExperimentalFeaturesService.get().enableAgentRollback;
 
   // Bulk actions menu states
   const [isMenuOpen, setIsMenuOpen] = useState<boolean>(false);
@@ -351,26 +347,22 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
             },
             'data-test-subj': 'agentBulkActionsRestartUpgrade',
           },
-          ...(agentRollbackEnabled
-            ? [
-                {
-                  id: 'rollback-upgrade',
-                  name: (
-                    <FormattedMessage
-                      id="xpack.fleet.agentBulkActions.rollbackUpgradeAgents"
-                      defaultMessage="Roll back upgrade for {agentCount, plural, one {# agent} other {# agents}}"
-                      values={{ agentCount }}
-                    />
-                  ),
-                  icon: 'clockCounter',
-                  disabled: !authz.fleet.allAgents || !doesLicenseAllowRollback,
-                  onClick: () => {
-                    setIsRollbackModalOpen(true);
-                  },
-                  'data-test-subj': 'agentBulkActionsRollbackUpgrade',
-                },
-              ]
-            : []),
+          {
+            id: 'rollback-upgrade',
+            name: (
+              <FormattedMessage
+                id="xpack.fleet.agentBulkActions.rollbackUpgradeAgents"
+                defaultMessage="Roll back upgrade for {agentCount, plural, one {# agent} other {# agents}}"
+                values={{ agentCount }}
+              />
+            ),
+            icon: 'clockCounter',
+            disabled: !authz.fleet.allAgents || !doesLicenseAllowRollback,
+            onClick: () => {
+              setIsRollbackModalOpen(true);
+            },
+            'data-test-subj': 'agentBulkActionsRollbackUpgrade',
+          },
         ],
       },
       // Maintenance and diagnostics submenu
@@ -396,26 +388,22 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
         ),
         panelTitle: 'Security and removal',
         children: [
-          ...(agentPrivilegeLevelChangeEnabled
-            ? [
-                {
-                  id: 'remove-root',
-                  name: (
-                    <FormattedMessage
-                      id="xpack.fleet.agentBulkActions.bulkChangeAgentsPrivilegeLevel"
-                      defaultMessage="Remove root privilege for {agentCount, plural, one {# agent} other {# agents}}"
-                      values={{ agentCount }}
-                    />
-                  ),
-                  icon: 'lock' as const,
-                  disabled: !authz.fleet.allAgents,
-                  onClick: () => {
-                    setIsAgentPrivilegeChangeModalOpen(true);
-                  },
-                  'data-test-subj': 'agentBulkActionsBulkChangeAgentsPrivilegeLevel',
-                },
-              ]
-            : []),
+          {
+            id: 'remove-root',
+            name: (
+              <FormattedMessage
+                id="xpack.fleet.agentBulkActions.bulkChangeAgentsPrivilegeLevel"
+                defaultMessage="Remove root privilege for {agentCount, plural, one {# agent} other {# agents}}"
+                values={{ agentCount }}
+              />
+            ),
+            icon: 'lock' as const,
+            disabled: !authz.fleet.allAgents,
+            onClick: () => {
+              setIsAgentPrivilegeChangeModalOpen(true);
+            },
+            'data-test-subj': 'agentBulkActionsBulkChangeAgentsPrivilegeLevel',
+          },
           {
             id: 'unenroll',
             name: (
@@ -459,10 +447,8 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
     authz.fleet.allAgents,
     agentCount,
     isLicenceAllowingScheduleUpgrade,
-    agentRollbackEnabled,
     doesLicenseAllowRollback,
     maintainanceItems,
-    agentPrivilegeLevelChangeEnabled,
     isTagAddVisible,
     agents,
     exportMenuItem,

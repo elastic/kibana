@@ -12,9 +12,11 @@ import {
   ALERTZERO_ACTION_MEMORY_DUMP_WORKFLOW_ID,
   ALERTZERO_ACTION_SUSPEND_PROCESS_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
-import { buildProposalSubjectKey } from '../../../proposals/dedup';
+import { v5 as uuidv5 } from 'uuid';
+import { buildProposalSubjectKey, PROPOSAL_SUBJECT_UUID_NAMESPACE } from '../../../proposals/dedup';
 import {
   buildActionInput,
+  buildMatchReviewProposal,
   buildProposalSummaryBullets,
   canFillRespondAction,
   collectSubjects,
@@ -25,8 +27,14 @@ import {
 import {
   MAX_SUMMARY_BULLETS_CHARS,
   MAX_SUMMARY_PROPOSAL_BULLETS,
-} from '../../../../../common/step_types/package_report';
-import type { CurrentRunHost, CurrentRunState, ProcessSelector, Subject } from './types';
+} from '../../../../../common/workers/continuous_threat_hunt/package_report';
+import type {
+  CurrentRunHost,
+  CurrentRunState,
+  ProcessSelector,
+  Subject,
+  UnconfirmedMatch,
+} from './types';
 
 // Fake ids: these exercise the generic fan-out, which governs any fillable action the
 // selection table does not name.
@@ -1419,5 +1427,39 @@ describe('decideMatchHandling', () => {
     ['a retired run with no match packages as today', { matchCount: 0 }, 'as_today'],
   ] as Array<[string, Partial<MatchRunFacts>, string]>)('%s', (_name, overrides, handling) => {
     expect(decideMatchHandling(facts(overrides))).toBe(handling);
+  });
+});
+
+describe('buildMatchReviewProposal', () => {
+  const match = (overrides: Partial<UnconfirmedMatch> = {}): UnconfirmedMatch => ({
+    techniqueId: 'T1053.003',
+    rowCount: 2,
+    rowLimitReached: false,
+    ...overrides,
+  });
+  const keyOf = (matches: UnconfirmedMatch[]) =>
+    buildMatchReviewProposal({ conversationId: 'conv-1', matches }).subjectKey;
+
+  it('keeps one recommendation for a rerun that reads every match the same way', () => {
+    expect(keyOf([match(), match({ techniqueId: 'T1003.001' })])).toBe(
+      keyOf([match({ techniqueId: 'T1003.001' }), match()])
+    );
+  });
+
+  it('keys matches that need review by their techniques alone, as before a model checked them', () => {
+    expect(keyOf([match({ techniqueId: 'T1003.001' }), match()])).toBe(
+      uuidv5('conv-1|match_review|T1003.001,T1053.003', PROPOSAL_SUBJECT_UUID_NAMESPACE)
+    );
+  });
+
+  it.each([
+    ['needs review becomes a Suspected hit', {}, { suspectedSeverity: 'high' as const }],
+    [
+      'a Suspected hit changes severity',
+      { suspectedSeverity: 'high' as const },
+      { suspectedSeverity: 'critical' as const },
+    ],
+  ])('opens its own recommendation when %s', (_, before, after) => {
+    expect(keyOf([match(before)])).not.toBe(keyOf([match(after)]));
   });
 });
