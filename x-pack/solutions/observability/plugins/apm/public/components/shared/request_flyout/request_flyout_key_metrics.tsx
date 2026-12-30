@@ -7,7 +7,7 @@
 
 import { EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import React, { useState } from 'react';
+import React, { memo, useState } from 'react';
 import {
   EdgePayloadMetricsList,
   hasEdgePayloadMetrics,
@@ -23,7 +23,7 @@ import { useRequestFlyoutContext } from './request_flyout_context';
  * Key metrics of an edge flyout: the map's time range and environment, then the latency,
  * throughput and failed-rate charts. A group edge uses this same block for the calls behind it.
  */
-export function RequestFlyoutKeyMetrics() {
+export const RequestFlyoutKeyMetrics = memo(function RequestFlyoutKeyMetrics() {
   const { connection, filters } = useRequestFlyoutContext();
   const { environment, start, end } = filters;
   const [latencyAggregationType, setLatencyAggregationType] = useState(LatencyAggregationType.avg);
@@ -74,4 +74,4 @@ export function RequestFlyoutKeyMetrics() {
       )}
     </section>
   );
-}
+});

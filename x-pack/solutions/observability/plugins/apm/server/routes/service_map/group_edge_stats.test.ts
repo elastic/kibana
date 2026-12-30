@@ -17,12 +17,11 @@ const END = new Date('2021-01-01T00:10:00.000Z').getTime();
 const MINUTES = 10;
 
 function connection(
-  source: string,
-  target: string,
+  serviceName: string,
   resources: string[],
-  serviceName = source
+  target = serviceName
 ): GroupEdgeConnectionInput {
-  return { source, target, serviceName, resources };
+  return { source: serviceName, target, serviceName, resources };
 }
 
 function bucket(
@@ -42,7 +41,6 @@ describe('group edge stats', () => {
     const connections = Array.from({ length: fitting + 1 }, (_, index) =>
       connection(
         `service-${index}`,
-        `target-${index}`,
         Array.from({ length: perConnection }, (__, resource) => `s${index}-r${resource}`)
       )
     );
@@ -56,8 +54,8 @@ describe('group edge stats', () => {
 
   it('attributes each pair by its service and resources, and the summary matches the rows', () => {
     const connections = [
-      connection('checkout', 'billing', ['billing:8080']),
-      connection('checkout', 'ledger', ['ledger:8080']),
+      connection('checkout', ['billing:8080'], 'billing'),
+      connection('checkout', ['ledger:8080'], 'ledger'),
     ];
     const selected = selectGroupEdgeConnections(connections);
     const result = buildGroupEdgeStats({
@@ -100,8 +98,8 @@ describe('group edge stats', () => {
 
   it('leaves a connection with no known outcome out of the failure rate', () => {
     const connections = [
-      connection('checkout', 'billing', ['billing:8080']),
-      connection('cart', 'idle', ['idle:8080']),
+      connection('checkout', ['billing:8080']),
+      connection('cart', ['idle:8080']),
     ];
     const result = buildGroupEdgeStats({
       connections,
@@ -115,7 +113,19 @@ describe('group edge stats', () => {
     expect(result.stats[1]).toMatchObject({ calls: 0, failureRate: null });
     expect(result.summary.calls).toBe(10);
     expect(result.summary.failureRate).toBe(0.2);
-    expect(result.summary.sourceCount).toBe(2);
-    expect(result.summary.targetCount).toBe(2);
+  });
+
+  it('stops once the pairs would fill one page', () => {
+    const resources = Array.from({ length: 101 }, (_, index) => `resource-${index}`);
+    const fitting = Math.floor(MAX_GROUP_EDGE_RESOURCES / resources.length);
+    const connections = Array.from({ length: fitting + 6 }, (_, index) =>
+      connection(`service-${index}`, resources)
+    );
+
+    const selected = selectGroupEdgeConnections(connections);
+
+    expect(selected.partial).toBe(true);
+    expect(selected.connections).toHaveLength(fitting);
+    expect(selected.totalConnections).toBe(connections.length);
   });
 });

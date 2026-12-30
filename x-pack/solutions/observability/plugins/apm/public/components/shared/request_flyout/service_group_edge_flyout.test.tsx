@@ -344,8 +344,8 @@ describe('ServiceGroupEdgeFlyout', () => {
   it('shows the summary and sorts failing connections ahead of busier ones', () => {
     mockUseRequestFlyoutFetcher.mockReturnValue(
       statsResponse([
-        { source: 'cart', target: 'ledger', calls: 50, throughput: 10, failureRate: 0 },
         { source: 'checkout', target: 'billing', calls: 50, throughput: 2, failureRate: 0.5 },
+        { source: 'cart', target: 'ledger', calls: 50, throughput: 10, failureRate: 0 },
       ])
     );
     renderFlyout(bidirectionalEdge);
@@ -360,8 +360,8 @@ describe('ServiceGroupEdgeFlyout', () => {
   it('filters by service name and failing only without changing the summary', () => {
     mockUseRequestFlyoutFetcher.mockReturnValue(
       statsResponse([
-        { source: 'cart', target: 'ledger', calls: 50, throughput: 10, failureRate: 0 },
         { source: 'checkout', target: 'billing', calls: 50, throughput: 2, failureRate: 0.5 },
+        { source: 'cart', target: 'ledger', calls: 50, throughput: 10, failureRate: 0 },
       ])
     );
     renderFlyout(bidirectionalEdge);
@@ -445,5 +445,38 @@ describe('ServiceGroupEdgeFlyout', () => {
 
     expect(within(table).getByText('service-10 → downstream')).toBeInTheDocument();
     expect(within(table).getAllByTestId('serviceGroupEdgeConnection')).toHaveLength(1);
+  });
+
+  it('warns when the key metric charts are capped', () => {
+    const resources = Array.from({ length: 101 }, (_, index) => `resource-${index}`);
+    mockUseRequestFlyoutFetcher.mockReturnValue(
+      statsResponse([
+        { source: 'checkout', target: 'deps', calls: 1, throughput: 1, failureRate: 0 },
+      ])
+    );
+    renderFlyout({
+      id: 'checkout~deps',
+      source: 'checkout',
+      target: 'deps',
+      data: {
+        isBidirectional: false,
+        sourceLabel: 'checkout',
+        targetLabel: 'deps',
+        serviceGroupConnections: [
+          {
+            source: 'checkout',
+            target: 'deps',
+            sourceLabel: 'checkout',
+            targetLabel: 'deps',
+            resources,
+            sourceData: serviceNode('checkout'),
+          },
+        ],
+      },
+    } as ServiceMapEdge);
+
+    expect(screen.getByTestId('serviceGroupEdgePartial')).toHaveTextContent(
+      'Some calls behind these connections are not included in the totals.'
+    );
   });
 });

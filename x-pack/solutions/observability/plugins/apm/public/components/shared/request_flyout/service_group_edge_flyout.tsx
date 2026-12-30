@@ -111,7 +111,7 @@ export function ServiceGroupEdgeFlyout({
     start,
     end,
   });
-  const chartConnection = useMemo((): RequestFlyoutConnection => {
+  const chart = useMemo(() => {
     const serviceNames = [
       ...new Set(
         active.connections.flatMap((connection) => {
@@ -119,18 +119,24 @@ export function ServiceGroupEdgeFlyout({
           return serviceName ? [serviceName] : [];
         })
       ),
-    ].slice(0, MAX_DEPENDENCY_SERVICE_NAMES);
-    return {
-      sourceServiceName: serviceNames[0] ?? '',
-      serviceNames: serviceNames.length > 1 ? serviceNames : undefined,
+    ];
+    const resources = [...new Set(active.connections.flatMap(groupEdgeConnectionResources))];
+    const shownServices = serviceNames.slice(0, MAX_DEPENDENCY_SERVICE_NAMES);
+    const shownResources = resources.slice(0, MAX_CONNECTION_RESOURCES);
+    const connection: RequestFlyoutConnection = {
+      sourceServiceName: shownServices[0] ?? '',
+      serviceNames: shownServices.length > 1 ? shownServices : undefined,
       sourceLabel: active.sourceLabel,
       targetLabel: active.targetLabel,
-      dependencies: [...new Set(active.connections.flatMap(groupEdgeConnectionResources))].slice(
-        0,
-        MAX_CONNECTION_RESOURCES
-      ),
+      dependencies: shownResources,
     };
-  }, [active]);
+    return {
+      connection,
+      truncated:
+        shownServices.length < serviceNames.length || shownResources.length < resources.length,
+    };
+  }, [active.connections, active.sourceLabel, active.targetLabel]);
+  const chartConnection = chart.connection;
   const rows = useMemo(() => sortGroupEdgeRows(stats.rows), [stats.rows]);
   const filteredRows = useMemo(
     () => filterGroupEdgeRows(rows, { search, failingOnly }),
@@ -221,7 +227,8 @@ export function ServiceGroupEdgeFlyout({
     [openConnection]
   );
   const covered = stats.coveredConnections;
-  const showPartial = stats.partial && covered != null && !stats.isLoading && !stats.hasError;
+  const showPartial =
+    (stats.partial || chart.truncated) && covered != null && !stats.isLoading && !stats.hasError;
 
   return (
     <TimeRangeMetadataContextProvider

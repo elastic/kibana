@@ -28,19 +28,23 @@ export function useRequestFlyoutLatencyDistribution() {
     connection: { sourceServiceName, serviceNames, dependencies },
     filters: { environment, start, end },
   } = useRequestFlyoutContext();
-  // One source uses the route's service field. Several sources of a group edge share one kuery,
-  // because that route takes a single service name. The kuery field rejects anything longer.
+  // One source uses the route's service field. Several sources share one kuery. When that kuery
+  // is too long the chart is left unloaded instead of querying the first caller alone.
   const serviceKuery = serviceNames?.length
     ? `${SERVICE_NAME}: (${serviceNames.map((name) => `"${escapeQuotes(name)}"`).join(' or ')})`
     : '';
   const kueryFits = serviceKuery.length > 0 && serviceKuery.length <= MAX_KUERY_LENGTH;
-  const serviceName = kueryFits ? undefined : sourceServiceName;
+  const unavailable = Boolean(serviceNames?.length) && !kueryFits;
+  const serviceName = serviceNames?.length ? undefined : sourceServiceName;
   const kuery = kueryFits ? serviceKuery : '';
 
   // All-spans fetch: establishes the durationMin/durationMax for the second fetch.
   const { data: overallLatencyData = {}, status: overallLatencyStatus } = useRequestFlyoutFetcher(
-    (callApmApi) =>
-      callApmApi('POST /internal/apm/latency/overall_distribution/spans', {
+    (callApmApi) => {
+      if (unavailable) {
+        return;
+      }
+      return callApmApi('POST /internal/apm/latency/overall_distribution/spans', {
         params: {
           body: {
             serviceName,
@@ -53,8 +57,9 @@ export function useRequestFlyoutLatencyDistribution() {
             spanDestinationServiceResources: dependencies,
           },
         },
-      }),
-    [serviceName, kuery, dependencies, environment, start, end]
+      });
+    },
+    [unavailable, serviceName, kuery, dependencies, environment, start, end]
   );
 
   const overallLatencyHistogram = useMemo(
@@ -73,6 +78,7 @@ export function useRequestFlyoutLatencyDistribution() {
   const { data: errorHistogramData = {}, status: errorHistogramStatus } = useRequestFlyoutFetcher(
     (callApmApi) => {
       if (
+        unavailable ||
         overallLatencyStatus !== FETCH_STATUS.SUCCESS ||
         !overallLatencyData.durationMin ||
         !overallLatencyData.durationMax
@@ -98,6 +104,7 @@ export function useRequestFlyoutLatencyDistribution() {
       });
     },
     [
+      unavailable,
       serviceName,
       kuery,
       dependencies,
@@ -125,8 +132,13 @@ export function useRequestFlyoutLatencyDistribution() {
     chartData,
     hasData,
     percentileThresholdValue: overallLatencyData.percentileThresholdValue,
-    // A failed overlay fetch surfaces too: without it the chart silently loses the failed calls.
-    status:
-      errorHistogramStatus === FETCH_STATUS.FAILURE ? errorHistogramStatus : overallLatencyStatus,
+    unavailable,
+    // An unloaded filter has nothing to load. A failed overlay fetch surfaces too: without it the
+    // chart silently loses the failed calls.
+    status: unavailable
+      ? FETCH_STATUS.SUCCESS
+      : errorHistogramStatus === FETCH_STATUS.FAILURE
+        ? errorHistogramStatus
+        : overallLatencyStatus,
   };
 }

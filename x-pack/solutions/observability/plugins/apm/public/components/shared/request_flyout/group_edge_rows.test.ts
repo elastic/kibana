@@ -47,6 +47,48 @@ function row(overrides: Partial<GroupEdgeRow> = {}): GroupEdgeRow {
 }
 
 describe('group edge rows', () => {
+  it('uses the member id when a resource group dropped sourceData', () => {
+    const request = buildGroupEdgeRequest([
+      connection({
+        source: 'longcaller',
+        target: 'resources',
+        sourceLabel: 'longcaller',
+        targetLabel: '4 resources',
+        sourceData: undefined,
+        isGrouped: true,
+        groupedConnections: [
+          { id: 'long-api-1', label: 'long-api-1' },
+          { id: 'long-api-2', label: 'long-api-2' },
+        ],
+      }),
+    ]);
+
+    expect(request.connections).toEqual([
+      {
+        source: 'longcaller',
+        target: 'resources',
+        serviceName: 'longcaller',
+        resources: ['long-api-1', 'long-api-2'],
+      },
+    ]);
+  });
+
+  it('skips a connection that has source data but no service name', () => {
+    const request = buildGroupEdgeRequest([
+      connection({
+        source: '>orders',
+        sourceData: {
+          id: '>orders',
+          'span.destination.service.resource': 'orders',
+          'span.type': 'messaging',
+          'span.subtype': 'kafka',
+        },
+      }),
+    ]);
+
+    expect(request.connections).toEqual([]);
+  });
+
   it('trims resources to the route cap', () => {
     const request = buildGroupEdgeRequest([
       connection({

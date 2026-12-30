@@ -53,6 +53,10 @@ export function groupEdgeServiceName(connection: ServiceGroupConnection): string
   if (source && SERVICE_NAME in source && source[SERVICE_NAME]) {
     return source[SERVICE_NAME];
   }
+  // Resource grouping keeps the member id and drops sourceData.
+  if (!source && connection.source) {
+    return connection.source;
+  }
   return undefined;
 }
 

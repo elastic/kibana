@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import { EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiTitle } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { ProcessorEvent } from '@kbn/apm-types-shared';
 import { DurationDistributionChart } from '@kbn/apm-ui-shared';
 import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
 import React from 'react';
 import { ChartTitleToolTip } from '../../../app/correlations/chart_title_tool_tip';
 import { FETCH_STATUS, isPending } from '../../../../hooks/use_fetcher';
@@ -19,7 +20,7 @@ import { useRequestFlyoutLatencyDistribution } from './use_request_flyout_latenc
 
 /** Latency distribution of the calls of the source service to the connection. */
 export function RequestFlyoutLatencyDistribution() {
-  const { chartData, hasData, percentileThresholdValue, status, totalDocCount } =
+  const { chartData, hasData, percentileThresholdValue, status, totalDocCount, unavailable } =
     useRequestFlyoutLatencyDistribution();
 
   // Shared DurationDistributionChart only gates on `loading`. Treat NOT_INITIATED like LOADING
@@ -56,15 +57,24 @@ export function RequestFlyoutLatencyDistribution() {
 
       <EuiSpacer size="s" />
 
-      <DurationDistributionChart
-        data={hasData ? chartData : []}
-        markerValue={percentileThresholdValue ?? 0}
-        hasData={hasData}
-        loading={loading}
-        hasError={status === FETCH_STATUS.FAILURE}
-        eventType={ProcessorEvent.span}
-        data-test-subj="requestFlyoutLatencyDistributionChart"
-      />
+      {unavailable ? (
+        <EuiText size="xs" color="subdued" data-test-subj="requestFlyoutLatencyUnavailable">
+          <FormattedMessage
+            id="xpack.apm.requestFlyout.distribution.unavailableDescription"
+            defaultMessage="Latency distribution is unavailable because the caller list is too long."
+          />
+        </EuiText>
+      ) : (
+        <DurationDistributionChart
+          data={hasData ? chartData : []}
+          markerValue={percentileThresholdValue ?? 0}
+          hasData={hasData}
+          loading={loading}
+          hasError={status === FETCH_STATUS.FAILURE}
+          eventType={ProcessorEvent.span}
+          data-test-subj="requestFlyoutLatencyDistributionChart"
+        />
+      )}
     </section>
   );
 }
