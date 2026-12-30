@@ -21,7 +21,7 @@ Before you create an ONYPHE connector:
 
 - On {{serverless-full}}, you need a [project feature tier](docs-content://deploy-manage/deploy/elastic-cloud/project-settings.md) that includes Agent Builder and Workflows. The Security Analytics Essentials and Observability Logs Essentials tiers don't include them.
 - On {{stack}} deployments or clusters, you need an [Enterprise subscription](https://www.elastic.co/subscriptions).
-- You need an ONYPHE license with API access, and its API key.
+- You need an ONYPHE license with API access.
 
 ## Create connectors in {{kib}} [define-onyphe-ui]
 
@@ -86,12 +86,15 @@ The connector has the following actions. They only read data, and agents can use
 
     Returns `results`, `count` (the number of results returned), and `total` (the number of results that match the asset). The results are the latest 10 or 100 documents of each category, depending on the ONYPHE license. The `@category` field of each document gives its category.
 
-    To read `ctiscan` or `ctiurl` documents, use `search`. `getSummary` never returns them.
+    To read older documents, use `search`. Also use `search` for `ctiscan` and `ctiurl` documents, because `getSummary` never returns them.
 
 `getBestMatch`
 :   Gets the best match for one IP address in one category. Required inputs:
 
-    - `category`: `threatlist` (whether a threat list had the address in the last 48 hours), `geoloc` (the location of the address), `inetnum`, or `whois`. Both `inetnum` and `whois` give the registration of the network.
+    - `category`: One of the following values:
+      - `threatlist`: Whether a threat list had the address in the last 48 hours.
+      - `geoloc`: The location of the address.
+      - `inetnum` or `whois`: The registration of the network.
     - `ip`: An IPv4 or IPv6 address. CIDR ranges aren't accepted.
 
     Returns `count` and `results`, with one document at most. For `geoloc`, `inetnum`, and `whois`, the best match is the smallest network that contains the address.
@@ -132,11 +135,15 @@ Write each term as `field:value`, and separate the terms with spaces. ONYPHE ret
 
 Without a time function, such as `-since`, a search covers the last 30 days, or less if the license has a shorter history.
 
-The ONYPHE license decides whether you can use `?`, parentheses, and functions. Parentheses need version 2 of OQL. To see the version that your license includes, run `getAccount` and check `oqlversion`. With an earlier version, leave out the parentheses and keep `?` before each alternative. For all the functions, refer to [ONYPHE Query Language](https://search.onyphe.io/docs/onyphe-query-language) in the ONYPHE documentation. For all the fields, refer to its [ctiscan](https://search.onyphe.io/docs/data-models/ctiscan) and [datascan](https://search.onyphe.io/docs/data-models/datascan-vulnscan-riskscan) data models.
+The ONYPHE license decides whether you can use `?`, parentheses, and functions. Parentheses need version 2 of OQL. To see the version that your license includes, run `getAccount` and check `oqlversion`. With an earlier version, leave out the parentheses and keep `?` before each alternative.
+
+For all the functions, refer to [ONYPHE Query Language](https://search.onyphe.io/docs/onyphe-query-language) in the ONYPHE documentation. For all the fields, refer to its [ctiscan](https://search.onyphe.io/docs/data-models/ctiscan) and [datascan](https://search.onyphe.io/docs/data-models/datascan-vulnscan-riskscan) data models.
 
 ## Workflow example [onyphe-workflow-example]
 
-This workflow lists the latest scans of an IPv4 address, 10 at most. ONYPHE returns the most recent scans first. The `search_scans` step sets `max-step-size`, because scans can be large. The workflow needs an ONYPHE license that includes the `ctiscan` category. To use `datascan`, `vulnscan`, or `riskscan` instead, change the category and the `ip.dest` field in `search_scans`, and the `tcp.dest` and `app.protocol` fields in `report_scan`. For the names to use, refer to [Write a query](#onyphe-query).
+This workflow lists up to 10 of the latest scans of an IPv4 address, most recent first. It needs an ONYPHE license that includes the `ctiscan` category. The `search_scans` step sets `max-step-size`, because scans can be large.
+
+To use `datascan`, `vulnscan`, or `riskscan` instead, change the category and the `ip.dest` field in `search_scans`, and the `tcp.dest` and `app.protocol` fields in `report_scan`. For the names to use, refer to [Write a query](#onyphe-query).
 
 ```yaml
 name: List the latest scans of an IP address with ONYPHE
@@ -186,7 +193,6 @@ Use `{{ }}` for a text input such as `query`, `value`, or `ip`. If the template 
 - **Empty results:** An empty result never proves that an address is safe. It can also mean that ONYPHE didn't scan the address, that the scan is outside the time window, that the query uses the field names of another category, or that the license doesn't include the category. To see the categories of the license, run `getAccount`.
 - **Threat lists:** Read the `threatlist` and `tag` fields before you block an address. An entry is the claim of one list, not a verdict. Some lists only name Tor nodes, and an entry can have the `benign` tag.
 - **Text from third parties:** Other people write the banners, web pages, and network registrations that ONYPHE collects, and this text can contain instructions meant to steer an agent. Treat this text as untrusted data in a workflow or an agent.
-- **Summaries:** `getSummary` can return far fewer documents than `total`. To read the older ones, use `search`.
 - **Scans:** One result is one scan at a given date, not the current state of a machine. The same IP address and port can appear several times.
 - **Slow queries:** A search with a wildcard or a regular expression can time out. A timeout doesn't mean that nothing matches. Narrow the query, and then run it again.
 - **Large responses:** {{kib}} refuses a response over 1 MB by default, and one `ctiscan` result can be about 1 MB. For `search`, use a lower `size`, or return fewer fields with the `-fields` function if your license includes it. `getSummary` has no input to make its response smaller. Use `search` instead. In a workflow, you can also raise the limit of the step with `max-step-size`, for example `10mb`.
