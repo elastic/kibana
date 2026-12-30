@@ -49,7 +49,8 @@ import { sendWaitForInputNotifications } from '../hitl_notifications/send_wait_f
 import type { CancellableNode, NodeImplementation } from '../node_implementation';
 
 // A resume can come from any client. The response gets the values that a run would get for the
-// same inputs. A response that is not valid stays as sent.
+// same inputs. A response that is not valid stays as sent. The public resume paths check the
+// values with `reject` before they get here, so `native` matches what a run does.
 const toActiveResponse = (
   stepInput: unknown,
   input: Record<string, unknown> | undefined
@@ -59,7 +60,7 @@ const toActiveResponse = (
   if (!hasConditionalRules(schema)) {
     return response;
   }
-  const result = resolveInputValues(schema, response);
+  const result = resolveInputValues(schema, response, undefined, { unsupportedPattern: 'native' });
   return (result.success && result.values) || response;
 };
 

@@ -113,6 +113,20 @@ describe('validateFormInputs', () => {
     });
   });
 
+  it('matches a pattern RE2 can not compile with RegExp in native mode', () => {
+    const schema = {
+      type: 'object',
+      properties: { code: { type: 'string', pattern: '^(?=.*[0-9])[a-z0-9]+$' } },
+    } as FormInputs;
+    const options = { unsupportedPattern: 'native' } as const;
+
+    expect(validateFormInputs(schema, { code: 'abc1' }, options)).toEqual({
+      success: true,
+      data: { code: 'abc1' },
+    });
+    expect(validateFormInputs(schema, { code: 'abc' }, options).success).toBe(false);
+  });
+
   it('rejects every value of a field whose pattern compiles to a too large RE2 program', () => {
     const schema = {
       type: 'object',

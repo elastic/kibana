@@ -547,6 +547,29 @@ describe('WaitForInputStepImpl', () => {
       );
     });
 
+    it('applies the active branches when a field pattern is one RE2 can not compile', async () => {
+      const schema = {
+        properties: {
+          kind: { type: 'string', enum: ['bug', 'idea'] },
+          code: { type: 'string', pattern: '^(?=.*[0-9])[a-z0-9]+$' },
+        },
+        if: { properties: { kind: { const: 'bug' } }, required: ['kind'] },
+        then: { properties: { severity: { type: 'string', default: 'low' } } },
+      };
+      (node.configuration as { with?: unknown }).with = { schema };
+      mockStepExecutionRuntime.getCurrentStepInput = jest.fn().mockResolvedValue({ schema });
+      mockWorkflowRuntime.getWorkflowExecution.mockReturnValue({
+        id: 'exec-abc',
+        context: { resumeInput: { kind: 'bug', code: 'abc1' }, resumedBy: 'jane.doe' },
+      } as any);
+
+      await underTest.run();
+
+      expect(mockStepExecutionRuntime.finishStep).toHaveBeenCalledWith(
+        expect.objectContaining({ response: { kind: 'bug', code: 'abc1', severity: 'low' } })
+      );
+    });
+
     it('picks the branch from the submitted response, as the form does', async () => {
       const schema = {
         properties: { tags: { type: 'array', items: { type: 'string' } } },
