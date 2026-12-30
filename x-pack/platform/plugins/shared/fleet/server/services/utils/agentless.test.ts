@@ -12,8 +12,6 @@ import { appContextService } from '../app_context';
 import {
   isAgentlessEnabled,
   prependAgentlessApiBasePathToEndpoint,
-  logLegacyAgentlessWriteDeprecation,
-  LEGACY_AGENTLESS_WRITE_DEPRECATION_MARKER,
   isManagedBulkEnabled,
   getManagedBulkEndpoint,
 } from './agentless';
@@ -61,28 +59,6 @@ describe('isAgentlessEnabled', () => {
     jest.spyOn(appContextService, 'getCloud').mockReturnValue({ isCloudEnabled: true } as any);
 
     expect(isAgentlessEnabled()).toBe(true);
-  });
-});
-
-describe('logLegacyAgentlessWriteDeprecation', () => {
-  const warn = jest.fn();
-
-  beforeEach(() => {
-    warn.mockReset();
-    jest.spyOn(appContextService, 'getLogger').mockReturnValue({ warn } as any);
-  });
-
-  afterEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it('warns with the stable marker and the operation', () => {
-    logLegacyAgentlessWriteDeprecation('create package policy');
-
-    expect(warn).toHaveBeenCalledTimes(1);
-    const message = warn.mock.calls[0][0] as string;
-    expect(message).toContain(LEGACY_AGENTLESS_WRITE_DEPRECATION_MARKER);
-    expect(message).toContain('create package policy');
   });
 });
 

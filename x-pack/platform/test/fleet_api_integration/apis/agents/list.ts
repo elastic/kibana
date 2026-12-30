@@ -7,7 +7,13 @@
 
 import type * as http from 'http';
 import expect from '@kbn/expect';
-import { type Agent, FLEET_ELASTIC_AGENT_PACKAGE, AGENTS_INDEX } from '@kbn/fleet-plugin/common';
+import {
+  type Agent,
+  FLEET_ELASTIC_AGENT_PACKAGE,
+  AGENTS_INDEX,
+  AGENT_POLICY_SAVED_OBJECT_TYPE,
+  LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
+} from '@kbn/fleet-plugin/common';
 
 import type { FtrProviderContext } from '../../../api_integration/ftr_provider_context';
 import { setupMockServer } from './helpers/mock_agentless_api';
@@ -16,6 +22,7 @@ export default function ({ getService }: FtrProviderContext) {
   const esArchiver = getService('esArchiver');
   const supertest = getService('supertest');
   const es = getService('es');
+  const kibanaServer = getService('kibanaServer');
   const mockAgentlessApiService = setupMockServer();
   let elasticAgentpkgVersion: string;
 
@@ -521,18 +528,29 @@ export default function ({ getService }: FtrProviderContext) {
     });
 
     it('should not return agentless agents when showAgentless=false', async () => {
-      // Create an agentless agent policy
+      // The legacy agent policy API rejects agentless policies, so create a regular policy and
+      // flag it as agentless directly on the saved object.
       const { body: policyRes } = await supertest
         .post('/api/fleet/agent_policies')
         .set('kbn-xsrf', 'xxxx')
         .send({
           name: 'Agentless Policy',
           namespace: 'default',
-          supports_agentless: true,
         })
         .expect(200);
 
       const agentlessPolicyId = policyRes.item.id;
+      const {
+        body: { item: settings },
+      } = await supertest.get('/api/fleet/settings').expect(200);
+      await kibanaServer.savedObjects.update({
+        type:
+          settings.use_space_awareness_migration_status === 'success'
+            ? AGENT_POLICY_SAVED_OBJECT_TYPE
+            : LEGACY_AGENT_POLICY_SAVED_OBJECT_TYPE,
+        id: agentlessPolicyId,
+        attributes: { supports_agentless: true },
+      });
 
       // Agent 1: plain policy_id, no policy_base_id (legacy/unmigrated doc shape).
       // Covers the fallback branch: policy_id exact-match + NOT policy_base_id:*.

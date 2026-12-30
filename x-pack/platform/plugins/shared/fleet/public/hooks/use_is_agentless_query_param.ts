@@ -9,19 +9,14 @@ import { useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import { IS_AGENTLESS_QUERY_PARAM } from '../../common/constants';
-import { isAgentlessPoliciesUIEnabled } from '../services';
 
 /**
- * Reads the `isAgentless=true` detect-before-read hint from the current URL. Always false when
- * the agentless policies UI is disabled, so bookmarked/shared links carrying the hint fall back
- * to the legacy package-policy APIs instead of the agentless API.
+ * Reads the `isAgentless=true` detect-before-read hint from the current URL.
  */
 export const useIsAgentlessQueryParam = (): boolean => {
   const { search } = useLocation();
   return useMemo(
-    () =>
-      isAgentlessPoliciesUIEnabled() &&
-      new URLSearchParams(search).get(IS_AGENTLESS_QUERY_PARAM) === 'true',
+    () => new URLSearchParams(search).get(IS_AGENTLESS_QUERY_PARAM) === 'true',
     [search]
   );
 };

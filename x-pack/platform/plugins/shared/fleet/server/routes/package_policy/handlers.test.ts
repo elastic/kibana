@@ -863,13 +863,9 @@ describe('When calling package policy', () => {
       expect(validationResp).toEqual(responseItem);
     });
 
-    describe('when disableAgentlessLegacyAPI is enabled', () => {
+    describe('legacy API agentless rejection', () => {
       beforeEach(() => {
-        appContextService.start(
-          createAppContextStartContractMock({}, false, undefined, {
-            disableAgentlessLegacyAPI: true,
-          })
-        );
+        appContextService.start(createAppContextStartContractMock());
       });
 
       it('should reject when the existing package policy is agentless', async () => {
@@ -939,31 +935,6 @@ describe('When calling package policy', () => {
 
         expect(response.ok).toHaveBeenCalled();
       });
-    });
-
-    it('should allow updating agentless package policies when disableAgentlessLegacyAPI is disabled', async () => {
-      packagePolicyServiceMock.get.mockResolvedValue({
-        ...existingPolicy,
-        supports_agentless: true,
-      });
-
-      await routeHandler(context, getUpdateKibanaRequest(), response);
-
-      expect(response.ok).toHaveBeenCalled();
-      // Flag off: the legacy agentless write is allowed but logged so it stays
-      // measurable before the flag is flipped fleet-wide.
-      expect(appContextService.getLogger().warn).toHaveBeenCalledWith(
-        expect.stringContaining('legacy_agentless_write_deprecation')
-      );
-    });
-
-    it('should not log the legacy agentless deprecation for non-agentless updates when the flag is disabled', async () => {
-      await routeHandler(context, getUpdateKibanaRequest(), response);
-
-      expect(response.ok).toHaveBeenCalled();
-      expect(appContextService.getLogger().warn).not.toHaveBeenCalledWith(
-        expect.stringContaining('legacy_agentless_write_deprecation')
-      );
     });
   });
 
@@ -1144,12 +1115,8 @@ describe('When calling package policy', () => {
   });
 
   describe('create api handler', () => {
-    it('should not allow to create agentless policies if disableAgentlessLegacyAPI is enabled', async () => {
-      appContextService.start(
-        createAppContextStartContractMock({}, false, undefined, {
-          disableAgentlessLegacyAPI: true,
-        })
-      );
+    it('should not allow to create agentless policies', async () => {
+      appContextService.start(createAppContextStartContractMock());
 
       const request = httpServerMock.createKibanaRequest({
         body: { ...testPackagePolicy, supports_agentless: true },
@@ -1224,7 +1191,7 @@ describe('When calling package policy', () => {
       });
     });
 
-    describe('when disableAgentlessLegacyAPI is enabled', () => {
+    describe('legacy API agentless rejection', () => {
       const agentlessOnlyTemplate = {
         name: 'template',
         deployment_modes: { agentless: { enabled: true }, default: { enabled: false } },
@@ -1235,11 +1202,7 @@ describe('When calling package policy', () => {
       };
 
       beforeEach(() => {
-        appContextService.start(
-          createAppContextStartContractMock({}, false, undefined, {
-            disableAgentlessLegacyAPI: true,
-          })
-        );
+        appContextService.start(createAppContextStartContractMock());
         (agentPolicyService.getByIds as jest.Mock).mockResolvedValue([{ is_managed: false }]);
       });
 
@@ -1316,43 +1279,6 @@ describe('When calling package policy', () => {
         expect(getPackageInfo).toHaveBeenCalledWith(expect.objectContaining({ skipArchive: true }));
       });
     });
-
-    it('should allow to create agentless package policies when disableAgentlessLegacyAPI is disabled', async () => {
-      (
-        (await context.fleet).packagePolicyService.asCurrentUser as jest.Mocked<PackagePolicyClient>
-      ).create.mockResolvedValue(testPackagePolicy);
-
-      const request = httpServerMock.createKibanaRequest({
-        body: { ...testPackagePolicy, supports_agentless: true },
-      });
-
-      await createPackagePolicyHandler(context, request, response);
-
-      expect(response.ok).toHaveBeenCalled();
-      expect(getPackageInfo).not.toHaveBeenCalled();
-      expect(agentPolicyService.getByIds).not.toHaveBeenCalled();
-      // Flag off: the legacy agentless write is allowed but logged so it stays
-      // measurable before the flag is flipped fleet-wide.
-      expect(appContextService.getLogger().warn).toHaveBeenCalledWith(
-        expect.stringContaining('legacy_agentless_write_deprecation')
-      );
-    });
-
-    it('should not log the legacy agentless deprecation for non-agentless creates when the flag is disabled', async () => {
-      packagePolicyServiceMock.get.mockResolvedValue(testPackagePolicy);
-      (
-        (await context.fleet).packagePolicyService.asCurrentUser as jest.Mocked<PackagePolicyClient>
-      ).create.mockResolvedValue(testPackagePolicy);
-
-      const request = httpServerMock.createKibanaRequest({ body: testPackagePolicy });
-
-      await createPackagePolicyHandler(context, request, response);
-
-      expect(response.ok).toHaveBeenCalled();
-      expect(appContextService.getLogger().warn).not.toHaveBeenCalledWith(
-        expect.stringContaining('legacy_agentless_write_deprecation')
-      );
-    });
   });
 
   describe('bulk delete api handler', () => {
@@ -1398,6 +1324,25 @@ describe('When calling package policy', () => {
         },
       });
       await deletePackagePolicyHandler(context, request, response);
+      expect(response.ok).toHaveBeenCalledWith({
+        body: responseBody,
+      });
+    });
+
+    it('should not reject deleting agentless package policies through the legacy API', async () => {
+      // Older agentless policies can only be removed through this endpoint, so deletes must not
+      // go through the agentless rejection used by the upgrade handlers.
+      packagePolicyServiceMock.getByIDs.mockResolvedValueOnce([
+        { id: '1', policy_ids: [], supports_agentless: true },
+      ] as unknown as PackagePolicy[]);
+      packagePolicyServiceMock.delete.mockResolvedValue(responseBody);
+      const request = httpServerMock.createKibanaRequest({
+        body: {
+          packagePolicyIds: ['1'],
+        },
+      });
+      await deletePackagePolicyHandler(context, request, response);
+      expect(packagePolicyServiceMock.delete).toHaveBeenCalled();
       expect(response.ok).toHaveBeenCalledWith({
         body: responseBody,
       });
@@ -1483,22 +1428,6 @@ describe('When calling package policy', () => {
       expect(response.ok).toHaveBeenCalledWith({
         body: responseBody,
       });
-    });
-
-    it('should not look up target policies when disableAgentlessLegacyAPI is disabled and breaking changes are acknowledged', async () => {
-      packagePolicyServiceMock.bulkUpgrade.mockResolvedValue(responseBody);
-      const request = httpServerMock.createKibanaRequest({
-        body: {
-          packagePolicyIds: ['1'],
-          acknowledge_breaking_changes: true,
-        },
-      });
-      await upgradePackagePolicyHandler(context, request, response);
-      expect(response.ok).toHaveBeenCalledWith({
-        body: responseBody,
-      });
-      // Upgrades are not restricted to the onboarding flow: they keep the policy's configuration.
-      expect(packagePolicyServiceMock.getByIDs).not.toHaveBeenCalled();
     });
 
     describe('agent version incompatibility', () => {
@@ -1678,13 +1607,9 @@ describe('When calling package policy', () => {
       });
     });
 
-    describe('when disableAgentlessLegacyAPI is enabled', () => {
+    describe('legacy API agentless rejection', () => {
       beforeEach(() => {
-        appContextService.start(
-          createAppContextStartContractMock({}, false, undefined, {
-            disableAgentlessLegacyAPI: true,
-          })
-        );
+        appContextService.start(createAppContextStartContractMock());
       });
 
       it('should reject the whole request when any target package policy is agentless', async () => {
@@ -1918,25 +1843,8 @@ describe('When calling package policy', () => {
       });
     });
 
-    it('should not look up target policies when disableAgentlessLegacyAPI is disabled', async () => {
-      const request = httpServerMock.createKibanaRequest({
-        body: {
-          packagePolicyIds: ['1', '2'],
-        },
-      });
-      await dryRunUpgradePackagePolicyHandler(context, request, response);
-      expect(response.ok).toHaveBeenCalledWith({
-        body: responseBody,
-      });
-      expect(packagePolicyServiceMock.getByIDs).not.toHaveBeenCalled();
-    });
-
-    it('should reject agentless package policies when disableAgentlessLegacyAPI is enabled', async () => {
-      appContextService.start(
-        createAppContextStartContractMock({}, false, undefined, {
-          disableAgentlessLegacyAPI: true,
-        })
-      );
+    it('should reject agentless package policies', async () => {
+      appContextService.start(createAppContextStartContractMock());
       packagePolicyServiceMock.getByIDs.mockResolvedValue([
         { id: '1', policy_ids: [] },
         { id: '2', policy_ids: [], supports_agentless: true },

@@ -29,8 +29,6 @@ import {
 } from '../../../hooks';
 import { useGetOnePackagePolicyQuery } from '../../../../integrations/hooks';
 
-import { ExperimentalFeaturesService } from '../../../services';
-
 import { UpgradePackagePolicyPage } from '../upgrade_package_policy_page';
 import { useIdentityFederationSaveGate } from '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate';
 
@@ -1387,32 +1385,13 @@ describe('edit package policy page', () => {
     });
   });
 
-  describe('agentless policies UI kill switch', () => {
-    it('skips the package-policy read when the isAgentless hint is set and the switch is on', async () => {
-      jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
-        enableAgentlessPoliciesUI: true,
-      } as any);
+  describe('agentless hint', () => {
+    it('skips the package-policy read when the isAgentless hint is set', async () => {
       testRenderer.history.push('?isAgentless=true');
       render();
 
       await waitFor(() => {
         expect(useGetOnePackagePolicyQuery).toHaveBeenCalledWith('nginx-1', { enabled: false });
-      });
-    });
-
-    it('ignores the isAgentless hint and keeps the package-policy read when the switch is off', async () => {
-      jest.spyOn(ExperimentalFeaturesService, 'get').mockReturnValue({
-        enableAgentlessPoliciesUI: false,
-      } as any);
-      testRenderer.history.push('?isAgentless=true');
-      render();
-
-      await waitFor(() => {
-        expect(useGetOnePackagePolicyQuery).toHaveBeenCalledWith('nginx-1', { enabled: true });
-      });
-      // The form then loads through the legacy package-policy read path.
-      await waitFor(() => {
-        expect(renderResult.getByDisplayValue('nginx-1')).toBeInTheDocument();
       });
     });
   });

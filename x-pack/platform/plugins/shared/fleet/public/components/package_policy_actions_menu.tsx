@@ -26,7 +26,7 @@ import {
   useStartServices,
   useUpgradeReviewActions,
 } from '../hooks';
-import { isAgentlessPoliciesUIEnabled, policyHasFleetServer } from '../services';
+import { policyHasFleetServer } from '../services';
 import {
   getPackagePolicyFormHref,
   type PackagePolicyReturnTarget,
@@ -53,7 +53,7 @@ export const PackagePolicyActionsMenu: React.FunctionComponent<{
   /** The page the edit and copy pages return to. */
   returnTarget: PackagePolicyReturnTarget;
   // Called after a successful agentless upgrade so the caller can refetch its list. Only relevant
-  // when the agentless upgrade action is used (agentless row + `disableAgentlessLegacyAPI`).
+  // when the agentless upgrade action is used (agentless row).
   onUpgraded?: () => void;
   /**
    * The enrolled agentless agent for this package policy's agent policy. When provided, the
@@ -161,15 +161,13 @@ export const PackagePolicyActionsMenu: React.FunctionComponent<{
     .find(Boolean);
 
   // Agentless policies carry an isAgentless hint so the edit and copy pages read and write through
-  // the agentless API instead of the package-policy API (detect-before-read). The hint is
-  // suppressed when the agentless policies UI kill switch is off, so links route through the
-  // legacy APIs (the pages also ignore the hint when the switch is off).
+  // the agentless API instead of the package-policy API (detect-before-read).
   const formHrefParams = {
     getHref,
     packagePolicyId: packagePolicy.id,
     agentPolicyId: agentPolicy?.id,
     returnTarget,
-    isAgentless: Boolean(isAgentlessPolicy) && isAgentlessPoliciesUIEnabled(),
+    isAgentless: Boolean(isAgentlessPolicy),
     useIntegrationsRoute: Boolean(isOrphanedPolicy || isAgentlessPolicy),
   };
   const editHref = getPackagePolicyFormHref({ ...formHrefParams, action: 'edit' });

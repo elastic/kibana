@@ -18,7 +18,6 @@ import {
 } from '../../../services';
 import { HIDDEN_API_REFERENCE_PACKAGES } from '../../../../../../../../common/constants';
 import type { PackageInfo, NewAgentPolicy, NewPackagePolicy } from '../../../../../types';
-import { isAgentlessPoliciesUIEnabled } from '../../../../../services';
 import { SelectedPolicyTab } from '../../components';
 import { getSysMonitoringPackageName, useIsOtlpDataOutput } from '../../../../../hooks';
 import {
@@ -46,7 +45,6 @@ export function useDevToolsRequest({
   const showDevtoolsRequest = !HIDDEN_API_REFERENCE_PACKAGES.includes(packageInfo?.name ?? '');
 
   const varGroups = packageInfo?.var_groups;
-  const agentlessUIEnabled = isAgentlessPoliciesUIEnabled();
   const { isOtlpDataOutput } = useIsOtlpDataOutput(newAgentPolicy.data_output_id);
 
   const [devtoolRequest, devtoolRequestDescription] = useMemo(() => {
@@ -111,10 +109,8 @@ export function useDevToolsRequest({
     }
 
     // Editing an existing agentless policy: preview the agentless full-replace PUT rather than the
-    // package-policy update, matching the actual request the edit form now issues. When the
-    // agentless policies UI kill switch is off, edits go through the legacy package-policy PUT,
-    // so preview that instead (fall-through below).
-    if (packagePolicyId && packagePolicy.supports_agentless && agentlessUIEnabled) {
+    // package-policy update, matching the actual request the edit form issues.
+    if (packagePolicyId && packagePolicy.supports_agentless) {
       return [
         generateUpdateAgentlessPolicyDevToolsRequest(
           packagePolicyId,
@@ -159,7 +155,6 @@ export function useDevToolsRequest({
     createDatasetTemplates,
     varGroups,
     packageInfo,
-    agentlessUIEnabled,
   ]);
 
   return { showDevtoolsRequest, devtoolRequest, devtoolRequestDescription };

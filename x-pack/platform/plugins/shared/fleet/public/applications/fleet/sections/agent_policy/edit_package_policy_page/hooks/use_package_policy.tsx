@@ -46,7 +46,6 @@ import {
 } from '../../create_package_policy_page/services';
 import type { PackagePolicyFormState } from '../../create_package_policy_page/types';
 import { useYaml } from '../../../../../../services';
-import { ExperimentalFeaturesService, isAgentlessPoliciesUIEnabled } from '../../../../services';
 import { fixApmDurationVars, hasUpgradeAvailable } from '../utils';
 import { prepareInputPackagePolicyDataset } from '../../create_package_policy_page/services/prepare_input_pkg_policy_dataset';
 
@@ -113,13 +112,9 @@ export function usePackagePolicyWithRelatedData(
   // loaded package policy's own `supports_agentless` flag. That flag is authoritative per policy
   // instance (dual-mode packages route correctly), and it drives the write path so an agentless
   // policy is never saved through the package-policy API.
-  // Both inputs are gated on the agentless-policies-UI kill switch: when it is off, this hook
-  // ignores the hint (even if a caller passes it) and the detection, so read and write both fall
-  // back to the legacy package-policy/agent-policy APIs.
-  const agentlessUIEnabled = isAgentlessPoliciesUIEnabled();
   const [detectedAgentless, setDetectedAgentless] = useState(false);
-  const isAgentlessOption = agentlessUIEnabled && (options.isAgentless ?? false);
-  const isAgentlessPolicy = isAgentlessOption || (agentlessUIEnabled && detectedAgentless);
+  const isAgentlessOption = options.isAgentless ?? false;
+  const isAgentlessPolicy = isAgentlessOption || detectedAgentless;
   const yaml = useYaml();
   const { notifications } = useStartServices();
   // The policy is saved either way; only the identity's template details is missing.
@@ -306,12 +301,10 @@ export function usePackagePolicyWithRelatedData(
           setAgentPolicies(data?.items ?? []);
         }
 
-        // Skip the legacy upgrade dry-run for agentless policies only when the legacy API is disabled;
+        // Skip the legacy upgrade dry-run for agentless policies: the legacy API rejects them, so
         // forced-upgrade entry points would otherwise 400 before rendering the edit page.
-        const legacyAgentlessApiDisabled =
-          ExperimentalFeaturesService.get().disableAgentlessLegacyAPI;
         let upgradePackagePolicyDryRunData: UpgradePackagePolicyDryRunResponse | undefined;
-        if (legacyAgentlessApiDisabled && isAgentlessInstance) {
+        if (isAgentlessInstance) {
           // Clear any upgrade state left over from a previously loaded policy.
           setDryRunData(undefined);
         } else {

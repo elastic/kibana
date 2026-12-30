@@ -46,7 +46,6 @@ import type {
   UpgradePackagePolicyResponseItem,
 } from '../../../common/types';
 import { isOnlyAgentlessIntegration } from '../../../common/services/agentless_policy_helper';
-import { logLegacyAgentlessWriteDeprecation } from '../../services/utils/agentless';
 import { inputsFormat, installationStatuses } from '../../../common/constants';
 import {
   CustomPackagePolicyNotAllowedForAgentlessError,
@@ -263,47 +262,34 @@ export const createPackagePolicyHandler: FleetRequestHandler<
   // These checks run before the try block on purpose: its catch treats errors as
   // creation failures (error log + package installation rollback), which must not
   // run for these pure validation rejections.
-  const legacyAgentlessApiDisabled =
-    appContextService.getExperimentalFeatures().disableAgentlessLegacyAPI;
-
-  // The cheap `supports_agentless` detection runs regardless of the flag so legacy
-  // agentless usage is measurable (deprecation warn) before the flag is flipped
-  // fleet-wide — the flip is what starts rejecting these callers.
   if (request.body.supports_agentless) {
-    if (legacyAgentlessApiDisabled) {
-      throw new FleetError('To create managed integrations, use the managed integrations API.');
-    }
-    logLegacyAgentlessWriteDeprecation('create package policy');
+    throw new FleetError('To create managed integrations, use the managed integrations API.');
   }
 
-  // The remaining detections need extra SO/registry lookups, so they stay
-  // flag-gated to avoid adding cost to normal (flag-off) traffic.
-  if (legacyAgentlessApiDisabled) {
-    if (pkg) {
-      // skipArchive: only deployment_modes is needed here, avoid the archive download.
-      const pkgInfo = await getPackageInfo({
-        savedObjectsClient: soClient,
-        pkgName: pkg.name,
-        pkgVersion: pkg.version,
-        ignoreUnverified: force,
-        prerelease: true,
-        skipArchive: true,
-      });
-      if (isOnlyAgentlessIntegration(pkgInfo)) {
-        throw new FleetError(
-          `Package ${pkg.name} can only be used as a managed integration. To create managed integrations, use the managed integrations API.`
-        );
-      }
-    }
-    const parentPolicyIds = [
-      ...(newPolicy.policy_ids ?? []),
-      ...(newPolicy.policy_id ? [newPolicy.policy_id] : []),
-    ];
-    if (await haveAgentlessAgentPolicies(soClient, parentPolicyIds)) {
+  if (pkg) {
+    // skipArchive: only deployment_modes is needed here, avoid the archive download.
+    const pkgInfo = await getPackageInfo({
+      savedObjectsClient: soClient,
+      pkgName: pkg.name,
+      pkgVersion: pkg.version,
+      ignoreUnverified: force,
+      prerelease: true,
+      skipArchive: true,
+    });
+    if (isOnlyAgentlessIntegration(pkgInfo)) {
       throw new FleetError(
-        'To add integrations to a managed integration, use the managed integrations API.'
+        `Package ${pkg.name} can only be used as a managed integration. To create managed integrations, use the managed integrations API.`
       );
     }
+  }
+  const parentPolicyIds = [
+    ...(newPolicy.policy_ids ?? []),
+    ...(newPolicy.policy_id ? [newPolicy.policy_id] : []),
+  ];
+  if (await haveAgentlessAgentPolicies(soClient, parentPolicyIds)) {
+    throw new FleetError(
+      'To add integrations to a managed integration, use the managed integrations API.'
+    );
   }
 
   try {
@@ -450,44 +436,32 @@ export const updatePackagePolicyHandler: FleetRequestHandler<
     }
   }
 
-  const legacyAgentlessApiDisabled =
-    appContextService.getExperimentalFeatures().disableAgentlessLegacyAPI;
-
-  // The cheap own/body-flag detection runs regardless of the flag so legacy
-  // agentless usage is measurable before the flip. The body flag is checked to
-  // prevent converting a regular package policy into an agentless one.
+  // The body flag is checked to prevent converting a regular package policy into an agentless one.
   const { packagePolicyId } = request.params;
   const isAgentless = Boolean(packagePolicy.supports_agentless || request.body.supports_agentless);
   if (isAgentless) {
-    if (legacyAgentlessApiDisabled) {
-      throw new FleetError(
-        `To update managed integrations, use the managed integrations API. Offending ID: ${packagePolicyId}.`
-      );
-    }
-    logLegacyAgentlessWriteDeprecation('update package policy');
+    throw new FleetError(
+      `To update managed integrations, use the managed integrations API. Offending ID: ${packagePolicyId}.`
+    );
   }
 
-  // The parent-agent-policy detections need extra SO lookups, so they stay flag-gated to avoid
-  // adding cost to normal (flag-off) traffic.
-  if (legacyAgentlessApiDisabled) {
-    const targetParentPolicyIds = [
-      ...(request.body.policy_ids ?? []),
-      ...(request.body.policy_id ? [request.body.policy_id] : []),
-    ];
-    const agentlessTargetIds = await getAgentlessAgentPolicyIds(soClient, targetParentPolicyIds);
-    if (agentlessTargetIds.length > 0) {
-      throw new FleetError(
-        `To add integrations to a managed integration, use the managed integrations API. Offending IDs: ${agentlessTargetIds.join(
-          ', '
-        )}.`
-      );
-    }
+  const targetParentPolicyIds = [
+    ...(request.body.policy_ids ?? []),
+    ...(request.body.policy_id ? [request.body.policy_id] : []),
+  ];
+  const agentlessTargetIds = await getAgentlessAgentPolicyIds(soClient, targetParentPolicyIds);
+  if (agentlessTargetIds.length > 0) {
+    throw new FleetError(
+      `To add integrations to a managed integration, use the managed integrations API. Offending IDs: ${agentlessTargetIds.join(
+        ', '
+      )}.`
+    );
+  }
 
-    if (await haveAgentlessAgentPolicies(soClient, packagePolicy.policy_ids ?? [])) {
-      throw new FleetError(
-        `To update managed integrations, use the managed integrations API. Offending ID: ${packagePolicyId}.`
-      );
-    }
+  if (await haveAgentlessAgentPolicies(soClient, packagePolicy.policy_ids ?? [])) {
+    throw new FleetError(
+      `To update managed integrations, use the managed integrations API. Offending ID: ${packagePolicyId}.`
+    );
   }
 
   try {
@@ -694,9 +668,6 @@ const throwIfTargetsAgentlessPolicies = async (
   soClient: SavedObjectsClientContract,
   packagePolicyIds: string[]
 ): Promise<void> => {
-  if (!appContextService.getExperimentalFeatures().disableAgentlessLegacyAPI) {
-    return;
-  }
   const packagePolicies =
     (await packagePolicyService.getByIDs(soClient, packagePolicyIds, { ignoreMissing: true })) ??
     [];

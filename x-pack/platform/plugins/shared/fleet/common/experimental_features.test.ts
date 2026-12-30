@@ -114,8 +114,6 @@ describe('allowedExperimentalValues', () => {
     'useSpaceAwareness',
     'enablePackageRollback',
     'installIntegrationsKnowledge',
-    'disableAgentlessLegacyAPI',
-    'enableAgentlessPoliciesUI',
     'enableEsqlViewInstall',
     'enableOpAMP',
     'enableIncludeTagsInEvents',

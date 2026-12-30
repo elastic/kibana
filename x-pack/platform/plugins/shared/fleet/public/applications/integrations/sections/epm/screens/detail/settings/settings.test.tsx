@@ -72,7 +72,6 @@ jest.mock('../../../../../services', () => ({
   ExperimentalFeaturesService: {
     get: jest.fn().mockReturnValue({ enablePackageRollback: true }),
   },
-  isAgentlessPoliciesUIEnabled: jest.fn().mockReturnValue(true),
 }));
 
 jest.mock('../../installed_integrations/hooks/use_installed_integrations_actions', () => ({
@@ -137,7 +136,6 @@ import {
   useNamespacePreflightCheckMutation,
   useStartServices,
 } from '../../../../../hooks';
-import { isAgentlessPoliciesUIEnabled } from '../../../../../services';
 
 import { useChangelog } from '../hooks';
 
@@ -301,7 +299,6 @@ describe('SettingsPage', () => {
       jest
         .mocked(useBulkGetAgentPoliciesQuery)
         .mockReturnValue({ data: { items: [] }, isLoading: false } as any);
-      jest.mocked(isAgentlessPoliciesUIEnabled).mockReturnValue(true);
     });
 
     const installedPackageInfo = {
@@ -309,7 +306,7 @@ describe('SettingsPage', () => {
       status: 'installed',
     } as PackageInfo;
 
-    it('routes agentless policies to the agentless dry-run when the agentless policies UI is enabled', () => {
+    it('routes agentless policies to the agentless dry-run', () => {
       renderComponent(installedPackageInfo);
 
       expect(jest.mocked(useUpgradePackagePolicyDryRunQuery).mock.calls[0][0]).toEqual([
@@ -318,18 +315,6 @@ describe('SettingsPage', () => {
       expect(jest.mocked(useUpgradeAgentlessPoliciesDryRunQuery).mock.calls[0][0]).toEqual([
         'agentless-policy',
       ]);
-    });
-
-    it('routes all policies to the legacy dry-run when the agentless policies UI is disabled', () => {
-      jest.mocked(isAgentlessPoliciesUIEnabled).mockReturnValue(false);
-
-      renderComponent(installedPackageInfo);
-
-      expect(jest.mocked(useUpgradePackagePolicyDryRunQuery).mock.calls[0][0]).toEqual([
-        'agent-based-policy',
-        'agentless-policy',
-      ]);
-      expect(jest.mocked(useUpgradeAgentlessPoliciesDryRunQuery).mock.calls[0][0]).toEqual([]);
     });
 
     it('routes a parent-only agentless policy (no own supports_agentless flag) to the agentless dry-run', () => {

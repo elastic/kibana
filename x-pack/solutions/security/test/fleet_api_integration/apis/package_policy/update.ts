@@ -7,6 +7,10 @@
 import expect from '@kbn/expect';
 import { policyFactory } from '@kbn/security-solution-plugin/common/endpoint/models/policy_config';
 import type { NewPackagePolicy } from '@kbn/fleet-plugin/common';
+import {
+  LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+  PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+} from '@kbn/fleet-plugin/common';
 import { sortBy } from 'lodash';
 import { getInstallationInfo } from '@kbn/test-suites-xpack-platform/fleet_api_integration/apis/package_policy/helper';
 import type { FtrProviderContext } from '../../../api_integration/ftr_provider_context';
@@ -697,27 +701,12 @@ export default function (providerContext: FtrProviderContext) {
         .expect(400);
     });
 
-    it('should return 400 if updating output to non-local ES for an agentless integration', async function () {
-      const { body: outputResponse } = await supertest
-        .post(`/api/fleet/outputs`)
-        .set('kbn-xsrf', 'xxxx')
-        .send({
-          name: 'logstash-output',
-          type: 'logstash',
-          hosts: ['test.fr:443'],
-          ssl: {
-            certificate: 'CERTIFICATE',
-            key: 'KEY',
-            certificate_authorities: ['CA1', 'CA2'],
-          },
-        })
-        .expect(200);
-
+    it('should return 400 when updating an agentless integration policy', async function () {
       const { body: packagePolicyResponse } = await supertest
         .post(`/api/fleet/package_policies`)
         .set('kbn-xsrf', 'xxxx')
         .send({
-          name: 'agentless-integration-policy',
+          name: `agentless-integration-policy-${Date.now()}`,
           description: '',
           namespace: 'default',
           policy_ids: [],
@@ -728,20 +717,32 @@ export default function (providerContext: FtrProviderContext) {
             title: 'For File Tests',
             version: '0.1.0',
           },
-          supports_agentless: true,
         })
         .expect(200);
+      const packagePolicyIdToUpdate = packagePolicyResponse.item.id;
+      // The legacy API rejects agentless policies, so flag the policy directly on the saved object.
+      const {
+        body: { item: settings },
+      } = await supertest.get('/api/fleet/settings').expect(200);
+      await kibanaServer.savedObjects.update({
+        type:
+          settings.use_space_awareness_migration_status === 'success'
+            ? PACKAGE_POLICY_SAVED_OBJECT_TYPE
+            : LEGACY_PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+        id: packagePolicyIdToUpdate,
+        attributes: { supports_agentless: true },
+      });
 
       const response = await supertest
-        .put(`/api/fleet/package_policies/${packagePolicyResponse.item.id}`)
+        .put(`/api/fleet/package_policies/${packagePolicyIdToUpdate}`)
         .set('kbn-xsrf', 'xxxx')
         .send({
-          output_id: outputResponse.item.id,
+          description: 'updated',
         })
         .expect(400);
 
       expect(response.body.message).to.eql(
-        'Output type "logstash" is not usable with package "filetest"'
+        `To update managed integrations, use the managed integrations API. Offending ID: ${packagePolicyIdToUpdate}.`
       );
     });
 
@@ -912,7 +913,7 @@ export default function (providerContext: FtrProviderContext) {
           })
           .expect(400);
       });
-      it('should return 400 for custom packages updated to an agentless deployment', async () => {
+      it('should return 400 when converting a package policy to an agentless deployment', async () => {
         const testCustomIntegrationName = 'test-custom-integration';
         await supertest
           .post('/api/fleet/epm/custom_integrations')
@@ -964,7 +965,7 @@ export default function (providerContext: FtrProviderContext) {
 
         expect(res.statusCode).equal(400);
         expect(res.body.message).equal(
-          'Cannot perform that action in Fleet because custom packages are not allowed to be deployed as agentless. Please choose a different deployment mode.'
+          `To update managed integrations, use the managed integrations API. Offending ID: ${customPackagePolicyId}.`
         );
 
         // Associated agent policies that existed before agentless deployment update should NOT be deleted
