@@ -22,6 +22,7 @@ dependsOn:
   - '@kbn/dev-utils'
   - '@kbn/repo-info'
   - '@kbn/std'
+  - '@kbn/streams-recordings'
   - '@kbn/streams-schema'
   - '@kbn/tooling-log'
   - '@kbn/zod'

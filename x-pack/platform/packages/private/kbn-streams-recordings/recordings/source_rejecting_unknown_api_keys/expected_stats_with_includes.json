@@ -1,0 +1,406 @@
+{
+  "components": {
+    "destinations": {
+      "es-production": {
+        "latency": {
+          "average": {
+            "value": 0.1934204964090909,
+            "unit": "s"
+          }
+        },
+        "events": {
+          "incoming": {
+            "total": {
+              "value": 567,
+              "unit": "{item}"
+            },
+            "rate": {
+              "value": 3.4937027086979024,
+              "unit": "{item}",
+              "time_unit": "s"
+            },
+            "series": {
+              "bucket_ms": 10000,
+              "points": [
+                {
+                  "start": "2026-12-23T22:05:00.000Z",
+                  "value": 77
+                },
+                {
+                  "start": "2026-12-23T22:05:30.000Z",
+                  "value": 134
+                },
+                {
+                  "start": "2026-12-23T22:06:00.000Z",
+                  "value": 136
+                },
+                {
+                  "start": "2026-12-23T22:06:30.000Z",
+                  "value": 99
+                },
+                {
+                  "start": "2026-12-23T22:07:00.000Z",
+                  "value": 121
+                }
+              ]
+            }
+          },
+          "failed": {
+            "rate": {
+              "value": 0,
+              "unit": "{item}",
+              "time_unit": "s"
+            },
+            "percentage": {
+              "value": 0,
+              "unit": "%"
+            },
+            "authentication": {
+              "rate": {
+                "value": 0,
+                "unit": "{item}",
+                "time_unit": "s"
+              },
+              "percentage": {
+                "value": 0,
+                "unit": "%"
+              }
+            },
+            "authorization": {
+              "rate": {
+                "value": 0,
+                "unit": "{item}",
+                "time_unit": "s"
+              },
+              "percentage": {
+                "value": 0,
+                "unit": "%"
+              }
+            }
+          },
+          "delivery": {
+            "series": {
+              "bucket_ms": 10000,
+              "unit": "{item}",
+              "points": [
+                {
+                  "start": "2026-12-23T22:05:00.000Z",
+                  "total": 77,
+                  "failed": 0,
+                  "authentication": 0,
+                  "authorization": 0
+                },
+                {
+                  "start": "2026-12-23T22:05:30.000Z",
+                  "total": 134,
+                  "failed": 0,
+                  "authentication": 0,
+                  "authorization": 0
+                },
+                {
+                  "start": "2026-12-23T22:06:00.000Z",
+                  "total": 136,
+                  "failed": 0,
+                  "authentication": 0,
+                  "authorization": 0
+                },
+                {
+                  "start": "2026-12-23T22:06:30.000Z",
+                  "total": 99,
+                  "failed": 0,
+                  "authentication": 0,
+                  "authorization": 0
+                },
+                {
+                  "start": "2026-12-23T22:07:00.000Z",
+                  "total": 121,
+                  "failed": 0,
+                  "authentication": 0,
+                  "authorization": 0
+                }
+              ]
+            }
+          }
+        }
+      },
+      "es-staging": {
+        "latency": {
+          "average": {
+            "value": 0.1934857330909091,
+            "unit": "s"
+          }
+        },
+        "events": {
+          "incoming": {
+            "total": {
+              "value": 103,
+              "unit": "{item}"
+            },
+            "rate": {
+              "value": 0.6346585167475908,
+              "unit": "{item}",
+              "time_unit": "s"
+            },
+            "series": {
+              "bucket_ms": 10000,
+              "points": [
+                {
+                  "start": "2026-12-23T22:05:00.000Z",
+                  "value": 15
+                },
+                {
+                  "start": "2026-12-23T22:05:30.000Z",
+                  "value": 24
+                },
+                {
+                  "start": "2026-12-23T22:06:00.000Z",
+                  "value": 26
+                },
+                {
+                  "start": "2026-12-23T22:06:30.000Z",
+                  "value": 14
+                },
+                {
+                  "start": "2026-12-23T22:07:00.000Z",
+                  "value": 24
+                }
+              ]
+            }
+          },
+          "failed": {
+            "rate": {
+              "value": 0,
+              "unit": "{item}",
+              "time_unit": "s"
+            },
+            "percentage": {
+              "value": 0,
+              "unit": "%"
+            },
+            "authentication": {
+              "rate": {
+                "value": 0,
+                "unit": "{item}",
+                "time_unit": "s"
+              },
+              "percentage": {
+                "value": 0,
+                "unit": "%"
+              }
+            },
+            "authorization": {
+              "rate": {
+                "value": 0,
+                "unit": "{item}",
+                "time_unit": "s"
+              },
+              "percentage": {
+                "value": 0,
+                "unit": "%"
+              }
+            }
+          },
+          "delivery": {
+            "series": {
+              "bucket_ms": 10000,
+              "unit": "{item}",
+              "points": [
+                {
+                  "start": "2026-12-23T22:05:00.000Z",
+                  "total": 15,
+                  "failed": 0,
+                  "authentication": 0,
+                  "authorization": 0
+                },
+                {
+                  "start": "2026-12-23T22:05:30.000Z",
+                  "total": 24,
+                  "failed": 0,
+                  "authentication": 0,
+                  "authorization": 0
+                },
+                {
+                  "start": "2026-12-23T22:06:00.000Z",
+                  "total": 26,
+                  "failed": 0,
+                  "authentication": 0,
+                  "authorization": 0
+                },
+                {
+                  "start": "2026-12-23T22:06:30.000Z",
+                  "total": 14,
+                  "failed": 0,
+                  "authentication": 0,
+                  "authorization": 0
+                },
+                {
+                  "start": "2026-12-23T22:07:00.000Z",
+                  "total": 24,
+                  "failed": 0,
+                  "authentication": 0,
+                  "authorization": 0
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "processors": {
+      "drop-debug": {
+        "instances": [
+          {
+            "pipeline_id": "main",
+            "route_index": 1,
+            "processing_duration": {
+              "average": {
+                "value": 7.205017793594306e-7,
+                "unit": "s"
+              }
+            },
+            "events": {
+              "incoming": {
+                "rate": {
+                  "value": 1.7314470214181845,
+                  "unit": "{item}",
+                  "time_unit": "s"
+                }
+              },
+              "failed": {
+                "rate": {
+                  "value": null,
+                  "unit": "{item}",
+                  "time_unit": "s"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "sources": {
+      "shop-logs": {
+        "events": {
+          "accepted": {
+            "rate": {
+              "value": 4.989865267676165,
+              "unit": "{item}",
+              "time_unit": "s"
+            }
+          }
+        },
+        "requests": {
+          "rate": {
+            "value": 0.1609633957314892,
+            "unit": "{request}",
+            "time_unit": "s"
+          },
+          "failed": {
+            "rate": {
+              "value": 0.023846428997257658,
+              "unit": "{request}",
+              "time_unit": "s"
+            },
+            "percentage": {
+              "value": 14.814814814814813,
+              "unit": "%"
+            },
+            "authentication": {
+              "rate": {
+                "value": 0.023846428997257658,
+                "unit": "{request}",
+                "time_unit": "s"
+              },
+              "percentage": {
+                "value": 14.814814814814813,
+                "unit": "%"
+              }
+            },
+            "authorization": {
+              "rate": {
+                "value": 0,
+                "unit": "{request}",
+                "time_unit": "s"
+              },
+              "percentage": {
+                "value": 0,
+                "unit": "%"
+              }
+            },
+            "throttled": {
+              "rate": {
+                "value": 0,
+                "unit": "{request}",
+                "time_unit": "s"
+              },
+              "percentage": {
+                "value": 0,
+                "unit": "%"
+              }
+            },
+            "breakdown": [
+              {
+                "status_code": 401,
+                "rate": {
+                  "value": 0.023846428997257658,
+                  "unit": "{request}",
+                  "time_unit": "s"
+                },
+                "percentage": {
+                  "value": 14.814814814814813,
+                  "unit": "%"
+                }
+              }
+            ]
+          },
+          "series": {
+            "bucket_ms": 10000,
+            "unit": "{request}",
+            "points": [
+              {
+                "start": "2026-12-23T22:05:00.000Z",
+                "total": 3,
+                "failed": 0,
+                "authentication": 0,
+                "authorization": 0,
+                "throttled": 0
+              },
+              {
+                "start": "2026-12-23T22:05:30.000Z",
+                "total": 6,
+                "failed": 0,
+                "authentication": 0,
+                "authorization": 0,
+                "throttled": 0
+              },
+              {
+                "start": "2026-12-23T22:06:00.000Z",
+                "total": 6,
+                "failed": 1,
+                "authentication": 1,
+                "authorization": 0,
+                "throttled": 0
+              },
+              {
+                "start": "2026-12-23T22:06:30.000Z",
+                "total": 6,
+                "failed": 2,
+                "authentication": 2,
+                "authorization": 0,
+                "throttled": 0
+              },
+              {
+                "start": "2026-12-23T22:07:00.000Z",
+                "total": 6,
+                "failed": 1,
+                "authentication": 1,
+                "authorization": 0,
+                "throttled": 0
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -7,7 +7,9 @@
 
 import { RunWithCommands } from '@kbn/dev-cli-runner';
 import { GLOBAL_FLAGS } from '../config/settings';
+import { faultCommand } from './commands/fault';
 import { publishCommand } from './commands/publish';
+import { recordCommand } from './commands/record';
 import { resetCommand } from './commands/reset';
 import { setupCommand } from './commands/setup';
 import { statusCommand } from './commands/status';
@@ -34,5 +36,7 @@ export const runStreamsDevCli = (): Promise<void> =>
     .command(publishCommand)
     .command(trafficCommand)
     .command(upCommand)
+    .command(recordCommand)
+    .command(faultCommand)
     .command(resetCommand)
     .execute();

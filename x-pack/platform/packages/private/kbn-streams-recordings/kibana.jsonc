@@ -1,0 +1,8 @@
+{
+  "type": "test-helper",
+  "id": "@kbn/streams-recordings",
+  "owner": "@elastic/streams-ui",
+  "group": "platform",
+  "visibility": "private",
+  "description": "Recordings of a local Streams stack, and the helpers that replay them in tests with no stack."
+}

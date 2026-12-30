@@ -1,0 +1,7 @@
+{
+  "name": "@kbn/streams-recordings",
+  "description": "Recordings of a local Streams stack, and the helpers that replay them in tests with no stack.",
+  "private": true,
+  "version": "1.0.0",
+  "license": "Elastic License 2.0"
+}

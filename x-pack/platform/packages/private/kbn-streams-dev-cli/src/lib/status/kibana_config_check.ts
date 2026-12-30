@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { KibanaSettingStatus } from '../../config/kibana_dev_config';
 import {
   checkKibanaDevConfig,
   formatKibanaSettings,
@@ -20,12 +21,34 @@ import { getEncryptionKeyDir } from '../platform';
  */
 export const checkKibanaConfig = (context: PlatformContext): CheckResult => {
   const { settings } = context;
-  const configPath = getKibanaDevConfigPath(settings);
+  return describeKibanaSettings(
+    checkKibanaDevConfig(settings, getEncryptionKeyDir(context)),
+    getKibanaDevConfigPath(settings)
+  );
+};
+
+/**
+ * What the report says about the settings: missing ones are an error with the lines to add,
+ * and a setting that holds its alternative value, such as the recording proxy, is a warning
+ * that says what that means.
+ */
+export const describeKibanaSettings = (
+  statuses: KibanaSettingStatus[],
+  configPath: string
+): CheckResult => {
   const label = 'Kibana settings in config/kibana.dev.yml';
-  const statuses = checkKibanaDevConfig(settings, getEncryptionKeyDir(context));
   const unsatisfied = statuses.filter(({ satisfied }) => !satisfied);
 
   if (unsatisfied.length === 0) {
+    const notes = statuses.flatMap(({ alternativeNote }) => alternativeNote ?? []);
+    if (notes.length > 0) {
+      return {
+        state: 'warning',
+        label: 'Kibana publishes through the recording proxy',
+        detail: configPath,
+        fix: notes.join('\n'),
+      };
+    }
     return { state: 'ok', label, detail: configPath };
   }
   return {

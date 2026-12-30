@@ -65,6 +65,17 @@ export class ElasticsearchDevClient {
     }
   }
 
+  /** Invalidates the API keys with this exact name. The ones already invalid are counted apart. */
+  public async invalidateApiKeysByName(
+    name: string
+  ): Promise<{ invalidated: number; alreadyInvalid: number }> {
+    const response = await this.client.security.invalidateApiKey({ name });
+    return {
+      invalidated: response.invalidated_api_keys.length,
+      alreadyInvalid: response.previously_invalidated_api_keys.length,
+    };
+  }
+
   public close(): Promise<void> {
     return this.client.close();
   }

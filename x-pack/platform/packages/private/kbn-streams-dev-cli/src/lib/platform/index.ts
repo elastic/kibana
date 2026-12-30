@@ -21,7 +21,12 @@ export type { CollectorImage } from './collector_image';
 export { createIngestPortForward } from './ingest_collector';
 export { getEncryptionKeyDir } from './encryption_key';
 export { assertUnitTopicsReadable, checkUnitTopics, stopIngestCollector } from './kafka_clients';
-export { checkUnitDeployment, waitForUnitCollectorGone, waitForUnitReady } from './stream_units';
+export {
+  checkUnitDeployment,
+  findUnitCollectorDeployment,
+  waitForUnitCollectorGone,
+  waitForUnitReady,
+} from './stream_units';
 
 /**
  * Every piece of the local platform, in the order `setup` brings them up. The order matters:

@@ -108,7 +108,9 @@ const resolveTargets = async (
 export const runTrafficTask = async (
   environment: DevEnvironment,
   flags: TrafficFlags,
-  addCleanupTask: (task: CleanupTask) => void
+  addCleanupTask: (task: CleanupTask) => void,
+  /** Aborting ends the run after the request in flight, as the duration does. */
+  stopSignal?: AbortSignal
 ): Promise<void> => {
   const { log } = environment;
   const context = getPlatformContext(environment);
@@ -181,6 +183,7 @@ export const runTrafficTask = async (
     seed: flags.seed,
     once,
     durationMs,
+    signal: stopSignal,
     // The forward dies whenever the ingest pod is replaced, which `setup` and `reset` do.
     reconnect: flags.endpoint ? undefined : () => portForward.restart(),
     stats,

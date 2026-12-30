@@ -9,7 +9,7 @@ import Fs from 'fs';
 import Path from 'path';
 import { parse } from 'yaml';
 import { getFlattenedObject } from '@kbn/std';
-import { PORTS } from './constants';
+import { DISTRIBUTOR_URL, RECORDING_PROXY_URL } from './constants';
 import type { DevSettings } from './settings';
 import { getManagedOtlpUrl } from './settings';
 import { getDistributorKibanaBundleDir } from './target_id';
@@ -19,12 +19,16 @@ export interface RequiredKibanaSetting {
   key: string;
   value: string | boolean;
   reason: string;
+  /** Another value that works for a purpose, and what to know while the setting holds it. */
+  alternative?: { value: string | boolean; note: string };
 }
 
 export interface KibanaSettingStatus extends RequiredKibanaSetting {
   /** What `kibana.dev.yml` currently holds for the key, if anything. */
   actual?: unknown;
   satisfied: boolean;
+  /** Set when the setting holds its alternative value, which also counts as satisfied. */
+  alternativeNote?: string;
 }
 
 export const getKibanaDevConfigPath = (settings: DevSettings): string =>
@@ -49,8 +53,14 @@ export const getRequiredKibanaSettings = (
     },
     {
       key: 'xpack.streams.distributor.url',
-      value: `https://localhost:${PORTS.distributor}`,
+      value: DISTRIBUTOR_URL,
       reason: 'where Kibana publishes units',
+      alternative: {
+        value: RECORDING_PROXY_URL,
+        note:
+          'Kibana publishes through the recording proxy, which only `record` runs, so publishing ' +
+          `fails otherwise. When you are done recording, set it back to ${DISTRIBUTOR_URL} and restart Kibana.`,
+      },
     },
     {
       key: 'xpack.streams.distributor.ssl.certificate',
@@ -95,7 +105,14 @@ export const compareKibanaSettings = (
   const flattened = flattenKibanaConfig(config);
   return required.map((setting) => {
     const actual = flattened[setting.key];
-    return { ...setting, actual, satisfied: isSameValue(actual, setting.value) };
+    if (isSameValue(actual, setting.value)) {
+      return { ...setting, actual, satisfied: true };
+    }
+    const { alternative } = setting;
+    if (alternative && isSameValue(actual, alternative.value)) {
+      return { ...setting, actual, satisfied: true, alternativeNote: alternative.note };
+    }
+    return { ...setting, actual, satisfied: false };
   });
 };
 

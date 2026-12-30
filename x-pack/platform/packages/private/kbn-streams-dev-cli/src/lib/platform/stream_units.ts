@@ -113,6 +113,29 @@ export const waitForUnitReady = async ({
   );
 };
 
+export interface UnitCollectorDeployment {
+  name: string;
+  namespace: string;
+  replicas: number;
+}
+
+/** The Deployment of the published unit's collector, or `undefined` before the controller made it. */
+export const findUnitCollectorDeployment = async ({
+  targetId,
+  kubectl,
+}: PlatformContext): Promise<UnitCollectorDeployment | undefined> => {
+  const namespace = projectNamespace(targetId);
+  const [deployment] = await kubectl.list('deployment', {
+    namespace,
+    selector: UNIT_POD_SELECTOR,
+  });
+  if (!deployment) {
+    return undefined;
+  }
+  const { replicas } = (deployment.spec ?? {}) as { replicas?: number };
+  return { name: deployment.metadata.name, namespace, replicas: replicas ?? 1 };
+};
+
 /**
  * Waits until the controller has torn the unit's collector down after its StreamUnit was
  * deleted. A collector exports its last statistics as it stops, so only then is the unit

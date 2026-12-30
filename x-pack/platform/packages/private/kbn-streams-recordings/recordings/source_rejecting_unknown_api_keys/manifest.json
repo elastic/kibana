@@ -1,0 +1,28 @@
+{
+  "description": "The source refuses about a quarter of the requests with HTTP 401, because they carry an unknown API key. The destinations stay healthy.",
+  "run": {
+    "template": "environment_routing",
+    "scenario": "ecommerce",
+    "duration_seconds": 150,
+    "requests_per_interval": 5,
+    "interval_seconds": 5,
+    "error_rate": 0.05,
+    "failure_store_rate": 0,
+    "rejected_rate": 0.25,
+    "seed": 1
+  },
+  "window": {
+    "start": "2026-12-23T22:05:00.000Z",
+    "end": "2026-12-23T22:07:20.000Z"
+  },
+  "metrics": {
+    "stream": "metrics-streams.otel-default",
+    "unitId": "default",
+    "documents": 121
+  },
+  "distributor": {
+    "exchanges": 2
+  },
+  "expectedStats": "The real _stats answer for the window, with no options in the request.",
+  "expectedStatsWithIncludes": "The real _stats answer for the same window, with every component named and every include option set."
+}

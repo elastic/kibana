@@ -25,6 +25,23 @@ const PUBLISH_HINTS: Readonly<Record<number, string>> = {
 };
 
 /**
+ * Has Kibana run the checks of a save on a unit, with the distributor's validation, and nothing
+ * else: no key is minted and nothing is stored or published. The body is the one `publishUnit`
+ * sends, so the distributor sees the same validation request.
+ */
+export const validateUnitThroughKibana = (
+  unit: StreamsUnit.Configuration,
+  { kibana }: Pick<PublishUnitDeps, 'kibana'>
+): Promise<StreamsUnit.ValidateResponse> => {
+  const secrets = resolveCredentials(unit);
+  return kibana.validateUnit({
+    unit,
+    ui_metadata: {},
+    ...(Object.keys(secrets).length > 0 ? { secrets } : {}),
+  });
+};
+
+/**
  * Publishes a unit through Kibana: the same `PUT` the map's Save button sends. Kibana seals
  * the credentials, has the distributor validate and compile the unit, stores it, and hands
  * it to the distributor, which writes the StreamUnit the controller deploys.
