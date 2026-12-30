@@ -14,6 +14,7 @@ import { classifyReason } from './classify_reason';
 import { fail, NotPortable } from './not_portable';
 import type { RecordedCall } from './recording_client';
 import { recordingClient } from './recording_client';
+import { withRunClock } from './run_clock';
 import { carriesSecret } from './secret_auth';
 
 export interface HandlerRun {
@@ -62,7 +63,7 @@ const runHandlerOnce = async (
   } as unknown as ActionContext;
   let output: unknown;
   try {
-    output = await (input === undefined ? handler(ctx) : handler(ctx, input));
+    output = await withRunClock(() => (input === undefined ? handler(ctx) : handler(ctx, input)));
   } catch (error) {
     if (error instanceof NotPortable) {
       throw error;

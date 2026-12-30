@@ -58,6 +58,18 @@ describe('portActions', () => {
     });
   });
 
+  it('ports an action that sends the time, however long its runs are apart', async () => {
+    const spec = specOf(async ({ client }, { target }) =>
+      client.get(`https://x.test/${target}?ts=${Math.floor(Date.now() / 1000)}`)
+    );
+    let time = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockImplementation(() => (time += 1000));
+    const { actions } = await portActions(spec, ['bearer'], {}, false);
+    clock.mockRestore();
+
+    expect(actions.block.declarative.request.url).toBe('https://x.test/{{ input.target }}');
+  });
+
   it('ports a URL input whole, and refuses a part of it', async () => {
     const input = z.object({ link: z.url() });
     const spec = {
