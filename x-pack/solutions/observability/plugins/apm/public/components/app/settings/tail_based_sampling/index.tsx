@@ -173,17 +173,23 @@ export function TailBasedSamplingSettings() {
       });
       setCurrent(response);
       setDraft(undefined);
-      if (response.saved) {
-        // Sampling could not be turned off, so the config was kept.
-        notifySaveResult({
-          toasts,
-          policyState: response.policyState,
-          successMessage: i18n.translate('xpack.apm.tailBasedSampling.clear.turnedOff', {
-            defaultMessage: 'Tail-based sampling is off. All traces are kept.',
-          }),
-          failedMessage: i18n.translate('xpack.apm.tailBasedSampling.clear.notApplied', {
+      if (response.saved && response.enabled) {
+        // Someone saved new policies while this delete ran. Their save wins and sampling stays on.
+        toasts.addWarning(
+          i18n.translate('xpack.apm.tailBasedSampling.clear.newerSave', {
             defaultMessage:
-              'Sampling may still be running, so the policies were kept. Try again in a moment.',
+              'Someone saved new policies while you were deleting. Sampling is still on with their policies.',
+          })
+        );
+      } else if (response.saved) {
+        // Sampling could not be turned off, so the policies were kept.
+        toasts.addWarning({
+          title: i18n.translate('xpack.apm.tailBasedSampling.clear.notAppliedTitle', {
+            defaultMessage: 'The policy could not be deleted',
+          }),
+          text: i18n.translate('xpack.apm.tailBasedSampling.clear.notApplied', {
+            defaultMessage:
+              'Sampling could not be turned off and may still be running. Your policies were kept, so nothing is lost.',
           }),
         });
       } else {

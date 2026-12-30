@@ -9,8 +9,11 @@ import { defineRoute } from '../types';
 import type { TailSamplingResponse } from './types';
 
 /**
- * Turns sampling off and removes the saved config, so the next read returns `saved: false`.
+ * Turns sampling off and clears the saved policies, so the next read returns `saved: false`.
  * Used when the last policy is deleted, because an enabled config needs at least one policy.
+ *
+ * The stored document is kept as an empty, disabled config rather than removed, so sampling
+ * stays recorded as off. The response carries its `version`, which the next save sends back.
  *
  * `version` is the stored document's version from the last read. When it is set and the
  * document has changed since, the call fails with 409 and changes nothing.

@@ -38,14 +38,25 @@ async function throwNotFoundIfUnavailable({
   }
 }
 
+/**
+ * A config with no policies is what DELETE leaves behind. The document is kept, not removed,
+ * so writes stay version-checked and sampling stays recorded as off (the control API contract
+ * keeps a disabled resource too). It reads as nothing saved, with its version, so the next
+ * first save replaces it.
+ */
+function isCleared(stored: StoredTailSampling): boolean {
+  return stored.config.policies.length === 0;
+}
+
 function toResponse(stored: StoredTailSampling | undefined): TailSamplingResponse {
-  if (!stored) {
+  if (!stored || isCleared(stored)) {
     return {
       saved: false,
       enabled: false,
       processor: TAIL_SAMPLING_PROCESSOR,
       config: { policies: [] },
       hash: null,
+      ...(stored ? { version: stored.version } : {}),
     };
   }
   return {
@@ -266,9 +277,14 @@ const disableTailSamplingRoute = createApmServerRoute({
 });
 
 /**
- * Removes the config after turning sampling off. The disabled state is written first, so if
- * the control API call fails, the config is kept with policyState 'failed' and nothing runs
- * without a record of it. Only after a successful deactivate is the document removed.
+ * Clears the config after turning sampling off. The disabled state is written first, so if
+ * the control API call fails, the policies are kept with policyState 'failed' and nothing runs
+ * without a record of it. Only after a successful deactivate are the policies cleared.
+ *
+ * Clearing writes an empty, disabled config instead of removing the document, so the write is
+ * version-checked like every other one. A save that lands meanwhile makes it conflict instead
+ * of being lost, and a slower call that finishes afterwards still finds a document to conflict
+ * with, so it is reconciled.
  */
 const clearTailSamplingRoute = createApmServerRoute({
   endpoint: routeDefinitions.tailSampling.clear.endpoint,
@@ -280,8 +296,8 @@ const clearTailSamplingRoute = createApmServerRoute({
     const { version } = resources.params.query;
     const store = await getTailSamplingStore(resources);
     const stored = await store.get();
-    if (!stored) {
-      return toResponse(undefined);
+    if (!stored || isCleared(stored)) {
+      return toResponse(stored);
     }
     if (version !== undefined && version !== stored.version) {
       throw Boom.conflict('The config was changed by someone else. Reload and try again.');
@@ -326,7 +342,18 @@ const clearTailSamplingRoute = createApmServerRoute({
     }
 
     try {
-      await store.delete(disabled.version);
+      const cleared = await store.save(
+        {
+          enabled: false,
+          processor: stored.processor,
+          config: { policies: [] },
+          configHash: '',
+          policyState: 'synced',
+          updatedBy: disabled.updatedBy,
+        },
+        disabled.version
+      );
+      return toResponse(cleared);
     } catch (error) {
       if (!(error instanceof TailSamplingVersionConflictError)) {
         throw error;
@@ -338,7 +365,6 @@ const clearTailSamplingRoute = createApmServerRoute({
         current ? await reapplyCurrent({ store, current, controlApi, resources }) : undefined
       );
     }
-    return toResponse(undefined);
   },
 });
 

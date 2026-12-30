@@ -48,15 +48,6 @@ function createStoreMock() {
       }
       return write({ ...doc, policyState });
     }),
-    delete: jest.fn(async (version: string) => {
-      if (!doc) {
-        return;
-      }
-      if (version !== doc.version) {
-        throw new TailSamplingVersionConflictError();
-      }
-      doc = undefined;
-    }),
   } satisfies TailSamplingStore;
 }
 jest.mock('./control_api', () => ({
@@ -163,6 +154,23 @@ describe('tail sampling routes', () => {
     it('returns a disabled config as saved but not enabled', async () => {
       await store.save({ ...stored, enabled: false });
       expect(await route.handler(getResources())).toMatchObject({ saved: true, enabled: false });
+    });
+
+    it('returns a cleared config as nothing saved, with its version for the next save', async () => {
+      const cleared = await store.save({
+        ...stored,
+        enabled: false,
+        config: { policies: [] },
+        configHash: '',
+      });
+      expect(await route.handler(getResources())).toEqual({
+        saved: false,
+        enabled: false,
+        processor: 'tail_sampling',
+        config: { policies: [] },
+        hash: null,
+        version: cleared.version,
+      });
     });
   });
 
@@ -474,6 +482,9 @@ describe('tail sampling routes', () => {
   describe('DELETE /internal/tail_sampling', () => {
     const route = tailSamplingRouteRepository['DELETE /internal/tail_sampling'];
     const getControlApi = () => getTailSamplingControlApi(loggingSystemMock.createLogger());
+    const saveRoute = tailSamplingRouteRepository['PUT /internal/tail_sampling'];
+    type SaveResources = Parameters<typeof saveRoute.handler>[0];
+    const getSaveResources = (body: unknown) => getResources({ body }) as SaveResources;
 
     it('returns 404 when the feature flag is off', async () => {
       await expect(route.handler(getResources({ flag: false }))).rejects.toMatchObject({
@@ -489,7 +500,6 @@ describe('tail sampling routes', () => {
         output: { statusCode: 403 },
       });
       expect(store.save).not.toHaveBeenCalled();
-      expect(store.delete).not.toHaveBeenCalled();
       expect(deactivate).not.toHaveBeenCalled();
     });
 
@@ -497,7 +507,16 @@ describe('tail sampling routes', () => {
       const deactivate = jest.spyOn(getControlApi(), 'deactivate');
       expect(await route.handler(getResources())).toMatchObject({ saved: false, enabled: false });
       expect(deactivate).not.toHaveBeenCalled();
-      expect(store.delete).not.toHaveBeenCalled();
+      expect(store.save).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when the config is already cleared', async () => {
+      await store.save({ ...stored, enabled: false, config: { policies: [] }, configHash: '' });
+      store.save.mockClear();
+      const deactivate = jest.spyOn(getControlApi(), 'deactivate');
+      expect(await route.handler(getResources())).toMatchObject({ saved: false });
+      expect(deactivate).not.toHaveBeenCalled();
+      expect(store.save).not.toHaveBeenCalled();
     });
 
     it('returns 409 and keeps the config when the version is stale', async () => {
@@ -510,23 +529,77 @@ describe('tail sampling routes', () => {
       expect(deactivate).not.toHaveBeenCalled();
     });
 
-    it('turns sampling off, deactivates and removes the config', async () => {
+    it('turns sampling off, deactivates and keeps the document as a cleared config', async () => {
       const saved = await store.save(stored);
       const deactivate = jest.spyOn(getControlApi(), 'deactivate');
-      expect(
-        await route.handler(getResources({ query: { version: saved.version } }))
-      ).toMatchObject({ saved: false, enabled: false, config: { policies: [] } });
+      const result = await route.handler(getResources({ query: { version: saved.version } }));
+      const cleared = await store.get();
+      expect(cleared).toMatchObject({
+        enabled: false,
+        config: { policies: [] },
+        policyState: 'synced',
+      });
+      expect(result).toEqual({
+        saved: false,
+        enabled: false,
+        processor: 'tail_sampling',
+        config: { policies: [] },
+        hash: null,
+        version: cleared?.version,
+      });
       expect(deactivate).toHaveBeenCalledTimes(1);
-      expect(await store.get()).toBeUndefined();
     });
 
-    it('writes the disabled state before the control API call', async () => {
+    it('writes the disabled state with the policies before the control API call', async () => {
       await store.save(stored);
       jest.spyOn(getControlApi(), 'deactivate').mockImplementation(async () => {
-        expect(await store.get()).toMatchObject({ enabled: false, policyState: 'pending' });
+        expect(await store.get()).toMatchObject({
+          enabled: false,
+          policyState: 'pending',
+          config: { policies },
+        });
       });
       await route.handler(getResources());
-      expect(await store.get()).toBeUndefined();
+      expect(await store.get()).toMatchObject({ config: { policies: [] } });
+    });
+
+    it('lets the next first save replace the cleared config using its version', async () => {
+      await store.save(stored);
+      const { version } = await route.handler(getResources());
+      expect(
+        await saveRoute.handler(
+          getSaveResources({ processor: 'tail_sampling', config: { policies }, version })
+        )
+      ).toMatchObject({ saved: true, enabled: true, config: { policies } });
+    });
+
+    it('turns sampling off again when an older save finishes applying after the clear', async () => {
+      await store.save(stored);
+      const current = await store.get();
+      let finishApply: () => void = () => {};
+      jest.spyOn(getControlApi(), 'apply').mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishApply = resolve;
+          })
+      );
+      // A save starts and waits in the control API call.
+      const pendingSave = saveRoute.handler(
+        getSaveResources({
+          processor: 'tail_sampling',
+          config: { policies },
+          version: current?.version,
+        })
+      );
+      await new Promise((resolve) => setImmediate(resolve));
+      // Meanwhile the config is cleared.
+      await route.handler(getResources());
+      const deactivate = jest.spyOn(getControlApi(), 'deactivate');
+      // The older save's apply finishes last.
+      finishApply();
+      await pendingSave;
+      expect(deactivate).toHaveBeenCalled();
+      expect(await store.get()).toMatchObject({ enabled: false, config: { policies: [] } });
     });
 
     it('keeps the config, disabled and failed, when the control API call fails', async () => {
@@ -539,8 +612,11 @@ describe('tail sampling routes', () => {
         policyState: 'failed',
         config: { policies },
       });
-      expect(await store.get()).toMatchObject({ enabled: false, policyState: 'failed' });
-      expect(store.delete).not.toHaveBeenCalled();
+      expect(await store.get()).toMatchObject({
+        enabled: false,
+        policyState: 'failed',
+        config: { policies },
+      });
       expect(resources.logger.warn).toHaveBeenCalledWith(expect.stringContaining('unreachable'));
     });
 

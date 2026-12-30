@@ -6,8 +6,9 @@
  */
 
 import React from 'react';
-import { EuiConfirmModal, useGeneratedHtmlId } from '@elastic/eui';
+import { EuiConfirmModal, EuiIcon, useGeneratedHtmlId } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
 
 interface Props {
   policyName: string;
@@ -29,8 +30,7 @@ export function DeleteLastPolicyModal({ policyName, isLoading, onCancel, onConfi
       aria-labelledby={titleId}
       titleProps={{ id: titleId }}
       title={i18n.translate('xpack.apm.tailBasedSampling.deleteLastModal.title', {
-        defaultMessage: 'Delete {name}?',
-        values: { name: policyName },
+        defaultMessage: 'Delete policy?',
       })}
       onCancel={onCancel}
       onConfirm={onConfirm}
@@ -40,20 +40,24 @@ export function DeleteLastPolicyModal({ policyName, isLoading, onCancel, onConfi
         defaultMessage: 'Cancel',
       })}
       confirmButtonText={i18n.translate('xpack.apm.tailBasedSampling.deleteLastModal.confirm', {
-        defaultMessage: 'Delete',
+        defaultMessage: 'Delete policy',
       })}
       defaultFocusedButton="cancel"
     >
       <p>
-        {i18n.translate('xpack.apm.tailBasedSampling.deleteLastModal.cantUndo', {
-          defaultMessage: 'Deleting {name} can’t be undone.',
-          values: { name: policyName },
-        })}
+        <FormattedMessage
+          id="xpack.apm.tailBasedSampling.deleteLastModal.body"
+          defaultMessage="{name} is your last policy. Deleting it can’t be undone, and all traces will be kept."
+          values={{ name: <strong>{policyName}</strong> }}
+        />
       </p>
       <p>
-        {i18n.translate('xpack.apm.tailBasedSampling.deleteLastModal.turnsSamplingOff', {
-          defaultMessage: 'Sampling will be turned off automatically.',
-        })}
+        <EuiIcon type="warning" color="warning" size="s" aria-hidden={true} />{' '}
+        <strong>
+          {i18n.translate('xpack.apm.tailBasedSampling.deleteLastModal.turnsSamplingOff', {
+            defaultMessage: 'Sampling will be turned off automatically.',
+          })}
+        </strong>
       </p>
     </EuiConfirmModal>
   );

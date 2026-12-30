@@ -151,33 +151,4 @@ describe('SavedObjectTailSamplingStore', () => {
     });
   });
 
-  describe('delete', () => {
-    it('removes the document when the version matches', async () => {
-      client.get.mockResolvedValue(savedObject());
-      await store.delete('WzEsMV0=');
-      expect(client.delete).toHaveBeenCalledWith(TYPE, ID);
-    });
-
-    it('throws a conflict error and removes nothing when the document changed since', async () => {
-      client.get.mockResolvedValue(savedObject({ version: 'WzIsMV0=' }));
-      await expect(store.delete('WzEsMV0=')).rejects.toBeInstanceOf(
-        TailSamplingVersionConflictError
-      );
-      expect(client.delete).not.toHaveBeenCalled();
-    });
-
-    it('does nothing when nothing is saved', async () => {
-      client.get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError(TYPE, ID));
-      await store.delete('WzEsMV0=');
-      expect(client.delete).not.toHaveBeenCalled();
-    });
-
-    it('ignores a document that was removed in the meantime', async () => {
-      client.get.mockResolvedValue(savedObject());
-      client.delete.mockRejectedValue(
-        SavedObjectsErrorHelpers.createGenericNotFoundError(TYPE, ID)
-      );
-      await expect(store.delete('WzEsMV0=')).resolves.toBeUndefined();
-    });
-  });
 });
