@@ -14,8 +14,20 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import React, { useEffect, useState } from 'react';
+import { i18n } from '@kbn/i18n';
 
 const WORKFLOW_POPOVER_WIDTH = 215;
+
+// EuiSelectable only accepts `searchProps` together with `searchable: true`.
+const SEARCHABLE_PROPS = {
+  searchable: true,
+  searchProps: {
+    placeholder: i18n.translate('workflows.filterPopover.searchPlaceholder', {
+      defaultMessage: 'Search',
+    }),
+    compressed: true,
+  },
+} as const;
 
 type WorkflowFilterValue = string | number | boolean;
 
@@ -25,6 +37,7 @@ interface WorkflowFilterPopoverProps {
   selectedValues: WorkflowFilterValue[];
   values: EuiSelectableOption[];
   singleSelection?: boolean;
+  searchable?: boolean;
   onSelectedValuesChanged: (newValues: WorkflowFilterValue[]) => void;
 }
 
@@ -75,6 +88,7 @@ const WorkflowsFilterPopoverComponent = ({
   values,
   selectedValues,
   singleSelection = false,
+  searchable = false,
   onSelectedValuesChanged,
 }: WorkflowFilterPopoverProps) => {
   const [isFilterPopoverOpen, setIsFilterPopoverOpen] = useState(false);
@@ -124,19 +138,21 @@ const WorkflowsFilterPopoverComponent = ({
       }}
     >
       <EuiSelectable
-        searchProps={{
-          placeholder: 'Search',
-        }}
+        {...(searchable ? SEARCHABLE_PROPS : {})}
         aria-label="Search"
         options={selectableOptions}
         onChange={handleSelectableOptionsChange}
         singleSelection={singleSelection}
         emptyMessage="No items available"
-        noMatchesMessage="No items available"
+        noMatchesMessage={i18n.translate('workflows.filterPopover.noMatchesMessage', {
+          defaultMessage: 'No matching items',
+        })}
       >
         {(list, search) => (
           <div css={{ width: WORKFLOW_POPOVER_WIDTH }}>
-            <EuiPopoverTitle id={popoverTitleId}>{search}</EuiPopoverTitle>
+            <EuiPopoverTitle id={popoverTitleId} paddingSize="s">
+              {search}
+            </EuiPopoverTitle>
             {list}
           </div>
         )}

@@ -152,4 +152,63 @@ describe('WorkflowsFilterPopover', () => {
 
     expect(onSelectedValuesChanged).toHaveBeenCalledWith(['a']);
   });
+
+  describe('search', () => {
+    it('does not render a search input by default', () => {
+      render(
+        <WorkflowsFilterPopover
+          filter="status"
+          title="Status"
+          values={defaultValues}
+          selectedValues={[]}
+          onSelectedValuesChanged={onSelectedValuesChanged}
+        />
+      );
+
+      fireEvent.click(screen.getByTestId('status-filter-popover-button'));
+
+      expect(screen.queryByPlaceholderText('Search')).not.toBeInTheDocument();
+    });
+
+    it('narrows the visible options as the user types when searchable', () => {
+      render(
+        <WorkflowsFilterPopover
+          filter="status"
+          title="Status"
+          values={defaultValues}
+          selectedValues={[]}
+          searchable
+          onSelectedValuesChanged={onSelectedValuesChanged}
+        />
+      );
+
+      fireEvent.click(screen.getByTestId('status-filter-popover-button'));
+      fireEvent.change(screen.getByPlaceholderText('Search'), { target: { value: 'option b' } });
+
+      expect(screen.getByText('Option B')).toBeInTheDocument();
+      expect(screen.queryByText('Option A')).not.toBeInTheDocument();
+      expect(screen.queryByText('Option C')).not.toBeInTheDocument();
+    });
+
+    it('keeps selected values that the search hides when another option is toggled', () => {
+      render(
+        <WorkflowsFilterPopover
+          filter="status"
+          title="Status"
+          values={defaultValues}
+          selectedValues={['a']}
+          searchable
+          onSelectedValuesChanged={onSelectedValuesChanged}
+        />
+      );
+
+      fireEvent.click(screen.getByTestId('status-filter-popover-button'));
+      fireEvent.change(screen.getByPlaceholderText('Search'), { target: { value: 'Option B' } });
+      expect(screen.queryByText('Option A')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByText('Option B'));
+
+      expect(onSelectedValuesChanged).toHaveBeenCalledWith(['a', 'b']);
+    });
+  });
 });

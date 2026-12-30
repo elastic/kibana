@@ -1,0 +1,3156 @@
+{
+  "components": {
+    "securitySchemes": {
+      "ApiKey": {
+        "in": "header",
+        "name": "x-apikey",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "Tenable Security Center API"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/acceptRiskRule": {
+      "get": {
+        "operationId": "listAcceptRiskRules",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "repositoryIDs",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pluginID",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "port",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "organizationIDs",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "paginated",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "startOffset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "endOffset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sortDirection",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sortField",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "enum": [
+                        0
+                      ],
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {
+                      "items": {
+                        "properties": {
+                          "expires": {
+                            "type": "string"
+                          },
+                          "hostType": {
+                            "type": "string"
+                          },
+                          "hostValue": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "organization": {
+                            "properties": {
+                              "description": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "uuid": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "plugin": {
+                            "properties": {
+                              "description": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "port": {
+                            "type": "string"
+                          },
+                          "protocol": {
+                            "type": "string"
+                          },
+                          "repository": {
+                            "properties": {
+                              "description": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "uuid": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "user": {
+                            "properties": {
+                              "firstname": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "lastname": {
+                                "type": "string"
+                              },
+                              "username": {
+                                "type": "string"
+                              },
+                              "uuid": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {},
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAcceptRiskRule",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "comments": {
+                    "type": "string"
+                  },
+                  "expires": {
+                    "oneOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "hostType": {},
+                  "id": {
+                    "oneOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "plugin": {
+                    "type": "object"
+                  },
+                  "port": {},
+                  "protocol": {},
+                  "repositories": {
+                    "items": {},
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "enum": [
+                        0
+                      ],
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {
+                      "items": {
+                        "properties": {
+                          "comments": {
+                            "type": "string"
+                          },
+                          "createdTime": {
+                            "type": "string"
+                          },
+                          "expires": {
+                            "type": "string"
+                          },
+                          "hostType": {
+                            "type": "string"
+                          },
+                          "hostValue": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "modifiedTime": {
+                            "type": "string"
+                          },
+                          "organization": {
+                            "properties": {
+                              "description": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "uuid": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "plugin": {
+                            "properties": {
+                              "description": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "port": {
+                            "type": "string"
+                          },
+                          "protocol": {
+                            "type": "string"
+                          },
+                          "repository": {
+                            "properties": {
+                              "description": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "uuid": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "user": {
+                            "properties": {
+                              "firstname": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "lastname": {
+                                "type": "string"
+                              },
+                              "username": {
+                                "type": "string"
+                              },
+                              "uuid": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {},
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acceptRiskRule/apply": {
+      "post": {
+        "operationId": "applyAcceptRiskRules",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "repository": {
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "enum": [
+                        0
+                      ],
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {},
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/acceptRiskRule/{id}": {
+      "delete": {
+        "operationId": "deleteAcceptRiskRule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "enum": [
+                        0
+                      ],
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {
+                      "type": "string"
+                    },
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {},
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/analysis": {
+      "post": {
+        "operationId": "analyze",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "date": {},
+                  "endOffset": {
+                    "oneOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "lceID": {
+                    "oneOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "query": {
+                    "type": "object"
+                  },
+                  "scanID": {
+                    "oneOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "sortDir": {
+                    "enum": [
+                      "ASC",
+                      "DESC"
+                    ],
+                    "type": "string"
+                  },
+                  "sortField": {
+                    "type": "string"
+                  },
+                  "sourceType": {},
+                  "startOffset": {
+                    "oneOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "type": {},
+                  "view": {},
+                  "wasVuln": {
+                    "enum": [
+                      "onlyWas",
+                      "excludeWas",
+                      "includeWas"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "enum": [
+                        0
+                      ],
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {},
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {},
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/asset": {
+      "get": {
+        "operationId": "listAssets",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "template",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "enum": [
+                        0
+                      ],
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {
+                      "properties": {
+                        "assets": {
+                          "items": {
+                            "properties": {
+                              "description": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "organization": {
+                                "properties": {
+                                  "description": {
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "uuid": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "status": {
+                                "type": "integer"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "uuid": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "manageable": {
+                          "items": {
+                            "properties": {
+                              "description": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "integer"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "uuid": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "usable": {
+                          "items": {
+                            "properties": {
+                              "description": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "integer"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "uuid": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {},
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/currentUser": {
+      "get": {
+        "operationId": "getCurrentUser",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "enum": [
+                        0
+                      ],
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {
+                      "properties": {
+                        "address": {
+                          "type": "string"
+                        },
+                        "authType": {
+                          "type": "string"
+                        },
+                        "city": {
+                          "type": "string"
+                        },
+                        "country": {
+                          "type": "string"
+                        },
+                        "createdTime": {
+                          "type": "string"
+                        },
+                        "email": {
+                          "type": "string"
+                        },
+                        "failedLogins": {
+                          "type": "string"
+                        },
+                        "fax": {
+                          "type": "string"
+                        },
+                        "fingerprint": {
+                          "nullable": true
+                        },
+                        "firstname": {
+                          "type": "string"
+                        },
+                        "group": {
+                          "properties": {
+                            "description": {
+                              "type": "string"
+                            },
+                            "id": {},
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "lastLogin": {
+                          "type": "string"
+                        },
+                        "lastLoginIP": {
+                          "type": "string"
+                        },
+                        "lastname": {
+                          "type": "string"
+                        },
+                        "ldap": {
+                          "properties": {
+                            "description": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "integer"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "ldapUsername": {
+                          "type": "string"
+                        },
+                        "linkedUserRole": {
+                          "properties": {
+                            "description": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "locked": {
+                          "type": "string"
+                        },
+                        "managedObjectsGroups": {
+                          "items": {
+                            "properties": {
+                              "description": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "managedUsersGroups": {
+                          "items": {
+                            "properties": {
+                              "description": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "modifiedTime": {
+                          "type": "string"
+                        },
+                        "mustChangePassword": {
+                          "type": "string"
+                        },
+                        "orgName": {
+                          "type": "string"
+                        },
+                        "organization": {
+                          "properties": {
+                            "description": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "integer"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "uuid": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "password": {
+                          "type": "string"
+                        },
+                        "passwordExpiration": {
+                          "type": "string"
+                        },
+                        "passwordExpirationOverride": {
+                          "type": "string"
+                        },
+                        "passwordExpires": {
+                          "type": "string"
+                        },
+                        "phone": {
+                          "type": "string"
+                        },
+                        "preferences": {
+                          "items": {
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "tag": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "responsibleAsset": {
+                          "properties": {
+                            "description": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "role": {
+                          "properties": {
+                            "description": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "state": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "switchableUsers": {
+                          "items": {
+                            "properties": {
+                              "organization": {
+                                "properties": {
+                                  "description": {
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "uuid": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "user": {
+                                "properties": {
+                                  "firstname": {
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "lastname": {
+                                    "type": "string"
+                                  },
+                                  "locked": {
+                                    "type": "string"
+                                  },
+                                  "username": {
+                                    "type": "string"
+                                  },
+                                  "uuid": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "userPrefs": {
+                          "items": {
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "tag": {
+                                "type": "string"
+                              },
+                              "value": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "username": {
+                          "type": "string"
+                        },
+                        "uuid": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {},
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/hosts/search": {
+      "post": {
+        "operationId": "searchHosts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "startOffset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "endOffset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "paginated",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "filters": {
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "enum": [
+                        0
+                      ],
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {
+                      "properties": {
+                        "endOffset": {
+                          "type": "string"
+                        },
+                        "results": {
+                          "items": {
+                            "properties": {
+                              "acr": {
+                                "properties": {
+                                  "capability": {
+                                    "type": "string"
+                                  },
+                                  "deviceType": {
+                                    "type": "string"
+                                  },
+                                  "internetExposure": {
+                                    "type": "string"
+                                  },
+                                  "keyDrivers": {
+                                    "properties": {
+                                      "device capability": {
+                                        "type": "string"
+                                      },
+                                      "device type": {
+                                        "type": "string"
+                                      },
+                                      "internet exposure": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "lastEditedOrgID": {
+                                    "nullable": true
+                                  },
+                                  "lastEditedUserID": {
+                                    "nullable": true
+                                  },
+                                  "lastEvaluatedTime": {
+                                    "type": "string"
+                                  },
+                                  "notes": {
+                                    "nullable": true
+                                  },
+                                  "overwritten": {
+                                    "type": "string"
+                                  },
+                                  "overwrittenScore": {
+                                    "type": "string"
+                                  },
+                                  "reasoning": {
+                                    "items": {},
+                                    "type": "array"
+                                  },
+                                  "score": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "aes": {
+                                "properties": {
+                                  "score": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "dns": {
+                                "type": "string"
+                              },
+                              "firstSeen": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "ipAddress": {
+                                "type": "string"
+                              },
+                              "lastSeen": {
+                                "type": "string"
+                              },
+                              "macAddress": {
+                                "nullable": true
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "netBios": {
+                                "type": "string"
+                              },
+                              "os": {
+                                "type": "string"
+                              },
+                              "repository": {
+                                "properties": {
+                                  "dataFormat": {
+                                    "type": "string"
+                                  },
+                                  "description": {
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "source": {
+                                "items": {
+                                  "properties": {
+                                    "type": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              },
+                              "systemType": {
+                                "type": "string"
+                              },
+                              "uuid": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "returnedRecords": {
+                          "type": "integer"
+                        },
+                        "startOffset": {
+                          "type": "string"
+                        },
+                        "totalRecords": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {},
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plugin/{id}": {
+      "get": {
+        "operationId": "getPlugin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "enum": [
+                        0
+                      ],
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {
+                      "properties": {
+                        "agent": {
+                          "type": "string"
+                        },
+                        "baseScore": {
+                          "nullable": true
+                        },
+                        "checkType": {
+                          "type": "string"
+                        },
+                        "copyright": {
+                          "type": "string"
+                        },
+                        "cpe": {
+                          "type": "string"
+                        },
+                        "cvssV3BaseScore": {
+                          "nullable": true
+                        },
+                        "cvssV3TemporalScore": {
+                          "nullable": true
+                        },
+                        "cvssV3Vector": {
+                          "type": "string"
+                        },
+                        "cvssV3VectorBF": {
+                          "type": "string"
+                        },
+                        "cvssV4BaseScore": {
+                          "nullable": true
+                        },
+                        "cvssV4ScoreRationale": {
+                          "nullable": true
+                        },
+                        "cvssV4ScoreSource": {
+                          "nullable": true
+                        },
+                        "cvssV4Supplemental": {
+                          "type": "string"
+                        },
+                        "cvssV4SupplementalBF": {
+                          "type": "string"
+                        },
+                        "cvssV4ThreatScore": {
+                          "nullable": true
+                        },
+                        "cvssV4ThreatVector": {
+                          "type": "string"
+                        },
+                        "cvssV4ThreatVectorBF": {
+                          "type": "string"
+                        },
+                        "cvssV4Vector": {
+                          "type": "string"
+                        },
+                        "cvssV4VectorBF": {
+                          "type": "string"
+                        },
+                        "cvssVector": {
+                          "type": "string"
+                        },
+                        "cvssVectorBF": {
+                          "type": "string"
+                        },
+                        "dependencies": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "dstPort": {
+                          "nullable": true
+                        },
+                        "epssScore": {
+                          "type": "string"
+                        },
+                        "exploitAvailable": {
+                          "type": "string"
+                        },
+                        "exploitEase": {
+                          "type": "string"
+                        },
+                        "exploitFrameworks": {
+                          "type": "string"
+                        },
+                        "family": {
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "type": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "md5": {
+                          "type": "string"
+                        },
+                        "modifiedTime": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "patchModDate": {
+                          "type": "string"
+                        },
+                        "patchPubDate": {
+                          "type": "string"
+                        },
+                        "pluginModDate": {
+                          "type": "string"
+                        },
+                        "pluginPubDate": {
+                          "type": "string"
+                        },
+                        "protocol": {
+                          "type": "string"
+                        },
+                        "requiredPorts": {
+                          "type": "string"
+                        },
+                        "requiredUDPPorts": {
+                          "type": "string"
+                        },
+                        "riskFactor": {
+                          "type": "string"
+                        },
+                        "seeAlso": {
+                          "type": "string"
+                        },
+                        "solution": {
+                          "type": "string"
+                        },
+                        "source": {
+                          "type": "string"
+                        },
+                        "sourceFile": {
+                          "type": "string"
+                        },
+                        "srcPort": {
+                          "nullable": true
+                        },
+                        "stigSeverity": {
+                          "nullable": true
+                        },
+                        "synopsis": {
+                          "type": "string"
+                        },
+                        "temporalScore": {
+                          "nullable": true
+                        },
+                        "type": {
+                          "type": "string"
+                        },
+                        "version": {
+                          "type": "string"
+                        },
+                        "vprContext": {
+                          "items": {
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "value": {}
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "vprScore": {
+                          "type": "string"
+                        },
+                        "vulnPubDate": {
+                          "type": "string"
+                        },
+                        "xrefs": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {},
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/repository": {
+      "get": {
+        "operationId": "listRepositories",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "enum": [
+                "All",
+                "Local",
+                "Remote",
+                "Offline"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expand",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "enum": [
+                        0
+                      ],
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {
+                      "items": {
+                        "properties": {
+                          "dataFormat": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "uuid": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {},
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scan": {
+      "get": {
+        "operationId": "listScans",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "expand",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "enum": [
+                        0
+                      ],
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {
+                      "properties": {
+                        "manageable": {
+                          "items": {
+                            "properties": {
+                              "description": {
+                                "nullable": true
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "uuid": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "usable": {
+                          "items": {
+                            "properties": {
+                              "description": {
+                                "nullable": true,
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              },
+                              "uuid": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {},
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scan/{id}/launch": {
+      "post": {
+        "operationId": "launchScan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "diagnosticPassword": {
+                    "type": "string"
+                  },
+                  "diagnosticTarget": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "enum": [
+                        0
+                      ],
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {
+                      "properties": {
+                        "scanID": {
+                          "type": "string"
+                        },
+                        "scanResult": {
+                          "properties": {
+                            "dataFormat": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "details": {
+                              "type": "string"
+                            },
+                            "downloadFormat": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "initiatorID": {
+                              "type": "string"
+                            },
+                            "jobID": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "ownerID": {
+                              "type": "string"
+                            },
+                            "repositoryID": {
+                              "type": "string"
+                            },
+                            "resultType": {
+                              "type": "string"
+                            },
+                            "resultsSyncID": {
+                              "type": "integer"
+                            },
+                            "scanID": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {},
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scanResult": {
+      "get": {
+        "operationId": "listScanResults",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "filter",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "startTime",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "endTime",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "enum": [
+                        0
+                      ],
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {
+                      "properties": {
+                        "manageable": {
+                          "items": {
+                            "properties": {
+                              "description": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "usable": {
+                          "items": {
+                            "properties": {
+                              "description": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {},
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scanResult/{id}": {
+      "get": {
+        "operationId": "getScanResult",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "enum": [
+                        0
+                      ],
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {
+                      "properties": {
+                        "agentScanContainerUUID": {
+                          "type": "string"
+                        },
+                        "agentScanUUID": {
+                          "type": "string"
+                        },
+                        "completedChecks": {
+                          "type": "string"
+                        },
+                        "completedIPs": {
+                          "type": "string"
+                        },
+                        "dataFormat": {
+                          "type": "string"
+                        },
+                        "description": {
+                          "type": "string"
+                        },
+                        "details": {
+                          "type": "string"
+                        },
+                        "downloadAvailable": {
+                          "type": "string"
+                        },
+                        "downloadFormat": {
+                          "type": "string"
+                        },
+                        "errorDetails": {
+                          "type": "string"
+                        },
+                        "finishTime": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "importDuration": {
+                          "type": "integer"
+                        },
+                        "importErrorDetails": {
+                          "type": "string"
+                        },
+                        "importFinish": {
+                          "type": "string"
+                        },
+                        "importStart": {
+                          "type": "string"
+                        },
+                        "importStatus": {
+                          "type": "string"
+                        },
+                        "initiator": {
+                          "properties": {
+                            "firstname": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "lastname": {
+                              "type": "string"
+                            },
+                            "username": {
+                              "type": "string"
+                            },
+                            "uuid": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "owner": {
+                          "properties": {
+                            "firstname": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "lastname": {
+                              "type": "string"
+                            },
+                            "username": {
+                              "type": "string"
+                            },
+                            "uuid": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "ownerGroup": {
+                          "properties": {
+                            "description": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "progress": {
+                          "properties": {
+                            "awaitingDownloadIPs": {
+                              "type": "string"
+                            },
+                            "awaitingDownloadSize": {
+                              "type": "integer"
+                            },
+                            "checksPerHost": {
+                              "type": "string"
+                            },
+                            "completedChecks": {
+                              "type": "string"
+                            },
+                            "completedIPs": {
+                              "type": "string"
+                            },
+                            "deadHostIPs": {
+                              "type": "string"
+                            },
+                            "deadHostSize": {
+                              "type": "integer"
+                            },
+                            "distributedSize": {
+                              "type": "integer"
+                            },
+                            "runState": {
+                              "type": "string"
+                            },
+                            "scannedIPs": {
+                              "type": "string"
+                            },
+                            "scannedSize": {
+                              "type": "integer"
+                            },
+                            "scanners": {
+                              "items": {
+                                "properties": {
+                                  "awaitingDownloadIPs": {
+                                    "type": "string"
+                                  },
+                                  "awaitingDownloadSize": {
+                                    "type": "integer"
+                                  },
+                                  "chunkCompleted": {
+                                    "type": "string"
+                                  },
+                                  "chunks": {
+                                    "items": {
+                                      "properties": {
+                                        "canningSize": {
+                                          "type": "string"
+                                        },
+                                        "completedChecks": {
+                                          "type": "string"
+                                        },
+                                        "completedHosts": {
+                                          "type": "string"
+                                        },
+                                        "deadHostIPs": {
+                                          "type": "string"
+                                        },
+                                        "deadHostSize": {
+                                          "type": "integer"
+                                        },
+                                        "endTime": {
+                                          "type": "string"
+                                        },
+                                        "id": {
+                                          "type": "string"
+                                        },
+                                        "ips": {
+                                          "type": "string"
+                                        },
+                                        "name": {
+                                          "type": "string"
+                                        },
+                                        "scannedIPs": {
+                                          "type": "string"
+                                        },
+                                        "scannedSize": {
+                                          "type": "string"
+                                        },
+                                        "scanningIPs": {
+                                          "type": "string"
+                                        },
+                                        "size": {
+                                          "type": "string"
+                                        },
+                                        "startTime": {
+                                          "type": "string"
+                                        },
+                                        "status": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    "type": "array"
+                                  },
+                                  "completedChecks": {
+                                    "type": "string"
+                                  },
+                                  "deadHostIPs": {
+                                    "type": "string"
+                                  },
+                                  "deadHostSize": {
+                                    "type": "integer"
+                                  },
+                                  "distributedSize": {
+                                    "type": "integer"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "loadAvg": {
+                                    "type": "string"
+                                  },
+                                  "scannedIPs": {
+                                    "type": "string"
+                                  },
+                                  "scannedSize": {
+                                    "type": "integer"
+                                  },
+                                  "scanningIPs": {
+                                    "type": "string"
+                                  },
+                                  "scanningSize": {
+                                    "type": "integer"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "scanningIPs": {
+                              "type": "string"
+                            },
+                            "scanningSize": {
+                              "type": "integer"
+                            },
+                            "status": {
+                              "type": "string"
+                            },
+                            "totalChecks": {
+                              "type": "string"
+                            },
+                            "totalIPs": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "repository": {
+                          "properties": {
+                            "dataFormat": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "type": {
+                              "type": "string"
+                            },
+                            "uuid": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "resultSource": {
+                          "type": "string"
+                        },
+                        "resultType": {
+                          "type": "string"
+                        },
+                        "running": {
+                          "type": "string"
+                        },
+                        "scan": {
+                          "properties": {
+                            "description": {
+                              "type": "string"
+                            },
+                            "id": {
+                              "type": "integer"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "type": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        "scanDuration": {
+                          "type": "integer"
+                        },
+                        "scannedIPs": {
+                          "type": "string"
+                        },
+                        "startTime": {
+                          "type": "string"
+                        },
+                        "status": {
+                          "type": "string"
+                        },
+                        "totalChecks": {
+                          "type": "string"
+                        },
+                        "totalIPs": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {},
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scanner": {
+      "get": {
+        "operationId": "listScanners",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "enum": [
+                        0
+                      ],
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {
+                      "items": {
+                        "properties": {
+                          "agentCapable": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string"
+                          },
+                          "statusMessage": {
+                            "type": "string"
+                          },
+                          "wasCapable": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {},
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/zone": {
+      "get": {
+        "operationId": "listScanZones",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fields",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "enum": [
+                        0
+                      ],
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {
+                      "items": {
+                        "properties": {
+                          "SCI": {
+                            "properties": {
+                              "description": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "activeScanners": {
+                            "type": "integer"
+                          },
+                          "createdTime": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "ipList": {
+                            "type": "string"
+                          },
+                          "modifiedTime": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "organizations": {
+                            "items": {
+                              "properties": {
+                                "description": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "uuid": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "scanners": {
+                            "items": {
+                              "properties": {
+                                "description": {
+                                  "type": "string"
+                                },
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "totalScanners": {
+                            "type": "integer"
+                          },
+                          "uuid": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "error_code": {
+                      "type": "integer"
+                    },
+                    "error_msg": {
+                      "type": "string"
+                    },
+                    "response": {},
+                    "timestamp": {
+                      "type": "integer"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "warnings": {
+                      "items": {},
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "ApiKey": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://{host}/rest",
+      "variables": {
+        "host": {
+          "default": "tenablesc.example.com"
+        }
+      }
+    }
+  ]
+}
