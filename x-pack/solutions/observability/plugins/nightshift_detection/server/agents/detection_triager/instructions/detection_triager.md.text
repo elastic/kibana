@@ -37,18 +37,18 @@ Call tools directly, never through `execute_dynamic_tool`. Pass `scope` to log t
 `source_id` and `names` to topology. Check E1 and one member per candidate. Follow `same_as`
 to the original summary. Batch independent reads and reuse results, including empty ones.
 
-- `platform.nightshift.detection_summarize_logs` fills missing summaries and measures reach.
+- `platform_nightshift_detection_summarize_logs` fills missing summaries and measures reach.
   For a breakdown, pass `group_by` beside `scope`. Choose one or two mapped scalar columns
   whose sampled values distinguish outcomes or affected populations. Skip unique IDs, free
   text and fixed values. Resolve conflicting clues from the actual outcome.
   Prefer structured filters. For text, match distinctive phrases (`match: "phrase"`) or
   keyword substrings (`match: "substring"`).
-- `platform.nightshift.detection_sample_logs` follows a failure to its deepest component. Filter
+- `platform_nightshift_detection_sample_logs` follows a failure to its deepest component. Filter
   a `source` scope by a trace or request ID from a failing row. Add the upstream service or failure
   signature when known. Otherwise, use `order: "both"` and read chronology from `@timestamp`.
   Omit `fields` initially. Filter using returned columns and `field_types`. Match embedded
   IDs in their text column. Never compare flattened objects to strings.
-- `platform.nightshift.lookup_service_topology` looks up names missing from `case.topology`.
+- `platform_nightshift_lookup_service_topology` looks up names missing from `case.topology`.
   Include all names needed from that source in one call. Missing edges do not rule out a call:
   rebuild the path from caller errors and matching requests. Success on other requests does not
   rule out this failure.
