@@ -71,7 +71,7 @@ const setup = (
   const request = httpServerMock.createKibanaRequest();
   const accountRequest = httpServerMock.createKibanaRequest();
   const { savedObjects, uiSettings } = coreMock.createStart();
-  const getConnectorById = jest.fn().mockResolvedValue({ connectorId: 'discovery-connector' });
+  const getConnectorById = jest.fn().mockResolvedValue({ connectorId: 'default-connector' });
   const account: Pick<
     DetectionAccountService,
     'assertServiceAccountActsForSpace' | 'asDetectionEngineAccount'
@@ -104,7 +104,7 @@ const setup = (
     uiSettings,
     searchInferenceEndpoints
   );
-  return { route, response, readNewest, request, getConnectorById };
+  return { route, response, readNewest, request, accountRequest, getConnectorById };
 };
 
 describe('TriagerReplayRoute', () => {
@@ -163,7 +163,7 @@ describe('TriagerReplayRoute', () => {
       service_account_id: ACCOUNT_ID,
       configuration: { instructions: 'edited', tools: [] },
     });
-    const { route, response, request, getConnectorById } = setup('judge', {
+    const { route, response, request, accountRequest, getConnectorById } = setup('judge', {
       agents: {
         getRegistry: async () => ({ get: getAgent }),
       },
@@ -182,13 +182,16 @@ describe('TriagerReplayRoute', () => {
       jest.useRealTimers();
     }
 
-    expect(getConnectorById).toHaveBeenCalledWith(NIGHTSHIFT_DEFAULT_MODELS.discovery, request);
+    expect(getConnectorById).toHaveBeenCalledWith(
+      NIGHTSHIFT_DEFAULT_MODELS.detectionTriager,
+      accountRequest
+    );
     expect(executeAgent).toHaveBeenCalledWith(
       expect.objectContaining({
         request,
         params: expect.objectContaining({
           agentId: 'nightshift.detection-triager',
-          connectorId: 'discovery-connector',
+          connectorId: 'default-connector',
           nextInput: expect.objectContaining({
             attachments: [
               expect.objectContaining({
@@ -256,7 +259,7 @@ describe('TriagerReplayRoute', () => {
     const getForFeature = jest.fn().mockResolvedValue({
       endpoints: [{ connectorId: 'configured-triager-connector' }],
     });
-    const { route, request } = setup(
+    const { route, accountRequest } = setup(
       'judge',
       {
         agents: {
@@ -279,7 +282,7 @@ describe('TriagerReplayRoute', () => {
 
     expect(getForFeature).toHaveBeenCalledWith(
       NIGHTSHIFT_DETECTION_TRIAGER_INFERENCE_FEATURE_ID,
-      request,
+      accountRequest,
       { onlyReturnConfigured: true }
     );
     expect(executeAgent).toHaveBeenCalledWith(

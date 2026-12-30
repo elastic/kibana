@@ -27,6 +27,7 @@ export const NIGHTSHIFT_INFERENCE_PARENT_FEATURE_ID = 'nightshift';
 
 /** Inference feature of the investigation step. */
 export const NIGHTSHIFT_INVESTIGATION_INFERENCE_FEATURE_ID = 'nightshift_investigation';
+/** Inference feature of the detection triager step. */
 export const NIGHTSHIFT_DETECTION_TRIAGER_INFERENCE_FEATURE_ID = 'nightshift_detection_triager';
 
 /**

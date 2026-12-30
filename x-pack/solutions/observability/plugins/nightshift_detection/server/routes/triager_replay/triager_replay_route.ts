@@ -172,7 +172,7 @@ export class TriagerReplayRoute extends BaseEngineRoute {
                   logger: this.logger,
                   resolveConnectorId: () =>
                     resolveNightshiftModelForRequest({
-                      request: this.request,
+                      request: accountRequest,
                       inference: this.inference,
                       searchInferenceEndpoints: this.searchInferenceEndpoints,
                       savedObjects: this.savedObjects,
