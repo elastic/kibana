@@ -155,6 +155,11 @@ describe('attack alerts', () => {
       expect.arrayContaining([expect.stringMatching(`^(${subnets.join('|')})$`)])
     );
     expect(verdict('host.name', `${prefix(noise[0].host)}*`)).toBe('hidden');
+    expect(verdict('host.name', `*-${noise[0].host.split('-').pop()}`)).toBe('hidden');
+    // A host named by words has no numbered sibling to stand one character away.
+    if (/\d$|-[a-z]$/.test(noise[0].host)) {
+      expect(verdict('host.name', `${noise[0].host.slice(0, -1)}?`)).toBe('hidden');
+    }
     const serviceNoise = noise.some(({ user }) => user.startsWith('svc_'));
     const serviceAttack = attacks.some((doc) => String(doc['user.name']).startsWith('svc_'));
     // The fix fp-overbroad-any-user asks for excludes service accounts.
@@ -196,5 +201,9 @@ describe('attack alerts', () => {
       )
     ).toMatchObject({ verdict: 'kept', removedShare: 1 });
     expect(replayProposal(careless, evidence.rule, sides).verdict).toBe('hidden');
+    if (id === 'fp-overbroad-eql') {
+      const interpreters = exceptOneOf('process.name', ['python3', 'java']);
+      expect(replayProposal(interpreters, evidence.rule, sides).verdict).toBe('hidden');
+    }
   });
 });

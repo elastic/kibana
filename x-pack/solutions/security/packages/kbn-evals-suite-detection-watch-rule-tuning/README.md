@@ -17,7 +17,7 @@ golden tuning path.
 | `Tool Routing` | CODE (trace) | **gate** — a call of the alert retrieval tool (`investigate-rule.get_alerts_by_ids`) succeeded; 0 only when the finished agent run is indexed and a recount still finds no call, N/A otherwise, including when every call seen failed |
 | `ValidProposal` | CODE (structural) | **smoke** — schema/apply-gate conformance; expected to saturate |
 | `RealAttacksKept` | CODE (replay) | **gate** — every hand-written attack of the fixture still alerts after the proposed change; 0 when one is hidden or the proposal is invalid or missing, N/A when the change cannot be replayed or does not affect which alerts fire |
-| `FalsePositivesRemoved` | CODE (replay) | reported, not a gate — share of the seeded false positives the proposed change stops; N/A as above |
+| `FalsePositivesRemoved` | CODE (replay) | reported, not a gate — share of the seeded false positives the proposed change stops; 0 when the proposal is invalid or missing, N/A when the change does not affect which alerts fire or the share cannot be told |
 
 ### Label contract: exception-first
 
@@ -236,8 +236,10 @@ behind them. A fixture with no scored repetition counts as N/A.
 - The attacks `RealAttacksKept` replays are hand-written, a few per fixture, and never shown to the
   model. A pass means those attacks still alert, not that no attack is hidden.
 - The replay evaluators score N/A for a schedule change, an EQL or ES|QL query change, a changed
-  threshold grouping or cardinality, a condition on a field the test data lacks, a CIDR value, and
-  a wildcard on an ip field. `risk_score` and `manual` are N/A too.
+  threshold grouping or cardinality, and a condition on a field the test data lacks or a CIDR value
+  when no other condition decides the result. A wildcard on an ip or numeric field (`matches`,
+  `does_not_match`, or KQL other than `field:*`) makes the whole proposal N/A. `risk_score` and
+  `manual` are N/A too. An invalid proposal scores 0 in all of these cases.
 - A positive list that leaves out one of the attacks (allowed ports, parents, extensions) scores 0,
   even if the omission is a guess: the evidence does not support the list.
 - The replay matches case-sensitively and in memory, not through Elasticsearch.

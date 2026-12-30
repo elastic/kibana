@@ -51,6 +51,21 @@ const test = (doc: AlertDoc, field: string, predicate: (value: string) => Match)
 
 const isIpField = (field: string): boolean => field.endsWith('.ip');
 
+/** Mapped as ip or number: the known suffixes, and the other such fields the test data uses. */
+const IP_OR_NUMERIC_SUFFIX = /\.(ip|port|pid)$/;
+const IP_OR_NUMERIC_FIELDS = [
+  'source.ip',
+  'destination.ip',
+  'destination.port',
+  'kibana.alert.risk_score',
+  'kibana.alert.rule.revision',
+  'kibana.alert.threshold_result.count',
+];
+
+/** Elasticsearch has no wildcard query for these fields, so the changed rule may fail as a whole. */
+const isIpOrNumeric = (field: string): boolean =>
+  IP_OR_NUMERIC_SUFFIX.test(field) || IP_OR_NUMERIC_FIELDS.includes(field);
+
 /** CIDR notation matches a whole range on an ip field, which is not modelled. */
 const equals =
   (field: string, expected: string) =>
@@ -82,8 +97,6 @@ const matchesIs = (doc: AlertDoc, [field, value]: KueryNode[]): Match => {
   if (value.type !== 'wildcard') {
     return test(doc, field.value, equals(field.value, String(value.value)));
   }
-  // `field:*` is an exists query; any other wildcard is not supported on ip fields.
-  if (isIpField(field.value) && !isLoneWildcard(value)) return undefined;
   const parts = String(value.value).split(KQL_WILDCARD).map(escapeRegExp);
   const pattern = new RegExp(`^${parts.join('.*')}$`, 's');
   return test(doc, field.value, (actual) => pattern.test(actual));
@@ -122,6 +135,24 @@ const matchesNode = (doc: AlertDoc, node: KueryNode): Match => {
   }
 };
 
+/** A lone `*` value becomes an exists query, which every field type supports. */
+const hasUnsupportedWildcard = (node: KueryNode, path = ''): boolean => {
+  if (node.function === 'nested') {
+    const [nested, child] = node.arguments;
+    return hasUnsupportedWildcard(child, `${path}${nested.value}.`);
+  }
+  if (node.function !== 'is' && node.function !== 'range') {
+    return (node.arguments ?? []).some((arg: KueryNode) => hasUnsupportedWildcard(arg, path));
+  }
+  const [field] = node.arguments;
+  const value = node.arguments[node.arguments.length - 1];
+  if (value.type !== 'wildcard' || isLoneWildcard(value) || field.value === null) return false;
+  if (field.type !== 'wildcard') return isIpOrNumeric(`${path}${field.value}`);
+  const names = String(field.value).split(KQL_WILDCARD).map(escapeRegExp);
+  const pattern = new RegExp(`^${names.join('.*')}$`);
+  return IP_OR_NUMERIC_FIELDS.some((name) => pattern.test(name));
+};
+
 /** Whether a KQL query selects the document. Throws on KQL that does not parse. */
 export const matchesKql = (doc: AlertDoc, query: string): Match =>
   matchesNode(doc, fromKueryExpression(query));
@@ -135,8 +166,6 @@ const toCondition = ({
 }: ExceptionEntry): ((doc: AlertDoc) => Match) | undefined => {
   const is = (expected: string) => (doc: AlertDoc) => test(doc, field, equals(field, expected));
   const matches = (glob: string) => {
-    // Sent as a wildcard query, which ip fields do not support.
-    if (isIpField(field)) return (): Match => undefined;
     const pattern = globToRegExp(glob);
     return (doc: AlertDoc) => test(doc, field, (actual) => pattern.test(actual));
   };
@@ -198,6 +227,9 @@ const thresholdSuppression = (proposal: RuleTuningProposal, rule: ReplayRule): S
   };
 };
 
+const unsupportedWildcard = (): Suppression =>
+  notReplayable('a wildcard on an ip or numeric field');
+
 const toSuppression = (proposal: RuleTuningProposal, rule: ReplayRule): Suppression => {
   if (!isValidPayload(proposal, rule.type as string | undefined)) {
     return invalid(`malformed ${proposal.change_type} proposal for a ${rule.type} rule`);
@@ -207,6 +239,12 @@ const toSuppression = (proposal: RuleTuningProposal, rule: ReplayRule): Suppress
       const entries = proposal.exception_entries ?? [];
       const conditions = entries.flatMap((entry) => toCondition(entry) ?? []);
       if (conditions.length !== entries.length) return invalid('unknown exception operator');
+      // Unlike KQL, an entry is sent as a wildcard query even when its value is a lone `*`.
+      const wildcard = entries.some(
+        ({ field, operator }) =>
+          (operator === 'matches' || operator === 'does_not_match') && isIpOrNumeric(field)
+      );
+      if (wildcard) return unsupportedWildcard();
       return { suppresses: (doc) => and(conditions.map((condition) => condition(doc))) };
     }
     case 'query': {
@@ -214,6 +252,7 @@ const toSuppression = (proposal: RuleTuningProposal, rule: ReplayRule): Suppress
         return notReplayable(`${rule.type} queries are not evaluated`);
       }
       const node = fromKueryExpression(proposal.proposed_query ?? '');
+      if (hasUnsupportedWildcard(node)) return unsupportedWildcard();
       return { suppresses: (doc) => not(matchesNode(doc, node)) };
     }
     case 'threshold':

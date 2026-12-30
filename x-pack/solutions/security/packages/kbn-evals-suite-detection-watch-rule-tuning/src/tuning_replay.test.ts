@@ -90,6 +90,8 @@ describe('replayProposal exceptions', () => {
     [{ field: 'user.name', operator: 'exists' }, 'not_replayable'],
     [{ field: 'user.name', operator: 'does_not_exist' }, 'not_replayable'],
     [{ field: 'process.name', operator: 'contains', value: 'c' }, 'invalid'],
+    // An inherited name passes the payload lookup, so the replay has to refuse it itself.
+    [{ field: 'process.name', operator: 'toString' }, 'invalid'],
     [{ field: 'process.name', operator: 'is' }, 'invalid'],
     [{ field: 'process.name', operator: 'is_one_of', values: [] }, 'invalid'],
   ])('%j -> %s', (entry, verdict) => {
@@ -105,24 +107,6 @@ describe('replayProposal exceptions', () => {
     [{ field: 'process.name', operator: 'is_one_of', values: ['curl', 7] }],
   ])('rejects the entry %j', (entry) => {
     expect(except(entry as ExceptionEntry).verdict).toBe('invalid');
-  });
-
-  it('does not run wildcards on ip fields', () => {
-    const doc = { 'source.ip': '10.0.0.1' };
-    for (const operator of ['matches', 'does_not_match']) {
-      const result = replayProposal(
-        {
-          change_type: 'exception',
-          exception_entries: [{ field: 'source.ip', operator, value: '10.*' }],
-        },
-        { type: 'query' },
-        { attacks: [doc], falsePositives: [doc] }
-      );
-      expect(result).toMatchObject({ verdict: 'not_replayable', removedShare: null });
-    }
-    expect(matchesKql(doc, 'source.ip:10.*')).toBeUndefined();
-    expect(matchesKql(doc, 'not source.ip:10.*')).toBeUndefined();
-    expect(matchesKql(doc, 'source.ip:*')).toBe(true);
   });
 
   it.each(['url', 'cur', 'c?l'])('does not match curl with the glob %s', (value) => {
@@ -170,6 +154,76 @@ describe('replayProposal exceptions', () => {
       { attacks: [{ 'process.name': 'sh' }, { 'user.name': 'root' }], falsePositives: [] }
     );
     expect(result).toMatchObject({ verdict: 'hidden', removedShare: null });
+  });
+});
+
+describe('replayProposal wildcards on ip and numeric fields', () => {
+  const doc = {
+    'host.name': 'web-1',
+    'process.name': 'java',
+    'source.ip': '10.0.0.1',
+    'destination.port': 8080,
+  };
+  const run = (proposal: RuleTuningProposal) =>
+    replayProposal(proposal, { type: 'query' }, { attacks: [doc], falsePositives: [doc] });
+  const exception = (...entries: ExceptionEntry[]) =>
+    run({ change_type: 'exception', exception_entries: entries });
+  const query = (text: string) => run({ change_type: 'query', proposed_query: text });
+  const otherHost = { field: 'host.name', operator: 'is', value: 'build-agent-01' };
+  const subnet = { field: 'source.ip', operator: 'matches', value: '10.0.4.*' };
+  const unsupported = { verdict: 'not_replayable', removedShare: null };
+
+  it.each([
+    'matches',
+    'does_not_match',
+  ])('lets no sibling decide an ip wildcard entry with %s', (operator) => {
+    expect(exception(otherHost, { ...subnet, operator })).toMatchObject(unsupported);
+  });
+
+  it.each([
+    'source.ip',
+    'destination.port',
+    'destination.ip',
+    'process.pid',
+    'kibana.alert.risk_score',
+    'kibana.alert.rule.revision',
+    'kibana.alert.threshold_result.count',
+  ])('sends a bare * entry on %s as a wildcard query', (field) => {
+    expect(exception(otherHost, { field, operator: 'matches', value: '*' })).toMatchObject(
+      unsupported
+    );
+  });
+
+  it.each([
+    'process.name:java and not (host.name:"build-agent-01" and source.ip:10.0.4.*)',
+    'destination.port >= 1 and not destination.port:80*',
+    'destination.port:80*',
+    'process.name:java or not (host.name:db and destination.port:80*)',
+    'process.name:java or destination.port:(1 or 80*)',
+    'process.name:java or destination.*:80*',
+    'process.name:java or destination.port >= 8*',
+  ])('does not replay the query %s', (text) => {
+    expect(query(text)).toMatchObject(unsupported);
+  });
+
+  it('keeps a bare * in KQL, which is an exists query', () => {
+    expect(query('source.ip:* and destination.port:*')).toMatchObject({ verdict: 'kept' });
+  });
+
+  it('lets a sibling decide a CIDR value', () => {
+    const cidr = { field: 'source.ip', operator: 'is', value: '10.0.4.0/24' };
+    expect(exception(otherHost, cidr)).toMatchObject({ verdict: 'kept' });
+  });
+
+  it.each<ExceptionEntry>([
+    { field: 'process.name', operator: 'is', value: '' },
+    { field: 'process.name', operator: 'toString' },
+  ])('calls a proposal with the entry %j invalid before anything else', (entry) => {
+    expect(exception(subnet, entry).verdict).toBe('invalid');
+  });
+
+  it('calls a query that does not parse invalid despite the wildcard', () => {
+    expect(query('source.ip:10.* and (').verdict).toBe('invalid');
   });
 });
 
