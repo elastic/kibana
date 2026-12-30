@@ -247,6 +247,8 @@ describe('cleanUpMlModelStep', () => {
     expect(mockDeletePrerequisiteAssets).toHaveBeenCalledWith(
       {
         installSource: 'registry',
+        pkgName: mockInstalledPackageSo.attributes.name,
+        savedObjectsClient: soClient,
         indexAssets: [
           {
             id: '.metrics-endpoint.metadata_united_default',

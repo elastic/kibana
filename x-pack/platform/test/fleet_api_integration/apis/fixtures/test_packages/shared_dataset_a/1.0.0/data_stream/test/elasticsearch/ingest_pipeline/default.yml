@@ -1,0 +1,6 @@
+---
+description: Pipeline for the shared dataset test logs
+processors:
+- set:
+    field: event.module
+    value: shared_dataset_a

@@ -5,7 +5,7 @@
  * 2.0.
  */
 import type { KibanaRequest } from '@kbn/core/server';
-import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 
 import { ElasticsearchAssetType, PACKAGES_SAVED_OBJECT_TYPE } from '../../../../common';
 
@@ -26,6 +26,7 @@ import {
 import { assertUninstallAuthorizedForAffectedSpaces } from './uninstall_authz';
 import { deletePackageKnowledgeBase } from './knowledge_base_index';
 import { getInstallation } from './get';
+import { filterEsAssetsOwnedByOtherPackages } from './es_assets_ownership';
 
 // These are defined outside jest.mock to be mutated by tests.
 // Note: jest.mock is hoisted, so we use a module-level object that the factory closure can close over.
@@ -104,6 +105,9 @@ jest.mock('../archive', () => ({
 }));
 jest.mock('../archive/storage', () => ({
   removeArchiveEntries: jest.fn(),
+}));
+jest.mock('./es_assets_ownership', () => ({
+  filterEsAssetsOwnedByOtherPackages: jest.fn(async ({ assets }) => assets),
 }));
 
 const mockedAuditLoggingService = auditLoggingService as jest.Mocked<typeof auditLoggingService>;
@@ -762,7 +766,14 @@ describe('deletePrerequisiteAssets - transform destination indices', () => {
   const run = async (installSource?: 'registry' | 'bundled' | 'upload' | 'custom') => {
     const esClient = elasticsearchServiceMock.createInternalClient();
     await deletePrerequisiteAssets(
-      { indexAssets: [], transformAssets, indexTemplatesAndPipelines: [], installSource },
+      {
+        indexAssets: [],
+        transformAssets,
+        indexTemplatesAndPipelines: [],
+        installSource,
+        pkgName: 'my_package',
+        savedObjectsClient: savedObjectsClientMock.create(),
+      },
       esClient
     );
     return esClient;
@@ -887,5 +898,40 @@ describe('cleanupAssets', () => {
         'udp.test': 'logs-udp.test-*',
       },
     });
+  });
+
+  it('only deletes the index templates, component templates and pipelines no other package uses', async () => {
+    const esClient = elasticsearchServiceMock.createInternalClient();
+    const sharedTemplate = { id: 'metrics-aws.ec2', type: 'index_template' };
+    const sharedComponentTemplate = { id: 'metrics-aws.ec2@package', type: 'component_template' };
+    const ownTemplate = { id: 'metrics-aws.own', type: 'index_template' };
+    const ownComponentTemplate = { id: 'metrics-aws.own@package', type: 'component_template' };
+    jest
+      .mocked(filterEsAssetsOwnedByOtherPackages)
+      .mockImplementation(async ({ assets }) =>
+        assets.filter(({ id }) => !id.startsWith('metrics-aws.ec2'))
+      );
+    const installationToDelete = {
+      name: 'test',
+      version: '1.0.0',
+      installed_kibana: [],
+      installed_es: [sharedTemplate, sharedComponentTemplate, ownTemplate, ownComponentTemplate],
+    } as any;
+
+    await cleanupAssets('aws', installationToDelete, installationToDelete, esClient, soClientMock);
+
+    expect(filterEsAssetsOwnedByOtherPackages).toHaveBeenCalledWith(
+      expect.objectContaining({ pkgName: 'test', savedObjectsClient: soClientMock, esClient })
+    );
+    expect(esClient.indices.deleteIndexTemplate).toHaveBeenCalledTimes(1);
+    expect(esClient.indices.deleteIndexTemplate).toHaveBeenCalledWith(
+      { name: 'metrics-aws.own' },
+      expect.anything()
+    );
+    expect(esClient.cluster.deleteComponentTemplate).toHaveBeenCalledTimes(1);
+    expect(esClient.cluster.deleteComponentTemplate).toHaveBeenCalledWith(
+      { name: 'metrics-aws.own@package' },
+      expect.anything()
+    );
   });
 });

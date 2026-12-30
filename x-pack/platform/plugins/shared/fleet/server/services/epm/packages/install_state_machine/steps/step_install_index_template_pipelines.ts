@@ -181,7 +181,15 @@ async function reinstallCustomDatasetTemplates({
 }
 
 export async function cleanupIndexTemplatePipelinesStep(context: InstallContext) {
-  const { logger, esClient, installedPkg, retryFromLastState, force, initialState } = context;
+  const {
+    logger,
+    esClient,
+    savedObjectsClient,
+    installedPkg,
+    retryFromLastState,
+    force,
+    initialState,
+  } = context;
 
   // In case of retry clean up previous installed assets
   if (
@@ -204,13 +212,20 @@ export async function cleanupIndexTemplatePipelinesStep(context: InstallContext)
           // Rollback of a partial install deletes the same assets the uninstall path does, so
           // it makes the same trust decision about the transform destination indices.
           installSource: context.installSource,
+          pkgName: installedPkg.attributes.name,
+          savedObjectsClient,
         },
         esClient
       );
     });
     logger.debug('Retry transition - clean up component template');
     await withPackageSpan('Retry transition - clean up component template', async () => {
-      await cleanupComponentTemplate(installedEs, esClient);
+      await cleanupComponentTemplate(
+        installedEs,
+        esClient,
+        installedPkg.attributes.name,
+        savedObjectsClient
+      );
     });
   }
 }

@@ -1106,6 +1106,8 @@ describe('cleanupIndexTemplatePipelinesStep', () => {
     expect(mockDeletePrerequisiteAssets).toHaveBeenCalledWith(
       {
         installSource: 'registry',
+        pkgName: mockInstalledPackageSo.attributes.name,
+        savedObjectsClient: soClient,
         indexAssets: [
           {
             id: '.metrics-endpoint.metadata_united_default',
@@ -1136,7 +1138,12 @@ describe('cleanupIndexTemplatePipelinesStep', () => {
       },
       esClient
     );
-    expect(mockCleanupComponentTemplate).toHaveBeenCalledWith(installedEs, esClient);
+    expect(mockCleanupComponentTemplate).toHaveBeenCalledWith(
+      installedEs,
+      esClient,
+      mockInstalledPackageSo.attributes.name,
+      soClient
+    );
   });
 
   it('should not clean up assets if force is passed', async () => {

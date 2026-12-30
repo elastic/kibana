@@ -24,7 +24,15 @@ export async function stepInstallMlModel(context: InstallContext) {
 }
 
 export async function cleanUpMlModelStep(context: InstallContext) {
-  const { logger, esClient, installedPkg, retryFromLastState, force, initialState } = context;
+  const {
+    logger,
+    esClient,
+    savedObjectsClient,
+    installedPkg,
+    retryFromLastState,
+    force,
+    initialState,
+  } = context;
 
   // In case of retry clean up previous installed assets
   if (
@@ -47,6 +55,8 @@ export async function cleanUpMlModelStep(context: InstallContext) {
           // Rollback of a partial install deletes the same assets the uninstall path does, so
           // it makes the same trust decision about the transform destination indices.
           installSource: context.installSource,
+          pkgName: installedPkg.attributes.name,
+          savedObjectsClient,
         },
         esClient
       );
