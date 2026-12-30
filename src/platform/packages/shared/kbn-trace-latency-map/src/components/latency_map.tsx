@@ -147,16 +147,23 @@ export interface LatencyMapProps {
 
 /**
  * The props of a map whose host loads the data: those of {@link LatencyMapProps} without the
- * runner, and without the duration groups, which are read by ES|QL only.
+ * runner, without the duration groups and without the ES|QL conditions, which only ES|QL
+ * reads. The host applies its own filters in the loader.
  */
 export interface HostLoadedLatencyMapProps extends Omit<
   LatencyMapProps,
-  'runEsql' | 'onFocusOperation' | 'focusedOperation' | 'onClearOperation'
+  | 'runEsql'
+  | 'onFocusOperation'
+  | 'focusedOperation'
+  | 'onClearOperation'
+  | 'mapFilters'
+  | 'selectionCondition'
 > {
   /**
    * Loads the map's data in place of its ES|QL queries, for a host whose data they cannot
    * read, such as pre-aggregated duration histograms. Nothing is sampled. A selection's
-   * ES|QL condition is still given, for the host to use or ignore.
+   * ES|QL condition is still given, for the host to use or ignore. The loader is not given
+   * `unit`, which only changes the labels: a host that switches it puts it in `contextKey`.
    */
   loader: LatencyMapLoader;
   /**
@@ -886,7 +893,7 @@ function LatencyMapView({
             size="xs"
             color="accent"
             position="absolute"
-            css={{ zIndex: 1 }}
+            css={{ zIndex: euiTheme.levels.content }}
             data-test-subj="traceLatencyMapProgressBar"
           />
         </EuiDelayRender>
