@@ -6,8 +6,9 @@
  */
 
 import type { ReactElement } from 'react';
+import { render, screen } from '@testing-library/react';
 import type { LatencyMapSelection } from '@kbn/trace-latency-map';
-import { getTraceListColumns } from './trace_list';
+import { getNoItemsMessage, getTraceListColumns } from './trace_list';
 
 type ColumnsParams = Parameters<typeof getTraceListColumns>[0];
 type TraceGroup = Parameters<
@@ -163,5 +164,18 @@ describe('getTraceListColumns', () => {
       expect(column('impact').nameTooltip?.content).toMatch(/estimated/i);
       expect(column('transactionsPerMinute').nameTooltip).toBeUndefined();
     });
+  });
+});
+
+describe('getNoItemsMessage', () => {
+  it('says nothing was found when the table has no rows', () => {
+    render(getNoItemsMessage(false));
+    expect(screen.getByText('No traces found for this query')).toBeInTheDocument();
+  });
+
+  it('says the results are incomplete when the groups were read in part', () => {
+    render(getNoItemsMessage(true));
+    expect(screen.getByText('The results are incomplete')).toBeInTheDocument();
+    expect(screen.queryByText('No traces found for this query')).not.toBeInTheDocument();
   });
 });

@@ -194,6 +194,52 @@ describe('FormApp', () => {
     expect(screen.queryByTestId('workflowFormSubmitted')).not.toBeInTheDocument();
   });
 
+  it('shows a string over the size limit under its field and posts nothing', async () => {
+    const http = setup();
+    await screen.findByRole('heading', { name: 'Report a bug' });
+
+    fireEvent.change(screen.getByLabelText(/Summary/), { target: { value: 'x'.repeat(10_001) } });
+    await userEvent.click(screen.getByTestId('workflowFormSubmit'));
+
+    expect(
+      await screen.findByText('This value is too long. The limit is 10,000 characters.')
+    ).toBeInTheDocument();
+    expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it('says that the answers are too long when the body is over the limit, and posts nothing', async () => {
+    const http = setup({
+      title: 'Report a bug',
+      inputs: {
+        type: 'object',
+        properties: { logs: { type: 'string', title: 'Logs', maxLength: 100_000 } },
+      },
+    });
+    await screen.findByRole('heading', { name: 'Report a bug' });
+
+    // 30,000 characters of 3 bytes each: under the field limit, over 64 KB.
+    fireEvent.change(screen.getByLabelText(/Logs/), { target: { value: '\u20ac'.repeat(30_000) } });
+    await userEvent.click(screen.getByTestId('workflowFormSubmit'));
+
+    expect(
+      await screen.findByText('Your answers are too long in total. Shorten them and try again.')
+    ).toBeInTheDocument();
+    expect(http.post).not.toHaveBeenCalled();
+  });
+
+  it('says that the answers are too long when the server returns 413', async () => {
+    const http = setup();
+    http.post.mockRejectedValue({ response: { status: 413 } });
+    await screen.findByRole('heading', { name: 'Report a bug' });
+
+    await userEvent.type(screen.getByLabelText(/Summary/), 'Login fails');
+    await userEvent.click(screen.getByTestId('workflowFormSubmit'));
+
+    expect(
+      await screen.findByText('Your answers are too long in total. Shorten them and try again.')
+    ).toBeInTheDocument();
+  });
+
   it('shows the errors of an object itself, not only of its fields', async () => {
     const http = setup({
       title: 'Reach us',
