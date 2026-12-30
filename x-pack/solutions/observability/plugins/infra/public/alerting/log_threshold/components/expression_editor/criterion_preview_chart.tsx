@@ -350,12 +350,11 @@ const CriterionPreviewChart: React.FC<ChartProps> = ({
             <EuiText size="xs" color="subdued">
               <FormattedMessage
                 id="xpack.infra.logs.alerts.dataTimeRangeLabelWithGrouping"
-                defaultMessage="Last {lookback} {timeLabel} of data, grouped by {groupByLabel}. Showing {displayedGroups, plural, one {# group} other {# groups}}."
+                defaultMessage="Last {lookback} {timeLabel} of data, grouped by {groupByLabel}"
                 values={{
                   groupByLabel,
                   timeLabel,
                   lookback,
-                  displayedGroups: filteredSeries.length,
                 }}
               />
             </EuiText>
