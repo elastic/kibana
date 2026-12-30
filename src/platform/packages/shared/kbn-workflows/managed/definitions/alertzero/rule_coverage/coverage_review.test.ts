@@ -947,8 +947,14 @@ describe('Detection Coverage review', () => {
         createWorkflowLiquidEngine().evalValueSync(expression.trim().slice(3, -2).trim(), context);
       const sources = ['logs-okta.system-*', 'logs-o365.audit-*'];
 
-      expect(evaluate(String(inputs.data_sources), ki({ data_sources: sources }))).toEqual(sources);
-      expect(evaluate(String(inputs.data_sources), ki({}))).toBeUndefined();
+      const dataSources = (value: unknown) =>
+        evaluate(String(inputs.data_sources), ki({ data_sources: value }));
+      expect(dataSources(sources)).toEqual(sources);
+      // Within rule creation's input limits (100 items of up to 512 characters), never invalid.
+      expect(dataSources(undefined)).toEqual([]);
+      expect(dataSources(null)).toEqual([]);
+      expect(dataSources(Array.from({ length: 150 }, (_, i) => `logs-${i}-*`))).toHaveLength(100);
+      expect(dataSources(['logs-ok-*', 'x'.repeat(513)])).toEqual(['logs-ok-*']);
       expect(
         createWorkflowLiquidEngine().parseAndRenderSync(
           String(inputs.validated_esql),
