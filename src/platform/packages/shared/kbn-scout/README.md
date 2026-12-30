@@ -480,6 +480,8 @@ On CI, the 3-hourly `kibana-batch-testing` build publishes them to `gs://kibana-
 
 Every Scout test event records the branch its build targets as `buildkite.target_branch`: the pull request's or merge queue's target branch, or the build's own branch (`buildkite.branch`) otherwise. On pull request and merge queue builds `buildkite.branch` is the source or a temporary branch, so `target_branch` is the one to group runs by.
 
+On pull request builds, `buildkite.merge_base_timestamp` records the commit time of the merge base between the PR and its target branch. Scout omits the field when Buildkite cannot determine the timestamp.
+
 #### Test run scope in test events
 
 Every Scout test event records why its run was started as `test_run.scope`, read from `SCOUT_TEST_RUN_SCOPE` (`unknown` when unset). On CI, each pipeline that reports test events sets it in its pipeline resource definition (`.buildkite/pipeline-resource-definitions/`), e.g. `pull-request`, `on-merge` or `batch-daily-ipv6`. It is reporting metadata only, used to filter test events after ingestion; it never affects which tests run or how.
