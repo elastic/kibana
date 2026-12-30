@@ -20,6 +20,7 @@ import { createApmServerRoute } from '../apm_routes/create_apm_server_route';
 import {
   createFleetSourceMapArtifact,
   deleteFleetSourcemapArtifact,
+  deleteReplacedSourceMapArtifact,
   getCleanedBundleFilePath,
   getSourceMapArtifactSpaceId,
   listSourceMapArtifacts,
@@ -188,17 +189,14 @@ const uploadSourceMapRoute = createApmServerRoute({
           serviceVersion,
         });
 
-        // the replaced artifact is no longer referenced by the index: remove it so it is not applied next to the new one.
-        // A failure here must not fail the upload, which is already stored and still needs its policies synced.
-        if (existingFleetId && existingSpaceId !== undefined && existingFleetId !== artifact.id) {
-          await deleteFleetSourcemapArtifact({ id: existingFleetId, fleetPluginStart }).catch(
-            (error: unknown): void => {
-              logger.warn(
-                `Could not delete the replaced source map artifact ${existingFleetId}: ${error}`
-              );
-            }
-          );
-        }
+        // the replaced artifact is no longer referenced by the index, so remove it before it is applied next to the new one
+        await deleteReplacedSourceMapArtifact({
+          existingFleetId,
+          existingSpaceId,
+          newFleetId: artifact.id,
+          fleetPluginStart,
+          logger,
+        });
 
         // sync source map to fleet policy
         await updateSourceMapsOnFleetPolicies({

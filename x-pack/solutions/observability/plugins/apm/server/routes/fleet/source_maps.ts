@@ -5,7 +5,12 @@
  * 2.0.
  */
 import type { ApmSourceMapArtifactBody, ListSourceMapArtifactsResponse } from '@kbn/apm-api-shared';
-import type { CoreStart, ElasticsearchClient, SavedObjectsClientContract } from '@kbn/core/server';
+import type {
+  CoreStart,
+  ElasticsearchClient,
+  Logger,
+  SavedObjectsClientContract,
+} from '@kbn/core/server';
 import { ALL_SPACES_ID } from '@kbn/core-spaces-common';
 import type { Artifact } from '@kbn/fleet-plugin/server';
 import { promisify } from 'util';
@@ -220,6 +225,33 @@ export async function deleteFleetSourcemapArtifact({
 }) {
   const apmArtifactClient = getApmArtifactClient(fleetPluginStart);
   return apmArtifactClient.deleteArtifact(id);
+}
+
+/**
+ * Removes the artifact a new upload replaced. A failure is logged and does not fail the upload,
+ * which is already stored and still needs its policies synced.
+ */
+export async function deleteReplacedSourceMapArtifact({
+  existingFleetId,
+  existingSpaceId,
+  newFleetId,
+  fleetPluginStart,
+  logger,
+}: {
+  existingFleetId: string | undefined;
+  existingSpaceId: string | undefined;
+  newFleetId: string;
+  fleetPluginStart: FleetPluginStart;
+  logger: Logger;
+}): Promise<void> {
+  if (!existingFleetId || existingSpaceId === undefined || existingFleetId === newFleetId) {
+    return;
+  }
+  await deleteFleetSourcemapArtifact({ id: existingFleetId, fleetPluginStart }).catch(
+    (error: unknown): void => {
+      logger.warn(`Could not delete the replaced source map artifact ${existingFleetId}: ${error}`);
+    }
+  );
 }
 
 export async function updateSourceMapsOnFleetPolicies({

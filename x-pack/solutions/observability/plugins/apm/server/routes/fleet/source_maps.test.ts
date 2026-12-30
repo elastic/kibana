@@ -7,10 +7,12 @@
 
 import { randomBytes } from 'crypto';
 import { deflateSync } from 'zlib';
+import type { Logger } from '@kbn/core/server';
 import { getPackagePolicyWithSourceMap } from './get_package_policy_decorators';
 import type { ArtifactSourceMap, FleetPluginStart } from './source_maps';
 import {
   createFleetSourceMapArtifact,
+  deleteReplacedSourceMapArtifact,
   getArtifactMetadata,
   getCleanedBundleFilePath,
   getSourceMapArtifactSpaceId,
@@ -358,6 +360,71 @@ describe('Source maps', () => {
           fleetPluginStart: getFleetPluginStart({ getArtifact }),
         })
       ).toBe(expected);
+    });
+  });
+
+  describe('deleteReplacedSourceMapArtifact', () => {
+    const newFleetId = 'new-artifact-id';
+    const getFleetPluginStart = (deleteArtifact: jest.Mock) =>
+      ({
+        createArtifactsClient: () => ({ deleteArtifact }),
+      }) as unknown as FleetPluginStart;
+    const logger = { warn: jest.fn() } as unknown as Logger;
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+    });
+
+    it('deletes the artifact it replaced', async () => {
+      const deleteArtifact = jest.fn().mockResolvedValue(undefined);
+
+      await deleteReplacedSourceMapArtifact({
+        existingFleetId: 'old-id',
+        existingSpaceId: 'space-a',
+        newFleetId,
+        fleetPluginStart: getFleetPluginStart(deleteArtifact),
+        logger,
+      });
+
+      expect(deleteArtifact).toHaveBeenCalledWith('old-id');
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['no replaced artifact', { existingFleetId: undefined, existingSpaceId: 'space-a' }],
+      [
+        'a replaced artifact that is not a source map',
+        { existingFleetId: 'old-id', existingSpaceId: undefined },
+      ],
+      ['the new artifact itself', { existingFleetId: newFleetId, existingSpaceId: 'space-a' }],
+    ])('does not delete when there is %s', async (_, replaced) => {
+      const deleteArtifact = jest.fn();
+
+      await deleteReplacedSourceMapArtifact({
+        ...replaced,
+        newFleetId,
+        fleetPluginStart: getFleetPluginStart(deleteArtifact),
+        logger,
+      });
+
+      expect(deleteArtifact).not.toHaveBeenCalled();
+    });
+
+    it('logs and resolves when the delete fails, so the upload can go on', async () => {
+      const deleteArtifact = jest.fn().mockRejectedValue(new Error('Artifact not found'));
+
+      await expect(
+        deleteReplacedSourceMapArtifact({
+          existingFleetId: 'old-id',
+          existingSpaceId: '*',
+          newFleetId,
+          fleetPluginStart: getFleetPluginStart(deleteArtifact),
+          logger,
+        })
+      ).resolves.toBeUndefined();
+
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('old-id'));
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Artifact not found'));
     });
   });
 });
