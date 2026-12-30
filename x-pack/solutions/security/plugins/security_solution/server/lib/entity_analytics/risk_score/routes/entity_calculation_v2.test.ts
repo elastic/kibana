@@ -5,9 +5,15 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import { loggerMock } from '@kbn/logging-mocks';
+import { getLatestEntityIndexPattern } from '@kbn/entity-store/common';
 import { euid } from '@kbn/entity-store/common/euid_helpers';
-import { checkEntityStoreIndexPrivileges } from '@kbn/entity-store/server';
+import {
+  checkEntityStoreIndexPrivileges,
+  resolveLatestEntitiesIndexName,
+} from '@kbn/entity-store/server';
+import { getLatestEntitiesIndexName } from '@kbn/entity-store/common/domain/entity_index';
 import type { EntityStoreCRUDClient } from '@kbn/entity-store/server';
 import { RISK_SCORE_ENTITY_CALCULATION_V2_URL } from '../../../../../common/constants';
 import { RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES } from '../../../../../common/entity_analytics/risk_engine';
@@ -24,6 +30,7 @@ import { configMock } from '../../../../config.mock';
 import { getRiskInputsIndex } from '../get_risk_inputs_index';
 import { riskScoreEntityCalculationRouteV2 } from './entity_calculation_v2';
 import { riskEnginePrivilegesMock } from './risk_engine_privileges.mock';
+import { MISSING_INDEX_PRIVILEGES_MESSAGE } from '../check_entity_risk_score_calculation_privileges';
 import { getConfiguration } from '../configuration/saved_object_configuration';
 import { scoreBaseEntities } from '../maintainer/steps/score_base_entities';
 import { runResolutionScoringStep } from '../maintainer/steps/run_resolution_scoring_step';
@@ -34,6 +41,7 @@ const entityId = 'host:test-host-name';
 
 jest.mock('@kbn/entity-store/server', () => ({
   checkEntityStoreIndexPrivileges: jest.fn(),
+  resolveLatestEntitiesIndexName: jest.fn(),
 }));
 
 jest.mock('@kbn/entity-store/common/euid_helpers', () => ({
@@ -65,6 +73,34 @@ const entityDocMock = {
   },
 };
 
+// Answers each privilege check from the requested payload, denying view_index_metadata on the
+// given indices.
+const createSecurity = (deniedMetadataIndices: string[] = []) => {
+  const security = riskEnginePrivilegesMock.createMockSecurityStartWithFullRiskEngineAccess();
+  (security.authz.checkPrivilegesDynamicallyWithRequest as jest.Mock).mockReturnValue(
+    jest.fn(async (payload: { elasticsearch: { index: Record<string, string[]> } }) => {
+      const index = Object.fromEntries(
+        Object.entries(payload.elasticsearch.index).map(([name, privileges]) => [
+          name,
+          privileges.map((privilege) => ({
+            privilege,
+            authorized: !(
+              privilege === 'view_index_metadata' && deniedMetadataIndices.includes(name)
+            ),
+          })),
+        ])
+      );
+      return {
+        hasAllRequested: Object.values(index).every((privileges) =>
+          privileges.every(({ authorized }) => authorized)
+        ),
+        privileges: { elasticsearch: { cluster: [], index }, kibana: [] },
+      };
+    })
+  );
+  return security;
+};
+
 describe('entity risk score V2 calculation route', () => {
   let server: ReturnType<typeof serverMock.create>;
   let clients: MockClients;
@@ -80,9 +116,16 @@ describe('entity risk score V2 calculation route', () => {
   };
 
   beforeEach(() => {
+    // the resolver returns the CONCRETE name of the index that exists, not the pattern
+    (resolveLatestEntitiesIndexName as jest.Mock).mockResolvedValue(
+      getLatestEntitiesIndexName('default')
+    );
     (checkEntityStoreIndexPrivileges as jest.Mock).mockResolvedValue({
       has_read_permissions: true,
       has_write_permissions: true,
+      privileges: {
+        elasticsearch: { index: { [getLatestEntityIndexPattern('default')]: { read: true } } },
+      },
     });
 
     server = serverMock.create();
@@ -100,7 +143,7 @@ describe('entity risk score V2 calculation route', () => {
     getStartServicesMock = jest.fn().mockResolvedValue([
       {},
       {
-        security: riskEnginePrivilegesMock.createMockSecurityStartWithFullRiskEngineAccess(),
+        security: createSecurity(),
       },
     ]);
 
@@ -198,7 +241,7 @@ describe('entity risk score V2 calculation route', () => {
   );
 
   it('only checks the index privileges the calculation needs, not cluster privileges', async () => {
-    const security = riskEnginePrivilegesMock.createMockSecurityStartWithFullRiskEngineAccess();
+    const security = createSecurity();
     getStartServicesMock.mockResolvedValue([{}, { security }]);
 
     await server.inject(buildRequest(), requestContextMock.convertContext(context));
@@ -208,9 +251,30 @@ describe('entity risk score V2 calculation route', () => {
     expect(checkPrivileges).toHaveBeenCalledWith({
       elasticsearch: {
         cluster: [],
-        index: RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES,
+        index: {
+          'default-alerts-index': ['read', 'view_index_metadata'],
+          ...RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES,
+        },
       },
     });
+  });
+
+  it('makes exactly one privilege pass: the entity-store check runs once per request', async () => {
+    // mockReset, not clearAllMocks: an earlier test's resolved value would otherwise be replayed
+    // and counted, and a count is the whole point of this test.
+    (checkEntityStoreIndexPrivileges as jest.Mock).mockReset();
+    (checkEntityStoreIndexPrivileges as jest.Mock).mockResolvedValue({
+      has_read_permissions: true,
+      has_write_permissions: true,
+    });
+    const security = createSecurity();
+    getStartServicesMock.mockResolvedValue([{}, { security }]);
+
+    await server.inject(buildRequest(), requestContextMock.convertContext(context));
+
+    expect(checkEntityStoreIndexPrivileges).toHaveBeenCalledTimes(1);
+    // Two checks in one pass: the index privileges, and the entity-store metadata privilege.
+    expect(security.authz.checkPrivilegesDynamicallyWithRequest).toHaveBeenCalledTimes(2);
   });
 
   it('returns 403 and skips scoring when the user lacks the risk score index privileges', async () => {
@@ -225,6 +289,39 @@ describe('entity risk score V2 calculation route', () => {
     );
 
     expect(response.status).toEqual(403);
+    expect(scoreBaseEntities).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['the alerts index', 'default-alerts-index'],
+    // deny the CONCRETE name: that is what the helper requests (the resolver's return value)
+    ['the entity store latest index', getLatestEntitiesIndexName('default')],
+  ])(
+    'returns 403 with the missing privileges message and skips scoring when view_index_metadata is missing on %s',
+    async (_, deniedIndex) => {
+      getStartServicesMock.mockResolvedValue([{}, { security: createSecurity([deniedIndex]) }]);
+
+      const response = await server.inject(
+        buildRequest(),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(response.status).toEqual(403);
+      expect(response.body.message).toEqual(MISSING_INDEX_PRIVILEGES_MESSAGE);
+      expect(scoreBaseEntities).not.toHaveBeenCalled();
+    }
+  );
+
+  it('formats errors thrown while checking privileges instead of returning a raw 500', async () => {
+    (getConfiguration as jest.Mock).mockRejectedValueOnce(Boom.badRequest('saved object failure'));
+
+    const response = await server.inject(
+      buildRequest(),
+      requestContextMock.convertContext(context)
+    );
+
+    expect(response.status).toEqual(400);
+    expect(response.body.message).toEqual('saved object failure');
     expect(scoreBaseEntities).not.toHaveBeenCalled();
   });
 
