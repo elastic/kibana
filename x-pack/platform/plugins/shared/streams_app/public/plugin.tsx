@@ -137,6 +137,7 @@ export class StreamsAppPlugin implements Plugin<
             .getClient(),
           telemetryClient: this.telemetry.getClient({
             taggedEntryPoint: takeTaggedEntryPoint(appMountParameters.history),
+            cloudId: pluginsStart.cloud?.cloudId,
           }),
           componentCatalogue: createComponentCatalogueClient({
             streamsRepositoryClient: pluginsStart.streams.streamsRepositoryClient,

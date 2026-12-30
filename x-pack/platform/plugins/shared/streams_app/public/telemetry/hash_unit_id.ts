@@ -7,5 +7,9 @@
 
 import { Sha256 } from '@kbn/crypto-browser';
 
-export const hashUnitId = (unitId: string): string =>
-  new Sha256().update(unitId, 'utf8').digest('hex');
+/**
+ * SHA-256 hex digest of the UTF-8 string `<Cloud ID>:<unit ID>`, or of the unit ID alone without a
+ * Cloud ID. Server events must use the same recipe to join on `unit_id`.
+ */
+export const hashUnitId = (unitId: string, cloudId?: string): string =>
+  new Sha256().update(cloudId ? `${cloudId}:${unitId}` : unitId, 'utf8').digest('hex');

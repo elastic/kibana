@@ -72,7 +72,10 @@ export class StreamsTelemetryService {
     });
   }
 
-  public getClient({ taggedEntryPoint }: { taggedEntryPoint?: string } = {}) {
+  public getClient({
+    taggedEntryPoint,
+    cloudId,
+  }: { taggedEntryPoint?: string; cloudId?: string } = {}) {
     if (!this.analytics) {
       throw new Error('Analytics service is not available.');
     }
@@ -81,6 +84,7 @@ export class StreamsTelemetryService {
       unitContext$: this.unitContext$,
       taggedEntryPoint,
       previousAppId: this.previousAppId,
+      cloudId,
     });
   }
 }

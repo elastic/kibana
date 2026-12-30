@@ -82,12 +82,14 @@ interface StreamsTelemetryClientOptions {
   unitContext$?: BehaviorSubject<StreamsUnitContext>;
   taggedEntryPoint?: string;
   previousAppId?: string;
+  cloudId?: string;
 }
 
 export class StreamsTelemetryClient {
   private readonly unitContext$: BehaviorSubject<StreamsUnitContext>;
   private readonly taggedEntryPoint?: string;
   private readonly previousAppId?: string;
+  private readonly cloudId?: string;
   private hasReportedPageView = false;
 
   constructor(
@@ -96,11 +98,13 @@ export class StreamsTelemetryClient {
       unitContext$ = new BehaviorSubject<StreamsUnitContext>({}),
       taggedEntryPoint,
       previousAppId,
+      cloudId,
     }: StreamsTelemetryClientOptions = {}
   ) {
     this.unitContext$ = unitContext$;
     this.taggedEntryPoint = taggedEntryPoint;
     this.previousAppId = previousAppId;
+    this.cloudId = cloudId;
   }
 
   public trackPageViewed({ page }: { page: StreamsPageViewedProps['page'] }) {
@@ -124,7 +128,7 @@ export class StreamsTelemetryClient {
   public setUnitContext({ unitId, canManage }: { unitId: string; canManage: boolean }) {
     safeTrack(() =>
       this.unitContext$.next({
-        unit_id: hashUnitId(unitId),
+        unit_id: hashUnitId(unitId, this.cloudId),
         user_role: canManage ? 'editor' : 'viewer',
       })
     );

@@ -48,6 +48,21 @@ describe('StreamsTelemetryService', () => {
     ]);
   });
 
+  it('salts the unit ID hash with the Cloud ID', () => {
+    const { analytics, service } = setup();
+    const [{ context$ }] = analytics.registerContextProvider.mock.calls[0];
+
+    service
+      .getClient({ cloudId: 'my-cloud-id' })
+      .setUnitContext({ unitId: 'default', canManage: true });
+
+    expect(context$.getValue()).toEqual({
+      // printf 'my-cloud-id:default' | shasum -a 256
+      unit_id: '48026856b774940dfc8132245de01a73a68824d3c4fb6d5d8f04114cfed0b842',
+      user_role: 'editor',
+    });
+  });
+
   it('attributes only the first page view to the previous app', () => {
     const { analytics, service } = setup();
     const currentAppId$ = new BehaviorSubject<string | undefined>('discover');
