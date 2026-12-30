@@ -78,6 +78,27 @@ describe('AlertStatusChangedWorkflowSubscriber', () => {
   });
 
   describe('event dispatch', () => {
+    it('skips the workflow trigger for alerts written by the internal user', async () => {
+      subscriber.start();
+
+      await handlerFor(bus, ALERT_STATUS_CHANGED_EVENT_TYPE)(clientEvent, {
+        request,
+        origin: { actor: 'internal', channel: 'system' },
+      });
+
+      expect(workflowsExtensions.getClient).not.toHaveBeenCalled();
+      expect(mockEmitEvent).not.toHaveBeenCalled();
+      expect(mockLogger.error).not.toHaveBeenCalled();
+      expect(mockLogger.debug).toHaveBeenCalledTimes(1);
+      expect(mockLogger.debug).toHaveBeenCalledWith(expect.any(Function), {
+        labels: {
+          event_type: ALERT_STATUS_CHANGED_EVENT_TYPE,
+          space_id: 'my-space',
+          alert_id: 'alert-2',
+        },
+      });
+    });
+
     it('forwards a rule run payload unchanged under the acting request', async () => {
       subscriber.start();
 

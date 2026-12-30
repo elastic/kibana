@@ -130,7 +130,7 @@ const describeCapturedReplacement = ({
     // A Markdown reference is read from an index and the pages it links to, so it can't be
     // captured from one document.
     isPagedReferenceFormat(format)
-      ? `A ${isMarkdownFormat(format) ? 'Markdown' : 'Qualys'} reference can't be captured, so it is public: remove "captured" from ${name} too, or drift checks skip it, and record with ${recordFlags}.`
+      ? `A ${isMarkdownFormat(format) ? 'Markdown' : 'Tenable.sc or Qualys'} reference can't be captured, so it is public: remove "captured" from ${name} too, or drift checks skip it, and record with ${recordFlags}.`
       : `If ${url} also needs credentials, capture it from there: record with ${recordFlags} --capture ${name}=<file>. If it is public, also remove "captured" from ${name}, or drift checks skip it, and record with ${recordFlags}.`,
   ].join(' ');
 };
@@ -195,7 +195,7 @@ export const inspectVendorApi = async ({
     const pages = pageFlags[name] ?? (describes ? known?.pages : undefined);
     if (!isPagedReferenceFormat(declaredFormat) && pages !== undefined) {
       throw new Error(
-        `${name}: --pages only applies to Markdown and Qualys references; pass --format`
+        `${name}: --pages only applies to Markdown, Tenable.sc and Qualys references; pass --format`
       );
     }
     log.info(`Loading ${name} from ${url}`);

@@ -744,6 +744,7 @@ export class ActionsPlugin implements Plugin<
         logger,
         unsecuredSavedObjectsClient,
         actionTypeRegistry: actionTypeRegistry!,
+        catalogIconStore: this.catalogIconStore,
         authTypeRegistry: this.authTypeRegistry!,
         kibanaIndices: core.savedObjects.getAllIndices(),
         scopedClusterClient: core.elasticsearch.client.asScoped(request),
@@ -1157,6 +1158,7 @@ export class ActionsPlugin implements Plugin<
       spaces,
       connectorLifecycleListeners,
       actionsConfig,
+      catalogIconStore,
     } = this;
     const getSkippedPreconfiguredIds = () => this.skippedPreconfiguredConnectorIds;
     const isCatalogFeatureFlagEnabled = () => this.isCatalogFeatureFlagEnabled;
@@ -1196,6 +1198,7 @@ export class ActionsPlugin implements Plugin<
             logger,
             unsecuredSavedObjectsClient,
             actionTypeRegistry: actionTypeRegistry!,
+            catalogIconStore,
             authTypeRegistry: authTypeRegistry!,
             kibanaIndices: savedObjects.getAllIndices(),
             scopedClusterClient: coreContext.elasticsearch.client,
