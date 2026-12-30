@@ -171,6 +171,7 @@ const GROUPS: Readonly<Record<string, number>> = {
   record_connectors: 2,
   'emulator/serve': 2,
   drift_checking: 3,
+  portability: 4,
 };
 
 const groupOf = (file: string): string => {
