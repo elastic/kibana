@@ -11,6 +11,7 @@ import { PluginInitializer } from '@kbn/core-di-server';
 import type { NightshiftSourcesServerSetup } from '@kbn/nightshift-sources-plugin/server';
 import { DetectionEngineSystemClient } from '../lib/engine/tokens';
 import { getErrorMessage } from '../lib/errors/get_error_message';
+import { DiscoveryHandoverCalls } from '../lib/discovery_handover/discovery_handover_calls';
 import { ReconcileStarter } from '../lib/reconcile/reconcile_starter';
 import { ScopedReconcileRunner } from '../lib/reconcile/scoped_reconcile_runner';
 import { SpaceReconcileLock } from '../lib/reconcile/space_reconcile_lock';
@@ -34,6 +35,8 @@ export function bindReconcile({ bind }: ContainerModuleLoadOptions): void {
     .inSingletonScope();
   bind(ScopedReconcileRunner).toSelf().inSingletonScope();
   bind(ReconcileStarter).toSelf().inSingletonScope();
+  // Temporary, with the Discovery handover; the setup and reconcile routes call it.
+  bind(DiscoveryHandoverCalls).toSelf().inSingletonScope();
 
   bind(OnSetup).toConstantValue((container) => {
     const logger = container.get(Logger).get('reconcile');

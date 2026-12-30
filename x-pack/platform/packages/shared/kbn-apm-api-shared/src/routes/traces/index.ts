@@ -15,8 +15,11 @@ import { transactionFromTraceByIdRoute } from './transaction_from_trace_by_id';
 import { spanFromTraceByIdRoute } from './span_from_trace_by_id';
 import { unifiedTraceSpanRoute } from './unified_trace_span';
 import { tracesRoute } from './traces';
+import { tracesLatencyMapCellsRoute, tracesLatencyMapStatsRoute } from './traces_latency_map';
 
 export const tracesRouteDefinitions = {
+  tracesLatencyMapStats: tracesLatencyMapStatsRoute,
+  tracesLatencyMapCells: tracesLatencyMapCellsRoute,
   unifiedTracesById: unifiedTracesByIdRoute,
   unifiedTracesByIdSummary: unifiedTracesByIdSummaryRoute,
   unifiedTracesByIdErrors: unifiedTracesByIdErrorsRoute,
@@ -40,3 +43,7 @@ export type { TransactionFromTraceByIdResponse } from './transaction_from_trace_
 export type { SpanFromTraceByIdResponse } from './span_from_trace_by_id';
 export type { UnifiedTraceSpanResponse } from './unified_trace_span';
 export type { TopTracesPrimaryStatsResponse, BucketKey } from './traces';
+export type {
+  TracesLatencyMapCellsResponse,
+  TracesLatencyMapStatsResponse,
+} from './traces_latency_map';

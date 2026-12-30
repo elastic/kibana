@@ -97,9 +97,18 @@ export const createHttpReader = ({
   };
 
   return async (url, { signal } = {}) => {
+    // Follows the caller's signal and the deadline. AbortSignal.any is not in every runtime,
+    // such as the jsdom environment of Jest tests.
+    const controller = new AbortController();
+    const abort = () => controller.abort();
     const deadline = timeoutSignal(timeoutMs);
     try {
-      return await read(url, signal ? AbortSignal.any([signal, deadline]) : deadline);
+      signal?.addEventListener('abort', abort, { once: true });
+      deadline.addEventListener('abort', abort, { once: true });
+      if (signal?.aborted || deadline.aborted) {
+        abort();
+      }
+      return await read(url, controller.signal);
     } catch (error) {
       const target = redactUrl(url);
       if (deadline.aborted) {
@@ -108,6 +117,8 @@ export const createHttpReader = ({
       // node-fetch errors name the URL, with any user name and password in it.
       throw new Error(`Failed to read ${target}: ${redactUrlIn(error.message, url)}`);
     } finally {
+      signal?.removeEventListener('abort', abort);
+      deadline.removeEventListener('abort', abort);
       deadline.dispose();
     }
   };
