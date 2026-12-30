@@ -601,7 +601,7 @@ export const PostAgentUnenrollRequestSchema = {
         schema.boolean({
           meta: {
             description:
-              'Immediately invalidates the API keys of the agent without notifying it. The agent keeps running and can still send data to outputs not covered by the invalidated keys, such as Kafka and Logstash. Remote Elasticsearch keys are invalidated by Fleet Server on a best-effort basis. This action cannot be undone. Use it only for offline or compromised agents.',
+              'Immediately invalidates the API keys of the agent without notifying it. The agent keeps running and can still send data to outputs not covered by the invalidated keys, such as Kafka and Logstash. Remote Elasticsearch keys are invalidated by Fleet Server on a best-effort basis. This action cannot be undone. Use it only for offline or compromised agents. Fails with a 400 for an agent whose scheduled uninstall may still run, unless `ignoreScheduledUninstall` is set.',
           },
         })
       ),
@@ -610,6 +610,7 @@ export const PostAgentUnenrollRequestSchema = {
           meta: {
             description:
               'With `revoke`, also unenrolls agents that have a scheduled uninstall that may still run. An agent that already received the uninstall can still run it after it is force unenrolled.',
+            availability: { since: '9.7.0', stability: 'experimental' },
           },
         })
       ),
@@ -635,7 +636,7 @@ export const PostBulkAgentUnenrollRequestSchema = {
       schema.boolean({
         meta: {
           description:
-            'Immediately invalidates the API keys of the agents without notifying them. The agents keep running and can still send data to outputs not covered by the invalidated keys, such as Kafka and Logstash. Remote Elasticsearch keys are invalidated by Fleet Server on a best-effort basis. This action cannot be undone. Use it only for offline or compromised agents.',
+            'Immediately invalidates the API keys of the agents without notifying them. The agents keep running and can still send data to outputs not covered by the invalidated keys, such as Kafka and Logstash. Remote Elasticsearch keys are invalidated by Fleet Server on a best-effort basis. This action cannot be undone. Use it only for offline or compromised agents. Fails with a 400 for an agent whose scheduled uninstall may still run, unless `ignoreScheduledUninstall` is set.',
         },
       })
     ),
@@ -644,6 +645,7 @@ export const PostBulkAgentUnenrollRequestSchema = {
         meta: {
           description:
             'With `revoke`, also unenrolls agents that have a scheduled uninstall that may still run. An agent that already received the uninstall can still run it after it is force unenrolled.',
+          availability: { since: '9.7.0', stability: 'experimental' },
         },
       })
     ),

@@ -260,6 +260,32 @@ describe('AgentBulkActions', () => {
       );
     });
 
+    it('should refresh the agents list when the uninstall modal is closed', async () => {
+      mockedUseLicence.mockReturnValue({
+        hasAtLeast: (licenseType: string) => licenseType === 'enterprise',
+      } as unknown as LicenseService);
+      const refreshAgents = jest.fn();
+
+      const results = render({
+        ...defaultProps,
+        refreshAgents,
+        selectedAgents: [makeUninstallableAgent('agent1')] as Agent[],
+      });
+
+      await act(async () => {
+        fireEvent.click(results.getByTestId('agentBulkActionsButton'));
+      });
+      await navigateToSubmenu(results, 'Security and removal');
+      await act(async () => {
+        fireEvent.click(results.getByTestId('agentBulkActionsUninstall'));
+      });
+      await act(async () => {
+        fireEvent.click(results.getByTestId('confirmModalCancelButton'));
+      });
+
+      expect(refreshAgents).toHaveBeenCalledTimes(1);
+    });
+
     it('should disable the uninstall agents item without fleet agents all privileges', async () => {
       jest.mocked(useAuthz).mockReturnValue({
         fleet: { allAgents: false, readAgents: true },

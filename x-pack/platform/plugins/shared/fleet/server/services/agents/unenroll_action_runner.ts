@@ -64,7 +64,7 @@ export const getPendingUninstallReset = (
   agent.uninstall_pending ? { uninstall_pending: false, uninstall_pending_since: null } : undefined;
 
 export const scheduledUninstallMessage = (agentId: string): string =>
-  `Agent ${agentId} has an uninstall that may still run. Cancel it and wait for the agent to confirm, or force unenroll it anyway with ignoreScheduledUninstall.`;
+  `Agent ${agentId} has an uninstall that may still run. Cancel it and wait for the agent to confirm, or choose to force unenroll it anyway.`;
 
 export function isAgentUnenrolled(agent: Agent, revoke?: boolean): boolean {
   return Boolean(

@@ -693,6 +693,7 @@ export const AgentBulkActions: React.FunctionComponent<Props> = ({
             agentCount={agentCount}
             onClose={() => {
               setIsUninstallModalOpen(false);
+              refreshAgents();
             }}
           />
         </EuiPortal>
