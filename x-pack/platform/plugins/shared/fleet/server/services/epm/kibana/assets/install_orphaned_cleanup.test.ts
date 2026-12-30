@@ -13,10 +13,7 @@ jest.mock('timers/promises', () => ({ setTimeout: jest.fn() }));
 // appContextService.getSavedObjects() is configured per-test in beforeEach via jest.mocked().
 jest.mock('../../..', () => ({
   appContextService: {
-    getExperimentalFeatures: jest.fn().mockReturnValue({
-      enableAgentStatusAlerting: true,
-      enableSloTemplates: false,
-    }),
+    getExperimentalFeatures: jest.fn().mockReturnValue({}),
     getSavedObjects: jest.fn(),
   },
 }));

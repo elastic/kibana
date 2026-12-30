@@ -41,6 +41,7 @@ const data: ServiceGroupBoxNodeData = {
   isService: false,
   isServiceGroupBox: true,
   groupKind: 'attribute',
+  groupingSource: 'service.namespace',
   memberServiceIds: ['frontend', 'cart', 'checkout'],
   memberCount: 3,
 };

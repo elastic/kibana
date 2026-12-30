@@ -21,8 +21,15 @@ jest.mock('../../hooks/use_kibana', () => ({
   useKibana: jest.fn(),
 }));
 
+const mockEditorController = { replaceText: jest.fn(), focus: jest.fn() };
+
 jest.mock('./conversation_input/conversation_input', () => ({
-  ConversationInput: () => <div data-test-subj="mockConversationInput" />,
+  ConversationInput: ({ editorControllerRef }: { editorControllerRef?: { current: unknown } }) => {
+    if (editorControllerRef) {
+      editorControllerRef.current = mockEditorController;
+    }
+    return <div data-test-subj="mockConversationInput" />;
+  },
 }));
 
 const mockUseConversationStarters = jest.fn();
@@ -74,7 +81,6 @@ describe('NewConversationPrompt', () => {
     mockUseConversationStarters.mockReturnValue({
       starters: [{ label: 'first' }],
       source: 'default',
-      onSelect: jest.fn(),
       isDisabled: false,
     });
   });
@@ -125,10 +131,30 @@ describe('NewConversationPrompt', () => {
     );
   });
 
+  it('fills the input with the label of a starter without a prompt, and focuses it', async () => {
+    render(<NewConversationPrompt />, { wrapper });
+    await screen.findByTestId('mockConversationStarters');
+
+    const { onSelect } = mockStartersListProps.mock.lastCall[0];
+    onSelect({ label: 'first' });
+
+    expect(mockEditorController.replaceText).toHaveBeenCalledWith('first');
+    expect(mockEditorController.focus).toHaveBeenCalledTimes(1);
+  });
+
+  it('fills the input with the prompt of a starter instead of its label', async () => {
+    render(<NewConversationPrompt />, { wrapper });
+    await screen.findByTestId('mockConversationStarters');
+
+    const { onSelect } = mockStartersListProps.mock.lastCall[0];
+    onSelect({ label: 'first', prompt: 'Tell me about the first' });
+
+    expect(mockEditorController.replaceText).toHaveBeenCalledWith('Tell me about the first');
+  });
+
   it('renders no conversation starters when there are none', async () => {
     mockUseConversationStarters.mockReturnValue({
       starters: [],
-      onSelect: jest.fn(),
       isDisabled: false,
     });
 

@@ -16,6 +16,7 @@ export {
   spaceTest,
   lighthouseTest,
   apiTest,
+  upgradeTest,
   globalSetupHook,
   globalTeardownHook,
   getPlaywrightTagsFor,
@@ -110,6 +111,7 @@ export type {
 
 // Authentication types
 export type { RoleApiCredentials } from './src/playwright/fixtures/scope/worker/api_key';
+export type { UpgradeFixture } from './src/playwright';
 export type {
   RoleSessionCredentials,
   CookieHeader,
