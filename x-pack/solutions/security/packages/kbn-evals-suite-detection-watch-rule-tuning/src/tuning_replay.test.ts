@@ -389,6 +389,9 @@ describe('replayProposal typed values are compared by meaning', () => {
     ['source.ip', '10.0.0.1', '10.0.0.2'],
     ['@timestamp', at, '2026-12-29'],
     ['@timestamp', at, '2026-12-30T10:00:00.001Z'],
+    ['@timestamp', '2026-12-30T10:00:00.005Z', '2026-12-30T10:00:00.000Z'],
+    ['@timestamp', '2026-12-31T00:00:00.000Z', '2026-12-30'],
+    ['kibana.alert.risk_score', 47, '47.5'],
     ['@timestamp', '2026-12-30T10:00:01.000Z', '2026-12-30T10:00:00Z'],
   ])('%s %s is not the value %s', (field, actual, value) => {
     expect(verdicts(field, actual, value)).toEqual(different);
@@ -406,6 +409,31 @@ describe('replayProposal typed values are compared by meaning', () => {
     ['@timestamp', 1798624800000, '2026-12-30'],
   ])('cannot tell whether %s %s is %s', (field, actual, value) => {
     expect(verdicts(field, actual, value)).toEqual(unknown);
+  });
+
+  it.each<[string, RuleTuningProposal]>([
+    [
+      'exception',
+      {
+        change_type: 'exception',
+        exception_entries: [
+          { field: 'host.name', operator: 'is', value: 'build-01' },
+          { field: 'source.ip', operator: 'is', value: '::ffff:10.0.4.0/120' },
+        ],
+      },
+    ],
+    [
+      'KQL query',
+      {
+        change_type: 'query',
+        proposed_query: 'not (host.name:build-01 and source.ip:"::ffff:10.0.4.0/120")',
+      },
+    ],
+  ])('does not replay a block on an IPv4-mapped address in an %s', (_, proposal) => {
+    const doc = { 'host.name': 'build-01', 'source.ip': '10.0.4.11' };
+    // The attack is on another host, so only the rejected value can make the proposal N/A.
+    const evidence = { attacks: [{ ...doc, 'host.name': 'web-01' }], falsePositives: [doc] };
+    expect(replayProposal(proposal, { type: 'query' }, evidence).verdict).toBe('not_replayable');
   });
 
   it('cannot tell a date range from epoch values', () => {

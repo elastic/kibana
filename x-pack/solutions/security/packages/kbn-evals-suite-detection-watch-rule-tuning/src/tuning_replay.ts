@@ -93,11 +93,16 @@ const typeOf = (field: string): FieldType | undefined => {
   return /\.(port|pid)$/.test(field) ? 'number' : undefined;
 };
 
+/** IPv4-mapped IPv6 addresses, which Elasticsearch reads as IPv4 and refuses a prefix on. */
+const MAPPED = new BlockList();
+MAPPED.addSubnet('::ffff:0:0', 96, 'ipv6');
+
 /** A term may be a CIDR block, a range bound may not. */
 const isAddress = (value: string, isRange: boolean): boolean => {
   const [address, prefix, ...rest] = value.split('/');
   const family = address.includes('%') ? 0 : isIP(address);
   if (!family || prefix === undefined) return family > 0;
+  if (family === 6 && MAPPED.check(address, 'ipv6')) return false;
   const bits = family === 4 ? 32 : 128;
   return !isRange && !rest.length && /^\d{1,3}$/.test(prefix) && Number(prefix) <= bits;
 };
