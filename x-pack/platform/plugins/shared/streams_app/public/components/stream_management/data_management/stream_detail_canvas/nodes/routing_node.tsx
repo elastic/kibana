@@ -19,6 +19,7 @@ import {
   type UseEuiTheme,
   EuiBadge,
   EuiHorizontalRule,
+  EuiScreenReaderOnly,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { Position, type NodeProps } from '@xyflow/react';
@@ -95,11 +96,10 @@ function RoutingRuleRow({ rule, id }: { rule: RoutingNodeRule; id: number }) {
         <EuiText size="m" color="danger">
           <code>{INVALID_RULE_LABEL}</code>
         </EuiText>
-      ) : (
-        <EuiText size="m">
-          <code>{rule.label}</code>
-        </EuiText>
-      )}
+      ) : null}
+      <EuiText size="m">
+        <code>{rule.label}</code>
+      </EuiText>
       {rule.signals ? (
         <>
           <EuiHorizontalRule margin="xs" />
@@ -139,7 +139,14 @@ function RoutingRuleRow({ rule, id }: { rule: RoutingNodeRule; id: number }) {
         <EuiFlexItem grow={false}>
           <EuiToolTip content={tooltipContent}>
             <EuiText tabIndex={0}>
-              <strong>{getRuleLabel(rule, id)}</strong>
+              <span>
+                <strong>{getRuleLabel(rule, id)}</strong>
+                {rule.diagnostics ? (
+                  <EuiScreenReaderOnly>
+                    <span>{`(${INVALID_RULE_LABEL})`}</span>
+                  </EuiScreenReaderOnly>
+                ) : null}
+              </span>
             </EuiText>
           </EuiToolTip>
         </EuiFlexItem>
@@ -222,8 +229,8 @@ export function RoutingNode({ id, data, selected, dragging }: NodeProps<RoutingN
           <EuiFlexItem grow>
             <EuiFlexGroup gutterSize="none" direction="column">
               {data.rules.map((rule, index) => (
-                <EuiFlexItem css={getRoutingRowStyle(euiTheme, rule)}>
-                  <RoutingRuleRow key={rule.handleId} rule={rule} id={index + 1} />
+                <EuiFlexItem key={rule.handleId} css={getRoutingRowStyle(euiTheme, rule)}>
+                  <RoutingRuleRow rule={rule} id={index + 1} />
                 </EuiFlexItem>
               ))}
             </EuiFlexGroup>
