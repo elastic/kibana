@@ -284,6 +284,7 @@ export const buildSources = async ({
   settings,
   sources: { raw, protocols, formats, loaded },
   recording,
+  webhooks,
   overlay,
   read,
   fetchedAtOf,
@@ -295,6 +296,8 @@ export const buildSources = async ({
   readonly settings: SourceSettings;
   readonly sources: LoadedSources;
   readonly recording: ActionsRecording;
+  /** By source, the webhooks the event fixtures name, which its snapshot keeps. */
+  readonly webhooks: Readonly<Record<string, readonly string[]>>;
   readonly overlay: OverlayDocument | undefined;
   readonly read: (file: string) => Promise<string | undefined>;
   readonly fetchedAtOf: UpdateVendorApiOptions['fetchedAt'];
@@ -326,7 +329,8 @@ export const buildSources = async ({
               raw[name],
               used.flatMap((call) => (isNamedCall(call) ? [] : [call])),
               overlayRefs,
-              recording.expanded[name]
+              recording.expanded[name],
+              webhooks[name]
             )
           );
     const known = previous?.sources[name];

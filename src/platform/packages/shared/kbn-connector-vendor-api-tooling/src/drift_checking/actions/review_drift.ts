@@ -22,6 +22,7 @@ import {
 import { usesCoordinate } from '../graphql/resolve_graphql_field_use';
 import { within } from '../../shared/common/field_path';
 import { passesAlong } from '../../record_connectors/contract/field_use';
+import { isWebhookOperation } from '../../shared/spec/webhooks';
 
 export const verdictOf = (
   snapshotProblems: readonly string[],
@@ -118,6 +119,11 @@ export const reviewOfChange = (
     // common-types removes a dozen at a time.
     if (change.id === 'api-schema-removed' && change.operation === undefined) {
       return { needsReview: false, actions: [] };
+    }
+    // What an event handler reads of a webhook's body isn't tracked, so only a non-breaking
+    // change to it needs no review.
+    if (isWebhookOperation(change.operation)) {
+      return { needsReview: !verifiedBy(change, false, false), actions: [] };
     }
     if (callers.length === 0) {
       return { needsReview: !verifiedBy(change, passes, fieldsCompared), actions: [] };

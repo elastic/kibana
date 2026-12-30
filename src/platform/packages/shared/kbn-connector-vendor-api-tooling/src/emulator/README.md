@@ -53,7 +53,7 @@ The flags:
 | Flag | What it does |
 | --- | --- |
 | `--connector <id>` | The connector to serve; repeat it, or separate ids with commas, for several |
-| `--all` | Serves every connector with a `vendor_api/manifest.json` |
+| `--all` | Serves every connector with a `vendor_api/manifest.json` or `vendor_api/events.json` |
 | `--spec latest` | Fetches each source's current vendor spec, instead of the committed snapshots |
 | `--source <name>=<url or file>` | Serves a spec without a connector, in any format the vendor API tooling reads; describe it with `--format`, `--pages`, `--endpoint` and `--tool` |
 | `--fixtures <file>` | Responses to serve for this run, such as an empty list or a rate limit. With several connectors: `<id>=<file>` |
@@ -183,11 +183,20 @@ A test that drives Kibana can't read `emulator.calls` from another process, so t
 | Endpoint | What it does |
 | --- | --- |
 | `GET /_emulator/calls?since=<n>` | The calls from index `n` on, and the `total` to pass as the next `since` |
-| `POST /_emulator/reset` | Empties the calls, and drops the runtime fixtures and the responder's state |
+| `POST /_emulator/reset` | Empties the calls and the event deliveries, and drops the runtime fixtures and the responder's state |
 | `GET /_emulator/operations` | Every operation the specs declare |
 | `GET /_emulator/operations/<id>` | What one operation accepts and answers, with a conforming sample to start a fixture from |
 | `GET`, `PUT`, `DELETE /_emulator/fixtures` | Lists, sets or clears the runtime fixtures. Setting them is all or nothing: if the spec rejects one, none is set |
-| `/_emulator/mcp` | The same as an MCP server, for agents: `list_operations`, `describe_operation`, `set_fixtures`, `list_fixtures`, `clear_fixtures`, `list_calls` and `reset` |
+| `/_emulator/mcp` | The same as an MCP server, for agents: `list_operations`, `describe_operation`, `set_fixtures`, `list_fixtures`, `clear_fixtures`, `list_calls` and `reset`, and with inbound events `list_events`, `subscribe_events`, `send_event` and `list_deliveries` |
+| `GET`, `POST`, `DELETE /_emulator/subscriptions` | Lists, registers or drops the Kibana connector that receives a connector's events. Registering runs the vendor's handshake first, and fails with 409 if Kibana answers it wrongly |
+| `GET /_emulator/events`, `POST /_emulator/events` | Lists the event fixtures, or sends one (`{ "event": "<key>" }`, or a `request` given as is) to Kibana as the vendor would |
+| `GET /_emulator/deliveries?since=<n>` | What Kibana answered to each event sent, from index `n` on |
+
+### Inbound events
+
+A connector that declares `events` receives them from the vendor through Kibana's ingest route, `POST /api/actions/events/<connector type>/<connector id>`. The emulator plays the vendor's side: `scripts/connector_emulate` reads each served connector's `vendor_api/events.json` and sends its events to the Kibana connector registered with `POST /_emulator/subscriptions` (`connectorId`, the ingest `token` from `_rotate_event_token`, `kibanaUrl` and an optional `spaceId`, none of them empty, and `kibanaUrl` an http or https URL; the MCP tool `subscribe_events` takes the same, and its token is left out of the logged arguments). A connector that only receives events, such as `.inboundWebhook`, needs no manifest to be served; its emulator name is its id in lowercase, `inboundwebhook`. Kibana needs `xpack.actions.inboundEvents.enabled: true`.
+
+Each event is sent with the vendor's headers, query and content type, so form-encoded GitHub and Slack payloads and Microsoft Graph's `validationToken` handshake reach the connector as they would in production. An event's follow-up `responses` are set as runtime fixtures before it is sent, so a workflow the event triggers reads the matching vendor data back.
 
 ### Several connectors
 

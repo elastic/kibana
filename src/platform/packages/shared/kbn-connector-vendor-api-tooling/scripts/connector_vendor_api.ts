@@ -39,6 +39,7 @@ import {
 } from '../src/drift_checking/handle_detected_drift/surface_drift';
 import { updateVendorApi } from '../src/record_connectors/record/update_vendor_api';
 import { errorMessage } from '../src/emulator/schema/error_message';
+import { eventProblemsOf } from '../src/record_connectors/events/check_event_fixtures';
 import { hasManifest, MANIFEST } from '../src/shared/common/vendor_api_files';
 import { HttpStatusError } from '../src/shared/spec/http_status_error';
 
@@ -339,7 +340,7 @@ run(
         `${id} has no vendor_api/manifest.json yet; pass its specs with --source`
       );
     }
-    const { changed, problems } = await updateVendorApi({
+    const { changed, problems: recordingProblems } = await updateVendorApi({
       connector,
       directory,
       sources,
@@ -356,6 +357,7 @@ run(
       now,
       log,
     });
+    const problems = [...recordingProblems, ...(await eventProblemsOf(connector, directory))];
 
     for (const file of changed) {
       const relative = path.relative(REPO_ROOT, path.join(directory, file));

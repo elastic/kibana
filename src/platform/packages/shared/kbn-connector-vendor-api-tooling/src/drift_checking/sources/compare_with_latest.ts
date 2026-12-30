@@ -41,6 +41,8 @@ import {
 } from '../../shared/common/vendor_api_files';
 import { updateVendorApi } from '../../record_connectors/record/update_vendor_api';
 import { problemsOfFailure, responseProblemsOf } from './response_problems';
+import { eventProblemsOf } from '../../record_connectors/events/check_event_fixtures';
+import { webhooksAsOperations } from '../../shared/spec/webhooks';
 import { errorMessage } from '../../emulator/schema/error_message';
 import { serverUrls } from '../spec_diff/locate_operation';
 
@@ -106,6 +108,17 @@ const parseSnapshot = (text: string | undefined): unknown => {
   }
 };
 
+// `oasdiff` only compares paths, so a snapshot's webhooks are compared as operations answering
+// the body the vendor sends: what changes in it is what the connector reads.
+const withWebhooksAsOperations = (text: string | undefined): string | undefined => {
+  const document = parseSnapshot(text);
+  if (!isRecord(document)) {
+    return text;
+  }
+  const withOperations = webhooksAsOperations(document);
+  return withOperations === document ? text : JSON.stringify(withOperations);
+};
+
 const withType = (change: SpecChange, documents: SnapshotDocuments): SpecChange => ({
   ...change,
   ...fieldTypesOf(change, documents),
@@ -139,10 +152,12 @@ const classifyChanges = async ({
   readonly rootFields: readonly GraphQLRootField[];
 }): Promise<readonly SpecChange[] | undefined> => {
   if (!isProtocolFormat(format)) {
-    const entries = await diff(committed ?? '{}', current ?? '{}');
-    const documents = { committed: parseSnapshot(committed), current: parseSnapshot(current) };
+    const [before, after] = [committed, current].map(withWebhooksAsOperations);
+    const entries = await diff(before ?? '{}', after ?? '{}');
+    const documents = { committed: parseSnapshot(before), current: parseSnapshot(after) };
+    const latest = isRecord(latestDocument) ? webhooksAsOperations(latestDocument) : latestDocument;
     return entries
-      ?.filter((entry) => !stillInSpec(entry, latestDocument))
+      ?.filter((entry) => !stillInSpec(entry, latest))
       .map((entry) => withType(toSpecChange(entry), documents));
   }
   if (committed === undefined || current === undefined) {
@@ -191,6 +206,7 @@ export const compareWithLatest = async ({
   now,
   diff,
   knownResponseProblems,
+  knownEventProblems = new Set(),
 }: Pick<DetectDriftOptions, 'connector' | 'directory' | 'fetchText' | 'now'> & {
   readonly manifest: VendorApiManifest;
   readonly moved?: VendorApiManifest;
@@ -199,6 +215,8 @@ export const compareWithLatest = async ({
   readonly diff: DiffSpecs;
   /** The response handling problems against the snapshots, which aren't drift. */
   readonly knownResponseProblems: ReadonlySet<string>;
+  /** The event problems against the snapshots, which aren't drift either. */
+  readonly knownEventProblems?: ReadonlySet<string>;
 }): Promise<LatestComparison> => {
   const copy = await fs.mkdtemp(path.join(os.tmpdir(), 'connector-drift-'));
   let kept = false;
@@ -232,7 +250,14 @@ export const compareWithLatest = async ({
     const responses = result
       ? await responseProblemsOf(connector, copy, knownResponseProblems)
       : { all: [], byAction: {} };
-    const problems = [...recorded, ...responses.all];
+    // Event fixtures checked against the latest webhooks, such as a body missing a field the
+    // vendor now requires.
+    const events = result
+      ? (await eventProblemsOf(connector, copy)).filter(
+          (problem) => !knownEventProblems.has(problem)
+        )
+      : [];
+    const problems = [...recorded, ...responses.all, ...events];
     const refreshed = await readManifest(copy);
     const sources: Record<string, SourceDrift> = {};
     for (const [name, { format, captured }] of Object.entries(manifest.sources)) {

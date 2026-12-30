@@ -1,0 +1,70 @@
+{
+  "events": {
+    "row_inserted": {
+      "description": "A database webhook reports an INSERT, with the new row in `record` and no `old_record`.",
+      "emits": [
+        "row_inserted"
+      ],
+      "body": {
+        "type": "INSERT",
+        "schema": "public",
+        "table": "users",
+        "record": {
+          "id": 1,
+          "email": "ada@example.com",
+          "plan": "pro"
+        },
+        "old_record": null
+      }
+    },
+    "row_updated": {
+      "description": "A database webhook reports an UPDATE, with the row after the change in `record` and the row before it in `old_record`.",
+      "emits": [
+        "row_updated"
+      ],
+      "body": {
+        "type": "UPDATE",
+        "schema": "public",
+        "table": "users",
+        "record": {
+          "id": 1,
+          "email": "ada@example.com",
+          "plan": "pro"
+        },
+        "old_record": {
+          "id": 1,
+          "email": "old@example.com",
+          "plan": "free"
+        }
+      }
+    },
+    "row_deleted": {
+      "description": "A database webhook reports a DELETE, with the deleted row in `old_record` and no `record`.",
+      "emits": [
+        "row_deleted"
+      ],
+      "body": {
+        "type": "DELETE",
+        "schema": "public",
+        "table": "users",
+        "record": null,
+        "old_record": {
+          "id": 1,
+          "email": "ada@example.com",
+          "plan": "pro"
+        }
+      }
+    },
+    "truncate": {
+      "description": "A change type the connector doesn't model, such as TRUNCATE, is ignored.",
+      "emits": [],
+      "body": {
+        "type": "TRUNCATE",
+        "schema": "public",
+        "table": "users",
+        "record": null,
+        "old_record": null
+      }
+    }
+  }
+}

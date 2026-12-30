@@ -117,6 +117,7 @@ const compareWith = (
     now,
     diff,
     knownResponseProblems: new Set(snapshot.responses.keys),
+    knownEventProblems: new Set(snapshot.events),
     ...options,
   });
 

@@ -1,0 +1,13 @@
+overlay: 1.0.0
+info:
+  title: GitHub REST API corrections
+  version: 1.0.0
+actions:
+  - target: $.components.schemas['webhook-check-run-completed']
+    description: >-
+      Every other webhook of a single action requires its action, and GitHub's docs show
+      "action": "completed" in every check_run completed delivery, but this schema leaves it
+      optional. The connector tells a completed check run from the others by its action.
+    update:
+      required:
+        - action

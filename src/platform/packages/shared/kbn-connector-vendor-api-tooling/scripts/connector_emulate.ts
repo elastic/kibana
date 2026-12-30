@@ -34,7 +34,15 @@ import type { FoundConnector } from '../src/shared/common/find_connector';
 import { listConnectors } from '../src/shared/common/find_connector';
 import { HttpStatusError } from '../src/shared/spec/http_status_error';
 import { readRecordings, readResponseFixtures } from '../src/emulator/serve/load_responses';
-import { hasManifest, readOptional, RECORDINGS } from '../src/shared/common/vendor_api_files';
+import { readEventFixtures, toConnectorEvents } from '../src/shared/common/event_fixtures';
+import type { ConnectorEvents } from '../src/emulator/server/event_sender';
+import { createEventSender } from '../src/emulator/server/event_sender';
+import {
+  hasEvents,
+  hasManifest,
+  readOptional,
+  RECORDINGS,
+} from '../src/shared/common/vendor_api_files';
 import { groupByName, parseFormat, parseNamed } from '../src/shared/common/source_flags';
 import type { LoadSpecSourcesOptions } from '../src/shared/spec/load_spec_sources';
 import { loadSpecSources } from '../src/shared/spec/load_spec_sources';
@@ -147,10 +155,16 @@ const logCall = (
 
 const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
-/** The connector's `metadata.id` without the leading dot, as flags and credentials name it. */
-const connectorName = ({ connector }: FoundConnector) => connector.metadata.id.replace(/^\./, '');
+/**
+ * The connector's `metadata.id` without the leading dot, in lowercase as the emulator names its
+ * connectors, as flags and credentials name it: `inboundwebhook` for `.inboundWebhook`.
+ */
+const connectorName = ({ connector }: FoundConnector) =>
+  connector.metadata.id.replace(/^\./, '').toLowerCase();
 
-const isRecorded = ({ directory }: FoundConnector) => hasManifest(directory);
+// A connector that only receives vendor events, such as `.inboundWebhook`, has no manifest.
+const isServable = ({ directory }: FoundConnector) =>
+  hasManifest(directory) || hasEvents(directory);
 
 const SCOPED_PATH = /^([a-z0-9][a-z0-9_-]*)=(.+)$/;
 
@@ -198,15 +212,15 @@ const findConnectors = async (ids: readonly string[], all: boolean): Promise<Fou
   if (all === ids.length > 0) {
     throw createFlagError('pass either --connector, --all or --source');
   }
-  const found = all ? (await listConnectors()).filter(isRecorded) : await findEach(ids);
-  const missing = found.filter((connector) => !isRecorded(connector));
+  const found = all ? (await listConnectors()).filter(isServable) : await findEach(ids);
+  const missing = found.filter((connector) => !isServable(connector));
   if (missing.length > 0) {
     throw createFlagError(
       `${missing
         .map(({ connector }) => connector.metadata.id)
         .join(
           ', '
-        )} has no vendor_api/manifest.json; record it with node scripts/connector_vendor_api`
+        )} has no vendor_api/manifest.json or events.json; record it with node scripts/connector_vendor_api`
     );
   }
   return found;
@@ -220,6 +234,8 @@ interface Served {
   /** The connector's committed recordings. */
   readonly recordings?: string;
   readonly oauth?: OAuthEndpoints;
+  /** The vendor events the emulator can send to Kibana, from the connector's `events.json`. */
+  readonly events?: ConnectorEvents;
 }
 
 const serveConnector = async (
@@ -228,13 +244,17 @@ const serveConnector = async (
   log: ToolingLog
 ): Promise<Served> => {
   const { connector, directory } = found;
-  const { specs, pagination } = await loadVendorSpecs({ directory, latest, fetchText, log });
+  const { specs, pagination } = hasManifest(directory)
+    ? await loadVendorSpecs({ directory, latest, fetchText, log })
+    : { specs: {}, pagination: [] };
+  const eventFixtures = connector.events ? await readEventFixtures(directory) : undefined;
   return {
     name: connectorName(found),
     specs,
     pagination,
     recordings: path.join(directory, RECORDINGS),
     oauth: connectorOAuthEndpoints(connector),
+    ...(eventFixtures ? { events: toConnectorEvents(connector.metadata.id, eventFixtures) } : {}),
   };
 };
 
@@ -378,11 +398,24 @@ run(
 
     const { certificateAuthority, certFile } = await loadCertificateAuthority(caDirectory);
 
+    const connectorEvents = Object.fromEntries(
+      served.flatMap(({ name, events }) => (events ? [[name, events] as const] : []))
+    );
+    const events =
+      Object.keys(connectorEvents).length > 0
+        ? createEventSender({
+            connectors: connectorEvents,
+            setFixtures: (fixtures, connector) =>
+              emulator.runtimeFixtures.set(fixtures, { connector }),
+          })
+        : undefined;
+
     const proxy = createEmulatorProxy({
       fetch: emulator.fetch,
       certificateAuthority,
       control: createEmulatorControlHandler(emulator, {
         onRequest: (request) => logMcpRequest(log, request),
+        ...(events ? { events } : {}),
       }),
     });
     const proxyUrl = await proxy.listen(port, host);
@@ -421,6 +454,15 @@ run(
         `- GET ${controlUrl('operations')}/<id>[?source=<name>]`,
         `- GET, PUT ${controlUrl('fixtures')}`,
         `- DELETE ${controlUrl('fixtures')}[?operation=<id>&source=<name>]`,
+        ...(events
+          ? [
+              `- GET, POST ${controlUrl('events')} to list and send vendor events (${events.connectors.join(
+                ', '
+              )})`,
+              `- GET, POST, DELETE ${controlUrl('subscriptions')} for the Kibana connectors they go to`,
+              `- GET ${controlUrl('deliveries')}?since=<n>`,
+            ]
+          : []),
         ...(single ? [] : ['Add ?connector=<id> to scope them to one connector.']),
         '',
       ].join('\n')
