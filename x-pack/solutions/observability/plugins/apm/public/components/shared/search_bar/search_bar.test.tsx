@@ -70,9 +70,11 @@ function setup({
   });
 
   // mock transaction types
-  jest
-    .spyOn(useApmDataViewHook, 'useAdHocApmDataView')
-    .mockReturnValue({ dataView: undefined, apmIndices: undefined });
+  jest.spyOn(useApmDataViewHook, 'useAdHocApmDataView').mockReturnValue({
+    dataView: undefined,
+    apmIndices: undefined,
+    status: useFetcherHook.FETCH_STATUS.LOADING,
+  });
 
   jest.spyOn(useFetcherHook, 'useFetcher').mockReturnValue({} as any);
 

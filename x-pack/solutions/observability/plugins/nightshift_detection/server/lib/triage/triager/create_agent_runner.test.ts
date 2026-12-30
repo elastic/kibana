@@ -35,6 +35,7 @@ const roundEvent = (round: Record<string, unknown>) => ({
 });
 
 const setup = (events$: Observable<unknown> | Error, abortSignal?: AbortSignal) => {
+  const resolveConnectorId = jest.fn().mockResolvedValue('triager-connector');
   const executeAgent = jest.fn(async () => {
     if (events$ instanceof Error) {
       throw events$;
@@ -55,11 +56,16 @@ const setup = (events$: Observable<unknown> | Error, abortSignal?: AbortSignal) 
     } as never,
     request: httpServerMock.createKibanaRequest(),
     expectedServiceAccountId: 'kibana/nightshift_detection',
+    resolveConnectorId,
     abortSignal,
     getBatchData: () => batchData,
     logger: loggingSystemMock.createLogger(),
   });
-  return { executeAgent, run: (timeoutMs = 60_000) => runner.run({ cases, timeoutMs }) };
+  return {
+    executeAgent,
+    resolveConnectorId,
+    run: (timeoutMs = 60_000) => runner.run({ cases, timeoutMs }),
+  };
 };
 
 describe('createTriagerAgentRunner', () => {
@@ -197,6 +203,13 @@ describe('createTriagerAgentRunner', () => {
     expect(await setup(of(none)).run()).toMatchObject({ status: 'error' });
   });
 
+  it('reports an unavailable connector without calling Agent Builder', async () => {
+    const { executeAgent, resolveConnectorId, run } = setup(NEVER);
+    resolveConnectorId.mockRejectedValue(new Error('connector unavailable'));
+    expect(await run()).toMatchObject({ status: 'error', message: 'connector unavailable' });
+    expect(executeAgent).not.toHaveBeenCalled();
+  });
+
   it('aborts a run that outlasts the timeout and reports a timeout', async () => {
     const { run } = setup(NEVER);
 
@@ -224,9 +237,14 @@ describe('createTriagerAgentRunner', () => {
   it('forwards caller cancellation to Agent Builder and stops waiting', async () => {
     const caller = new AbortController();
     const { executeAgent, run } = setup(NEVER, caller.signal);
+    const started = new Promise<void>((resolve) => {
+      executeAgent.mockImplementationOnce(async () => {
+        resolve();
+        return { executionId: 'run-1', events$: NEVER };
+      });
+    });
     const result = run();
-    await Promise.resolve();
-    await Promise.resolve();
+    await started;
 
     caller.abort();
 

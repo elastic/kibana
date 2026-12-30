@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import { EuiPopover, EuiHeaderLink } from '@elastic/eui';
 import {
@@ -14,6 +15,16 @@ import {
 } from '@kbn/cloud/deployment_details';
 
 import { useStartServices } from '../../hooks';
+
+// Bound the content to the viewport so the popover reflows (and scrolls) instead of
+// overflowing off-screen at high zoom levels (WCAG 1.4.10 Reflow). The height offset
+// approximates the space taken by the header and app menu above the popover.
+const popoverContentStyles = css({
+  width: 450,
+  maxWidth: 'calc(100vw - 64px)',
+  maxHeight: 'max(48px, calc(100vh - 200px))',
+  overflowY: 'auto',
+});
 
 export const DeploymentDetails = () => {
   const [isOpen, setIsOpen] = React.useState(false);
@@ -54,8 +65,11 @@ export const DeploymentDetails = () => {
         closePopover={() => setIsOpen(false)}
         button={button}
         anchorPosition="downCenter"
+        // Keep the popover below the button: flipping it to the left or right can push it
+        // partly off-screen when there is little horizontal room.
+        repositionToCrossAxis={false}
       >
-        <div style={{ width: 450 }}>
+        <div css={popoverContentStyles}>
           <DeploymentDetailsComponent />
         </div>
       </EuiPopover>

@@ -33,12 +33,12 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
           if (body[LOGS_ECS_STREAM_NAME] !== true || body[LOGS_OTEL_STREAM_NAME] !== true) {
             return false;
           }
-          await Promise.all(
+          const childStreams = await Promise.all(
             [`${LOGS_ECS_STREAM_NAME}.child`, `${LOGS_OTEL_STREAM_NAME}.child`].map((name) =>
               getStream(apiClient, name)
             )
           );
-          return true;
+          return childStreams.every(({ stream }) => Streams.WiredStream.Definition.is(stream));
         }
       );
     });
