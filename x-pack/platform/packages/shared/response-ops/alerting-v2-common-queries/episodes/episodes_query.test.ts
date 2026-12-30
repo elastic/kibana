@@ -400,11 +400,37 @@ describe('buildEpisodesQuery', () => {
     const query = buildEpisodesQuery(
       SPACE_ID,
       { sortField: '@timestamp', sortDirection: 'desc' },
-      { tags: ['  ', ''] }
+      { tags: [''] }
     );
     const queryString = query.print('basic');
 
     expect(queryString).not.toContain('MV_CONTAINS(last_tags');
+  });
+
+  it('should match a tag with surrounding whitespace exactly', () => {
+    const query = buildEpisodesQuery(
+      SPACE_ID,
+      { sortField: '@timestamp', sortDirection: 'desc' },
+      { tags: ['prod '] }
+    );
+    const queryString = query.print('basic');
+
+    expect(queryString).toContain('MV_CONTAINS(last_tags, "prod ")');
+    expect(queryString).not.toContain('MV_CONTAINS(last_tags, "prod")');
+  });
+
+  it('should keep filtering when the only selected tag is whitespace', () => {
+    const query = buildEpisodesQuery(
+      SPACE_ID,
+      { sortField: '@timestamp', sortDirection: 'desc' },
+      { tags: ['  '] },
+      { tagRuleIds: ['rule-1'] }
+    );
+    const queryString = query.print('basic');
+
+    expect(queryString).toContain(
+      '| WHERE MV_CONTAINS(last_tags, "  ") OR (`rule.id` IN ("rule-1")) |'
+    );
   });
 
   it('should OR the tags with the rules resolved from rule tags', () => {

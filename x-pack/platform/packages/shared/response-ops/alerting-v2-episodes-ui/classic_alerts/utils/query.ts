@@ -148,15 +148,14 @@ export const buildClassicAlertsQuery = (
     filters.push({ term: { [ALERT_UUID]: filterState.groupHash } });
   }
 
-  // Rule tags can keep surrounding whitespace, so they match the selected values untrimmed.
-  const ruleTags = filterState?.tags?.filter(Boolean) ?? [];
-  if (ruleTags.length) {
-    const workflowTags = ruleTags.map((tag) => tag.trim()).filter(Boolean);
+  // Tags match exactly, surrounding whitespace included, so only empty values are dropped.
+  const selectedTags = filterState?.tags?.filter(Boolean) ?? [];
+  if (selectedTags.length) {
     filters.push({
       bool: {
         should: [
-          { terms: { [ALERT_WORKFLOW_TAGS]: workflowTags } },
-          { terms: { [ALERT_RULE_TAGS]: ruleTags } },
+          { terms: { [ALERT_WORKFLOW_TAGS]: selectedTags } },
+          { terms: { [ALERT_RULE_TAGS]: selectedTags } },
         ],
         minimum_should_match: 1,
       },

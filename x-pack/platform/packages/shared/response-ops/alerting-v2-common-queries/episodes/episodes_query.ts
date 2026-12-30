@@ -187,22 +187,23 @@ const addEpisodeIdActionStats = (query: ComposerQuery) => {
 
 /**
  * Matches episodes whose latest tags include any selected tag, or whose rule is one of
- * `tagRuleIds` (the rules whose own tags include a selected tag).
+ * `tagRuleIds` (the rules whose own tags include a selected tag). Tags match exactly,
+ * surrounding whitespace included, so only empty values are dropped.
  */
 const addTagsFilter = (
   query: ComposerQuery,
   tags: string[],
   tagRuleIds: readonly string[] = []
 ) => {
-  const trimmed = tags.map((t) => t.trim()).filter(Boolean);
-  if (trimmed.length === 0) {
+  const selectedTags = tags.filter(Boolean);
+  if (selectedTags.length === 0) {
     return;
   }
-  if (trimmed.length === 1 && tagRuleIds.length === 0) {
-    query.where`MV_CONTAINS(last_tags, ${trimmed[0]})`;
+  if (selectedTags.length === 1 && tagRuleIds.length === 0) {
+    query.where`MV_CONTAINS(last_tags, ${selectedTags[0]})`;
     return;
   }
-  const clauses = trimmed.map((t) => `MV_CONTAINS(last_tags, ${escapeStringValue(t)})`);
+  const clauses = selectedTags.map((t) => `MV_CONTAINS(last_tags, ${escapeStringValue(t)})`);
   if (tagRuleIds.length > 0) {
     clauses.push(`\`rule.id\` IN (${tagRuleIds.map((id) => escapeStringValue(id)).join(', ')})`);
   }

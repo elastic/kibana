@@ -96,7 +96,7 @@ describe('buildClassicAlertsQuery', () => {
     expect(getFilters(query)).toContainEqual({
       bool: {
         should: [
-          { terms: { 'kibana.alert.workflow_tags': ['error', 'prod'] } },
+          { terms: { 'kibana.alert.workflow_tags': ['error', ' prod '] } },
           { terms: { 'kibana.alert.rule.tags': ['error', ' prod '] } },
         ],
         minimum_should_match: 1,
