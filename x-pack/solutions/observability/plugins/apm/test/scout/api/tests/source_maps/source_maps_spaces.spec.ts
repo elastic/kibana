@@ -14,10 +14,16 @@ const OTHER_SPACE_ID = 'apm-source-maps-other-space';
 const OTHER_SPACE_PATH = `s/${OTHER_SPACE_ID}/`;
 const SOURCE_MAPS_API = 'api/apm/sourcemaps';
 
-const getSourceMapForm = (): { buffer: Buffer; headers: Record<string, string> } => {
+const getSourceMapForm = ({
+  serviceName = 'source-maps-spaces',
+  serviceVersion = '1.0.0',
+}: { serviceName?: string; serviceVersion?: string } = {}): {
+  buffer: Buffer;
+  headers: Record<string, string>;
+} => {
   const formData = new FormData();
-  formData.append('service_name', 'source-maps-spaces');
-  formData.append('service_version', '1.0.0');
+  formData.append('service_name', serviceName);
+  formData.append('service_version', serviceVersion);
   formData.append('bundle_filepath', 'bar');
   formData.append(
     'sourcemap',
@@ -112,6 +118,22 @@ apiTest.describe('APM source maps in spaces', { tag: tags.stateful.classic }, ()
     });
 
     expect(response).toHaveStatusCode(409);
+  });
+
+  apiTest('does not store a source map under the id of another one', async ({ apiClient }) => {
+    // the id joins service name, version and bundle filepath with a hyphen, so this tuple has the id of the uploaded one
+    const { buffer, headers } = getSourceMapForm({
+      serviceName: 'source-maps',
+      serviceVersion: 'spaces-1.0.0',
+    });
+    const response = await apiClient.post(SOURCE_MAPS_API, {
+      headers: { ...defaultSpaceHeaders, ...headers },
+      body: buffer,
+      responseType: 'json',
+    });
+
+    expect(response).toHaveStatusCode(409);
+    expect(response.body.message).toContain('stored under the same id');
   });
 
   apiTest(

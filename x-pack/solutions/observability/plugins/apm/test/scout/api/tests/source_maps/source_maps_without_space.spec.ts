@@ -227,9 +227,9 @@ apiTest.describe(
             body: buffer,
             responseType: 'json',
           });
-          expect(replaceResponse).toHaveStatusCode(replaceStatus);
           // a replacing source map belongs to the space of the request; a refused upload has no id
           createdSourceMaps.push({ id: replaceResponse.body.id, spaceId: requestSpaceId });
+          expect(replaceResponse).toHaveStatusCode(replaceStatus);
         });
       }
     );

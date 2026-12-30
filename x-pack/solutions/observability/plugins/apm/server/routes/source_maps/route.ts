@@ -150,6 +150,12 @@ const uploadSourceMapRoute = createApmServerRoute({
           serviceVersion,
         };
         const existing = await getExistingApmSourceMap({ internalESClient, ...sourceMapIdParams });
+        // the index holds one document per id, so a document of another tuple with the same id cannot be replaced
+        if (existing.exists && existing.fleetId === undefined) {
+          throw Boom.conflict(
+            'A source map for a different service name, service version or bundle filepath is stored under the same id. Delete that source map before uploading this one.'
+          );
+        }
         const existingFleetId = existing.exists ? existing.fleetId : undefined;
         const existingSpaceId = existingFleetId
           ? await getSourceMapArtifactSpaceId({ id: existingFleetId, fleetPluginStart })
@@ -189,13 +195,24 @@ const uploadSourceMapRoute = createApmServerRoute({
           ...sourceMapIdParams,
           existing,
         }).catch(async (error: unknown): Promise<never> => {
-          const current = await getExistingApmSourceMap({ internalESClient, ...sourceMapIdParams });
-          await deleteUnreferencedSourceMapArtifact({
-            artifactId: artifact.id,
-            referencedArtifactId: current.exists ? current.fleetId : undefined,
-            fleetPluginStart,
-            logger,
+          // the cleanup must not hide the error of the upload: when the index cannot be read the artifact is kept
+          const current = await getExistingApmSourceMap({
+            internalESClient,
+            ...sourceMapIdParams,
+          }).catch((readError: unknown): undefined => {
+            logger.warn(
+              `Could not check whether the index references the source map artifact ${artifact.id} after a failed upload, so it is kept: ${readError}`
+            );
+            return undefined;
           });
+          if (current) {
+            await deleteUnreferencedSourceMapArtifact({
+              artifactId: artifact.id,
+              referencedArtifactId: current.exists ? current.fleetId : undefined,
+              fleetPluginStart,
+              logger,
+            });
+          }
           throw error;
         });
 
