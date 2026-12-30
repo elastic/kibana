@@ -127,16 +127,17 @@ describe('ensureAlertsIndexReady', () => {
   });
 
   it('fails fast on the poisoned shape instead of polling for the impossible', async () => {
-    const fieldCaps = plainIndex().fieldCaps;
+    const { fieldCaps, getAlias } = plainIndex();
     await expect(
       ensureAlertsIndexReady({
         fetch: httpOk,
-        esClient: esClientWith({ fieldCaps }),
+        esClient: esClientWith({ fieldCaps, getAlias }),
         log,
         pollIntervalMs: 1,
       })
     ).rejects.toThrow(/poisoned/i);
     expect(fieldCaps).toHaveBeenCalledTimes(1);
+    expect(getAlias).toHaveBeenCalledTimes(1);
   });
 
   it('throws naming the last observed state when the field never appears', async () => {

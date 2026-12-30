@@ -375,6 +375,17 @@ describe('withRestoredRuleTuningWorker', () => {
     expect(store.patches).toEqual([]);
   });
 
+  it('fails the run when the restore fails', async () => {
+    const store = workerStore({ enabled: false });
+
+    await expect(
+      withRestoredRuleTuningWorker({ fetch: store.fetch, log }, async () => {
+        store.bind();
+        store.refuseWrites();
+      })
+    ).rejects.toThrow(/Failed to restore worker.*restore refused/);
+  });
+
   it('warns on a failed restore without hiding the test failure', async () => {
     const store = workerStore({ enabled: false });
     const failure = new Error('test failed');

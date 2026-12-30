@@ -202,7 +202,10 @@ describe('runRuleTuningWorkflow after it approved the change', () => {
     pending: Array<{ id: string; previousExecutionError?: string }> | Error,
   ];
 
-  const runWith = async (ticks: Tick[]) => {
+  const runWith = async (
+    ticks: Tick[],
+    { earlierSteps = [] as object[], sweepStatus = 'completed' } = {}
+  ) => {
     const log = { info: jest.fn(), warning: jest.fn() };
     const approvals: string[] = [];
     let polls = -1;
@@ -222,7 +225,7 @@ describe('runRuleTuningWorkflow after it approved the change', () => {
             stepExecutions: [{ stepId: WORKER_DISPATCH_STEP_ID, output: { executionId: 'sweep' } }],
           };
         }
-        if (path === `${EXECUTIONS}/sweep`) return { status: 'completed', stepExecutions: [] };
+        if (path === `${EXECUTIONS}/sweep`) return { status: sweepStatus, stepExecutions: [] };
         if (path === `${EXECUTIONS}/review-1`) {
           if (approvals.length > 0) polls++;
           const [status] = tick();
@@ -231,6 +234,7 @@ describe('runRuleTuningWorkflow after it approved the change', () => {
             status,
             stepExecutions: [
               ...review(status).stepExecutions,
+              ...earlierSteps,
               {
                 stepId: DIAGNOSE_STEP_ID,
                 stepType: 'ai.agent',
@@ -251,7 +255,7 @@ describe('runRuleTuningWorkflow after it approved the change', () => {
           return {};
         }
         // Only the child lookup asks for finished executions; nothing is stale beforehand.
-        return query?.statuses?.includes('completed')
+        return query?.statuses?.includes('completed') && sweepStatus === 'completed'
           ? {
               results: [
                 {
@@ -273,6 +277,30 @@ describe('runRuleTuningWorkflow after it approved the change', () => {
     });
     return { verdict, approvals, warnings: log.warning.mock.calls.flat().join('\n') };
   };
+
+  it('takes the proposal from the diagnose step, not from another agent step', async () => {
+    const { verdict } = await runWith([[ExecutionStatus.COMPLETED, []]], {
+      earlierSteps: [
+        {
+          stepId: 'other_agent_step',
+          stepType: 'ai.agent',
+          status: 'completed',
+          output: { structured_output: { change_type: 'exception' } },
+        },
+      ],
+    });
+
+    expect(verdict.change_type).toBe('query');
+  });
+
+  it('reports a sweep that outlasts the wait as a timeout', async () => {
+    const failure = await runWith([[ExecutionStatus.COMPLETED, []]], {
+      sweepStatus: 'running',
+    }).catch((error: Error) => error.message);
+
+    expect(failure).toContain('did not finish within 1000ms');
+    expect(failure).not.toMatch(/harvest_failed|seed_fp_cluster|output step/);
+  });
 
   it('stops at the proposal offered again and keeps the diagnosis', async () => {
     const { verdict, approvals, warnings } = await runWith([

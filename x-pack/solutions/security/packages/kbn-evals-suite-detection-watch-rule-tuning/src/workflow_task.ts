@@ -326,7 +326,9 @@ const waitForNoActiveExecutions = async ({
 const readDiagnoseStructuredOutput = (
   stepExecutions: WorkflowStepExecutionDto[]
 ): RuleTuningProposal | undefined => {
-  const agentSteps = stepExecutions.filter((step) => step.stepType === AGENT_STEP_TYPE);
+  const agentSteps = stepExecutions.filter(
+    (step) => step.stepId === DIAGNOSE_STEP_ID && step.stepType === AGENT_STEP_TYPE
+  );
   for (const step of agentSteps) {
     const output = step.output as { structured_output?: RuleTuningProposal } | null | undefined;
     if (output?.structured_output) {
@@ -891,12 +893,14 @@ const assertSoleReviewChild = async ({
   workerStatus,
   workerOutput,
   startedAt,
+  maxWaitMs,
 }: {
   fetch: HttpHandler;
   workflowExecutionId: string;
   workerStatus: ExecutionStatus;
   workerOutput?: WorkerOutput;
   startedAt: number;
+  maxWaitMs: number;
 }): Promise<WorkflowExecutionListItemDto> => {
   const child = await soleReviewChild({
     fetch,
@@ -906,6 +910,12 @@ const assertSoleReviewChild = async ({
     startedAt,
   });
   if (!child) {
+    if (!isTerminal(workerStatus)) {
+      throw new Error(
+        `Timed out: worker execution ${workflowExecutionId} did not finish within ${maxWaitMs}ms ` +
+          `(last status: ${workerStatus}) and had opened no review child.`
+      );
+    }
     throw noReviewChildError(workflowExecutionId, workerStatus, workerOutput);
   }
   return child;
@@ -1041,6 +1051,7 @@ export const runRuleTuningWorkflow = async ({
     workerStatus: worker.status,
     workerOutput,
     startedAt,
+    maxWaitMs,
   });
   onExecution?.(reviewChild.id);
 

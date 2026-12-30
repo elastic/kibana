@@ -337,6 +337,13 @@ describe('withPinnedWorkflowConnector', () => {
     }
   );
 
+  it('fails the run when the restore fails', async () => {
+    const { kbnClient, uiSettings } = uiSettingsStore();
+    uiSettings.unset.mockRejectedValue(new Error('restore refused'));
+
+    await expect(pin(kbnClient, async () => {})).rejects.toThrow(/restore refused/);
+  });
+
   it('warns on a failed restore without hiding the test failure', async () => {
     const { kbnClient, uiSettings } = uiSettingsStore();
     uiSettings.unset.mockRejectedValue(new Error('restore refused'));
@@ -348,6 +355,30 @@ describe('withPinnedWorkflowConnector', () => {
       })
     ).rejects.toBe(failure);
     expect(log.warning).toHaveBeenCalledWith(expect.stringContaining('restore refused'));
+  });
+});
+
+describe('nested pins with failing restores', () => {
+  it('attempts both restores and fails the run', async () => {
+    const { kbnClient: connectorClient, uiSettings } = uiSettingsStore();
+    const { kbnClient: inferenceClient, request } = inferenceSettingsServer();
+    uiSettings.unset.mockRejectedValue(new Error('connector refused'));
+
+    await expect(
+      withPinnedInferenceFeatures(
+        { kbnClient: inferenceClient, connector: eisConnector, log },
+        () =>
+          withPinnedWorkflowConnector(
+            { kbnClient: connectorClient, connector: eisConnector, log },
+            async () => {
+              request.mockRejectedValue(new Error('inference refused'));
+            }
+          )
+      )
+    ).rejects.toThrow(/connector refused/);
+    expect(uiSettings.unset).toHaveBeenCalled();
+    expect(log.warning).toHaveBeenCalledWith(expect.stringContaining('connector refused'));
+    expect(log.warning).toHaveBeenCalledWith(expect.stringContaining('inference refused'));
   });
 });
 
@@ -375,12 +406,14 @@ describe('withPinnedInferenceFeatures', () => {
     expect(await stored(kbnClient)).toEqual(initial);
   });
 
-  it('warns on a failed restore without failing the run', async () => {
+  it('fails the run when the restore fails', async () => {
     const { kbnClient, request } = inferenceSettingsServer();
 
-    await withPinnedInferenceFeatures({ kbnClient, connector: eisConnector, log }, async () => {
-      request.mockRejectedValue(new Error('restore refused'));
-    });
+    await expect(
+      withPinnedInferenceFeatures({ kbnClient, connector: eisConnector, log }, async () => {
+        request.mockRejectedValue(new Error('restore refused'));
+      })
+    ).rejects.toThrow(/Failed to restore inference features.*restore refused/);
     expect(log.warning).toHaveBeenCalledWith(expect.stringContaining('restore refused'));
   });
 });

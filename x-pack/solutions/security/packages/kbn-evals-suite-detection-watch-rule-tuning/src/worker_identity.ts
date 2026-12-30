@@ -15,6 +15,7 @@ import {
   SECURITY_ROLE_API_VERSION,
 } from '@kbn/alertzero-common';
 import { WORKFLOWS_API_VERSION } from './constants';
+import { runThenRestore } from './run_then_restore';
 
 export const RULE_TUNING_WORKER_ID = 'system-security-detection-rule-tuning';
 const WORKERS_URL = '/internal/alertzero/workers';
@@ -190,43 +191,39 @@ const patchWorker = async (fetch: HttpHandler, body: object): Promise<void> => {
 /**
  * Puts the worker's enabled state and settings back after `use`, which may bind it. A worker
  * that was off is turned off before its own, shorter, interval returns, so that the restore
- * does not schedule a sweep. A failed restore only warns, so it never hides a failure of `use`.
+ * does not schedule a sweep. A failed restore fails the run, see `runThenRestore`.
  */
 export const withRestoredRuleTuningWorker = async (
   { fetch, log }: { fetch: HttpHandler; log: ToolingLog },
   use: () => Promise<void>
 ): Promise<void> => {
   const previous = await readWorker(fetch);
-  try {
-    await use();
-  } finally {
-    try {
+  await runThenRestore({
+    what: `worker ${RULE_TUNING_WORKER_ID}`,
+    use,
+    restore: async () => {
       let current = await readWorker(fetch);
       if (
-        current.enabled !== previous.enabled ||
-        current.settingsRevision !== previous.settingsRevision
+        current.enabled === previous.enabled &&
+        current.settingsRevision === previous.settingsRevision
       ) {
-        if (!previous.enabled) {
-          await patchWorker(fetch, { enabled: false });
-          current = await readWorker(fetch);
-        }
-        const { autonomy, scheduleInterval, serviceAccountId, extras } = previous.settings;
-        await patchWorker(fetch, {
-          settingsRevision: current.settingsRevision,
-          settings: {
-            autonomy,
-            scheduleInterval,
-            serviceAccountId: serviceAccountId ?? null,
-            extras,
-          },
-        });
+        return;
       }
-    } catch (error) {
-      log.warning(
-        `Failed to restore worker ${RULE_TUNING_WORKER_ID}: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      );
-    }
-  }
+      if (!previous.enabled) {
+        await patchWorker(fetch, { enabled: false });
+        current = await readWorker(fetch);
+      }
+      const { autonomy, scheduleInterval, serviceAccountId, extras } = previous.settings;
+      await patchWorker(fetch, {
+        settingsRevision: current.settingsRevision,
+        settings: {
+          autonomy,
+          scheduleInterval,
+          serviceAccountId: serviceAccountId ?? null,
+          extras,
+        },
+      });
+    },
+    log,
+  });
 };

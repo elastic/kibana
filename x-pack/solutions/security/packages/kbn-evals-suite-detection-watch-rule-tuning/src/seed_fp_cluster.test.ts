@@ -179,3 +179,15 @@ describe('seedRuleAndFpAlerts with source events', () => {
     );
   });
 });
+
+describe('seedRuleAndFpAlerts without an entity profile', () => {
+  it('throws before it creates anything', async () => {
+    const { ctx, fetch, bulk } = setup();
+
+    await expect(
+      seedRuleAndFpAlerts(ctx, { ...fixture, id: 'fp-unknown' }, 'unique-4')
+    ).rejects.toThrow(/No entity profile/);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(bulk).not.toHaveBeenCalled();
+  });
+});

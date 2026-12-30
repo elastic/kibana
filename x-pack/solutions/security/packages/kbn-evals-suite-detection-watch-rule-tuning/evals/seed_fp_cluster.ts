@@ -852,6 +852,12 @@ export const seedRuleAndFpAlerts = async (
   const ruleName = `eval rule-tuning ${opaqueToken}`;
   const ruleId = `eval-rt-${opaqueToken}`;
 
+  // Checked before anything is created, so a fixture without a profile leaves nothing behind.
+  const entities = ENTITY_PROFILES[fixture.id] ?? [];
+  if (entities.length === 0) {
+    throw new Error(`No entity profile for fixture ${fixture.id}`);
+  }
+
   // 0. Remove a stale rule from a previous aborted run so the create below is idempotent.
   await fetch(`/api/detection_engine/rules?spaceId=default&rule_id=${encodeURIComponent(ruleId)}`, {
     method: 'DELETE',
@@ -908,10 +914,6 @@ export const seedRuleAndFpAlerts = async (
   const ruleRevision = rule?.revision ?? 0;
 
   // 2. Index the closed-FP alert cluster against the rule's real uuid.
-  const entities = ENTITY_PROFILES[fixture.id] ?? [];
-  if (entities.length === 0) {
-    throw new Error(`No entity profile for fixture ${fixture.id}`);
-  }
   const writtenAt = new Date(Date.now() - (withSourceEvents ? BACKTEST_ALERT_AGE_MS : 0));
   const docs = fixtureAlerts(fixture.id, fixture.ruleType, ruleName, writtenAt).map((alert) => ({
     ...baseAlert(seededUuid, ruleName, ruleId, ruleRevision, ruleScoring(fixture.id), writtenAt),

@@ -15,6 +15,7 @@ import {
 } from './constants';
 import { extractConversationId, toolSpanJoinClauses } from './evaluators/tool_routing';
 import type { RuleTuningVerdict } from './workflow_task';
+import { runThenRestore } from './run_then_restore';
 
 /**
  * The slice of `kbnClient` this module needs, declared structurally so the
@@ -258,18 +259,6 @@ export const pinInferenceFeatures = async ({
   return [...featureIds];
 };
 
-const restoreOrWarn = async (what: string, restore: () => Promise<unknown>, log: ToolingLog) => {
-  try {
-    await restore();
-  } catch (error) {
-    log.warning(
-      `Failed to restore ${what}, the stack keeps the eval's value: ${
-        error instanceof Error ? error.message : String(error)
-      }`
-    );
-  }
-};
-
 /** `pinWorkflowConnector` for the duration of `use`, then the previously saved value again. */
 export const withPinnedWorkflowConnector = async (
   args: Parameters<typeof pinWorkflowConnector>[0],
@@ -277,18 +266,21 @@ export const withPinnedWorkflowConnector = async (
 ): Promise<void> => {
   const { kbnClient, log, space } = args;
   const previous = await kbnClient.uiSettings.get(GEN_AI_DEFAULT_CONNECTOR_SETTING, { space });
-  try {
-    await use(await pinWorkflowConnector(args));
-  } finally {
-    await restoreOrWarn(
-      GEN_AI_DEFAULT_CONNECTOR_SETTING,
-      () =>
-        typeof previous === 'string'
-          ? kbnClient.uiSettings.update({ [GEN_AI_DEFAULT_CONNECTOR_SETTING]: previous }, { space })
-          : kbnClient.uiSettings.unset(GEN_AI_DEFAULT_CONNECTOR_SETTING, { space }),
-      log
-    );
-  }
+  await runThenRestore({
+    what: GEN_AI_DEFAULT_CONNECTOR_SETTING,
+    use: async () => use(await pinWorkflowConnector(args)),
+    restore: async () => {
+      if (typeof previous === 'string') {
+        await kbnClient.uiSettings.update(
+          { [GEN_AI_DEFAULT_CONNECTOR_SETTING]: previous },
+          { space }
+        );
+      } else {
+        await kbnClient.uiSettings.unset(GEN_AI_DEFAULT_CONNECTOR_SETTING, { space });
+      }
+    },
+    log,
+  });
 };
 
 /** `pinInferenceFeatures` for the duration of `use`, then the previous picks for those features. */
@@ -299,21 +291,18 @@ export const withPinnedInferenceFeatures = async (
   const { kbnClient, log, featureIds = PINNED_INFERENCE_FEATURE_IDS } = args;
   const pinned = new Set<string>(featureIds);
   const previous = await readInferenceFeatures(kbnClient);
-  try {
-    await use(await pinInferenceFeatures(args));
-  } finally {
-    await restoreOrWarn(
-      `inference features ${featureIds.join(', ')}`,
-      async () => {
-        const current = await readInferenceFeatures(kbnClient);
-        await writeInferenceFeatures(kbnClient, [
-          ...current.filter(({ feature_id: id }) => !pinned.has(id)),
-          ...previous.filter(({ feature_id: id }) => pinned.has(id)),
-        ]);
-      },
-      log
-    );
-  }
+  await runThenRestore({
+    what: `inference features ${featureIds.join(', ')}`,
+    use: async () => use(await pinInferenceFeatures(args)),
+    restore: async () => {
+      const current = await readInferenceFeatures(kbnClient);
+      await writeInferenceFeatures(kbnClient, [
+        ...current.filter(({ feature_id: id }) => !pinned.has(id)),
+        ...previous.filter(({ feature_id: id }) => pinned.has(id)),
+      ]);
+    },
+    log,
+  });
 };
 
 interface ChatModelCount {
