@@ -340,21 +340,30 @@ export const useEntityAnalyticsRoutes = () => {
     /**
      * Calculate and stores risk score for an entity
      */
-    const calculateEntityRiskScoreV2 = (params: RiskScoresEntityCalculationRequest) => {
+    const calculateEntityRiskScoreV2 = (
+      params: RiskScoresEntityCalculationRequest,
+      context?: KibanaExecutionContext
+    ) => {
       return http.fetch<RiskScoresEntityCalculationResponse>(RISK_SCORE_ENTITY_CALCULATION_V2_URL, {
         version: '1',
         method: 'POST',
         body: JSON.stringify(params),
+        context,
       });
     };
 
     /**
      * Get risk engine privileges
+     *
+     * Fetchers without request parameters take the execution context in an options object. When
+     * one is handed to `useQuery` by reference, react-query calls it with its own context object,
+     * which an options object ignores.
      */
-    const fetchRiskEnginePrivileges = () =>
+    const fetchRiskEnginePrivileges = ({ context }: { context?: KibanaExecutionContext } = {}) =>
       http.fetch<EntityAnalyticsPrivileges>(RISK_ENGINE_PRIVILEGES_URL, {
         version: '1',
         method: 'GET',
+        context,
       });
 
     /**
@@ -369,19 +378,21 @@ export const useEntityAnalyticsRoutes = () => {
     /**
      * Get Entity Store privileges
      */
-    const fetchEntityStorePrivileges = () =>
+    const fetchEntityStorePrivileges = ({ context }: { context?: KibanaExecutionContext } = {}) =>
       http.fetch<EntityAnalyticsPrivileges>(ENTITY_STORE_INTERNAL_PRIVILEGES_URL, {
         version: '1',
         method: 'GET',
+        context,
       });
 
     /**
      * Get Entity Store v2 privileges
      */
-    const fetchEntityStoreV2Privileges = () =>
+    const fetchEntityStoreV2Privileges = ({ context }: { context?: KibanaExecutionContext } = {}) =>
       http.fetch<EntityAnalyticsPrivileges>(ENTITY_STORE_ROUTES.internal.CHECK_PRIVILEGES, {
         version: ENTITY_STORE_API_VERSIONS.internal.v2,
         method: 'GET',
+        context,
       });
 
     /**
@@ -397,6 +408,7 @@ export const useEntityAnalyticsRoutes = () => {
     const createAssetCriticality = async (
       params: Pick<AssetCriticality, 'idField' | 'idValue' | 'criticalityLevel'> & {
         refresh?: 'wait_for';
+        context?: KibanaExecutionContext;
       }
     ): Promise<AssetCriticalityRecord> =>
       http.fetch<AssetCriticalityRecord>(ASSET_CRITICALITY_PUBLIC_URL, {
@@ -408,11 +420,13 @@ export const useEntityAnalyticsRoutes = () => {
           criticality_level: params.criticalityLevel,
           refresh: params.refresh,
         }),
+        context: params.context,
       });
 
     const deleteAssetCriticality = async (
       params: Pick<AssetCriticality, 'idField' | 'idValue'> & {
         refresh?: 'wait_for';
+        context?: KibanaExecutionContext;
       }
     ): Promise<{ deleted: true }> => {
       await http.fetch(ASSET_CRITICALITY_PUBLIC_URL, {
@@ -423,6 +437,7 @@ export const useEntityAnalyticsRoutes = () => {
           id_field: params.idField,
           refresh: params.refresh,
         },
+        context: params.context,
       });
 
       // spoof a response to allow us to better distnguish a delete from a create in use_asset_criticality.ts
@@ -526,19 +541,23 @@ export const useEntityAnalyticsRoutes = () => {
       );
     };
 
-    const fetchWatchlistsPrivileges = (): Promise<EntityAnalyticsPrivileges> =>
+    const fetchWatchlistsPrivileges = ({
+      context,
+    }: { context?: KibanaExecutionContext } = {}): Promise<EntityAnalyticsPrivileges> =>
       http.fetch<EntityAnalyticsPrivileges>(WATCHLISTS_PRIVILEGES_URL, {
         version: API_VERSIONS.public.v1,
         method: 'GET',
+        context,
       });
 
     /**
      * Fetches risk engine settings
      */
-    const fetchRiskEngineSettings = () =>
+    const fetchRiskEngineSettings = ({ context }: { context?: KibanaExecutionContext } = {}) =>
       http.fetch<ReadRiskEngineSettingsResponse>(RISK_ENGINE_SETTINGS_URL, {
         version: '1',
         method: 'GET',
+        context,
       });
 
     /**
@@ -552,12 +571,14 @@ export const useEntityAnalyticsRoutes = () => {
       });
 
     const updateSavedObjectConfiguration = (
-      params: ConfigureRiskEngineSavedObjectRequestBodyInput
+      params: ConfigureRiskEngineSavedObjectRequestBodyInput,
+      context?: KibanaExecutionContext
     ) =>
       http.fetch(RISK_ENGINE_CONFIGURE_SO_URL, {
         version: API_VERSIONS.public.v1,
         method: 'PUT',
         body: JSON.stringify(params),
+        context,
       });
 
     const fetchEntityDetailsHighlights = ({
@@ -695,23 +716,28 @@ export const useEntityAnalyticsRoutes = () => {
         }
       );
 
-    const updateWatchlistEntitySource = async (params: {
-      watchlistId: string;
-      entitySourceId: string;
-      body: UpdateWatchlistEntitySourceRequestBodyInput;
-    }) =>
+    const updateWatchlistEntitySource = async (
+      params: {
+        watchlistId: string;
+        entitySourceId: string;
+        body: UpdateWatchlistEntitySourceRequestBodyInput;
+      },
+      context?: KibanaExecutionContext
+    ) =>
       http.fetch<UpdateWatchlistEntitySourceResponse>(
         `${WATCHLISTS_URL}/${params.watchlistId}/entity_source/${params.entitySourceId}`,
         {
           version: API_VERSIONS.public.v1,
           method: 'PUT',
           body: JSON.stringify(params.body),
+          context,
         }
       );
 
     const searchWatchlistIndices = async (params: {
       query: string | undefined;
       signal?: AbortSignal;
+      context?: KibanaExecutionContext;
     }) =>
       http.fetch<string[]>(WATCHLISTS_INDICES_URL, {
         version: API_VERSIONS.public.v1,
@@ -720,11 +746,13 @@ export const useEntityAnalyticsRoutes = () => {
           searchQuery: params.query,
         },
         signal: params.signal,
+        context: params.context,
       });
 
     const uploadWatchlistCsv = async (
       watchlistId: string,
-      file: File
+      file: File,
+      context?: KibanaExecutionContext
     ): Promise<UploadWatchlistCsvResponse> => {
       const body = new FormData();
       body.append('file', file);
@@ -737,6 +765,7 @@ export const useEntityAnalyticsRoutes = () => {
             'Content-Type': undefined, // Lets the browser set the appropriate content type
           },
           body,
+          context,
         }
       );
     };
@@ -816,29 +845,41 @@ export const useEntityAnalyticsRoutes = () => {
         signal,
       });
 
-    const enableLeadGeneration = ({ connectorId }: { connectorId: string }) =>
+    const enableLeadGeneration = ({
+      connectorId,
+      context,
+    }: {
+      connectorId: string;
+      context?: KibanaExecutionContext;
+    }) =>
       http.fetch<{ success: boolean }>(ENABLE_LEAD_GENERATION_URL, {
         version: API_VERSIONS.internal.v1,
         method: 'POST',
         body: JSON.stringify({ connectorId }),
+        context,
       });
 
-    const disableLeadGeneration = () =>
+    const disableLeadGeneration = ({ context }: { context?: KibanaExecutionContext } = {}) =>
       http.fetch<{ success: boolean }>(DISABLE_LEAD_GENERATION_URL, {
         version: API_VERSIONS.internal.v1,
         method: 'POST',
+        context,
       });
 
-    const fetchLeadGenerationPrivileges = () =>
+    const fetchLeadGenerationPrivileges = ({
+      context,
+    }: { context?: KibanaExecutionContext } = {}) =>
       http.fetch<EntityAnalyticsPrivileges>(LEAD_GENERATION_PRIVILEGES_URL, {
         version: API_VERSIONS.internal.v1,
         method: 'GET',
+        context,
       });
 
-    const fetchAnomalyPrivileges = () =>
+    const fetchAnomalyPrivileges = ({ context }: { context?: KibanaExecutionContext } = {}) =>
       http.fetch<EntityAnalyticsPrivileges>(ENTITY_ANOMALY_PRIVILEGES_INTERNAL_URL, {
         version: API_VERSIONS.internal.v1,
         method: 'GET',
+        context,
       });
 
     const fetchAnomalySummary = ({
