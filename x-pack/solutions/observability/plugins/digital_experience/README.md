@@ -1378,30 +1378,6 @@ keep an unused `digital-experience-sessions-1` index, which can be deleted. Dele
 `digital-experience-sessions` index template before enabling sessions again, so it does not conflict
 with the new `digital-experience-sessions-browser` template.
 
-#### How the summary differs from the transform's
-
-The task was meant to keep the transform's schema so readers would not change. It does not, and the
-summary document and the index template are the contract the readers use now, not the transform's:
-
-- **Removed:** `error_count`, `has_error` and `error.message`. JS errors are `js_error_count`, and
-  failed requests `http_failed_request_count`, each counted on its own.
-- **Added counts and issues:** `frustration_count`, `rage_click_count`, `dead_click_count`,
-  `error_click_count`, `frustration_targets`, `frustration_pages`, and the pages and routes of the
-  latest JS errors and failed requests (`js_error_routes`, `failed_request_routes`).
-- **Added journey routes:** `entry_route`, `exit_route` and `journey_routes`, beside the page paths,
-  as the events' route when they report one.
-- **Added measures:** `http_request_duration` (`sum_ms`, `count`), `load_time` (`p75`, `count`,
-  `histogram`) and `web_vital_histograms`, histograms of the sessions' samples for percentiles over many
-  sessions.
-- **Added identity and display:** `session.sampling_rate`, `service.version`, `has_replay`,
-  `kibana_url` and `search`, the `wildcard` field behind the session search.
-- **Storage:** one index per platform and week, `digital-experience-sessions-browser-<version>-<week>`,
-  sorted by `start_time` descending, instead of a single `digital-experience-sessions-<version>`.
-
-`SESSIONS_VERSION` is `1` and has never changed, as sessions have not shipped. The first change to
-the document or its mappings bumps it, and what that does to older indices, readers and a mixed
-cluster is tracked separately in elastic/kibana#305338.
-
 Each run:
 
 1. Takes the events since its checkpoint, up to a minute ago (the sync delay), in windows.
@@ -1494,6 +1470,30 @@ Until a probe reflects late events, a session can look short or missing:
 - A session whose late events aren't summarized yet shows its old event count, start and replay
   flag, while its pages and timeline already read the raw events. Late events from before its start
   fall outside its timeline until the rebuild moves the start back.
+
+#### How the summary differs from the transform's
+
+The task was meant to keep the transform's schema so readers would not change. It does not, and the
+summary document and the index template are the contract the readers use now, not the transform's:
+
+- **Removed:** `error_count`, `has_error` and `error.message`. JS errors are `js_error_count`, and
+  failed requests `http_failed_request_count`, each counted on its own.
+- **Added counts and issues:** `frustration_count`, `rage_click_count`, `dead_click_count`,
+  `error_click_count`, `frustration_targets`, `frustration_pages`, and the pages and routes of the
+  latest JS errors and failed requests (`js_error_routes`, `failed_request_routes`).
+- **Added journey routes:** `entry_route`, `exit_route` and `journey_routes`, beside the page paths,
+  as the events' route when they report one.
+- **Added measures:** `http_request_duration` (`sum_ms`, `count`), `load_time` (`p75`, `count`,
+  `histogram`) and `web_vital_histograms`, histograms of the sessions' samples for percentiles over many
+  sessions.
+- **Added identity and display:** `session.sampling_rate`, `service.version`, `has_replay`,
+  `kibana_url` and `search`, the `wildcard` field behind the session search.
+- **Storage:** one index per platform and week, `digital-experience-sessions-browser-<version>-<week>`,
+  sorted by `start_time` descending, instead of a single `digital-experience-sessions-<version>`.
+
+`SESSIONS_VERSION` is `1` and has never changed, as sessions have not shipped. The first change to
+the document or its mappings bumps it, and what that does to older indices, readers and a mixed
+cluster is tracked separately in elastic/kibana#305338.
 
 ### Where summaries are stored, and how they are deleted
 
