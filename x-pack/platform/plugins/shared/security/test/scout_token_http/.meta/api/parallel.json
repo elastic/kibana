@@ -1,0 +1,411 @@
+{
+  "sha1": "ed24bc1bbbb55095fd9ea0cdeb0bacc05843a35a",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "956fa9b7c156a14-1f4b3f80ed9a877",
+      "title": "Bearer authentication: expired access token rejects expired access token via authorization Bearer header",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/bearer_expired_token.spec.ts",
+        "line": 24,
+        "column": 27
+      }
+    },
+    {
+      "id": "956fa9b7c156a14-bac3cab3c79bdae",
+      "title": "Bearer authentication: expired access token expired token error should include appropriate `reason`",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/bearer_expired_token.spec.ts",
+        "line": 39,
+        "column": 27
+      }
+    },
+    {
+      "id": "30e44209fecf03b-aef5380c7351f51",
+      "title": "JWT bearer authentication accepts valid JWT (with secret) via authorization Bearer header",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/bearer_jwt.spec.ts",
+        "line": 35,
+        "column": 91
+      }
+    },
+    {
+      "id": "30e44209fecf03b-dc639fc3fd3a455",
+      "title": "JWT bearer authentication accepts valid JWT (without secret) via authorization Bearer header",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/bearer_jwt.spec.ts",
+        "line": 46,
+        "column": 14
+      }
+    },
+    {
+      "id": "30e44209fecf03b-40d2c498df01f91",
+      "title": "JWT bearer authentication accepts valid JWT and non-JWT tokens that do not require secret but the secret was supplied",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/bearer_jwt.spec.ts",
+        "line": 57,
+        "column": 9
+      }
+    },
+    {
+      "id": "30e44209fecf03b-e29ecdb840199f4",
+      "title": "JWT bearer authentication rejects invalid JWT",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/bearer_jwt.spec.ts",
+        "line": 82,
+        "column": 13
+      }
+    },
+    {
+      "id": "30e44209fecf03b-d01dfd048c70920",
+      "title": "JWT bearer authentication rejects invalid JWT secret",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/bearer_jwt.spec.ts",
+        "line": 102,
+        "column": 11
+      }
+    },
+    {
+      "id": "30e44209fecf03b-d28bbd3df2aa1c6",
+      "title": "JWT bearer authentication rejects JWT with required, but missing secret",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/bearer_jwt.spec.ts",
+        "line": 126,
+        "column": 25
+      }
+    },
+    {
+      "id": "2deee8ed5a010c5-e51e5dff78c264b",
+      "title": "Bearer authentication: post-authentication failures correctly handles unexpected post-authentication errors",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/bearer_post_authentication.spec.ts",
+        "line": 22,
+        "column": 7
+      }
+    },
+    {
+      "id": "8cea35554d0b371-81619ebb5ea2794",
+      "title": "Token authentication: login accepts valid login credentials as 200 status",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_login.spec.ts",
+        "line": 18,
+        "column": 93
+      }
+    },
+    {
+      "id": "8cea35554d0b371-bc3f0b1750b0e71",
+      "title": "Token authentication: login sets HttpOnly cookie with valid login",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_login.spec.ts",
+        "line": 21,
+        "column": 13
+      }
+    },
+    {
+      "id": "8cea35554d0b371-62569bb9a231800",
+      "title": "Token authentication: login rejects without kbn-xsrf header as 400 status even if credentials are valid",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_login.spec.ts",
+        "line": 29,
+        "column": 13
+      }
+    },
+    {
+      "id": "8cea35554d0b371-8282cd774a3a9ba",
+      "title": "Token authentication: login rejects without credentials as 400 status",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_login.spec.ts",
+        "line": 41,
+        "column": 7
+      }
+    },
+    {
+      "id": "8cea35554d0b371-b52a6cbbef27a24",
+      "title": "Token authentication: login rejects without password as 400 status",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_login.spec.ts",
+        "line": 46,
+        "column": 9
+      }
+    },
+    {
+      "id": "8cea35554d0b371-54babcf9f148027",
+      "title": "Token authentication: login rejects without username as 400 status",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_login.spec.ts",
+        "line": 61,
+        "column": 73
+      }
+    },
+    {
+      "id": "8cea35554d0b371-3ec0954cbaab4bc",
+      "title": "Token authentication: login rejects invalid credentials as 401 status",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_login.spec.ts",
+        "line": 73,
+        "column": 5
+      }
+    },
+    {
+      "id": "460f672cc9f2d40-8b1accc6bc46907",
+      "title": "Token authentication: logout redirects to login",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_logout.spec.ts",
+        "line": 13,
+        "column": 94
+      }
+    },
+    {
+      "id": "460f672cc9f2d40-8d54e0ab787baa7",
+      "title": "Token authentication: logout unsets the session cookie",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_logout.spec.ts",
+        "line": 19,
+        "column": 7
+      }
+    },
+    {
+      "id": "460f672cc9f2d40-eafff97637f0379",
+      "title": "Token authentication: logout invalidates the session cookie in case it is replayed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_logout.spec.ts",
+        "line": 29,
+        "column": 33
+      }
+    },
+    {
+      "id": "705e4b43c3494b4-9c793be940a5cc7",
+      "title": "Token authentication: minimal authentication with an expired access token should support minimal authentication even when access token is expired",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_minimal_authentication_expired.spec.ts",
+        "line": 30,
+        "column": 9
+      }
+    },
+    {
+      "id": "c429e7888634068-8a44acc03b39f65",
+      "title": "Token authentication: minimal authentication should support minimal authentication",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_minimal_authentication.spec.ts",
+        "line": 16,
+        "column": 9
+      }
+    },
+    {
+      "id": "c429e7888634068-60d654155ab156c",
+      "title": "Token authentication: minimal authentication should support minimal authentication with `kbn-auth-full` header forcing full authentication",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_minimal_authentication.spec.ts",
+        "line": 41,
+        "column": 27
+      }
+    },
+    {
+      "id": "68baecb76613b51-57628cb961c282f",
+      "title": "Token authentication: token refresh in the post-authentication stage (custom client) expired access token should be automatically refreshed by the custom client",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_refresh_client_custom.spec.ts",
+        "line": 22,
+        "column": 11
+      }
+    },
+    {
+      "id": "68baecb76613b51-6f751736c74eedd",
+      "title": "Token authentication: token refresh in the post-authentication stage (custom client) expired access token should be automatically refreshed by the custom client even for multiple concurrent requests",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_refresh_client_custom.spec.ts",
+        "line": 30,
+        "column": 9
+      }
+    },
+    {
+      "id": "00ec6635ab6e7e1-a52f3a1e3c94b9d",
+      "title": "Token authentication: token refresh in the post-authentication stage (request-context client) expired access token should be automatically refreshed by the request-context client",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_refresh_client_request_context.spec.ts",
+        "line": 22,
+        "column": 11
+      }
+    },
+    {
+      "id": "00ec6635ab6e7e1-2ba9c603bcc8efc",
+      "title": "Token authentication: token refresh in the post-authentication stage (request-context client) expired access token should be automatically refreshed by the request-context client even for multiple concurrent requests",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_refresh_client_request_context.spec.ts",
+        "line": 30,
+        "column": 9
+      }
+    },
+    {
+      "id": "53afc0a33fb9eab-0f9e8e36085b910",
+      "title": "Token authentication: token refresh in the post-authentication stage (start-contract client) expired access token should be automatically refreshed by the start-contract client",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_refresh_client_start_contract.spec.ts",
+        "line": 22,
+        "column": 11
+      }
+    },
+    {
+      "id": "53afc0a33fb9eab-894e14188be86b9",
+      "title": "Token authentication: token refresh in the post-authentication stage (start-contract client) expired access token should be automatically refreshed by the start-contract client even for multiple concurrent requests",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_refresh_client_start_contract.spec.ts",
+        "line": 30,
+        "column": 9
+      }
+    },
+    {
+      "id": "cc116fd64473198-2bc134c1ac2f4a9",
+      "title": "Token authentication: API access with expired access token expired access token should be automatically refreshed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_session_refresh.spec.ts",
+        "line": 24,
+        "column": 9
+      }
+    },
+    {
+      "id": "00cfd5f6544828c-ad1c10c51d156aa",
+      "title": "Token authentication: session accepts valid session cookie",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_session.spec.ts",
+        "line": 13,
+        "column": 95
+      }
+    },
+    {
+      "id": "00cfd5f6544828c-e03a2250644da17",
+      "title": "Token authentication: session accepts multiple requests for a single valid session cookie",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/security/test/scout_token_http/api/parallel_tests/token_session.spec.ts",
+        "line": 14,
+        "column": 89
+      }
+    }
+  ]
+}

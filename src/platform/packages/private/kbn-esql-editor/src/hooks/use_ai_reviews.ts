@@ -24,7 +24,7 @@ interface UseAiReviewsParams {
   editorModel: MutableRefObject<monaco.editor.ITextModel | undefined>;
   http: CoreStart['http'];
   notifications: CoreStart['notifications'];
-  isNlToEsqlEnabled: boolean;
+  isAiAvailable: boolean;
   onUpdateAndSubmitQuery: (query: string, source: QuerySource) => void;
   telemetryService: ESQLEditorTelemetryService;
   expandToFitContent: () => void;
@@ -43,7 +43,7 @@ export const useAiReviews = ({
   editorModel,
   http,
   notifications,
-  isNlToEsqlEnabled,
+  isAiAvailable,
   onUpdateAndSubmitQuery,
   telemetryService,
   expandToFitContent,
@@ -75,7 +75,7 @@ export const useAiReviews = ({
     editorModel,
     http,
     notifications,
-    isEnabled: isNlToEsqlEnabled,
+    isEnabled: isAiAvailable,
     onSubmit: runAcceptedQuery,
     clearGhostHintRef,
     telemetryService,
@@ -90,7 +90,7 @@ export const useAiReviews = ({
     editorRef,
     editorModel,
     isReviewActiveRef,
-    isEnabled: isNlToEsqlEnabled,
+    isEnabled: isAiAvailable,
     isGeneratingRef,
     clearGhostHintRef,
   });
@@ -100,7 +100,7 @@ export const useAiReviews = ({
     editorModel,
     http,
     notifications,
-    isEnabled: isNlToEsqlEnabled,
+    isEnabled: isAiAvailable,
     onSubmit: runAcceptedQuery,
     telemetryService,
     onAfterInsert: expandToFitContent,

@@ -9,8 +9,6 @@ import type { IRuleTypeAlerts } from '@kbn/alerting-plugin/server';
 import type { AttackDiscoveryAlertDocument } from '@kbn/elastic-assistant-common';
 import { attackDiscoveryAlertFieldMap } from './fields/field_map';
 
-export const SECURITY_APP_PATH = `/app/security` as const;
-
 export const ATTACK_DISCOVERY_ALERTS_CONTEXT = 'security.attack.discovery' as const;
 
 export const ATTACK_DISCOVERY_ALERTS_AAD_CONFIG: IRuleTypeAlerts<AttackDiscoveryAlertDocument> = {

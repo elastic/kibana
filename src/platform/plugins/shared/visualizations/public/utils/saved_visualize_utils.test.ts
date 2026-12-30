@@ -404,6 +404,24 @@ describe('saved_visualize_utils', () => {
       ]);
     });
 
+    it('applies excluded tags before limiting the results without requiring included tags', async () => {
+      const props = testProps();
+      await findListItems(
+        { get: mockGetTypes, getAliases: mockGetAliases },
+        props.search,
+        10000,
+        undefined,
+        [{ id: 'excluded-tag' }]
+      );
+
+      expect(mockFindContent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          limit: 10000,
+          tags: { included: undefined, excluded: ['excluded-tag'] },
+        })
+      );
+    });
+
     it('uses type-specific toListItem function, if available', async () => {
       const props = testProps();
 

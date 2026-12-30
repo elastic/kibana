@@ -16,7 +16,7 @@ interface BaseDiscoveryNode {
   level: LevelId;
   /** The group the node is in, or is. Decides its color. */
   groupId: GroupId;
-  /** What the node was built from: group id, KI type, or `<index>:<id>` for a KI. */
+  /** What the node was built from: group id, KI type, or the KI id. */
   key: string;
   label: string;
   count?: number;
@@ -38,10 +38,12 @@ export interface TypeNode extends BaseDiscoveryNode {
 
 export interface KiNode extends BaseDiscoveryNode {
   level: 'ki';
+  /** The type node the KI is packed in. */
+  parentId: string;
   /** Radius of the drawn dot, once placed in its cell. `r` is the room around it, for the label. */
   dotR?: number;
   /** Where to fetch the document, so nothing parses it back out of `key`. */
-  ki: Pick<KiListItem, 'id' | 'index'>;
+  ki: Pick<KiListItem, 'id'>;
 }
 
 export type DiscoveryNode = GroupNode | TypeNode | KiNode;
@@ -56,10 +58,29 @@ export interface RenderedNode {
   node: DiscoveryNode;
   /** On the focus path: it holds the children being shown, so it has no label or click. */
   isContainer: boolean;
-  /** The focused node. */
+  /** The focused node, or the selected KI. */
   isSelected: boolean;
-  /** Outside the focused node and its path, so it fades out. */
+  /** Outside the focused node and its path, or a KI unrelated to the selected KI, so it fades out. */
   isDimmed: boolean;
   /** Whether its label is drawn below the shape. */
   isLabelVisible: boolean;
+}
+
+/** A reference from the selected KI to another KI. */
+export interface DiscoveryEdge {
+  id: string;
+  /** Node the edge starts at: the selected KI. */
+  sourceId: string;
+  /** Node the edge ends at: the referenced KI, or its type or group when that KI is not drawn. */
+  targetId: string;
+  /** Group of the target node. Decides the edge color. */
+  targetGroupId: GroupId;
+  /** Title of the referenced KI. */
+  label: string;
+  /** Relationship type from the connections API, e.g. `hosts` or `about`. */
+  relation: string;
+  /** Referenced KIs the edge stands for. Above 1 when undrawn KIs share a type or group node. */
+  count: number;
+  /** Where a click goes: focus `focusId`, then select `kiNodeId` when the edge stands for one KI. */
+  destination: { focusId: string; kiNodeId?: string };
 }

@@ -210,6 +210,7 @@ export interface EsWorkflowExecution {
   traceId?: string; // APM trace ID for observability
   entryTransactionId?: string; // APM root transaction ID for trace embeddable
   concurrencyGroupKey?: string; // Evaluated concurrency group key for grouping executions
+  quotaKey?: string | null;
   queueMetrics?: QueueMetrics; // Queue delay metrics for observability
   /** IDs of all step executions, enables O(1) mget lookup instead of search */
   stepExecutionIds?: string[];
@@ -394,6 +395,8 @@ export type WorkflowExecutionListItemDto = Omit<
 > & {
   tags?: string[];
   managed?: boolean;
+  /** Display name of `executedBy` captured at trigger time from `executedByUser.name`. */
+  executedByName?: string;
 };
 
 export interface WorkflowExecutionListDto {
@@ -692,6 +695,8 @@ export interface ConnectorInstance {
   name: string;
   isPreconfigured: boolean;
   isDeprecated: boolean;
+  /** Undefined when not known; empty when no actions are available. */
+  supportedSubActions?: string[];
   config?: ConnectorInstanceConfig;
   connectorType?: string;
   isInferenceEndpoint?: boolean;

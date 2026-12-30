@@ -135,7 +135,7 @@ pageLoadAssetSize:
   monitoring: 22416
   navigation: 14840
   newsfeed: 10708
-  nightshift: 5665
+  nightshift: 6544
   nightshiftDetection: 1500
   nightshiftInvestigations: 9405
   nightshiftSources: 3928
@@ -239,5 +239,5 @@ pageLoadAssetSize:
   watcher: 5497
   webCrawler: 3000
   workflowsExtensions: 46515
-  workflowsForms: 1541
-  workflowsManagement: 41800
+  workflowsForms: 1857
+  workflowsManagement: 46020

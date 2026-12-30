@@ -135,6 +135,7 @@ export class StatusRuleExecutor {
     const configIds = await queryFilterMonitors({
       spaceId: this.options.spaceId,
       esClient: this.esClient,
+      soClient: this.soClient,
       ruleParams: this.params,
     });
 
@@ -184,9 +185,7 @@ export class StatusRuleExecutor {
     const { enabledMonitorQueryIds, maxPeriod, monitorLocationIds, monitorsData } =
       await this.init();
 
-    const range = this.getRange(maxPeriod);
-
-    const { numberOfChecks } = getConditionType(this.params.condition);
+    const { numberOfChecks, useLatestChecks } = getConditionType(this.params.condition);
 
     if (enabledMonitorQueryIds.length === 0) {
       const staleDownConfigs = this.markDeletedConfigs(prevDownConfigs);
@@ -219,7 +218,8 @@ export class StatusRuleExecutor {
     const currentStatus = await queryMonitorStatusAlert({
       esClient: this.esClient,
       monitorLocationIds: listOfLocationAfterFilter,
-      range,
+      getRange: this.getRange,
+      isRangeByPeriod: useLatestChecks,
       monitorQueryIds: enabledMonitorQueryIds,
       numberOfChecks,
       includeRetests: this.params.condition?.includeRetests,

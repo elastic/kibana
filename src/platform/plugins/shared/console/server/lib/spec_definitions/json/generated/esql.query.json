@@ -119,7 +119,8 @@
             true,
             false
           ]
-        }
+        },
+        "param_any_value": ""
       }
     },
     "methods": [

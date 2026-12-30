@@ -137,6 +137,20 @@ describe('schedule_workflow_run_task', () => {
       });
     });
 
+    it('frees the quota of a run that never started', async () => {
+      getWorkflowExecutionById.mockImplementation(async (id: string) => ({
+        id,
+        ...(id === 'exec-a' && { quotaKey: 'alert' }),
+      }));
+
+      await bulkScheduleRunTasksOrMarkFailed(deps, tasks, request);
+
+      expect(bulkUpdateWorkflowExecutions).toHaveBeenCalledWith([
+        { ...failedUpdate('exec-a'), quotaKey: null },
+        failedUpdate('exec-b'),
+      ]);
+    });
+
     it('passes each loaded execution and the failed write to the publisher', async () => {
       getWorkflowExecutionById.mockImplementation(async (id: string) =>
         id === 'exec-a'

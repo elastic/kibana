@@ -11,9 +11,9 @@
 // The generate_esql_command_docs.ts script will convert this to TSX with React components
 
 export const processingCommandsIntro = {
-  labelKey: 'languageDocumentation.documentationESQL.processingCommands',
+  labelKey: 'esqlEditor.documentationESQL.processingCommands',
   labelDefaultMessage: 'Processing commands',
-  descriptionKey: 'languageDocumentation.documentationESQL.processingCommandsDescription',
+  descriptionKey: 'esqlEditor.documentationESQL.processingCommandsDescription',
   descriptionDefaultMessage: `Processing commands change an input table by adding, removing, or changing rows and columns. ES|QL supports the following processing commands.`,
 };
 

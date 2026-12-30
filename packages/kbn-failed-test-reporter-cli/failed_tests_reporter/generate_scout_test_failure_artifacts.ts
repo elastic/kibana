@@ -14,6 +14,8 @@ import { createHash } from 'crypto';
 import fs from 'fs';
 import { globby } from 'globby';
 import type { BuildkiteMetadata } from './buildkite_metadata';
+import type { ExistingFailedTestIssues } from './existing_failed_test_issues';
+import type { ScoutTestFailureExtended } from './get_scout_failures';
 import {
   SCOUT_GITHUB_ISSUES_FILENAME,
   type ScoutGithubIssueDetails,
@@ -33,12 +35,84 @@ const loadGithubIssues = (dirPath: string): Record<string, ScoutGithubIssueDetai
   return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
 };
 
+interface SummaryEntry {
+  name: string;
+  htmlReportFilename: string;
+  /** Set for tests that failed, then passed on a retry, along with the fields below. */
+  flaky?: boolean;
+  target?: string;
+  suite?: string;
+  title?: string;
+  location?: string;
+}
+
+const getFailureId = ({ htmlReportFilename }: SummaryEntry): string =>
+  Path.basename(htmlReportFilename, '.html');
+
+/** The flaky tests of the summaries, as failures the issue lookup can identify. */
+const getFlakyTests = (summaryData: SummaryEntry[]): ScoutTestFailureExtended[] =>
+  summaryData.flatMap((entry) => {
+    const { flaky, target, suite, title, location } = entry;
+    if (!flaky || !target || !suite || !title || !location) {
+      return [];
+    }
+    return [
+      {
+        id: getFailureId(entry),
+        classname: suite,
+        name: title,
+        target,
+        location,
+        // the lookup does not read the rest
+        failure: '',
+        likelyIrrelevant: false,
+        time: '0',
+        duration: 0,
+        owners: '',
+      },
+    ];
+  });
+
+/** Finds the issue tracking each flaky test, by test id, without updating it. */
+const findFlakyTestIssues = async (
+  flakyTests: ScoutTestFailureExtended[],
+  existingIssues: ExistingFailedTestIssues,
+  log: ToolingLog
+): Promise<Map<string, string>> => {
+  const issues = new Map<string, string>();
+  if (flakyTests.length === 0) {
+    return issues;
+  }
+
+  try {
+    await existingIssues.loadForFailures(flakyTests);
+  } catch (error) {
+    log.warning(`Unable to look up the issues of flaky Scout tests: ${error}`);
+    return issues;
+  }
+
+  for (const flakyTest of flakyTests) {
+    const issue =
+      existingIssues.getSuiteIssueForFailure(flakyTest) ?? existingIssues.getForFailure(flakyTest);
+    if (issue) {
+      issues.set(flakyTest.id, issue.github.htmlUrl);
+    }
+  }
+  return issues;
+};
+
 export async function generateScoutTestFailureArtifacts({
   log,
   bkMeta,
+  existingIssues,
+  flakyOnly = false,
 }: {
   log: ToolingLog;
   bkMeta: BuildkiteMetadata;
+  /** Used to link flaky tests to the issue that tracks them. */
+  existingIssues?: ExistingFailedTestIssues;
+  /** Only write the artifacts of tests that failed, then passed on a retry. */
+  flakyOnly?: boolean;
 }) {
   log.info('Searching for Scout test failure reports');
 
@@ -52,6 +126,7 @@ export async function generateScoutTestFailureArtifacts({
   }
 
   log.info(`Found ${dirs.length} directories matching pattern: ${SCOUT_TEST_FAILURE_DIR_PATTERN}`);
+  const reports: Array<{ dirPath: string; summaryData: SummaryEntry[] }> = [];
   for (const dirPath of dirs) {
     const summaryFilePath = Path.join(dirPath, SUMMARY_REPORT_FILENAME);
     // Check if summary JSON exists
@@ -59,18 +134,34 @@ export async function generateScoutTestFailureArtifacts({
       log.info(`Summary file not found in: ${dirPath}, skipping artifact generation`);
       continue;
     }
+    reports.push({ dirPath, summaryData: JSON.parse(fs.readFileSync(summaryFilePath, 'utf-8')) });
+  }
 
-    const summaryData: Array<{ name: string; htmlReportFilename: string }> = JSON.parse(
-      fs.readFileSync(summaryFilePath, 'utf-8')
-    );
+  const flakyTestIssues = existingIssues
+    ? await findFlakyTestIssues(
+        getFlakyTests(reports.flatMap(({ summaryData }) => summaryData)),
+        existingIssues,
+        log
+      )
+    : new Map<string, string>();
+
+  for (const { dirPath, summaryData } of reports) {
     const githubIssues = loadGithubIssues(dirPath);
 
     log.info(`Creating failure artifacts for report in ${dirPath}`);
-    for (const { name, htmlReportFilename } of summaryData) {
+    for (const entry of summaryData) {
+      const { name, htmlReportFilename, flaky } = entry;
+      if (flakyOnly && !flaky) {
+        continue;
+      }
       const htmlFilePath = Path.join(dirPath, htmlReportFilename);
       const failureHTML = fs.readFileSync(htmlFilePath, 'utf-8');
-      const failureId = Path.basename(htmlReportFilename, '.html');
-      const { githubIssue, failureCount, infraReason } = githubIssues[failureId] ?? {};
+      const failureId = getFailureId(entry);
+      const {
+        githubIssue = flakyTestIssues.get(failureId),
+        failureCount,
+        infraReason,
+      } = githubIssues[failureId] ?? {};
 
       const hash = createHash('sha256').update(name).digest('hex');
       const filenameBase = `${
@@ -86,6 +177,7 @@ export async function generateScoutTestFailureArtifacts({
           url: bkMeta.url,
           jobUrl: bkMeta.jobUrl,
           jobName: bkMeta.jobName,
+          ...(flaky ? { flaky } : {}),
           ...(githubIssue ? { githubIssue } : {}),
           ...(failureCount !== undefined ? { failureCount } : {}),
           ...(infraReason ? { infraReason } : {}),

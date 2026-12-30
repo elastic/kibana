@@ -146,6 +146,7 @@ dependsOn:
   - '@kbn/core-test-helpers-model-versions'
   - '@kbn/kibana-utils-common'
   - '@kbn/kibana-utils-browser'
+  - '@kbn/core-saved-objects-base-server-mocks'
 tags:
   - plugin
   - prod

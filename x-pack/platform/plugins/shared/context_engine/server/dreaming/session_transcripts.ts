@@ -8,10 +8,12 @@
 import { ExecutionError } from '@kbn/workflows/server';
 import type { DreamingMemory } from '../../common/step_types/dreaming_memory';
 import { toIsoDate } from '../../common/validation';
-import type {
-  SessionEventPosition,
-  SessionEventsService,
-  StoredSessionEvent,
+import {
+  MISSING_SEQ,
+  type SessionEventPosition,
+  type SessionEventsAfter,
+  type SessionEventsService,
+  type StoredSessionEvent,
 } from '../session_events/types';
 import { SESSION_TURN_ID_PREFIX } from './ids';
 import { estimateTokens } from './transcript_batches';
@@ -110,19 +112,21 @@ export const toMemory = (
 };
 
 /** The cursor of a read that stopped after an event: where the next read continues. */
-export const encodeAfter = ({
-  sessionId,
-  eventId,
-}: Pick<SessionEventPosition, 'sessionId' | 'eventId'>) => JSON.stringify([sessionId, eventId]);
+export const encodeAfter = ({ sessionId, seq, eventId }: SessionEventsAfter): string =>
+  JSON.stringify([sessionId, seq, eventId]);
 
-export const decodeAfter = (after: string): { sessionId: string; eventId: string } | undefined => {
+/** Reads a cursor back. One saved without a `seq` restarts its session, so no event is skipped. */
+export const decodeAfter = (after: string): SessionEventsAfter | undefined => {
   try {
     const parsed: unknown = JSON.parse(after);
-    return Array.isArray(parsed) &&
-      parsed.length === 2 &&
-      typeof parsed[0] === 'string' &&
-      typeof parsed[1] === 'string'
-      ? { sessionId: parsed[0], eventId: parsed[1] }
+    if (!Array.isArray(parsed) || typeof parsed[0] !== 'string') {
+      return undefined;
+    }
+    if (parsed.length === 2 && typeof parsed[1] === 'string') {
+      return { sessionId: parsed[0], seq: MISSING_SEQ, eventId: '' };
+    }
+    return parsed.length === 3 && Number.isSafeInteger(parsed[1]) && typeof parsed[2] === 'string'
+      ? { sessionId: parsed[0], seq: parsed[1], eventId: parsed[2] }
       : undefined;
   } catch {
     return undefined;
@@ -217,7 +221,7 @@ export const readSessionTranscripts = async ({
     throw new ExecutionError({
       type: 'ValidationError',
       message:
-        "'after' must be the resume_after of an earlier read: a JSON pair of session id and event id",
+        "'after' must be the resume_after of an earlier read: a JSON array of session id, seq and event id",
       retryable: false,
     });
   }
