@@ -13,26 +13,34 @@ import {
 } from './helpers';
 
 describe('source API key helpers', () => {
-  const sourceResource = createSourceResource('my-otlp');
+  const sourceId = 'my-otlp';
+
+  it.each([
+    ['otlp', 'source:otlp:my-source:*'],
+    ['async-bulk', 'source:bulk:my-source:*'],
+    ['prometheus-remote-write', 'source:prw:my-source:*'],
+  ] as const)('builds the protocol-scoped resource for a %s source', (sourceTypeSlug, expected) => {
+    expect(createSourceResource({ sourceTypeSlug, sourceId: 'my-source' })).toBe(expected);
+  });
 
   it('scopes a managed source key to the streams application write privilege on its source', () => {
-    expect(createSourceApiKeyRoleDescriptors({ sourceTypeSlug: 'otlp', sourceResource })).toEqual({
+    expect(createSourceApiKeyRoleDescriptors({ sourceTypeSlug: 'otlp', sourceId })).toEqual({
       streams_source_writer: {
         applications: [
-          { application: 'streams', privileges: ['write'], resources: ['source:my-otlp'] },
+          { application: 'streams', privileges: ['write'], resources: ['source:otlp:my-otlp:*'] },
         ],
       },
     });
   });
 
   it('checks that the minting user holds what the key will carry, plus manage_own_api_key', () => {
-    expect(createSourceApiKeyPrivilegeCheck({ sourceTypeSlug: 'otlp', sourceResource })).toEqual({
+    expect(createSourceApiKeyPrivilegeCheck({ sourceTypeSlug: 'otlp', sourceId })).toEqual({
       cluster: ['manage_own_api_key'],
       application: [
-        { application: 'streams', privileges: ['write'], resources: ['source:my-otlp'] },
+        { application: 'streams', privileges: ['write'], resources: ['source:otlp:my-otlp:*'] },
       ],
     });
-    expect(createSourceApiKeyPrivilegeCheck({ sourceTypeSlug: 'bulk', sourceResource })).toEqual({
+    expect(createSourceApiKeyPrivilegeCheck({ sourceTypeSlug: 'bulk', sourceId })).toEqual({
       cluster: ['manage_own_api_key'],
       index: [{ names: ['*'], privileges: ['auto_configure', 'write'] }],
     });
