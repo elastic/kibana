@@ -22,6 +22,12 @@ export const WORKFLOW_FORM_PATH = `${WORKFLOW_FORM_APP_ROUTE}/{formLinkId}`;
 /** The JSON API of a form. GET returns the form definition. POST submits the form. */
 export const WORKFLOW_FORM_API_PATH = '/internal/workflows/forms/{formLinkId}';
 
+/**
+ * The largest JSON body of a submit, in bytes, for a form and for the form of a `waitForInput`
+ * step. The submit routes reject a larger body with a 413, and the form app checks it first.
+ */
+export const WORKFLOW_FORM_BODY_MAX_BYTES = 64 * 1024;
+
 /** What the form app needs to draw the form. Never the workflow steps or YAML. */
 export interface WorkflowFormDefinition {
   title: string;
