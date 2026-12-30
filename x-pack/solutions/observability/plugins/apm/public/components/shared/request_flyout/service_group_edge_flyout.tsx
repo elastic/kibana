@@ -134,6 +134,11 @@ export function ServiceGroupEdgeFlyout({
     };
   }, [active.connections, active.sourceLabel, active.targetLabel]);
   const chartConnection = chart.connection;
+  // The flyout of a connection to several resources, or to none, has no latency map.
+  const connectionsFollowSelection = active.connections.every(
+    (connection) =>
+      !connection.isGrouped && groupEdgeConnectionResources(connection).resources.length > 0
+  );
   const selectedEdge = useMemo((): ServiceMapEdge | null => {
     if (!openConnection) {
       return null;
@@ -234,7 +239,7 @@ export function ServiceGroupEdgeFlyout({
                 <div data-test-subj="serviceGroupEdgeConnections">
                   <RequestFlyoutKeyMetrics allowLatencyMap />
                   <EuiSpacer size="m" />
-                  <GroupEdgeSelectionNote />
+                  <GroupEdgeSelectionNote connectionsFollowSelection={connectionsFollowSelection} />
                   {!stats.isLoading && !stats.hasError && (
                     <GroupEdgePartialBanner
                       coveredConnections={stats.coveredConnections}
@@ -279,7 +284,11 @@ export function ServiceGroupEdgeFlyout({
 }
 
 /** While the latency map has a selection, says that the summary and the list do not follow it. */
-function GroupEdgeSelectionNote() {
+function GroupEdgeSelectionNote({
+  connectionsFollowSelection,
+}: {
+  connectionsFollowSelection: boolean;
+}) {
   const mapSelection = useRequestFlyoutMapSelection();
   if (!mapSelection?.selection && !mapSelection?.failedOnly) {
     return null;
@@ -288,10 +297,15 @@ function GroupEdgeSelectionNote() {
   return (
     <>
       <EuiText size="xs" color="subdued" data-test-subj="serviceGroupEdgeSelectionNote">
-        {i18n.translate('xpack.apm.serviceGroupEdgeFlyout.selectionNoteDescription', {
-          defaultMessage:
-            'The latency map selection does not change the summary or the connection stats. Open a connection to see its selected calls.',
-        })}
+        {connectionsFollowSelection
+          ? i18n.translate('xpack.apm.serviceGroupEdgeFlyout.selectionNoteDescription', {
+              defaultMessage:
+                'The latency map selection does not change the summary or the connection stats. Open a connection to see its selected calls.',
+            })
+          : i18n.translate('xpack.apm.serviceGroupEdgeFlyout.selectionNoteStatsOnlyDescription', {
+              defaultMessage:
+                'The latency map selection does not change the summary or the connection stats.',
+            })}
       </EuiText>
       <EuiSpacer size="m" />
     </>

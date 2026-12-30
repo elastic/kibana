@@ -534,7 +534,9 @@ describe('ServiceGroupEdgeFlyout', () => {
     expect(screen.queryByTestId('serviceGroupEdgeSelectionNote')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('requestFlyoutLatencyMap'));
-    expect(screen.getByTestId('serviceGroupEdgeSelectionNote')).toBeInTheDocument();
+    expect(screen.getByTestId('serviceGroupEdgeSelectionNote')).toHaveTextContent(
+      'Open a connection to see its selected calls.'
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'cart → ledger' }));
     const level = screen.getByTestId('requestFlyoutLevel');
@@ -584,6 +586,9 @@ describe('ServiceGroupEdgeFlyout', () => {
     );
 
     fireEvent.click(screen.getByTestId('requestFlyoutLatencyMap'));
+    expect(screen.getByTestId('serviceGroupEdgeSelectionNote')).not.toHaveTextContent(
+      'Open a connection'
+    );
     fireEvent.click(screen.getByRole('button', { name: 'checkout → postgres' }));
 
     expect(screen.getByTestId('requestFlyoutLevel')).toHaveAttribute('data-inherited-from', 'none');

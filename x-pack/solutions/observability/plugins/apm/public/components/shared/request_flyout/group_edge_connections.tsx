@@ -7,7 +7,6 @@
 
 import {
   EuiBasicTable,
-  EuiCallOut,
   EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
@@ -18,6 +17,7 @@ import {
 } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import React, { memo, useMemo, useState } from 'react';
 import type { ServiceGroupConnection } from '../../../../common/service_map';
 import { getEdgeId } from '../../../../common/service_map/utils';
@@ -101,11 +101,9 @@ export const GroupEdgeConnections = memo(
         <EuiSpacer size="s" />
         {hasError && (
           <>
-            <EuiCallOut
+            <KbnWarningCallout
               announceOnMount
               size="s"
-              color="danger"
-              iconType="error"
               title={i18n.translate('xpack.apm.serviceGroupEdgeFlyout.errorLabel', {
                 defaultMessage: 'Unable to load the stats of these connections.',
               })}
