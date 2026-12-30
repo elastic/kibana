@@ -12,7 +12,7 @@ import type { EsClient, ScoutLogger } from '@kbn/scout';
 
 const API_VERSION_HEADER = { 'elastic-api-version': '2023-10-31' };
 const FLEET_SERVER_CONTAINER = 'scout-fleet-server';
-const AGENT_IMAGE = 'docker.elastic.co/elastic-agent/elastic-agent';
+export const AGENT_IMAGE = 'docker.elastic.co/elastic-agent/elastic-agent';
 const AGENT_IMAGE_REGISTRY_AUTH_URL = 'https://docker-auth.elastic.co/auth';
 // The directory of the agent state in the container: the agent keeps its enrollment when it is reused
 const AGENT_STATE_DIR = '/usr/share/elastic-agent/state';
