@@ -17,6 +17,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 
 import { CardIcon } from '../../../../../../components/package_icon';
 import { hasSearchWords, useAuthz, useGetSettingsQuery, useLocalSearch } from '../../../../hooks';
@@ -77,17 +78,21 @@ export const Catalogue: React.FC<CatalogueProps> = (props) => {
   return (
     <CatalogueContent
       {...props}
+      canInstall={authz.integrations.installPackages}
       prereleaseIntegrationsEnabled={settings?.item.prerelease_integrations_enabled ?? false}
     />
   );
 };
 
-const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnabled: boolean }> = ({
+const CatalogueContent: React.FC<
+  CatalogueProps & { prereleaseIntegrationsEnabled: boolean; canInstall: boolean }
+> = ({
   initialSearch = '',
   presetFilters,
   allowedDeploymentModes,
   onSelect,
   prereleaseIntegrationsEnabled,
+  canInstall,
 }) => {
   const [searchTerm, setSearchTerm] = useState(initialSearch);
 
@@ -131,8 +136,13 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
     return visibleCards.filter(({ id }) => matchingIds.has(id));
   }, [localSearch, visibleCards, searchTerm]);
 
-  const onCardClick = ({ name, version, integration }: IntegrationCardItem) =>
+  const onCardClick = ({ name, version, integration }: IntegrationCardItem) => {
+    // Cards are disabled without the privilege, this guards the selection all the same.
+    if (!canInstall) {
+      return;
+    }
     onSelect({ pkgName: name, pkgVersion: version, ...(integration ? { integration } : {}) });
+  };
 
   if (eprPackageLoadingError) {
     return <NoEprCallout statusCode={eprPackageLoadingError.statusCode} />;
@@ -140,6 +150,22 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
 
   return (
     <>
+      {!canInstall && (
+        <>
+          <KbnWarningCallout
+            announceOnMount
+            data-test-subj="fleetCatalogueReadOnlyCallout"
+            title={i18n.translate('xpack.fleet.addIntegrationModal.catalogue.readOnlyTitle', {
+              defaultMessage: 'Permission required',
+            })}
+            text={i18n.translate('xpack.fleet.addIntegrationModal.catalogue.readOnlyText', {
+              defaultMessage:
+                'You can browse integrations, but you do not have permission to add them. Contact your administrator.',
+            })}
+          />
+          <EuiSpacer size="m" />
+        </>
+      )}
       <EuiFieldSearch
         fullWidth
         autoFocus
@@ -177,6 +203,7 @@ const CatalogueContent: React.FC<CatalogueProps & { prereleaseIntegrationsEnable
               <EuiCard
                 layout="horizontal"
                 hasBorder
+                isDisabled={!canInstall}
                 titleSize="xs"
                 title={card.title}
                 description={card.description}

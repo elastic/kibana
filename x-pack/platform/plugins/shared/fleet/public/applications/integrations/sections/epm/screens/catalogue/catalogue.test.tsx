@@ -81,7 +81,10 @@ describe('Catalogue', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockUseAuthz.mockReturnValue({ fleet: { readSettings: true } });
+    mockUseAuthz.mockReturnValue({
+      fleet: { readSettings: true },
+      integrations: { installPackages: true },
+    });
     mockUseGetSettingsQuery.mockReturnValue({ data: undefined, isFetched: true });
     mockUseAvailablePackages.mockReturnValue({
       filteredCards: cards,
@@ -140,7 +143,10 @@ describe('Catalogue', () => {
   });
 
   it('does not wait for settings the user cannot read', () => {
-    mockUseAuthz.mockReturnValue({ fleet: { readSettings: false } });
+    mockUseAuthz.mockReturnValue({
+      fleet: { readSettings: false },
+      integrations: { installPackages: true },
+    });
     mockUseGetSettingsQuery.mockReturnValue({ data: undefined, isFetched: false });
 
     renderCatalogue();
@@ -262,5 +268,35 @@ describe('Catalogue', () => {
     expect(screen.getByTestId('noEprCallout')).toHaveTextContent('502');
     expect(screen.queryByTestId('fleetCatalogueGrid')).not.toBeInTheDocument();
     expect(screen.queryByTestId('fleetCatalogueSearch')).not.toBeInTheDocument();
+  });
+
+  describe('without the privilege to install', () => {
+    beforeEach(() => {
+      mockUseAuthz.mockReturnValue({
+        fleet: { readSettings: true },
+        integrations: { installPackages: false },
+      });
+    });
+
+    it('still lets the user browse and search, and explains why they cannot add', () => {
+      renderCatalogue({ initialSearch: 'cloudtrail' });
+
+      expect(screen.getByTestId('fleetCatalogueReadOnlyCallout')).toBeInTheDocument();
+      expect(shownCardIds()).toEqual(['aws-cloudtrail']);
+    });
+
+    it('does not report a selection', () => {
+      renderCatalogue();
+
+      fireEvent.click(screen.getByTestId('fleetCatalogueCard-nginx'));
+
+      expect(onSelect).not.toHaveBeenCalled();
+    });
+  });
+
+  it('shows no read-only callout with the privilege', () => {
+    renderCatalogue();
+
+    expect(screen.queryByTestId('fleetCatalogueReadOnlyCallout')).not.toBeInTheDocument();
   });
 });
