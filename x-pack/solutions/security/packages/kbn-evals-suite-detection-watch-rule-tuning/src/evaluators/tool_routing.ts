@@ -58,8 +58,8 @@ interface EsqlResponse {
  *  - the stack's Agent Builder catalog does not carry the graded tool (or its
  *    skill), so the review could not call it at all — an environment defect,
  *    read from `/api/agent_builder/skills` via `readAgentBuilderCatalog`;
- *  - the graded tool id is missing from this cluster's spans *and* the catalog
- *    was unreadable, so the 0 is flagged as unverified in its explanation.
+ *  - the graded tool was not called *and* the catalog could not be read, so it
+ *    is unknown whether the review could have called it.
  *
  * Span identity for skill tools, measured on a 105-cell run with
  * 244 `custom` tool spans: every tool call is exported twice — once under
@@ -123,22 +123,32 @@ export function createToolRoutingEvaluator({
   /**
    * Kibana HTTP handler, used to read the stack's Agent Builder catalog so a 0
    * can be told apart from "the graded tool does not exist here" (UNMEASURED).
-   * Omitted in unit tests that only exercise the span counting.
+   * Without it, a run that never called the graded tool is N/A, not 0.
    */
   fetch?: HttpHandler;
   recountDelayMs?: number;
 }): Evaluator {
-  let catalogPromise: Promise<AgentBuilderCatalog> | undefined;
-  /** Memoized: the catalog is a property of the stack, not of the example. */
+  let catalogPromise: Promise<AgentBuilderCatalog | undefined> | undefined;
+  /**
+   * The catalog is a property of the stack, so a readable one is kept for the run. An unreadable
+   * one is read again for the next example: keeping it would turn every later real 0 into N/A.
+   */
   const readCatalog = async (): Promise<AgentBuilderCatalog | undefined> => {
     if (!fetch) return undefined;
-    catalogPromise = catalogPromise ?? readAgentBuilderCatalog({ fetch, log });
-    try {
-      return await catalogPromise;
-    } catch (error) {
-      log.debug(`catalog probe failed: ${error instanceof Error ? error.message : String(error)}`);
-      return undefined;
-    }
+    catalogPromise ??= readAgentBuilderCatalog({ fetch, log }).then(
+      (catalog) => {
+        if (!catalog.readable) catalogPromise = undefined;
+        return catalog;
+      },
+      (error) => {
+        catalogPromise = undefined;
+        log.debug(
+          `catalog probe failed: ${error instanceof Error ? error.message : String(error)}`
+        );
+        return undefined;
+      }
+    );
+    return catalogPromise;
   };
 
   const countToolSpans = async (

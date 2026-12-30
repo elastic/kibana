@@ -36,10 +36,12 @@ describe('computeScoreStats', () => {
     [2, 12.706],
     [9, 2.306],
     [31, 2.042],
-    [32, 1.96],
+    [32, 2.0395],
+    [39, 2.024],
+    [121, 1.98],
   ])("uses the Student's t value at n=%d", (n, critical) => {
     const s = computeScoreStats(Array.from({ length: n }, (_, i) => i % 2));
-    expect(s.ci95).toBeCloseTo((critical * s.std) / Math.sqrt(n), 5);
+    expect((s.ci95 * Math.sqrt(n)) / s.std).toBeCloseTo(critical, 3);
   });
 
   it('claims no interval from a single observation', () => {

@@ -627,4 +627,28 @@ describe('createToolRoutingEvaluator with a catalog probe', () => {
 
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  it('reads the catalog again after a failed read, so a later 0 still counts', async () => {
+    const fetch = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('503 Service Unavailable'))
+      .mockResolvedValue({
+        results: [{ id: 'find-security-rules', tool_ids: [RULE_TUNING_INVESTIGATE_TOOL_ID] }],
+      });
+    const evaluator = createToolRoutingEvaluator({
+      traceEsClient: finishedWith(() => counts(5, 0)),
+      log,
+      fetch: fetch as unknown as HttpHandler,
+      recountDelayMs: 0,
+    });
+    const args = { input: {}, output: result(), expected: {}, metadata: undefined } as never;
+
+    const scores = [];
+    for (let i = 0; i < 3; i++) {
+      scores.push((await evaluator.evaluate(args)).score);
+    }
+
+    expect(scores).toEqual([null, 0, 0]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 });

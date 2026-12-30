@@ -27,6 +27,8 @@ const failingFetch = () =>
     throw new Error('404 Not Found');
   }) as unknown as HttpHandler;
 
+beforeEach(() => jest.clearAllMocks());
+
 describe('readAgentBuilderCatalog', () => {
   it.each([[{}], [undefined], [{ results: 'nope' }]])(
     'is not readable when the reply is %j',

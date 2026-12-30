@@ -30,7 +30,16 @@ const T_95 = [
   2.045, 2.042,
 ];
 
-const criticalValue = (degreesOfFreedom: number): number => T_95[degreesOfFreedom - 1] ?? 1.96;
+/** Above the table, the first terms of the expansion around the normal value, exact to 3 decimals. */
+const criticalValue = (degreesOfFreedom: number): number => {
+  const z = 1.96;
+  return (
+    T_95[degreesOfFreedom - 1] ??
+    z +
+      (z ** 3 + z) / (4 * degreesOfFreedom) +
+      (5 * z ** 5 + 16 * z ** 3 + 3 * z) / (96 * degreesOfFreedom ** 2)
+  );
+};
 
 export const computeScoreStats = (scores: Array<number | null>): ScoreStats => {
   const scored = scores.filter((s): s is number => s != null);
