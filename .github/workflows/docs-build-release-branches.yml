@@ -1,0 +1,14 @@
+# Reports the required `build / build` check on release branch PRs, where docs-build.yml doesn't run (#281122).
+name: docs-build-release-branches
+on:
+  pull_request:
+    branches-ignore: [main]
+    types: [opened, synchronize, reopened]
+permissions: {}
+jobs:
+  build:
+    name: build / build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skip docs build
+        run: echo "Docs are only built for pull requests targeting main."
