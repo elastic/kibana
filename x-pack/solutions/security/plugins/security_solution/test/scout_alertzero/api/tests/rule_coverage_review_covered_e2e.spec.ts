@@ -31,6 +31,12 @@ const CONFIRM_TITLE = 'Confirm rule coverage';
 const FOLLOW_UP_TITLE = 'Coverage check needs follow-up';
 const ENABLE_ACTION = 'system-alertzero-action-enable-rule';
 const INSTALL_ACTION = 'system-alertzero-action-install-prebuilt-rule';
+const INSTALLED_MEANWHILE = 'was installed after this proposal was created';
+const NOTHING_REPORTED = {
+  coverageConfirmed: undefined,
+  ruleEnabled: undefined,
+  ruleInstalled: undefined,
+};
 
 interface CoveredCase {
   title: string;
@@ -43,10 +49,12 @@ interface CoveredCase {
   action?: 'approve' | 'dismiss';
   beforeDecision?: ScriptedCoverageCaseInput['beforeCoverageDecision'];
   expected: {
-    proposal?: Partial<Proposal>;
+    /** Matched against the proposal, so a value can be a matcher. */
+    proposal?: Partial<Record<keyof Proposal, unknown>>;
     /** Set when the review fails: part of its error message. */
     error?: string;
-    outcome: Partial<ReturnType<typeof readReviewOutcome>>;
+    /** What the review reported. Absent when the review fails: it then reports nothing. */
+    outcome?: Partial<ReturnType<typeof readReviewOutcome>>;
     /** Whether the covering rule ends enabled. Absent when the space ends without it. */
     ruleEnabled?: boolean;
     gap: 'processed' | 'pending';
@@ -206,7 +214,11 @@ const CASES: readonly CoveredCase[] = [
     action: 'approve',
     beforeDecision: (space, rule) => installPrebuiltRule(space, rule, { enabled: true }),
     expected: {
-      proposal: { actionWorkflowId: INSTALL_ACTION, status: 'failed' },
+      proposal: {
+        actionWorkflowId: INSTALL_ACTION,
+        status: 'failed',
+        executionError: expect.stringContaining(INSTALLED_MEANWHILE),
+      },
       outcome: { ruleInstalled: false },
       ruleEnabled: true,
       gap: 'processed',
@@ -222,7 +234,11 @@ const CASES: readonly CoveredCase[] = [
     action: 'approve',
     beforeDecision: (space, rule) => installPrebuiltRule(space, rule, { enabled: false }),
     expected: {
-      proposal: { actionWorkflowId: INSTALL_ACTION, status: 'failed' },
+      proposal: {
+        actionWorkflowId: INSTALL_ACTION,
+        status: 'failed',
+        executionError: expect.stringContaining(INSTALLED_MEANWHILE),
+      },
       outcome: { ruleInstalled: false },
       ruleEnabled: false,
       gap: 'pending',
@@ -238,7 +254,11 @@ const CASES: readonly CoveredCase[] = [
     beforeDecision: ({ esClient }, rule) =>
       seedPrebuiltRuleAsset(esClient, rule, PREBUILT_RULE_VERSION + 1),
     expected: {
-      proposal: { actionWorkflowId: INSTALL_ACTION, status: 'failed' },
+      proposal: {
+        actionWorkflowId: INSTALL_ACTION,
+        status: 'failed',
+        executionError: expect.stringContaining('is now at version'),
+      },
       outcome: { ruleInstalled: false },
       gap: 'pending',
     },
@@ -250,7 +270,6 @@ const CASES: readonly CoveredCase[] = [
     verdict: 'partially_covered',
     expected: {
       error: 'coverage_check produced no verdict',
-      outcome: {},
       gap: 'pending',
     },
   },
@@ -318,7 +337,7 @@ apiTest.describe(
             expect(review.error?.message).toStrictEqual(
               expected.error ? expect.stringContaining(expected.error) : undefined
             );
-            expect(readReviewOutcome(review)).toMatchObject(expected.outcome);
+            expect(readReviewOutcome(review)).toMatchObject(expected.outcome ?? NOTHING_REPORTED);
             expect(rules).toStrictEqual(
               expected.ruleEnabled === undefined
                 ? []
