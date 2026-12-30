@@ -1280,14 +1280,58 @@ describe('Run Scheduled Report Task', () => {
         expect(runTask).not.toHaveBeenCalled();
       });
 
+      it('does not skip the next occurrence when saving it runs past that', async () => {
+        store.setReportFailed = jest
+          .fn()
+          .mockRejectedValueOnce(unavailable())
+          .mockResolvedValue({});
+        jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + 55 * 60_000);
+        const result = (await (await createRunner({ state: pendingState() })).run()) as RetryResult;
+
+        jest.spyOn(Date, 'now').mockReturnValue(occurrence.getTime() + 61 * 60_000);
+        const next = await (await createRunner({ ...result })).run();
+
+        expect(next).toMatchObject({
+          state: {},
+          runAt: new Date(occurrence.getTime() + 3_600_000),
+        });
+      });
+
       it('keeps the new occurrence while the report of an earlier one can not be failed', async () => {
-        store.setReportFailed = jest.fn().mockRejectedValue(unavailable());
-        const state = pendingState({ resumeAt: occurrence.getTime() - 3_600_000 });
+        runTask.mockReset().mockResolvedValue({ content_type: 'application/pdf', metrics: {} });
+        store.setReportFailed = jest
+          .fn()
+          .mockRejectedValueOnce(unavailable())
+          .mockResolvedValue({});
+        const previousRunAt = occurrence.getTime() - 3_600_000;
+        const state = pendingState({
+          reportId: 'previous',
+          occurrenceRunAt: previousRunAt,
+          resumeAt: previousRunAt,
+        });
 
-        const result = await (await createRunner({ state })).run();
+        const result = (await (await createRunner({ state })).run()) as RetryResult;
 
-        expect(result).toEqual({ runAt: occurrence, state, taskRunError: expect.any(Error) });
+        const retryAt = occurrence.getTime() + 40_000;
+        expect(result).toEqual({
+          runAt: new Date(retryAt),
+          state: { ...state, resumeAt: retryAt, dueRunAt: occurrence.getTime() },
+          taskRunError: expect.any(Error),
+        });
         expect(store.addReport).not.toHaveBeenCalled();
+        expect(() =>
+          scheduledTaskStateSchemaByVersion[1].schema.validate(result.state)
+        ).not.toThrow();
+
+        const next = await (await createRunner({ ...result })).run();
+
+        expect(store.findReportFromTask).toHaveBeenLastCalledWith(
+          expect.objectContaining({ id: 'previous' })
+        );
+        expect((store.addReport as jest.Mock).mock.calls[0][0].created_at).toBe(
+          occurrence.toISOString()
+        );
+        expect(next).toEqual({ state: {}, runAt: new Date(occurrence.getTime() + 3_600_000) });
       });
     });
 
@@ -1525,6 +1569,24 @@ describe('Run Scheduled Report Task', () => {
         expect(store.addReport).not.toHaveBeenCalled();
         expect(runTask).toHaveBeenCalledTimes(1);
         expect(next).toEqual({ state: {}, runAt: new Date(occurrence.getTime() + 3_600_000) });
+      });
+
+      it('tries again when a report found on the second look can not be claimed', async () => {
+        store.findInterruptedScheduledReport = jest.fn().mockResolvedValue(thisSavedReport);
+        store.findReportFromTask = jest.fn().mockRejectedValue(new EsErrors.ConnectionError('es'));
+        const runAt = new Date(occurrence.getTime() + 20_000);
+
+        const result = await (
+          await createRunner({
+            runAt,
+            state: { occurrenceRunAt: occurrence.getTime(), resumeAt: runAt.getTime() },
+          })
+        ).run();
+
+        expect(result).toMatchObject({
+          runAt: new Date(occurrence.getTime() + 40_000),
+          state: { reportId: thisSavedReport._id, occurrenceRunAt: occurrence.getTime() },
+        });
       });
 
       it('creates the report of the occurrence when the second look finds none', async () => {

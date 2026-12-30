@@ -168,11 +168,11 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
         !SavedObjectsErrorHelpers.isNotFoundError(failedToClaim)
       ) {
         let claimRetry: HandBackResult | undefined;
-        if (!isTooOld(state.occurrenceRunAt)) {
+        if (!isTooOld(state.dueRunAt ?? state.occurrenceRunAt)) {
           const retryAt = new Date(Date.now() + TIME_BETWEEN_ATTEMPTS);
           claimRetry = { runAt: retryAt, state: { ...state, resumeAt: retryAt.getTime() } };
         } else if (isPending(state)) {
-          claimRetry = this.getUnsavedFailureRetry(new QueueTimeoutError(), state);
+          claimRetry = this.getUnsavedFailureRetry(new QueueTimeoutError(), state, taskInstance);
         }
         if (claimRetry) {
           return { jobId: state.reportId ?? scheduledReportId, claimRetry };
@@ -199,10 +199,14 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
     const state = getOccurrenceState(taskInstance);
     let pending: PendingOccurrence | undefined;
     let runAt = taskInstance.runAt;
-    if (isSameOccurrence(state, taskInstance)) {
+    const isExpectedRun = isSameOccurrence(state, taskInstance);
+    // Set if the last run could not fail the report of an earlier occurrence.
+    const dueRunAt = isExpectedRun ? state.dueRunAt : undefined;
+    if (isExpectedRun && dueRunAt === undefined) {
       pending = isPending(state) ? state : undefined;
       runAt = state.occurrenceRunAt === undefined ? runAt : new Date(state.occurrenceRunAt);
     } else {
+      runAt = dueRunAt === undefined ? runAt : new Date(dueRunAt);
       if (isPending(state)) {
         try {
           await this.failPendingReport(
@@ -213,16 +217,23 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
           );
         } catch (failedToFail) {
           if (isRetryableEsClientError(failedToFail) && !isTooOld(runAt.getTime())) {
-            // The same runAt: this is still the run of the new occurrence, and the state is not its.
-            return { jobId: state.reportId, claimRetry: { runAt, state: { ...state } } };
+            const retryAt = Date.now() + TIME_BETWEEN_ATTEMPTS;
+            return {
+              jobId: state.reportId,
+              claimRetry: {
+                runAt: new Date(retryAt),
+                state: { ...state, resumeAt: retryAt, dueRunAt: runAt.getTime() },
+              },
+            };
           }
         }
       }
-      taskInstance.state = {};
+      taskInstance.state =
+        dueRunAt === undefined ? {} : { occurrenceRunAt: dueRunAt, resumeAt: state.resumeAt };
     }
     if (!pending) {
       try {
-        pending = await this.findOrphanedOccurrence(scheduledReport, runAt);
+        pending = await this.findOrphanedOccurrence(scheduledReport, runAt, taskInstance.runAt);
       } catch (failedToFind) {
         // Without an answer, a new report could be the second one of the occurrence.
         if (isRetryableEsClientError(failedToFind) && !isTooOld(runAt.getTime())) {
@@ -253,7 +264,7 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
           ...(isFailed ? { finalError: error } : {}),
         };
       } catch {
-        const claimRetry = this.getUnsavedFailureRetry(error, pending!);
+        const claimRetry = this.getUnsavedFailureRetry(error, pending!, taskInstance);
         return { jobId: reportId, ...(claimRetry ? { claimRetry } : { isAlreadyFinished: true }) };
       }
     };
@@ -337,7 +348,8 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
   /** A run cut short before its hand-back was saved leaves its report processing, but no state. */
   private async findOrphanedOccurrence(
     scheduledReport: SavedObject<ScheduledReportType>,
-    runAt: Date
+    runAt: Date,
+    taskRunAt: Date
   ): Promise<PendingOccurrence | undefined> {
     try {
       if (!(await this.isRenderedByService(scheduledReport.attributes.jobType))) {
@@ -353,7 +365,7 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
           reportId: orphan._id,
           reportIndex: orphan._index,
           occurrenceRunAt: runAt.getTime(),
-          resumeAt: runAt.getTime(),
+          resumeAt: taskRunAt.getTime(),
           ...(orphan.started_at ? { firstRunAt: new Date(orphan.started_at).getTime() } : {}),
         }
       );
@@ -393,7 +405,8 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
 
   private getUnsavedFailureRetry(
     error: Error,
-    occurrence: PendingOccurrence
+    occurrence: PendingOccurrence,
+    taskInstance: ConcreteTaskInstance
   ): HandBackResult | undefined {
     const now = Date.now();
     const reportingError = mapToReportingError(error);
@@ -402,6 +415,7 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
       details: reportingError.details,
       friendlyMessage: reportingError.humanFriendlyMessage?.(),
       failedAt: now,
+      nextRunAt: this.getNextRunAt(taskInstance, occurrence.occurrenceRunAt),
     };
     if (now - unsavedFailure.failedAt >= MAX_UNSAVED_FAILURE_MS) {
       return undefined;
@@ -420,12 +434,11 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
   ): HandBackResult | undefined {
     const { occurrenceRunAt = new Date(report.created_at).getTime(), ...state } =
       getOccurrenceState(taskInstance);
-    return this.getUnsavedFailureRetry(error, {
-      ...state,
-      occurrenceRunAt,
-      reportId: report._id,
-      reportIndex: report._index,
-    });
+    return this.getUnsavedFailureRetry(
+      error,
+      { ...state, occurrenceRunAt, reportId: report._id, reportIndex: report._index },
+      taskInstance
+    );
   }
 
   protected isRescheduledOccurrence(taskInstance: ConcreteTaskInstance) {
@@ -459,17 +472,24 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
 
   /** Hands the schedule back its next occurrence, which a reschedule of this one could have moved. */
   protected async getFinishedRunResult(taskInstance: ConcreteTaskInstance) {
-    const { occurrenceRunAt } = getOccurrenceState(taskInstance);
-    if (occurrenceRunAt === undefined || !taskInstance.schedule) {
+    const { occurrenceRunAt, unsavedFailure } = getOccurrenceState(taskInstance);
+    if (occurrenceRunAt === undefined) {
       return { state: {} };
     }
+    const next = unsavedFailure?.nextRunAt ?? this.getNextRunAt(taskInstance, occurrenceRunAt);
+    return { state: {}, ...(next === undefined ? {} : { runAt: new Date(next) }) };
+  }
+
+  private getNextRunAt({ schedule }: ConcreteTaskInstance, occurrenceRunAt: number) {
+    if (!schedule) {
+      return undefined;
+    }
     const occurrenceDate = new Date(occurrenceRunAt);
-    const next = calculateNextRunAtFromSchedule({
-      schedule: taskInstance.schedule,
+    return calculateNextRunAtFromSchedule({
+      schedule,
       startDate: occurrenceDate,
       previousRunAt: occurrenceDate,
     });
-    return { state: {}, runAt: new Date(next) };
   }
 
   protected getMaxAttempts() {
