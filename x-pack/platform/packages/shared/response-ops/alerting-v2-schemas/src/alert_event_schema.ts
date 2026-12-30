@@ -16,11 +16,7 @@ const alertEpisodeStatusSchema = lazySchema(() =>
   z.enum(['inactive', 'pending', 'active', 'recovering'])
 );
 const alertEpisodeStatusCountSchema = lazySchema(() => z.number().int().optional());
-<<<<<<< HEAD
-export const alertEventConfigTypeSchema = lazySchema(() => z.enum(['external_source']));
-=======
-const alertEventConfigTypeSchema = lazySchema(() => z.enum(['alerting_external_source']));
->>>>>>> 774dcf338b7b
+export const alertEventConfigTypeSchema = lazySchema(() => z.enum(['alerting_external_source']));
 
 export const alertEventStatus = alertEventStatusSchema.enum;
 export const alertEventType = alertEventTypeSchema.enum;
