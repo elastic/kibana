@@ -260,6 +260,14 @@ apiTest.describe(
 
         await triggerPrivateLocationCleanup(apiClient, editorHeaders);
 
+        // Cleanup keeps the legacy policies until the per-location sync has recreated this one.
+        await tryForTime(CLEANUP_TIMEOUT, async () => {
+          const policies = await getPackagePolicies(apiClient);
+          expect(policies.some((policy) => policy.id === newFormatPolicyId)).toBe(true);
+        });
+
+        await triggerPrivateLocationCleanup(apiClient, editorHeaders);
+
         await tryForTime(CLEANUP_TIMEOUT, async () => {
           const policies = await getPackagePolicies(apiClient);
           expect(policies.some((policy) => policy.id === newFormatPolicyId)).toBe(true);
