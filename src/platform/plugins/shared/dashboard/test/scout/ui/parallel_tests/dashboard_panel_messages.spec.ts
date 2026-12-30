@@ -8,6 +8,7 @@
  */
 
 import type { DashboardApiDataInput } from '@kbn/as-code-dashboard-schema';
+import type { KibanaRole } from '@kbn/scout';
 import { spaceTest } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 
@@ -113,6 +114,15 @@ const LOCAL_TAGS = [
   '@local-serverless-security_complete',
 ];
 
+// Can open dashboards like a viewer, but can only read the animals indices.
+const LIMITED_DATA_ROLE: KibanaRole = {
+  elasticsearch: {
+    cluster: [],
+    indices: [{ names: ['animals-*'], privileges: ['read', 'view_index_metadata'] }],
+  },
+  kibana: [{ base: ['read'], feature: {}, spaces: ['*'] }],
+};
+
 spaceTest.use({ viewport: VIEWPORT });
 
 spaceTest.describe('Panel messages (dashboard)', { tag: LOCAL_TAGS }, () => {
@@ -181,6 +191,36 @@ spaceTest.describe('Panel messages (dashboard)', { tag: LOCAL_TAGS }, () => {
       await editButton.click();
       // The Lens inline editor
       await expect(page.testSubj.locator('customizeLens')).toBeVisible();
+    }
+  );
+
+  // Not in PANEL_MESSAGE_CASES because those run as a viewer, who can read every regular index on
+  // serverless search projects. This message needs a user who can't read one of the sources.
+  spaceTest(
+    'a panel names the data the user cannot read',
+    async ({ apiServices, browserAuth, pageObjects, scoutSpace }) => {
+      const panelTitle = 'Unreadable source next to a readable one';
+      // LIMITED_DATA_ROLE can read "animals-*", but not the logstash index.
+      const createPanel = esqlMetricPanel(
+        'FROM animals-*, logstash-2015.09.22 | STATS count = COUNT(*)'
+      );
+      const limitedDashboardId = await apiServices.dashboard.create(
+        {
+          title: `Panel messages without data access - ${scoutSpace.id}`,
+          panels: [createPanel(panelTitle, getPanelGrid(0))],
+        },
+        scoutSpace.id
+      );
+
+      await browserAuth.loginWithCustomRole(LIMITED_DATA_ROLE);
+      await pageObjects.dashboard.openDashboardWithId(limitedDashboardId, { waitForRender: false });
+
+      const panel = pageObjects.dashboard.getPanelHoverActionsLocator(panelTitle);
+      const message = panel.getByTestId('noDataAccessMessage');
+      await expect(message).toBeVisible();
+      await expect(message).toContainText('No access to some data');
+      await expect(message).toContainText('logstash-2015.09.22');
+      await expect(panel.getByTestId('noDataAccessMessage-viewDetails')).toBeVisible();
     }
   );
 });
