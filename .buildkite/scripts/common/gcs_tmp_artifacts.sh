@@ -4,18 +4,20 @@
 
 GCS_CI_ARTIFACT_REGIONS=("asia-south2" "europe-west2" "northamerica-northeast2" "southamerica-east1" "us-central1" "us-east1" "us-west1")
 
-download_tmp_artifact() {
-  local artifact_name="$1" dest_dir="$2" build_id="$3" fallback="${4:-true}"
-  local region use_gcs=false
-
+is_gcs_artifact_region() {
+  local candidate="${1:-}" region
   for region in "${GCS_CI_ARTIFACT_REGIONS[@]}"; do
-    if [[ "${BUILDKITE_AGENT_GCP_REGION:-}" == "$region" ]]; then
-      use_gcs=true
-      break
+    if [[ "$candidate" == "$region" ]]; then
+      return 0
     fi
   done
+  return 1
+}
 
-  if [[ "$use_gcs" == "true" ]]; then
+download_tmp_artifact() {
+  local artifact_name="$1" dest_dir="$2" build_id="$3" fallback="${4:-true}"
+
+  if is_gcs_artifact_region "${BUILDKITE_AGENT_GCP_REGION:-}"; then
     local expected_sha256
     expected_sha256="$(tmp_artifact_expected_sha256 "$artifact_name" "$build_id")"
 
@@ -41,21 +43,52 @@ download_tmp_artifact() {
 }
 
 upload_tmp_artifact() {
-  local local_path="$1" artifact_name="$2" build_id="$3"
-  local region pids=() failures=0 sha256
+  local local_path="$1" artifact_name="$2" build_id="$3" sha256
+  local async_replication=false
+  if [[ "${GCS_ASYNC_BUILD_REPLICATION:-}" == "true" && "$artifact_name" == "kibana-default.tar.zst" ]]; then
+    async_replication=true
+  fi
 
   # Downloads only trust GCS objects matching the checksum recorded in the producing build's meta-data
   if ! sha256="$(sha256_of "$local_path")" || ! buildkite-agent meta-data set "tmp-artifact-sha256:${artifact_name}" "$sha256"; then
     echo "Failed to record checksum for ${artifact_name}; skipping GCS upload. Same-region downloads will fall back to the buildkite artifact." >&2
+  elif ! "${SCRIPTS_COMMON_DIR}/activate_service_account.sh" "kibana-ci-artifacts-${GCS_CI_ARTIFACT_REGIONS[0]}" >&2; then
+    echo "Service account activation failed; skipping GCS upload of ${artifact_name}. Same-region downloads will fall back to the buildkite artifact." >&2
+  elif [[ "$async_replication" == true ]] && hand_off_build_artifact "$local_path" "$artifact_name" "$build_id" "$sha256"; then
+    echo "Published ${artifact_name} in ${BUILDKITE_AGENT_GCP_REGION} for replication."
     return 0
+  else
+    upload_tmp_artifact_to_regions "$local_path" "$artifact_name" "$build_id" "$sha256" || true
   fi
 
-  if ! "${SCRIPTS_COMMON_DIR}/activate_service_account.sh" "kibana-ci-artifacts-${GCS_CI_ARTIFACT_REGIONS[0]}" >&2; then
-    echo "Service account activation failed; skipping GCS upload of ${artifact_name}. Same-region downloads will fall back to the buildkite artifact." >&2
-    return 0
+  if [[ "$async_replication" == true ]]; then
+    buildkite-agent meta-data set build-artifact-region skip || true
   fi
+}
+
+hand_off_build_artifact() {
+  local local_path="$1" artifact_name="$2" build_id="$3" sha256="$4"
+  local region="${BUILDKITE_AGENT_GCP_REGION:-}" deadline
+  # A retried build can outlive the worker that handled the first attempt.
+  [[ "${BUILDKITE_RETRY_COUNT:-0}" == 0 ]] || return 1
+  is_gcs_artifact_region "$region" || return 1
+  deadline="$(buildkite-agent meta-data get build-artifact-replication-deadline --default 0)" || return 1
+  [[ "$deadline" =~ ^[0-9]+$ ]] || return 1
+  (( deadline > $(date +%s) + 30 )) || return 1
+
+  upload_tmp_artifact_to_region "$local_path" "$(tmp_artifact_object "$region" "$build_id" "$sha256" "$artifact_name")" || return 1
+  (( deadline > $(date +%s) + 5 )) || return 1
+  buildkite-agent meta-data set build-artifact-region "$region"
+}
+
+upload_tmp_artifact_to_regions() {
+  local local_path="$1" artifact_name="$2" build_id="$3" sha256="$4" skip_region="${5:-}"
+  local region pids=() failures=0
 
   for region in "${GCS_CI_ARTIFACT_REGIONS[@]}"; do
+    if [[ "$region" == "$skip_region" ]]; then
+      continue
+    fi
     upload_tmp_artifact_to_region "$local_path" "$(tmp_artifact_object "$region" "$build_id" "$sha256" "$artifact_name")" &
     pids+=("$!")
   done
@@ -67,10 +100,9 @@ upload_tmp_artifact() {
   done
 
   if [[ "$failures" -gt 0 ]]; then
-    echo "GCS upload of ${artifact_name} failed for ${failures}/${#GCS_CI_ARTIFACT_REGIONS[@]} bucket(s); same-region downloads will fall back to the buildkite artifact." >&2
+    echo "GCS upload of ${artifact_name} failed for ${failures}/${#pids[@]} bucket(s); same-region downloads will fall back to the buildkite artifact." >&2
+    return 1
   fi
-
-  return 0
 }
 
 upload_tmp_artifact_to_region() (

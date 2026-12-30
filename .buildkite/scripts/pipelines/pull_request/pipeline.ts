@@ -211,6 +211,7 @@ const isStorybookBuildAffected = async (): Promise<boolean> => {
     // Register steps from the base steps that should still be canceled on gate failure.
     // The base steps are not rendered with cancelOnGateFailure because they contain the gate steps.
     registerCancelKeys([
+      'replicate_build_artifact',
       'pick_test_group_run_order',
       'build_scout_tests',
       'report_package_metrics',
