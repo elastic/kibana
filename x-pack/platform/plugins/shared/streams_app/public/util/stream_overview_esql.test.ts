@@ -19,7 +19,7 @@ import {
 const SPECIAL_STREAM =
   'logs-cloud_asset_inventory.asset_inventory-orchestrator_gcp_kubernetes_engine_(gke)_cluster-default';
 
-// The failure in #306971 was a query Elasticsearch refused to parse, so every generated query is
+// #306971 was `esql.from` throwing in Kibana while the page rendered, so every generated query is
 // parsed here instead of only being checked for substrings.
 const expectParses = (query: string) => {
   expect(Parser.parse(query).errors).toEqual([]);
