@@ -13,8 +13,11 @@ config:
     baseUrl:
       type: string
       format: uri
+    accountId:
+      type: string
   required:
     - baseUrl
+    - accountId
   additionalProperties: false
 auth:
   types:

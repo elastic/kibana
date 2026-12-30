@@ -584,7 +584,7 @@ describe('executeDeclarativeRequest', () => {
 
   describe('conditional values', () => {
     const conditional = parseDeclarativeConnectorSpec(loadFixture('conditional-values-1.0.yaml'));
-    const conditionalConfig = { baseUrl: 'https://example.test' };
+    const conditionalConfig = { baseUrl: 'https://example.test', accountId: 'configured' };
 
     const run = async (action: string, input: Record<string, unknown>) => {
       const { client } = createRecordingAxiosClient({}, () => ({
@@ -630,6 +630,13 @@ describe('executeDeclarativeRequest', () => {
       });
       expect((await run('createPod', { namespace: 'ns', dryRun: false, pod }))?.params).toEqual({});
       expect((await run('createPod', { namespace: 'ns', pod }))?.params).toEqual({});
+    });
+
+    it('sends the Cloudflare account of the input, or else of the config', async () => {
+      expect((await run('listZones', { accountId: 'given' }))?.params).toEqual({
+        'account.id': 'given',
+      });
+      expect((await run('listZones', {}))?.params).toEqual({ 'account.id': 'configured' });
     });
 
     it('chooses the Sentry status from the input', async () => {
