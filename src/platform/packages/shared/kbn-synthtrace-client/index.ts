@@ -63,6 +63,7 @@ export {
   type EdotBrowserClickTarget,
   type EdotBrowserClientOptions,
   type EdotBrowserGeo,
+  type EdotBrowserCustomAttributes,
   type EdotBrowserUser,
   type EdotBrowserDocument,
   type EdotBrowserEvent,

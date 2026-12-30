@@ -28,6 +28,7 @@ import {
   type EdotBrowserRequest,
   type EdotBrowserResource,
   type EdotBrowserSite,
+  type EdotBrowserCustomAttributes,
   type EdotBrowserUser,
   type FeatureFlag,
   type FeatureFlagEvaluation,
@@ -121,6 +122,27 @@ export interface DigitalExperienceTrafficDrop {
   remaining: number;
 }
 
+/** An attribute of an app, with the share of sessions or users that have each of its values. */
+export interface DigitalExperienceCustomAttribute {
+  key: string;
+  /** The weight of each value, which don't have to add up to 1. */
+  values: Readonly<Record<string, number>>;
+}
+
+/** One value of each attribute, drawn by weight. */
+const drawAttributes = (
+  random: () => number,
+  attributes: readonly DigitalExperienceCustomAttribute[] | undefined
+): EdotBrowserCustomAttributes | undefined =>
+  attributes && attributes.length > 0
+    ? Object.fromEntries(
+        attributes.map(({ key, values }) => [
+          key,
+          edotBrowser.pickWeighted(random, Object.entries(values), ([, weight]) => weight)[0],
+        ])
+      )
+    : undefined;
+
 /**
  * An outage of one endpoint of the app, which happens once in every period of `everyHours`, at a
  * time drawn from the seed, for `minutes`. The requests to the endpoint sent during it get its
@@ -152,6 +174,17 @@ export interface DigitalExperienceApp {
   signedInRate: number;
   /** The organizations of a B2B app's users, written as `elastic.user.account`. */
   accounts?: readonly string[];
+  /**
+   * What the app passes to EDOT Browser's `setAttributes()`: each session gets one value of every
+   * attribute, by weight, written as `elastic.attributes.<key>` on all of the session's telemetry.
+   * Anonymous visitors have them too.
+   */
+  customAttributes?: readonly DigitalExperienceCustomAttribute[];
+  /**
+   * What the app passes as `attributes` to `setUser()`: each user has one value of every
+   * attribute, by weight, written as `elastic.user.attributes.<key>`.
+   */
+  userAttributes?: readonly DigitalExperienceCustomAttribute[];
   /** Omits `deployment.environment.name`, for lists that group apps by environment. */
   withoutEnvironment?: boolean;
   /** Reports no page routes (`url.template`), like an app that sets `pageRoute: false`. */
@@ -649,6 +682,11 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     sessionsPerMinute: 6,
     // Most shoppers browse without signing in
     signedInRate: 0.35,
+    // The storefront tags every visit with its brand and its region, signed in or not
+    customAttributes: [
+      { key: 'brand', values: { 'acme-outlet': 5, 'acme-direct': 3, 'acme-marketplace': 2 } },
+      { key: 'region', values: { 'eu-west': 4, 'us-east': 4, 'ap-south': 2 } },
+    ],
     environments: [
       { name: PRODUCTION_ENVIRONMENT, weight: 70, exceptions: PRODUCTION_EXCEPTIONS },
       {
@@ -1054,6 +1092,7 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     sessionsPerMinute: 4,
     // Guest checkout aside, buyers sign in
     signedInRate: 0.8,
+    customAttributes: [{ key: 'region', values: { 'eu-west': 4, 'us-east': 4, 'ap-south': 2 } }],
     // Ships to about 30 countries, mostly its own region
     countryWeights: CHECKOUT_AUDIENCE,
     environments: [
@@ -1578,6 +1617,9 @@ export const DIGITAL_EXPERIENCE_APPS: readonly DigitalExperienceApp[] = [
     sessionsPerMinute: 2,
     // A B2B help desk, used by the customers' agents
     signedInRate: 0.75,
+    // The plan comes with the user, the team the help desk routes to with the visit
+    userAttributes: [{ key: 'plan', values: { free: 3, pro: 5, enterprise: 2 } }],
+    customAttributes: [{ key: 'team', values: { 'tier-1': 6, 'tier-2': 3, security: 1 } }],
     // B2B customers of a SaaS company: no readership in the countries it doesn't sell to
     countryWeights: SUPPORT_AUDIENCE,
     localPeakHour: 13,
@@ -2392,7 +2434,13 @@ const appUser = (
     seed,
     serviceName,
     accounts,
-  }: { seed: string; serviceName: string; accounts?: readonly string[] },
+    userAttributes,
+  }: {
+    seed: string;
+    serviceName: string;
+    accounts?: readonly string[];
+    userAttributes?: readonly DigitalExperienceCustomAttribute[];
+  },
   number: number
 ): EdotBrowserUser => {
   const random = createSeededRandom(`${seed}:${serviceName}:user:${number}`);
@@ -2407,6 +2455,8 @@ const appUser = (
       ? { fullName: `${capitalize(first)} ${capitalize(last)}` }
       : {}),
     ...(accounts ? { account: pickFrom(random, accounts) } : {}),
+    // Drawn last, so that apps without them keep the rest of the user as it was
+    ...(userAttributes ? { attributes: drawAttributes(random, userAttributes) } : {}),
   };
 };
 
@@ -2785,6 +2835,8 @@ export const generateEdotBrowserSessions = (
       signedInRate: appSignedInRate,
       typicalPageViews,
       accounts,
+      customAttributes,
+      userAttributes,
       errorSpike,
       trafficDrop,
       featureFlags: appFlags = [],
@@ -3007,8 +3059,19 @@ export const generateEdotBrowserSessions = (
           // The app knows who is signed in whatever the SDK records, and targets its flags with it
           const appSignedInUser =
             signedInDraw < (signedInRate ?? appSignedInRate)
-              ? appUser({ seed, serviceName, accounts }, Math.floor(userCount * userDraw ** 2))
+              ? appUser(
+                  { seed, serviceName, accounts, userAttributes },
+                  Math.floor(userCount * userDraw ** 2)
+                )
               : undefined;
+          // Drawn apart from the session, like the user. The SDK keeps them for the whole session,
+          // so every visit has them, and they need its sessions like the user does.
+          const attributes = withSessionId
+            ? drawAttributes(
+                createSeededRandom(`${seed}:${sessionKey}:${index}:attributes`),
+                customAttributes
+              )
+            : undefined;
           const user = withSessionId ? appSignedInUser : undefined;
           const expired =
             visitKind >= RESUMED_SESSION_RATE &&
@@ -3053,6 +3116,7 @@ export const generateEdotBrowserSessions = (
               customActions,
               sessionSamplingRate: sessionSampleRate,
               ...(signIn ? {} : { user }),
+              ...(attributes ? { attributes } : {}),
               ...(geo ? { geo, geoFieldNames } : {}),
               ...options,
             });

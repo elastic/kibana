@@ -87,6 +87,13 @@
  * - the tab keeps the user once its session expires, so the session that follows is signed in
  *   from the start
  *
+ * Custom attributes: like EDOT Browser's `setAttributes()` (elastic/elastic-otel-rum-js#228), some
+ * apps tag every log and span of a session, signed in or not, as `attributes.elastic.attributes.<key>`,
+ * and `setUser()`'s `attributes` as `elastic.user.attributes.<key>`. Each session or user has one
+ * value of each, drawn by weight:
+ * - storefront-web `brand` (acme-outlet, acme-direct, acme-marketplace) and `region`, checkout-web
+ *   `region` (eu-west, us-east, ap-south), support-center-web `team` and the users' `plan`
+ *
  * Geo (`geo`, on by default): visitors from all over the world, as the GeoIP ingest processor locates
  * them from the client address. Every log and span of a session has `attributes.client.geo.*`:
  * `country_iso_code`, `country_name`, `continent_code`, `continent_name`, `region_iso_code`,

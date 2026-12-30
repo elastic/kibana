@@ -28,6 +28,12 @@ import {
   MAX_STEP_SUGGESTIONS,
   MIN_JOURNEY_STEPS,
 } from '../../common/journeys';
+import {
+  DEFAULT_ATTRIBUTE_VALUES,
+  DEFAULT_ATTRIBUTES,
+  MAX_ATTRIBUTE_VALUES,
+  MAX_ATTRIBUTES,
+} from '../../common/attributes';
 import { FILTERS_PARAM_MAX_LENGTH, type FiltersParamCodec } from '../../common/filters_param';
 import { overviewFiltersParam } from '../../common/overview_filters_param';
 import { environmentParam, serviceNameParam } from '../../common/param_schemas';
@@ -179,6 +185,24 @@ export const stepSuggestionsTimeRangeQuery = () =>
         .min(1)
         .max(MAX_STEP_SUGGESTIONS)
         .default(DEFAULT_STEP_SUGGESTIONS),
+    })
+    .refine(isStartBeforeEnd, START_AFTER_END_ISSUE);
+
+/**
+ * The query of the attributes route: `journeyStepsTimeRangeQuery`'s, since an attribute belongs to
+ * a session, and how many attributes and values of each to list.
+ */
+export const attributesTimeRangeQuery = () =>
+  z
+    .object({
+      ...filteredTimeRangeShape(PAGE_FILTER_NAMES),
+      size: z.coerce.number().int().min(1).max(MAX_ATTRIBUTES).default(DEFAULT_ATTRIBUTES),
+      values: z.coerce
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_ATTRIBUTE_VALUES)
+        .default(DEFAULT_ATTRIBUTE_VALUES),
     })
     .refine(isStartBeforeEnd, START_AFTER_END_ISSUE);
 

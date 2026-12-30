@@ -821,7 +821,10 @@ describe('digital experience apps', () => {
                   'user.email',
                   'user.full_name',
                   'elastic.user.account',
-                ].includes(key)
+                ].includes(key) &&
+                // Custom attributes, like the user's, are what the SDK keeps for a session
+                !key.startsWith('elastic.attributes.') &&
+                !key.startsWith('elastic.user.attributes.')
             )
           ),
         });

@@ -40,6 +40,12 @@ const FEATURE_FLAG_SCOPE: OtelScope = { name: '@openfeature/open-telemetry-hooks
 // Version of the instrumentations, which EDOT Browser's `^0.8.0` range resolves to
 const SCOPE_VERSION = '0.8.2';
 
+const prefixed = (
+  prefix: string,
+  attributes: EdotBrowserCustomAttributes = {}
+): Record<string, string | number | boolean> =>
+  Object.fromEntries(Object.entries(attributes).map(([key, value]) => [`${prefix}${key}`, value]));
+
 const HTTP_PORT_FROM_PROTOCOL: Readonly<Record<string, number>> = { 'http:': 80, 'https:': 443 };
 
 export type EdotBrowserFrustrationKind = 'rage_click' | 'dead_click' | 'error_click';
@@ -52,7 +58,12 @@ export interface EdotBrowserUser {
   fullName?: string;
   /** The user's organization or tenant, written as `elastic.user.account`. */
   account?: string;
+  /** Written as `elastic.user.attributes.<key>`, which `setUser()` takes as `attributes`. */
+  attributes?: EdotBrowserCustomAttributes;
 }
+
+/** What an app passes to EDOT Browser's `setAttributes()`: a value per key. */
+export type EdotBrowserCustomAttributes = Readonly<Record<string, string | number | boolean>>;
 
 export interface EdotBrowserClientOptions {
   /** Written as `attributes.session.id` on every log and span when set. */
@@ -74,6 +85,12 @@ export interface EdotBrowserClientOptions {
    * isn't tied to the session, so a tab whose session expired keeps it.
    */
   user?: EdotBrowserUser;
+  /**
+   * Written as `attributes.elastic.attributes.<key>` on every log and span, like EDOT Browser's
+   * `setAttributes()` does. They survive page loads while the session does, so every visit of a
+   * session carries them, and they don't depend on a signed-in user.
+   */
+  attributes?: EdotBrowserCustomAttributes;
   /**
    * Written as `attributes.client.geo.*` on every log and span, like the GeoIP ingest processor does
    * from the client address, or as `resource.attributes.geo.*` with `geoFieldNames: 'otel'`, like the
@@ -212,8 +229,16 @@ export class EdotBrowserClient {
    * the location that the GeoIP processor adds on ingest.
    */
   private get processorAttributes(): Record<string, unknown> {
-    const { sessionId, sessionSamplingRate, previousSessionId, tabId, user, geo, geoFieldNames } =
-      this.options;
+    const {
+      sessionId,
+      sessionSamplingRate,
+      previousSessionId,
+      tabId,
+      user,
+      attributes,
+      geo,
+      geoFieldNames,
+    } = this.options;
     return {
       ...(sessionId ? { 'session.id': sessionId } : {}),
       ...(sessionId && sessionSamplingRate !== undefined && sessionSamplingRate < 1
@@ -227,8 +252,10 @@ export class EdotBrowserClient {
             ...(user.email ? { 'user.email': user.email } : {}),
             ...(user.fullName ? { 'user.full_name': user.fullName } : {}),
             ...(user.account ? { 'elastic.user.account': user.account } : {}),
+            ...prefixed('elastic.user.attributes.', user.attributes),
           }
         : {}),
+      ...prefixed('elastic.attributes.', attributes),
       ...(geo && geoFieldNames !== 'otel' ? geoAttributes(geo, 'ecs') : {}),
     };
   }

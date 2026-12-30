@@ -313,7 +313,7 @@ describe('digital experience session replay', () => {
           count: 8282,
           first: 1792152000053,
           last: 1792152597374,
-          sha: '54c388074ec3eeaca0a94a0aa4ab2c07f88e7eccede2f2f91fa303b97018eda1',
+          sha: '3bbe5f8e8b772629006b3a4bfbce2d1fd5c2ab7c746f39116c25dbb291bdf5e7',
         });
       });
 

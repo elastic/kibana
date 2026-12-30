@@ -9,6 +9,7 @@ import { alertsRouteRepository } from './alerts/route';
 import { apdexRouteRepository } from './apdex/route';
 import { applicationsRouteRepository } from './applications/route';
 import { applicationsIngestRouteRepository } from './applications/ingest/route';
+import { attributesRouteRepository } from './attributes/route';
 import { errorDetailsRouteRepository } from './error_details/route';
 import { errorOccurrenceRouteRepository } from './error_occurrence/route';
 import { errorsRouteRepository } from './errors/route';
@@ -31,6 +32,7 @@ export const getGlobalDigitalExperienceServerRouteRepository = () => ({
   ...apdexRouteRepository,
   ...applicationsRouteRepository,
   ...applicationsIngestRouteRepository,
+  ...attributesRouteRepository,
   ...mobileRouteRepository,
   ...mobileCrashesRouteRepository,
   ...mobileSessionsRouteRepository,
