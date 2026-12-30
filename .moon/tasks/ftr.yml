@@ -20,6 +20,7 @@ tasks:
     inputs:
       - '**/*'
       - '@group(excludeJestTests)'
+      - '@group(excludeTestHelpers)'
       - '@group(excludeScoutTests)'
       - '@group(excludeProjectDocs)'
       - '@group(excludeDocs)'

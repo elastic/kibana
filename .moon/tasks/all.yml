@@ -11,6 +11,10 @@ fileGroups:
     - '!/**/CHANGELOG*'
     - '!/**/*.md'
 
+  # Package-internal Jest helpers; only the owning project's tests import them.
+  excludeTestHelpers:
+    - '!/**/src/test/**/*'
+
   excludeRepoMetadata:
     - '!/.claude/**/*'
     - '!/**/.github/**/*'

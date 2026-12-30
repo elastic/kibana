@@ -5,7 +5,10 @@ The `nodeEnvironment` file group in `.moon/tasks/all.yml` covers the workspace
 with `@group(nodeEnvironment)`. Tasks that can ignore project documentation
 opt in to `excludeProjectDocs`. Jest unit tests can read those files as fixtures.
 `excludeRepoMetadata` covers repository files such as the root license and
-notice. Only FTR opts in to that group.
+notice. Only FTR opts in to that group. `excludeTestHelpers` covers
+package-internal Jest helpers under `src/test/`. The upstream Jest task and FTR
+exclude them, so a helper change runs only its owning project's tests. Do not
+import `src/test/` from runtime code or export it from a package.
 
 ## FTR
 

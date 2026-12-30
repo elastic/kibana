@@ -20,6 +20,7 @@ tasks:
       - '!**/jest.config.{js,cjs,json}'
       - '!**/jest.integration.config.{js,cjs,json}'
       - '@group(excludeJestTests)'
+      - '@group(excludeTestHelpers)'
       - '!**/*.spec.{js,mjs,ts,tsx}'
       - '!test/scout*/**/*playwright.config.ts'
       - '!test/scout*/**/.meta/{api,ui}/*.json'
