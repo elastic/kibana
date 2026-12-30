@@ -14,6 +14,7 @@ jest.mock('./validate_esql_query', () => ({
   validateEsqlQuery: jest.fn().mockResolvedValue(true),
 }));
 jest.mock('@kbn/securitysolution-utils', () => ({
+  ...jest.requireActual('@kbn/securitysolution-utils'),
   injectMetadataId: jest.fn(),
 }));
 
@@ -106,5 +107,18 @@ describe('getTransformedQuery', () => {
     expect(ruleExecutionLogger.warn).toHaveBeenCalledWith(
       expect.stringContaining('Failed to inject METADATA _id')
     );
+  });
+
+  it('returns a query with the EQL source command unchanged, without injecting metadata', async () => {
+    const eqlQuery = 'EQL logs* "sequence by host.name [any where true] [any where true]"';
+
+    const result = await getTransformedQuery({
+      originalQuery: eqlQuery,
+      ruleExecutionLogger,
+      isAggregating: false,
+    });
+
+    expect(result).toEqual({ query: eqlQuery });
+    expect(injectMetadataIdMock).not.toHaveBeenCalled();
   });
 });

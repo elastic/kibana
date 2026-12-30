@@ -6,6 +6,7 @@
  */
 
 import { performance } from 'perf_hooks';
+import { chunk, uniqBy } from 'lodash';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { estypes } from '@elastic/elasticsearch';
 import type { Filter } from '@kbn/es-query';
@@ -43,11 +44,28 @@ interface FetchSourceDocumentsArgs {
   secondaryTimestamp: TimestampOverride | undefined;
 }
 /**
+ * The search for the documents asks for twice as many hits as it has ids, and a search returns at
+ * most 10,000 hits (`index.max_result_window`).
+ */
+const MAX_RESULTS_PER_SEARCH = 5000;
+
+/**
  * fetches source documents by list of their ids
  * it used for a case when non-aggregating has _id property to enrich alert with source document,
  * if some of the properties missed from resulted query
  */
-export const fetchSourceDocuments = async ({
+export const fetchSourceDocuments = async (
+  args: FetchSourceDocumentsArgs
+): Promise<Record<string, FetchedDocument[]>> => {
+  const documents: Record<string, FetchedDocument[]> = {};
+  // each id is searched for once, so that a later part never replaces the documents of an earlier one
+  for (const results of chunk(uniqBy(args.results, '_id'), MAX_RESULTS_PER_SEARCH)) {
+    Object.assign(documents, await fetchSourceDocumentsOfResults({ ...args, results }));
+  }
+  return documents;
+};
+
+const fetchSourceDocumentsOfResults = async ({
   isRuleAggregating,
   results,
   esClient,

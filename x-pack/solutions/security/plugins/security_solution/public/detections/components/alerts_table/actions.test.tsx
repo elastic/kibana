@@ -634,6 +634,78 @@ describe('alert actions', () => {
       });
     });
 
+    describe('ES|QL', () => {
+      test('with signal.group.id (sequence alert of a query with the EQL source command)', async () => {
+        const ecsDataMock: Ecs = {
+          ...mockEcsDataWithAlert,
+          signal: {
+            rule: {
+              ...mockEcsDataWithAlert.signal?.rule,
+              type: ['esql'],
+              timeline_id: [''],
+            },
+            group: {
+              id: ['my-group-id'],
+            },
+          },
+        };
+
+        await sendAlertToTimelineAction({
+          createTimeline,
+          ecsData: ecsDataMock,
+          searchStrategyClient,
+          getExceptionFilter: mockGetExceptionFilter,
+        });
+
+        expect(createTimeline).toHaveBeenCalledTimes(1);
+        expect(createTimeline).toHaveBeenCalledWith({
+          ...defaultTimelineProps,
+          timeline: {
+            ...defaultTimelineProps.timeline,
+            excludedRowRendererIds: [],
+            resolveTimelineConfig: undefined,
+            dataProviders: [
+              {
+                and: [],
+                enabled: true,
+                excluded: false,
+                id: 'send-alert-to-timeline-action-default-draggable-event-details-value-formatted-field-value-timeline-1-alert-id-my-group-id',
+                kqlQuery: '',
+                name: '1',
+                queryMatch: { field: 'signal.group.id', operator: ':', value: 'my-group-id' },
+              },
+            ],
+          },
+        });
+      });
+
+      test('with NO signal.group.id', async () => {
+        const ecsDataMock: Ecs = {
+          ...mockEcsDataWithAlert,
+          signal: {
+            rule: {
+              ...mockEcsDataWithAlert.signal?.rule,
+              type: ['esql'],
+              timeline_id: [''],
+            },
+          },
+        };
+
+        const expectedTimelineProps = structuredClone(defaultTimelineProps);
+        expectedTimelineProps.timeline.excludedRowRendererIds = [];
+
+        await sendAlertToTimelineAction({
+          createTimeline,
+          ecsData: ecsDataMock,
+          searchStrategyClient,
+          getExceptionFilter: mockGetExceptionFilter,
+        });
+
+        expect(createTimeline).toHaveBeenCalledTimes(1);
+        expect(createTimeline).toHaveBeenCalledWith(expectedTimelineProps);
+      });
+    });
+
     describe('Threshold', () => {
       test('Exceptions and filters are included', async () => {
         fetchMock.mockResolvedValue({
@@ -1309,67 +1381,70 @@ describe('alert actions', () => {
       expect(createTimeline).toHaveBeenCalledWith(expected);
     });
 
-    test('expands kibana.alert.group.id when every selected alert is an EQL sequence alert with a group id', () => {
-      const eqlEcsA: Ecs = {
-        ...mockEcsDataWithAlert,
-        _id: 'eql-alert-a',
-        signal: {
-          rule: {
-            ...mockEcsDataWithAlert.signal?.rule,
-            type: ['eql'],
+    test.each(['eql', 'esql'])(
+      'expands kibana.alert.group.id when every selected alert is a sequence alert with a group id (second alert of an %s rule)',
+      (secondAlertRuleType) => {
+        const eqlEcsA: Ecs = {
+          ...mockEcsDataWithAlert,
+          _id: 'eql-alert-a',
+          signal: {
+            rule: {
+              ...mockEcsDataWithAlert.signal?.rule,
+              type: ['eql'],
+            },
+            group: { id: ['group-a'] },
           },
-          group: { id: ['group-a'] },
-        },
-      };
-      const eqlEcsB: Ecs = {
-        ...mockEcsDataWithAlert,
-        _id: 'eql-alert-b',
-        signal: {
-          rule: {
-            ...mockEcsDataWithAlert.signal?.rule,
-            type: ['eql'],
+        };
+        const eqlEcsB: Ecs = {
+          ...mockEcsDataWithAlert,
+          _id: 'eql-alert-b',
+          signal: {
+            rule: {
+              ...mockEcsDataWithAlert.signal?.rule,
+              type: [secondAlertRuleType],
+            },
+            group: { id: ['group-b'] },
           },
-          group: { id: ['group-b'] },
-        },
-      };
-      const eqlGroupIds = ['group-a', 'group-b'];
+        };
+        const eqlGroupIds = ['group-a', 'group-b'];
 
-      sendBulkEventsToTimelineAction(createTimeline, [eqlEcsA, eqlEcsB], 'KqlFilter');
-      const { from, to } = determineToAndFrom({ ecs: [eqlEcsA, eqlEcsB] });
-      const expectedDataProviders: DataProvider[] = [];
-      const expectedFilters: Filter[] = [
-        {
-          query: {
-            bool: {
-              filter: {
-                terms: {
-                  [ALERT_GROUP_ID]: eqlGroupIds,
+        sendBulkEventsToTimelineAction(createTimeline, [eqlEcsA, eqlEcsB], 'KqlFilter');
+        const { from, to } = determineToAndFrom({ ecs: [eqlEcsA, eqlEcsB] });
+        const expectedDataProviders: DataProvider[] = [];
+        const expectedFilters: Filter[] = [
+          {
+            query: {
+              bool: {
+                filter: {
+                  terms: {
+                    [ALERT_GROUP_ID]: eqlGroupIds,
+                  },
                 },
               },
             },
+            meta: {
+              alias: 'Alert Ids',
+              negate: false,
+              disabled: false,
+              type: 'phrases',
+              key: ALERT_GROUP_ID,
+              value: eqlGroupIds.join(),
+              params: eqlGroupIds,
+            },
+            $state: {
+              store: FilterStateStore.APP_STATE,
+            },
           },
-          meta: {
-            alias: 'Alert Ids',
-            negate: false,
-            disabled: false,
-            type: 'phrases',
-            key: ALERT_GROUP_ID,
-            value: eqlGroupIds.join(),
-            params: eqlGroupIds,
-          },
-          $state: {
-            store: FilterStateStore.APP_STATE,
-          },
-        },
-      ];
-      const expected = getExpectedcreateTimelineParam(
-        from,
-        to,
-        expectedDataProviders,
-        expectedFilters
-      );
-      expect(createTimeline).toHaveBeenCalledWith(expected);
-    });
+        ];
+        const expected = getExpectedcreateTimelineParam(
+          from,
+          to,
+          expectedDataProviders,
+          expectedFilters
+        );
+        expect(createTimeline).toHaveBeenCalledWith(expected);
+      }
+    );
 
     test('keeps _id-based filtering when the selection mixes EQL-with-group and non-EQL alerts', () => {
       const eqlEcsA: Ecs = {

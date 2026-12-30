@@ -262,16 +262,20 @@ export const getThresholdAggregationData = (ecsData: Ecs | Ecs[]): ThresholdAggr
   );
 };
 
-export const isEqlAlertWithGroupId = (ecsData: Ecs): boolean => {
-  const ruleType = getField(ecsData, ALERT_RULE_TYPE);
-  const groupId = getField(ecsData, ALERT_GROUP_ID);
-  const isEql = ruleType === 'eql' || (Array.isArray(ruleType) && ruleType[0] === 'eql');
-  return isEql && groupId?.length > 0;
-};
-
 const getRuleType = (ecsData: Ecs): RuleType | undefined => {
   const ruleType = getField(ecsData, ALERT_RULE_TYPE);
   return Array.isArray(ruleType) ? ruleType[0] : ruleType;
+};
+
+/**
+ * true for an alert of an EQL sequence: the shell alert and its building-block alerts share a
+ * group id. Sequences come from the EQL rule type and from the ES|QL rule type, when its query
+ * uses the `EQL` source command.
+ */
+export const isSequenceAlertWithGroupId = (ecsData: Ecs): boolean => {
+  const ruleType = getRuleType(ecsData);
+  const groupId = getField(ecsData, ALERT_GROUP_ID);
+  return (isEqlRule(ruleType) || isEsqlRule(ruleType)) && groupId?.length > 0;
 };
 
 const isNewTermsAlert = (ecsData: Ecs): boolean => isNewTermsRule(getRuleType(ecsData));
@@ -889,10 +893,10 @@ export const sendBulkEventsToTimelineAction = async (
 
   const { to, from } = determineToAndFrom({ ecs });
 
-  // When every selected alert is an EQL sequence alert with a group id, expand each
+  // When every selected alert is a sequence alert with a group id, expand each
   // alert's kibana.alert.group.id (same as the single-alert path) so the correlated
   // building-block events are included, instead of only matching the shell alert _ids.
-  const isEqlSequenceSelection = ecs.length > 0 && ecs.every(isEqlAlertWithGroupId);
+  const isEqlSequenceSelection = ecs.length > 0 && ecs.every(isSequenceAlertWithGroupId);
 
   const { dataProviders, filters } = isEqlSequenceSelection
     ? buildEqlDataProviderOrFilter(eventIds, ecs)
@@ -1111,7 +1115,7 @@ export const sendAlertToTimelineAction = async ({
       [ecsData._id],
       'dataProvider'
     );
-    if (isEqlAlertWithGroupId(ecsData)) {
+    if (isSequenceAlertWithGroupId(ecsData)) {
       const tempEql = buildEqlDataProviderOrFilter([ecsData._id], ecs);
       dataProviders = tempEql.dataProviders;
       filters = tempEql.filters;

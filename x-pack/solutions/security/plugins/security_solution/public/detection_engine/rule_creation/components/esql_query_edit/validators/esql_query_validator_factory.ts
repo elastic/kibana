@@ -7,7 +7,7 @@
 
 import type { QueryClient } from '@kbn/react-query';
 import { isCancelledError } from '@kbn/react-query';
-import { parseEsqlQuery, injectMetadataId } from '@kbn/securitysolution-utils';
+import { parseEsqlQuery, injectMetadataId, isEqlSourceQuery } from '@kbn/securitysolution-utils';
 import type { FormData, ValidationError, ValidationFunc } from '../../../../../shared_imports';
 import type { FieldValueQueryBar } from '../../../../rule_creation_ui/components/query_bar_field';
 import { fetchEsqlQueryColumns } from '../../../logic/esql_query_columns';
@@ -57,10 +57,14 @@ export function esqlQueryValidatorFactory({
       }
 
       let queryToValidate = esqlQuery;
-      try {
-        queryToValidate = injectMetadataId(esqlQuery);
-      } catch {
-        // injection failed — validate with original query
+      // The ES|QL parser does not know the `EQL` source command yet: the injection would replace
+      // such a query with an empty string. It has to carry `METADATA _id` itself.
+      if (!isEqlSourceQuery(esqlQuery)) {
+        try {
+          queryToValidate = injectMetadataId(esqlQuery);
+        } catch {
+          // injection failed — validate with original query
+        }
       }
 
       const columns = await fetchEsqlQueryColumns({

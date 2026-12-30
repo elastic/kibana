@@ -27,6 +27,7 @@ import type {
 import type { DataViewBase } from '@kbn/es-query';
 import styled from '@emotion/styled';
 import { ENDPOINT_ARTIFACT_LISTS } from '@kbn/securitysolution-list-constants';
+import { isEqlSequenceSourceQuery } from '@kbn/securitysolution-utils';
 import { hasEqlSequenceQuery } from '../../../../../../common/detection_engine/utils';
 import type { Rule } from '../../../../rule_management/logic/types';
 import { useKibana } from '../../../../../common/lib/kibana';
@@ -110,7 +111,13 @@ const ExceptionsConditionsComponent: React.FC<ExceptionsFlyoutConditionsComponen
   );
   const includesRuleWithEQLSequenceStatement = useMemo((): boolean => {
     return (
-      rules != null && rules.some((rule) => rule.type === 'eql' && hasEqlSequenceQuery(rule.query))
+      rules != null &&
+      rules.some(
+        (rule) =>
+          (rule.type === 'eql' && hasEqlSequenceQuery(rule.query)) ||
+          // an ES|QL rule runs an EQL sequence query with the `EQL` source command
+          (rule.type === 'esql' && isEqlSequenceSourceQuery(rule.query))
+      )
     );
   }, [rules]);
 

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { injectMetadataId } from '@kbn/securitysolution-utils';
+import { injectMetadataId, isEqlSourceQuery } from '@kbn/securitysolution-utils';
 import type { IRuleExecutionLogForExecutors } from '../../../rule_monitoring';
 import { validateEsqlQuery } from './validate_esql_query';
 
@@ -29,6 +29,14 @@ export const getTransformedQuery = async ({
   isAggregating: boolean;
 }): Promise<TransformedQueryResult> => {
   if (isAggregating) {
+    return { query: originalQuery };
+  }
+
+  // SPIKE: Kibana's ES|QL parser does not know the `EQL` source command yet. It parses such a
+  // query to an empty AST, which prints (and validates) as an empty string, so the injection
+  // would replace the rule query with nothing. Until the parser supports the command,
+  // the query has to carry `METADATA _id` itself.
+  if (isEqlSourceQuery(originalQuery)) {
     return { query: originalQuery };
   }
 
