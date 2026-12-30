@@ -132,7 +132,10 @@ describe('ExecuteRuleQueryStep', () => {
 
     const expectedQuery = `${rule.query.base.trimEnd()}\n| LIMIT ${NON_STREAMING_MAX_ROWS}`;
     expect(mockEsClient.esql.query).toHaveBeenCalledWith(
-      expect.objectContaining({ query: expectedQuery, drop_null_columns: true }),
+      expect.objectContaining({
+        query: expectedQuery,
+        drop_null_columns: true,
+      }),
       expect.objectContaining({ signal: abortController.signal })
     );
   });
@@ -187,7 +190,9 @@ describe('ExecuteRuleQueryStep', () => {
     await collectStreamResults(step.executeStream(createPipelineStream([state])));
 
     expect(mockEsClient.esql.query).toHaveBeenCalledWith(
-      expect.objectContaining({ query: `FROM logs-*\n| LIMIT ${NON_STREAMING_MAX_ROWS}` }),
+      expect.objectContaining({
+        query: `FROM logs-*\n| LIMIT ${NON_STREAMING_MAX_ROWS}`,
+      }),
       expect.any(Object)
     );
   });
@@ -223,8 +228,29 @@ describe('ExecuteRuleQueryStep', () => {
     // ES|QL takes the min across multiple LIMIT commands, so the author's
     // smaller LIMIT still wins - appending the configured max is always safe.
     expect(mockEsClient.esql.query).toHaveBeenCalledWith(
-      expect.objectContaining({ query: 'FROM logs-* | LIMIT 10\n| LIMIT 500' }),
+      expect.objectContaining({
+        query: 'FROM logs-* | LIMIT 10\n| LIMIT 500',
+      }),
       expect.objectContaining({ signal: state.input.executionContext.signal })
+    );
+  });
+
+  it('sends the author query verbatim apart from the appended LIMIT', async () => {
+    mockEsClient.esql.query.mockResolvedValue(createEsqlResponse());
+
+    const query =
+      'FROM logs-* METADATA _id | EVAL _deduplication_id = _id | KEEP _deduplication_id, host.name';
+    const rule = createRuleResponse({
+      query: { base: query },
+    });
+    const state = createRulePipelineState({ rule });
+
+    const results = await collectStreamResults(step.executeStream(createPipelineStream([state])));
+
+    expect(results[0].state).not.toHaveProperty('deduplication');
+    expect(mockEsClient.esql.query).toHaveBeenCalledWith(
+      expect.objectContaining({ query: `${query}\n| LIMIT ${NON_STREAMING_MAX_ROWS}` }),
+      expect.any(Object)
     );
   });
 
@@ -464,7 +490,9 @@ describe('ExecuteRuleQueryStep', () => {
       await collectStreamResults(step.executeStream(createPipelineStream([state])));
 
       expect(mockEsClient.helpers.esql).toHaveBeenCalledWith(
-        expect.objectContaining({ query: `FROM logs-*\n| LIMIT ${DEFAULT_MAX_ALERTS_PER_RUN}` }),
+        expect.objectContaining({
+          query: `FROM logs-*\n| LIMIT ${DEFAULT_MAX_ALERTS_PER_RUN}`,
+        }),
         expect.any(Object)
       );
     });

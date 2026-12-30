@@ -8,6 +8,7 @@
 import { injectable } from 'inversify';
 import type { MetricCollectorWriter, MetricRecorder, MetricRecorderContext } from '../types';
 import { RULE_EXECUTION_COUNTERS, type RuleExecutionCounter } from '../counters';
+import type { BulkIndexObservationError } from '../../types';
 import {
   alertEventStatus,
   alertEventType,
@@ -49,6 +50,8 @@ const EVENT_STATUS_COUNTER: Readonly<Record<AlertEventStatus, RuleExecutionCount
  * consumption is honest: the recorder's `observes` contract pins the
  * producer.
  */
+const HTTP_CONFLICT = 409;
+
 @injectable()
 export class PersistedRuleEventsRecorder implements MetricRecorder {
   public readonly name = 'persisted_rule_events';
@@ -56,11 +59,20 @@ export class PersistedRuleEventsRecorder implements MetricRecorder {
 
   public record(collector: MetricCollectorWriter, { meta, state }: MetricRecorderContext): void {
     const bulkIndexResult = meta?.observations?.bulkIndexResult;
-    if (!bulkIndexResult || bulkIndexResult.docs.length === 0) {
+    if (!bulkIndexResult) {
       return;
     }
 
     const persistedDocs = bulkIndexResult.docs as readonly AlertEventDocument[];
+
+    const deduplicatedCount = bulkIndexResult.errors.filter(isDeduplicationConflict).length;
+    if (deduplicatedCount > 0) {
+      collector.increment(RULE_EXECUTION_COUNTERS.ruleEventsDeduplicated, deduplicatedCount);
+    }
+
+    if (persistedDocs.length === 0) {
+      return;
+    }
 
     collector.increment(RULE_EXECUTION_COUNTERS.ruleEventsGenerated, persistedDocs.length);
 
@@ -107,3 +119,19 @@ export class PersistedRuleEventsRecorder implements MetricRecorder {
     }
   }
 }
+
+/**
+ * Whether a bulk rejection is the expected outcome of rule-event
+ * deduplication rather than a failure.
+ *
+ * `StoreAlertEventsStep` writes every deduplicable event with a
+ * deterministic `_id` on a `create` op; when that `_id` already exists
+ * Elasticsearch answers 409 (`version_conflict_engine_exception`). Those
+ * rejections are duplicates the `FilterDuplicateEventsStep` pre-check could
+ * not see (typically written earlier in the same run) and are counted into
+ * `ruleEventsDeduplicated`, never into a failure metric. Matching on the
+ * status code rather than the exception name keeps this file free of a
+ * dependency on storage-service error strings.
+ */
+const isDeduplicationConflict = (error: BulkIndexObservationError): boolean =>
+  error.details?.statusCode === HTTP_CONFLICT;

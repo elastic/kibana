@@ -39,6 +39,7 @@ const createResult = (
 const zeroedMetricFields = {
   'metrics.signalsGenerated': 0,
   'metrics.ruleEventsGenerated': 0,
+  'metrics.ruleEventsDeduplicated': 0,
   'metrics.breachedEventsGenerated': 0,
   'metrics.recoveredEventsGenerated': 0,
   'metrics.noDataEventsGenerated': 0,

@@ -14,9 +14,12 @@ import {
   buildContinuedBreachAlertEvents,
   buildNoDataAlertEvents,
   resolveAlertEventType,
+  resolveRuleEventId,
+  buildRuleEventId,
   UNGROUPED_GROUP_HASH,
 } from './build_alert_events';
 import type { BuildAlertEventsBaseOpts } from './build_alert_events';
+import { createAlertEvent } from './test_utils';
 
 type BuildFromResponseOpts = Omit<BuildAlertEventsBaseOpts, 'maxGroupsPerExecution'> & {
   esqlResponse: EsqlQueryResponse;
@@ -924,6 +927,181 @@ describe('buildQueryRecoveryAlertEvents', () => {
     expect(events[0].group_hash).toBe(UNGROUPED_GROUP_HASH);
     // Keeps the first matching row's data for the single series.
     expect(events[0].data).toEqual({ 'host.name': 'host-a' });
+  });
+});
+
+describe('resolveRuleEventId', () => {
+  const row = { _deduplication_id: 'doc-1', 'host.name': 'a' };
+
+  it('derives the id from space, rule, and the _deduplication_id value only', () => {
+    const event = createAlertEvent({
+      space_id: 'default',
+      rule: { id: 'rule-1', version: 1 },
+      status: 'breached',
+      data: row,
+    });
+
+    expect(resolveRuleEventId(event)).toBe(
+      buildRuleEventId({ spaceId: 'default', ruleId: 'rule-1', deduplicationId: 'doc-1' })
+    );
+  });
+
+  it('is stable across runs: scheduled timestamp, group hash, and other columns do not matter', () => {
+    const a = createAlertEvent({
+      status: 'breached',
+      scheduled_timestamp: '2025-01-01T00:00:00.000Z',
+      group_hash: 'g1',
+      data: { ...row, message: 'first', _id: 'x', _version: 1 },
+    });
+    const b = createAlertEvent({
+      status: 'breached',
+      scheduled_timestamp: '2025-01-01T00:05:00.000Z',
+      group_hash: 'g2',
+      data: { ...row, message: 'second', _id: 'y', _version: 2 },
+    });
+
+    expect(resolveRuleEventId(a)).toBe(resolveRuleEventId(b));
+  });
+
+  it.each([
+    ['space', { space_id: 'other' }],
+    ['rule', { rule: { id: 'rule-2', version: 1 } }],
+    ['_deduplication_id', { data: { ...row, _deduplication_id: 'doc-2' } }],
+  ])('changes when the %s changes', (_label, override) => {
+    const base = createAlertEvent({
+      space_id: 'default',
+      rule: { id: 'rule-1', version: 1 },
+      status: 'breached',
+      data: row,
+    });
+    const changed = createAlertEvent({
+      space_id: 'default',
+      rule: { id: 'rule-1', version: 1 },
+      status: 'breached',
+      data: row,
+      ...override,
+    });
+
+    expect(resolveRuleEventId(changed)).not.toBe(resolveRuleEventId(base));
+  });
+
+  it.each([
+    ['a number', 42, '42'],
+    ['a boolean', true, 'true'],
+    ['a multi-value array', ['10.0.0.1', '10.0.0.2'], '["10.0.0.1","10.0.0.2"]'],
+  ])('serialises %s deterministically', (_label, value, serialised) => {
+    const event = createAlertEvent({
+      space_id: 'default',
+      rule: { id: 'rule-1', version: 1 },
+      status: 'breached',
+      data: { _deduplication_id: value },
+    });
+
+    expect(resolveRuleEventId(event)).toBe(
+      buildRuleEventId({ spaceId: 'default', ruleId: 'rule-1', deduplicationId: serialised })
+    );
+  });
+
+  it('scopes the id to the episode and its lifecycle phase once the director has assigned them', () => {
+    const withEpisode = createAlertEvent({
+      space_id: 'default',
+      rule: { id: 'rule-1', version: 1 },
+      status: 'breached',
+      type: 'alert',
+      data: row,
+      alert: { id: 'episode-1', status: 'active' },
+    });
+    const previousState = { last_episode_phase_started_at: '2025-01-01T00:00:00.000Z' };
+
+    expect(resolveRuleEventId(withEpisode, previousState)).toBe(
+      buildRuleEventId({
+        spaceId: 'default',
+        ruleId: 'rule-1',
+        lifecycle: {
+          episodeId: 'episode-1',
+          status: 'active',
+          phaseStartedAt: '2025-01-01T00:00:00.000Z',
+        },
+        deduplicationId: 'doc-1',
+      })
+    );
+    expect(resolveRuleEventId(withEpisode, previousState)).not.toBe(
+      buildRuleEventId({ spaceId: 'default', ruleId: 'rule-1', deduplicationId: 'doc-1' })
+    );
+  });
+
+  const inEpisode = (alert: { id: string; status: 'pending' | 'active'; status_count?: number }) =>
+    createAlertEvent({ status: 'breached', type: 'alert', data: row, alert });
+
+  it('gives a stable value the same id while the episode holds one status', () => {
+    const previousState = { last_episode_phase_started_at: null };
+    expect(
+      resolveRuleEventId(inEpisode({ id: 'episode-1', status: 'active' }), previousState)
+    ).toBe(resolveRuleEventId(inEpisode({ id: 'episode-1', status: 'active' }), previousState));
+  });
+
+  it('gives a stable value a new id when the episode changes status (pending → active)', () => {
+    const previousState = { last_episode_phase_started_at: null };
+    expect(
+      resolveRuleEventId(inEpisode({ id: 'episode-1', status: 'pending' }), previousState)
+    ).not.toBe(resolveRuleEventId(inEpisode({ id: 'episode-1', status: 'active' }), previousState));
+  });
+
+  it('gives every evaluation of a counted pending phase its own id', () => {
+    const previousState = { last_episode_phase_started_at: '2025-01-01T00:00:00.000Z' };
+    expect(
+      resolveRuleEventId(
+        inEpisode({ id: 'episode-1', status: 'pending', status_count: 1 }),
+        previousState
+      )
+    ).not.toBe(
+      resolveRuleEventId(
+        inEpisode({ id: 'episode-1', status: 'pending', status_count: 2 }),
+        previousState
+      )
+    );
+  });
+
+  it('gives a re-activation after a recovering phase a new id via the phase entry time', () => {
+    const active = inEpisode({ id: 'episode-1', status: 'active' });
+    expect(
+      resolveRuleEventId(active, { last_episode_phase_started_at: '2025-01-01T00:00:00.000Z' })
+    ).not.toBe(
+      resolveRuleEventId(active, { last_episode_phase_started_at: '2025-01-01T00:10:00.000Z' })
+    );
+  });
+
+  it('gives a stable value a new id in a new episode', () => {
+    expect(resolveRuleEventId(inEpisode({ id: 'episode-1', status: 'active' }))).not.toBe(
+      resolveRuleEventId(inEpisode({ id: 'episode-2', status: 'active' }))
+    );
+  });
+
+  it('does not treat the source metadata columns as an identity on their own', () => {
+    const event = createAlertEvent({
+      status: 'breached',
+      data: { _id: 'doc-1', _index: 'logs-000001', _version: 2, 'host.name': 'a' },
+    });
+    expect(resolveRuleEventId(event)).toBeUndefined();
+  });
+
+  it.each([
+    ['absent', {}],
+    ['null', { _deduplication_id: null }],
+    ['an empty string', { _deduplication_id: '' }],
+  ])('returns undefined when _deduplication_id is %s', (_label, data) => {
+    const event = createAlertEvent({ status: 'breached', data: { ...data, 'host.name': 'a' } });
+    expect(resolveRuleEventId(event)).toBeUndefined();
+  });
+
+  it.each(['recovered', 'no_data'] as const)('returns undefined for %s events', (status) => {
+    const event = createAlertEvent({ status, data: row });
+    expect(resolveRuleEventId(event)).toBeUndefined();
+  });
+
+  it('returns undefined for continued-breach events, which carry no row data', () => {
+    const event = createAlertEvent({ status: 'breached', data: {} });
+    expect(resolveRuleEventId(event)).toBeUndefined();
   });
 });
 

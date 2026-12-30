@@ -19,6 +19,7 @@ import {
   ExecuteRuleQueryStep,
   CreateAlertEventsStep,
   ClassifyAbsentGroupsStep,
+  FilterDuplicateEventsStep,
   SuppressRedundantNoDataEventsStep,
 } from '../lib/rule_executor/steps';
 import {
@@ -91,6 +92,7 @@ export const bindRuleExecutionServices = ({ bind }: ContainerModuleLoadOptions) 
   bind(RuleExecutionStepsToken).to(CreateAlertEventsStep);
   bind(RuleExecutionStepsToken).to(ClassifyAbsentGroupsStep).inRequestScope();
   bind(RuleExecutionStepsToken).to(DirectorStep);
+  bind(RuleExecutionStepsToken).to(FilterDuplicateEventsStep);
   bind(RuleExecutionStepsToken).to(SuppressRedundantNoDataEventsStep);
   bind(RuleExecutionStepsToken).to(StoreAlertEventsStep);
   bind(RuleExecutionStepsToken).to(PublishAlertStatusChangesStep).inRequestScope();

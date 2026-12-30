@@ -28,6 +28,7 @@ export const RULE_EXECUTION_COUNTERS = {
   episodesTransitionedToRecovering: 'episodesTransitionedToRecovering',
   episodesTransitionedToInactive: 'episodesTransitionedToInactive',
   rowsReturnedByQuery: 'rowsReturnedByQuery',
+  ruleEventsDeduplicated: 'ruleEventsDeduplicated',
   queryBatchesProcessed: 'queryBatchesProcessed',
   groupsDroppedByLimit: 'groupsDroppedByLimit',
   rowsDroppedByLimit: 'rowsDroppedByLimit',

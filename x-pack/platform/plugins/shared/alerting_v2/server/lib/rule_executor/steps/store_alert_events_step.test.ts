@@ -7,6 +7,8 @@
 
 import { StoreAlertEventsStep } from './store_alert_events';
 import { ALERT_EVENTS_DATA_STREAM } from '@kbn/alerting-v2-constants';
+import { resolveRuleEventId } from '../build_alert_events';
+import { buildLatestAlertEvent } from '../../director/test_utils';
 import {
   collectStreamResults,
   createPipelineStream,
@@ -164,6 +166,71 @@ describe('StoreAlertEventsStep', () => {
       expect(result.meta?.observations?.bulkIndexResult?.errors[0].document).toBe(
         alertEventsBatch[1]
       );
+    });
+
+    it('uses the deterministic rule-event id as the create _id for rows that carry _deduplication_id', async () => {
+      const deduplicated = createAlertEvent({
+        status: 'breached',
+        data: { _deduplication_id: 'doc-1', 'host.name': 'a' },
+      });
+      const plain = createAlertEvent({ status: 'breached', data: { 'host.name': 'b' } });
+      const recovered = createAlertEvent({ status: 'recovered', data: {} });
+
+      const mockBulkResponse = {
+        items: [
+          { create: { _id: 'x', status: 201 } },
+          { create: { _id: 'y', status: 201 } },
+          { create: { _id: 'z', status: 201 } },
+        ],
+        errors: false,
+      };
+
+      // @ts-expect-error - not all BulkResponseItem fields are used
+      mockEsClient.bulk.mockResolvedValue(mockBulkResponse);
+
+      const state = createRulePipelineState({
+        alertEventsBatch: [deduplicated, plain, recovered],
+      });
+      await collectStreamResults(step.executeStream(createPipelineStream([state])));
+
+      const operations = mockEsClient.bulk.mock.calls[0][0].operations as Array<
+        Record<string, Record<string, unknown>>
+      >;
+      expect(operations[0].create._id).toBe(resolveRuleEventId(deduplicated));
+      expect(operations[2].create._id).toBeUndefined();
+      expect(operations[4].create._id).toBeUndefined();
+    });
+
+    it('scopes the create _id with the prior state of the event group, like the pre-check', async () => {
+      const event = createAlertEvent({
+        status: 'breached',
+        type: 'alert',
+        group_hash: 'hash-1',
+        alert: { id: 'episode-1', status: 'active' },
+        data: { _deduplication_id: 'host-a' },
+      });
+      const previousState = buildLatestAlertEvent({
+        episodeStatus: 'active',
+        eventStatus: 'breached',
+        episodeId: 'episode-1',
+        groupHash: 'hash-1',
+        phaseStartedAt: '2025-01-01T00:00:00.000Z',
+      });
+
+      // @ts-expect-error - not all BulkResponseItem fields are used
+      mockEsClient.bulk.mockResolvedValue({ errors: false, items: [{ create: { status: 201 } }] });
+
+      const state = createRulePipelineState({
+        alertEventsBatch: [event],
+        previousAlertStateByGroupHash: new Map([['hash-1', previousState]]),
+      });
+      await collectStreamResults(step.executeStream(createPipelineStream([state])));
+
+      const operations = mockEsClient.bulk.mock.calls[0][0].operations as Array<
+        Record<string, Record<string, unknown>>
+      >;
+      expect(operations[0].create._id).toBe(resolveRuleEventId(event, previousState));
+      expect(operations[0].create._id).not.toBe(resolveRuleEventId(event));
     });
 
     it('halts with state_not_ready when alertEventsBatch is missing from state', async () => {

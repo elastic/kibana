@@ -100,7 +100,7 @@ Each run starts with Task Manager task params:
 3. streams state through the ordered steps
 4. halts early on domain reasons when appropriate
 
-`.rule-events` writes are append-only and issued with `refresh: false`, so there is **no** end-of-run refresh: a run never reads back its own freshly written events. Documents become searchable via Elasticsearch's periodic `refresh_interval`. The executor does not set `@timestamp`: the data stream's `index.final_pipeline` set's it with `_ingest.timestamp` when the document is indexed, so the timestamp is never older than one refresh interval when it becomes searchable. Downstream state resolution (director, dispatcher) instead relies on `LAST(status, @timestamp)` over previously persisted events, so the last-written event for a group wins once it is visible. This is what lets the absence-based classification defer to stream end without depending on within-run read-after-write visibility.
+`.rule-events` writes are append-only and issued with `refresh: false`, so there is **no** end-of-run refresh: a run never reads back its own freshly written events. Documents become searchable via Elasticsearch's periodic `refresh_interval`. The executor does not set `@timestamp`: the data stream's `index.final_pipeline` set's it with `_ingest.timestamp` when the document is indexed, so the timestamp is never older than one refresh interval when it becomes searchable. Downstream state resolution (director, dispatcher) instead relies on `LAST(status, @timestamp)` over previously persisted events, so the last-written event for a group wins once it is visible. This is what lets the absence-based classification defer to stream end without depending on within-run read-after-write visibility. It also means the duplicate pre-check in `FilterDuplicateEventsStep` cannot see documents written earlier in the same run; see "Rule-event deduplication".
 
 ## Rule configuration
 
@@ -190,11 +190,43 @@ Step order is defined in `setup/bind_rule_executor.ts`.
 | 6 | `CreateAlertEventsStep` | Turn a row batch into breached rule events (per batch). |
 | 7 | `ClassifyAbsentGroupsStep` | Forward every breach batch unchanged while accumulating the full-run breach set. Once the stream drains, run the data-presence and recovery queries once and emit recovery / `no_data` / continued-`breached` events for the active groups absent from that set, as a single final batch. No-op for `signal` rules and when `recovery.strategy` is `'manual'` and `no_data.strategy` is `'ignore'`. |
 | 8 | `DirectorStep` | Enrich alert-type events with episode state (1:1 — never drops events) and thread the prior state it loaded onto `state.previousAlertStateByGroupHash`. |
-| 9 | `SuppressRedundantNoDataEventsStep` | Write policy: drop director-enriched `no_data` events that carry no lifecycle change for a group already held in no-data (previous persisted event was `no_data` and episode id / `alert.status` / `status_count` are unchanged), so a held group writes one transition marker instead of one event per run. `breached` / `recovered` are never dropped. Pass-through when no prior state was threaded (`signal` rules). |
-| 10 | `StoreAlertEventsStep` | Persist the batch into `.rule-events` and thread the acknowledged events onto `state.storedAlertEvents`. |
-| 11 | `PublishAlertStatusChangesStep` | Publish the batch's alert status changes (recorded by the director) whose events were stored, once per run, for the `alerting.alertStatusChanged` workflow trigger. Nothing is published until an integration opts in. |
+| 9 | `FilterDuplicateEventsStep` | Drop breached events whose deterministic `_id` (from the row's `_deduplication_id`, scoped to the episode and lifecycle phase the director assigned) already exists in `.rule-events`. Pass-through when no row carries the column. |
+| 10 | `SuppressRedundantNoDataEventsStep` | Write policy: drop director-enriched `no_data` events that carry no lifecycle change for a group already held in no-data (previous persisted event was `no_data` and episode id / `alert.status` / `status_count` are unchanged), so a held group writes one transition marker instead of one event per run. `breached` / `recovered` are never dropped. Pass-through when no prior state was threaded (`signal` rules). |
+| 11 | `StoreAlertEventsStep` | Persist the batch into `.rule-events` and thread the acknowledged events onto `state.storedAlertEvents`. |
+| 12 | `PublishAlertStatusChangesStep` | Publish the batch's alert status changes (recorded by the director) whose events were stored, once per run, for the `alerting.alertStatusChanged` workflow trigger. Nothing is published until an integration opts in. |
 
 The rule executor runs whenever the plugin is enabled (`xpack.alerting_v2.enabled`). The `alerting:v2:enabled` advanced setting gates only the user-facing surface (UI + APIs), not core engine execution, so rules keep producing events even while the UI and APIs stay hidden. This is intentional: Kibana cannot subscribe to UI setting changes, and a bail-out inside the executor would also stop internally created rules that must always run. The setting's description tells users to disable their rules before turning it off.
+
+## Rule-event deduplication
+
+Rules run on lookback windows that overlap on purpose, so a query re-matches the same rows on consecutive runs. Deduplication of those re-matches is **opt-in by the query author, through a result column**: a row that carries a `_deduplication_id` column (`DEDUPLICATION_ID_COLUMN` in `build_alert_events.ts`) produces one rule event per distinct value; a row without it writes an event on every run, as before. The executor never inspects or rewrites the stored query, so the author decides what "the same event" means with ordinary ES|QL:
+
+- match-based: `FROM logs-* METADATA _id, _index | WHERE … | EVAL _deduplication_id = CONCAT(_index, "|", _id)`. `_id` is unique only within an index, so a pattern that spans several needs `_index` in the value or two unrelated documents that share an `_id` collapse into one event. Fold `_version` in as well if a re-indexed document should alert again;
+- fan-out: `… | MV_EXPAND host.ip | EVAL _deduplication_id = CONCAT(_index, "|", _id, "|", TO_STRING(host.ip))`, and likewise for a `LOOKUP JOIN` by folding in the joined columns. `CONCAT` takes strings only, so wrap `ip`, numeric and date columns in `TO_STRING`;
+- aggregating: `… | STATS … BY host.name, bucket | EVAL _deduplication_id = CONCAT(host.name, "|", TO_STRING(bucket))`, or just `EVAL _deduplication_id = host.name` to write one event per group per episode (see below).
+
+Once a row opts in, the mechanism is the same as the detection engine's ES|QL rule type:
+
+1. `resolveRuleEventId` in `build_alert_events.ts` gives a `breached` event whose row carries a non-empty `_deduplication_id` a deterministic id. For `alert` rules it is `sha256(space_id | rule.id | alert.id | alert.status | alert.status_count | phase_started_at | _deduplication_id)`, where `alert.id` / `alert.status` / `alert.status_count` are what the director assigned and `phase_started_at` is the director's `last_episode_phase_started_at` for the group (the entry time of the latest counted `pending` / `recovering` phase, read from `state.previousAlertStateByGroupHash`). For `signal` rules, which have no episodes, it is `sha256(space_id | rule.id | _deduplication_id)`. A string value is used verbatim; a number, boolean or multi-value array is serialised with a stable encoding. Recovered / no_data / continued-breach events, which carry no row data, and rows whose column is absent, `null` or `""`, fall back to an Elasticsearch-generated id.
+2. `FilterDuplicateEventsStep` runs an `ids` query against `.rule-events` for the events that resolved an id and drops those that already exist, so the write and the metrics only see rows that will persist. It sits after `DirectorStep`, which has assigned the episode and status that scope the id, and before the write. A dropped event leaves no trace: the director derives its prior state from the persisted events of `.rule-events` on every batch, never from in-memory state. A batch with no opted-in row passes through without touching Elasticsearch.
+3. `StoreAlertEventsStep` passes the same id as the bulk `create` `_id`, computed from the same event and the same threaded prior state. Anything the pre-check could not see, including documents written earlier in the same run, collides here with a 409. `StorageService` treats 409s as expected and `PersistedRuleEventsRecorder` counts them into `ruleEventsDeduplicated` alongside the pre-check drops.
+
+Scoping to the lifecycle phase is what makes a stable value safe for `alert` rules. With `EVAL _deduplication_id = host.name`:
+
+- a re-match while the episode holds one status (`active` → `active`) has the same id and is dropped;
+- a breach that moves the episode (`pending` → `active`, or `recovering` → `active` after a counted recovering phase) has a new id and is written, so the transition the director computed is persisted and the alert activates and notifies;
+- every evaluation of a counted `pending` phase (`state_transition.pending.count > 0`) has its own id because `status_count` is part of the scope: the lifecycle asks to count repeated evaluations, so they are not duplicates. Once the episode is `active`, which carries no `status_count`, re-matches collapse again;
+- a breach after the group recovered (episode `inactive`) opens a new episode and is written.
+
+Without the lifecycle in the id, a group's first breach would claim the id forever and every later breach of that group, including the `pending` → `active` transition, would be silently lost. A `signal` rule has no lifecycle, so there a stable value does mean "once, ever" for that rule.
+
+Two rows in one run with the same `_deduplication_id` collapse to one rule event (the second is counted as deduplicated), which is the intended reading of "same id". An author who wants every row persisted must make the value distinct per row.
+
+Known limitations:
+
+- Deduplication is only as visible as the query: a query that omits the column, misspells it, or projects it away with `KEEP` silently runs without it. Surfacing the column's presence to authors at save time is a follow-up.
+- The column is stored on the rule event under `data._deduplication_id` like any other result column.
+- A rule with no `state_transition` at all runs the basic lifecycle, whose phases carry no `status_count` and therefore no `phase_started_at`. For such a rule a stable value tells two `active` phases of one episode apart only by status, so a second `recovering` → `active` re-breach within the same episode is dropped and the episode closes on the next recovery; the following breach opens a new episode normally. Fold a time bucket into the value if every breach must be recorded.
 
 ## How recovery and no-data fit together
 

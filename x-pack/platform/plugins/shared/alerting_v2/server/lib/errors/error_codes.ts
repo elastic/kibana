@@ -632,6 +632,12 @@ export const ALERTING_LOG_CODES = {
    */
   RULE_EXECUTION_EVENT_PUBLISH_FAILED: 'RULE_EXECUTION_EVENT_PUBLISH_FAILED',
   /**
+   * The `ids` pre-check against `.rule-events` failed for a chunk of
+   * candidate rule events. The chunk was kept; duplicates in it still collide
+   * on `_id` at write time.
+   */
+  RULE_EXECUTION_DEDUP_PRECHECK_FAILED: 'RULE_EXECUTION_DEDUP_PRECHECK_FAILED',
+  /**
    * Publishing the alert status changes of a stored batch failed. The batch
    * is already stored and the run continues; only the workflow fan-out for
    * those changes was lost.
