@@ -132,13 +132,15 @@ export const createAlertEventDataSchema = lazySchema(() =>
 );
 
 /**
- * Used by `AlertEventsClient.createAlertEvent`. Adds `config` ({@link eventConfigSchema}). Only
- * the internal (client) schemas accept `config`: the workflow steps reject it, so a workflow
- * cannot attribute its events to a config it does not own.
+ * Used by `AlertEventsClient.createAlertEvent`. Any source is accepted, so Kibana plugins
+ * such as Nightshift can write sources under the reserved `elastic` prefix. Also accepts
+ * `config` ({@link eventConfigSchema}), which the workflow step rejects, so a workflow cannot
+ * attribute its events to a config it does not own.
  */
 export const createAlertEventInternalDataSchema = lazySchema(() =>
   createAlertEventObjectSchema
     .extend({
+      source: eventSourceSchema,
       config: eventConfigSchema.optional(),
     })
     .strict()

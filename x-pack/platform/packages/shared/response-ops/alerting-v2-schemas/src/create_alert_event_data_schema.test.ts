@@ -110,12 +110,33 @@ describe('create alert event body schemas', () => {
     ).toBe(false);
   });
 
+  it('rejects the reserved source prefix on the workflow step schema', () => {
+    expect(
+      createAlertEventDataSchema.safeParse({
+        ...baseWithSource,
+        source: 'elastic.significant_events',
+      }).success
+    ).toBe(false);
+  });
+
   it('rejects config on the workflow step schema, so only server code can set it', () => {
     expect(
       createAlertEventDataSchema.safeParse({
         ...baseWithSource,
         config: { type: 'external_source', id: 'source-1', version: 3 },
       }).success
+    ).toBe(false);
+  });
+
+  it('accepts a source under the reserved prefix on the internal schema', () => {
+    expect(
+      createAlertEventInternalDataSchema.safeParse({
+        ...baseWithSource,
+        source: 'elastic.significant_events',
+      }).success
+    ).toBe(true);
+    expect(
+      createAlertEventInternalDataSchema.safeParse({ ...baseWithSource, source: '' }).success
     ).toBe(false);
   });
 
@@ -128,7 +149,7 @@ describe('create alert event body schemas', () => {
     expect(createAlertEventInternalDataSchema.safeParse(baseWithSource).success).toBe(true);
   });
 
-  it('applies the same identity and source rules on the internal schema', () => {
+  it('applies the same identity and unknown-key rules on the internal schema', () => {
     expect(createAlertEventInternalDataSchema.safeParse({ source: 'datadog' }).success).toBe(false);
     expect(
       createAlertEventInternalDataSchema.safeParse({ ...baseWithSource, monitor_id: '55501' })
