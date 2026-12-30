@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { pick } from 'lodash';
 import type { ConnectorSpec } from '@kbn/connector-specs';
 import { recordActions } from '../record_connectors/record/record_actions';
 import { readFixtures } from '../shared/common/fixtures';
@@ -58,7 +59,12 @@ export const gatherEmulatorEvidence = async ({
       log: SILENT_LOG,
     });
     const recording = await recordActions({
-      connector,
+      // Only these actions need evidence, and the test never does.
+      connector: {
+        ...connector,
+        actions: pick(connector.actions, actions),
+        test: { ...connector.test, enabled: false },
+      },
       specs,
       fixtures: await readFixtures(directory),
     });

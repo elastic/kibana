@@ -7,7 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { confirmedCode, needsEmulatorEvidence } from './emulator_evidence';
+import * as recordActionsModule from '../record_connectors/record/record_actions';
+import { listConnectors } from '../shared/common/find_connector';
+import { confirmedCode, gatherEmulatorEvidence, needsEmulatorEvidence } from './emulator_evidence';
 
 describe('needsEmulatorEvidence', () => {
   it('asks about a response type guessed from a handler failing on the placeholder response', () => {
@@ -53,4 +55,23 @@ describe('confirmedCode', () => {
     expect(confirmedCode('pagination', { operations: 3, threw: false })).toBe('pagination');
     expect(confirmedCode(null, { operations: 3, threw: false })).toBeNull();
   });
+});
+
+describe('gatherEmulatorEvidence', () => {
+  it('only runs the actions it is asked about, without the test', async () => {
+    const entry = (await listConnectors()).find(
+      ({ connector }) => connector.metadata.id === '.mattermost'
+    );
+    if (!entry) {
+      throw new Error('.mattermost is not a connector');
+    }
+    const recording = jest.spyOn(recordActionsModule, 'recordActions');
+    const evidence = await gatherEmulatorEvidence({ ...entry, actions: ['listTeams'] });
+    const [[{ connector }]] = recording.mock.calls;
+    recording.mockRestore();
+
+    expect(Object.keys(connector.actions)).toEqual(['listTeams']);
+    expect(connector.test.enabled).toBe(false);
+    expect(evidence).toEqual({ listTeams: expect.objectContaining({ operations: 2 }) });
+  }, 120_000);
 });
