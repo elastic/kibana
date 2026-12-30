@@ -77,6 +77,8 @@ export const serviceMapConnectionFailedCallsRoute = defineRoute<ConnectionFailed
           ),
           /** Set for service→service edges: failed calls are then split by where they failed. */
           targetServiceName: z.string().optional(),
+          /** A latency map selection, as KQL. Absent when the map narrows nothing. */
+          kuery: z.string().max(10_000).optional(),
         })
         .merge(environmentSchema)
         .merge(rangeSchema),

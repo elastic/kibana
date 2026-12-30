@@ -7,7 +7,7 @@
 
 import { lazySchema, z } from '@kbn/zod/v4';
 import { tagsSchema } from './common';
-import { MAX_REASON_TEMPLATE_LENGTH } from './constants';
+import { ID_MAX_LENGTH, MAX_REASON_TEMPLATE_LENGTH } from './constants';
 import { alertEventSeveritySchema } from './severity';
 
 const alertEventStatusSchema = lazySchema(() => z.enum(['breached', 'recovered', 'no_data']));
@@ -26,6 +26,18 @@ export const alertEventSchema = lazySchema(() =>
     '@timestamp': z.string(),
     scheduled_timestamp: z.string().optional(),
     rule: z.object({ id: z.string().optional(), version: z.number().optional() }).optional(),
+    config: z
+      .object({
+        type: z
+          .string()
+          .min(1)
+          .max(128)
+          .regex(/^[a-z][a-z0-9_]*$/),
+        id: z.string().min(1).max(ID_MAX_LENGTH),
+        version: z.number().int().min(1),
+      })
+      .strict()
+      .optional(),
     group_hash: z.string(),
     data: z.record(z.string(), z.unknown()),
     status: alertEventStatusSchema,

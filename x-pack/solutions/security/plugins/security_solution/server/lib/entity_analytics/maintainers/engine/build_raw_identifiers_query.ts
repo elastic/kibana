@@ -30,6 +30,12 @@ export interface DirectEuidRule {
   field: string;
   /** Entity type the field's values resolve to. */
   euidType: TargetEntityType;
+  /**
+   * Lowercase the raw value before building the EUID. For sources whose stored
+   * identifier casing differs from the target entity id. The original casing is
+   * not emitted.
+   */
+  matchLowercase?: boolean;
 }
 
 /**
@@ -99,10 +105,12 @@ export function buildRawIdentifiersEsqlQuery({
   // that administer more than one entity. Each rule gets its own rawKey + expand
   // step so values keep their correct type prefix through the CONCAT.
   const perFieldSteps = rules
-    .map(
-      (r, i) =>
-        `EVAL rawKey${i} = ${rawIdentifiersPrefix}.${r.field}\n| MV_EXPAND rawKey${i}\n| EVAL t${i} = CONCAT("${r.euidType}:", rawKey${i})`
-    )
+    .flatMap(({ field, euidType, matchLowercase }, i) => [
+      `EVAL rawKey${i} = ${rawIdentifiersPrefix}.${field}`,
+      `MV_EXPAND rawKey${i}`,
+      ...(matchLowercase ? [`EVAL rawKey${i} = TO_LOWER(rawKey${i})`] : []),
+      `EVAL t${i} = CONCAT("${euidType}:", rawKey${i})`,
+    ])
     .join('\n| ');
   const unionExpr =
     rules.length === 1 ? `t0` : `MV_APPEND(${rules.map((_, i) => `t${i}`).join(', ')})`;
