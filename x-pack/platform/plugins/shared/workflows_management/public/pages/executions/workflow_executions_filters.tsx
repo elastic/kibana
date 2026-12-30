@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { EuiFlexGroup, EuiFlexItem, EuiSelect } from '@elastic/eui';
 import React, { useCallback, useMemo } from 'react';
 import type { Filter, Query, TimeRange } from '@kbn/es-query';
 import { i18n } from '@kbn/i18n';
@@ -12,15 +13,15 @@ import { useUiSetting } from '@kbn/kibana-react-plugin/public';
 import { Storage } from '@kbn/kibana-utils-browser';
 import { useQuery } from '@kbn/react-query';
 import { KbnWarningCallout } from '@kbn/ui-callout';
+import { EXECUTION_RUN_AS_MODES, type ExecutionRunAsMode } from '@kbn/workflows';
 import { WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID } from '@kbn/workflows/common/constants';
 import { useWorkflowsApi, useWorkflowsCapabilities } from '@kbn/workflows-ui';
 import { migrateExecutionFilterControls } from './migrate_execution_filter_controls';
 import { getWorkflowExecutionsFilterDataViewSpec } from './workflow_executions_data_view';
 import {
   DEFAULT_EXECUTION_PAGE_FILTERS,
-  EXECUTED_BY_FILTER_FIELD,
   EXECUTION_FILTERS_STORAGE_KEY,
-  LEGACY_EXECUTED_BY_FILTER_FIELD,
+  EXECUTOR_FILTER_FIELDS,
 } from './workflow_executions_page_constants';
 import {
   buildExcludeManagedExecutionsFilter,
@@ -29,6 +30,7 @@ import {
 } from './workflow_executions_scope_filters';
 import { useKibana } from '../../hooks/use_kibana';
 import { useSpaceId } from '../../hooks/use_space_id';
+import { runAsModeFilterOptions, runAsModeLabel } from '../../shared/ui/execution_identity';
 import {
   type FilterControlConfig,
   FilterControls,
@@ -36,16 +38,15 @@ import {
 } from '../../shared/ui/filter_controls';
 
 const withoutExecutorControls = <T extends { field_name: string }>(controls: T[] | undefined) =>
-  controls?.filter(
-    ({ field_name: fieldName }) =>
-      fieldName !== EXECUTED_BY_FILTER_FIELD && fieldName !== LEGACY_EXECUTED_BY_FILTER_FIELD
-  );
+  controls?.filter(({ field_name: fieldName }) => !EXECUTOR_FILTER_FIELDS.has(fieldName));
 
 export interface WorkflowExecutionsFiltersProps {
   controlsUrlState?: FilterControlConfig[];
   filters: Filter[];
   onFilterGroupInit?: (handler: FilterGroupHandler | undefined) => void;
   query?: Query;
+  runAsMode?: ExecutionRunAsMode;
+  onRunAsModeChange?: (mode: ExecutionRunAsMode | undefined) => void;
   setControlsUrlState: (controls: FilterControlConfig[]) => void;
   timeRange: TimeRange;
   onFiltersChange: (filters: Filter[]) => void;
@@ -57,7 +58,9 @@ export const WorkflowExecutionsFilters = React.memo<WorkflowExecutionsFiltersPro
     filters,
     onFilterGroupInit,
     onFiltersChange,
+    onRunAsModeChange,
     query,
+    runAsMode,
     setControlsUrlState,
     timeRange,
   }) => {
@@ -67,7 +70,7 @@ export const WorkflowExecutionsFilters = React.memo<WorkflowExecutionsFiltersPro
     const { canReadManagedWorkflowExecution } = useWorkflowsCapabilities();
     const showExecutor = useUiSetting<boolean>(WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID, true);
 
-    // When executor identities are hidden, the "Triggered by" control is removed from defaults,
+    // When executor identities are hidden, user controls are removed from defaults,
     // URL state, and whatever local storage restores. The data view also drops the fields so the
     // add-control editor cannot put the control back.
     const defaultControls = useMemo(
@@ -127,6 +130,13 @@ export const WorkflowExecutionsFilters = React.memo<WorkflowExecutionsFiltersPro
       [dataViews]
     );
 
+    const handleRunAsModeChange = useCallback(
+      ({ target }: React.ChangeEvent<HTMLSelectElement>) => {
+        onRunAsModeChange?.(EXECUTION_RUN_AS_MODES.find((mode) => mode === target.value));
+      },
+      [onRunAsModeChange]
+    );
+
     if (!spaceId) {
       return null;
     }
@@ -163,24 +173,39 @@ export const WorkflowExecutionsFilters = React.memo<WorkflowExecutionsFiltersPro
 
     return (
       <div data-test-subj="workflowExecutionsFilters">
-        <FilterControls
-          key={showExecutor ? 'show-executor' : 'hide-executor'}
-          controlsUrlState={visibleControlsUrlState}
-          dataViewSpec={dataViewSpec}
-          defaultControls={defaultControls}
-          filters={filters}
-          maxControls={5}
-          onFiltersChange={onFiltersChange}
-          onInit={onFilterGroupInit}
-          parentFilters={parentFilters}
-          query={query}
-          services={services}
-          setControlsUrlState={setControlsUrlState}
-          spaceId={spaceId}
-          storageKey={EXECUTION_FILTERS_STORAGE_KEY}
-          timeRange={timeRange}
-          transformControls={transformControls}
-        />
+        <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false} wrap>
+          <EuiFlexItem grow>
+            <FilterControls
+              key={showExecutor ? 'show-executor' : 'hide-executor'}
+              controlsUrlState={visibleControlsUrlState}
+              dataViewSpec={dataViewSpec}
+              defaultControls={defaultControls}
+              filters={filters}
+              maxControls={DEFAULT_EXECUTION_PAGE_FILTERS.length}
+              onFiltersChange={onFiltersChange}
+              onInit={onFilterGroupInit}
+              parentFilters={parentFilters}
+              query={query}
+              services={services}
+              setControlsUrlState={setControlsUrlState}
+              spaceId={spaceId}
+              storageKey={EXECUTION_FILTERS_STORAGE_KEY}
+              timeRange={timeRange}
+              transformControls={transformControls}
+            />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiSelect
+              compressed
+              prepend={runAsModeLabel}
+              aria-label={runAsModeLabel}
+              data-test-subj="workflowExecutionsRunAsModeFilter"
+              options={runAsModeFilterOptions}
+              value={runAsMode ?? ''}
+              onChange={handleRunAsModeChange}
+            />
+          </EuiFlexItem>
+        </EuiFlexGroup>
       </div>
     );
   }

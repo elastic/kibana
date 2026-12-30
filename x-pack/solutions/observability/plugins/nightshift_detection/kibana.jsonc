@@ -13,6 +13,7 @@
     "requiredPlugins": [
       "alertingVTwo",
       "data",
+      "inference",
       "significantEvents",
       "nightshiftSources",
       "licensing",
@@ -20,7 +21,7 @@
       "workflowsExtensions",
       "workflowsManagement"
     ],
-    "optionalPlugins": ["agentBuilder", "cloud", "cps", "share"],
+    "optionalPlugins": ["agentBuilder", "cloud", "cps", "searchInferenceEndpoints", "share"],
     "requiredBundles": []
   }
 }

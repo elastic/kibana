@@ -12,7 +12,9 @@ import { Logger as CoreLogger, PluginStart } from '@kbn/core-di';
 import { CoreStart as CoreStartToken, PluginInitializer } from '@kbn/core-di-server';
 import { getNightshiftRoleName, getNightshiftServiceAccountName } from '@kbn/nightshift-shared';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
+import { DetectionTriagerAgentInstaller } from '../../agents/detection_triager/detection_triager_agent_installer';
 import type {
+  DetectionEngineEnableBody,
   DetectionEngineEnableResponse,
   DetectionEngineServiceAccountStatus,
 } from '../../../common/service_account';
@@ -28,6 +30,7 @@ import {
   getSetupInProgressMessage,
   getSetupRequiresManageSecurityMessage,
   getSpaceNotFoundMessage,
+  getTriagerBindingFailedMessage,
 } from '../error_messages';
 import { WorkflowInstaller } from '../workflows/workflow_installer';
 import { DetectionAccountService } from './detection_account';
@@ -51,7 +54,9 @@ export class DetectionSetupService {
     private readonly elasticsearch: CoreStart['elasticsearch'],
     @inject(PluginStart<SpacesPluginStart>('spaces')) private readonly spaces: SpacesPluginStart,
     @inject(CoreLogger) private readonly logger: Logger,
-    @inject(PluginInitializer('env')) env: PluginInitializerContext['env']
+    @inject(PluginInitializer('env')) env: PluginInitializerContext['env'],
+    @inject(DetectionTriagerAgentInstaller)
+    private readonly triager: Pick<DetectionTriagerAgentInstaller, 'bind'>
   ) {
     this.role = getDetectionRoleName(env);
   }
@@ -64,11 +69,10 @@ export class DetectionSetupService {
   public async enable({
     request,
     spaceId,
-    serviceAccountId,
-  }: {
+    ...params
+  }: DetectionEngineEnableBody & {
     request: KibanaRequest;
     spaceId: string;
-    serviceAccountId: string;
   }): Promise<DetectionEngineEnableResponse> {
     if (!this.account.isEnabled()) {
       throw new EngineHttpError(getServiceAccountsDisabledMessage(), 400);
@@ -87,7 +91,7 @@ export class DetectionSetupService {
     // account that lost the binding, which every tick refuses.
     const outcome = await this.setupLock.run({
       spaceId,
-      callback: () => this.setUpSpace({ request, spaceId, serviceAccountId }),
+      callback: () => this.setUpSpace({ request, spaceId, ...params }),
     });
 
     if (!outcome.ran) {
@@ -102,10 +106,9 @@ export class DetectionSetupService {
     request,
     spaceId,
     serviceAccountId,
-  }: {
+  }: DetectionEngineEnableBody & {
     request: KibanaRequest;
     spaceId: string;
-    serviceAccountId: string;
   }): Promise<DetectionEngineEnableResponse> {
     // Bound first, so what the engine does outside workflow runs is tied to the account before
     // any workflow is. Binding again with another account rebinds the space.
@@ -155,7 +158,20 @@ export class DetectionSetupService {
       throw error;
     }
 
-    return { spaceId, serviceAccountId };
+    try {
+      await this.triager.bind({ request, spaceId, serviceAccountId });
+      return { spaceId, serviceAccountId };
+    } catch (error) {
+      this.logger.warn(
+        `Could not bind the detection triager in space [${spaceId}]: ${String(error)}`
+      );
+      return {
+        spaceId,
+        serviceAccountId,
+        triagerBindingWarning:
+          error instanceof EngineHttpError ? error.message : getTriagerBindingFailedMessage(),
+      };
+    }
   }
 
   /** What the current user can see about the space's setup. */
