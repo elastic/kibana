@@ -12,6 +12,7 @@ import { applicationsIngestRouteRepository } from './applications/ingest/route';
 import { errorDetailsRouteRepository } from './error_details/route';
 import { errorOccurrenceRouteRepository } from './error_occurrence/route';
 import { errorsRouteRepository } from './errors/route';
+import { funnelsRouteRepository } from './funnels/route';
 import { journeysRouteRepository } from './journeys/route';
 import { mobileCrashesRouteRepository } from './mobile/crashes/route';
 import { mobileRouteRepository } from './mobile/route';
@@ -39,6 +40,7 @@ export const getGlobalDigitalExperienceServerRouteRepository = () => ({
   ...errorDetailsRouteRepository,
   ...errorOccurrenceRouteRepository,
   ...errorsRouteRepository,
+  ...funnelsRouteRepository,
   ...journeysRouteRepository,
   ...reportRouteRepository,
   ...scheduledReportsRouteRepository,
