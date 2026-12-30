@@ -10,7 +10,7 @@ import { AgentAccessControlMode, ToolType, isBadRequestError } from '@kbn/agent-
 import { loggerMock } from '@kbn/logging-mocks';
 import type { StorageClientSearchRequest } from '@kbn/storage-adapter';
 import { storageResponseError } from '../test_utils/mock_storage_get';
-import { createClient as createAgentClient } from './agents/persisted/client';
+import { createClient as createAgentClient, createSystemClient } from './agents/persisted/client';
 import { createClient as createPluginClient } from './plugins/client';
 import { createClient as createSkillClient } from './skills/persisted/client';
 import { createClient as createToolClient } from './tools/persisted/client';
@@ -370,6 +370,47 @@ describe.each(['agent', 'tool', 'skill', 'plugin'] as const)('%s persistence', (
     await Promise.all([first.create('bar_baz', 'one'), second.create('baz', 'two')]);
 
     expect(storage.documents.size).toBe(2);
+  });
+});
+
+describe('legacy agent lookup', () => {
+  it('matches the Elasticsearch ID even when the stored agent ID differs', async () => {
+    const { client, storage } = setup('agent');
+    const agent = await client();
+    await agent.create(key, 'legacy');
+    const { _source } = await storage.get({ id: documentId });
+    storage.documents.delete(documentId);
+    storage.put('legacy-agent-id', _source);
+    storage.refresh();
+
+    await expect(agent.get('legacy-agent-id')).resolves.toMatchObject({ id: key });
+    await expect(agent.create('legacy-agent-id', 'duplicate')).rejects.toThrow('already exists');
+    expect([...storage.documents.keys()]).toEqual(['legacy-agent-id']);
+  });
+
+  it('preserves the old system agent document ID in an underscore-containing space', async () => {
+    const storage = createStorageFake();
+    const space = 'test_space';
+    const client = createSystemClient({
+      space,
+      logger: loggerMock.create(),
+      elasticsearch: { client: { asInternalUser: storage } } as never,
+    });
+    const profile = { id: key, name: key, description: 'system', configuration: { tools: [] } };
+    await client.ensureAgent(profile);
+    const escapedId = `:${space}:${key}`;
+    const legacyId = `${space}_${key}`;
+    const { _source } = await storage.get({ id: escapedId });
+    storage.documents.delete(escapedId);
+    storage.put(legacyId, _source);
+    storage.refresh();
+    storage.index.mockClear();
+
+    await client.ensureAgent(profile);
+
+    expect(storage.get).toHaveBeenCalledWith({ id: legacyId });
+    expect(storage.index).not.toHaveBeenCalled();
+    expect([...storage.documents.keys()]).toEqual([legacyId]);
   });
 });
 

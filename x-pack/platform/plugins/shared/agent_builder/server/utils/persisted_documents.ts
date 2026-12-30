@@ -46,6 +46,7 @@ export const persistedDocumentId = (space: string, key: string): string => {
   // keeps these IDs distinct from the existing system agent format.
   const ambiguous = space.includes('_') || /^[a-z0-9-]*_/.test(key);
   const id = ambiguous ? `:${space}:${key}` : `${space}_${key}`;
+  // Elasticsearch limits document _ids to 512 bytes.
   return Buffer.byteLength(id) <= MAX_DOCUMENT_ID_BYTES
     ? id
     : `::${createHash('sha256').update(id).digest('hex')}`;

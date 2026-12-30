@@ -218,22 +218,14 @@ const getAgentDocument = ({
     space,
     key: agentId,
     logger,
-    // M1 stored the agent ID only as the Elasticsearch document ID.
+    // M1 stored the agent ID as the Elasticsearch document ID.
     legacyQuery: {
       bool: {
-        should: [
-          { term: { id: agentId } },
-          {
-            bool: {
-              filter: [{ term: { _id: agentId } }],
-              must_not: [{ exists: { field: 'id' } }],
-            },
-          },
-        ],
+        should: [{ term: { id: agentId } }, { term: { _id: agentId } }],
         minimum_should_match: 1,
       },
     },
-    documentMatches: ({ _id, _source }) => _id === agentId && _source.id === undefined,
+    documentMatches: ({ _id }) => _id === agentId,
   });
 
 /**

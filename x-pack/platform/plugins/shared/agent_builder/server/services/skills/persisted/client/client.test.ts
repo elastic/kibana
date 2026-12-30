@@ -6,6 +6,7 @@
  */
 
 import { loggerMock } from '@kbn/logging-mocks';
+import { BulkOperationError } from '@kbn/storage-adapter';
 import {
   isSkillNotFoundError,
   isBadRequestError,
@@ -362,7 +363,11 @@ describe('SkillClient', () => {
       plugin_id: 'my-plugin',
     });
 
-    it('indexes all skills in a single bulk request', async () => {
+    beforeEach(() => {
+      mockEsClient.search.mockResolvedValue({ hits: { hits: [] } });
+    });
+
+    it('creates all skills with deterministic IDs in a single bulk request', async () => {
       mockEsClient.bulk.mockResolvedValue({ errors: false, items: [], took: 1 });
 
       const requests = [createRequest('skill-a'), createRequest('skill-b')];
@@ -374,12 +379,14 @@ describe('SkillClient', () => {
       expect(bulkCall.operations).toHaveLength(2);
 
       expect(bulkCall.operations[0]).toEqual({
-        index: {
+        create: {
+          _id: 'default_skill-a',
           document: expect.objectContaining({ id: 'skill-a', space: testSpace }),
         },
       });
       expect(bulkCall.operations[1]).toEqual({
-        index: {
+        create: {
+          _id: 'default_skill-b',
           document: expect.objectContaining({ id: 'skill-b', space: testSpace }),
         },
       });
@@ -396,6 +403,61 @@ describe('SkillClient', () => {
 
       expect(results).toEqual([]);
       expect(mockEsClient.bulk).not.toHaveBeenCalled();
+    });
+
+    it('rejects an existing skill with a legacy document ID before writing', async () => {
+      mockEsClient.search.mockResolvedValue({
+        hits: { hits: [createMockSkillDoc({ id: 'skill-b' })] },
+      });
+
+      await expect(
+        client.bulkCreate([createRequest('skill-a'), createRequest('skill-b')])
+      ).rejects.toMatchObject({ message: "Skill with id 'skill-b' already exists." });
+      expect(mockEsClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: { filter: expect.arrayContaining([{ terms: { id: ['skill-a', 'skill-b'] } }]) },
+          },
+        })
+      );
+      expect(mockEsClient.bulk).not.toHaveBeenCalled();
+    });
+
+    it('maps a per-item 409 and rolls back only skills created by the failed batch', async () => {
+      mockEsClient.bulk
+        .mockRejectedValueOnce(
+          new BulkOperationError('Bulk create failed', {
+            errors: true,
+            took: 1,
+            items: [
+              {
+                create: {
+                  _index: '.chat-skills',
+                  _id: 'default_skill-a',
+                  status: 201,
+                  result: 'created',
+                  _seq_no: 7,
+                  _primary_term: 2,
+                },
+              },
+              {
+                create: { _index: '.chat-skills', _id: 'default_skill-b', status: 409 },
+              },
+            ],
+          })
+        )
+        .mockResolvedValueOnce({ errors: false, items: [], took: 1 });
+
+      const error = await client
+        .bulkCreate([createRequest('skill-a'), createRequest('skill-b')])
+        .catch((failure) => failure);
+
+      expect(isBadRequestError(error)).toBe(true);
+      expect(error.message).toBe("Skill with id 'skill-b' already exists.");
+      expect(mockEsClient.bulk).toHaveBeenNthCalledWith(2, {
+        operations: [{ delete: { _id: 'default_skill-a', if_seq_no: 7, if_primary_term: 2 } }],
+        throwOnFail: true,
+      });
     });
 
     it('uses the same creation timestamp for all skills', async () => {

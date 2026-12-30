@@ -7,6 +7,7 @@
 
 import type { Logger } from '@kbn/logging';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
+import { BulkOperationError } from '@kbn/storage-adapter';
 import {
   createBadRequestError,
   createSkillNotFoundError,
@@ -27,6 +28,8 @@ import { fromEs, createAttributes, updateDocument } from './converters';
 import type { SkillDocument, SkillPersistedDefinition, SkillListOptions } from './types';
 
 const MAX_SKILLS_PER_SPACE = 1000;
+const skillAlreadyExists = (id: string) =>
+  createBadRequestError(`Skill with id '${id}' already exists.`);
 
 /**
  * Client for persisted skill definitions.
@@ -42,8 +45,6 @@ export interface SkillClient {
   delete(skillId: string): Promise<void>;
   /**
    * Creates multiple skills in a single bulk request.
-   * Optimized for plugin installation where IDs are deterministic.
-   * Does not perform per-skill uniqueness checks.
    */
   bulkCreate(requests: PersistedSkillCreateRequest[]): Promise<SkillPersistedDefinition[]>;
   /**
@@ -146,9 +147,8 @@ class SkillClientImpl implements SkillClient {
     // Defense-in-depth: the registry already checks uniqueness across all
     // providers, but we verify again at the storage layer to guard against
     // direct client usage or concurrent writes.
-    const alreadyExists = () => createBadRequestError(`Skill with id '${id}' already exists.`);
     if (await this._get(id)) {
-      throw alreadyExists();
+      throw skillAlreadyExists(id);
     }
 
     const attributes = createAttributes({ createRequest, space: this.space });
@@ -156,7 +156,7 @@ class SkillClientImpl implements SkillClient {
       this.storage.getClient(),
       persistedDocumentId(this.space, id),
       attributes,
-      alreadyExists
+      () => skillAlreadyExists(id)
     );
 
     return this.get(id);
@@ -167,17 +167,53 @@ class SkillClientImpl implements SkillClient {
       return [];
     }
 
+    const client = this.storage.getClient();
+    // Legacy skills have random Elasticsearch IDs, so create-only writes cannot detect them.
+    const existing = await client.search({
+      query: {
+        bool: {
+          filter: [
+            createSpaceDslFilter(this.space),
+            { terms: { id: requests.map(({ id }) => id) } },
+          ],
+        },
+      },
+      size: 1,
+      track_total_hits: false,
+      _source: ['id'],
+    });
+    const existingId = existing.hits.hits[0]?._source?.id;
+    if (existingId !== undefined) {
+      throw skillAlreadyExists(existingId);
+    }
+
     const creationDate = new Date();
     const allAttributes = requests.map((createRequest) =>
       createAttributes({ createRequest, space: this.space, creationDate })
     );
 
-    await this.storage.getClient().bulk({
-      operations: allAttributes.map((attributes) => ({
-        index: { document: attributes },
-      })),
-      throwOnFail: true,
-    });
+    try {
+      await client.bulk({
+        operations: allAttributes.map((attributes) => ({
+          create: {
+            _id: persistedDocumentId(this.space, attributes.id),
+            document: attributes,
+          },
+        })),
+        throwOnFail: true,
+      });
+    } catch (error) {
+      if (!(error instanceof BulkOperationError)) {
+        throw error;
+      }
+      await this.rollbackBulkCreate(error);
+      const conflictIndex = error.response.items.findIndex(({ create }) => create?.status === 409);
+      const conflict = requests[conflictIndex];
+      if (conflict) {
+        throw skillAlreadyExists(conflict.id);
+      }
+      throw error;
+    }
 
     return allAttributes.map((attributes) => ({
       id: attributes.id,
@@ -191,6 +227,39 @@ class SkillClientImpl implements SkillClient {
       updated_at: attributes.updated_at,
       referenced_content_count: attributes.referenced_content?.length ?? 0,
     }));
+  }
+
+  private async rollbackBulkCreate(error: BulkOperationError): Promise<void> {
+    // Only roll back versions confirmed to have been created by this failed batch.
+    const operations = error.response.items.flatMap(({ create }) => {
+      if (
+        create?.result !== 'created' ||
+        typeof create._id !== 'string' ||
+        create._seq_no === undefined ||
+        create._primary_term === undefined
+      ) {
+        return [];
+      }
+      return [
+        {
+          delete: {
+            _id: create._id,
+            if_seq_no: create._seq_no,
+            if_primary_term: create._primary_term,
+          },
+        },
+      ];
+    });
+    if (operations.length === 0) {
+      return;
+    }
+    try {
+      await this.storage.getClient().bulk({ operations, throwOnFail: true });
+    } catch (rollbackError) {
+      this.logger.warn(
+        `Could not roll back a failed skill bulk create in space '${this.space}': ${rollbackError}`
+      );
+    }
   }
 
   async update(id: string, update: PersistedSkillUpdateRequest): Promise<SkillPersistedDefinition> {
