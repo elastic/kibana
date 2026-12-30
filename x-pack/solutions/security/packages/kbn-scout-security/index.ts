@@ -61,6 +61,7 @@ export {
 export {
   lighthouseTest,
   apiTest,
+  upgradeTest,
   globalSetupHook,
   globalTeardownHook,
   getPlaywrightTagsFor,
