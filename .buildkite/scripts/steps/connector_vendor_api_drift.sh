@@ -122,7 +122,8 @@ elif [[ -z "${OVERVIEW_CLOUD_ID:-}" || -z "${OVERVIEW_CLUSTER_API_KEY:-}" ]]; th
 else
   echo "--- Read connector runtime failures"
   if node scripts/connector_vendor_api --runtime-signal --report "$RUNTIME_PATH"; then
-    buildkite-agent artifact upload "$RUNTIME_PATH"
+    buildkite-agent artifact upload "$RUNTIME_PATH" ||
+      echo "Uploading the runtime report failed; continuing with the drift check"
     if [[ "$SURFACE_RUNTIME" != "true" ]]; then
       # --surface reads this path by default, so set the report aside to keep it out of the issues
       echo "Runtime findings are not surfaced: CONNECTOR_VENDOR_API_SURFACE_RUNTIME is not \"true\""
