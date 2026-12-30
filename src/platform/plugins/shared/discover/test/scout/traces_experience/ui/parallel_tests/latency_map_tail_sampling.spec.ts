@@ -14,6 +14,7 @@ import {
   LATENCY_TRACE,
   setupTracesExperience,
   teardownTracesExperience,
+  canManageTailSamplingPolicies,
   createTailSamplingPolicy,
   deleteTailSamplingPolicies,
 } from '../fixtures';
@@ -30,9 +31,8 @@ spaceTest.describe(
   () => {
     spaceTest.beforeAll(async ({ scoutSpace, config, apiServices }) => {
       await setupTracesExperience(scoutSpace, config);
-      // Left by a crashed run, it would turn the notice on where it must be off. Serverless
-      // has no such policy to look for.
-      if (!config.serverless) {
+      // Left by a crashed run, it would turn the notice on where it must be off.
+      if (canManageTailSamplingPolicies(config)) {
         await deleteTailSamplingPolicies(apiServices.fleet);
       }
     });
@@ -42,7 +42,7 @@ spaceTest.describe(
     });
 
     spaceTest.afterAll(async ({ scoutSpace, config, apiServices }) => {
-      if (!config.serverless) {
+      if (canManageTailSamplingPolicies(config)) {
         await deleteTailSamplingPolicies(apiServices.fleet);
       }
       await teardownTracesExperience(scoutSpace);
@@ -61,11 +61,15 @@ spaceTest.describe(
       }
     );
 
-    // The policy is a Fleet one, which needs a stack with a user-editable APM integration.
     spaceTest(
       'says the map shows only the traces the sampling kept with tail-based sampling',
-      { tag: tags.local.stateful.classic },
-      async ({ pageObjects, apiServices }) => {
+      async ({ pageObjects, apiServices, config }) => {
+        // The tags of the describe cover serverless and Cloud, and a tag on this test would
+        // only add to them: skip here where there is no APM integration to edit.
+        spaceTest.skip(
+          !canManageTailSamplingPolicies(config),
+          'needs a local stateful stack with an editable Fleet APM integration'
+        );
         const { charts } = pageObjects.tracesExperience;
         await createTailSamplingPolicy(apiServices.fleet);
         await pageObjects.discover.goto({ queryMode: 'esql' });

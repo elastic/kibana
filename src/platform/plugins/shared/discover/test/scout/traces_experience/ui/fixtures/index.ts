@@ -50,7 +50,11 @@ export {
 } from './constants';
 export type { DiscoverPageObjects } from '../../../common/ui/fixtures';
 export { setupTracesExperience, teardownTracesExperience } from './setup';
-export { createTailSamplingPolicy, deleteTailSamplingPolicies } from './tail_sampling_policy';
+export {
+  canManageTailSamplingPolicies,
+  createTailSamplingPolicy,
+  deleteTailSamplingPolicies,
+} from './tail_sampling_policy';
 export { openServiceFlyoutFromAboutSection, expectTracesExperienceEnabled } from './helpers';
 export {
   richTrace,

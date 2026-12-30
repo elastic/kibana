@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ApiServicesFixture } from '@kbn/scout';
+import type { ApiServicesFixture, ScoutTestConfig } from '@kbn/scout';
 
 /**
  * An APM integration with tail-based sampling on, as Fleet > Elastic APM > Edit integration
@@ -21,6 +21,15 @@ import type { ApiServicesFixture } from '@kbn/scout';
 export const TAIL_SAMPLING_POLICY_NAME = 'scout-discover-latency-map-tail-sampling';
 
 type FleetApi = ApiServicesFixture['fleet'];
+
+/**
+ * Whether the stack has an APM integration a test can edit: a local stateful one. Serverless
+ * runs it as managed intake and Cloud does not give tests Fleet, and the tags of a test only
+ * add to those of its describe, so the test has to skip itself. The same condition decides
+ * the cleanup, so a policy is only ever looked for where it can have been made.
+ */
+export const canManageTailSamplingPolicies = (config: ScoutTestConfig): boolean =>
+  !config.serverless && !config.isCloud;
 
 const idsOf = (response: { data: { items?: Array<{ id: string }> } }) =>
   (response.data.items ?? []).map(({ id }) => id);
