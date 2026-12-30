@@ -141,9 +141,11 @@ export const Timeout = lazySchema(() => z.number().int().min(1));
 export type Timeout = z.infer<typeof Timeout>;
 
 /**
- * The status of a response action.
+ * The status of a response action. The `partial` status indicates that the response actions received mixed responses from the agents the action was sent to.
  */
-export const Status = lazySchema(() => z.enum(['failed', 'pending', 'successful', 'canceled']));
+export const Status = lazySchema(() =>
+  z.enum(['failed', 'pending', 'successful', 'canceled', 'partial'])
+);
 export type Status = z.infer<typeof Status>;
 export type StatusEnum = typeof Status.enum;
 export const StatusEnum = Status.enum;
@@ -271,9 +273,14 @@ export const ResponseActionDetails = lazySchema(() =>
     command: Command,
     agentType: AgentTypes.optional(),
     /**
-     * Whether the response action is expired
+     * Whether the response action is expired. Only `true` if the action expired for all of the agents it was sent to
      */
-    isExpired: z.boolean().optional().describe('Whether the response action is expired'),
+    isExpired: z
+      .boolean()
+      .optional()
+      .describe(
+        'Whether the response action is expired. Only `true` if the action expired for all of the agents it was sent to'
+      ),
     /**
      * Whether the response action is complete
      */
@@ -287,9 +294,14 @@ export const ResponseActionDetails = lazySchema(() =>
      */
     wasCanceled: z.boolean().optional().describe('Whether the response action was canceled'),
     /**
-     * The response action status
+     * The response action status. `partial` means all agents are done (completed or expired) but the outcome was not the same for all of them
      */
-    status: z.string().optional().describe('The response action status'),
+    status: z
+      .string()
+      .optional()
+      .describe(
+        'The response action status. `partial` means all agents are done (completed or expired) but the outcome was not the same for all of them'
+      ),
     /**
      * The response action start time
      */
@@ -363,6 +375,15 @@ export const ResponseActionDetails = lazySchema(() =>
             .boolean()
             .optional()
             .describe('Whether the response action was canceled for the agent ID'),
+          /**
+           * Whether the response action expired for the agent ID (not completed and past its expiration)
+           */
+          isExpired: z
+            .boolean()
+            .optional()
+            .describe(
+              'Whether the response action expired for the agent ID (not completed and past its expiration)'
+            ),
           /**
            * The date and time the response action was completed for the agent ID
            */
