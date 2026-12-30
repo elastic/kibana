@@ -170,7 +170,7 @@ export const useFetchRuleEvents = ({
   // --- 3b. Alert starts (depends on the selected alert IDs) — each alert's
   // true MIN(@timestamp) per status, UNTIMED so the start is independent of the
   // display window. Sibling to the phases query (same gate, no dependency between
-  // them) → runs in parallel. Merged into the phase rows below. ---
+  // them) → runs in parallel. Merged into the phase rows below and returned as `startsMs`. ---
   const startsQuery = useQuery({
     queryKey: ruleOverviewQueryKeys.alertStarts(ruleId ?? '', selectedAlertIds),
     enabled: phasesEnabled,
@@ -251,8 +251,10 @@ export const useFetchRuleEvents = ({
     (enabled && summaryQuery.isLoading) ||
     groupingValuesQuery.isLoading;
 
-  // `startsQuery` is intentionally excluded: if only the (optional) true-start
-  // overlay fails, the chart still renders correctly with windowed starts.
+  /*
+   * `startsQuery` is intentionally excluded: if only it fails, the chart still renders
+   * with windowed starts, and an episode that recovered after the window shows as open.
+   */
   const isError =
     topNSeriesQuery.isError ||
     selectionQuery.isError ||
@@ -262,6 +264,7 @@ export const useFetchRuleEvents = ({
 
   return {
     phases,
+    startsMs,
     groupingValuesByHash: groupingValuesQuery.data ?? EMPTY_GROUPING_VALUES,
     summary: summaryQuery.data ?? EMPTY_SUMMARY,
     isLoading,

@@ -27,6 +27,7 @@ const mockRow: AlertTimelineSeries = {
   firstEventMs: 1_000,
   lastEventMs: 2_000,
   hasOpenEpisode: false,
+  openEpisodeIds: [],
   longestOpenDurationMs: 0,
   episodeCount: 1,
 };

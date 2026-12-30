@@ -37,8 +37,7 @@ export type {
   AlertTimelineCustomRow,
   AlertTimelineCustomRowRenderProps,
 } from './alert_timeline_chart';
-export { formatTimestamp, formatDuration, describeSegmentSpan } from './alert_timeline_format';
-export type { SegmentSpanFlags } from './alert_timeline_format';
+export { formatTimestamp, formatDuration } from './alert_timeline_format';
 export {
   alertTimelineStatusColor,
   alertTimelineStatusLabel,

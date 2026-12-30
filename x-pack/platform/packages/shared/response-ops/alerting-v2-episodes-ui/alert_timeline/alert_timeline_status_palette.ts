@@ -6,7 +6,8 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import type { EuiThemeComputed } from '@elastic/eui';
+import { COLOR_MODES_STANDARD } from '@elastic/eui';
+import type { EuiThemeColorModeStandard, EuiThemeComputed } from '@elastic/eui';
 import { ALERT_EPISODE_STATUS, type AlertEpisodeStatus } from '@kbn/alerting-v2-schemas';
 
 export const alertTimelineStatusColor = (
@@ -26,6 +27,14 @@ export const alertTimelineStatusColor = (
       return euiTheme.colors.lightShade;
   }
 };
+
+export const alertTimelineEndedEpisodeColor = (
+  euiTheme: EuiThemeComputed,
+  colorMode: EuiThemeColorModeStandard
+): string =>
+  colorMode === COLOR_MODES_STANDARD.dark
+    ? euiTheme.colors.vis.euiColorVisGrey2
+    : euiTheme.colors.vis.euiColorVisGrey0;
 
 export const alertTimelineStatusLabel = (status: AlertEpisodeStatus): string => {
   switch (status) {

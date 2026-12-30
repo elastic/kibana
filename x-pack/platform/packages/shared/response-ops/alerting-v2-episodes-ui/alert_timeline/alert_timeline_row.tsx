@@ -7,6 +7,7 @@
 
 import React, { useCallback, useMemo } from 'react';
 import {
+  AreaSeries,
   Axis,
   Chart,
   LineSeries,
@@ -15,6 +16,7 @@ import {
   ScaleType,
   Settings,
   Tooltip,
+  TooltipType,
 } from '@elastic/charts';
 import type {
   ElementClickListener,
@@ -29,10 +31,11 @@ import { i18n } from '@kbn/i18n';
 import { ALERT_EPISODE_STATUS, type AlertEpisodeStatus } from '@kbn/alerting-v2-schemas';
 import type { AlertTimelineSegment, AlertTimelineSeries } from './types';
 import {
+  alertTimelineEndedEpisodeColor,
   alertTimelineStatusColor,
   alertTimelineStatusLabel,
 } from './alert_timeline_status_palette';
-import { describeSegmentSpan, formatDuration, formatTimestamp } from './alert_timeline_format';
+import { formatDuration, formatTimestamp } from './alert_timeline_format';
 
 // Paint order: later entries paint on top.
 const STATUS_ORDER: readonly AlertEpisodeStatus[] = [
@@ -52,16 +55,39 @@ const TRANSITION_POINT_RADIUS_PX = 4.5;
 const TRANSITION_POINT_STROKE_WIDTH_PX = 2;
 const CHART_HORIZONTAL_PADDING_PX =
   TRANSITION_POINT_RADIUS_PX + TRANSITION_POINT_STROKE_WIDTH_PX / 2;
+const POINT_HOVER_BUFFER_PX = 10;
 
-interface SegmentDetails {
-  kind: 'segment';
-  episodeId: string;
-  status: AlertEpisodeStatus;
-  x0Ms: number;
-  x1Ms: number;
-  trueStartMs: number;
-  isOngoing?: boolean;
-}
+const getPointHoverBuffer = (radius: number): number => (radius > 0 ? POINT_HOVER_BUFFER_PX : -1);
+
+const EDGE_FADE_WINDOW_RATIO = 0.06;
+
+const fadesIn = (s: AlertTimelineSegment): boolean => s.trueStartMs < s.x0Ms;
+
+const fadesOut = ({ trueEndMs, x1Ms }: AlertTimelineSegment): boolean =>
+  trueEndMs === undefined || trueEndMs > x1Ms;
+
+const isFaded = (s: AlertTimelineSegment): boolean => fadesIn(s) || fadesOut(s);
+
+const getEdgeFadeStops = (
+  segment: AlertTimelineSegment,
+  fill: string,
+  windowStartMs: number,
+  windowEndMs: number
+) => {
+  const spanMs = segment.x1Ms - segment.x0Ms;
+  const windowFadeMs = (windowEndMs - windowStartMs) * EDGE_FADE_WINDOW_RATIO;
+  const fadeRatio = Math.min(windowFadeMs / spanMs, 0.5);
+  const fadeIn = fadesIn(segment);
+  const fadeOut = fadesOut(segment);
+  return [
+    { offset: 0, color: fill, opacity: fadeIn ? 0 : 1 },
+    { offset: fadeIn ? fadeRatio : 0, color: fill },
+    { offset: fadeOut ? 1 - fadeRatio : 1, color: fill },
+    { offset: 1, color: fill, opacity: fadeOut ? 0 : 1 },
+  ];
+};
+
+type SegmentDetails = AlertTimelineSegment & { kind: 'segment' };
 
 interface TransitionDatum {
   x: number;
@@ -81,6 +107,14 @@ const groupBy = <T, K extends string>(items: T[], key: (item: T) => K): Record<K
     },
     {} as Record<K, T[]>
   );
+};
+
+const toSegmentDatum = (s: AlertTimelineSegment): RectAnnotationDatum => {
+  const details: SegmentDetails = { kind: 'segment', ...s };
+  return {
+    coordinates: { x0: s.x0Ms, x1: s.x1Ms, y0: RECT_Y0, y1: RECT_Y1 },
+    details: details as unknown as string,
+  };
 };
 
 interface TooltipPanelProps {
@@ -172,12 +206,29 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
   getEpisodeHref,
   showEpisodeId = true,
 }) => {
-  const { euiTheme } = useEuiTheme();
+  const { euiTheme, colorMode } = useEuiTheme();
 
-  const segmentsByStatus = useMemo(
-    () => groupBy<AlertTimelineSegment, AlertEpisodeStatus>(row.segments, (s) => s.status),
-    [row.segments]
-  );
+  const barsByStatus = useMemo(() => {
+    const segmentsByStatus = groupBy<AlertTimelineSegment, AlertEpisodeStatus>(
+      row.segments,
+      (s) => s.status
+    );
+    return STATUS_ORDER.map((status) => {
+      const segments = segmentsByStatus[status] ?? [];
+      return {
+        status,
+        solid: segments.filter((s) => !isFaded(s)),
+        faded: segments.filter(isFaded),
+      };
+    });
+  }, [row.segments]);
+
+  const openEpisodeIds = useMemo(() => new Set(row.openEpisodeIds), [row.openEpisodeIds]);
+
+  const getBarFill = (status: AlertEpisodeStatus, isEpisodeOpen: boolean): string =>
+    isEpisodeOpen
+      ? alertTimelineStatusColor(euiTheme, status)
+      : alertTimelineEndedEpisodeColor(euiTheme, colorMode);
 
   const sortedTransitions = useMemo(
     () => [...row.transitions].sort((a, b) => a.tsMs - b.tsMs),
@@ -223,6 +274,51 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
     [onEpisodeClick]
   );
 
+  const renderSegmentTooltip = useCallback(
+    ({ details }: { details?: string }) => {
+      const d = details as unknown as SegmentDetails | undefined;
+      if (!d) return null;
+      const { trueEndMs } = d;
+      const listItems = [
+        {
+          title: i18n.translate('xpack.alertingV2EpisodesUi.alertTimeline.tooltip.fromLabel', {
+            defaultMessage: 'From',
+          }),
+          description: formatTimestamp(d.trueStartMs, timeZone),
+        },
+        {
+          title: i18n.translate('xpack.alertingV2EpisodesUi.alertTimeline.tooltip.toLabel', {
+            defaultMessage: 'To',
+          }),
+          description:
+            trueEndMs === undefined
+              ? i18n.translate('xpack.alertingV2EpisodesUi.alertTimeline.tooltip.ongoing', {
+                  defaultMessage: 'Ongoing',
+                })
+              : formatTimestamp(trueEndMs, timeZone),
+        },
+      ];
+      if (trueEndMs !== undefined) {
+        listItems.push({
+          title: i18n.translate('xpack.alertingV2EpisodesUi.alertTimeline.tooltip.durationLabel', {
+            defaultMessage: 'Duration',
+          }),
+          description: formatDuration(trueEndMs - d.trueStartMs),
+        });
+      }
+      return (
+        <TooltipPanel
+          euiTheme={euiTheme}
+          status={d.status}
+          episodeId={d.episodeId}
+          showEpisodeId={showEpisodeId}
+          listItems={listItems}
+        />
+      );
+    },
+    [euiTheme, showEpisodeId, timeZone]
+  );
+
   return (
     <div
       css={css`
@@ -239,6 +335,7 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
           xDomain={{ min: windowStartMs, max: windowEndMs }}
           onAnnotationClick={onEpisodeClick ? handleAnnotationClick : undefined}
           onElementClick={onEpisodeClick ? handleElementClick : undefined}
+          pointBuffer={getPointHoverBuffer}
           theme={{
             chartMargins: { top: 0, right: 0, bottom: 0, left: 0 },
             chartPaddings: {
@@ -247,12 +344,16 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
               bottom: 0,
               left: CHART_HORIZONTAL_PADDING_PX,
             },
+            highlighter: { point: { opacity: 0 } },
           }}
         />
         <Tooltip
+          type={TooltipType.Follow}
           header="none"
           body={({ items }) => {
-            const datum = items?.[0]?.datum as TransitionDatum | undefined;
+            const datum = items?.find(({ isHighlighted }) => isHighlighted)?.datum as
+              | TransitionDatum
+              | undefined;
             if (!datum?.episodeId) return null;
             return (
               <TooltipPanel
@@ -274,87 +375,73 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
           }}
         />
         <Axis id="left" position={Position.Left} hide domain={{ min: 0, max: 1, fit: false }} />
-        {STATUS_ORDER.map((status) => {
-          const segments = segmentsByStatus[status] ?? [];
-          if (segments.length === 0) return null;
-          const fill = alertTimelineStatusColor(euiTheme, status);
-          return (
-            <RectAnnotation
-              key={`rect-${status}`}
-              id={`alert-timeline-row-${row.groupHash}-rect-${status}`}
-              dataValues={segments.map((s) => ({
-                coordinates: { x0: s.x0Ms, x1: s.x1Ms, y0: RECT_Y0, y1: RECT_Y1 },
-                details: {
-                  kind: 'segment',
-                  episodeId: s.episodeId,
-                  status: s.status,
-                  x0Ms: s.x0Ms,
-                  x1Ms: s.x1Ms,
-                  trueStartMs: s.trueStartMs,
-                  isOngoing: s.isOngoing,
-                } as unknown as string,
-              }))}
-              style={{ fill, strokeWidth: 0, opacity: 1 }}
-              customTooltip={({ details }) => {
-                const d = details as SegmentDetails | undefined;
-                if (!d) return null;
-                const { isOngoing } = describeSegmentSpan({
-                  x1Ms: d.x1Ms,
-                  status: d.status,
-                  windowEndMs,
-                  isOngoing: d.isOngoing,
-                });
-                const listItems = [
-                  {
-                    title: i18n.translate(
-                      'xpack.alertingV2EpisodesUi.alertTimeline.tooltip.fromLabel',
-                      {
-                        defaultMessage: 'From',
-                      }
-                    ),
-                    description: formatTimestamp(d.trueStartMs, timeZone),
-                  },
-                  {
-                    title: i18n.translate(
-                      'xpack.alertingV2EpisodesUi.alertTimeline.tooltip.toLabel',
-                      {
-                        defaultMessage: 'To',
-                      }
-                    ),
-                    description: isOngoing
-                      ? i18n.translate('xpack.alertingV2EpisodesUi.alertTimeline.tooltip.ongoing', {
-                          defaultMessage: 'Ongoing',
-                        })
-                      : formatTimestamp(d.x1Ms, timeZone),
-                  },
-                ];
-                // Only show a duration when the episode has ended; an open end
-                // would make the span the in-view portion, not the true duration.
-                // Measure from the true start, not the clamped render edge.
-                if (!isOngoing) {
-                  listItems.push({
-                    title: i18n.translate(
-                      'xpack.alertingV2EpisodesUi.alertTimeline.tooltip.durationLabel',
-                      {
-                        defaultMessage: 'Duration',
-                      }
-                    ),
-                    description: formatDuration(d.x1Ms - d.trueStartMs),
-                  });
-                }
-                return (
-                  <TooltipPanel
-                    euiTheme={euiTheme}
-                    status={d.status}
-                    episodeId={d.episodeId}
-                    showEpisodeId={showEpisodeId}
-                    listItems={listItems}
-                  />
-                );
-              }}
-            />
-          );
+        {barsByStatus.flatMap(({ status, solid, faded }) => {
+          const variants = [
+            {
+              key: 'ended',
+              segments: solid.filter((s) => !openEpisodeIds.has(s.episodeId)),
+              style: { fill: getBarFill(status, false), strokeWidth: 0, opacity: 1 },
+            },
+            {
+              key: 'closed',
+              segments: solid.filter((s) => openEpisodeIds.has(s.episodeId)),
+              style: { fill: getBarFill(status, true), strokeWidth: 0, opacity: 1 },
+            },
+            {
+              key: 'faded',
+              segments: faded,
+              style: { strokeWidth: 0, opacity: 0 },
+            },
+          ];
+          return variants
+            .filter(({ segments }) => segments.length > 0)
+            .map(({ key, segments, style }) => (
+              <RectAnnotation
+                key={`rect-${status}-${key}`}
+                id={`alert-timeline-row-${row.groupHash}-rect-${status}-${key}`}
+                dataValues={segments.map(toSegmentDatum)}
+                style={style}
+                customTooltip={renderSegmentTooltip}
+              />
+            ));
         })}
+        {barsByStatus
+          .flatMap(({ faded }) => faded)
+          .map((s) => {
+            const fill = getBarFill(s.status, openEpisodeIds.has(s.episodeId));
+            return (
+              <AreaSeries
+                key={`faded-${s.episodeId}-${s.x0Ms}`}
+                id={`alert-timeline-row-${row.groupHash}-faded-${s.episodeId}-${s.x0Ms}`}
+                xScaleType={ScaleType.Time}
+                yScaleType={ScaleType.Linear}
+                xAccessor="x"
+                yAccessors={['y1']}
+                y0Accessors={['y0']}
+                data={[
+                  { x: s.x0Ms, y0: RECT_Y0, y1: RECT_Y1 },
+                  { x: s.x1Ms, y0: RECT_Y0, y1: RECT_Y1 },
+                ]}
+                hideInLegend
+                filterSeriesInTooltip={() => false}
+                areaSeriesStyle={{
+                  area: {
+                    opacity: 1,
+                    gradient: {
+                      type: 'linear',
+                      x0: 0,
+                      y0: 0,
+                      x1: 1,
+                      y1: 0,
+                      stops: getEdgeFadeStops(s, fill, windowStartMs, windowEndMs),
+                    },
+                  },
+                  line: { visible: false },
+                  point: { visible: 'never', radius: 0 },
+                }}
+              />
+            );
+          })}
         <LineSeries
           id={`alert-timeline-row-${row.groupHash}-anchor`}
           xScaleType={ScaleType.Time}
@@ -369,7 +456,7 @@ export const AlertTimelineRow: React.FC<AlertTimelineRowProps> = ({
           filterSeriesInTooltip={() => false}
           lineSeriesStyle={{
             line: { visible: false, opacity: 0 },
-            point: { visible: 'never' },
+            point: { visible: 'never', radius: 0 },
           }}
         />
         {sortedTransitions.length > 0 && (

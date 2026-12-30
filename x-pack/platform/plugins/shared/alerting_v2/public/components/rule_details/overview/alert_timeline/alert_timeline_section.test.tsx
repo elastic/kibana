@@ -84,6 +84,7 @@ jest.mock('@kbn/core-di', () => ({
 
 const successResult = {
   phases: [],
+  startsMs: new Map(),
   groupingValuesByHash: {},
   summary: { episodesStarted: 0, recovered: 0, stillOpen: 0, medianDurationMs: 0 },
   isLoading: false,
