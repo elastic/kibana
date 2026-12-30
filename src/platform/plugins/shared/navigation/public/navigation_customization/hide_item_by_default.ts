@@ -27,19 +27,41 @@ const readFresh = async <T>(http: CoreStart['http'], key: string, defaultValue: 
   return value ?? defaultValue;
 };
 
+/** Length of the longest increasing subsequence (patience sorting). */
+const longestIncreasingLength = (values: readonly number[]): number => {
+  const tails: number[] = [];
+  for (const value of values) {
+    let low = 0;
+    let high = tails.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (tails[mid] < value) low = mid + 1;
+      else high = mid;
+    }
+    tails[low] = value;
+  }
+  return tails.length;
+};
+
 /**
- * Whether the user already placed the item themselves: hid it, or saved an order that puts it
- * somewhere other than its default position. A stored move doesn't always name the item the user
- * dragged (moving it one slot down can be saved as its neighbour moving up), so the resulting
- * order is compared instead.
+ * Whether the user already placed the item themselves: hid it, or saved an order in which it may
+ * have been moved. As `computeMoves` does, the longest run of items still in default order counts
+ * as unmoved: the item counts as moved unless every such run includes it, that is unless leaving
+ * it out shortens the run. The stored moves can't say this: moving an item one slot down can be
+ * saved as its neighbour moving up. So moving another item past it (Discover to the top) doesn't
+ * count, while a swap with a neighbour, which reads either way, counts as the user's.
  */
 const isPlacedByUser = (
   { moves, hidden }: NavigationCustomization,
   id: string,
   defaultItemIds: readonly string[]
-): boolean =>
-  hidden.some((hiddenId) => hiddenId === id) ||
-  replayMoves(defaultItemIds, moves, (itemId) => itemId).indexOf(id) !== defaultItemIds.indexOf(id);
+): boolean => {
+  if (hidden.some((hiddenId) => hiddenId === id)) return true;
+  const order = replayMoves(defaultItemIds, moves, (itemId) => itemId);
+  const defaultPositions = order.map((itemId) => defaultItemIds.indexOf(itemId));
+  const withoutItem = defaultPositions.filter((_, index) => order[index] !== id);
+  return longestIncreasingLength(withoutItem) === longestIncreasingLength(defaultPositions);
+};
 
 /**
  * The hide itself, loaded on first use so it stays out of the page-load bundle. `defaultItemIds`

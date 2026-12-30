@@ -560,6 +560,23 @@ describe('NavigationCustomizationService', () => {
       );
     });
 
+    // Default order: a, b, c, discover, dashboards.
+    it.each([
+      [
+        'moved another item past it (discover to the top)',
+        [{ id: 'discover', afterId: null }],
+        'hidden',
+      ],
+      ['moved it further down (after discover)', [{ id: 'a', afterId: 'discover' }], 'skipped'],
+    ] as Array<[string, NavigationCustomization['moves'], 'hidden' | 'skipped']>)(
+      'judges by the resulting order when the user %s',
+      async (_label, moves, expected) => {
+        const { service } = startWithStorage({ customization: { moves, hidden: [] } });
+
+        await expect(service.hideItemByDefault('a')).resolves.toBe(expected);
+      }
+    );
+
     it('keeps nav changes another tab saved after this page loaded', async () => {
       const { core, service } = startWithStorage({
         customization: { moves: [{ id: 'c', afterId: 'a' }], hidden: ['discover'] },

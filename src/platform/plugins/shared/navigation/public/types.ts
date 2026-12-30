@@ -87,7 +87,10 @@ export interface NavigationPublicStart {
    * Moves a top-level nav item (by its `id`, or its `link` when it has no `id`) under More for
    * the current user, once per space, through their navigation customization.
    * Resolves `skipped` when it already ran for this item, when the user already moved or hid it,
-   * for users without user storage, and when the active nav can't be customized (classic nav).
+   * when the item isn't in the active nav, for users without user storage, and when the active
+   * nav can't be customized (classic nav). Whether the user moved it is read from their resulting
+   * order: moving other items past it doesn't count, while swapping it with a neighbour does,
+   * since that reads either way. A skip for the user's own placement is recorded, so it's final.
    * Rejects when saving fails; a later call retries.
    * The caller tells the user, for example with a toast linking to `openCustomizeNavigation`.
    */

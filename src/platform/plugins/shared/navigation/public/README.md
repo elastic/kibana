@@ -34,8 +34,9 @@ interface NavigationPublicStart {
   /**
    * Move a top-level nav item under More for the current user, once per space.
    * Resolves `skipped` if it already ran for that item, the user already moved or hid it,
-   * user storage is unavailable, or the active nav can't be customized (it waits up to 10s
-   * to learn that). Rejects when saving fails; a later call retries.
+   * the item isn't in the active nav, user storage is unavailable, or the active nav can't be
+   * customized (it waits up to 10s to learn that). Moving other items past it doesn't count as
+   * moving it; swapping it with a neighbour does. Rejects when saving fails; a later call retries.
    */
   hideItemByDefault: (id: string) => Promise<'hidden' | 'skipped'>;
   /** Whether `hideItemByDefault` already ran for that item (synchronous, no request). */
