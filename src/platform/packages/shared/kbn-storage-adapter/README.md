@@ -87,7 +87,7 @@ To use the storage index adapter, instantiate it with an authenticated Elasticse
 - `delete` deletes by `_id` directly. It returns `{ acknowledged: true, result: 'deleted' | 'not_found' }`.
   - Pass `if_seq_no` and `if_primary_term` together to delete only the version you read. A stale version throws a 409.
 - Bulk `delete` items also accept `if_seq_no` and `if_primary_term`. A stale version fails that item with a 409.
-- Both need the alias to resolve to exactly 1 index. The adapter never rolls over, so that's always true unless something outside the adapter changes the alias. If it happens, the adapter logs an error that names the indices.
+- Both need the alias to resolve to exactly 1 index. The adapter never rolls over, so that's always true unless something outside the adapter changes the alias. If it happens, the adapter logs an error that names the indices, `get` fails, and `delete` and bulk `delete` throw without deleting anything.
 
 `search` is near real-time: it can't see a write until the next refresh. That's 1s by default on stateful and 5s on serverless, and longer under load. Never let a search result decide a write. Read by id with `get` instead.
 

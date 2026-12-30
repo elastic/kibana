@@ -116,7 +116,8 @@ export type StorageClientBulkResponse = BulkResponse;
 /**
  * Deletes a document by `_id` directly (not search-then-delete), so it also removes a document
  * that was written but not yet refreshed. Pass `if_seq_no` + `if_primary_term` together to delete
- * only if the document is still the version you read; a stale version throws a 409.
+ * only if the document is still the version you read; a stale version throws a 409. Throws, and
+ * deletes nothing, while the storage alias resolves to more than 1 index.
  */
 export type StorageClientDeleteRequest = Omit<DeleteRequest, 'index'>;
 

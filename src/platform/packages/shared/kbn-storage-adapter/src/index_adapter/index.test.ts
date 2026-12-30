@@ -1176,13 +1176,52 @@ describe('StorageIndexAdapter - get, delete and bulk delete by id', () => {
     it('logs an error naming the indices, once per adapter', async () => {
       const client = getClient();
 
-      await client.delete({ id: 'doc1' });
-      await client.delete({ id: 'doc2' });
+      await expect(client.delete({ id: 'doc1' })).rejects.toThrow();
+      await expect(client.delete({ id: 'doc2' })).rejects.toThrow();
 
       expect(loggerMock.error).toHaveBeenCalledTimes(1);
       expect(loggerMock.error).toHaveBeenCalledWith(
         expect.stringContaining('[test_index-000001, test_index-000002]')
       );
+    });
+
+    it('rejects a delete without sending it', async () => {
+      await expect(getClient().delete({ id: 'doc1' })).rejects.toThrow(
+        'Delete refused: Storage alias [test_index] resolves to 2 indices [test_index-000001, test_index-000002], but it must resolve to exactly 1. Nothing was deleted.'
+      );
+
+      expect(esClient.delete).not.toHaveBeenCalled();
+    });
+
+    it('rejects a versioned delete without sending it', async () => {
+      await expect(
+        getClient().delete({ id: 'doc1', if_seq_no: 4, if_primary_term: 1 })
+      ).rejects.toThrow('Delete refused');
+
+      expect(esClient.delete).not.toHaveBeenCalled();
+    });
+
+    it('rejects a bulk request with a delete without sending it', async () => {
+      await expect(
+        getClient().bulk({
+          operations: [
+            { index: { _id: 'doc2', document: { foo: 'bar' } } },
+            { delete: { _id: 'doc1' } },
+          ],
+        })
+      ).rejects.toThrow(
+        'Bulk delete refused: Storage alias [test_index] resolves to 2 indices [test_index-000001, test_index-000002]'
+      );
+
+      expect(esClient.bulk).not.toHaveBeenCalled();
+    });
+
+    it('still sends a bulk request without deletes', async () => {
+      await getClient().bulk({
+        operations: [{ index: { _id: 'doc2', document: { foo: 'bar' } } }],
+      });
+
+      expect(esClient.bulk).toHaveBeenCalledTimes(1);
     });
   });
 });
