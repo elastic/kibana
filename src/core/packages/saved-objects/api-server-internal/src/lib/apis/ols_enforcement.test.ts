@@ -1555,6 +1555,28 @@ describe('object-level security in the repository', () => {
         expectNoWrites();
       });
 
+      it('refuses a malformed version as a bad request to a caller who can make the change', async () => {
+        client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'visible', { acl: RUN_ONLY_ACL }));
+        mockAuthorizedChange();
+
+        await expect(
+          createRepository().changeAcl(ACL_TYPE, 'visible', CHANGE, { version: 'abc' })
+        ).rejects.toMatchObject({ output: { statusCode: 400 } });
+
+        expectNoWrites();
+      });
+
+      it('reports a hidden object as missing, even when the version is malformed', async () => {
+        client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'hidden', { acl: PRIVATE_ACL }));
+
+        await expect(
+          createRepository().changeAcl(ACL_TYPE, 'hidden', CHANGE, { version: 'abc' })
+        ).rejects.toMatchObject({ output: { statusCode: 404 } });
+
+        expect(olsExtension.authorizeAclChange).not.toHaveBeenCalled();
+        expectNoWrites();
+      });
+
       it('reports a stale version as a conflict to a caller who can make the change', async () => {
         client.get.mockResponseOnce(createRawDoc(ACL_TYPE, 'visible', { acl: RUN_ONLY_ACL }));
         mockAuthorizedChange();

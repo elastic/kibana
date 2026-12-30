@@ -8,22 +8,13 @@
  */
 
 import { ACL_FIELD, toAclSource, type AclChange } from '@kbn/ols';
-import { isSupportedEsServer } from '@kbn/core-elasticsearch-server-internal';
 import { encodeHitVersion } from '@kbn/core-saved-objects-base-server-internal';
-import {
-  SavedObjectsErrorHelpers,
-  type OlsCommitAudit,
-  type SavedObjectsRawDocSource,
-} from '@kbn/core-saved-objects-server';
+import { SavedObjectsErrorHelpers, type OlsCommitAudit } from '@kbn/core-saved-objects-server';
 import type {
   SavedObjectsChangeAclOptions,
   SavedObjectsChangeAclResponse,
 } from '@kbn/core-saved-objects-api-server';
-import {
-  createStaleWriteConflictError,
-  isFoundGetResponse,
-  rawDocExistsInNamespace,
-} from './utils';
+import { createStaleWriteConflictError, rawDocExistsInNamespace } from './utils';
 import type { RepositoryAuditScope } from './helpers';
 import type { ApiExecutionContext } from './types';
 
@@ -65,9 +56,9 @@ export interface PerformChangeAclParams {
  */
 export const performChangeAcl = async (
   { type, id, change, options, auditScope }: PerformChangeAclParams,
-  { registry, helpers, allowedTypes, client, serializer, logger }: ApiExecutionContext
+  { registry, helpers, allowedTypes, client, logger }: ApiExecutionContext
 ): Promise<SavedObjectsChangeAclResponse> => {
-  const { common: commonHelper, ols: olsHelper } = helpers;
+  const { common: commonHelper, ols: olsHelper, preflight: preflightHelper } = helpers;
   const namespace = commonHelper.getCurrentNamespace(options.namespace);
   if (!allowedTypes.includes(type)) {
     throw SavedObjectsErrorHelpers.createGenericNotFoundError(type, id);
@@ -77,17 +68,13 @@ export const performChangeAcl = async (
   // the object. That includes disabled OLS, in which every change is refused.
   olsHelper.ensureAclSupported(type);
 
-  const { body, statusCode, headers } = await client.get<SavedObjectsRawDocSource>(
-    {
-      id: serializer.generateRawId(namespace, type, id),
-      index: commonHelper.getIndexForType(type),
-    },
-    { ignore: [404], meta: true }
-  );
-  if (statusCode === 404 && !isSupportedEsServer(headers)) {
-    throw SavedObjectsErrorHelpers.createGenericNotFoundEsUnavailableError(type, id);
-  }
-  if (!isFoundGetResponse(body) || !rawDocExistsInNamespace(registry, body, namespace)) {
+  // The read does not check the namespace, so the object must also be in the namespace.
+  const { rawDocSource: body } = await preflightHelper.preflightGetDocForUpdate({
+    type,
+    id,
+    namespace,
+  });
+  if (!body || !rawDocExistsInNamespace(registry, body, namespace)) {
     throw SavedObjectsErrorHelpers.createGenericNotFoundError(type, id);
   }
 
@@ -106,11 +93,17 @@ export const performChangeAcl = async (
     change
   );
 
-  // The version is compared only after both decisions. A stale version would otherwise tell a
+  // The version is checked only after both decisions. A stale version would otherwise tell a
   // caller who cannot view the object, or who lacks the privileges for it, that the object exists.
-  if (options.version !== encodeHitVersion(body)) {
-    throw createStaleWriteConflictError(type, id);
-  }
+  // The write is bound to the document that was read, as every write that OLS checks is: a
+  // malformed version is a 400, and the version of another document is the stale 409.
+  const { versionProperties } = olsHelper.getWriteVersion({
+    type,
+    id,
+    document: body,
+    version: options.version,
+    keepsAcl: true,
+  });
 
   // Committed before the write, as in every other write: an audit failure then fails the call
   // before anything is stored.
@@ -130,8 +123,7 @@ export const performChangeAcl = async (
         id: body._id,
         index: commonHelper.getIndexForType(type),
         document: { ...source, [ACL_FIELD]: toAclSource(next) },
-        if_seq_no: body._seq_no,
-        if_primary_term: body._primary_term,
+        ...versionProperties,
         refresh: options.refresh ?? 'wait_for',
         require_alias: true,
       },
