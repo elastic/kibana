@@ -20,6 +20,7 @@
     "@kbn/core-security-common",
     "@kbn/logging-mocks",
     "@kbn/logging",
-    "@kbn/core-base-browser"
+    "@kbn/core-base-browser",
+    "@kbn/lazy-object"
   ]
 }

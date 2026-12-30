@@ -1,6 +1,6 @@
 # @kbn/core-analytics-browser
 
-Browser plugins use `core.analytics` to report UI interactions and performance measurements through Event-Based Telemetry (EBT).
+Browser plugins use `core.analytics` for Event-Based Telemetry (EBT) to understand how users interact with Kibana features.
 
 Register each event type and its payload schema in `setup`. The [start contract](src/analytics_contracts.ts) lets plugins call `reportEvent`, but it's too late to register a type or a context provider. The [service](src/analytics_service.ts) already adds browser and build information and a [session ID](src/get_session_id.ts) that survives page reloads.
 

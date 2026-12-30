@@ -58,7 +58,6 @@
     "@kbn/core-custom-branding-browser-mocks",
     "@kbn/core-security-browser-mocks",
     "@kbn/core-security-browser-internal",
-    "@kbn/core-user-profile-browser-mocks",
     "@kbn/core-user-profile-browser",
     "@kbn/core-injected-metadata-common-internal",
     "@kbn/core-feature-flags-browser",

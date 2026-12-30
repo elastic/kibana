@@ -12,7 +12,7 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { expressionsPluginMock } from '@kbn/expressions-plugin/public/mocks';
 import { spacesPluginMock } from '@kbn/spaces-plugin/public/mocks';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
-import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import type { GetUserProfileResponse } from '@kbn/core-user-profile-browser';
 import { useEpisodesKpisQuery } from './use_episodes_kpis_query';
 import { executeEsqlQuery } from '../utils/execute_esql_query';

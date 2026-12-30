@@ -923,8 +923,6 @@
       "@kbn/core-user-profile-browser-context/*": ["./src/core/packages/user-profile/browser-context/*"],
       "@kbn/core-user-profile-browser-hooks": ["./src/core/packages/user-profile/browser-hooks"],
       "@kbn/core-user-profile-browser-hooks/*": ["./src/core/packages/user-profile/browser-hooks/*"],
-      "@kbn/core-user-profile-browser-mocks": ["./src/core/packages/user-profile/browser-mocks"],
-      "@kbn/core-user-profile-browser-mocks/*": ["./src/core/packages/user-profile/browser-mocks/*"],
       "@kbn/core-user-profile-common": ["./src/core/packages/user-profile/common"],
       "@kbn/core-user-profile-common/*": ["./src/core/packages/user-profile/common/*"],
       "@kbn/core-user-profile-server": ["./src/core/packages/user-profile/server"],

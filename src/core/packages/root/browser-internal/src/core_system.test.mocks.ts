@@ -27,7 +27,7 @@ import { coreAppsMock } from '@kbn/core-apps-browser-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-browser-mocks';
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser-mocks';
 import { securityServiceMock } from '@kbn/core-security-browser-mocks';
-import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import { pricingServiceMock } from '@kbn/core-pricing-browser/mocks';
 import { injectionServiceMock } from '@kbn/core-di-mocks';
 

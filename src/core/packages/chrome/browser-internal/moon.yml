@@ -44,7 +44,6 @@ dependsOn:
   - '@kbn/core-theme-browser'
   - '@kbn/react-kibana-context-render'
   - '@kbn/recently-accessed'
-  - '@kbn/core-user-profile-browser-mocks'
   - '@kbn/core-ui-settings-common'
   - '@kbn/core-user-profile-browser'
   - '@kbn/core-ui-settings-browser'

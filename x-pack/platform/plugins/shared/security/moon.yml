@@ -107,7 +107,6 @@ dependsOn:
   - '@kbn/core-elasticsearch-server'
   - '@kbn/core-elasticsearch-server-utils'
   - '@kbn/core-http-server-utils'
-  - '@kbn/core-user-profile-browser-mocks'
   - '@kbn/react-kibana-context-theme'
   - '@kbn/css-utils'
   - '@kbn/core-saved-objects-base-server-mocks'

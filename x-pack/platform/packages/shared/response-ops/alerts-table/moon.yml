@@ -39,7 +39,7 @@ dependsOn:
   - '@kbn/core-application-browser'
   - '@kbn/core-ui-settings-browser-mocks'
   - '@kbn/core-ui-settings-browser'
-  - '@kbn/core-user-profile-browser-mocks'
+  - '@kbn/core-user-profile-browser'
   - '@kbn/utility-types-jest'
   - '@kbn/utility-types'
   - '@kbn/licensing-types'

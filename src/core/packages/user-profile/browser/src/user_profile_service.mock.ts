@@ -8,14 +8,11 @@
  */
 
 import { of } from 'rxjs';
-import type {
-  UserProfileServiceSetup,
-  UserProfileServiceStart,
-} from '@kbn/core-user-profile-browser';
+import type { UserProfileServiceSetup, UserProfileServiceStart } from './contracts';
 import type {
   InternalUserProfileServiceSetup,
   InternalUserProfileServiceStart,
-} from '@kbn/core-user-profile-browser/internal';
+} from './internal_contracts';
 import { lazyObject } from '@kbn/lazy-object';
 
 const createSetupMock = () => {

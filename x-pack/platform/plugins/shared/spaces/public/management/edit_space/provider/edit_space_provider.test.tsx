@@ -18,7 +18,7 @@ import {
   themeServiceMock,
 } from '@kbn/core/public/mocks';
 import type { ApplicationStart } from '@kbn/core-application-browser';
-import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 
 import {

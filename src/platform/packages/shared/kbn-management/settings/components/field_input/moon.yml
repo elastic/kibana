@@ -31,7 +31,7 @@ dependsOn:
   - '@kbn/core-analytics-browser'
   - '@kbn/core-ui-settings-browser'
   - '@kbn/code-editor'
-  - '@kbn/core-user-profile-browser-mocks'
+  - '@kbn/core-user-profile-browser'
 tags:
   - shared-browser
   - package

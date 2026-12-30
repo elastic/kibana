@@ -538,7 +538,6 @@ packages:
   - 'src/core/packages/user-profile/browser'
   - 'src/core/packages/user-profile/browser-context'
   - 'src/core/packages/user-profile/browser-hooks'
-  - 'src/core/packages/user-profile/browser-mocks'
   - 'src/core/packages/user-profile/common'
   - 'src/core/packages/user-profile/server'
   - 'src/core/packages/user-settings/server'

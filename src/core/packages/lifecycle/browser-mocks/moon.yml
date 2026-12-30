@@ -32,7 +32,7 @@ dependsOn:
   - '@kbn/core-chrome-browser-mocks'
   - '@kbn/core-custom-branding-browser-mocks'
   - '@kbn/core-security-browser-mocks'
-  - '@kbn/core-user-profile-browser-mocks'
+  - '@kbn/core-user-profile-browser'
   - '@kbn/core-feature-flags-browser'
   - '@kbn/core-rendering-browser-mocks'
   - '@kbn/core-pricing-browser'

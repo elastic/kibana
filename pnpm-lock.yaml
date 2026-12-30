@@ -1670,9 +1670,6 @@ importers:
       '@kbn/core-user-profile-browser-hooks':
         specifier: workspace:*
         version: link:src/core/packages/user-profile/browser-hooks
-      '@kbn/core-user-profile-browser-mocks':
-        specifier: workspace:*
-        version: link:src/core/packages/user-profile/browser-mocks
       '@kbn/core-user-profile-common':
         specifier: workspace:*
         version: link:src/core/packages/user-profile/common
@@ -7628,8 +7625,6 @@ importers:
 
   src/core/packages/user-profile/browser-hooks: {}
 
-
-  src/core/packages/user-profile/browser-mocks: {}
 
   src/core/packages/user-profile/common: {}
 

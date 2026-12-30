@@ -8,7 +8,7 @@
 import React from 'react';
 import { of } from 'rxjs';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import { KibanaThemeProvider } from '@kbn/react-kibana-context-theme';
 import type { ModalInspectProps } from './alerts_query_inspector_modal';
 import { AlertsQueryInspectorModal } from './alerts_query_inspector_modal';

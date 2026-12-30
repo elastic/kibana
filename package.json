@@ -579,7 +579,6 @@
     "@kbn/core-user-profile-browser": "workspace:*",
     "@kbn/core-user-profile-browser-context": "workspace:*",
     "@kbn/core-user-profile-browser-hooks": "workspace:*",
-    "@kbn/core-user-profile-browser-mocks": "workspace:*",
     "@kbn/core-user-profile-common": "workspace:*",
     "@kbn/core-user-profile-server": "workspace:*",
     "@kbn/core-user-settings-server": "workspace:*",

@@ -20,7 +20,7 @@ import {
   themeServiceMock,
 } from '@kbn/core/public/mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
-import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import type { Role, SecurityLicense } from '@kbn/security-plugin-types-common';
 import {

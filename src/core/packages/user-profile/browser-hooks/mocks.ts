@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { CurrentUser, UseCurrentUserResult } from '@kbn/core-user-profile-browser-hooks';
+import type { CurrentUser } from './src/types';
+import type { UseCurrentUserResult } from './src/use_current_user';
 
 const createCurrentUser = (overrides: Partial<CurrentUser> = {}): CurrentUser => ({
   username: 'jdoe',

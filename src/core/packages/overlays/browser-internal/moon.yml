@@ -28,7 +28,6 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/react-kibana-context-render'
   - '@kbn/core-analytics-browser'
-  - '@kbn/core-user-profile-browser-mocks'
   - '@kbn/core-user-profile-browser'
   - '@kbn/flyout-template'
 tags:

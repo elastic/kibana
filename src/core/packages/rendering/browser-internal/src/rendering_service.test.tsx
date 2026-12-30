@@ -80,7 +80,7 @@ import { executionContextServiceMock } from '@kbn/core-execution-context-browser
 import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { overlayServiceMock } from '@kbn/core-overlays-browser-mocks';
-import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
+import { userProfileServiceMock } from '@kbn/core-user-profile-browser/mocks';
 import { securityServiceMock } from '@kbn/core-security-browser-mocks';
 import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import { i18nServiceMock } from '@kbn/core-i18n-browser-mocks';
