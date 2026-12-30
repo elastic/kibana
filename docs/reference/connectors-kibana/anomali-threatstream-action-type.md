@@ -104,7 +104,7 @@ The Anomali ThreatStream connector exposes the following actions:
     Set `query` to an advanced ThreatStream query of up to 4,000 characters instead of the filters. The action refuses `query` together with any filter. `orderBy`, `limit`, and `offset` still apply. `orderBy` sets the sort field, for example `-modified_ts`.
 
 `getObservable`
-:   Get one observable by its numeric id. Returns `meta` and `objects`, like `searchIntelligence`. The `objects` list is empty when the id is unknown.
+:   Get one observable by its numeric id. Returns `meta` and `objects`, like `searchIntelligence`. The `objects` list is empty when ThreatStream returned no observable with this id. `meta` describes the page ThreatStream returned, not the match.
 
 `importObservables`
 :   Import up to 1,000 observables, each with a `value`, a `type` (`domain`, `email`, `ip`, `md5`, or `url`), and an optional `itype`. A `value` can't contain line breaks. `requireApproval` sets how they're imported. Not available to agents.
@@ -190,7 +190,7 @@ The incident actions work on ThreatStream investigations, which carry a status, 
 
 ### Behavior of the actions [anomali-threatstream-action-behavior]
 
-* **Pagination.** `searchIntelligence`, `listIncidents`, `listThreatModels`, and `listAssociations` return one page per call. Pass `offset` (the first row, 0 to 10,000) and `limit` (the page size, 1 to 1,000, default 20). For the next page, add the number of rows returned to `offset`. The response has `meta` (`limit`, `offset`, `next`, and `total_count`) and `objects`.
+* **Pagination.** `searchIntelligence`, `listIncidents`, `listThreatModels`, and `listAssociations` return one page per call. Pass `offset` (the first row, 0 to 10,000) and `limit` (the page size, 1 to 100, default 20). For the next page, add the number of rows returned to `offset`. The response has `meta` (`limit`, `offset`, `next`, and `total_count`) and `objects`.
 * **Size limits.** The connector rejects values over these limits:
   * 2,000 characters for an observable `value`.
   * 64 characters for `itype`, `threatType`, `orderBy`, and the `tlp` of `searchIntelligence`.

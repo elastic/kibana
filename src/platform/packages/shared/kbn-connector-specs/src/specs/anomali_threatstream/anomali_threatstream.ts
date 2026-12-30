@@ -34,8 +34,6 @@ export const AnomaliThreatStream: ConnectorSpec = {
       defaultMessage:
         'Search threat intelligence, update observables and investigations, and detonate files and URLs in Anomali ThreatStream.',
     }),
-    // New third party connectors default to an enterprise license by policy. The floor
-    // the actions plugin enforces is gold; raise this only, never lower it below gold.
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
     supportedFeatureIds: ['workflows', 'agentBuilder'],

@@ -13,8 +13,8 @@ import { z, lazySchema } from '@kbn/zod/v4';
 // Shared bounds and value lists
 // =============================================================================
 
-/** ThreatStream's page size maximum (limit). */
-export const MAX_PAGE_SIZE = 1000;
+/** Connector bound on limit, so a page stays readable for an agent; ThreatStream allows 1,000. */
+export const MAX_PAGE_SIZE = 100;
 /** Connector bound on offset; past 10,000 rows ThreatStream recommends update_id ordering. */
 export const MAX_OFFSET = 10_000;
 /** 32 MiB once decoded: a connector bound, ThreatStream states no upload size limit. */

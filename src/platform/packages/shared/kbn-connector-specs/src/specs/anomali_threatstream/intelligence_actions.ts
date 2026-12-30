@@ -126,14 +126,21 @@ export const intelligenceActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'Fetch one ThreatStream observable by its numeric id (from searchIntelligence or getIndicatorReputation). Returns meta and objects, which holds the record or is empty when the id is unknown.',
+      'Fetch one ThreatStream observable by its numeric id (from searchIntelligence or getIndicatorReputation). Returns meta and objects, which holds the record or is empty when ThreatStream returned no observable with this id. Read objects only: meta describes the ThreatStream page, not the match.',
     input: GetObservableInputSchema,
-    handler: async (ctx, input: GetObservableInput) =>
-      tsRequest(ctx, 'getObservable', {
-        method: 'GET',
-        path: INTELLIGENCE_PATH,
-        params: { id: input.id },
-      }),
+    handler: async (ctx, input: GetObservableInput) => {
+      const page = await tsRequest<{ objects: Array<{ id: number | string }> }>(
+        ctx,
+        'getObservable',
+        { method: 'GET', path: INTELLIGENCE_PATH, params: { id: input.id } }
+      );
+      // ThreatStream documents id as not available for filtering, so it might answer with other
+      // observables: keep only the one asked for.
+      return {
+        ...page,
+        objects: page.objects.filter((observable) => Number(observable.id) === input.id),
+      };
+    },
   },
 
   // Writes shared threat intelligence for the whole organization; it cannot be undone here.

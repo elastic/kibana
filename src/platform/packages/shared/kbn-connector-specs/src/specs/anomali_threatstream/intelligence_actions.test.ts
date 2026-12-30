@@ -78,8 +78,8 @@ describe('searchIntelligence', () => {
     expect(inputError('searchIntelligence', { value: 'ab', valueMatch: 'contains' })).toBe(
       'valueMatch contains needs a value of at least 3 characters.'
     );
-    expect(inputError('searchIntelligence', { limit: 1000 })).toBeUndefined();
-    expect(inputError('searchIntelligence', { limit: 1001 })).toBeDefined();
+    expect(inputError('searchIntelligence', { limit: 100 })).toBeUndefined();
+    expect(inputError('searchIntelligence', { limit: 101 })).toBeDefined();
     expect(inputError('searchIntelligence', { query: 'q'.repeat(4001) })).toBeDefined();
     expect(inputError('searchIntelligence', { itype: 'i'.repeat(64) })).toBeUndefined();
     expect(inputError('searchIntelligence', { itype: 'i'.repeat(65) })).toBeDefined();
@@ -125,6 +125,24 @@ describe('getObservable', () => {
     });
     expect(inputError('getObservable', { id: 'abc' })).toBeDefined();
     expect(inputError('getObservable', { id: 0 })).toBeDefined();
+  });
+
+  it('keeps only the observable asked for when ThreatStream ignores the id filter', async () => {
+    const meta = { limit: 20, offset: 0, next: null, total_count: 3 };
+    const others = [{ id: 1 }, { id: 2 }];
+    const found = mockCtx({
+      meta,
+      objects: [...others, { id: '1001', value: 'evil.example.com' }],
+    });
+    await expect(runAction('getObservable', found, { id: 1001 })).resolves.toEqual({
+      meta,
+      objects: [{ id: '1001', value: 'evil.example.com' }],
+    });
+    const missing = mockCtx({ meta, objects: others });
+    await expect(runAction('getObservable', missing, { id: 1001 })).resolves.toEqual({
+      meta,
+      objects: [],
+    });
   });
 
   it('returns the empty objects list ThreatStream answers for an unknown id', async () => {
