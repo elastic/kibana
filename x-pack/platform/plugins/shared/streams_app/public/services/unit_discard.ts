@@ -30,15 +30,12 @@ export const DISCARD_LABEL = i18n.translate('xpack.streams.unitDiscard.label', {
   defaultMessage: 'Discard',
 });
 
-/** The name shown for a destination: "Discard" for the built-in, otherwise its name or its id. */
 export const getDestinationName = (destination: UnitDestination): string =>
   isDiscardDestination(destination) ? DISCARD_LABEL : destination.name?.trim() || destination.id;
 
-/** Whether the unit declares the built-in Discard destination, and nothing else uses its ID. */
 export const hasDiscardDestination = (unit: StreamsUnit.Configuration): boolean =>
   getDiscardState(unit) === 'present';
 
-/** A destination that is a hidden sink: a `nop` that is not the built-in Discard destination. */
 export const isHiddenSink = (
   destination: UnitDestination,
   unit: StreamsUnit.Configuration
@@ -46,10 +43,7 @@ export const isHiddenSink = (
   destination.type === 'nop' &&
   !(destination.id === DISCARD_DESTINATION_ID && hasDiscardDestination(unit));
 
-/**
- * Names for every destination of a unit, by ID. Two destinations that would read the same, such as
- * a user destination called "Discard" and the built-in one, get their ID added to tell them apart.
- */
+/** Destinations that would read the same, such as a user's "Discard", get their ID added. */
 export const getDestinationNames = (unit: StreamsUnit.Configuration): Map<string, string> => {
   const destinations = unit.destinations ?? [];
   const isBuiltIn = hasDiscardDestination(unit);

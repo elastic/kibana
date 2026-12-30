@@ -16,10 +16,7 @@ import type { UnitDestination } from './unit_destination_targets';
 
 type Configuration = StreamsUnit.Configuration;
 
-/**
- * The built-in destination that drops every record it receives. The names the UI turns into IDs
- * never contain a double hyphen, so a destination a user calls "Streams Discard" cannot take it.
- */
+/** UI-generated IDs never contain a double hyphen, so a user destination cannot take this one. */
 export const DISCARD_DESTINATION_ID = 'streams--discard';
 
 /**
@@ -34,7 +31,6 @@ const createDiscardDestination = (): UnitDestination => ({
   supported_telemetry: [...streamsSignalSchema.options],
 });
 
-/** Whether a destination is the built-in one. It goes by the declaration, never by the name. */
 export const isDiscardDestination = ({
   id,
   type,
@@ -53,7 +49,6 @@ const isListOf = <Item>(value: unknown, isItem: (item: unknown) => item is Item)
 
 const isString = (value: unknown): value is string => typeof value === 'string';
 
-/** Every destination the pipelines send records to, or undefined when one cannot be read. */
 const readOutputIds = (pipelines: ReadonlyArray<Record<string, unknown>>): string[] | undefined => {
   const outputs: string[] = [];
   for (const { config } of pipelines) {
@@ -83,7 +78,7 @@ const readOutputIds = (pipelines: ReadonlyArray<Record<string, unknown>>): strin
   return outputs;
 };
 
-/** The parts the rule needs. The unit routes call this before anything validated the unit. */
+/** The unit routes call this before the unit is validated, so every part is checked here. */
 const readUnit = (
   unit: unknown
 ): { destinations: Array<Record<string, unknown>>; outputIds: string[] } | undefined => {
@@ -103,7 +98,6 @@ const readUnit = (
   return outputIds && { destinations, outputIds };
 };
 
-/** Whether a pipeline sends records to the reserved ID, directly or from a rule. */
 export const referencesDiscard = (unit: Configuration): boolean =>
   readUnit(unit)?.outputIds.includes(DISCARD_DESTINATION_ID) ?? false;
 
@@ -122,10 +116,7 @@ export const getDiscardState = (unit: Configuration): DiscardState => {
   return readable.destinations.length >= MAX_STREAMS_UNIT_DESTINATIONS ? 'full' : 'missing';
 };
 
-/**
- * Adds the built-in Discard destination to a unit that does not have it. Any other unit comes back
- * as it is, so existing components and connections never change.
- */
+/** Adds the built-in Discard destination when it is missing. Any other unit comes back as it is. */
 export const withDiscardDestination = (unit: Configuration): Configuration =>
   getDiscardState(unit) === 'missing'
     ? { ...unit, destinations: [...(unit.destinations ?? []), createDiscardDestination()] }

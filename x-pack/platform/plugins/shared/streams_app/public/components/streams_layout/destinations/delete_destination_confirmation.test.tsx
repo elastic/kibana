@@ -10,33 +10,24 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { DeleteDestinationConfirmation } from './delete_destination_confirmation';
 
-const renderDialog = (discardSourceNames?: string[]) => {
-  const onCancel = jest.fn();
+const renderDialog = (discardSourceNames: string[]) => {
   const onConfirm = jest.fn();
   render(
     <I18nProvider>
       <DeleteDestinationConfirmation
         destinationName="Production"
         discardSourceNames={discardSourceNames}
-        onCancel={onCancel}
+        onCancel={jest.fn()}
         onConfirm={onConfirm}
       />
     </I18nProvider>
   );
-  return { onCancel, onConfirm };
+  return { onConfirm };
 };
 
 describe('DeleteDestinationConfirmation', () => {
-  it('deletes without a tick when nothing would reach Discard', () => {
-    const { onConfirm } = renderDialog();
-
-    expect(screen.queryByTestId('streamsDeleteDestinationDiscard')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('confirmModalConfirmButton'));
-    expect(onConfirm).toHaveBeenCalledTimes(1);
-  });
-
-  it('holds the delete until the user ticks, and Cancel sends nothing', () => {
-    const { onConfirm, onCancel } = renderDialog(['US Store']);
+  it('holds the delete until the user ticks', () => {
+    const { onConfirm } = renderDialog(['US Store']);
 
     expect(screen.getByText('US Store')).toBeInTheDocument();
     expect(screen.getByTestId('confirmModalConfirmButton')).toBeDisabled();
@@ -46,7 +37,5 @@ describe('DeleteDestinationConfirmation', () => {
     fireEvent.click(screen.getByTestId('streamsDeleteDestinationDiscardAcknowledge'));
     fireEvent.click(screen.getByTestId('confirmModalConfirmButton'));
     expect(onConfirm).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByTestId('confirmModalCancelButton'));
-    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });

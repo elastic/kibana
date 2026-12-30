@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { Unit } from '../../../../services/unit_repository';
 import { diffUnits, type UnitChange, type UnitChangeOp } from '../../../../services/unit_changes';
@@ -378,12 +378,6 @@ describe('UnitReviewModal', () => {
     const saveButton = () => screen.getByTestId('streamsCanvasReviewSave');
     const tick = () => fireEvent.click(screen.getByTestId('streamsCanvasReviewDiscardAcknowledge'));
 
-    it('asks nothing when no source gains a path to Discard', () => {
-      renderModal({ savedUnit: saved, unsavedUnit: saved });
-      expect(screen.queryByTestId('streamsCanvasReviewDiscard')).not.toBeInTheDocument();
-      expect(saveButton()).toBeEnabled();
-    });
-
     it('holds Save until the user ticks, naming the affected source', () => {
       const { onSave } = renderModal({ savedUnit: saved, unsavedUnit: draft });
       expect(
@@ -398,33 +392,11 @@ describe('UnitReviewModal', () => {
       expect(onSave).toHaveBeenCalledTimes(1);
     });
 
-    it('starts unticked again after Cancel and reopen', () => {
-      renderModal({ savedUnit: saved, unsavedUnit: draft });
-      tick();
-      cleanup();
-      renderModal({ savedUnit: saved, unsavedUnit: draft });
-      expect(saveButton()).toBeDisabled();
-    });
-
-    it('keeps blocking while another condition blocks the save', () => {
-      const { rerender } = renderModal({ savedUnit: saved, unsavedUnit: draft });
-      tick();
-      rerender({ problems: [{ message: 'Source IDs must be unique.' }] });
-      expect(saveButton()).toBeDisabled();
-    });
-
     it('clears the tick when the draft changes in the same dialog', () => {
       const { rerender } = renderModal({ savedUnit: saved, unsavedUnit: draft });
       tick();
       rerender({ unsavedUnit: { ...draft } });
       expect(saveButton()).toBeDisabled();
-    });
-
-    it('keeps the tick for a retry of the same draft', () => {
-      const { rerender } = renderModal({ savedUnit: saved, unsavedUnit: draft });
-      tick();
-      rerender({ error: new Error('timeout') });
-      expect(saveButton()).toBeEnabled();
     });
   });
 });

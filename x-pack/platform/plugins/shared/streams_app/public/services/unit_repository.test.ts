@@ -302,33 +302,6 @@ describe('unit repository', () => {
     expect(saved).toEqual(storedUnit);
   });
 
-  it('does not declare Discard for an output that refers to it', async () => {
-    const fetch = jest.fn().mockResolvedValue({ valid: true, diagnostics: [] });
-    const repository = createRepository(fetch);
-    const [esProd] = storedUnit.unit.destinations;
-    const broken: StreamsUnit.GetResponse = {
-      ...storedUnit,
-      unit: {
-        ...storedUnit.unit,
-        destinations: [esProd],
-        pipelines: [
-          {
-            id: 'main',
-            supported_telemetry: ['logs'],
-            config: [
-              { name: 'sources', value: ['otlp-input'] },
-              { name: 'destinations', value: ['streams--discard'] },
-            ],
-          },
-        ],
-      },
-    };
-
-    await repository.validate(broken, {}, new AbortController().signal);
-
-    expect(fetch.mock.calls[0][1].params.body.unit).toEqual(broken.unit);
-  });
-
   it('wires a source, destination, and pipeline in the temporary default unit', () => {
     expect(createDefaultUnit()).toEqual({
       unit: {

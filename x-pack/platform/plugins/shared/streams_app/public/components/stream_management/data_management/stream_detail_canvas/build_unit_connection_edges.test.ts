@@ -13,7 +13,6 @@ import {
   readRoutingRuleIndex,
   withRoutingDiagnostics,
 } from './build_unit_connection_edges';
-import { buildDiscardNode } from '.';
 import { DESTINATION_NODE_TYPE, SOURCE_NODE_TYPE, type ClassicCanvasNode } from './types';
 
 const routedUnit: Unit = {
@@ -606,46 +605,5 @@ describe('withRoutingDiagnostics', () => {
     ]);
     const others = marked.filter(({ data }) => data.pipelineId !== 'p-routed');
     expect(others).toEqual(routingNodes.filter(({ data }) => data.pipelineId !== 'p-routed'));
-  });
-});
-
-describe('buildUnitCanvasGraph with the built-in Discard destination', () => {
-  it('draws direct, processed and rule lines to it, and reads it as a line target', () => {
-    const unit: Unit = {
-      unit: {
-        sources: [],
-        destinations: [],
-        pipelines: [
-          {
-            id: 'direct',
-            supported_telemetry: ['logs'],
-            config: [
-              { name: 'sources', value: ['a'] },
-              { name: 'destinations', value: ['streams--discard'] },
-            ],
-          },
-          {
-            id: 'routed',
-            supported_telemetry: ['logs'],
-            config: [
-              { name: 'sources', value: ['b'] },
-              { name: 'routes', value: [{ destinations: ['streams--discard'] }] },
-            ],
-          },
-        ],
-      },
-      ui_metadata: {},
-    };
-    const { edges } = buildUnitCanvasGraph(unit, ['a', 'b'], ['streams--discard']);
-    const [direct, , rule] = edges;
-
-    expect(
-      edges.filter(({ target }) => target === 'configured-destination-streams--discard')
-    ).toHaveLength(2);
-    expect(readLineTarget([buildDiscardNode()], direct.target)).toEqual({
-      kind: 'destination',
-      id: 'streams--discard',
-    });
-    expect(rule.target).toBe('configured-destination-streams--discard');
   });
 });

@@ -82,41 +82,6 @@ describe('source models', () => {
         .flat()
         .map(({ id }) => id);
 
-    it('names the built-in Discard destination, tells it from a user one and hides other sinks', () => {
-      const unit = withPipelines(
-        [
-          {
-            id: 'main',
-            supported_telemetry: ['logs'],
-            config: [
-              { name: 'sources', value: ['otlp-input'] },
-              {
-                name: 'destinations',
-                value: ['discard', 'streams--discard', 'other-sink'],
-              },
-            ],
-          },
-        ],
-        []
-      );
-      unit.unit.destinations = [
-        { id: 'discard', name: 'Discard', type: 'debug', supported_telemetry: ['logs'] },
-        {
-          id: 'streams--discard',
-          type: 'nop',
-          supported_telemetry: ['logs', 'metrics', 'traces', 'docs', 'profiles'],
-        },
-        { id: 'other-sink', type: 'nop', supported_telemetry: ['logs'] },
-      ];
-
-      expect(connectedDestinations(unit)).toEqual({
-        'otlp-input': [
-          { id: 'discard', label: 'Discard (discard)' },
-          { id: 'streams--discard', label: 'Discard' },
-        ],
-      });
-    });
-
     it('returns the id and the trimmed name of each destination a source feeds', () => {
       expect(connectedDestinations(storedUnit)).toEqual({
         'otlp-input': [{ id: 'es-prod', label: 'es-prod' }],

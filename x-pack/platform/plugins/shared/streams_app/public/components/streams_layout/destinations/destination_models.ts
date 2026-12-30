@@ -96,7 +96,6 @@ export const validateOtelName = ({
 
 export const getUnitDestinations = (unit: Unit): UnitDestination[] => unit.unit.destinations ?? [];
 
-/** The destinations a delete may remove: the built-in Discard destination always stays. */
 export const getDeletableDestinationIds = (unit: Unit, ids: readonly string[]): string[] =>
   hasDiscardDestination(unit.unit) ? ids.filter((id) => id !== DISCARD_DESTINATION_ID) : [...ids];
 
@@ -108,7 +107,6 @@ export const withUnitDestinations = (unit: Unit, destinations: UnitDestination[]
   },
 });
 
-/** The unit once the destinations are deleted, with every output that named them removed. */
 export const withoutDestinations = (unit: Unit, ids: readonly string[]): Unit => {
   const removed = new Set(ids);
   return [...removed].reduce(

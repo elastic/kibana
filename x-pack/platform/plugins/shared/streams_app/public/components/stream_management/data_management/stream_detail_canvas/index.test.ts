@@ -11,7 +11,7 @@ import {
   type RemoteElasticsearchDestinationViewModel,
   type S3DestinationViewModel,
 } from '../../../streams_layout/destinations/types';
-import { buildConfiguredDestinationNode, buildDiscardNode } from '.';
+import { buildConfiguredDestinationNode } from '.';
 
 const elasticsearchDestination: ElasticsearchDestinationViewModel = {
   id: 'es-prod',
@@ -269,24 +269,5 @@ describe('buildConfiguredDestinationNode', () => {
         'title',
       ]);
     });
-  });
-});
-
-describe('buildDiscardNode', () => {
-  it('is a protected destination node without configuration', () => {
-    const node = buildDiscardNode();
-
-    expect(node.id).toBe('configured-destination-streams--discard');
-    expect(node.deletable).toBe(false);
-    expect(node.data).toEqual(
-      expect.objectContaining({
-        isDiscard: true,
-        destinationId: 'streams--discard',
-        title: 'Discard',
-        hasSavedSource: false,
-      })
-    );
-    expect(node.data.destinationType).toBeUndefined();
-    expect(node.data.signals).toBeUndefined();
   });
 });

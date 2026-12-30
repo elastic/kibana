@@ -73,8 +73,8 @@ const unitPathSchema = lazySchema(() =>
 );
 
 /**
- * The submitted unit with the built-in Discard destination. A unit that sends records to it without
- * declaring it is left for the distributor to refuse: declaring it here would drop those records.
+ * A unit that sends records to Discard without declaring it is left for the distributor to refuse:
+ * declaring it here would drop those records.
  */
 const toUnitWithDiscard = (unit: StreamsUnit.Configuration): StreamsUnit.Configuration => {
   const state = getDiscardState(unit);

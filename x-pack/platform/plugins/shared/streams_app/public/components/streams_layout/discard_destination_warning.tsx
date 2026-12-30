@@ -18,7 +18,6 @@ interface DiscardDestinationWarningProps {
   checkboxTestSubj: string;
 }
 
-/** Tells the user which sources may lose records to Discard and asks them to confirm it. */
 export const DiscardDestinationWarning = ({
   sourceNames,
   isAcknowledged,

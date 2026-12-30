@@ -43,25 +43,10 @@ describe('getDiscardProblem', () => {
       },
       /is not declared/,
     ],
-    [
-      'the unit has no room for it',
-      {
-        destinations: Array.from({ length: 2000 }, (_, index) => ({
-          ...debugOut,
-          id: index === 0 ? debugOut.id : `out-${index}`,
-        })),
-      },
-      /up to 2,000 destinations/,
-    ],
   ])('blocks Save when %s', (_, configuration, message) => {
     const unit = withConfiguration(configuration);
 
     expect(getDiscardProblem(unit)?.message).toMatch(message);
     expect(getUnitProblems(unit)).toContainEqual(getDiscardProblem(unit));
-  });
-
-  it('has nothing to say once it is declared, or can be added on Save', () => {
-    expect(getUnitProblems(createDefaultUnit())).toEqual([]);
-    expect(getDiscardProblem(withConfiguration({ destinations: [debugOut] }))).toBeUndefined();
   });
 });

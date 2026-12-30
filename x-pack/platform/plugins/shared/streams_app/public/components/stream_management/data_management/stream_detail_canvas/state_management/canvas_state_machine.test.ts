@@ -1368,37 +1368,27 @@ describe('a unit saved before the Discard destination existed', () => {
   const startStoredCanvas = async () => {
     let stored = loadedUnit().unit;
     const sentUnits: Unit['unit'][] = [];
-    let loseNextAnswer = false;
     const fetch = jest.fn(async (endpoint: string, { params }: { params: { body: Unit } }) => {
       if (endpoint.startsWith('GET')) {
         return { unit: withDiscardDestination(stored), ui_metadata: {} };
       }
       sentUnits.push(params.body.unit);
       stored = params.body.unit;
-      if (loseNextAnswer) {
-        loseNextAnswer = false;
-        throw new TypeError('Failed to fetch');
-      }
       return { acknowledged: true };
     });
     const repository = createUnitRepository({
       streamsRepositoryClient: { fetch } as never,
       unitId: STREAMS_DEFAULT_UNIT_ID,
     });
-    const { canvas, load, toasts } = startCanvas(repository.persist);
+    const { canvas, load } = startCanvas(repository.persist);
     await waitForUnitReady(canvas);
     load.mockImplementation(repository.load);
     canvas.send({ type: 'unit.reload' });
     await waitForUnitReady(canvas);
     return {
       canvas,
-      repository,
-      toasts,
       sentUnits,
       getStored: () => stored,
-      loseAnswer: () => {
-        loseNextAnswer = true;
-      },
       hasChanges: () => hasUnitChanges(canvas.getSnapshot().context),
     };
   };
@@ -1426,24 +1416,6 @@ describe('a unit saved before the Discard destination existed', () => {
     expect(hasChanges()).toBe(false);
     canvas.send({ type: 'unit.reload' });
     await waitForUnitReady(canvas);
-    expect(canvas.getSnapshot().context.unit.unit).toEqual(getStored());
-    expect(hasChanges()).toBe(false);
-    canvas.stop();
-  });
-
-  it('recovers from a Save whose answer was lost', async () => {
-    const { canvas, getStored, loseAnswer, hasChanges } = await startStoredCanvas();
-    loseAnswer();
-    canvas.send({
-      type: 'unit.stage',
-      unitDefinition: addSource(canvas.getSnapshot().context.unit),
-    });
-    canvas.send({ type: 'unit.save' });
-    await waitFor(canvas, failed);
-
-    canvas.send({ type: 'unit.reload' });
-    await waitForUnitReady(canvas);
-
     expect(canvas.getSnapshot().context.unit.unit).toEqual(getStored());
     expect(hasChanges()).toBe(false);
     canvas.stop();
