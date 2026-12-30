@@ -49781,8 +49781,9 @@ paths:
                 ignoreScheduledUninstall:
                   description: With `revoke`, also unenrolls agents that have a scheduled uninstall that may still run. An agent that already received the uninstall can still run it after it is force unenrolled.
                   type: boolean
+                  x-state: Experimental; added in 9.7.0
                 revoke:
-                  description: Immediately invalidates the API keys of the agent without notifying it. The agent keeps running and can still send data to outputs not covered by the invalidated keys, such as Kafka and Logstash. Remote Elasticsearch keys are invalidated by Fleet Server on a best-effort basis. This action cannot be undone. Use it only for offline or compromised agents.
+                  description: Immediately invalidates the API keys of the agent without notifying it. The agent keeps running and can still send data to outputs not covered by the invalidated keys, such as Kafka and Logstash. Remote Elasticsearch keys are invalidated by Fleet Server on a best-effort basis. This action cannot be undone. Use it only for offline or compromised agents. Fails with a 400 for an agent whose scheduled uninstall may still run, unless `ignoreScheduledUninstall` is set.
                   type: boolean
       responses:
         '200':
@@ -51395,11 +51396,12 @@ paths:
                 ignoreScheduledUninstall:
                   description: With `revoke`, also unenrolls agents that have a scheduled uninstall that may still run. An agent that already received the uninstall can still run it after it is force unenrolled.
                   type: boolean
+                  x-state: Experimental; added in 9.7.0
                 includeInactive:
                   description: When passing agents by KQL query, unenrolls inactive agents too
                   type: boolean
                 revoke:
-                  description: Immediately invalidates the API keys of the agents without notifying them. The agents keep running and can still send data to outputs not covered by the invalidated keys, such as Kafka and Logstash. Remote Elasticsearch keys are invalidated by Fleet Server on a best-effort basis. This action cannot be undone. Use it only for offline or compromised agents.
+                  description: Immediately invalidates the API keys of the agents without notifying them. The agents keep running and can still send data to outputs not covered by the invalidated keys, such as Kafka and Logstash. Remote Elasticsearch keys are invalidated by Fleet Server on a best-effort basis. This action cannot be undone. Use it only for offline or compromised agents. Agents whose scheduled uninstall may still run are skipped and get an error result, unless `ignoreScheduledUninstall` is set.
                   type: boolean
               required:
                 - agents
