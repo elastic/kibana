@@ -43,8 +43,6 @@ export interface UnsavedFailure {
   friendlyMessage?: string;
   /** Epoch ms of the failure, which limits how long saving it is tried. */
   failedAt: number;
-  /** Epoch ms of the schedule's next occurrence, which saving the failure may run past. */
-  nextRunAt?: number;
 }
 
 /** What a recurring task keeps between runs so that a run resumes the report it already started. */
@@ -60,6 +58,10 @@ export interface ScheduledOccurrenceState extends RenderRetryState {
   unsavedFailure?: UnsavedFailure;
   /** Epoch ms of the occurrence that waits until the report of this, earlier, one is failed. */
   dueRunAt?: number;
+  /** Epoch ms until which a failed search for a report left by an earlier run is repeated. */
+  searchUntil?: number;
+  /** Epoch ms of the schedule's next occurrence, which finishing this one may run past. */
+  nextRunAt?: number;
 }
 
 export type RenderRetryDecision =

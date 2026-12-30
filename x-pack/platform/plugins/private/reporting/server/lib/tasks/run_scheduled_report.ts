@@ -46,6 +46,8 @@ import type { ScheduledReportTemplateVariables, ScheduledReportType } from '../.
 const MAX_ATTACHMENT_SIZE = 10 * 1024 * 1024; // 10mb
 /** How long saving a final failure is tried. */
 const MAX_UNSAVED_FAILURE_MS = 5 * 60_000;
+/** How long a failed search for an earlier run's report is repeated, at least. */
+const MIN_SEARCH_MS = 5 * 60_000;
 
 type PendingOccurrence = ScheduledOccurrenceState &
   Required<Pick<ScheduledOccurrenceState, 'reportId' | 'reportIndex' | 'occurrenceRunAt'>>;
@@ -167,8 +169,12 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
         isSameOccurrence(state, taskInstance) &&
         !SavedObjectsErrorHelpers.isNotFoundError(failedToClaim)
       ) {
+        const { dueRunAt, occurrenceRunAt, searchUntil, unsavedFailure } = state;
+        const retryUntil = searchUntil ?? (dueRunAt ?? occurrenceRunAt) + MAX_REPORT_AGE_MS;
+        // Saving a final failure has its own, shorter limit.
+        const isOnlySavingFailure = unsavedFailure !== undefined && dueRunAt === undefined;
         let claimRetry: HandBackResult | undefined;
-        if (!isTooOld(state.dueRunAt ?? state.occurrenceRunAt)) {
+        if (!isOnlySavingFailure && Date.now() < retryUntil) {
           const retryAt = new Date(Date.now() + TIME_BETWEEN_ATTEMPTS);
           claimRetry = { runAt: retryAt, state: { ...state, resumeAt: retryAt.getTime() } };
         } else if (isPending(state)) {
@@ -177,6 +183,15 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
         if (claimRetry) {
           return { jobId: state.reportId ?? scheduledReportId, claimRetry };
         }
+        // Throwing would make Task Manager count the next occurrence from this run.
+        if (dueRunAt !== undefined) {
+          taskInstance.state = { occurrenceRunAt: dueRunAt };
+        }
+        return {
+          jobId: state.reportId ?? scheduledReportId,
+          isAlreadyFinished: true,
+          finalError: failedToClaim,
+        };
       }
     }
 
@@ -232,19 +247,22 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
         dueRunAt === undefined ? {} : { occurrenceRunAt: dueRunAt, resumeAt: state.resumeAt };
     }
     if (!pending) {
+      const { searchUntil, nextRunAt } = getOccurrenceState(taskInstance);
       try {
-        pending = await this.findOrphanedOccurrence(scheduledReport, runAt, taskInstance.runAt);
+        const orphan = await this.findOrphanedOccurrence(
+          scheduledReport,
+          runAt,
+          taskInstance.runAt
+        );
+        pending = orphan && { ...orphan, ...(nextRunAt === undefined ? {} : { nextRunAt }) };
       } catch (failedToFind) {
         // Without an answer, a new report could be the second one of the occurrence.
-        if (isRetryableEsClientError(failedToFind) && !isTooOld(runAt.getTime())) {
-          const retryAt = Date.now() + TIME_BETWEEN_ATTEMPTS;
-          return {
-            jobId: scheduledReport.id,
-            claimRetry: {
-              runAt: new Date(retryAt),
-              state: { occurrenceRunAt: runAt.getTime(), resumeAt: retryAt },
-            },
-          };
+        if (isRetryableEsClientError(failedToFind)) {
+          return this.getSearchRetry(failedToFind, taskInstance, scheduledReport.id, {
+            occurrenceRunAt: runAt.getTime(),
+            searchUntil,
+            nextRunAt,
+          });
         }
       }
     }
@@ -312,8 +330,8 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
         `Could not resume report ${reportId} of scheduled report ${scheduledReport.id}`,
         failedToResume
       );
-      const { occurrenceRunAt, resumeAt, firstRunAt } = pending;
-      taskInstance.state = { occurrenceRunAt, resumeAt, firstRunAt };
+      const { occurrenceRunAt, resumeAt, firstRunAt, nextRunAt } = pending;
+      taskInstance.state = { occurrenceRunAt, resumeAt, firstRunAt, nextRunAt };
       return undefined;
     }
   }
@@ -379,6 +397,29 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
     }
   }
 
+  /** Searches again shortly, or gives the occurrence up once that has gone on for too long. */
+  private getSearchRetry(
+    error: Error,
+    taskInstance: ConcreteTaskInstance,
+    jobId: string,
+    {
+      occurrenceRunAt,
+      searchUntil = Math.max(occurrenceRunAt + MAX_REPORT_AGE_MS, Date.now() + MIN_SEARCH_MS),
+      nextRunAt = this.getNextRunAt(taskInstance, occurrenceRunAt),
+    }: { occurrenceRunAt: number; searchUntil?: number; nextRunAt?: number }
+  ): PrepareJobResults {
+    const occurrence = { occurrenceRunAt, searchUntil, nextRunAt };
+    if (Date.now() >= searchUntil) {
+      taskInstance.state = occurrence;
+      return { jobId, isAlreadyFinished: true, finalError: error };
+    }
+    const retryAt = Date.now() + TIME_BETWEEN_ATTEMPTS;
+    return {
+      jobId,
+      claimRetry: { runAt: new Date(retryAt), state: { ...occurrence, resumeAt: retryAt } },
+    };
+  }
+
   /** Fails a report that will not run again. False if it had already finished, or is gone. */
   private async failPendingReport(
     { reportId, reportIndex }: PendingOccurrence,
@@ -415,7 +456,6 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
       details: reportingError.details,
       friendlyMessage: reportingError.humanFriendlyMessage?.(),
       failedAt: now,
-      nextRunAt: this.getNextRunAt(taskInstance, occurrence.occurrenceRunAt),
     };
     if (now - unsavedFailure.failedAt >= MAX_UNSAVED_FAILURE_MS) {
       return undefined;
@@ -423,7 +463,13 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
     const retryAt = now + TIME_BETWEEN_ATTEMPTS;
     return {
       runAt: new Date(retryAt),
-      state: { ...occurrence, resumeAt: retryAt, unsavedFailure },
+      state: {
+        ...occurrence,
+        resumeAt: retryAt,
+        unsavedFailure,
+        nextRunAt:
+          occurrence.nextRunAt ?? this.getNextRunAt(taskInstance, occurrence.occurrenceRunAt),
+      },
     };
   }
 
@@ -472,11 +518,11 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
 
   /** Hands the schedule back its next occurrence, which a reschedule of this one could have moved. */
   protected async getFinishedRunResult(taskInstance: ConcreteTaskInstance) {
-    const { occurrenceRunAt, unsavedFailure } = getOccurrenceState(taskInstance);
+    const { occurrenceRunAt, nextRunAt } = getOccurrenceState(taskInstance);
     if (occurrenceRunAt === undefined) {
       return { state: {} };
     }
-    const next = unsavedFailure?.nextRunAt ?? this.getNextRunAt(taskInstance, occurrenceRunAt);
+    const next = nextRunAt ?? this.getNextRunAt(taskInstance, occurrenceRunAt);
     return { state: {}, ...(next === undefined ? {} : { runAt: new Date(next) }) };
   }
 
