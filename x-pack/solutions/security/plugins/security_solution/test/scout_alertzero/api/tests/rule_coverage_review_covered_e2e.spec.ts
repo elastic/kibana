@@ -267,7 +267,7 @@ const CASES: readonly CoveredCase[] = [
     // The answer schema allows only the known verdicts, so an unknown one leaves the review none.
     title: 'an unknown verdict fails the review and leaves the gap for the next sweep',
     name: 'unknown-verdict',
-    verdict: 'partially_covered',
+    verdict: 'fake_verdict',
     expected: {
       error: 'coverage_check produced no verdict',
       gap: 'pending',
