@@ -8,7 +8,7 @@
  */
 
 import type { FC } from 'react';
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { debounce } from 'lodash';
 import type { EuiRangeTick, EuiDualRangeProps } from '@elastic/eui';
 import { EuiDualRange, EuiScreenReaderOnly, EuiToken, EuiToolTip, useEuiTheme } from '@elastic/eui';
@@ -57,8 +57,6 @@ export const RangeSliderControl: FC<Props> = ({
   label,
   required,
 }: Props) => {
-  const rangeSliderRef = useRef<EuiDualRangeProps | null>(null);
-
   const [displayedValue, setDisplayedValue] = useState<RangeSliderValue>(value ?? ['', '']);
   const debouncedOnChange = useMemo(
     () =>
@@ -218,7 +216,6 @@ export const RangeSliderControl: FC<Props> = ({
           </EuiScreenReaderOnly>
         )}
         <EuiDualRange
-          ref={rangeSliderRef}
           id={uuid}
           fullWidth
           showTicks
