@@ -31,11 +31,11 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
     while (Date.now() < deadline) {
       await esClient.indices.refresh(
         { index: `${dataStream}::failures`, ignore_unavailable: true, expand_wildcards: 'open' },
-        { ignore: [404] },
+        { ignore: [404] }
       );
       const { count } = await esClient.count(
         { index: `${dataStream}::failures`, ignore_unavailable: true },
-        { ignore: [404] },
+        { ignore: [404] }
       );
       lastCount = count;
       if (count > 0) {
@@ -45,7 +45,7 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
     }
 
     throw new Error(
-      `No document reached the failure store of ${dataStream} within ${timeoutMs}ms (last count: ${lastCount})`,
+      `No document reached the failure store of ${dataStream} within ${timeoutMs}ms (last count: ${lastCount})`
     );
   };
 
