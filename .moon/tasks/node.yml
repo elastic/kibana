@@ -31,6 +31,8 @@ tasks:
       - '!**/*.test.{js,mjs,ts,tsx}'
       - '!**/*.spec.{js,mjs,ts,tsx}'
       - '!**/__snapshots__/**/*'
+      # Package-internal Jest helpers; only the owning project's tests import them.
+      - '!src/test/**/*'
       - '!test/scout*/**/*playwright.config.ts'
       - '!test/scout*/**/.meta/{api,ui}/*.json'
       - '!tests/**/*'

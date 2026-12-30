@@ -10,7 +10,9 @@ and Scout tasks exclude README docs (`.md`, `.mdx`, `.asciidoc`, `.txt`), CHANGE
 and markdown files at any depth; rendered templates such as `README.md.ejs` stay
 inputs. The
 upstream task additionally excludes test files and snapshots, so changes to a
-project's own tests do not invalidate its dependents' test tasks. Shared test support, including fixtures,
+project's own tests do not invalidate its dependents' test tasks. It also excludes
+package-internal Jest helpers under `src/test/`; do not import that directory from
+runtime code or export it from a package. Shared test support, including fixtures,
 can affect downstream projects that import it.
 Jest config files are runner inputs for their owning project only; they do not
 enter the upstream source hash or select other runners' tasks.

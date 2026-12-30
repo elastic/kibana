@@ -106,6 +106,7 @@ tags: [jest-unit-tests, jest-integration-tests, scout-tests${
       write(`${id}/index.test.ts`, `it('${id}', () => {});\n`);
     }
     write('leaf/__fixtures__/data.json', '{}\n');
+    write('leaf/src/test/helpers.ts', 'export const helper = 1;\n');
     write('leaf/docs/README.md', '# leaf\n');
     write('leaf/docs/README.mdx', '# leaf\n');
     write('leaf/template/README.md.ejs', '# <%= name %>\n');
@@ -290,6 +291,13 @@ if (process.env.MOON_FIXTURE_ARGS_OUTPUT) fs.appendFileSync(process.env.MOON_FIX
     expect(affectedProjects('jest-unit-tests', integrationConfig, 'deep')).toEqual([]);
     expect(affectedProjects('jest-integration-tests', integrationConfig, 'deep')).toEqual(['leaf']);
     expect(affectedProjects('scout-tests', integrationConfig, 'deep')).toEqual([]);
+  });
+
+  it('keeps package-internal test helper changes in the owning project', () => {
+    const helper = 'leaf/src/test/helpers.ts';
+    expect(affectedProjects('jest-unit-tests', helper, 'deep')).toEqual(['leaf']);
+    expect(affectedProjects('jest-integration-tests', helper, 'deep')).toEqual(['leaf']);
+    expect(affectedProjects('scout-tests', helper, 'deep')).toEqual(['leaf']);
   });
 
   it('selects transitive consumers for a source change', () => {
