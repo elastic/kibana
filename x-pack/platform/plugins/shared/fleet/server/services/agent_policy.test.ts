@@ -1663,6 +1663,31 @@ describe('Agent policy', () => {
       );
     });
 
+    it.each([
+      { enabled: true, expected: true },
+      { enabled: false, expected: false },
+    ])(
+      'should set has_agent_version_conditions to $expected for an OpenTelemetry collector input with enabled: $enabled',
+      async ({ enabled, expected }) => {
+        const soClient = getSavedObjectMock({ revision: 1, monitoring_enabled: [] });
+        const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+
+        mockPackagePolicySOs(soClient, [{ inputs: [{ type: 'otelcol', enabled, streams: [] }] }]);
+
+        await agentPolicyService.bumpRevision(soClient, esClient, 'agent-policy');
+
+        expect(soClient.update).toHaveBeenCalledWith(
+          expect.anything(),
+          'agent-policy',
+          expect.objectContaining({
+            has_agent_version_conditions: expected,
+            min_agent_version: null,
+            package_agent_version_conditions: null,
+          })
+        );
+      }
+    );
+
     it('should not fetch full package policies when deploying asynchronously', async () => {
       const soClient = getSavedObjectMock({ revision: 1, monitoring_enabled: [] });
       const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;

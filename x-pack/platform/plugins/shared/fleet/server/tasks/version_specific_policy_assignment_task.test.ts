@@ -637,6 +637,91 @@ describe('VersionSpecificPolicyAssignmentTask', () => {
       );
     });
 
+    it('Should move an agent to the patch variant of its version', async () => {
+      const agentPolicies = [
+        { id: 'policy-1', revision: 5, has_agent_version_conditions: true },
+      ] as AgentPolicy[];
+
+      // upgraded from 9.4.2 to 9.4.8, still on the 9.4 variant
+      const agents = [
+        {
+          id: 'agent-1',
+          policy_id: 'policy-1#9.4',
+          policy_revision: 5,
+          agent: { version: '9.4.8' },
+        },
+        {
+          id: 'agent-2',
+          policy_id: 'policy-1#9.4.6',
+          policy_revision: 5,
+          agent: { version: '9.4.8' },
+        },
+      ] as Agent[];
+
+      mockAgentPolicyService.fetchAllAgentPolicies =
+        getMockAgentPolicyFetchAllAgentPolicies(agentPolicies);
+      mockAgentPolicyService.deployPolicies = getMockDeployPolicies();
+      mockedGetAgentsByKuery.mockResolvedValue({ total: 2, agents, page: 1, perPage: 2 });
+      mockedFetchAllAgentsByKuery.mockResolvedValue(getMockFetchAllAgentsByKuery(agents));
+      await mockCandidateAgentPolicies({
+        policyIdsWithCandidates: [],
+        agentVersionsByPolicyId: { 'policy-1#9.4': ['9.4.8'], 'policy-1#9.4.6': ['9.4.8'] },
+      });
+
+      await runTask();
+
+      const { kuery } = mockedGetAgentsByKuery.mock.calls[0][2];
+      expect(kuery).toContain('(policy_id:"policy-1#9.4" and agent.version:("9.4.8"))');
+      expect(kuery).not.toContain('policy-1#9.4.6');
+      expect(mockAgentPolicyService.deployPolicies).toHaveBeenCalledWith(
+        expect.anything(),
+        ['policy-1'],
+        undefined,
+        expect.objectContaining({ agentVersions: ['9.4.6'], spaceId: '*' })
+      );
+      expect(mockedReassignAgents).toHaveBeenCalledTimes(1);
+      expect(mockedReassignAgents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({ agentIds: ['agent-1'] }),
+        'policy-1#9.4.6'
+      );
+    });
+
+    it('Should move a rolled back agent from a patch variant to the variant of its version', async () => {
+      const agentPolicies = [
+        { id: 'policy-1', revision: 5, has_agent_version_conditions: true },
+      ] as AgentPolicy[];
+
+      const agents = [
+        {
+          id: 'agent-1',
+          policy_id: 'policy-1#9.4.6',
+          policy_revision: 5,
+          agent: { version: '9.4.5' },
+        },
+      ] as Agent[];
+
+      mockAgentPolicyService.fetchAllAgentPolicies =
+        getMockAgentPolicyFetchAllAgentPolicies(agentPolicies);
+      mockAgentPolicyService.deployPolicies = getMockDeployPolicies();
+      mockedGetAgentsByKuery.mockResolvedValue({ total: 1, agents, page: 1, perPage: 1 });
+      mockedFetchAllAgentsByKuery.mockResolvedValue(getMockFetchAllAgentsByKuery(agents));
+      await mockCandidateAgentPolicies({
+        policyIdsWithCandidates: [],
+        agentVersionsByPolicyId: { 'policy-1#9.4.6': ['9.4.5'] },
+      });
+
+      await runTask();
+
+      expect(mockedReassignAgents).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        expect.objectContaining({ agentIds: ['agent-1'] }),
+        'policy-1#9.4.3'
+      );
+    });
+
     // https://github.com/elastic/kibana/issues/307864
     it('Should only reassign agents to version-specific policies that were deployed', async () => {
       const agentPolicies = [

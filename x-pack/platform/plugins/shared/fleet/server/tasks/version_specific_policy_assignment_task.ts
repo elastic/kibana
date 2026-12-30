@@ -21,7 +21,6 @@ import type { LoggerFactory } from '@kbn/core/server';
 import { errors } from '@elastic/elasticsearch';
 import type { SearchResponse } from '@elastic/elasticsearch/lib/api/types';
 import { escapeQuotes } from '@kbn/es-query';
-import { coerce } from 'semver';
 import pMap from 'p-map';
 import { chunk } from 'lodash';
 
@@ -39,6 +38,7 @@ import {
   getAgentVersionsForVersionSpecificPolicies,
   hasAgentVersionConditionInInputTemplate,
 } from '../services/utils/version_specific_policies';
+import { resolveVariantVersion } from '../services/agent_policies/otel_component_versions';
 import { fetchAllAgentsByKuery, getAgentsByKuery } from '../services/agents';
 import { reassignAgents } from '../services/agents/reassign';
 import { AgentAlreadyAssignedError } from '../errors';
@@ -133,7 +133,7 @@ interface VersionSpecificPolicyAssignmentTaskStartContract {
   taskManager: TaskManagerStartContract;
 }
 
-// A variant with agents that run another minor version than the one of the variant. `agentVersions` are the
+// A variant with agents whose version maps to another variant (see `resolveVariantVersion`). `agentVersions` are the
 // versions of those agents, or all of them when they are not known.
 interface MismatchedVariant {
   policyId: string;
@@ -141,7 +141,8 @@ interface MismatchedVariant {
 }
 
 interface AgentVersionGroup {
-  minorVersion: string;
+  // Version of the variant of the agents, e.g. `9.4` or `9.4.6`, see `resolveVariantVersion`
+  variantVersion: string;
   agentPolicyId: string;
   agentIds: string[];
 }
@@ -625,7 +626,7 @@ export class VersionSpecificPolicyAssignmentTask {
    * Which of the given agent policies have agents that `findAgentsNeedingVersionSpecificPolicies` may
    * find, with one search for all of them. Same agents as its query, so that it can skip the others:
    * - active agents on the policy or on its `#sentinel` copy
-   * - active agents on a variant that run another minor version than the one of the variant, whenever they
+   * - active agents on a variant whose version maps to another variant, e.g. after an upgrade, whenever they
    *   upgraded. They are found with the agent versions per `policy_id`, not by reading the agents, so that
    *   an idle fleet, where every agent is on the matching variant, is not read on every run.
    *
@@ -720,8 +721,8 @@ export class VersionSpecificPolicyAssignmentTask {
         const agentVersions = bucket.agent_versions.buckets
           .map(({ key }) => key)
           .filter((agentVersion) => {
-            const minorVersion = this.extractMinorVersion(agentVersion);
-            return minorVersion !== null && minorVersion !== version;
+            const variantVersion = resolveVariantVersion(agentVersion);
+            return variantVersion !== null && variantVersion !== version;
           });
         if (agentVersions.length > 0) {
           getVariants(baseId).push({ policyId, agentVersions });
@@ -739,7 +740,7 @@ export class VersionSpecificPolicyAssignmentTask {
    *
    * Criteria:
    * 1. Agents on parent policy (newly enrolled) that need versioned policy
-   * 2. Agents on a versioned policy whose minor version differs from the one of the agent, whenever
+   * 2. Agents on a versioned policy that is not the variant of the agent's version, whenever
    *    the agent upgraded
    *
    * Note: Agents already on the correct versioned policy but with outdated revisions
@@ -753,12 +754,12 @@ export class VersionSpecificPolicyAssignmentTask {
     signal: AbortSignal,
     mismatchedVariants: MismatchedVariant[]
   ): Promise<AgentVersionGroup[]> {
-    const agentsByMinorVersion = new Map<string, string[]>();
+    const agentsByVariantVersion = new Map<string, string[]>();
 
     // Build the kuery to find agents needing reassignment:
     // 1. Agents on the parent policy (not a versioned policy)
-    // 2. Agents on a versioned policy derived from this parent that run another minor version than the one
-    //    of their variant, whenever they upgraded
+    // 2. Agents on a versioned policy derived from this parent that is not the variant of their version,
+    //    whenever they upgraded
 
     // Query 1: Agents on parent policy (newly enrolled or need initial assignment), or on its
     // `#sentinel` copy (the policy had no version conditions before and agents were moved to `#sentinel`)
@@ -766,8 +767,8 @@ export class VersionSpecificPolicyAssignmentTask {
       getSentinelVersionPolicyId(agentPolicyId)
     )}")`;
 
-    // Query 2: Agents on a versioned policy derived from this parent that run another minor version than the
-    // one of the variant, they need to move to a different versioned policy. On a variant with too many agent
+    // Query 2: Agents on a versioned policy derived from this parent that is not the variant of their version,
+    // they need to move to a different versioned policy. On a variant with too many agent
     // versions to tell them apart, all its agents are selected, and the check below tells which ones need to move.
     const versionedPolicyKuery = mismatchedVariants
       .map(({ policyId, agentVersions }) => {
@@ -809,8 +810,8 @@ export class VersionSpecificPolicyAssignmentTask {
       `[VersionSpecificPolicyAssignmentTask] Found ${total} agents that may need version-specific policy assignment`
     );
 
-    // Fetch agents and group by minor version
-    const groupAgentsByMinorVersion = async (
+    // Fetch agents and group by the version of their variant
+    const groupAgentsByVariantVersion = async (
       agentsFetcher: Awaited<ReturnType<typeof fetchAllAgentsByKuery>>
     ) => {
       for await (const agentsBatch of agentsFetcher) {
@@ -822,8 +823,8 @@ export class VersionSpecificPolicyAssignmentTask {
             continue;
           }
 
-          const minorVersion = this.extractMinorVersion(agentVersion);
-          if (!minorVersion) {
+          const variantVersion = resolveVariantVersion(agentVersion);
+          if (!variantVersion) {
             continue;
           }
 
@@ -836,23 +837,23 @@ export class VersionSpecificPolicyAssignmentTask {
             // If agent is on a versioned policy with matching version, skip.
             // We don't check policy_revision here - agents with outdated revisions
             // will receive updates automatically through fleet-server after deployPolicies.
-            if (policyVersion === minorVersion && baseId === agentPolicyId) {
+            if (policyVersion === variantVersion && baseId === agentPolicyId) {
               continue;
             }
           }
 
-          // Group agent by minor version
-          const existingGroup = agentsByMinorVersion.get(minorVersion);
+          // Group agent by variant version
+          const existingGroup = agentsByVariantVersion.get(variantVersion);
           if (existingGroup) {
             existingGroup.push(agent.id);
           } else {
-            agentsByMinorVersion.set(minorVersion, [agent.id]);
+            agentsByVariantVersion.set(variantVersion, [agent.id]);
           }
         }
       }
     };
 
-    await groupAgentsByMinorVersion(
+    await groupAgentsByVariantVersion(
       await fetchAllAgentsByKuery(esClient, soClient, {
         kuery: combinedKuery,
         perPage: AGENTS_BATCHSIZE,
@@ -863,9 +864,9 @@ export class VersionSpecificPolicyAssignmentTask {
 
     // Convert map to array of AgentVersionGroup
     const versionGroups: AgentVersionGroup[] = [];
-    for (const [minorVersion, agentIds] of agentsByMinorVersion) {
+    for (const [variantVersion, agentIds] of agentsByVariantVersion) {
       versionGroups.push({
-        minorVersion,
+        variantVersion,
         agentPolicyId,
         agentIds,
       });
@@ -876,17 +877,6 @@ export class VersionSpecificPolicyAssignmentTask {
     );
 
     return versionGroups;
-  }
-
-  /**
-   * Extract minor version from a full version string (e.g., "9.2.1" -> "9.2")
-   */
-  private extractMinorVersion(version: string): string | null {
-    const coercedVersion = coerce(version);
-    if (!coercedVersion) {
-      return null;
-    }
-    return `${coercedVersion.major}.${coercedVersion.minor}`;
   }
 
   /**
@@ -902,7 +892,7 @@ export class VersionSpecificPolicyAssignmentTask {
     packageHasTemplateCondition: Map<string, boolean>
   ) {
     // Deploy the parent policy with version-specific policies for each version found
-    const versionsToCreate = agentVersionGroups.map((group) => group.minorVersion);
+    const versionsToCreate = agentVersionGroups.map((group) => group.variantVersion);
 
     this.logger.debug(
       `[VersionSpecificPolicyAssignmentTask] Creating version-specific policies for versions: ${versionsToCreate.join(
@@ -969,11 +959,11 @@ export class VersionSpecificPolicyAssignmentTask {
       );
       // Only reassign agents to variants that were written: a variant that failed to build or
       // index does not exist in `.fleet-policies`, and agents moved to it would be stranded.
-      const deployedVersionGroups = agentVersionGroups.filter(({ minorVersion }) =>
-        writtenPolicyIds.has(`${parentPolicyId}${AGENT_POLICY_VERSION_SEPARATOR}${minorVersion}`)
+      const deployedVersionGroups = agentVersionGroups.filter(({ variantVersion }) =>
+        writtenPolicyIds.has(`${parentPolicyId}${AGENT_POLICY_VERSION_SEPARATOR}${variantVersion}`)
       );
       const skippedVersions = versionsToCreate.filter(
-        (version) => !deployedVersionGroups.some(({ minorVersion }) => minorVersion === version)
+        (version) => !deployedVersionGroups.some(({ variantVersion }) => variantVersion === version)
       );
       if (skippedVersions.length > 0) {
         this.logger.warn(
@@ -985,8 +975,8 @@ export class VersionSpecificPolicyAssignmentTask {
       // Record every variant deployed this run so Phase 2 does not delete them: Phase 1 skips
       // agents already on the correct variant, so a wrongly-deleted variant is never recreated
       // and the agent stays stranded on a missing policy permanently.
-      for (const { minorVersion } of deployedVersionGroups) {
-        deployedThisRun.add(`${parentPolicyId}${AGENT_POLICY_VERSION_SEPARATOR}${minorVersion}`);
+      for (const { variantVersion } of deployedVersionGroups) {
+        deployedThisRun.add(`${parentPolicyId}${AGENT_POLICY_VERSION_SEPARATOR}${variantVersion}`);
       }
 
       // Reassign agents to their version-specific policies
@@ -1016,8 +1006,8 @@ export class VersionSpecificPolicyAssignmentTask {
     versionGroup: AgentVersionGroup,
     signal: AbortSignal
   ) {
-    const { minorVersion, agentPolicyId, agentIds } = versionGroup;
-    const targetPolicyId = `${agentPolicyId}${AGENT_POLICY_VERSION_SEPARATOR}${minorVersion}`;
+    const { variantVersion, agentPolicyId, agentIds } = versionGroup;
+    const targetPolicyId = `${agentPolicyId}${AGENT_POLICY_VERSION_SEPARATOR}${variantVersion}`;
 
     this.logger.debug(
       `[VersionSpecificPolicyAssignmentTask] Reassigning ${agentIds.length} agents to versioned policy ${targetPolicyId}`

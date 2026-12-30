@@ -41,6 +41,7 @@ import { catchAndSetErrorStackTrace } from '../errors/utils';
 
 import {
   getAllowedOutputTypesForAgentPolicy,
+  packagePolicyHasOtelInputs,
   packageToPackagePolicy,
   policyHasAPMIntegration,
   policyHasEndpointSecurity,
@@ -1402,14 +1403,13 @@ class AgentPolicyService {
     // opened one, so every package policy paid a full lookup.
     return runWithCache(async () => {
       const packagePolicies = await findPackagePoliciesForVersionCheck(soClient, policyId);
-      const { conditions, hasTemplateConditions } = await collectAgentVersionConditions(
-        soClient,
-        packagePolicies
-      );
+      const { conditions, hasTemplateConditions, hasOtelCollectorInputs } =
+        await collectAgentVersionConditions(soClient, packagePolicies);
       const hasConditions = conditions.length > 0;
 
       return {
-        has_agent_version_conditions: hasConditions || hasTemplateConditions,
+        has_agent_version_conditions:
+          hasConditions || hasTemplateConditions || hasOtelCollectorInputs,
         min_agent_version: (hasConditions && highestMinAgentVersion(conditions)) || null,
         package_agent_version_conditions: hasConditions ? conditions : null,
       };
@@ -3240,7 +3240,7 @@ export const agentPolicyService = new AgentPolicyService();
 
 type PackagePolicyVersionAttributes = Pick<
   PackagePolicySOAttributes,
-  'name' | 'package' | 'package_agent_version_condition' | 'inputs_for_versions'
+  'name' | 'package' | 'package_agent_version_condition' | 'inputs_for_versions' | 'inputs'
 >;
 
 // `inputs_for_versions` is stripped from mapped PackagePolicy, so read the saved object directly.
@@ -3256,7 +3256,13 @@ async function findPackagePoliciesForVersionCheck(
         savedObjectType,
         `${savedObjectType}.attributes.policy_ids:${escapeSearchQueryPhrase(policyId)}`
       ),
-      fields: ['name', 'package', 'package_agent_version_condition', 'inputs_for_versions'],
+      fields: [
+        'name',
+        'package',
+        'package_agent_version_condition',
+        'inputs_for_versions',
+        'inputs',
+      ],
       perPage: SO_SEARCH_LIMIT,
     })
     .catch(
@@ -3283,19 +3289,27 @@ async function collectAgentVersionConditions(
 ): Promise<{
   conditions: AgentPolicyAgentVersionCondition[];
   hasTemplateConditions: boolean;
+  hasOtelCollectorInputs: boolean;
 }> {
   const conditions: AgentPolicyAgentVersionCondition[] = [];
   let hasTemplateConditions = false;
+  let hasOtelCollectorInputs = false;
 
   for (const { attributes } of packagePolicies) {
     const {
       package: pkg,
       package_agent_version_condition: storedCondition,
       inputs_for_versions: inputsForVersions,
+      inputs,
     } = attributes;
 
     if (hasTemplateVersionCondition(inputsForVersions)) {
       hasTemplateConditions = true;
+    }
+    // The OpenTelemetry collector config depends on the agent version: collector components reject
+    // keys and component types that the agent's collector does not know yet.
+    if (packagePolicyHasOtelInputs(inputs)) {
+      hasOtelCollectorInputs = true;
     }
 
     const versionCondition = await resolveAgentVersionCondition(soClient, pkg, storedCondition);
@@ -3308,7 +3322,7 @@ async function collectAgentVersionConditions(
     }
   }
 
-  return { conditions, hasTemplateConditions };
+  return { conditions, hasTemplateConditions, hasOtelCollectorInputs };
 }
 
 // Present only when an input template references the agent version.

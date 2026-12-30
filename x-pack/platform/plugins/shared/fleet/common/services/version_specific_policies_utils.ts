@@ -12,10 +12,11 @@ import type { AgentPolicy } from '../types';
 
 const DEFAULT_POLICY_ID_FIELD = 'policy_id';
 
-// Agent version part of a suffix, e.g. `9.2` in 'policy123#9.2'.
-const AGENT_VERSION_PATTERN = '[0-9]+\\.[0-9]+';
+// Agent version part of a suffix: a minor, e.g. `9.2` in 'policy123#9.2', or a patch version, e.g.
+// `9.4.6` in 'policy123#9.4.6'.
+const AGENT_VERSION_PATTERN = '[0-9]+\\.[0-9]+(\\.[0-9]+)?';
 
-// 'policy123#9.2' or the sentinel 'policy123#sentinel'
+// 'policy123#9.2', 'policy123#9.4.6' or the sentinel 'policy123#sentinel'
 const VERSION_SUFFIX_REGEX = new RegExp(
   `${AGENT_POLICY_VERSION_SEPARATOR}(${AGENT_VERSION_PATTERN}|${AGENT_POLICY_SENTINEL_VERSION})$`
 );
@@ -37,7 +38,7 @@ export type ClassifiedPolicyId =
  * comparing suffixes themselves:
  * - `base`: no version suffix, e.g. 'policy123' (or 'policy#123', a '#' that is not a suffix)
  * - `sentinel`: 'policy123#sentinel', the non-version-specific copy of a policy
- * - `agentVersion`: 'policy123#9.2', a policy variant for agents of that version
+ * - `agentVersion`: 'policy123#9.2' or 'policy123#9.4.6', a policy variant for agents of that version
  */
 export function classifyPolicyId(policyId: string): ClassifiedPolicyId {
   const match = policyId ? VERSION_SUFFIX_REGEX.exec(policyId) : null;

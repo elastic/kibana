@@ -34,6 +34,15 @@ jest.mock('../agent_policy', () => ({
           ]
         : [];
 
+      if (id === 'otelPolicy') {
+        return {
+          inputs: [],
+          receivers: { 'filelog/1': {} },
+          exporters: { 'elasticsearch/default': { agent_version: agentVersion } },
+          service: { pipelines: { 'logs/1': { receivers: ['filelog/1'] } } },
+        };
+      }
+
       if (id === 'policyBothConditions') {
         inputs.unshift({
           meta: { package: { agentVersion: '>=9.3.0' } },
@@ -47,7 +56,12 @@ jest.mock('../agent_policy', () => ({
   },
 }));
 
+jest.mock('../agent_policies/otel_component_versions', () => ({
+  getPatchVariantVersionsForMinors: jest.fn().mockReturnValue([]),
+}));
+
 import * as AgentService from '../agents';
+import { getPatchVariantVersionsForMinors } from '../agent_policies/otel_component_versions';
 
 import {
   buildVariantAgentsKuery,
@@ -67,11 +81,61 @@ describe('getAgentVersionsForVersionSpecificPolicies', () => {
     const result = await getAgentVersionsForVersionSpecificPolicies();
     expect(result).toEqual(['9.3', '9.2', '8.9']);
   });
+
+  it('adds the patch variant versions of those minors', async () => {
+    jest.mocked(getPatchVariantVersionsForMinors).mockReturnValueOnce(['9.3.6']);
+    const result = await getAgentVersionsForVersionSpecificPolicies();
+    expect(getPatchVariantVersionsForMinors).toHaveBeenCalledWith(['9.3', '9.2', '8.9']);
+    expect(result).toEqual(['9.3', '9.2', '8.9', '9.3.6']);
+  });
 });
 
 describe('getVersionSpecificPolicies', () => {
   const soClient = {} as any;
   const fleetServerPolicy = { data: { inputs: [] } } as any;
+  it('renders the OpenTelemetry collector config of each variant for its agent version', async () => {
+    const policies = await getVersionSpecificPolicies(
+      soClient,
+      {
+        data: {
+          inputs: [],
+          extensions: { 'azure_auth/default': {} },
+          receivers: { 'filelog/1': {} },
+          exporters: { 'elasticsearch/default': { agent_version: 'base' } },
+          service: {
+            extensions: ['azure_auth/default'],
+            pipelines: { 'logs/1': { receivers: ['filelog/1'] } },
+          },
+        },
+      } as any,
+      {
+        id: 'otelPolicy',
+        inputs: [],
+        receivers: { 'filelog/1': {} },
+        exporters: { 'elasticsearch/default': { agent_version: 'base' } },
+      } as any,
+      ['9.4.6', '9.4']
+    );
+    expect(policies.map(({ data }) => data)).toEqual([
+      {
+        id: 'otelPolicy#9.4.6',
+        inputs: [],
+        receivers: { 'filelog/1': {} },
+        exporters: { 'elasticsearch/default': { agent_version: '9.4.6' } },
+        service: { pipelines: { 'logs/1': { receivers: ['filelog/1'] } } },
+        secret_references: [],
+      },
+      {
+        id: 'otelPolicy#9.4',
+        inputs: [],
+        receivers: { 'filelog/1': {} },
+        exporters: { 'elasticsearch/default': { agent_version: '9.4' } },
+        service: { pipelines: { 'logs/1': { receivers: ['filelog/1'] } } },
+        secret_references: [],
+      },
+    ]);
+  });
+
   it('should create version specific policies with common agent versions and package level condition', async () => {
     const policies = await getVersionSpecificPolicies(soClient, fleetServerPolicy, {
       id: 'policy1',

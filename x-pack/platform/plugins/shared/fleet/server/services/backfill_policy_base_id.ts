@@ -16,8 +16,9 @@ import {
 
 // Painless: strip version suffix from policy_id and store as policy_base_id.
 // Mirrors removeVersionSuffixFromPolicyId: only strips when the segment after the last
-// separator looks like a version (digits.digits) or is the sentinel. Painless regex is off by default so
-// we use a plain digit walk instead. Skips docs that already have policy_base_id (idempotent).
+// separator looks like a version (digits.digits or digits.digits.digits) or is the sentinel. Painless
+// regex is off by default so we use a plain digit walk instead. Skips docs that already have
+// policy_base_id (idempotent).
 export const BACKFILL_SCRIPT = `
   if (ctx._source.policy_id == null ||
       (ctx._source.containsKey('policy_base_id') && ctx._source.policy_base_id != null)) {
@@ -28,14 +29,26 @@ export const BACKFILL_SCRIPT = `
   int sepIdx = pid.lastIndexOf(params.separator);
   if (sepIdx >= 0) {
     String suffix = pid.substring(sepIdx + 1);
-    int dotIdx = suffix.indexOf('.');
-    boolean isVersion = dotIdx > 0 && suffix.length() > dotIdx + 1;
-    if (suffix == params.sentinelVersion) {
+    boolean isVersion = suffix == params.sentinelVersion;
+    if (!isVersion) {
+      // 2 or 3 non-empty digit segments separated by dots
+      int dots = 0;
+      int segmentLength = 0;
       isVersion = true;
-    } else if (isVersion) {
       for (int i = 0; i < suffix.length(); i++) {
-        if (i != dotIdx && !Character.isDigit(suffix.charAt(i))) { isVersion = false; break; }
+        char c = suffix.charAt(i);
+        if (c == (char) '.') {
+          if (segmentLength == 0) { isVersion = false; break; }
+          dots++;
+          segmentLength = 0;
+        } else if (Character.isDigit(c)) {
+          segmentLength++;
+        } else {
+          isVersion = false;
+          break;
+        }
       }
+      isVersion = isVersion && segmentLength > 0 && (dots == 1 || dots == 2);
     }
     ctx._source.policy_base_id = isVersion ? pid.substring(0, sepIdx) : pid;
   } else {
