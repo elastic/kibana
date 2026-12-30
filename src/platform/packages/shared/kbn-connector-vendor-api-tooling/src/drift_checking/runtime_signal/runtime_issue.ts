@@ -51,26 +51,6 @@ const FAILURE_LABEL: Record<RuntimeFinding['kind'], string> = {
 const shareOf = ({ rate, baselineRate }: RuntimeFinding): string =>
   baselineRate === undefined ? bandOf(rate) : `${bandOf(rate)} (before: ${bandOf(baselineRate)})`;
 
-/** The "Runtime failures" section, which follows what the drift check found. */
-export const runtimeSection = (
-  { findings }: ConnectorRuntime,
-  { recentDays }: { recentDays: number }
-): string[] => [
-  '### Runtime failures',
-  RUNTIME_MARKER,
-  '',
-  `Actions that fail in production, over the last ${plural(recentDays, 'day')}, across deployments:`,
-  '',
-  '| Action | Failure | Share of executions |',
-  '| --- | --- | --- |',
-  ...findings.map(
-    (finding) =>
-      `| ${code(finding.subAction)} | ${FAILURE_LABEL[finding.kind]} | ${shareOf(finding)} |`
-  ),
-  '',
-  'Errors in connector code are bugs in the connector. A rise in vendor rejections points to a change in what the vendor accepts, such as a new required field or a removed endpoint, that the spec may not show.',
-];
-
 const RUNTIME_HEADING = '### Runtime failures';
 
 // Where the runtime section of a body is: from its heading to the next heading or the owners line.
@@ -98,12 +78,67 @@ export const existingRuntimeSection = (body: string): string[] | undefined => {
   return range ? lines.slice(range.start, range.end) : undefined;
 };
 
-/** The actions an issue's runtime table lists. */
-export const listedSubActions = (body: string): string[] =>
+interface RuntimeRow {
+  readonly subAction: string;
+  readonly line: string;
+}
+
+// The rows of an issue's runtime table.
+const listedRows = (body: string): RuntimeRow[] =>
   (existingRuntimeSection(body) ?? []).flatMap((line) => {
     const [, subAction] = /^\| `([^`]+)` \|/.exec(line) ?? [];
-    return subAction ? [subAction] : [];
+    return subAction ? [{ subAction, line }] : [];
   });
+
+/** The actions an issue's runtime table lists. */
+export const listedSubActions = (body: string): string[] =>
+  listedRows(body).map(({ subAction }) => subAction);
+
+// This run's findings, and the rows of the open issue for actions this run neither found failing
+// nor judged clean: dropping those would let the issue close while they still fail.
+const runtimeRows = (
+  { findings, cleanSubActions }: ConnectorRuntime,
+  openIssueBody: string = ''
+): RuntimeRow[] => {
+  const found = findings.map((finding) => ({
+    subAction: finding.subAction,
+    line: `| ${code(finding.subAction)} | ${FAILURE_LABEL[finding.kind]} | ${shareOf(finding)} |`,
+  }));
+  const settled = new Set([...cleanSubActions, ...found.map(({ subAction }) => subAction)]);
+  const kept = listedRows(openIssueBody).filter(({ subAction }) => !settled.has(subAction));
+  // Ordered by action, so a row that goes from found to kept doesn't move.
+  return [...found, ...kept].sort((a, b) =>
+    a.subAction < b.subAction ? -1 : a.subAction > b.subAction ? 1 : 0
+  );
+};
+
+/**
+ * The "Runtime failures" section, which follows what the drift check found. Given the body of the
+ * connector's open issue, it keeps the actions listed there until they are judged clean. Empty when
+ * there is no action to list.
+ */
+export const runtimeSection = (
+  runtime: ConnectorRuntime,
+  { recentDays }: { recentDays: number },
+  openIssueBody?: string
+): string[] => {
+  const rows = runtimeRows(runtime, openIssueBody);
+  if (rows.length === 0) {
+    return [];
+  }
+  return [
+    RUNTIME_HEADING,
+    RUNTIME_MARKER,
+    '',
+    `Actions that fail in production, over the last ${plural(recentDays, 'day')}, across deployments. An action stays listed, as last reported, until a check finds it clean:`,
+    '',
+    '| Action | Failure | Share of executions |',
+    '| --- | --- | --- |',
+    ...rows.map(({ line }) => line),
+    '',
+    'Errors in connector code are bugs in the connector. A rise in vendor rejections points to a change in what the vendor accepts, such as a new required field or a removed endpoint, that the spec may not show.',
+  ];
+};
 
 /**
  * Whether the runtime check judged every action the issue lists clean. An action that fell below
@@ -143,16 +178,19 @@ export const replaceRuntimeSection = (body: string, section: readonly string[]):
 export interface RenderRuntimeIssueOptions {
   readonly owners: readonly string[];
   readonly buildUrl?: string;
+  /** The body of the connector's open issue, whose actions stay listed until judged clean. */
+  readonly openIssueBody?: string;
 }
 
 /** The issue of a connector with runtime failures and nothing for the drift check to report. */
 export const renderRuntimeIssue = (
   runtime: ConnectorRuntime,
   report: RuntimeReport,
-  { owners, buildUrl }: RenderRuntimeIssueOptions
+  { owners, buildUrl, openIssueBody }: RenderRuntimeIssueOptions
 ): { title: string; body: string } => {
-  const { connector, findings } = runtime;
-  const actions = new Set(findings.map(({ subAction }) => subAction)).size;
+  const { connector } = runtime;
+  const actions = new Set(runtimeRows(runtime, openIssueBody).map(({ subAction }) => subAction))
+    .size;
   const id = connector.replace(/^\./, '');
   const title = `[Connectors][Validation] ${code(connector)}: ${plural(actions, 'action')} ${
     actions === 1 ? 'fails' : 'fail'
@@ -168,7 +206,7 @@ export const renderRuntimeIssue = (
       buildUrl ? ` ([build](${buildUrl}))` : ''
     } |`,
     '',
-    ...runtimeSection(runtime, report.windows),
+    ...runtimeSection(runtime, report.windows, openIssueBody),
     '',
     '### What to do',
     '',

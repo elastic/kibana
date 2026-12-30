@@ -316,6 +316,76 @@ describe('surfaceDrift with the runtime report', () => {
     expect(issues[0].body.trimEnd().split('\n').at(-1)).toBe('cc @elastic/response-ops');
   });
 
+  describe('when an open issue lists an action the runtime check did not judge clean', () => {
+    const SEARCH_ROW = '| `search` | Error in connector code | 1-5% |';
+    const GET_ROW = '| `get` | Error in connector code | 5-10% |';
+    const unsettled: ConnectorRuntime = { ...quiet('.acme'), cleanSubActions: ['other'] };
+    const failingOnGet: ConnectorRuntime = {
+      ...failing('.acme'),
+      findings: [{ kind: 'handler', subAction: 'get', rate: 0.07, deployments: 3 }],
+    };
+    const driftAndRuntimeIssue = async (): Promise<DriftIssue> => {
+      const { tracker, issues } = createTracker();
+      await surface(tracker, [drifted], reportOf([failing('.acme')]));
+      return { ...issues[0], number: 7 };
+    };
+
+    it('keeps the action in a drift issue, and the issue open once the drift is gone', async () => {
+      const { tracker, issues } = createTracker([await driftAndRuntimeIssue()]);
+      const first = await surface(tracker, [drifted], reportOf([unsettled]));
+
+      expect(first.actions[0]).toMatchObject({ action: 'unchanged' });
+      expect(issues[0].body).toContain(SEARCH_ROW);
+
+      const second = await surface(tracker, [healthy], reportOf([unsettled]));
+      expect(second.actions[0]).toMatchObject({ action: 'inconclusive' });
+      expect(issues[0].state).toBe('open');
+    });
+
+    it.each([
+      ['a drift issue', driftAndRuntimeIssue, [drifted]],
+      [
+        'a drift issue whose drift entry failed',
+        driftAndRuntimeIssue,
+        [{ connector: '.acme', error: 'The vendor spec timed out' }],
+      ],
+      ['a drift issue whose drift is gone', driftAndRuntimeIssue, [healthy]],
+      ['a runtime-only issue', async () => runtimeIssue(7), [healthy]],
+    ])('keeps the action beside a new finding on another in %s', async (_name, issue, drift) => {
+      const { tracker, issues } = createTracker([await issue()]);
+      await surface(tracker, drift, reportOf([failingOnGet]));
+
+      expect(issues[0].body).toContain(`${GET_ROW}\n${SEARCH_ROW}`);
+    });
+
+    it('counts the action in the title of a runtime-only issue', async () => {
+      const { tracker, issues } = createTracker([runtimeIssue(7)]);
+      await surface(tracker, [healthy], reportOf([failingOnGet]));
+
+      expect(issues[0].title).toBe('[Connectors][Validation] `.acme`: 2 actions fail at runtime');
+    });
+
+    it('drops the action once it is judged clean while another fails', async () => {
+      const { tracker, issues } = createTracker([runtimeIssue(7)]);
+      await surface(
+        tracker,
+        [healthy],
+        reportOf([{ ...failingOnGet, cleanSubActions: ['search'] }])
+      );
+
+      expect(issues[0].body).toContain(GET_ROW);
+      expect(issues[0].body).not.toContain(SEARCH_ROW);
+    });
+
+    it('does not bring back the actions of a closed issue when reopening it', async () => {
+      const { tracker, issues } = createTracker([runtimeIssue(7, 'closed')]);
+      await surface(tracker, [healthy], reportOf([failingOnGet]));
+
+      expect(issues[0].state).toBe('open');
+      expect(issues[0].body).not.toContain(SEARCH_ROW);
+    });
+  });
+
   it('only updates the runtime section of an open drift issue when the drift entry failed', async () => {
     const { tracker, issues } = createTracker([driftIssue(7)]);
     const drift = [{ connector: '.acme', error: 'The vendor spec timed out' }];

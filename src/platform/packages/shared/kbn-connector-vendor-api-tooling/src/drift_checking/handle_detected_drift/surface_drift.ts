@@ -349,19 +349,18 @@ export const surfaceDrift = async ({
       // version: what fails against it, or that the version it sends needs moving too. One with
       // nothing for the drift check to report gets an issue for its runtime failures alone.
       const options = { owners: ownersOf(connector), buildUrl };
+      const openIssueBody = existing?.state === 'open' ? existing.body : undefined;
       let rendered: { title: string; body: string };
       if (drift && driftNeedsIssue) {
         const render = drift.outcome === 'issue' ? renderDriftIssue : renderNewerVersionIssue;
         const { title, body } = render(drift, options);
-        // Without a runtime result, what the issue last reported stays until a healthy one.
-        const keptRuntime =
-          !runtimeNow && runtimeOutcome === 'unknown' && existing?.state === 'open'
-            ? existingRuntimeSection(existing.body)
-            : undefined;
-        const section = runtimeNow
-          ? runtimeSection(runtimeNow.entry, runtimeNow.report.windows)
-          : keptRuntime;
-        rendered = { title, body: section ? withRuntimeSection(body, section) : body };
+        // Without a runtime result, what the issue last reported stays as it is; with one, each
+        // action it lists stays until judged clean.
+        const section =
+          runtime && runtimeEntry
+            ? runtimeSection(runtimeEntry, runtime.windows, openIssueBody)
+            : existingRuntimeSection(openIssueBody ?? '');
+        rendered = { title, body: section?.length ? withRuntimeSection(body, section) : body };
       } else if (
         runtimeNow &&
         drift === undefined &&
@@ -375,11 +374,14 @@ export const surfaceDrift = async ({
           title: existing.title,
           body: replaceRuntimeSection(
             existing.body,
-            runtimeSection(runtimeNow.entry, runtimeNow.report.windows)
+            runtimeSection(runtimeNow.entry, runtimeNow.report.windows, existing.body)
           ),
         };
       } else if (runtimeNow) {
-        rendered = renderRuntimeIssue(runtimeNow.entry, runtimeNow.report, options);
+        rendered = renderRuntimeIssue(runtimeNow.entry, runtimeNow.report, {
+          ...options,
+          openIssueBody,
+        });
       } else {
         continue;
       }
