@@ -27,12 +27,13 @@ const isTemplateRejection = (err: unknown): boolean =>
 const invokeMessages = async <T>(
   model: ScopedModel,
   schema: { parse: (data: unknown) => T },
-  prompt: string
+  prompt: string,
+  signal?: AbortSignal
 ): Promise<T> => {
   const structured = model.chatModel.withStructuredOutput(
     schema as Parameters<ScopedModel['chatModel']['withStructuredOutput']>[0]
   );
-  return (await structured.invoke(prompt)) as T;
+  return (await (signal ? structured.invoke(prompt, { signal }) : structured.invoke(prompt))) as T;
 };
 
 /**
@@ -49,6 +50,7 @@ export const invokeHuntStructured = async <T>({
   schema,
   prompt,
   template,
+  signal,
   logger,
 }: {
   model: ScopedModel;
@@ -56,11 +58,17 @@ export const invokeHuntStructured = async <T>({
   messagesFallback?: ScopedModel;
   schema: { parse: (data: unknown) => T };
   prompt: string;
-  template: ChatCompleteTemplate;
+  template?: ChatCompleteTemplate;
+  signal?: AbortSignal;
   logger?: Logger;
 }): Promise<T> => {
   if (!requiresTemplate(model)) {
-    return invokeMessages(model, schema, prompt);
+    return invokeMessages(model, schema, prompt, signal);
+  }
+  if (template == null) {
+    throw new Error(
+      `Connector ${model.connector.connectorId} requires a prompt template and none was given`
+    );
   }
 
   try {
@@ -68,6 +76,7 @@ export const invokeHuntStructured = async <T>({
       stream: false,
       messages: [{ role: MessageRole.User, content: '' }],
       template,
+      abortSignal: signal,
     });
     return schema.parse(parseTemplateJson(response.content ?? ''));
   } catch (err) {
@@ -85,6 +94,6 @@ export const invokeHuntStructured = async <T>({
         err instanceof Error ? err.message : String(err)
       }`
     );
-    return invokeMessages(fallback, schema, prompt);
+    return invokeMessages(fallback, schema, prompt, signal);
   }
 };
