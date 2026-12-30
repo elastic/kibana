@@ -8,76 +8,87 @@
  */
 
 import { tags } from '@kbn/scout';
+import type { ScoutPage } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import {
   spaceTest,
   LATENCY_TRACE,
   setupTracesExperience,
   teardownTracesExperience,
-  canManageTailSamplingPolicies,
-  createTailSamplingPolicy,
-  deleteTailSamplingPolicies,
 } from '../fixtures';
 
-// One file, so one worker, and the tests run in order: the map without tail-based sampling
-// first, then with the Fleet policy that turns it on. The policy belongs to the whole
-// cluster, not to the space, so no other file may be running while it exists: keep both
-// here, and remove the policy in the `afterAll`.
+const TAIL_SAMPLING_STATUS_URL = '**/internal/apm/traces/tail_sampling_status*';
+
+/**
+ * Answers the request that asks APM whether tail-based sampling is on, and waits for the page
+ * to have it. Whether it is on comes from Fleet, which belongs to the whole cluster: the
+ * answer is given here so that the test does not depend on what the stack has configured, or
+ * change it for the other specs running at the same time. The detection itself has its own
+ * unit tests.
+ */
+const answerTailSamplingStatus = async (page: ScoutPage, tailSamplingEnabled: boolean) => {
+  await page.route(TAIL_SAMPLING_STATUS_URL, (route) =>
+    route.fulfill({ json: { tailSamplingEnabled } })
+  );
+  return page.waitForResponse(TAIL_SAMPLING_STATUS_URL);
+};
+
+/** Lets the page draw what the answer says: the badge is state set from the response. */
+const settle = (page: ScoutPage) =>
+  page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      )
+  );
+
 spaceTest.describe(
   'Traces in Discover - latency map and tail-based sampling',
   {
     tag: [...tags.stateful.all, ...tags.serverless.observability.complete],
   },
   () => {
-    spaceTest.beforeAll(async ({ scoutSpace, config, apiServices }) => {
+    spaceTest.beforeAll(async ({ scoutSpace, config }) => {
       await setupTracesExperience(scoutSpace, config);
-      // Left by a crashed run, it would turn the notice on where it must be off.
-      if (canManageTailSamplingPolicies(config)) {
-        await deleteTailSamplingPolicies(apiServices.fleet);
-      }
     });
 
     spaceTest.beforeEach(async ({ browserAuth }) => {
       await browserAuth.loginAsViewer();
     });
 
-    spaceTest.afterAll(async ({ scoutSpace, config, apiServices }) => {
-      if (canManageTailSamplingPolicies(config)) {
-        await deleteTailSamplingPolicies(apiServices.fleet);
-      }
+    spaceTest.afterAll(async ({ scoutSpace }) => {
       await teardownTracesExperience(scoutSpace);
     });
 
     spaceTest(
-      'says nothing about sampling without tail-based sampling',
-      async ({ pageObjects }) => {
+      'says nothing about sampling when tail-based sampling is off',
+      async ({ page, pageObjects }) => {
         const { charts } = pageObjects.tracesExperience;
+        const answered = answerTailSamplingStatus(page, false);
         await pageObjects.discover.goto({ queryMode: 'esql' });
         await pageObjects.discover.writeAndSubmitEsqlQuery(LATENCY_TRACE.ESQL_QUERY);
 
         await expect(charts.latencyMap).toBeVisible();
         await charts.waitForLatencyMapReady();
+        // Only once APM has answered does hidden mean "off" rather than "not asked yet".
+        await answered;
+        await settle(page);
         await expect(charts.latencyMapTailSamplingNotice).toBeHidden();
       }
     );
 
     spaceTest(
-      'says the map shows only the traces the sampling kept with tail-based sampling',
-      async ({ pageObjects, apiServices, config }) => {
-        // The tags of the describe cover serverless and Cloud, and a tag on this test would
-        // only add to them: skip here where there is no APM integration to edit.
-        spaceTest.skip(
-          !canManageTailSamplingPolicies(config),
-          'needs a local stateful stack with an editable Fleet APM integration'
-        );
+      'says the map shows only the traces the sampling kept when tail-based sampling is on',
+      async ({ page, pageObjects }) => {
         const { charts } = pageObjects.tracesExperience;
-        await createTailSamplingPolicy(apiServices.fleet);
+        const answered = answerTailSamplingStatus(page, true);
         await pageObjects.discover.goto({ queryMode: 'esql' });
         await pageObjects.discover.writeAndSubmitEsqlQuery(LATENCY_TRACE.ESQL_QUERY);
 
         await spaceTest.step('the map is drawn with the notice in its header', async () => {
           await expect(charts.latencyMap).toBeVisible();
           await charts.waitForLatencyMapReady();
+          await answered;
           await expect(charts.latencyMapTailSamplingNotice).toBeVisible();
           await expect(charts.latencyMapTailSamplingPopover).toBeHidden();
         });
