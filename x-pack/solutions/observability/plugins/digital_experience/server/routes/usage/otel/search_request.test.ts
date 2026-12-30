@@ -17,6 +17,7 @@ const PARAMS = {
   serviceName: 'shop',
   start: 1000,
   end: 2000,
+  apdexThresholdMs: 3000,
 };
 const SEGMENT_PARAMS = { ...PARAMS, withSegments: true };
 
@@ -74,6 +75,7 @@ describe('usageSearch', () => {
     });
     expect(pageSignals.aggs.pages.aggs.jsErrors).toEqual({
       filter: { term: { event_name: 'exception' } },
+      aggs: { weight: { sum: { field: 'digital_experience_session_weight' } } },
     });
   });
 
@@ -110,6 +112,7 @@ describe('usageSearch', () => {
       field: 'digital_experience_filter_pageUrl',
       // The pages the table pages through, ten at a time.
       size: 50,
+      order: { weight: 'desc' },
     });
   });
 
@@ -122,6 +125,11 @@ describe('usageSearch', () => {
       percents: [75],
     });
     expect(aggs.routeChanges.filter).toEqual(ROUTE_CHANGE);
+    // The views are extrapolated for sampling: each count is the sum of the sessions' weights
+    const weight = { sum: { field: 'digital_experience_session_weight' } };
+    expect(aggs.weight).toEqual(weight);
+    expect(aggs.pageLoads.aggs.weight).toEqual(weight);
+    expect(aggs.routeChanges.aggs.weight).toEqual(weight);
     // Whether the page is named by its route, which its web vitals are joined on
     expect(aggs.routed.filter).toEqual({ exists: { field: 'attributes.url.template' } });
   });
@@ -133,12 +141,32 @@ describe('usageSearch', () => {
     expect(JSON.stringify(pageViews.filter)).toContain('*cart*');
   });
 
+  it('scores each top page at the Apdex target T on its load event end', () => {
+    const { pageLoads } = inEnvironment(usageSearch(PARAMS)).aggs.pageViews.aggs.pages.aggs;
+
+    expect(pageLoads.aggs.apdex).toEqual({
+      range: {
+        field: 'browser.navigation_timing.load_event_end',
+        keyed: true,
+        ranges: [
+          { key: 'satisfied', to: 3000.001 },
+          { key: 'tolerating', from: 3000.001, to: 12000.001 },
+          { key: 'frustrated', from: 12000.001 },
+        ],
+      },
+    });
+    expect(
+      inEnvironment(usageSearch({ ...PARAMS, apdexThresholdMs: 1000 })).aggs.pageViews.aggs.pages
+        .aggs.pageLoads.aggs.apdex.range.ranges[0]
+    ).toEqual({ key: 'satisfied', to: 1000.001 });
+  });
+
   it('leaves the breakdowns and their segments out when the session summaries give them', () => {
     const { pageLoads, segmentSignals } = inEnvironment(
       usageSearch({ ...SEGMENT_PARAMS, withBreakdowns: false })
     ).aggs;
 
-    expect(Object.keys(pageLoads.aggs)).toEqual([]);
+    expect(Object.keys(pageLoads.aggs)).toEqual(['weight']);
     expect(segmentSignals).toBeUndefined();
   });
 
@@ -148,19 +176,23 @@ describe('usageSearch', () => {
     expect(pageLoads.aggs.browsers?.terms).toEqual({
       field: 'digital_experience_filter_browser',
       size: 10,
+      order: { weight: 'desc' },
     });
     expect(pageLoads.aggs.operatingSystems?.terms).toEqual({
       field: 'digital_experience_filter_os',
       size: 10,
+      order: { weight: 'desc' },
     });
     expect(pageLoads.aggs.devices?.terms).toEqual({
       field: 'digital_experience_filter_device',
       size: 10,
+      order: { weight: 'desc' },
     });
     // Every country the list pages through, not only the top ten of the other breakdowns.
     expect(pageLoads.aggs.countries?.terms).toEqual({
       field: 'digital_experience_filter_country',
       size: 50,
+      order: { weight: 'desc' },
     });
   });
 
@@ -188,40 +220,55 @@ describe('usageSearch', () => {
   it('leaves the countries and the signals of the segments out unless asked, as the frustration page shows none', () => {
     const { pageLoads, segmentSignals } = inEnvironment(usageSearch(PARAMS)).aggs;
 
-    expect(Object.keys(pageLoads.aggs)).toEqual(['browsers', 'operatingSystems', 'devices']);
+    expect(Object.keys(pageLoads.aggs)).toEqual([
+      'weight',
+      'browsers',
+      'operatingSystems',
+      'devices',
+    ]);
     expect(segmentSignals).toBeUndefined();
   });
 
   it('counts the clicks by selector with its tag name', () => {
     const { selectors } = inEnvironment(usageSearch(PARAMS)).aggs.clicks.aggs;
 
-    expect(selectors.terms).toEqual({ field: 'browser.css_selector', size: 10 });
+    expect(selectors.terms).toEqual({
+      field: 'browser.css_selector',
+      size: 10,
+      order: { weight: 'desc' },
+    });
     expect(selectors.aggs.tagName.terms).toEqual({ field: 'browser.tag_name', size: 1 });
   });
 
   it('reads the frustration by type, element and page', () => {
     const { frustration } = inEnvironment(usageSearch(PARAMS)).aggs;
-    const byType = { terms: { field: 'event_name', size: 3 } };
-    const sessions = { cardinality: { field: 'session.id' } };
+    const weight = { sum: { field: 'digital_experience_session_weight' } };
+    const byType = { terms: { field: 'event_name', size: 3 }, aggs: { weight } };
+    const sessionsByWeight = {
+      terms: { field: 'digital_experience_session_weight', size: 1000 },
+      aggs: { sessions: { cardinality: { field: 'session.id' } } },
+    };
 
     expect(frustration).toEqual({
       filter: { bool: { filter: [{ terms: { event_name: [...FRUSTRATION_EVENTS] } }] } },
       aggs: {
+        weight,
         byType,
-        sessions,
+        sessionsByWeight,
         elements: {
-          terms: { field: 'browser.css_selector', size: 10 },
+          terms: { field: 'browser.css_selector', size: 10, order: { weight: 'desc' } },
           aggs: {
+            weight,
             byType,
-            sessions,
+            sessionsByWeight,
             tagName: { terms: { field: 'browser.tag_name', size: 1 } },
             topPage: { terms: { field: 'url.full', size: 1 } },
           },
         },
         pages: {
           // The URL without its query string, so a page's query strings are one row
-          terms: { field: 'digital_experience_page_path', size: 30 },
-          aggs: { byType, sessions },
+          terms: { field: 'digital_experience_page_path', size: 30, order: { weight: 'desc' } },
+          aggs: { weight, byType, sessionsByWeight },
         },
       },
     });
@@ -247,7 +294,19 @@ describe('usageSearch with filters', () => {
       'digital_experience_filter_appVersion',
       'digital_experience_filter_pageUrl',
       'digital_experience_page_path',
+      'digital_experience_session_weight',
     ]);
+  });
+
+  it('adds region and city runtime fields and aggregations when withSegments is true', () => {
+    const request = usageSearch({ ...PARAMS, withSegments: true });
+    expect(request.runtime_mappings).toHaveProperty('digital_experience_geo_region');
+    expect(request.runtime_mappings).toHaveProperty('digital_experience_geo_city');
+    const aggs = inEnvironment(request).aggs;
+    expect(aggs.pageLoads.aggs).toHaveProperty('regions');
+    expect(aggs.pageLoads.aggs).toHaveProperty('cities');
+    expect(aggs.segmentSignals?.aggs).toHaveProperty('regions');
+    expect(aggs.segmentSignals?.aggs).toHaveProperty('cities');
   });
 
   it('narrows the pages, breakdowns and clicks to the selected browser, country and page', () => {

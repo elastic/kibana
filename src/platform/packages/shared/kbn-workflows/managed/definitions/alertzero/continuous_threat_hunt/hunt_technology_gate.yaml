@@ -1,0 +1,80 @@
+version: "1"
+name: Hunt Watch - technology gate
+description: >
+  Decides, before an Investigation is opened, whether the environment has any
+  data for the technology a threat report is about. When it has none, the
+  report is stamped as not applicable and the sweep skips the whole hunt for
+  it. Any failure to decide resolves to unknown, and the report is hunted as
+  usual.
+enabled: true
+tags: []
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        reportId:
+          type: string
+          description: Threat report id to decide for.
+        trigger:
+          type: string
+          description: The sweep's trigger mode, `scheduled` or `manual`. A manual run is never skipped.
+        tier2_when:
+          type: string
+          description: The Worker's Behavior Hunt setting, one of `on_hits`, `always` or `never`.
+      required:
+        - reportId
+        - trigger
+        - tier2_when
+      additionalProperties: false
+outputs:
+  - name: outcome
+    type: string
+  - name: technology
+    type: string
+  - name: why
+    type: string
+  - name: checked
+    type: array
+    items:
+      type: string
+
+steps:
+  # The step timeout (90 s) exceeds the route's own deadline, so a slow decision is cut by the
+  # route first and answers `unknown`. `continue: true` and the defaults below make a 404, 5xx,
+  # timeout or empty body finish this child as COMPLETED with `outcome: unknown`, which the Worker
+  # reads as "hunt as today". Both options are legal here and rejected in a parallel branch body.
+  - name: check_technology
+    type: kibana.request
+    timeout: "90s"
+    with:
+      method: POST
+      path: "/s/{{ workflow.spaceId }}/internal/alertzero/hunt/technology_gate"
+      headers:
+        kbn-xsrf: "true"
+        elastic-api-version: "1"
+        Content-Type: application/json
+      body:
+        report_id: "{{ inputs.reportId }}"
+        trigger: "{{ inputs.trigger }}"
+        tier2_when: "{{ inputs.tier2_when }}"
+    on-failure:
+      continue: true
+
+  # `data.set` first: `workflow.output` reads its values rather than templating blocks, and a nil
+  # `checked` must become an empty array (`compact`) so the declared array output never sees a null.
+  - name: resolve_gate
+    type: data.set
+    with:
+      gate_outcome: "{{ steps.check_technology.output.outcome | default: 'unknown' }}"
+      gate_technology: "{{ steps.check_technology.output.technology | default: '' }}"
+      gate_why: "{{ steps.check_technology.output.why | default: '' }}"
+      gate_checked: "${{ steps.check_technology.output.checked | compact }}"
+
+  - name: emit_result
+    type: workflow.output
+    status: completed
+    with:
+      outcome: "{{ variables.gate_outcome }}"
+      technology: "{{ variables.gate_technology }}"
+      why: "{{ variables.gate_why }}"
+      checked: "${{ variables.gate_checked }}"

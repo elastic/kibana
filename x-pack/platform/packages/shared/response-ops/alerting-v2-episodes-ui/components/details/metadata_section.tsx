@@ -43,7 +43,7 @@ export interface AlertEpisodeMetadataSectionProps {
    */
   decreaseAvailableHeightBy?: number;
   calloutMarginSize?: AlertEpisodeMetadataTableProps['calloutMarginSize'];
-  controlsPaddingSize?: AlertEpisodeMetadataTableProps['controlsPaddingSize'];
+  paddingSize?: AlertEpisodeMetadataTableProps['paddingSize'];
 }
 
 export const AlertEpisodeMetadataSection = ({
@@ -51,7 +51,7 @@ export const AlertEpisodeMetadataSection = ({
   services,
   decreaseAvailableHeightBy,
   calloutMarginSize,
-  controlsPaddingSize,
+  paddingSize,
 }: AlertEpisodeMetadataSectionProps) => {
   const { data: episode, isLoading: isLoadingEpisode } = useFetchEpisodeQuery({
     episodeId,
@@ -163,7 +163,7 @@ export const AlertEpisodeMetadataSection = ({
       dataTimestamp={eventData.dataTimestamp}
       dateFormat={services.uiSettings.get('dateFormat') ?? undefined}
       calloutMarginSize={calloutMarginSize}
-      controlsPaddingSize={controlsPaddingSize}
+      paddingSize={paddingSize}
     />
   );
 };

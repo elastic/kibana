@@ -7,6 +7,7 @@
 
 import type { DownloadSource, ProxyConfig, FleetServerHost } from '../../../../../../common/types';
 import {
+  getAgentPackageName,
   getDownloadBaseUrl,
   getDownloadSourceProxyArgs,
 } from '../../../../../components/enrollment_instructions/manual';
@@ -21,7 +22,8 @@ function getArtifact(
   platform: PLATFORM_TYPE,
   kibanaVersion: string,
   downloadSource?: DownloadSource,
-  downloadSourceProxy?: ProxyConfig
+  downloadSourceProxy?: ProxyConfig,
+  packageName: string = getAgentPackageName()
 ) {
   const ARTIFACT_BASE_URL = `${getDownloadBaseUrl(downloadSource)}/beats/elastic-agent`;
   const { windows: windowsDownloadSourceProxyArgs, curl: curlDownloadSourceProxyArgs } =
@@ -37,76 +39,76 @@ function getArtifact(
   const artifactMap: Record<PLATFORM_TYPE, { downloadCommand: string }> = {
     linux_aarch64: {
       downloadCommand: [
-        `curl -L -O ${ARTIFACT_BASE_URL}/elastic-agent-${kibanaVersion}-linux-arm64.tar.gz${appendCurlDownloadSourceProxyArgs}`,
-        `tar xzvf elastic-agent-${kibanaVersion}-linux-arm64.tar.gz`,
+        `curl -L -O ${ARTIFACT_BASE_URL}/${packageName}-${kibanaVersion}-linux-arm64.tar.gz${appendCurlDownloadSourceProxyArgs}`,
+        `tar xzvf ${packageName}-${kibanaVersion}-linux-arm64.tar.gz`,
         `cd elastic-agent-${kibanaVersion}-linux-arm64`,
       ].join(`\n`),
     },
     linux_x86_64: {
       downloadCommand: [
-        `curl -L -O ${ARTIFACT_BASE_URL}/elastic-agent-${kibanaVersion}-linux-x86_64.tar.gz${appendCurlDownloadSourceProxyArgs}`,
-        `tar xzvf elastic-agent-${kibanaVersion}-linux-x86_64.tar.gz`,
+        `curl -L -O ${ARTIFACT_BASE_URL}/${packageName}-${kibanaVersion}-linux-x86_64.tar.gz${appendCurlDownloadSourceProxyArgs}`,
+        `tar xzvf ${packageName}-${kibanaVersion}-linux-x86_64.tar.gz`,
         `cd elastic-agent-${kibanaVersion}-linux-x86_64`,
       ].join(`\n`),
     },
     mac_aarch64: {
       downloadCommand: [
-        `curl -L -O ${ARTIFACT_BASE_URL}/elastic-agent-${kibanaVersion}-darwin-aarch64.tar.gz${appendCurlDownloadSourceProxyArgs}`,
-        `tar xzvf elastic-agent-${kibanaVersion}-darwin-aarch64.tar.gz`,
+        `curl -L -O ${ARTIFACT_BASE_URL}/${packageName}-${kibanaVersion}-darwin-aarch64.tar.gz${appendCurlDownloadSourceProxyArgs}`,
+        `tar xzvf ${packageName}-${kibanaVersion}-darwin-aarch64.tar.gz`,
         `cd elastic-agent-${kibanaVersion}-darwin-aarch64`,
       ].join(`\n`),
     },
     mac_x86_64: {
       downloadCommand: [
-        `curl -L -O ${ARTIFACT_BASE_URL}/elastic-agent-${kibanaVersion}-darwin-x86_64.tar.gz${appendCurlDownloadSourceProxyArgs}`,
-        `tar xzvf elastic-agent-${kibanaVersion}-darwin-x86_64.tar.gz`,
+        `curl -L -O ${ARTIFACT_BASE_URL}/${packageName}-${kibanaVersion}-darwin-x86_64.tar.gz${appendCurlDownloadSourceProxyArgs}`,
+        `tar xzvf ${packageName}-${kibanaVersion}-darwin-x86_64.tar.gz`,
         `cd elastic-agent-${kibanaVersion}-darwin-x86_64`,
       ].join(`\n`),
     },
     windows: {
       downloadCommand: [
         `$ProgressPreference = 'SilentlyContinue'`,
-        `Invoke-WebRequest -Uri ${ARTIFACT_BASE_URL}/elastic-agent-${kibanaVersion}-windows-x86_64.zip -OutFile elastic-agent-${kibanaVersion}-windows-x86_64.zip${appendWindowsDownloadSourceProxyArgs}`,
-        `Expand-Archive .\\elastic-agent-${kibanaVersion}-windows-x86_64.zip`,
+        `Invoke-WebRequest -Uri ${ARTIFACT_BASE_URL}/${packageName}-${kibanaVersion}-windows-x86_64.zip -OutFile ${packageName}-${kibanaVersion}-windows-x86_64.zip${appendWindowsDownloadSourceProxyArgs}`,
+        `Expand-Archive .\\${packageName}-${kibanaVersion}-windows-x86_64.zip -DestinationPath .`,
         `cd elastic-agent-${kibanaVersion}-windows-x86_64`,
       ].join(`\n`),
     },
     windows_arm64: {
       downloadCommand: [
         `$ProgressPreference = 'SilentlyContinue'`,
-        `Invoke-WebRequest -Uri ${ARTIFACT_BASE_URL}/elastic-agent-${kibanaVersion}-windows-arm64.zip -OutFile elastic-agent-${kibanaVersion}-windows-arm64.zip${appendWindowsDownloadSourceProxyArgs}`,
-        `Expand-Archive .\\elastic-agent-${kibanaVersion}-windows-arm64.zip`,
+        `Invoke-WebRequest -Uri ${ARTIFACT_BASE_URL}/${packageName}-${kibanaVersion}-windows-arm64.zip -OutFile ${packageName}-${kibanaVersion}-windows-arm64.zip${appendWindowsDownloadSourceProxyArgs}`,
+        `Expand-Archive .\\${packageName}-${kibanaVersion}-windows-arm64.zip -DestinationPath .`,
         `cd elastic-agent-${kibanaVersion}-windows-arm64`,
       ].join(`\n`),
     },
     windows_msi: {
       downloadCommand: [
         `$ProgressPreference = 'SilentlyContinue'`,
-        `Invoke-WebRequest -Uri ${ARTIFACT_BASE_URL}/elastic-agent-${kibanaVersion}-windows-x86_64.msi -OutFile elastic-agent-${kibanaVersion}-windows-x86_64.msi${appendWindowsDownloadSourceProxyArgs}`,
+        `Invoke-WebRequest -Uri ${ARTIFACT_BASE_URL}/${packageName}-${kibanaVersion}-windows-x86_64.msi -OutFile ${packageName}-${kibanaVersion}-windows-x86_64.msi${appendWindowsDownloadSourceProxyArgs}`,
       ].join(`\n`),
     },
     deb_aarch64: {
       downloadCommand: [
-        `curl -L -O ${ARTIFACT_BASE_URL}/elastic-agent-${kibanaVersion}-arm64.deb${appendCurlDownloadSourceProxyArgs}`,
-        `sudo ELASTIC_AGENT_FLAVOR=servers dpkg -i elastic-agent-${kibanaVersion}-arm64.deb`,
+        `curl -L -O ${ARTIFACT_BASE_URL}/${packageName}-${kibanaVersion}-arm64.deb${appendCurlDownloadSourceProxyArgs}`,
+        `sudo ELASTIC_AGENT_FLAVOR=servers dpkg -i ${packageName}-${kibanaVersion}-arm64.deb`,
       ].join(`\n`),
     },
     deb_x86_64: {
       downloadCommand: [
-        `curl -L -O ${ARTIFACT_BASE_URL}/elastic-agent-${kibanaVersion}-amd64.deb${appendCurlDownloadSourceProxyArgs}`,
-        `sudo ELASTIC_AGENT_FLAVOR=servers dpkg -i elastic-agent-${kibanaVersion}-amd64.deb`,
+        `curl -L -O ${ARTIFACT_BASE_URL}/${packageName}-${kibanaVersion}-amd64.deb${appendCurlDownloadSourceProxyArgs}`,
+        `sudo ELASTIC_AGENT_FLAVOR=servers dpkg -i ${packageName}-${kibanaVersion}-amd64.deb`,
       ].join(`\n`),
     },
     rpm_aarch64: {
       downloadCommand: [
-        `curl -L -O ${ARTIFACT_BASE_URL}/elastic-agent-${kibanaVersion}-aarch64.rpm${appendCurlDownloadSourceProxyArgs}`,
-        `sudo ELASTIC_AGENT_FLAVOR=servers rpm -vi elastic-agent-${kibanaVersion}-aarch64.rpm`,
+        `curl -L -O ${ARTIFACT_BASE_URL}/${packageName}-${kibanaVersion}-aarch64.rpm${appendCurlDownloadSourceProxyArgs}`,
+        `sudo ELASTIC_AGENT_FLAVOR=servers rpm -vi ${packageName}-${kibanaVersion}-aarch64.rpm`,
       ].join(`\n`),
     },
     rpm_x86_64: {
       downloadCommand: [
-        `curl -L -O ${ARTIFACT_BASE_URL}/elastic-agent-${kibanaVersion}-x86_64.rpm${appendCurlDownloadSourceProxyArgs}`,
-        `sudo ELASTIC_AGENT_FLAVOR=servers rpm -vi elastic-agent-${kibanaVersion}-x86_64.rpm`,
+        `curl -L -O ${ARTIFACT_BASE_URL}/${packageName}-${kibanaVersion}-x86_64.rpm${appendCurlDownloadSourceProxyArgs}`,
+        `sudo ELASTIC_AGENT_FLAVOR=servers rpm -vi ${packageName}-${kibanaVersion}-x86_64.rpm`,
       ].join(`\n`),
     },
     kubernetes: {
@@ -129,6 +131,7 @@ export function getInstallCommandForPlatform({
   kibanaVersion,
   downloadSource,
   downloadSourceProxy,
+  isFips,
 }: {
   platform: PLATFORM_TYPE;
   esOutputHost: string;
@@ -141,13 +144,21 @@ export function getInstallCommandForPlatform({
   kibanaVersion?: string;
   downloadSource?: DownloadSource;
   downloadSourceProxy?: ProxyConfig;
+  isFips?: boolean;
 }): string {
+  const packageName = getAgentPackageName(isFips);
   const newLineSeparator =
     platform === 'windows' || platform === 'windows_arm64' || platform === 'windows_msi'
       ? '`\n'
       : '\\\n';
 
-  const artifact = getArtifact(platform, kibanaVersion ?? '', downloadSource, downloadSourceProxy);
+  const artifact = getArtifact(
+    platform,
+    kibanaVersion ?? '',
+    downloadSource,
+    downloadSourceProxy,
+    packageName
+  );
 
   const commandArguments = [];
 
@@ -216,7 +227,7 @@ export function getInstallCommandForPlatform({
     mac_x86_64: `${artifact.downloadCommand}\nsudo ./elastic-agent install ${commandArgumentsStr}`,
     windows: `${artifact.downloadCommand}\n.\\elastic-agent.exe install ${commandArgumentsStr}`,
     windows_arm64: `${artifact.downloadCommand}\n.\\elastic-agent.exe install ${commandArgumentsStr}`,
-    windows_msi: `${artifact.downloadCommand}\n.\\elastic-agent-${kibanaVersion}-windows-x86_64.msi --% INSTALLARGS="${commandArgumentsStr}"`,
+    windows_msi: `${artifact.downloadCommand}\n.\\${packageName}-${kibanaVersion}-windows-x86_64.msi --% INSTALLARGS="${commandArgumentsStr}"`,
     deb_aarch64: `${artifact.downloadCommand}\nsudo systemctl enable elastic-agent\nsudo systemctl start elastic-agent\nsudo elastic-agent enroll ${commandArgumentsStr}`,
     deb_x86_64: `${artifact.downloadCommand}\nsudo systemctl enable elastic-agent\nsudo systemctl start elastic-agent\nsudo elastic-agent enroll ${commandArgumentsStr}`,
     rpm_aarch64: `${artifact.downloadCommand}\nsudo systemctl enable elastic-agent\nsudo systemctl start elastic-agent\nsudo elastic-agent enroll ${commandArgumentsStr}`,

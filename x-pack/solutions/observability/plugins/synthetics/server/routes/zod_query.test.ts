@@ -135,6 +135,29 @@ describe('asRouteSchema', () => {
   });
 });
 
+describe('monitor schedule errors', () => {
+  const getMessage = (schedule: unknown) => {
+    const result = asRouteSchema(editMonitorRequestBody)({ type: 'http', schedule }, factory);
+    if (!('error' in result) || !result.error) {
+      throw new Error('expected validation error');
+    }
+    return new ValidationError(result.error, 'request body').message;
+  };
+
+  it('explains that a time zone needs a cron expression', () => {
+    expect(getMessage({ timezone: 'Asia/Kolkata' })).toBe(
+      '[request body.schedule]: schedule.timezone can only be used together with schedule.cron.'
+    );
+  });
+
+  it.each([{ every: 5 }, { cron: 5, timezone: 'UTC' }, 'daily', null])(
+    'keeps the generic message for %j',
+    (schedule) => {
+      expect(getMessage(schedule)).toContain('supplied to "schedule"');
+    }
+  );
+});
+
 describe('wrapZodRequestValidation', () => {
   it('wraps Zod request parts and leaves functions alone', () => {
     const alreadyWrapped = asRouteSchema(z.object({ id: routeId }));

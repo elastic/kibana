@@ -7,9 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { estypes } from '@elastic/elasticsearch';
 import { isPlainObject } from 'lodash';
 import { matchesAclField } from '../../utils';
+import { AGGREGATION_CONTAINER_KEYS } from './validation';
 
 type Hit = Record<string, unknown> & {
   fields?: Record<string, unknown>;
@@ -35,21 +35,24 @@ const removeAclFromHit = (hit: Hit): Hit => ({
 });
 
 /**
- * Checks whether an aggregations request has a `top_hits` at any depth, so that `find` walks a
- * response only when it can hold hits.
- *
- * @param aggregations The `aggs` of a search request.
- * @returns `true` when any aggregation container, nested ones included, is a `top_hits`.
+ * Checks whether an aggregations request has a `top_hits` at any depth, including array-shaped
+ * aggregation maps that `Object.entries` accepts during validation.
  */
-export const hasTopHits = (
-  aggregations: Record<string, estypes.AggregationsAggregationContainer>
-): boolean =>
-  Object.values(aggregations).some(
-    (container) =>
+export const hasTopHits = (aggregations: unknown): boolean => {
+  if (!isPlainObject(aggregations) && !Array.isArray(aggregations)) {
+    return false;
+  }
+  return Object.values(aggregations as Record<string, unknown>).some((value) => {
+    if (!isPlainObject(value)) {
+      return false;
+    }
+    const container = value as Record<string, unknown>;
+    return (
       container.top_hits !== undefined ||
-      (container.aggs !== undefined && hasTopHits(container.aggs)) ||
-      (container.aggregations !== undefined && hasTopHits(container.aggregations))
-  );
+      AGGREGATION_CONTAINER_KEYS.some((key) => hasTopHits(container[key]))
+    );
+  });
+};
 
 /**
  * Removes the stored ACL from the hits of every `top_hits` result in an aggregations response.

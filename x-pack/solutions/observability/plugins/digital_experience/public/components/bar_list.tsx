@@ -67,8 +67,8 @@ export function ShareBar({
   value: number;
   total: number;
   label: string;
-  /** `danger` for a share that stands out as worse. */
-  color?: 'primary' | 'danger' | 'subdued';
+  /** A named EUI color, such as `danger` for a share that stands out as worse, or any CSS color. */
+  color?: string;
 }) {
   return (
     <EuiProgress

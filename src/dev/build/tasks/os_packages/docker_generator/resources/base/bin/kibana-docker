@@ -133,6 +133,8 @@ kibana_vars=(
     migrations.scrollDuration
     migrations.skip
     migrations.useCumulativeLogger
+    migrations.cleanupOutdatedIndices
+    migrations.cleanupOutdatedIndicesMinAgeDays
     monitoring.cluster_alerts.email_notifications.email_address
     monitoring.kibana.collection.enabled
     monitoring.kibana.collection.interval
@@ -172,6 +174,7 @@ kibana_vars=(
     savedObjects.maxImportExportSize
     savedObjects.maxImportPayloadBytes
     savedObjects.allowHttpApiAccess
+    savedObjects.allowUnsafeFindAggregations
     security.showInsecureClusterWarning
     server.basePath
     server.cdn.url

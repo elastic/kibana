@@ -66,6 +66,8 @@ const PAGE: TopPage = {
   inpSamples: 300,
   clsSamples: 400,
   jsErrors: 12,
+  apdex: 0.8,
+  apdexSamples: 1100,
 };
 
 const RESPONSE: ApplicationPageDetailsResponse = {

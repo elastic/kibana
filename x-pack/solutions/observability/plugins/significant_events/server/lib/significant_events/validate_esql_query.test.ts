@@ -24,7 +24,7 @@ describe('validateEsqlQueryForSourceOrThrow', () => {
   it('accepts a query whose only FROM source is the view', () => {
     expect(() =>
       validateEsqlQueryForSourceOrThrow({
-        esqlQuery: `FROM ${viewName} | LIMIT 10`,
+        esqlQuery: `FROM ${viewName} | WHERE level == "error"`,
         viewName,
       })
     ).not.toThrow();
@@ -37,6 +37,12 @@ describe('validateEsqlQueryForSourceOrThrow', () => {
         viewName,
       })
     ).toThrow(`ES|QL query must use FROM ${viewName}`);
+  });
+
+  it('rejects a query on the view that is not filter-only', () => {
+    expect(() =>
+      validateEsqlQueryForSourceOrThrow({ esqlQuery: `FROM ${viewName} | LIMIT 10`, viewName })
+    ).toThrow('ES|QL query must only select documents');
   });
 
   it('rejects a query without a FROM clause', () => {

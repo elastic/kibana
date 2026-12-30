@@ -206,7 +206,6 @@ export type { RefreshInterval } from '../common';
 export {
   createSavedQueryService,
   connectToQueryState,
-  syncQueryStateWithUrl,
   syncGlobalQueryStateWithUrl,
   getDefaultQuery,
   FilterManager,

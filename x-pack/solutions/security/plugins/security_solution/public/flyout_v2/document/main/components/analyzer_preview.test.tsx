@@ -125,6 +125,22 @@ describe('<AnalyzerPreview />', () => {
     });
   });
 
+  it('should split comma-joined rule index entries before calling the analyzer', async () => {
+    const hit = createMockHit({
+      'kibana.alert.rule.indices': ['logs-a-*,logs-b-*'],
+    });
+    const wrapper = renderAnalyzerPreview(hit);
+
+    expect(mockUseAlertPrevalenceFromProcessTree).toHaveBeenCalledWith({
+      documentId: 'eventId',
+      indices: ['logs-a-*', 'logs-b-*'],
+    });
+
+    await waitFor(() => {
+      expect(wrapper.getByTestId(ANALYZER_PREVIEW_TEST_ID)).toBeInTheDocument();
+    });
+  });
+
   it('should use ancestor id as document id when shouldUseAncestor is true', async () => {
     const hit = createMockHit({
       'kibana.alert.rule.indices': ['rule-indices'],
