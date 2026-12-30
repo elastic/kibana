@@ -118,15 +118,26 @@ describe('detectionSignalSchema', () => {
 
 describe('storedDetectionSignalSchema', () => {
   it.each([
-    { comparison: 'not_compared', outcome: 'future_outcome' },
     {
-      comparison: 'not_compared',
-      outcome: 'new_event',
-      event_id: 'event-1',
-      outcome_reason: 'future_reason',
+      status: 'breached',
+      triage: { comparison: 'not_compared', outcome: 'future_outcome' },
     },
-  ])('keeps the measurement when a newer writer adds triage metadata %j', (triage) => {
-    const stored = { ...SIGNAL, data: { ...SIGNAL.data, triage } };
+    {
+      status: 'breached',
+      triage: {
+        comparison: 'not_compared',
+        outcome: 'new_event',
+        event_id: 'event-1',
+        outcome_reason: 'future_reason',
+      },
+    },
+    { status: 'breached', triage: { comparison: 'above_normal' } },
+    {
+      status: 'recovered',
+      triage: { comparison: 'not_compared', outcome: 'continued', event_id: 'event-1' },
+    },
+  ])('keeps the measurement when stored triage is incompatible: %j', ({ status, triage }) => {
+    const stored = { ...SIGNAL, status, data: { ...SIGNAL.data, triage } };
     expect(detectionSignalSchema.safeParse(stored).success).toBe(false);
     const parsed = storedDetectionSignalSchema.parse(stored);
     expect(parsed.data.value).toBe(SIGNAL.data.value);

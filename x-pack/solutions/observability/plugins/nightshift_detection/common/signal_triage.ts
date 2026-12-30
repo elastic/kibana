@@ -9,7 +9,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { BASELINE_COMPARISONS } from './baseline_comparison';
 import { FALLBACK_REASONS } from './detection_triage';
 
-const outcomes = [
+const SIGNAL_TRIAGE_OUTCOMES = [
   'within_normal',
   'warming_up',
   'continued',
@@ -23,7 +23,7 @@ const outcomes = [
   'supporting',
 ] as const;
 
-const eventOutcomes: ReadonlySet<(typeof outcomes)[number]> = new Set([
+const EVENT_OUTCOMES: ReadonlySet<(typeof SIGNAL_TRIAGE_OUTCOMES)[number]> = new Set([
   'continued',
   'joined',
   'new_event',
@@ -32,11 +32,12 @@ const eventOutcomes: ReadonlySet<(typeof outcomes)[number]> = new Set([
   'supporting',
 ]);
 
+/** Event outcomes require an `event_id` so readers can identify the event that was affected. */
 export const signalTriageSchema = lazySchema(() =>
   z
     .object({
       comparison: z.enum(BASELINE_COMPARISONS),
-      outcome: z.enum(outcomes).optional(),
+      outcome: z.enum(SIGNAL_TRIAGE_OUTCOMES).optional(),
       outcome_reason: z
         .enum([...FALLBACK_REASONS, 'join_target_unavailable', 'pending_owner', 'unknown_status'])
         .optional(),
@@ -44,7 +45,7 @@ export const signalTriageSchema = lazySchema(() =>
     })
     .refine(
       ({ outcome, event_id: eventId }) =>
-        !outcome || !eventOutcomes.has(outcome) || eventId !== undefined,
+        !outcome || !EVENT_OUTCOMES.has(outcome) || eventId !== undefined,
       { message: 'an event outcome needs an event ID', path: ['event_id'] }
     )
 );

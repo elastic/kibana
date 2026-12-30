@@ -8,7 +8,7 @@
 import type { ActivityRecord } from '../../../common/activity';
 import type { BaselineComparisonResult } from '../../../common/baseline_comparison';
 import type { DetectionSignal } from '../../../common/detection_signal';
-import type { IdentityEvent, MemberPatch } from '../../../common/identity';
+import type { IdentityDismissal, IdentityEvent, MemberPatch } from '../../../common/identity';
 import type { JoinDependencies, JoinEvent } from '../../../common/join_candidates';
 import type { JoinDecision, JoinDecisionSettings } from '../../../common/join_decision';
 import type { SignalTriage } from '../../../common/signal_triage';
@@ -29,7 +29,8 @@ interface TriageDecisionContext {
 type SignalTriageDecision = TriageDecisionContext &
   (
     | { kind: 'complete'; triage: SignalTriage; memberPatch?: MemberPatch }
-    | { kind: 'skip'; reason: 'stale_bucket' | 'unmatched_supporting' }
+    | { kind: 'skip'; reason: 'stale_bucket' | 'unmatched_supporting' | 'invalid_reading' }
+    | { kind: 'dismissal_pending'; event: IdentityEvent; values: IdentityDismissal['values'] }
     | { kind: 'new_event' }
     | { kind: 'new_episode'; event: IdentityEvent }
     | { kind: 'join'; join: Exclude<JoinDecision, { decision: 'new' }> }
@@ -45,7 +46,7 @@ interface DecideSignalTriageParams {
   joinSettings?: JoinDecisionSettings;
 }
 
-/** Resolves deterministic outcomes and supplies the case kind when the triager needs to judge. */
+/** Resolves deterministic outcomes and hands off decisions that need dismissal policy or a judge. */
 export function decideSignalTriage({
   signal,
   baseline: baselineInputs,
@@ -95,12 +96,20 @@ export function decideSignalTriage({
   }
   if (identity.outcome === 'new_episode') {
     if (identity.held) {
-      return complete({ outcome: 'held_by_dismissal', event_id: identity.event.event_id });
+      return {
+        ...context,
+        kind: 'dismissal_pending',
+        event: identity.event,
+        values: identity.values,
+      };
     }
     return { ...context, kind: 'new_episode', event: identity.event };
   }
   if (identity.reason === 'stale_bucket') {
     return { ...context, kind: 'skip', reason: identity.reason };
+  }
+  if (identity.reason === 'not_breached') {
+    return { ...context, kind: 'skip', reason: 'invalid_reading' };
   }
   if (identity.reason === 'pending_owner' || identity.reason === 'unknown_status') {
     return complete({ outcome: 'deferred', outcome_reason: identity.reason });

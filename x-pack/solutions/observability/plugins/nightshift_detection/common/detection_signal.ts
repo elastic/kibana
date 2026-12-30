@@ -153,7 +153,7 @@ const signalObjectSchema = lazySchema(() =>
 function withReadingChecks<
   Schema extends z.ZodType<{
     status: string;
-    data: { value?: number; bucket_start: number; bucket_end: number; triage?: SignalTriage };
+    data: { value?: number; bucket_start: number; bucket_end: number };
   }>,
 >(schema: Schema): Schema {
   return schema
@@ -164,19 +164,22 @@ function withReadingChecks<
     .refine((signal) => signal.data.bucket_end > signal.data.bucket_start, {
       message: 'a bucket ends after it starts',
       path: ['data', 'bucket_end'],
-    })
-    .refine(
-      ({ status, data: { triage } }) => {
-        if (!triage) return true;
-        return status === 'breached'
-          ? triage.outcome !== undefined
-          : triage.comparison === 'not_compared' && triage.outcome === undefined;
-      },
-      {
-        message: 'a triaged breach needs an outcome, and other readings are not compared',
-        path: ['data', 'triage'],
-      }
-    );
+    });
+}
+
+function hasCompatibleTriage({
+  status,
+  data: { triage },
+}: {
+  status: string;
+  data: { triage?: SignalTriage };
+}): boolean {
+  if (!triage) {
+    return true;
+  }
+  return status === 'breached'
+    ? triage.outcome !== undefined
+    : triage.comparison === 'not_compared' && triage.outcome === undefined;
 }
 
 /**
@@ -187,14 +190,17 @@ function withReadingChecks<
  * Strict, so an engine bug that adds a field fails here instead of being stored.
  */
 export const detectionSignalSchema = lazySchema(() =>
-  withReadingChecks(signalObjectSchema.strict())
+  withReadingChecks(signalObjectSchema.strict()).refine(hasCompatibleTriage, {
+    message: 'a triaged breach needs an outcome, and other readings are not compared',
+    path: ['data', 'triage'],
+  })
 );
 
 /**
  * A detection signal as read back from `.rule-events`. Unlike {@link detectionSignalSchema} it
  * drops unknown fields instead of failing: Alerting v2 owns the document, and a field it adds to
- * every stored signal must not make the history read skip all of them. Unknown triage metadata
- * is dropped so history consumers still get the measurement.
+ * every stored signal must not make the history read skip all of them. Unknown or incompatible
+ * triage metadata is dropped so history consumers still get the measurement.
  */
 export const storedDetectionSignalSchema = lazySchema(() =>
   withReadingChecks(
@@ -203,7 +209,13 @@ export const storedDetectionSignalSchema = lazySchema(() =>
         triage: signalTriageSchema.optional().catch(undefined),
       }),
     })
-  )
+  ).transform((signal): typeof signal => {
+    if (hasCompatibleTriage(signal)) {
+      return signal;
+    }
+    const { triage: _triage, ...data } = signal.data;
+    return { ...signal, data };
+  })
 );
 
 /** One reading of one series in one bucket, as stored. */

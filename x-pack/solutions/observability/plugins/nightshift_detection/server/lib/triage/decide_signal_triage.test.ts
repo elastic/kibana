@@ -65,7 +65,7 @@ const supportingSignal: DetectionSignal = {
   data: { ...signal.data, role: 'supporting' },
 };
 
-describe(decideSignalTriage, () => {
+describe('decideSignalTriage', () => {
   it.each(['recovered', 'no_data'] as const)('leaves %s without an outcome', (status) => {
     expect(decideSignalTriage({ ...input, signal: { ...signal, status } })).toMatchObject({
       kind: 'complete',
@@ -94,20 +94,24 @@ describe(decideSignalTriage, () => {
     });
   });
 
-  it('hands an inactive owner to the judge and honors its dismissal', () => {
+  it('hands an inactive owner to the judge', () => {
     const event: IdentityEvent = { ...owner, status: 'inactive' };
     expect(decideSignalTriage({ ...input, events: [event] })).toMatchObject({
       kind: 'new_episode',
       event,
     });
-    const dismissed = {
-      ...event,
-      dismissal: { reason: 'known', deactivated_at: signal.scheduled_timestamp, values: {} },
+  });
+
+  it('hands a dismissed owner and its saved values to the dismissal policy', () => {
+    const values = { [signal.group_hash]: 2 };
+    const dismissed: IdentityEvent = {
+      ...owner,
+      status: 'inactive',
+      dismissal: { reason: 'known', deactivated_at: signal.scheduled_timestamp, values },
     };
-    expect(decideSignalTriage({ ...input, events: [dismissed] })).toMatchObject({
-      kind: 'complete',
-      triage: { outcome: 'held_by_dismissal', event_id: event.event_id },
-    });
+    const result = decideSignalTriage({ ...input, events: [dismissed] });
+    expect(result).toMatchObject({ kind: 'dismissal_pending', event: dismissed, values });
+    expect(result).not.toHaveProperty('triage');
   });
 
   it('skips an inactive owner that has already seen a newer bucket', () => {
@@ -132,6 +136,16 @@ describe(decideSignalTriage, () => {
       kind: 'complete',
       triage: { outcome: 'deferred', outcome_reason: 'pending_owner' },
     });
+  });
+
+  it('skips a breached reading without a value before considering a join', () => {
+    expect(
+      decideSignalTriage({
+        ...input,
+        signal: { ...signal, data: { ...signal.data, value: undefined } },
+        openEvents: [candidate],
+      })
+    ).toMatchObject({ kind: 'skip', reason: 'invalid_reading' });
   });
 
   it('accepts a confident supporting join on an existing service', () => {
