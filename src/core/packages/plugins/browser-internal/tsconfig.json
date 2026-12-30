@@ -24,7 +24,7 @@
     "@kbn/core-execution-context-browser-mocks",
     "@kbn/core-i18n-browser-mocks",
     "@kbn/core-injected-metadata-browser-mocks",
-    "@kbn/core-theme-browser-internal",
+    "@kbn/core-theme-browser",
     "@kbn/core-notifications-browser-mocks",
     "@kbn/core-application-browser-mocks",
     "@kbn/core-overlays-browser-mocks",

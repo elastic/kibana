@@ -529,8 +529,6 @@ packages:
   - 'src/core/packages/test-helpers/so-type-serializer'
   - 'src/core/packages/test-helpers/test-utils'
   - 'src/core/packages/theme/browser'
-  - 'src/core/packages/theme/browser-internal'
-  - 'src/core/packages/theme/browser-internal-types'
   - 'src/core/packages/threads/server-internal'
   - 'src/core/packages/ui-settings/browser'
   - 'src/core/packages/ui-settings/browser-internal'

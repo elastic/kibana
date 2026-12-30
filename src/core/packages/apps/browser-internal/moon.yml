@@ -43,7 +43,6 @@ dependsOn:
   - '@kbn/react-kibana-context-render'
   - '@kbn/core-analytics-browser-mocks'
   - '@kbn/core-i18n-browser-mocks'
-  - '@kbn/core-theme-browser-internal'
   - '@kbn/core-user-profile-browser'
   - '@kbn/core-user-profile-browser-mocks'
 tags:

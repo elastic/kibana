@@ -26,7 +26,7 @@ dependsOn:
   - '@kbn/core-logging-browser-internal'
   - '@kbn/core-injected-metadata-browser-internal'
   - '@kbn/core-doc-links-browser'
-  - '@kbn/core-theme-browser-internal'
+  - '@kbn/core-theme-browser'
   - '@kbn/core-analytics-browser'
   - '@kbn/core-analytics-browser-internal'
   - '@kbn/core-i18n-browser-internal'

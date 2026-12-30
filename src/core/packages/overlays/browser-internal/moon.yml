@@ -25,7 +25,6 @@ dependsOn:
   - '@kbn/core-overlays-browser'
   - '@kbn/core-i18n-browser-mocks'
   - '@kbn/core-ui-settings-browser-mocks'
-  - '@kbn/core-theme-browser-internal'
   - '@kbn/i18n'
   - '@kbn/react-kibana-context-render'
   - '@kbn/core-analytics-browser-mocks'

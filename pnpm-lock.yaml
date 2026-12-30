@@ -1646,12 +1646,6 @@ importers:
       '@kbn/core-theme-browser':
         specifier: workspace:*
         version: link:src/core/packages/theme/browser
-      '@kbn/core-theme-browser-internal':
-        specifier: workspace:*
-        version: link:src/core/packages/theme/browser-internal
-      '@kbn/core-theme-browser-internal-types':
-        specifier: workspace:*
-        version: link:src/core/packages/theme/browser-internal-types
       '@kbn/core-threads-server-internal':
         specifier: workspace:*
         version: link:src/core/packages/threads/server-internal
@@ -7641,10 +7635,6 @@ importers:
   src/core/packages/test-helpers/test-utils: {}
 
   src/core/packages/theme/browser: {}
-
-  src/core/packages/theme/browser-internal: {}
-
-  src/core/packages/theme/browser-internal-types: {}
 
 
   src/core/packages/threads/server-internal: {}

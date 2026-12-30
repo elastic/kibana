@@ -16,7 +16,7 @@ import {
 } from '@kbn/core-injected-metadata-browser-internal';
 import { BrowserLoggingSystem } from '@kbn/core-logging-browser-internal';
 import { DocLinksService } from '@kbn/core-doc-links-browser/internal';
-import { ThemeService } from '@kbn/core-theme-browser-internal';
+import { ThemeService } from '@kbn/core-theme-browser/internal';
 import type { AnalyticsServiceSetup, AnalyticsServiceStart } from '@kbn/core-analytics-browser';
 import { AnalyticsService } from '@kbn/core-analytics-browser-internal';
 import { I18nService } from '@kbn/core-i18n-browser-internal';

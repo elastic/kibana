@@ -18,7 +18,7 @@ project:
   sourceRoot: src/core/packages/lifecycle/browser-mocks
 dependsOn:
   - '@kbn/core-doc-links-browser'
-  - '@kbn/core-theme-browser-internal'
+  - '@kbn/core-theme-browser'
   - '@kbn/core-analytics-browser-mocks'
   - '@kbn/core-execution-context-browser-mocks'
   - '@kbn/core-i18n-browser-mocks'

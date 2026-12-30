@@ -7,8 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-module.exports = {
-  preset: '@kbn/jest',
-  rootDir: '../../../../..',
-  roots: ['<rootDir>/src/core/packages/theme/browser-internal-types'],
-};
+export { ThemeService } from './src/theme_service';
+export type { ThemeServiceSetupDeps } from './src/theme_service';
+export type { InternalThemeServiceStart } from './src/internal_types';
+export { browsersSupportsSystemTheme } from './src/system_theme';

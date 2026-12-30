@@ -40,7 +40,7 @@ dependsOn:
   - '@kbn/deeplinks-management'
   - '@kbn/core'
   - '@kbn/test-jest-helpers'
-  - '@kbn/core-theme-browser-internal'
+  - '@kbn/core-theme-browser'
   - '@kbn/core-ui-settings-browser-mocks'
   - '@kbn/react-hooks'
   - '@kbn/ml-common-types'

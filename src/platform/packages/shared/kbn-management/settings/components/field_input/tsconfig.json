@@ -25,7 +25,7 @@
     "@kbn/core-notifications-browser",
     "@kbn/core-ui-settings-common",
     "@kbn/react-kibana-context-root",
-    "@kbn/core-theme-browser-internal",
+    "@kbn/core-theme-browser",
     "@kbn/core-i18n-browser",
     "@kbn/core-analytics-browser-mocks",
     "@kbn/core-ui-settings-browser",

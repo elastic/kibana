@@ -28,7 +28,7 @@
     "@kbn/i18n-react",
     "@kbn/management-settings-components-field-category",
     "@kbn/react-kibana-context-root",
-    "@kbn/core-theme-browser-internal",
+    "@kbn/core-theme-browser",
     "@kbn/core-i18n-browser",
     "@kbn/core-analytics-browser-mocks",
     "@kbn/core-ui-settings-common",

@@ -9,9 +9,9 @@
 
 import { of } from 'rxjs';
 import type { PublicMethodsOf } from '@kbn/utility-types';
-import type { ThemeServiceSetup, CoreTheme } from '@kbn/core-theme-browser';
-import type { ThemeService } from '..';
-import type { InternalThemeServiceStart } from '@kbn/core-theme-browser-internal-types';
+import type { ThemeServiceSetup, CoreTheme } from './types';
+import type { InternalThemeServiceStart } from './internal_types';
+import type { ThemeService } from './theme_service';
 import { lazyObject } from '@kbn/lazy-object';
 
 const mockTheme: CoreTheme = {

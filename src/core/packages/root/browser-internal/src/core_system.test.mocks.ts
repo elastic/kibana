@@ -9,7 +9,7 @@
 
 import { injectedMetadataServiceMock } from '@kbn/core-injected-metadata-browser-mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
-import { themeServiceMock } from '@kbn/core-theme-browser-internal/mocks';
+import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
 import { applicationServiceMock } from '@kbn/core-application-browser-mocks';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
@@ -157,7 +157,7 @@ jest.doMock('@kbn/core-apps-browser-internal', () => ({
 
 export const MockThemeService = themeServiceMock.create();
 export const ThemeServiceConstructor = jest.fn().mockImplementation(() => MockThemeService);
-jest.doMock('@kbn/core-theme-browser-internal', () => ({
+jest.doMock('@kbn/core-theme-browser/internal', () => ({
   ThemeService: ThemeServiceConstructor,
 }));
 

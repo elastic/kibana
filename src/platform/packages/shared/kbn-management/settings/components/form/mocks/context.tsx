@@ -13,7 +13,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 
 import { KibanaRootContextProvider } from '@kbn/react-kibana-context-root';
 import { userProfileServiceMock } from '@kbn/core-user-profile-browser-mocks';
-import { themeServiceMock } from '@kbn/core-theme-browser-internal/mocks';
+import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
 import type { I18nStart } from '@kbn/core-i18n-browser';
 

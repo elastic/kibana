@@ -24,7 +24,6 @@ dependsOn:
   - '@kbn/core-application-browser-internal'
   - '@kbn/core-saved-objects-common'
   - '@kbn/core-root-browser-internal'
-  - '@kbn/core-theme-browser-internal'
   - '@kbn/core-base-browser'
   - '@kbn/core-plugins-browser-mocks'
   - '@kbn/core-lifecycle-browser-mocks'

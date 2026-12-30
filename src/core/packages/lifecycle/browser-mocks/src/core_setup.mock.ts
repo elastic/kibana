@@ -8,7 +8,7 @@
  */
 
 import { docLinksServiceMock } from '@kbn/core-doc-links-browser/mocks';
-import { themeServiceMock } from '@kbn/core-theme-browser-internal/mocks';
+import { themeServiceMock } from '@kbn/core-theme-browser/mocks';
 import { analyticsServiceMock } from '@kbn/core-analytics-browser-mocks';
 import { injectionServiceMock } from '@kbn/core-di-mocks';
 import { executionContextServiceMock } from '@kbn/core-execution-context-browser-mocks';

@@ -19,7 +19,7 @@ import type { InternalApplicationStart } from '@kbn/core-application-browser-int
 import type { CustomBrandingStart } from '@kbn/core-custom-branding-browser';
 import { RecentlyAccessedService } from '@kbn/recently-accessed';
 import type { Logger } from '@kbn/logging';
-import type { InternalThemeServiceStart } from '@kbn/core-theme-browser-internal-types';
+import type { InternalThemeServiceStart } from '@kbn/core-theme-browser/internal';
 import type { UserProfileService } from '@kbn/core-user-profile-browser';
 import type { IUiSettingsClient, SettingsStart } from '@kbn/core-ui-settings-browser';
 import { SidebarService } from '@kbn/core-chrome-sidebar-internal';

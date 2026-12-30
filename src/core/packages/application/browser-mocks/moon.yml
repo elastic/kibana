@@ -21,7 +21,7 @@ dependsOn:
   - '@kbn/core-application-browser'
   - '@kbn/core-application-browser-internal'
   - '@kbn/core-capabilities-browser'
-  - '@kbn/core-theme-browser-internal'
+  - '@kbn/core-theme-browser'
   - '@kbn/utility-types'
   - '@kbn/lazy-object'
 tags:

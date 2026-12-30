@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ThemeServiceStart } from '@kbn/core-theme-browser';
+import type { ThemeServiceStart } from './types';
 
 /** @internal */
 export interface InternalThemeServiceStart extends ThemeServiceStart {
