@@ -21,7 +21,7 @@ const payload: CreateExternalSourceData = {
   metadata: { name: 'Production Datadog' },
 };
 
-const createHttpFetchError = (status: number, body?: { message: string }) =>
+const createHttpFetchError = (status: number, body?: { message: string; code?: string }) =>
   Object.assign(new Error('Request failed'), {
     request: {},
     response: { status },
@@ -96,6 +96,25 @@ describe('useCreateExternalSource', () => {
       toastMessage:
         'Creating an external source requires the privileges Alerts: All and Actions and Connectors: All. Contact your administrator for assistance.',
     });
+  });
+
+  it('shows the server message and a generic title when the type is unavailable on the cluster', async () => {
+    const { http, notifications, result } = renderUseCreateExternalSource();
+    http.post.mockRejectedValue(
+      createHttpFetchError(403, {
+        message: 'External source type "datadog" is not available on this cluster.',
+        code: 'EXTERNAL_SOURCE_TYPE_UNAVAILABLE',
+      })
+    );
+
+    await act(async () => {
+      await expect(result.current.mutateAsync(payload)).rejects.toThrow();
+    });
+
+    expect(notifications.toasts.addError).toHaveBeenCalledTimes(1);
+    const [error, options] = notifications.toasts.addError.mock.calls[0];
+    expect(error.message).toBe('External source type "datadog" is not available on this cluster.');
+    expect(options).toEqual({ title: 'Failed to create the external source' });
   });
 
   it('shows the server message in the error and a generic title for other failures', async () => {

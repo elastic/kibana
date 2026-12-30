@@ -5,9 +5,11 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import { actionsConfigMock } from '@kbn/actions-plugin/server/actions_config.mock';
 import type { ActionType } from '@kbn/actions-plugin/common';
 import { actionsMock } from '@kbn/actions-plugin/server/mocks';
+import { ALERTING_ERROR_CODES } from '../../errors/error_codes';
 import { ExternalSourceTypesService } from './external_source_types_service';
 
 const createConnectorType = (overrides: Partial<ActionType> = {}): ActionType => ({
@@ -107,6 +109,93 @@ describe('ExternalSourceTypesService', () => {
         },
       },
     ]);
+  });
+
+  describe('assertTypeAvailable', () => {
+    const getError = (fn: () => void): unknown => {
+      try {
+        fn();
+      } catch (e) {
+        return e;
+      }
+      return undefined;
+    };
+
+    it('does not throw when the type is available', () => {
+      expect(() => service.assertTypeAvailable('datadog')).not.toThrow();
+    });
+
+    it('throws EXTERNAL_SOURCE_TYPE_UNAVAILABLE when the license does not allow the connector type', () => {
+      actionsStart.listTypes.mockReturnValue([
+        createConnectorType({ enabled: false, enabledInLicense: false }),
+      ]);
+
+      const error = getError(() => service.assertTypeAvailable('datadog'));
+
+      expect(Boom.isBoom(error) && error.output.statusCode).toBe(403);
+      expect(Boom.isBoom(error) && error.data).toEqual({
+        code: ALERTING_ERROR_CODES.EXTERNAL_SOURCE_TYPE_UNAVAILABLE,
+        details: {
+          type: 'datadog',
+          connector_type_id: '.datadog',
+          inbound_events_enabled: true,
+          minimum_license_required: 'enterprise',
+          checks: {
+            connector_type_registered: true,
+            enabled_in_config: true,
+            enabled_in_license: false,
+          },
+        },
+      });
+    });
+
+    it('throws EXTERNAL_SOURCE_TYPE_UNAVAILABLE when the connector type is disabled in config', () => {
+      actionsStart.listTypes.mockReturnValue([
+        createConnectorType({ enabled: false, enabledInConfig: false }),
+      ]);
+
+      const error = getError(() => service.assertTypeAvailable('datadog'));
+
+      expect(Boom.isBoom(error) && error.data).toMatchObject({
+        code: ALERTING_ERROR_CODES.EXTERNAL_SOURCE_TYPE_UNAVAILABLE,
+        details: { checks: { enabled_in_config: false } },
+      });
+    });
+
+    it('throws EXTERNAL_SOURCE_TYPE_UNAVAILABLE without a license when the connector type is not registered', () => {
+      actionsStart.listTypes.mockReturnValue([createConnectorType({ id: '.slack' })]);
+
+      const error = getError(() => service.assertTypeAvailable('datadog'));
+
+      expect(Boom.isBoom(error) && error.data).toMatchObject({
+        code: ALERTING_ERROR_CODES.EXTERNAL_SOURCE_TYPE_UNAVAILABLE,
+        details: { checks: { connector_type_registered: false } },
+      });
+      expect(Boom.isBoom(error) && error.data?.details).not.toHaveProperty(
+        'minimum_license_required'
+      );
+    });
+
+    it('throws EXTERNAL_SOURCE_TYPE_UNAVAILABLE when inbound events are off', () => {
+      actionsConfig.isInboundEventsEnabled.mockReturnValue(false);
+
+      const error = getError(() => service.assertTypeAvailable('datadog'));
+
+      expect(Boom.isBoom(error) && error.data).toMatchObject({
+        code: ALERTING_ERROR_CODES.EXTERNAL_SOURCE_TYPE_UNAVAILABLE,
+        details: { inbound_events_enabled: false },
+      });
+    });
+  });
+
+  it('creates the type unavailable error with the current availability', () => {
+    const error = service.createTypeUnavailableError('datadog');
+
+    expect(error.output.statusCode).toBe(403);
+    expect(error.data).toMatchObject({
+      code: ALERTING_ERROR_CODES.EXTERNAL_SOURCE_TYPE_UNAVAILABLE,
+      details: { type: 'datadog', connector_type_id: '.datadog', inbound_events_enabled: true },
+    });
   });
 
   it('reports every type as unavailable when inbound events are off', () => {

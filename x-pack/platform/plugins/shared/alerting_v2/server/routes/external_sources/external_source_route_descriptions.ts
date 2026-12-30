@@ -14,5 +14,8 @@ export const EXTERNAL_SOURCE_UPSERT_CONFLICT_DESCRIPTION =
 export const EXTERNAL_SOURCE_VERSION_CONFLICT_DESCRIPTION =
   'Indicates the external source was concurrently updated by another caller.';
 
+export const EXTERNAL_SOURCE_TYPE_UNAVAILABLE_DESCRIPTION =
+  'Indicates the user does not have the required privileges, or the external source type is not available on this cluster (error code `EXTERNAL_SOURCE_TYPE_UNAVAILABLE`). A type is available when connectors can receive events and its connector type is registered, enabled in `xpack.actions.enabledActionTypes`, and allowed by the current license. Nothing is created.';
+
 export const EXTERNAL_SOURCE_ALREADY_EXISTS_DESCRIPTION =
   'Indicates an external source with the given ID already exists.';

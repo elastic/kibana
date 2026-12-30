@@ -39,6 +39,10 @@ import {
   type ExternalSourceConnectorServiceContract,
 } from '../services/external_source_connector_service/external_source_connector_service';
 import { ExternalSourceSavedObjectServiceScopedToken } from '../services/external_source_saved_object_service/tokens';
+import {
+  ExternalSourceTypesService,
+  type ExternalSourceTypesServiceContract,
+} from '../services/external_source_types_service/external_source_types_service';
 import type {
   ExternalSourceSavedObjectDoc,
   ExternalSourceSavedObjectServiceContract,
@@ -97,6 +101,8 @@ export class ExternalSourceClient {
     @inject(UserService) private readonly userService: UserServiceContract,
     @inject(ExternalSourceConnectorService)
     private readonly connectorService: ExternalSourceConnectorServiceContract,
+    @inject(ExternalSourceTypesService)
+    private readonly typesService: ExternalSourceTypesServiceContract,
     @inject(LoggerServiceToken) loggerService: LoggerServiceContract
   ) {
     this.logger = loggerService.forSubsystem('externalSourceClient');
@@ -111,6 +117,7 @@ export class ExternalSourceClient {
       params.data,
       'create'
     );
+    this.typesService.assertTypeAvailable(data.type);
     if (id !== undefined) {
       await this.assertExternalSourceIdAvailable(id);
     }
@@ -119,7 +126,7 @@ export class ExternalSourceClient {
 
   /**
    * Creates the connector and the external source from validated data. The caller has already
-   * checked that a supplied `id` is available.
+   * checked that the type is available and that a supplied `id` is free.
    */
   private async createValidatedExternalSource({
     id,
@@ -209,6 +216,7 @@ export class ExternalSourceClient {
     const existing = await this.findExternalSource(params.id);
 
     if (!existing) {
+      this.typesService.assertTypeAvailable(data.type);
       const externalSource = await this.createValidatedExternalSource({ id: params.id, data });
       return { externalSource, created: true };
     }

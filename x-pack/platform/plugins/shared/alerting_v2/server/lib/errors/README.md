@@ -131,6 +131,7 @@ backwards compatible. Renaming or removing a code is a breaking change.
 | `EXTERNAL_SOURCE_ALREADY_EXISTS`   | 409    | `createExternalSource` collides with an existing id                                                                        | `{ external_source_id }`  |
 | `EXTERNAL_SOURCE_VERSION_CONFLICT` | 409    | An update races another writer                                                                                           | `{ external_source_id }`  |
 | `INVALID_EXTERNAL_SOURCE_DATA`     | 400    | The submitted body fails the domain-level schema check. In-process callers only (HTTP callers are rejected at the route) | `{ context, errors }`   |
+| `EXTERNAL_SOURCE_TYPE_UNAVAILABLE` | 403    | `createExternalSource`, or an `upsertExternalSource` that creates, names a type that is not available on this cluster (same availability as `GET /internal/alerting/v2/external_sources/_types`). Checked before any side effect; an `ActionTypeDisabledError` from the connector create maps to the same error. Get / find / update / delete of existing sources of that type are not affected. | `{ type, connector_type_id, inbound_events_enabled, minimum_license_required?, checks }` |
 
 ### Alert actions (`server/lib/alert_actions_client/`)
 

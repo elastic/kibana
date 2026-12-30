@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import {
   EXTERNAL_SOURCE_TYPES,
   type ExternalSourceType,
@@ -18,11 +19,15 @@ import type {
   AlertingServerSetupDependencies,
   AlertingServerStartDependencies,
 } from '../../../types';
+import { ALERTING_ERROR_CODES } from '../../errors/error_codes';
+import { getExternalSourceTypeUnavailableMessage } from '../../errors/external_source_error_messages';
 
 type ConnectorType = ReturnType<AlertingServerStartDependencies['actions']['listTypes']>[number];
 
 export interface ExternalSourceTypesServiceContract {
   listTypes(): ListExternalSourceTypesResponse;
+  assertTypeAvailable(type: ExternalSourceType): void;
+  createTypeUnavailableError(type: ExternalSourceType): Boom.Boom;
 }
 
 /**
@@ -39,12 +44,8 @@ export class ExternalSourceTypesService implements ExternalSourceTypesServiceCon
   ) {}
 
   public listTypes(): ListExternalSourceTypesResponse {
-    const inboundEventsEnabled = this.actionsSetup
-      .getActionsConfigurationUtilities()
-      .isInboundEventsEnabled();
-    const connectorTypesById = new Map(
-      this.actionsStart.listTypes().map((connectorType) => [connectorType.id, connectorType])
-    );
+    const inboundEventsEnabled = this.isInboundEventsEnabled();
+    const connectorTypesById = this.getConnectorTypesById();
 
     return {
       inbound_events_enabled: inboundEventsEnabled,
@@ -53,7 +54,66 @@ export class ExternalSourceTypesService implements ExternalSourceTypesServiceCon
       ),
     };
   }
+
+  /** Throws `EXTERNAL_SOURCE_TYPE_UNAVAILABLE` (403) when an external source of `type` cannot be created. */
+  public assertTypeAvailable(type: ExternalSourceType): void {
+    const { availability, inboundEventsEnabled } = this.getTypeAvailability(type);
+    if (!availability.available) {
+      throw toTypeUnavailableError({ availability, inboundEventsEnabled });
+    }
+  }
+
+  /**
+   * Returns the `EXTERNAL_SOURCE_TYPE_UNAVAILABLE` (403) error for `type`, with its current
+   * availability, whether or not the type is available now.
+   */
+  public createTypeUnavailableError(type: ExternalSourceType): Boom.Boom {
+    return toTypeUnavailableError(this.getTypeAvailability(type));
+  }
+
+  private getTypeAvailability(type: ExternalSourceType): {
+    availability: ExternalSourceTypeAvailability;
+    inboundEventsEnabled: boolean;
+  } {
+    const inboundEventsEnabled = this.isInboundEventsEnabled();
+    return {
+      availability: toTypeAvailability({
+        type,
+        connectorTypesById: this.getConnectorTypesById(),
+        inboundEventsEnabled,
+      }),
+      inboundEventsEnabled,
+    };
+  }
+
+  private isInboundEventsEnabled(): boolean {
+    return this.actionsSetup.getActionsConfigurationUtilities().isInboundEventsEnabled();
+  }
+
+  private getConnectorTypesById(): ReadonlyMap<string, ConnectorType> {
+    return new Map(
+      this.actionsStart.listTypes().map((connectorType) => [connectorType.id, connectorType])
+    );
+  }
 }
+
+const toTypeUnavailableError = ({
+  availability: { type, connector_type_id: connectorTypeId, minimum_license_required, checks },
+  inboundEventsEnabled,
+}: {
+  availability: ExternalSourceTypeAvailability;
+  inboundEventsEnabled: boolean;
+}): Boom.Boom =>
+  Boom.forbidden(getExternalSourceTypeUnavailableMessage({ type, connectorTypeId }), {
+    code: ALERTING_ERROR_CODES.EXTERNAL_SOURCE_TYPE_UNAVAILABLE,
+    details: {
+      type,
+      connector_type_id: connectorTypeId,
+      inbound_events_enabled: inboundEventsEnabled,
+      ...(minimum_license_required !== undefined ? { minimum_license_required } : {}),
+      checks,
+    },
+  });
 
 const toTypeAvailability = ({
   type,

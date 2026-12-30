@@ -20,6 +20,10 @@ import {
   createExternalSourceConnectorServiceMock,
   type ExternalSourceConnectorServiceMock,
 } from '../services/external_source_connector_service/external_source_connector_service.mock';
+import {
+  createExternalSourceTypesServiceMock,
+  type ExternalSourceTypesServiceMock,
+} from '../services/external_source_types_service/external_source_types_service.mock';
 import { createLoggerService } from '../services/logger_service/logger_service.mock';
 import { createUserService } from '../services/user_service/user_service.mock';
 import { ExternalSourceClient } from './external_source_client';
@@ -79,19 +83,26 @@ const getBoomData = (error: unknown) => (Boom.isBoom(error) ? error.data : undef
 describe('ExternalSourceClient', () => {
   let savedObjectService: ExternalSourceSavedObjectServiceMock;
   let connectorService: ExternalSourceConnectorServiceMock;
+  let typesService: ExternalSourceTypesServiceMock;
   let mockLogger: ReturnType<typeof createLoggerService>['mockLogger'];
   let client: ExternalSourceClient;
+
+  const typeUnavailable = Boom.forbidden('External source type "datadog" is not available', {
+    code: ALERTING_ERROR_CODES.EXTERNAL_SOURCE_TYPE_UNAVAILABLE,
+  });
 
   beforeEach(() => {
     jest.useFakeTimers().setSystemTime(new Date(NOW));
     savedObjectService = createExternalSourceSavedObjectServiceMock();
     connectorService = createExternalSourceConnectorServiceMock();
+    typesService = createExternalSourceTypesServiceMock();
     const logger = createLoggerService();
     mockLogger = logger.mockLogger;
     client = new ExternalSourceClient(
       savedObjectService,
       createUserService().userService,
       connectorService,
+      typesService,
       logger.loggerService
     );
   });
@@ -243,6 +254,25 @@ describe('ExternalSourceClient', () => {
           details: expect.objectContaining({ context: 'create' }),
         })
       );
+      expect(connectorService.create).not.toHaveBeenCalled();
+      expect(savedObjectService.create).not.toHaveBeenCalled();
+    });
+
+    it('checks that the type is available', async () => {
+      await client.createExternalSource({ data: createData() });
+
+      expect(typesService.assertTypeAvailable).toHaveBeenCalledWith('datadog');
+    });
+
+    it('throws EXTERNAL_SOURCE_TYPE_UNAVAILABLE before any lookup or side effect when the type is unavailable', async () => {
+      typesService.assertTypeAvailable.mockImplementation(() => {
+        throw typeUnavailable;
+      });
+
+      await expect(
+        client.createExternalSource({ data: createData({ id: 'external-source-1' }) })
+      ).rejects.toBe(typeUnavailable);
+      expect(savedObjectService.get).not.toHaveBeenCalled();
       expect(connectorService.create).not.toHaveBeenCalled();
       expect(savedObjectService.create).not.toHaveBeenCalled();
     });
@@ -608,6 +638,36 @@ describe('ExternalSourceClient', () => {
       expect(externalSource).toEqual(
         expect.objectContaining({ id: 'external-source-1', version: 1 })
       );
+    });
+
+    it('throws EXTERNAL_SOURCE_TYPE_UNAVAILABLE without creating anything when it would create an unavailable type', async () => {
+      savedObjectService.get.mockRejectedValue(notFound());
+      typesService.assertTypeAvailable.mockImplementation(() => {
+        throw typeUnavailable;
+      });
+
+      await expect(
+        client.upsertExternalSource({ id: 'external-source-1', data: createData() })
+      ).rejects.toBe(typeUnavailable);
+      expect(typesService.assertTypeAvailable).toHaveBeenCalledWith('datadog');
+      expect(connectorService.create).not.toHaveBeenCalled();
+      expect(savedObjectService.create).not.toHaveBeenCalled();
+    });
+
+    it('replaces an existing external source of a type that is no longer available', async () => {
+      savedObjectService.get.mockResolvedValue(storedDoc());
+      typesService.assertTypeAvailable.mockImplementation(() => {
+        throw typeUnavailable;
+      });
+
+      const { created } = await client.upsertExternalSource({
+        id: 'external-source-1',
+        data: createData(),
+      });
+
+      expect(created).toBe(false);
+      expect(typesService.assertTypeAvailable).not.toHaveBeenCalled();
+      expect(savedObjectService.update).toHaveBeenCalled();
     });
 
     it('replaces an existing external source, increments the version and keeps the creation fields', async () => {

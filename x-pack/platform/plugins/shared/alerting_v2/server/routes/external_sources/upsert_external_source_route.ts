@@ -21,7 +21,10 @@ import { AlertingRouteContext } from '../alerting_route_context';
 import { BaseAlertingRoute } from '../base_alerting_route';
 import { ALERTING_V2_INTERNAL_EXTERNAL_SOURCE_API_PATH } from '../constants';
 import { INVALID_SCHEMA_OR_PARAMETERS_DESCRIPTION } from '../route_descriptions';
-import { EXTERNAL_SOURCE_UPSERT_CONFLICT_DESCRIPTION } from './external_source_route_descriptions';
+import {
+  EXTERNAL_SOURCE_TYPE_UNAVAILABLE_DESCRIPTION,
+  EXTERNAL_SOURCE_UPSERT_CONFLICT_DESCRIPTION,
+} from './external_source_route_descriptions';
 import { externalSourceIdParamsSchema } from './route_schemas';
 
 @injectable()
@@ -56,6 +59,10 @@ export class UpsertExternalSourceRoute extends BaseAlertingRoute {
       400: {
         body: () => errorResponseSchema,
         description: INVALID_SCHEMA_OR_PARAMETERS_DESCRIPTION,
+      },
+      403: {
+        body: () => errorResponseSchema,
+        description: EXTERNAL_SOURCE_TYPE_UNAVAILABLE_DESCRIPTION,
       },
       409: {
         body: () => errorResponseSchema,
