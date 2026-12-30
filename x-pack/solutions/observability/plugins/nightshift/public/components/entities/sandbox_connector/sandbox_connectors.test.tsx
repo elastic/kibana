@@ -168,7 +168,30 @@ describe('SandboxConnectorsTable', () => {
     expect(getEditConnectorFlyout).toHaveBeenCalledWith(
       expect.objectContaining({ connector: expect.objectContaining({ id: 'github' }) })
     );
+    expect(getEditConnectorFlyout).toHaveBeenCalledWith(
+      expect.not.objectContaining({ hiddenSections: expect.anything() })
+    );
   });
+
+  it.each(['.elasticsearch', '.github'])(
+    'hides actions in the edit flyout for %s connectors',
+    async (actionTypeId) => {
+      const { getEditConnectorFlyout } = setup({
+        connectors: [{ ...connector('c1'), connector_type_id: actionTypeId }],
+      });
+      mockFetchConnector.mockResolvedValueOnce({ id: 'c1', actionTypeId, name: 'Connector c1' });
+
+      fireEvent.click(await screen.findByTestId('nightshiftConnectorName-c1'));
+
+      expect(await screen.findByTestId('editConnectorFlyoutStub')).toBeInTheDocument();
+      expect(getEditConnectorFlyout).toHaveBeenCalledWith(
+        expect.objectContaining({
+          connector: expect.objectContaining({ id: 'c1', actionTypeId }),
+          hiddenSections: ['actions'],
+        })
+      );
+    }
+  );
 
   it('removes a connector from the agent without a success toast', async () => {
     const { agents, addSuccess } = setup({

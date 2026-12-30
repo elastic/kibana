@@ -7,6 +7,7 @@
 
 import { ByteSizeValue } from '@kbn/config-schema';
 import { ExecutionStatus } from '@kbn/workflows';
+import { executionIoId } from '@kbn/workflows/server';
 import { FakeConnectors } from '../mocks/actions_plugin_mock';
 import { WorkflowRunFixture } from '../workflow_run_fixture';
 
@@ -58,10 +59,7 @@ steps:
       const stepA = Array.from(
         workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
       ).find((step) => step.stepId === 'step_a');
-      const getByIdsSpy = jest.spyOn(
-        workflowRunFixture.stepExecutionRepositoryMock,
-        'getStepExecutionsByIds'
-      );
+      const getByIdsSpy = jest.spyOn(workflowRunFixture.executionsIoClient, 'getByIds');
 
       await workflowRunFixture.resumeWorkflowAtScheduledTime();
 
@@ -78,9 +76,11 @@ steps:
       expect(String(stepB?.output)).toBe('Step A said: Hello from step A');
 
       const outputFetches = getByIdsSpy.mock.calls.filter(
-        (call) => Array.isArray(call[1]) && call[1].includes('output')
+        (call) => Array.isArray(call[0]) && call[0].some((id: string) => id.startsWith('output:'))
       );
-      expect(outputFetches.flatMap((call) => call[0] as string[])).toContain(stepA?.id);
+      expect(outputFetches.flatMap((call) => call[0] as string[])).toContain(
+        stepA ? executionIoId('output', stepA.id) : undefined
+      );
     });
 
     it('should resolve data.set variables correctly despite eviction of other steps', async () => {

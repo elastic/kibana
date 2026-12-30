@@ -156,7 +156,6 @@ export async function executeKIQueryGenerationAgent({
     const rawQueries = finalizedData.finalized_queries;
 
     const queries: GeneratedSignificantEventQuery[] = rawQueries.map((q) => ({
-      type: q.type,
       title: q.title,
       description: q.description,
       esql: q.esql,

@@ -86,6 +86,7 @@ Security Solution Scout tests use a namespace sub-directory structure. Each feat
 | `exceptions` | `test/scout/exceptions/ui/` |
 | `flyout` | `test/scout/flyout/ui/` |
 | `reports` | `test/scout/reports/ui/` |
+| `threat_intelligence` | `test/scout/threat_intelligence/ui/` |
 | `timelines` | `test/scout/timelines/ui/` |
 | `workflows` | `test/scout/workflows/ui/` |
 

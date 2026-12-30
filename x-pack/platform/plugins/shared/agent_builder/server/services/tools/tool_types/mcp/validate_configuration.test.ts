@@ -12,6 +12,7 @@ import { CONNECTOR_ID as MCP_CONNECTOR_TYPE_ID } from '@kbn/connector-schemas/mc
 import { validateConnector, validateToolName, validateConfig } from './validate_configuration';
 
 jest.mock('@kbn/agent-builder-common', () => ({
+  ...jest.requireActual('@kbn/agent-builder-common'),
   createBadRequestError: jest.fn(),
 }));
 

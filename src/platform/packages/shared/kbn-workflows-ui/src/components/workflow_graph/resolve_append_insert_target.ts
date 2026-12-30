@@ -11,6 +11,20 @@ import type { InsertionPoints } from './compute_insertion_points';
 import type { WorkflowGraphInsertionContext } from './workflow_graph_actions_context';
 
 /**
+ * Trigger-only workflow: the first step goes in front of the empty step list, as the plus button
+ * on the trigger does. A trigger is a node whose flow port has no step name. Never when steps
+ * exist, or when there is no trigger to hang a step on.
+ */
+const resolveTriggerOnlyTarget = ({
+  byNodeId,
+  topLevelStepNodeIds,
+}: InsertionPoints): WorkflowGraphInsertionContext | undefined =>
+  topLevelStepNodeIds.length === 0 &&
+  [...byNodeId.values()].some((ports) => ports.step && !ports.step.stepName)
+    ? { mode: 'prepend-step' }
+    : undefined;
+
+/**
  * Resolves the ⌘K / append-step splice target: end of the selected sequence,
  * or the top-level trunk when nothing is selected.
  */
@@ -52,5 +66,5 @@ export function resolveAppendInsertTarget(
     }
   }
 
-  return undefined;
+  return resolveTriggerOnlyTarget(insertionPoints);
 }

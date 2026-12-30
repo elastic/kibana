@@ -103,12 +103,12 @@ export function getGeoPrecisionLiterals(systemParam: string, options?: BuildCons
 }
 
 // Targeted: define option interfaces for constants/date literals
-export interface BuildConstantsOptions {
+interface BuildConstantsOptions {
   advanceCursorAndOpenSuggestions?: boolean;
   addComma?: boolean;
 }
 
-export interface DateLiteralsOptions {
+interface DateLiteralsOptions {
   advanceCursorAndOpenSuggestions?: boolean;
   addComma?: boolean;
 }
@@ -177,7 +177,7 @@ export function getDateLiterals(options?: DateLiteralsOptions) {
   ];
 }
 
-export function getUnitDuration(unit: number = 1) {
+function getUnitDuration(unit: number = 1) {
   return timeUnitsToSuggest.map(({ name }) => `${unit} ${name}`);
 }
 

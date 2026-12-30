@@ -58,8 +58,45 @@ export const useTimePickerPopover = ({ editorRef, popoverRef }: UseTimePickerPop
     }
   }, [editorRef, popoverRef]);
 
+  // Inserts the date at the cursor, replacing the rest of the line, then closes the popover.
+  const insertDateAtCursor = useCallback(
+    (date: Moment) => {
+      const editor = editorRef.current;
+      const cursor = editor?.getPosition();
+      const lineNumber = cursor?.lineNumber ?? 0;
+      const column = cursor?.column ?? 0;
+      const lineContent = editor?.getModel()?.getLineContent(lineNumber) ?? '';
+      const contentAfterCursor = lineContent.substring(column - 1);
+
+      const dateString = `"${date.toISOString()}"`;
+      const addition = `${dateString}${contentAfterCursor}`;
+
+      editor?.executeEdits('time', [
+        {
+          range: {
+            startLineNumber: lineNumber,
+            startColumn: column,
+            endLineNumber: lineNumber,
+            endColumn: column + addition.length + 1,
+          },
+          text: addition,
+          forceMoveMarkers: true,
+        },
+      ]);
+
+      setPopoverPosition({});
+      datePickerOpenStatusRef.current = false;
+
+      // Move the cursor past the inserted date and give the focus back to the editor.
+      editor?.setPosition({ lineNumber, column: column + dateString.length });
+      editor?.focus();
+    },
+    [editorRef]
+  );
+
   return {
     openTimePickerPopover,
+    insertDateAtCursor,
     popoverPosition,
     setPopoverPosition,
     timePickerDate,

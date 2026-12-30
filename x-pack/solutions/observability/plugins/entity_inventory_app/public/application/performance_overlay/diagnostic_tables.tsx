@@ -288,9 +288,15 @@ const sharedDetailStats = ({
 ];
 
 /** The plan queries of one `_list` call, each with its status. */
-export const QueriesTable = ({ queries }: { queries: readonly ListQueryDiagnostic[] }) => (
+export const QueriesTable = ({
+  queries,
+  caption = SECTION_TITLES.queries,
+}: {
+  queries: readonly ListQueryDiagnostic[];
+  caption?: string;
+}) => (
   <DiagnosticTable<ListQueryDiagnostic>
-    caption={SECTION_TITLES.queries}
+    caption={caption}
     items={queries}
     detailColumn={{ field: 'engine', name: TABLE_COLUMNS.engine }}
     trailingColumns={(isFixed) => [

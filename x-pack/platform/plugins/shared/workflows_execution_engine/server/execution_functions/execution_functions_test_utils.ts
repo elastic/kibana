@@ -95,6 +95,7 @@ export const buildMockSetupDependenciesReturn = (options: {
   workflowRuntime: MockWorkflowRuntime;
   workflowExecutionRepository: MockWorkflowExecutionRepository;
   telemetryClient?: MockTelemetryClient;
+  loadSecrets?: jest.Mock;
 }): Awaited<ReturnType<typeof setupDependencies>> =>
   ({
     workflowRuntime: options.workflowRuntime,
@@ -110,6 +111,7 @@ export const buildMockSetupDependenciesReturn = (options: {
     workflowExecutionRepository: options.workflowExecutionRepository,
     esClient: {},
     telemetryClient: options.telemetryClient ?? createMockTelemetryClient(),
+    loadSecrets: options.loadSecrets ?? jest.fn().mockResolvedValue(true),
   }) as unknown as Awaited<ReturnType<typeof setupDependencies>>;
 
 /** Payload passed to `workflowExecutionLoop` from `runWorkflow` / `resumeWorkflow` (mocked deps). */

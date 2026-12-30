@@ -26,7 +26,6 @@ import { AUDIT_CATEGORY, AUDIT_OUTCOME, AUDIT_TYPE } from '../../audit';
 import { withMinimumLicense } from '../../utils/with_minimum_license';
 import { checkAndFormatPrivileges } from '../../utils/check_and_format_privileges';
 import { recalculateEntityRiskScore } from '../recalculate_entity_risk_score';
-import { getLookupIndexName } from '../maintainer/lookup/lookup_index';
 import { ENTITY_ANALYTICS_SPAN_NAMES, runWithSpan } from '../../telemetry/traces';
 
 type Handler = (
@@ -64,10 +63,7 @@ const handler: (
       privilegesToCheck: {
         elasticsearch: {
           cluster: [],
-          index: {
-            ...RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES,
-            [getLookupIndexName(namespace)]: ['read'],
-          },
+          index: RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES,
         },
       },
     }),

@@ -6,17 +6,20 @@
  */
 
 import { renderHook, waitFor } from '@testing-library/react';
-import { MAX_CRASH_TYPE_LENGTH } from '../../../../common/mobile/crash_fingerprint';
 import type { CrashGroupKind } from '../../../../common/mobile/crash_groups';
 import { useApiClient } from '../../../hooks/use_api_client';
 import { useEnvironment } from '../../../hooks/use_environment';
+import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useQueryParam } from '../../../hooks/use_query_param';
 import { useTimeRange } from '../../../hooks/use_time_range';
+import { useMobileKuery } from '../mobile_overview/use_mobile_kuery';
 import { useMobileCrashGroup } from './use_mobile_crash_group';
 import { useMobileCrashGroups } from './use_mobile_crash_groups';
 
 jest.mock('../../../hooks/use_api_client');
 jest.mock('../../../hooks/use_environment');
+jest.mock('../../../hooks/use_mobile_filters');
+jest.mock('../mobile_overview/use_mobile_kuery');
 jest.mock('../../../hooks/use_query_param');
 jest.mock('../../../hooks/use_time_range');
 
@@ -30,10 +33,18 @@ const LIST = {
 };
 const DETAIL = { latestCrash: null, isPartial: false };
 
-let release: string | undefined;
+const mockMobileFilters = (param: string | undefined) =>
+  jest.mocked(useMobileFilters).mockReturnValue({
+    filters: {},
+    param,
+    setFilter: jest.fn(),
+    setFilters: jest.fn(),
+    clearFilters: jest.fn(),
+    hasActiveFilters: param !== undefined,
+  });
 
 beforeEach(() => {
-  release = undefined;
+  mockMobileFilters(undefined);
   fetch
     .mockReset()
     .mockImplementation(async (endpoint: string) =>
@@ -50,10 +61,8 @@ beforeEach(() => {
   jest
     .mocked(useEnvironment)
     .mockReturnValue({ environment: undefined, setEnvironment: jest.fn() });
-  jest.mocked(useQueryParam).mockImplementation((name) => ({
-    value: name === 'release' ? release : undefined,
-    setValue: jest.fn(),
-  }));
+  jest.mocked(useQueryParam).mockReturnValue({ value: undefined, setValue: jest.fn() });
+  jest.mocked(useMobileKuery).mockReturnValue({ kuery: undefined, setKuery: jest.fn() });
 });
 
 describe('useMobileCrashGroups', () => {
@@ -61,7 +70,7 @@ describe('useMobileCrashGroups', () => {
     const { result, rerender } = renderHook(() => useMobileCrashGroups('trailmap-android'));
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
-    release = '4.2.0';
+    mockMobileFilters('!((release))');
     rerender();
 
     expect(result.current.isLoading).toBe(true);
@@ -88,6 +97,23 @@ describe('useMobileCrashGroups', () => {
     expect(fetch.mock.calls.at(-1)?.[1].params.query).toEqual(
       expect.objectContaining({ kind: 'freezes' })
     );
+  });
+});
+
+describe('the Crashes tab query', () => {
+  it("sends the Crashes tab's own query with the list and the detail", async () => {
+    jest.mocked(useMobileKuery).mockImplementation((tab) => ({
+      kuery: tab === 'crashes' ? 'kind : "crash"' : undefined,
+      setKuery: jest.fn(),
+    }));
+
+    const list = renderHook(() => useMobileCrashGroups('trailmap-android'));
+    await waitFor(() => expect(list.result.current.isLoading).toBe(false));
+    expect(fetch.mock.calls.at(-1)?.[1].params.query.kuery).toBe('kind : "crash"');
+
+    const detail = renderHook(() => useMobileCrashGroup('trailmap-android', 'npe'));
+    await waitFor(() => expect(detail.result.current.detail).toBe(DETAIL));
+    expect(fetch.mock.calls.at(-1)?.[1].params.query.kuery).toBe('kind : "crash"');
   });
 });
 
@@ -119,8 +145,7 @@ describe('useMobileCrashGroup', () => {
 
   it("sends what the group is, a freeze group's detail fetched again from the crash one's", async () => {
     const { result, rerender } = renderHook(
-      ({ kind }: { kind?: CrashGroupKind }) =>
-        useMobileCrashGroup('trailmap-android', 'npe', undefined, kind),
+      ({ kind }: { kind?: CrashGroupKind }) => useMobileCrashGroup('trailmap-android', 'npe', kind),
       { initialProps: {} }
     );
     await waitFor(() => expect(result.current.detail).toBe(DETAIL));
@@ -131,53 +156,5 @@ describe('useMobileCrashGroup', () => {
     expect(result.current.detail).toBeUndefined();
     await waitFor(() => expect(result.current.detail).toBe(DETAIL));
     expect(lastQuery()).toEqual(expect.objectContaining({ kind: 'freezes' }));
-  });
-
-  it('sends the known type of the group', async () => {
-    const { result } = renderHook(() =>
-      useMobileCrashGroup('trailmap-android', 'npe', 'java.lang.NullPointerException')
-    );
-    await waitFor(() => expect(result.current.detail).toBe(DETAIL));
-
-    expect(lastQuery()).toEqual(
-      expect.objectContaining({ crashType: 'java.lang.NullPointerException' })
-    );
-  });
-
-  it('sends an empty type for a group known to have none, which the route reads as none', async () => {
-    const { result } = renderHook(() => useMobileCrashGroup('trailmap-android', 'npe', null));
-    await waitFor(() => expect(result.current.detail).toBe(DETAIL));
-
-    expect(lastQuery()).toEqual(expect.objectContaining({ crashType: '' }));
-  });
-
-  it('omits crashType when the known type exceeds MAX_CRASH_TYPE_LENGTH', async () => {
-    const atLimit = 'a'.repeat(MAX_CRASH_TYPE_LENGTH);
-    const { result: limitResult } = renderHook(() =>
-      useMobileCrashGroup('trailmap-android', 'npe', atLimit)
-    );
-    await waitFor(() => expect(limitResult.current.detail).toBe(DETAIL));
-    expect(lastQuery()).toEqual(expect.objectContaining({ crashType: atLimit }));
-
-    const overLimit = 'a'.repeat(MAX_CRASH_TYPE_LENGTH + 1);
-    const { result: overResult } = renderHook(() =>
-      useMobileCrashGroup('trailmap-android', 'oom', overLimit)
-    );
-    await waitFor(() => expect(overResult.current.detail).toBe(DETAIL));
-    expect(lastQuery()).not.toHaveProperty('crashType');
-  });
-
-  it("sends no type while the list hasn't loaded, nor fetches again when it has", async () => {
-    const { result, rerender } = renderHook(
-      ({ crashType }) => useMobileCrashGroup('trailmap-android', 'npe', crashType),
-      { initialProps: { crashType: undefined as string | undefined } }
-    );
-    await waitFor(() => expect(result.current.detail).toBe(DETAIL));
-    expect(lastQuery()).not.toHaveProperty('crashType');
-
-    rerender({ crashType: 'java.lang.NullPointerException' });
-
-    expect(result.current.detail).toBe(DETAIL);
-    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

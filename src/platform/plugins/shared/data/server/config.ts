@@ -119,6 +119,4 @@ export type ConfigSchema = TypeOf<typeof configSchema>;
 
 export type SearchConfigSchema = TypeOf<typeof searchConfigSchema>;
 
-export type QueryConfigSchema = TypeOf<typeof queryConfigSchema>;
-
 export type SearchSessionsConfigSchema = TypeOf<typeof searchSessionsConfigSchema>;

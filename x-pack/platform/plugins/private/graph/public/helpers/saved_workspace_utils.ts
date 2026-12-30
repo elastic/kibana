@@ -80,6 +80,7 @@ export function findSavedWorkspace(
       contentTypeId: CONTENT_ID,
       query: {
         text: searchString ? `${searchString}*` : '',
+        limit: size,
       },
     })
     .then((resp) => {

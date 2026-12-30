@@ -28,8 +28,12 @@ import { LoggerService, LoggerServiceToken } from '../lib/services/logger_servic
 import { MatcherSuggestionsService } from '../lib/services/matcher_suggestions_service/matcher_suggestions_service';
 import { PrivilegeChecker } from '../lib/services/privilege_checker/privilege_checker';
 import { ResourceManager } from '../lib/services/resource_service/resource_manager';
-import { EsTransientRetryService } from '../lib/services/retry_service';
-import { RetryServiceToken } from '../lib/services/retry_service/tokens';
+import {
+  EsTransientRetryService,
+  REQUEST_RETRY_POLICY,
+  STARTUP_RETRY_POLICY,
+} from '../lib/services/retry_service';
+import { RetryServiceToken, StartupRetryServiceToken } from '../lib/services/retry_service/tokens';
 import { SettingsService } from '../lib/services/settings_service/settings_service';
 import {
   SettingsServiceToken,
@@ -56,8 +60,8 @@ export function bindPlatformServices({ bind }: ContainerModuleLoadOptions) {
   bind(SpacesService).toSelf();
   bind(UserService).toSelf().inRequestScope();
   bind(ApiKeyService).toSelf().inRequestScope();
-  bind(EsTransientRetryService).toSelf();
-  bind(RetryServiceToken).toService(EsTransientRetryService);
+  bind(RetryServiceToken).toConstantValue(new EsTransientRetryService(REQUEST_RETRY_POLICY));
+  bind(StartupRetryServiceToken).toConstantValue(new EsTransientRetryService(STARTUP_RETRY_POLICY));
 
   bind(LoggerService).toSelf();
   bind(LoggerServiceToken).toService(LoggerService);

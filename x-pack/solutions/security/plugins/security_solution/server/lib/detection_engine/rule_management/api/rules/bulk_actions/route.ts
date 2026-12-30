@@ -9,7 +9,7 @@ import { partition } from 'lodash';
 import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import type { ExceptionListClient } from '@kbn/lists-plugin/server';
 import { ExceptionListTypeEnum } from '@kbn/securitysolution-io-ts-list-types';
-import { AbortError } from '@kbn/kibana-utils-plugin/common';
+import { AbortError } from '@kbn/kibana-utils-common';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import type {

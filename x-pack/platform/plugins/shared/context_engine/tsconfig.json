@@ -10,7 +10,8 @@
     "server/**/*",
     "server/**/*.json",
     "scripts/**/*",
-    "test/scout_agent_builder/**/*"
+    "test/scout_agent_builder/**/*",
+    "test/scout_ebt_helpers/**/*"
   ],
   "exclude": ["target/**/*"],
   "kbn_references": [
@@ -89,6 +90,9 @@
     "@kbn/core-chrome-browser-context-mocks",
     "@kbn/router-utils",
     "@kbn/test",
-    "@kbn/context-engine-common"
+    "@kbn/ftr-llm-proxy",
+    "@kbn/dev-cli-errors",
+    "@kbn/context-engine-common",
+    "@kbn/core-http-server-mocks"
   ]
 }

@@ -13,6 +13,7 @@ import { fetchConnector } from '@kbn/alerts-ui-shared/src/common/apis/fetch_conn
 import type { SandboxConnector } from '@kbn/nightshift-investigations-plugin/common';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useRefreshSandboxConnectors } from '../../../data/sandbox_connectors/use_fetch_sandbox_connectors';
+import { getSandboxConnectorFlyoutProps } from './sandbox_connector_flyout_props';
 
 export function useEditConnector(): {
   canEdit: boolean;
@@ -44,6 +45,7 @@ export function useEditConnector(): {
     if (!editing || !triggersActionsUi) return null;
     return triggersActionsUi.getEditConnectorFlyout({
       connector: editing,
+      ...getSandboxConnectorFlyoutProps(editing.actionTypeId),
       onClose: () => setEditing(undefined),
       onConnectorUpdated: () => {
         refresh();

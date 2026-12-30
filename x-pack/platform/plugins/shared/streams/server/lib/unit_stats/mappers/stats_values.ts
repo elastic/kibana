@@ -11,6 +11,7 @@ import {
   MAX_FAILURE_BREAKDOWN_ENTRIES,
   PERCENT_UNIT,
   RATE_TIME_UNIT,
+  REQUEST_UNIT,
   STATS_COLUMN,
 } from '../constants';
 import { numberOrNull, stringOrNull, type EsqlRow } from './esql_rows';
@@ -41,6 +42,8 @@ export const toPercentage = (part: number | null, whole: number | null): StatsVa
 
 /** A rate of items per second. */
 export const toItemRate = (value: number | null): StatsRate => toRate(value, ITEM_UNIT);
+
+export const toRequestRate = (value: number | null): StatsRate => toRate(value, REQUEST_UNIT);
 
 /**
  * The failure rate of one class: the rate of the destination, and its breakdown by cause, one entry

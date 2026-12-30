@@ -262,11 +262,44 @@ export function getCoreUsageCollector(
               type: 'keyword',
               _meta: { description: 'The referrerPolicy response header, "NULL" if disabled.' },
             },
-            permissionsPolicyConfigured: {
-              type: 'boolean',
-              _meta: {
-                description:
-                  'Indicates if the permissionsPolicy response header has been configured.',
+            permissionsPolicy: {
+              configured: {
+                type: 'boolean',
+                _meta: {
+                  description:
+                    'Indicates if the deprecated server.securityResponseHeaders.permissionsPolicy setting is set, either to a policy string or to null. Replaces permissionsPolicyConfigured from 9.7.0, which was true on every deployment from 8.9.0 to 9.6.',
+                },
+              },
+              disabled: {
+                type: 'boolean',
+                _meta: {
+                  description:
+                    'Indicates if the Permissions-Policy response header is disabled, either by setting the deprecated server.securityResponseHeaders.permissionsPolicy to null or by setting permissionsPolicy.enabled to false.',
+                },
+              },
+              stricterThanBaseline: {
+                type: 'boolean',
+                _meta: {
+                  description:
+                    "Indicates if the deprecated server.securityResponseHeaders.permissionsPolicy setting does not allow a source that Kibana's built-in policy allows, because it blocks the source or does not set the directive. The permissionsPolicy.<directive> settings that replace it cannot express this.",
+                },
+              },
+              unsupportedDirectives: {
+                type: 'array',
+                items: {
+                  type: 'keyword',
+                  _meta: {
+                    description:
+                      'A directive in the deprecated server.securityResponseHeaders.permissionsPolicy or permissionsPolicyReportOnly setting that the permissionsPolicy.<directive> settings do not support. The report-only setting is counted only when permissionsPolicy.report_to is set, because Kibana does not send that header without it. Unknown names are reported as "other".',
+                  },
+                },
+              },
+              multipleReportTo: {
+                type: 'boolean',
+                _meta: {
+                  description:
+                    'Indicates if the deprecated server.securityResponseHeaders.permissionsPolicy and permissionsPolicyReportOnly settings, together, send reports to more than one endpoint. The permissionsPolicy.report_to setting that replaces them accepts one endpoint for both.',
+                },
               },
             },
             disableEmbedding: {
@@ -1014,6 +1047,20 @@ export function getCoreUsageCollector(
         _meta: {
           description:
             'How many times this API has been called without the `createNewCopiesEnabled` option.',
+        },
+      },
+      'apiCalls.savedObjectsResolveImportErrors.compatibilityModeEnabled.yes': {
+        type: 'long',
+        _meta: {
+          description:
+            'How many times this API has been called with the `compatibilityMode` option.',
+        },
+      },
+      'apiCalls.savedObjectsResolveImportErrors.compatibilityModeEnabled.no': {
+        type: 'long',
+        _meta: {
+          description:
+            'How many times this API has been called without the `compatibilityMode` option.',
         },
       },
       'apiCalls.savedObjectsExport.total': {

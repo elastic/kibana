@@ -119,6 +119,30 @@
             }
           },
           {
+            "in": "query",
+            "name": "maintenanceModeActualState",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maintenanceModeDesiredState",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "maintenanceModeSupported",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "explode": false,
             "in": "query",
             "name": "lockdownStatus",
@@ -858,6 +882,27 @@
                               "type": "string"
                             },
                             "type": "array"
+                          },
+                          "maintenanceMode": {
+                            "properties": {
+                              "actualState": {
+                                "type": "boolean"
+                              },
+                              "desiredState": {
+                                "type": "boolean"
+                              },
+                              "expiresAt": {
+                                "format": "date-time",
+                                "type": "string"
+                              },
+                              "supported": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "supported"
+                            ],
+                            "type": "object"
                           },
                           "online": {
                             "type": "boolean"
@@ -2218,6 +2263,27 @@
                         "type": "string"
                       },
                       "type": "array"
+                    },
+                    "maintenanceMode": {
+                      "properties": {
+                        "actualState": {
+                          "type": "boolean"
+                        },
+                        "desiredState": {
+                          "type": "boolean"
+                        },
+                        "expiresAt": {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "supported": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "supported"
+                      ],
+                      "type": "object"
                     },
                     "online": {
                       "type": "boolean"

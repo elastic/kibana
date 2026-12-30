@@ -84,7 +84,7 @@ export function getFlattenedKeyColumn(
 }
 
 /** Collects flattened keys named by a command so later commands can still see them. */
-export function getFlattenedKeyFields(
+function getFlattenedKeyFields(
   command: ESQLAstCommand,
   previousColumns: ESQLColumnData[]
 ): ESQLColumnData[] {

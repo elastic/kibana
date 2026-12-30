@@ -30,7 +30,7 @@ import {
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { context } from '@kbn/kibana-react-plugin/public';
-import { ResizeChecker } from '@kbn/kibana-utils-plugin/public';
+import { ResizeChecker } from '@kbn/kibana-utils-browser';
 
 import { isTimeSeriesViewJob } from '../../../common/util/job_utils';
 

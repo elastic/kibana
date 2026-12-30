@@ -32,6 +32,90 @@ describe('findTemplateProblem', () => {
     });
   });
 
+  describe('tags the templates may not use', () => {
+    it.each([
+      ['include', '{% include some/partial %}'],
+      ['include with a quoted path', '{% include "partial.liquid" %}'],
+      ['include inside a liquid block', '{% liquid\ninclude some/partial\n%}'],
+      ['render', '{% render some/partial %}'],
+      ['render with a quoted path', "{% render 'partial.liquid' %}"],
+      ['render inside a liquid block', '{% liquid\nrender some/partial\n%}'],
+      ['layout', '{% layout layouts/base %}x'],
+      ['layout with a quoted path', "{% layout 'layouts/base' %}x"],
+      ['block', '{% block x %}y{% endblock %}'],
+      ['increment', '{% increment x %}'],
+    ])('reports the %s tag as invalid syntax', (_, template) => {
+      const problem = findTemplateProblem(template, dataPanel);
+      expect(problem).toContain('invalid Liquid syntax');
+      expect(problem).toMatch(/tag ".+" not found/);
+    });
+
+    it('accepts the allowed tags', () => {
+      expect(
+        findTemplateProblem(
+          [
+            '{% assign n = rows.size %}{% capture c %}{{ n }}{% endcapture %}',
+            '{% comment %}x{% endcomment %}{% # note %}',
+            '{% for r in rows %}{% if r.a %}{% break %}{% elsif r.b %}{% continue %}{% else %}{% endif %}{% endfor %}',
+            '{% unless n %}none{% endunless %}{% case n %}{% when 1 %}one{% endcase %}',
+            '{% tablerow r in rows cols:2 %}{{ r.x }}{% endtablerow %}',
+            '{% raw %}{{ shown as text }}{% endraw %}',
+          ].join(''),
+          dataPanel
+        )
+      ).toBeUndefined();
+    });
+  });
+
+  describe('forbidden filters and tags', () => {
+    it.each([
+      ['an output', '<p>{{ r.x | raw }}</p>'],
+      ['after another filter', '<p>{{ r.x | upcase | raw }}</p>'],
+      [
+        'inside a loop and a condition',
+        '{% for r in rows %}{% if r.a %}{{ r.x | raw }}{% endif %}{% endfor %}',
+      ],
+      ['in an assign', '{% assign z = q | raw %}{{ z }}'],
+      ['in a capture', '{% capture c %}{{ w | raw }}{% endcapture %}{{ c }}'],
+    ])('rejects the raw filter %s', (_, template) => {
+      expect(findTemplateProblem(template, dataPanel)).toContain('"raw" filter is not allowed');
+    });
+
+    it('does not mistake the word raw in text or a column name for the filter', () => {
+      expect(
+        findTemplateProblem('<p>raw data | raw</p>{{ r["raw"].value }}', dataPanel)
+      ).toBeUndefined();
+    });
+
+    it.each([
+      ['echo', '<p>{% echo r.x %}</p>', 'echo'],
+      ['echo inside a liquid block', '{% liquid\n echo r.x\n%}', 'echo'],
+      ['cycle', '{% cycle "a", "b" %}', 'cycle'],
+      [
+        'echo inside a loop',
+        '{% for r in rows %}{% if r.a %}{% echo r.x %}{% endif %}{% endfor %}',
+        'echo',
+      ],
+    ])('rejects the %s tag', (_, template, name) => {
+      expect(findTemplateProblem(template, dataPanel)).toContain(`"${name}" tag is not allowed`);
+    });
+
+    it('does not mistake the words echo and cycle in text or in a column name for the tags', () => {
+      expect(
+        findTemplateProblem(
+          '<p>echo cycle</p>{{ r["echo"].value }}{{ r["cycle"].value }}',
+          dataPanel
+        )
+      ).toBeUndefined();
+    });
+
+    it('also rejects them on an edit that removed queries', () => {
+      expect(findTemplateProblem('{{ r.x | raw }}', afterRemoval)).toContain(
+        '"raw" filter is not allowed'
+      );
+    });
+  });
+
   describe('a panel that just lost its queries', () => {
     const lostItsQueries = { queryCount: 0, queriesRemoved: true };
 
@@ -80,10 +164,13 @@ describe('findTemplateProblem', () => {
       );
     });
 
-    it('checks only the template itself, never a partial it includes', () => {
-      expect(() =>
-        findTemplateProblem('{{ rows.size }}{% include "missing" %}', afterRemoval)
-      ).not.toThrow();
+    it('reports an include as invalid syntax before it checks the queries', () => {
+      expect(
+        findTemplateProblem(
+          '{{ queries[1].rows.size }}{% include "partial.liquid" %}',
+          afterRemoval
+        )
+      ).toContain('invalid Liquid syntax');
     });
 
     it('leaves query references alone on an edit that removed nothing', () => {

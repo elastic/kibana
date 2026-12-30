@@ -27,6 +27,7 @@ function createSetup({
   onSummaryRead,
   installWorkflow = async () => {},
   enableWorkflowError,
+  triagerBindingError,
   isSetupLockHeld = false,
 }: {
   roleCount?: number;
@@ -43,6 +44,7 @@ function createSetup({
   installWorkflow?: () => Promise<void>;
   /** Makes turning the installed workflow on fail. */
   enableWorkflowError?: Error;
+  triagerBindingError?: Error;
   /** Another `_enable` holds the space's setup lock. */
   isSetupLockHeld?: boolean;
 } = {}) {
@@ -115,7 +117,12 @@ function createSetup({
       elasticsearch,
       spaces,
       logger,
-      env
+      env,
+      {
+        bind: async () => {
+          if (triagerBindingError) throw triagerBindingError;
+        },
+      }
     ),
     bindWorkload,
     unbindWorkload,
@@ -156,6 +163,23 @@ describe('DetectionSetupService.enable', () => {
       service.enable({ request, spaceId: 'default', serviceAccountId: 'account-1' })
     ).rejects.toMatchObject({ statusCode: 403 });
     expect(bindWorkload).not.toHaveBeenCalled();
+  });
+
+  it('keeps the engine enabled and reports a warning when the optional triager cannot bind', async () => {
+    const warning = 'The setup administrator cannot edit the triager profile.';
+    const { service, enableWorkflow, unbindWorkload } = createSetup({
+      triagerBindingError: new EngineHttpError(warning, 403),
+    });
+
+    await expect(
+      service.enable({ request, spaceId: 'default', serviceAccountId: 'account-1' })
+    ).resolves.toEqual({
+      spaceId: 'default',
+      serviceAccountId: 'account-1',
+      triagerBindingWarning: warning,
+    });
+    expect(enableWorkflow).toHaveBeenCalledTimes(1);
+    expect(unbindWorkload).not.toHaveBeenCalled();
   });
 
   it('refuses with 404 a space that does not exist, binding nothing', async () => {

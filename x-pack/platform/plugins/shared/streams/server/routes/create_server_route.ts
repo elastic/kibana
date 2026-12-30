@@ -22,7 +22,7 @@ import {
 import { errors } from '@elastic/elasticsearch';
 import { get } from 'lodash';
 import type { StreamsRouteHandlerResources } from './types';
-import { StatusError } from '../lib/streams/errors/status_error';
+import { CLIENT_CLOSED_REQUEST_STATUS, StatusError } from '../lib/streams/errors/status_error';
 import { AggregateStatusError } from '../lib/streams/errors/aggregate_status_error';
 
 const createPlainStreamsServerRoute = createServerRouteFactory<StreamsRouteHandlerResources>();
@@ -47,7 +47,9 @@ export const createServerRoute: CreateServerRouteFactory<
         .catch((error) => {
           const isStreamsStateError =
             error instanceof StatusError || error instanceof AggregateStatusError;
-          if (isStreamsStateError) {
+          // A caller that went away is not an error of the stream's state. The route repository has
+          // already answered the request with 499.
+          if (isStreamsStateError && error.statusCode !== CLIENT_CLOSED_REQUEST_STATUS) {
             telemetry.reportStreamsStateError(error);
           }
 

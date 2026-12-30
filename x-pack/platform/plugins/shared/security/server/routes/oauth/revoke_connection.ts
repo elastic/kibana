@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import { OAUTH_MAX_STRING_FIELD_LENGTH } from '../../../common/oauth/constants';
@@ -27,13 +27,15 @@ export function defineRevokeOAuthConnectionRoute({
         },
       },
       validate: {
-        params: schema.object({
-          client_id: schema.string({ minLength: 1, maxLength: OAUTH_MAX_STRING_FIELD_LENGTH }),
-          connection_id: schema.string({ minLength: 1, maxLength: OAUTH_MAX_STRING_FIELD_LENGTH }),
+        params: z.strictObject({
+          client_id: z.string().min(1).max(OAUTH_MAX_STRING_FIELD_LENGTH),
+          connection_id: z.string().min(1).max(OAUTH_MAX_STRING_FIELD_LENGTH),
         }),
-        body: schema.object({
-          reason: schema.maybe(schema.string({ maxLength: OAUTH_MAX_STRING_FIELD_LENGTH })),
-        }),
+        body: z
+          .strictObject({
+            reason: z.string().max(OAUTH_MAX_STRING_FIELD_LENGTH).optional(),
+          })
+          .default({}),
       },
       options: {
         access: 'internal',

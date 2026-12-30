@@ -6,7 +6,7 @@
  */
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
-import { retryTransientEsErrors } from './retry_transient_es_errors';
+import { retryTransientEsErrors } from '@kbn/core-elasticsearch-server-utils';
 
 type AnyFunction = (...args: unknown[]) => unknown;
 

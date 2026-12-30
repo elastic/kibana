@@ -84,6 +84,26 @@ export default ({ getService }: FtrProviderContext) => {
 
         await deleteUserAndRole(getService, userAndRole);
       });
+
+      it('should not allow viewer user to assign alerts by query', async () => {
+        const userAndRole = ROLES.reader;
+        await createUserAndRole(getService, userAndRole);
+
+        await supertestWithoutAuth
+          .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
+          .set('kbn-xsrf', 'true')
+          .auth(userAndRole, 'changeme')
+          .send(
+            setAlertAssignees({
+              assigneesToAdd: ['user-1'],
+              assigneesToRemove: [],
+              query: { match_all: {} },
+            })
+          )
+          .expect(403);
+
+        await deleteUserAndRole(getService, userAndRole);
+      });
     });
   });
 };

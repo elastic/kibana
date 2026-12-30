@@ -7,7 +7,7 @@
 
 import type { CoreStart } from '@kbn/core/server';
 import type { EsWorkflowExecution, WorkflowContext } from '@kbn/workflows';
-import { pickWorkflowDocumentVersion } from '@kbn/workflows';
+import { isScheduleStartedExecution, pickWorkflowDocumentVersion } from '@kbn/workflows';
 import {
   applyInputDefaults,
   getInputsFromDefinition,
@@ -18,12 +18,32 @@ import { buildWorkflowExecutionUrl, getKibanaUrl } from '../utils';
 export type WorkflowExecutionForInputRendering = Partial<EsWorkflowExecution> &
   Pick<EsWorkflowExecution, 'id' | 'workflowId' | 'spaceId' | 'createdAt'>;
 
+const buildExecutionContext = (
+  execution: WorkflowExecutionForInputRendering,
+  url: string
+): WorkflowContext['execution'] => {
+  const { id, isTestRun, startedAt, createdAt, executedBy, triggeredBy, effectiveIdentity, usage } =
+    execution;
+
+  return {
+    id,
+    isTestRun: !!isTestRun,
+    startedAt: new Date(startedAt ?? createdAt),
+    url,
+    executedBy:
+      executedBy ??
+      (isScheduleStartedExecution({ executedBy, triggeredBy }) ? 'schedule' : 'unknown'),
+    effectiveIdentity,
+    triggeredBy,
+    usage,
+  };
+};
+
 export function buildInputDefaultRenderContext(
   workflowExecution: WorkflowExecutionForInputRendering,
   coreStart?: CoreStart,
   dependencies?: ContextDependencies
 ): WorkflowContext {
-  const startedAt = workflowExecution.startedAt ?? workflowExecution.createdAt;
   const kibanaUrl = getKibanaUrl(coreStart, dependencies?.cloudSetup);
   const executionUrl = buildWorkflowExecutionUrl(
     kibanaUrl,
@@ -42,16 +62,7 @@ export function buildInputDefaultRenderContext(
     | undefined;
 
   return {
-    execution: {
-      id: workflowExecution.id,
-      isTestRun: !!workflowExecution.isTestRun,
-      startedAt: new Date(startedAt),
-      url: executionUrl,
-      executedBy: workflowExecution.executedBy ?? 'unknown',
-      effectiveIdentity: workflowExecution.effectiveIdentity,
-      triggeredBy: workflowExecution.triggeredBy,
-      usage: workflowExecution.usage,
-    },
+    execution: buildExecutionContext(workflowExecution, executionUrl),
     workflow: {
       id: workflowExecution.workflowId,
       name: workflowExecution.workflowDefinition?.name ?? '',
@@ -63,8 +74,8 @@ export function buildInputDefaultRenderContext(
     consts: workflowExecution.workflowDefinition?.consts ?? {},
     event: workflowExecution.context?.event,
     inputs: workflowExecution.context?.inputs as Record<string, unknown> | undefined,
-    // A page run's submitted values. They stay apart from `inputs` because they are untrusted.
-    page: workflowExecution.context?.page as { inputs?: Record<string, unknown> } | undefined,
+    // A form run's submitted values. They stay apart from `inputs` because they are untrusted.
+    form: workflowExecution.context?.form as { inputs?: Record<string, unknown> } | undefined,
     output: workflowExecution.context?.output,
     now: new Date(),
     parent:

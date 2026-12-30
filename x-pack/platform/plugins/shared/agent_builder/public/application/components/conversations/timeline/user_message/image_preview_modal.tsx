@@ -14,7 +14,7 @@ import {
   EuiModalFooter,
   EuiModalHeader,
   EuiModalHeaderTitle,
-  euiTextTruncate,
+  useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
@@ -30,15 +30,7 @@ const labels = {
 };
 
 const titleStyles = css`
-  ${euiTextTruncate()}
   min-inline-size: 0;
-`;
-
-const imageStyles = css`
-  display: block;
-  max-width: 100%;
-  height: auto;
-  margin: 0 auto;
 `;
 
 export interface ImagePreviewModalProps {
@@ -50,6 +42,16 @@ export interface ImagePreviewModalProps {
 export const ImagePreviewModal: React.FC<ImagePreviewModalProps> = ({ src, label, onClose }) => {
   const titleId = useGeneratedHtmlId({ prefix: 'agentBuilderImagePreviewTitle' });
   const objectUrl = useObjectUrl(src);
+  const { euiTheme } = useEuiTheme();
+
+  const imageStyles = css`
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 0 auto;
+    border: ${euiTheme.border.width.thin} solid ${euiTheme.colors.borderBaseSubdued};
+    border-radius: ${euiTheme.border.radius.control};
+  `;
 
   return (
     <EuiModal
@@ -59,7 +61,12 @@ export const ImagePreviewModal: React.FC<ImagePreviewModalProps> = ({ src, label
       data-test-subj="agentBuilderImagePreviewModal"
     >
       <EuiModalHeader>
-        <EuiModalHeaderTitle id={titleId} title={label} css={titleStyles}>
+        <EuiModalHeaderTitle
+          id={titleId}
+          title={label}
+          className="eui-textTruncate"
+          css={titleStyles}
+        >
           {label}
         </EuiModalHeaderTitle>
       </EuiModalHeader>

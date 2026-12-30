@@ -13,7 +13,9 @@ import {
   API_VERSIONS,
   EVALS_SCORES_URL,
   IngestScoresRequestBody,
+  IngestScoresRequestQuery,
   type IngestScoresRequestBodyInput,
+  type IngestScoresRequestQueryInput,
 } from '@kbn/evals-common';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
@@ -97,20 +99,40 @@ describe('POST /internal/evals/scores', () => {
     const evaluationScoreService = {
       write: jest.fn().mockResolvedValue({ ingested: 1, conflicted: 0, failed: [] }),
     };
+    const turnScoreService = {
+      write: jest.fn().mockResolvedValue({ ingested: 0, conflicted: 0, failed: [] }),
+    };
+    const transcriptService = {
+      write: jest.fn().mockResolvedValue({ ingested: 0, conflicted: 0, failed: [] }),
+    };
     const context = coreMock.createCustomRequestHandlerContext({
       evals: {
         evaluationScoreService,
+        turnScoreService,
+        transcriptService,
       } as any,
     });
 
-    return { handler, context, evaluationScoreService, route };
+    return {
+      handler,
+      context,
+      evaluationScoreService,
+      turnScoreService,
+      transcriptService,
+      route,
+      logger,
+    };
   };
 
-  const makeRequest = (body: IngestScoresRequestBodyInput) =>
+  const makeRequest = (
+    body: IngestScoresRequestBodyInput,
+    query: IngestScoresRequestQueryInput = {}
+  ) =>
     httpServerMock.createKibanaRequest({
       method: 'post',
       path: EVALS_SCORES_URL,
       body,
+      query,
     });
 
   const mockWriteResult = (
@@ -127,9 +149,50 @@ describe('POST /internal/evals/scores', () => {
 
     const response = await handler(context as any, makeRequest(payload), kibanaResponseFactory);
 
-    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['default']);
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['default'], {
+      waitForRefresh: true,
+    });
     expect(response.status).toBe(200);
     expect(response.payload).toEqual({ ingested: 1, conflicted: 0, failed: [] });
+  });
+
+  it('writes without waiting for a refresh when refresh=false', async () => {
+    const { handler, context, evaluationScoreService } = setup();
+    const payload = getBasePayload();
+
+    const response = await handler(
+      context as any,
+      makeRequest(payload, { refresh: 'false' }),
+      kibanaResponseFactory
+    );
+
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['default'], {
+      waitForRefresh: false,
+    });
+    expect(response.status).toBe(200);
+  });
+
+  it('waits for a refresh when refresh=wait_for', async () => {
+    const { handler, context, evaluationScoreService } = setup();
+    const payload = getBasePayload();
+
+    await handler(
+      context as any,
+      makeRequest(payload, { refresh: 'wait_for' }),
+      kibanaResponseFactory
+    );
+
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['default'], {
+      waitForRefresh: true,
+    });
+  });
+
+  it('defaults the refresh query parameter to wait_for', () => {
+    expect(IngestScoresRequestQuery.parse({})).toEqual({ refresh: 'wait_for' });
+  });
+
+  it('rejects refresh values other than wait_for and false', () => {
+    expect(IngestScoresRequestQuery.safeParse({ refresh: 'true' }).success).toBe(false);
   });
 
   it('stamps scores with the active space when no space_ids are provided', async () => {
@@ -139,7 +202,9 @@ describe('POST /internal/evals/scores', () => {
 
     await handler(context as any, makeRequest(payload), kibanaResponseFactory);
 
-    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['marketing']);
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['marketing'], {
+      waitForRefresh: true,
+    });
   });
 
   it('honors explicit space_ids over the active space when the caller is authorized', async () => {
@@ -155,7 +220,9 @@ describe('POST /internal/evals/scores', () => {
 
     // Only spaces other than the active one need an explicit cross-space privilege check.
     expect(checkManageEvalsPrivileges).toHaveBeenCalledWith(expect.anything(), ['sales', 'ops']);
-    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['sales', 'ops']);
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['sales', 'ops'], {
+      waitForRefresh: true,
+    });
   });
 
   it('does not run a cross-space privilege check when the only target is the active space', async () => {
@@ -170,7 +237,9 @@ describe('POST /internal/evals/scores', () => {
     await handler(context as any, makeRequest(payload), kibanaResponseFactory);
 
     expect(checkManageEvalsPrivileges).not.toHaveBeenCalled();
-    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['marketing']);
+    expect(evaluationScoreService.write).toHaveBeenCalledWith(payload, ['marketing'], {
+      waitForRefresh: true,
+    });
   });
 
   it('returns 403 and does not write when the caller lacks privileges in a target space', async () => {
@@ -412,7 +481,119 @@ describe('POST /internal/evals/scores', () => {
     expect(routeConfig.options?.body?.maxBytes).toBe(5 * 1024 * 1024);
   });
 
-  it('returns 500 with error message when service throws', async () => {
+  describe('multi-turn results', () => {
+    const getMultiTurnPayload = (): IngestScoresRequestBodyInput => ({
+      ...getBasePayload(),
+      turn_scores: [
+        {
+          example: { id: 'example-1', index: 0, dataset: { id: 'dataset-1', name: 'Dataset 1' } },
+          task: { repetition_index: 0 },
+          conversation: { key: 'default' },
+          turn: { id: 't1', index: 0 },
+          evaluator: { name: 'groundedness (per turn)', score: 1 },
+        },
+      ],
+      transcripts: [
+        {
+          example: { id: 'example-1', index: 0, dataset: { id: 'dataset-1', name: 'Dataset 1' } },
+          task: { repetition_index: 0 },
+          transcript: {
+            conversations: [
+              {
+                id: 'default',
+                turns: [
+                  {
+                    id: 't1',
+                    index: 0,
+                    conversation_id: 'default',
+                    message: 'hi',
+                    reply: 'hello',
+                    trace_ids: [],
+                    status: 'completed',
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    it('writes turn scores and transcripts through the same route', async () => {
+      const { handler, context, evaluationScoreService, turnScoreService, transcriptService } =
+        setup();
+      turnScoreService.write.mockResolvedValueOnce({ ingested: 1, conflicted: 0, failed: [] });
+      transcriptService.write.mockResolvedValueOnce({ ingested: 1, conflicted: 0, failed: [] });
+      const payload = IngestScoresRequestBody.parse(getMultiTurnPayload());
+
+      const response = await handler(context as any, makeRequest(payload), kibanaResponseFactory);
+
+      for (const service of [evaluationScoreService, turnScoreService, transcriptService]) {
+        expect(service.write).toHaveBeenCalledWith(payload, ['default'], { waitForRefresh: true });
+      }
+      expect(response.status).toBe(200);
+      expect(response.payload).toEqual({
+        ingested: 1,
+        conflicted: 0,
+        failed: [],
+        turn_scores: { ingested: 1, conflicted: 0, failed: [] },
+        transcripts: { ingested: 1, conflicted: 0, failed: [] },
+      });
+    });
+
+    it('returns 207 when a transcript fails but the scores land', async () => {
+      const { handler, context, transcriptService } = setup();
+      transcriptService.write.mockResolvedValueOnce({
+        ingested: 0,
+        conflicted: 0,
+        failed: [{ index: 0, status: 400, reason: 'too large' }],
+      });
+      const payload = IngestScoresRequestBody.parse(getMultiTurnPayload());
+
+      const response = await handler(context as any, makeRequest(payload), kibanaResponseFactory);
+
+      expect(response.status).toBe(207);
+      expect(response.payload).toMatchObject({
+        transcripts: { failed: [{ index: 0, status: 400, reason: 'too large' }] },
+      });
+    });
+
+    it('reports the stored scores when the transcript write throws', async () => {
+      const { handler, context, turnScoreService, transcriptService, logger } = setup();
+      turnScoreService.write.mockResolvedValueOnce({ ingested: 1, conflicted: 0, failed: [] });
+      transcriptService.write.mockRejectedValueOnce(new Error('cluster unavailable'));
+      const payload = IngestScoresRequestBody.parse(getMultiTurnPayload());
+
+      const response = await handler(context as any, makeRequest(payload), kibanaResponseFactory);
+
+      expect(response.status).toBe(207);
+      expect(response.payload).toMatchObject({
+        ingested: 1,
+        turn_scores: { ingested: 1 },
+        transcripts: {
+          ingested: 0,
+          failed: [{ index: 0, status: 500, reason: 'cluster unavailable' }],
+        },
+      });
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.stringContaining('Failed to ingest transcripts for experiment "experiment-1"')
+      );
+    });
+
+    it('leaves the response unchanged for requests without multi-turn results', async () => {
+      const { handler, context } = setup();
+
+      const response = await handler(
+        context as any,
+        makeRequest(getBasePayload()),
+        kibanaResponseFactory
+      );
+
+      expect(response.payload).toEqual({ ingested: 1, conflicted: 0, failed: [] });
+    });
+  });
+
+  it('returns 500 with the error as each score failure when the score write throws', async () => {
     const { handler, context, evaluationScoreService } = setup();
     const payload = getBasePayload();
     evaluationScoreService.write.mockRejectedValueOnce(
@@ -423,7 +604,20 @@ describe('POST /internal/evals/scores', () => {
 
     expect(response.status).toBe(500);
     expect(response.payload).toEqual({
-      message: 'First error: 500 mapper_parsing_exception: bad field',
+      ingested: 0,
+      conflicted: 0,
+      failed: [
+        { index: 0, status: 500, reason: 'First error: 500 mapper_parsing_exception: bad field' },
+      ],
     });
+  });
+
+  it('includes the experiment id in the error log when the service throws', async () => {
+    const { handler, context, evaluationScoreService, logger } = setup();
+    evaluationScoreService.write.mockRejectedValueOnce(new Error('boom'));
+
+    await handler(context as any, makeRequest(getBasePayload()), kibanaResponseFactory);
+
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('"experiment-1"'));
   });
 });

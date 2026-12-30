@@ -7,11 +7,12 @@
 
 import { getCloudService, shouldClearSession, hydrateOnboardingSession } from './onboarding_app';
 
-jest.mock('../../..', () => ({
+jest.mock('../../../hooks/use_request/cloud_onboarding_deployment', () => ({
+  ...jest.requireActual('../../../hooks/use_request/cloud_onboarding_deployment'),
   sendGetCloudOnboardingDeployment: jest.fn(),
 }));
 
-import { sendGetCloudOnboardingDeployment } from '../../..';
+import { sendGetCloudOnboardingDeployment } from '../../../hooks/use_request/cloud_onboarding_deployment';
 
 const mockSendGet = sendGetCloudOnboardingDeployment as jest.Mock;
 

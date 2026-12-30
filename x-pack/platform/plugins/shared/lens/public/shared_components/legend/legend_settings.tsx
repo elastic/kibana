@@ -154,7 +154,7 @@ const DEFAULT_TRUNCATE_LINES = 1;
 const MAX_TRUNCATE_LINES = 5;
 const MIN_TRUNCATE_LINES = 1;
 
-export const MaxLinesInput = ({
+const MaxLinesInput = ({
   value,
   setValue,
   disabled,

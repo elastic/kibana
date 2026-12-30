@@ -38,6 +38,7 @@ import {
 } from '../../../test_helpers/repository.test.common';
 import { savedObjectsExtensionsMock } from '../../../mocks/saved_objects_extensions.mock';
 import { apiContextMock, type ApiExecutionContextMock } from '../../../mocks';
+import { RepositoryAuditScope } from '../helpers';
 
 const VERSION_PROPS = { _seq_no: 1, _primary_term: 1 };
 const OBJ_TYPE = 'obj-type';
@@ -91,6 +92,7 @@ describe('internalBulkResolve', () => {
       incrementCounterInternal,
       objects,
       options,
+      auditScope: new RepositoryAuditScope(),
     };
   }
 

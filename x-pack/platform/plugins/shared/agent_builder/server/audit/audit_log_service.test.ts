@@ -57,6 +57,29 @@ describe('AuditLogService', () => {
     );
   });
 
+  it('logs MCP tool call event', () => {
+    const auditLogger = { log: jest.fn() };
+    const { service } = createService({ auditLogger });
+    const request = {} as KibanaRequest;
+
+    service.logMcpToolCall(request, {
+      toolId: 'platform.core.search',
+      durationMs: 3,
+      outcome: 'success',
+    });
+
+    expect(auditLogger.log).toHaveBeenCalledTimes(1);
+    expect(auditLogger.log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        event: expect.objectContaining({
+          action: AgentBuilderAuditAction.MCP_TOOL_CALL,
+          outcome: 'success',
+        }),
+        gen_ai: { tool: { name: 'platform.core.search' } },
+      })
+    );
+  });
+
   it('logs agent update event', () => {
     const auditLogger = { log: jest.fn() };
     const { service } = createService({ auditLogger });

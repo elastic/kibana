@@ -31,7 +31,6 @@ import type { FleetServerHostForm } from '../hooks';
 import { MultiRowInput } from '../../../sections/settings/components/multi_row_input';
 import { FleetServerHostSelect } from '../components';
 import { SSLFormSection } from '../../../sections/settings/components/fleet_server_hosts_flyout/ssl_form_section';
-import { ExperimentalFeaturesService } from '../../../services';
 
 export const getAddFleetServerHostStep = ({
   fleetServerHostForm,
@@ -72,7 +71,6 @@ export const AddFleetServerHostStepContent = ({
   const [submittedFleetServerHost, setSubmittedFleetServerHost] = useState<FleetServerHost>();
   const { notifications } = useStartServices();
   const { getHref } = useLink();
-  const { enableSSLSecrets } = ExperimentalFeaturesService.get();
 
   const [isConvertedToSecret, setIsConvertedToSecret] = React.useState({
     sslKey: false,
@@ -82,13 +80,11 @@ export const AddFleetServerHostStepContent = ({
 
   const fleetStatus = useFleetStatus();
   const useOutputSecretsStorage = fleetStatus.isSecretsStorageEnabled ?? false;
-  const useSSLSecretsStorage = enableSSLSecrets
-    ? (fleetStatus.isSSLSecretsStorageEnabled ?? false)
-    : false;
+  const useSSLSecretsStorage = fleetStatus.isSSLSecretsStorageEnabled ?? false;
 
   useEffect(() => {
     // populate the secret input with the value of the plain input in order to re-save the key with secret storage
-    if (useSSLSecretsStorage && enableSSLSecrets) {
+    if (useSSLSecretsStorage) {
       if (inputs.sslKeyInput.value && !inputs.sslKeySecretInput.value) {
         inputs.sslKeySecretInput.setValue(inputs.sslKeyInput.value);
         inputs.sslKeyInput.clear();
@@ -117,7 +113,6 @@ export const AddFleetServerHostStepContent = ({
     inputs.sslAgentKeySecretInput,
     useSSLSecretsStorage,
     useOutputSecretsStorage,
-    enableSSLSecrets,
   ]);
 
   const onSubmit = useCallback(async () => {
@@ -222,7 +217,7 @@ export const AddFleetServerHostStepContent = ({
           <EuiSpacer size="m" />
           <SSLFormSection
             inputs={inputs}
-            useSSLSecretsStorage={enableSSLSecrets && useSSLSecretsStorage}
+            useSSLSecretsStorage={useSSLSecretsStorage}
             useOutputSecretsStorage={useOutputSecretsStorage}
             isConvertedToSecret={isConvertedToSecret}
           />

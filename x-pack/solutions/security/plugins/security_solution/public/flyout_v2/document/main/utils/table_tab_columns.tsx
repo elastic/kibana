@@ -7,17 +7,27 @@
 
 import React from 'react';
 import { i18n } from '@kbn/i18n';
-import { EuiButtonIcon, EuiText, EuiToolTip, type EuiBasicTableColumn } from '@elastic/eui';
+import {
+  EuiButtonIcon,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiText,
+  EuiToolTip,
+  type EuiBasicTableColumn,
+} from '@elastic/eui';
 import type { BrowserFields } from '@kbn/securitysolution-timeline-common';
 import type { TimelineEventsDetailsItem } from '@kbn/securitysolution-timeline-search-strategy';
 import type { DataTableRecord } from '@kbn/discover-utils';
+import type { DataView } from '@kbn/data-views-plugin/public';
 import { getFieldFromBrowserField } from '../tabs/table_tab';
 import { TableFieldNameCell } from '../../../shared/components/table_field_name_cell';
 import { TableFieldValueCell } from '../../../shared/components/table_field_value_cell';
+import { ValueFormatInfo } from '../../../shared/components/value_format_info';
 import type { EventFieldsData } from '../../../../common/components/event_details/types';
 import type { CellActionRenderer } from '../../../shared/components/cell_actions';
 import type { OpenFlyoutLinkRenderer } from '../../../shared/components/open_flyout_link';
 import { FLYOUT_TABLE_PIN_ACTION_TEST_ID } from '../../../shared/components/test_ids';
+import type { FlyoutType } from '../../../../common/lib/telemetry';
 
 export const FIELD = i18n.translate('xpack.securitySolution.flyout.table.fieldCellLabel', {
   defaultMessage: 'Field',
@@ -73,6 +83,14 @@ export type ColumnsProvider = (providerOptions: {
    * When omitted, the value cell falls back to the `PreviewLink` preview panel.
    */
   renderFlyoutLink?: OpenFlyoutLinkRenderer;
+  /**
+   * Data view holding the field formatters to apply to the values
+   */
+  formatDataView?: DataView;
+  /**
+   * Type of the flyout
+   */
+  flyoutType: FlyoutType;
 }) => Array<EuiBasicTableColumn<TimelineEventsDetailsItem>>;
 
 /**
@@ -88,6 +106,8 @@ export const getTableTabColumns: ColumnsProvider = ({
   renderCellActions,
   hit,
   renderFlyoutLink,
+  formatDataView,
+  flyoutType,
 }) => [
   {
     name: ' ',
@@ -126,9 +146,16 @@ export const getTableTabColumns: ColumnsProvider = ({
   {
     field: 'values',
     name: (
-      <EuiText size="xs">
-        <strong>{VALUE}</strong>
-      </EuiText>
+      <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiText size="xs">
+            <strong>{VALUE}</strong>
+          </EuiText>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <ValueFormatInfo dataViewId={formatDataView?.id} />
+        </EuiFlexItem>
+      </EuiFlexGroup>
     ),
     render: (values, data) => {
       const fieldFromBrowserField = getFieldFromBrowserField(data.field, browserFields);
@@ -147,6 +174,8 @@ export const getTableTabColumns: ColumnsProvider = ({
             values={values}
             hit={hit}
             renderFlyoutLink={renderFlyoutLink}
+            formatDataView={formatDataView}
+            flyoutType={flyoutType}
           />
         ),
       });

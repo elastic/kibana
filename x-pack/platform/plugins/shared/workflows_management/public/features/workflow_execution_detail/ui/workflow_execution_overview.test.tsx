@@ -18,6 +18,11 @@ import { createStartServicesMock, createUseKibanaMockValue } from '../../../mock
 import { createQueryClientWrapper } from '../../../shared/test_utils/query_client_wrapper';
 
 jest.mock('../../../hooks/use_kibana');
+const mockShowExecutor = jest.fn(() => true);
+jest.mock('@kbn/kibana-react-plugin/public', () => ({
+  ...jest.requireActual('@kbn/kibana-react-plugin/public'),
+  useUiSetting: () => mockShowExecutor(),
+}));
 
 const renderWithIntl = (component: React.ReactElement) => {
   return render(<I18nProvider>{component}</I18nProvider>, { wrapper: createQueryClientWrapper() });
@@ -27,6 +32,9 @@ jest.mock('./step_execution_data_view', () => ({
   StepExecutionDataView: ({ stepExecution, mode }: any) => (
     <div data-test-subj="mocked-step-execution-data-view">
       {`Mode: ${mode}, Step: ${stepExecution.stepId}`}
+      <span data-test-subj="mocked-step-execution-input">
+        {JSON.stringify(stepExecution.input)}
+      </span>
     </div>
   ),
 }));
@@ -72,7 +80,32 @@ const createMockStepExecution = (
 
 describe('WorkflowExecutionOverview', () => {
   beforeEach(() => {
+    mockShowExecutor.mockReturnValue(true);
     jest.mocked(useKibana).mockImplementation(() => createUseKibanaMockValue());
+  });
+
+  it('shows the mode but not user details when identities are hidden', () => {
+    mockShowExecutor.mockReturnValue(false);
+    const stepExecution = createMockStepExecution({
+      input: {
+        execution: {
+          executedBy: 'bob',
+          effectiveIdentity: {
+            type: 'user',
+            username: 'alice',
+            mode: 'owner',
+            realm: 'native',
+            profileUid: 'u_alice',
+          },
+        },
+      },
+    });
+    renderWithIntl(<WorkflowExecutionOverview stepExecution={stepExecution} />);
+    expect(screen.getByText('Owner')).toBeInTheDocument();
+    expect(screen.queryByText(/bob|alice|u_alice|native/i)).not.toBeInTheDocument();
+    expect(screen.getByTestId('mocked-step-execution-input').textContent).not.toMatch(
+      /bob|alice|u_alice|native/i
+    );
   });
 
   it('resolves the execution identity rather than a workflow definition account', async () => {
@@ -120,10 +153,60 @@ describe('WorkflowExecutionOverview', () => {
     renderWithIntl(
       <WorkflowExecutionOverview stepExecution={buildOverviewStepExecutionFromContext(execution)} />
     );
-    expect(screen.getByText('Triggered by')).toBeInTheDocument();
+    expect(screen.getByText('Started by')).toBeInTheDocument();
     expect(screen.getByText('alice')).toBeInTheDocument();
     expect(screen.getByText('Run as')).toBeInTheDocument();
     expect(screen.getByText('sa-proof')).toBeInTheDocument();
+  });
+
+  it('displays the resolved user profile name instead of a raw profile UID and hides unresolved UIDs on Serverless', () => {
+    const baseExecution: WorkflowExecutionDto = {
+      id: 'run-profile',
+      workflowId: 'workflow',
+      spaceId: 'default',
+      status: ExecutionStatus.COMPLETED,
+      isTestRun: false,
+      startedAt: '2026-09-27T10:00:00Z',
+      finishedAt: '2026-09-27T10:00:01Z',
+      executedBy: 'u_bob_0',
+      executedByProfile: {
+        uid: 'u_bob_0',
+        enabled: true,
+        data: {},
+        user: { username: 'bob', full_name: 'Bob Smith' },
+      },
+      effectiveIdentity: { type: 'service_account', id: 'sa-proof' },
+      error: null,
+      context: {},
+      stepExecutions: [],
+      duration: 1000,
+      yaml: '',
+      workflowDefinition: {
+        version: '1',
+        name: 'Identity test',
+        enabled: true,
+        triggers: [{ type: 'manual' }],
+        steps: [],
+      },
+    };
+    const overviewStep = buildOverviewStepExecutionFromContext(baseExecution);
+    expect(
+      (overviewStep.input as { execution?: Record<string, unknown> }).execution
+    ).not.toHaveProperty('executedByProfile');
+
+    const { rerender } = renderWithIntl(<WorkflowExecutionOverview stepExecution={overviewStep} />);
+    expect(screen.getByText('Bob Smith')).toBeInTheDocument();
+    expect(screen.queryByText('u_bob_0')).not.toBeInTheDocument();
+
+    const serverlessServices = createStartServicesMock();
+    serverlessServices.cloud = { isServerlessEnabled: true } as typeof serverlessServices.cloud;
+    jest.mocked(useKibana).mockReturnValue(createUseKibanaMockValue(serverlessServices));
+    const unresolvedStep = buildOverviewStepExecutionFromContext({
+      ...baseExecution,
+      executedByProfile: undefined,
+    });
+    rerender(<WorkflowExecutionOverview stepExecution={unresolvedStep} />);
+    expect(screen.queryByText('u_bob_0')).not.toBeInTheDocument();
   });
 
   it('separates the triggering user from the service account identity', () => {
@@ -136,7 +219,7 @@ describe('WorkflowExecutionOverview', () => {
       },
     });
     renderWithIntl(<WorkflowExecutionOverview stepExecution={stepExecution} />);
-    expect(screen.getByText('Triggered by')).toBeInTheDocument();
+    expect(screen.getByText('Started by')).toBeInTheDocument();
     expect(screen.getByText('alice')).toBeInTheDocument();
     expect(screen.getByText('Run as')).toBeInTheDocument();
     expect(screen.getByText('sa-proof')).toBeInTheDocument();

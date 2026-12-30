@@ -41,6 +41,12 @@ import { privateLocationCoversAllMonitorSpaces } from './monitor_locations_utils
 import { valueContainsVaultReference } from '../../synthetics_service/formatters/vault_param_formatter';
 import { SCHEDULE_INTERVAL_FIELD } from '../../../common/lib/schedule_to_time';
 import {
+  DEFAULT_CRON_TIMEZONE,
+  MAX_CRON_LENGTH,
+  MAX_TIMEZONE_LENGTH,
+  resolveCronSchedule,
+} from '../../../common/lib/cron_schedule';
+import {
   APIFieldsCodec,
   BrowserFieldsCodec,
   HTTPFieldsCodec,
@@ -94,6 +100,42 @@ const getApiServerlessValidationError = (
       reason: API_NOT_SUPPORTED_ON_SERVERLESS_ERROR,
       details: API_NOT_SUPPORTED_ON_SERVERLESS_DETAILS,
       payload,
+    };
+  }
+};
+
+/**
+ * Kerberos/NTLM settings that would make a running HTTP monitor send unauthenticated or invalid
+ * requests. `validateMonitor` skips these for disabled monitors; manual test runs execute a
+ * monitor even when it is disabled, so they call this directly. The messages are static, so the
+ * result is safe to return to callers who cannot read the monitor's secrets.
+ */
+export const getKerberosNtlmExecutionError = (
+  monitorFields: MonitorFields
+): Pick<ValidationResult, 'reason' | 'details'> | undefined => {
+  if (monitorFields[ConfigKey.MONITOR_TYPE] !== MonitorTypeEnum.HTTP) {
+    return undefined;
+  }
+
+  const kerberos = monitorFields[ConfigKey.KERBEROS];
+  const ntlm = monitorFields[ConfigKey.NTLM];
+
+  // TODO: Elastic managed locations run a Heartbeat that predates Kerberos/NTLM support for
+  // HTTP monitors, so it would ignore these blocks and send the request unauthenticated.
+  // Lift this check once the synthetics service ships a Heartbeat that includes
+  // elastic/beats#51223.
+  if ((kerberos?.enabled || ntlm?.enabled) && hasPublicServiceLocation(monitorFields.locations)) {
+    return {
+      reason: INVALID_AUTH_CONFIGURATION_ERROR,
+      details: KERBEROS_NTLM_PUBLIC_LOCATION_DETAILS,
+    };
+  }
+
+  // Heartbeat: `realm` is `validate:"required"` in the libbeat Kerberos config.
+  if (kerberos?.enabled && !kerberos.realm?.trim()) {
+    return {
+      reason: INVALID_AUTH_CONFIGURATION_ERROR,
+      details: INVALID_KERBEROS_REALM_DETAILS,
     };
   }
 };
@@ -172,7 +214,57 @@ export function validateMonitor(
     }
   }
 
-  if (!ALLOWED_SCHEDULES_IN_MINUTES.includes(monitorFields[ConfigKey.SCHEDULE].number)) {
+  const { cron, timezone } = monitorFields[ConfigKey.SCHEDULE];
+  // The bulk update API takes attributes without a schema, so these may not be strings here.
+  const untypedSchedule: { cron?: unknown; timezone?: unknown } = { cron, timezone };
+  if (
+    (untypedSchedule.cron !== undefined && typeof untypedSchedule.cron !== 'string') ||
+    (untypedSchedule.timezone !== undefined && typeof untypedSchedule.timezone !== 'string')
+  ) {
+    return {
+      valid: false,
+      reason: INVALID_SCHEDULE_ERROR,
+      details: CRON_FIELDS_NOT_STRINGS,
+      payload: monitorFields,
+    };
+  }
+  if ((cron?.length ?? 0) > MAX_CRON_LENGTH || (timezone?.length ?? 0) > MAX_TIMEZONE_LENGTH) {
+    return {
+      valid: false,
+      reason: INVALID_SCHEDULE_ERROR,
+      details: CRON_FIELDS_TOO_LONG,
+      payload: monitorFields,
+    };
+  }
+  if (cron !== undefined) {
+    const result = resolveCronSchedule({ cron, timezone: timezone ?? DEFAULT_CRON_TIMEZONE });
+    if (result.error !== undefined) {
+      return {
+        valid: false,
+        reason: INVALID_SCHEDULE_ERROR,
+        details: result.error,
+        payload: monitorFields,
+      };
+    }
+    // Heartbeat on a private location evaluates the cron expression. Whether the Elastic managed
+    // service honors a cron schedule is not confirmed yet.
+    if (monitorFields.locations.some((location) => location.isServiceManaged)) {
+      return {
+        valid: false,
+        reason: INVALID_SCHEDULE_ERROR,
+        details: CRON_PRIVATE_LOCATIONS_ONLY,
+        payload: monitorFields,
+      };
+    }
+    monitorFields[ConfigKey.SCHEDULE] = result.value.schedule;
+  } else if (timezone !== undefined) {
+    return {
+      valid: false,
+      reason: INVALID_SCHEDULE_ERROR,
+      details: TIMEZONE_NEEDS_CRON,
+      payload: monitorFields,
+    };
+  } else if (!ALLOWED_SCHEDULES_IN_MINUTES.includes(monitorFields[ConfigKey.SCHEDULE].number)) {
     return {
       valid: false,
       reason: INVALID_SCHEDULE_ERROR,
@@ -237,8 +329,19 @@ export function validateMonitor(
       };
     }
 
-    // Heartbeat: exactly one of config_path / krb5_conf when Kerberos is enabled.
+    // These checks only guard what a running monitor would send. A disabled monitor never runs,
+    // so it must stay saveable: otherwise monitors created before these checks existed could not
+    // be switched off through the enable toggle, which revalidates the whole monitor.
+    const executionError =
+      monitorFields[ConfigKey.ENABLED] !== false
+        ? getKerberosNtlmExecutionError(monitorFields)
+        : undefined;
+    if (executionError) {
+      return { valid: false, ...executionError, payload: monitorFields };
+    }
+
     if (kerberos?.enabled) {
+      // Heartbeat: exactly one of config_path / krb5_conf when Kerberos is enabled.
       const hasPath = Boolean(kerberos.config_path?.trim());
       const hasInline = Boolean(kerberos.krb5_conf?.trim());
       if (hasPath === hasInline) {
@@ -269,19 +372,6 @@ export function validateMonitor(
             payload: monitorFields,
           };
         }
-      }
-
-      // Host-file paths (config_path / keytab) are not provisionable on managed public locations.
-      const usesHostFile =
-        hasPath ||
-        (kerberos.auth_type === KerberosAuthType.KEYTAB && Boolean(kerberos.keytab?.trim()));
-      if (usesHostFile && hasPublicServiceLocation(monitorFields.locations)) {
-        return {
-          valid: false,
-          reason: INVALID_AUTH_CONFIGURATION_ERROR,
-          details: INVALID_KERBEROS_HOST_FILE_PUBLIC_LOCATION_DETAILS,
-          payload: monitorFields,
-        };
       }
     }
 
@@ -754,11 +844,18 @@ const INVALID_KERBEROS_KEYTAB_CREDENTIALS_DETAILS = i18n.translate(
   }
 );
 
-const INVALID_KERBEROS_HOST_FILE_PUBLIC_LOCATION_DETAILS = i18n.translate(
-  'xpack.synthetics.server.monitors.invalidKerberosHostFilePublicLocationDetails',
+const INVALID_KERBEROS_REALM_DETAILS = i18n.translate(
+  'xpack.synthetics.server.monitors.invalidKerberosRealmDetails',
+  {
+    defaultMessage: 'Kerberos authentication requires a realm.',
+  }
+);
+
+const KERBEROS_NTLM_PUBLIC_LOCATION_DETAILS = i18n.translate(
+  'xpack.synthetics.server.monitors.kerberosNtlmPublicLocationDetails',
   {
     defaultMessage:
-      'Kerberos host-file settings (config_path or keytab) are only supported on private locations. Use an inline krb5_conf on public locations, or a private location for keytab auth.',
+      'Kerberos and NTLM authentication are only supported on private locations. Remove the Elastic managed locations from this monitor, or choose a different authentication method.',
   }
 );
 
@@ -773,6 +870,31 @@ const INVALID_SCHEDULE_ERROR = i18n.translate(
   'xpack.synthetics.server.monitors.invalidScheduleError',
   {
     defaultMessage: 'Monitor schedule is invalid',
+  }
+);
+
+const CRON_PRIVATE_LOCATIONS_ONLY = i18n.translate(
+  'xpack.synthetics.server.monitors.cronPrivateLocationsOnly',
+  {
+    defaultMessage: 'Cron schedules are only supported on private locations.',
+  }
+);
+
+const CRON_FIELDS_NOT_STRINGS = i18n.translate(
+  'xpack.synthetics.server.monitors.cronFieldsNotStrings',
+  { defaultMessage: 'schedule.cron and schedule.timezone must be strings.' }
+);
+
+const CRON_FIELDS_TOO_LONG = i18n.translate('xpack.synthetics.server.monitors.cronFieldsTooLong', {
+  defaultMessage:
+    'schedule.cron can have at most {maxCron} characters and schedule.timezone at most {maxTimezone}.',
+  values: { maxCron: MAX_CRON_LENGTH, maxTimezone: MAX_TIMEZONE_LENGTH },
+});
+
+export const TIMEZONE_NEEDS_CRON = i18n.translate(
+  'xpack.synthetics.server.monitors.timezoneNeedsCron',
+  {
+    defaultMessage: 'schedule.timezone can only be used together with schedule.cron.',
   }
 );
 

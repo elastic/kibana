@@ -39,6 +39,9 @@ export function registerWorkflowSteps(
   workflowsExtensions.registerStepDefinition(() =>
     import('./conversations').then((m) => m.createConversationStepDefinition)
   );
+  workflowsExtensions.registerStepDefinition(() =>
+    import('./conversations').then((m) => m.createThreadStepDefinition)
+  );
 
   workflowsExtensions.registerStepDefinition(() =>
     import('./attachments').then((m) => m.addAttachmentStepDefinition)

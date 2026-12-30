@@ -12,6 +12,7 @@ import '@testing-library/jest-dom';
 
 import type { Query, AggregateQuery } from '@kbn/es-query';
 import { coreMock } from '@kbn/core/public/mocks';
+import { MockChromeContextProvider } from '@kbn/core-chrome-browser-context-mocks';
 
 import { renderWithReduxStore } from '../../../mocks';
 import { mockVisualizationMap, mockDatasourceMap, mockDataPlugin } from '../../../mocks';
@@ -33,13 +34,13 @@ jest.mock('../../../lens_ui_telemetry', () => ({
 }));
 
 const createAddContextMock = () => {
-  return jest
-    .fn()
-    .mockImplementation((element) => (
+  return jest.fn().mockImplementation((element) => (
+    <MockChromeContextProvider>
       <CoreEnvContextProvider value={coreContextMock.create().env}>
         {element}
       </CoreEnvContextProvider>
-    ));
+    </MockChromeContextProvider>
+  ));
 };
 
 jest.mock('../../../data_views_service/create_esql_ad_hoc_data_view', () => ({

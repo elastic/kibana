@@ -25,6 +25,7 @@ export function definePutRolesRoutes({
   router.versioned
     .put({
       path: '/api/security/role/{name}',
+      spaceIsolated: false,
       access: 'public',
       summary: `Create or update a role`,
       description:

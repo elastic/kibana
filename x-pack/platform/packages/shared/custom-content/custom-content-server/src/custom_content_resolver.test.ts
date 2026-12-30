@@ -85,6 +85,58 @@ describe('createCustomContentTemplateResolver — system prompt selection', () =
     expect(systemArg).not.toContain('Liquid template syntax');
   });
 
+  it('teaches click-to-filter only in the prompt of a panel with data', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>ok</div>' });
+
+    await resolve({ prompt: 'Restyle', esqlQueries: ['FROM logs'] });
+    await resolve({ prompt: 'A banner' });
+
+    const [withData, withoutData] = mockChatComplete.mock.calls.map(([{ system }]) => system);
+    expect(withData).toContain('CLICK TO FILTER');
+    expect(withData).toContain('data-cc-action="filter"');
+    expect(withData).toContain('ONLY when the request asks for it');
+    expect(withData).toContain('a renamed one (`BY h = host`, RENAME), or one the query computes');
+    expect(withData).toContain('Never a measure (COUNT, SUM, AVG, ...)');
+    // A <div> or <span> cannot take the keyboard, so only a button is offered.
+    expect(withData).toContain('on a <button>, never on a <div>, a <span> or an <a>');
+    expect(withoutData).not.toContain('CLICK TO FILTER');
+  });
+
+  it('tells the model to quote an attribute value that comes from data, and why', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>ok</div>' });
+
+    await resolve({ prompt: 'Restyle', esqlQueries: ['FROM logs'] });
+
+    const systemArg: string = mockChatComplete.mock.calls[0][0].system;
+    expect(systemArg).toContain(
+      'Always put an attribute value that comes from data in double quotes'
+    );
+    expect(systemArg).toContain('it ends at its first space');
+  });
+
+  it('tells the model which ways of writing a value are rejected', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>ok</div>' });
+
+    await resolve({ prompt: 'Restyle', esqlQueries: ['FROM logs'] });
+
+    const systemArg: string = mockChatComplete.mock.calls[0][0].system;
+    expect(systemArg).toContain('Write values with {{ }}');
+    expect(systemArg).toContain('"raw" filter and the "echo" and "cycle" tags');
+  });
+
+  it('tells the model that form controls are removed only in a panel with a click-to-filter button', async () => {
+    mockChatComplete.mockResolvedValue({ content: '<div>hello</div>' });
+
+    await resolve({ prompt: 'Show a KPI card' });
+
+    const systemArg: string = mockChatComplete.mock.calls[0][0].system;
+    expect(systemArg).toContain(
+      'A panel that has a click-to-filter button has its form controls (<form>, <input>, <textarea>, <select>, <label>) removed'
+    );
+    expect(systemArg).toContain('<details> with a <summary>');
+    expect(systemArg).toContain('Any other panel may use them');
+  });
+
   it('tells the model that links are only allowed to Dashboards and Discover', async () => {
     mockChatComplete.mockResolvedValue({ content: '<div>hello</div>' });
 
@@ -270,6 +322,45 @@ describe('createCustomContentTemplateResolver — ES|QL sampling failures', () =
     );
   });
 
+  describe('time range', () => {
+    const timePickerQuery = 'FROM logs | WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend';
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('samples over the time range it is given', async () => {
+      await resolve({
+        prompt: 'Show revenue',
+        esqlQueries: [timePickerQuery],
+        changedQueries: [true],
+        timeRange: { from: '2024-03-10T11:00:00.000Z', to: '2024-03-10T12:00:00.000Z' },
+      });
+
+      expect(mockEsqlQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          params: [{ _tstart: '2024-03-10T11:00:00.000Z' }, { _tend: '2024-03-10T12:00:00.000Z' }],
+        })
+      );
+    });
+
+    it('samples over the last five years when it is given none', async () => {
+      jest.useFakeTimers({ now: new Date('2024-03-10T12:00:00.000Z') });
+
+      await resolve({
+        prompt: 'Show revenue',
+        esqlQueries: [timePickerQuery],
+        changedQueries: [true],
+      });
+
+      expect(mockEsqlQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          params: [{ _tstart: '2019-03-10T12:00:00.000Z' }, { _tend: '2024-03-10T12:00:00.000Z' }],
+        })
+      );
+    });
+  });
+
   describe('control values', () => {
     const usesHost = 'FROM logs | WHERE host.name == ?host | STATS hits = COUNT(*)';
     const esqlVariables = [
@@ -347,6 +438,34 @@ describe('createCustomContentTemplateResolver — several queries', () => {
 
   beforeEach(() => {
     mockChatComplete.mockResolvedValue({ content: '<div>ok</div>' });
+  });
+
+  // A column that is a field of the index and one that is computed can look the same in a schema;
+  // only the text of the query tells them apart.
+  it('gives the model the text of a first query that is new or changing, before its schema', async () => {
+    mockEsqlQuery.mockResolvedValue(columnsFor('host'));
+
+    await resolve({
+      prompt: 'A list of hosts',
+      esqlQueries: ['FROM logs | EVAL host = UPPER(host)'],
+      changedQueries: [true],
+    });
+
+    const content = contentOf();
+    expect(content).toContain('FROM logs | EVAL host = UPPER(host)');
+    expect(content.indexOf('FROM logs')).toBeLessThan(content.indexOf('Data schema:'));
+  });
+
+  it('cuts the text of a first query that is very long', async () => {
+    mockEsqlQuery.mockResolvedValue(columnsFor('host'));
+
+    await resolve({
+      prompt: 'A list of hosts',
+      esqlQueries: [`FROM logs | WHERE host == "${'x'.repeat(5000)}"`],
+      changedQueries: [true],
+    });
+
+    expect(contentOf()).toContain('(truncated)');
   });
 
   it('runs none of the queries when refining a template whose queries are not changing', async () => {

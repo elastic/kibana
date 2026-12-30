@@ -15,8 +15,10 @@ import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { RedirectAppLinks } from '@kbn/shared-ux-link-redirect-app';
 import { RouteRenderer, RouterProvider } from '@kbn/typed-react-router-config';
 import { RouteBreadcrumbsContextProvider } from '../breadcrumbs/route_breadcrumbs_context';
+import { RemountOnRemoteClustersChange } from '../components/remote_clusters/remount_on_remote_clusters_change';
 import { digitalExperienceRouter } from '../routes';
 import type { DigitalExperienceStartDeps } from '../types';
+import { SessionsQueryRedirect } from './sessions_query_redirect';
 
 const router = digitalExperienceRouter as unknown as ComponentProps<
   typeof RouterProvider
@@ -44,14 +46,17 @@ export const renderApp = ({
             {/* In-app links (getUrlForApp hrefs) navigate through the app's history instead of
             reloading Kibana. */}
             <RedirectAppLinks coreStart={{ application: core.application }}>
-              {/* Outside the template's error boundary, so an invalid URL param reaches the
-              router's boundary, which removes it from the URL. */}
-              <RouteBreadcrumbsContextProvider>
-                {/* Unpadded, so each page's AppHeader spans the page; pages pad their own content. */}
-                <PageTemplate pageSectionProps={{ paddingSize: 'none' }}>
-                  <RouteRenderer />
-                </PageTemplate>
-              </RouteBreadcrumbsContextProvider>
+              {/* Clean up invalid Sessions list values before breadcrumbs and pages read them. */}
+              <SessionsQueryRedirect>
+                <RouteBreadcrumbsContextProvider>
+                  {/* Unpadded, so each page's AppHeader spans the page; pages pad their own content. */}
+                  <PageTemplate pageSectionProps={{ paddingSize: 'none' }}>
+                    <RemountOnRemoteClustersChange>
+                      <RouteRenderer />
+                    </RemountOnRemoteClustersChange>
+                  </PageTemplate>
+                </RouteBreadcrumbsContextProvider>
+              </SessionsQueryRedirect>
             </RedirectAppLinks>
           </div>
         </RouterProvider>

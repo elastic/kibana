@@ -9,7 +9,6 @@ import { useReducer, useCallback, useRef, useEffect } from 'react';
 import type { EuiThemeColorModeStandard, EuiThemeComputed } from '@elastic/eui';
 import type { AggregateQuery, Filter, Query, TimeRange, ProjectRouting } from '@kbn/es-query';
 import type { ESQLControlVariable } from '@kbn/esql-types';
-import { getEsQueryConfig } from '@kbn/data-plugin/public';
 import {
   getLinkBasePath,
   fetchEsqlData,
@@ -142,7 +141,6 @@ export const useEditFlyoutState = ({
           query,
           filters,
           esqlVariables,
-          esQueryConfig: getEsQueryConfig(core.uiSettings),
           now: nowProvider.get(),
         });
         if (!controller.signal.aborted) {
@@ -174,7 +172,6 @@ export const useEditFlyoutState = ({
       filters,
       esqlVariables,
       core.http,
-      core.uiSettings,
       search,
       nowProvider,
     ]
@@ -208,7 +205,6 @@ export const useEditFlyoutState = ({
             query,
             filters,
             esqlVariables,
-            esQueryConfig: getEsQueryConfig(core.uiSettings),
             now: nowProvider.get(),
           }
         );
@@ -244,7 +240,6 @@ export const useEditFlyoutState = ({
     filters,
     esqlVariables,
     core.http,
-    core.uiSettings,
     search,
     nowProvider,
     colorMode,

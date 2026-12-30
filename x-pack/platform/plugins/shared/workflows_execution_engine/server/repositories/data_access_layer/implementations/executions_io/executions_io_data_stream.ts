@@ -34,6 +34,7 @@ export const EXECUTIONS_IO_DATA_STREAM_DEFINITION = {
   mappings: EXECUTIONS_IO_DATA_STREAM_MAPPINGS,
 };
 
+/** Registers the executions IO data stream during plugin setup. */
 export function registerExecutionsIoDataStream(coreSetup: CoreSetup, dataRetention: string): void {
   coreSetup.dataStreams.registerDataStream({
     name: EXECUTIONS_IO_DATA_STREAM_DEFINITION.name,

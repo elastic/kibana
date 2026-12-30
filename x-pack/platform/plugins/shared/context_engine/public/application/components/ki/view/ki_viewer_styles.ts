@@ -29,6 +29,9 @@ export const useKiViewerStyles = () => {
         flex: `1 1 ${TITLE_MIN_WIDTH}`,
         minWidth: 0,
       }),
+      breadcrumb: css({
+        marginBottom: euiTheme.size.xs,
+      }),
       title: css({
         overflowWrap: 'anywhere',
       }),

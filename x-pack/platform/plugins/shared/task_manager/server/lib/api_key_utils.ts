@@ -79,6 +79,16 @@ export const getUiamApiKeySecret = (storedUiamApiKey: string): string => {
 };
 
 /**
+ * Whether a stored `uiamApiKey` holds a UIAM credential, in either shape
+ * {@link getUiamApiKeySecret} accepts.
+ *
+ * A value that was read from a saved object without being decrypted does not, and UIAM can never
+ * revoke a key with it: revocation authenticates as the key being revoked.
+ */
+export const isUsableUiamApiKey = (storedUiamApiKey: string): boolean =>
+  isUiamCredential(getUiamApiKeySecret(storedUiamApiKey));
+
+/**
  * Extracts the UIAM key id from a stored `uiamApiKey`, the counterpart to
  * {@link getUiamApiKeySecret}.
  *

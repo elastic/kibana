@@ -42,7 +42,6 @@ jest.mock('../../../hooks/use_kibana', () => ({
 const rule = {
   query: {
     id: 'q1',
-    type: 'match',
     title: 'Error rate',
     description: 'Errors',
     esql: { query: 'FROM logs-*' },

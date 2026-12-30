@@ -13,21 +13,21 @@ jest.mock('react-use/lib/useSessionStorage');
 jest.mock('../authenticate_and_deploy_step/use_onboarding_so', () => ({
   useOnboardingSO: jest.fn(),
 }));
-jest.mock('../../../..', () => ({
-  ...jest.requireActual('../../../..'),
+jest.mock('../../../../hooks/use_request/package_policy', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/package_policy'),
   sendGetPackagePolicies: jest.fn(),
 }));
 jest.mock('../../onboarding_flow_context', () => ({
   useOnboardingFlow: jest.fn(),
 }));
 
-import { sendGetPackagePolicies } from '../../../..';
+import { sendGetPackagePolicies } from '../../../../hooks/use_request/package_policy';
 import { useOnboardingFlow } from '../../onboarding_flow_context';
 import { useOnboardingSO } from '../authenticate_and_deploy_step/use_onboarding_so';
 import { getIncompleteInstances, useServiceSettings } from './use_service_settings';
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';
 import { AWS_SERVICES_MAP } from '../../aws_service_matrix';
-import type { RegistryVarsEntry } from '../../../../../common';
+import type { RegistryVarsEntry } from '../../../../../common/types/models/epm';
 
 const mockUseOnboardingFlow = useOnboardingFlow as jest.MockedFunction<typeof useOnboardingFlow>;
 const mockUseSessionStorage = useSessionStorage as jest.MockedFunction<typeof useSessionStorage>;

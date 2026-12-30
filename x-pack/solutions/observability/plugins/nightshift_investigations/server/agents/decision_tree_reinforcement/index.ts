@@ -21,9 +21,9 @@ import {
   DECISION_TREE_PROMPT_TOOLS,
   DECISION_TREE_SUBMIT_TOOL_ID,
 } from '../../tools/decision_tree';
+import { NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_ID } from '../../../common';
 
-export const NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_ID =
-  'significant-events.decision-tree-reinforcement';
+export { NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_ID };
 export const NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_TYPE_ID =
   'platform.sig_events.decision-tree-reinforcement-type';
 

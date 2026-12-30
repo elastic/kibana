@@ -8,7 +8,7 @@
  */
 import { Parser } from '@elastic/esql';
 import type { ESQLCallbacks } from '@kbn/esql-types';
-import { esqlCommandRegistry } from '../..';
+import { esqlCommandRegistry } from '../commands/registry';
 import { QueryColumns } from '.';
 
 const sourceColumns = [

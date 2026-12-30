@@ -10,7 +10,7 @@ import { schema } from '@kbn/config-schema';
 import type { RouteDependencies } from '../../../types';
 import { addBasePath } from '../../../services';
 
-function findMatchingNodes(stats: any, nodeAttrs: string): any {
+export function findMatchingNodes(stats: any, nodeAttrs: string): any {
   return Object.entries(stats.nodes).reduce((accum: any[], [nodeId, nodeStats]: [any, any]) => {
     const attributes = nodeStats.attributes || {};
     for (const [key, value] of Object.entries(attributes)) {

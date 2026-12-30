@@ -23,7 +23,7 @@ import type { Location } from '../registry/types';
  * the capabilities of the client-side engines grow.
  * https://github.com/elastic/elasticsearch/blob/main/x-pack/plugin/esql-core/src/main/java/org/elasticsearch/xpack/esql/core/type/DataType.java
  */
-export const dataTypes: readonly string[] = [
+const dataTypes: readonly string[] = [
   ...esqlFieldTypes,
   'null',
   'time_duration',
@@ -65,7 +65,7 @@ const arrayTypes: readonly string[] = [
   'date_nanos[]',
 ];
 
-export type ArrayType = (typeof arrayTypes)[number];
+type ArrayType = (typeof arrayTypes)[number];
 
 export function isArrayType(type: string): type is ArrayType {
   return arrayTypes.includes(type);
@@ -79,10 +79,8 @@ export enum FunctionDefinitionTypes {
   TIME_SERIES_AGG = 'time_series_agg',
 }
 
-export const grokSupportedDataTypes = ['int', 'long', 'double', 'float', 'boolean'] as const;
+const grokSupportedDataTypes = ['int', 'long', 'double', 'float', 'boolean'] as const;
 export type GrokDataType = (typeof grokSupportedDataTypes)[number];
-
-export type ReasonTypes = 'missingCommand' | 'unsupportedFunction' | 'unknownFunction';
 
 /**
  * This is the type of a parameter in a function definition.
@@ -97,14 +95,11 @@ export const isParameterType = (str: string | undefined): str is FunctionParamet
   str !== 'unsupported' &&
   (str === 'any' || dataTypes.includes(str) || arrayTypes.includes(str));
 
-export const isReturnType = (str: string | FunctionParameterType): str is FunctionReturnType =>
-  str !== 'unsupported' && (str === 'unknown' || str === 'any' || dataTypes.includes(str));
-
-export const parameterHintEntityTypes = ['inference_endpoint'] as const;
+const parameterHintEntityTypes = ['inference_endpoint'] as const;
 export type ParameterHintEntityType = (typeof parameterHintEntityTypes)[number];
 
-export const parameterHintKinds = ['entity', 'aggregation', 'constant'] as const;
-export type ParameterHintKind = (typeof parameterHintKinds)[number];
+const parameterHintKinds = ['entity', 'aggregation', 'constant'] as const;
+type ParameterHintKind = (typeof parameterHintKinds)[number];
 
 export interface ParameterHint {
   entityType?: ParameterHintEntityType;
@@ -162,16 +157,6 @@ export type ElasticsearchCommandOutputVariant = Record<
     default?: boolean;
   }
 >;
-
-export interface ElasticsearchSettingsDefinition {
-  name: string;
-  type: string;
-  serverlessOnly: boolean;
-  preview: boolean;
-  snapshotOnly: boolean;
-  description: string;
-  ignoreAsSuggestion?: boolean;
-}
 
 /**
  * This is the return type of a function definition.
@@ -233,7 +218,7 @@ export enum PromQLFunctionDefinitionTypes {
 
 export type PromQLFunctionParamType = 'instant_vector' | 'range_vector' | 'scalar' | 'string';
 
-export interface PromQLFunctionParameter {
+interface PromQLFunctionParameter {
   name: string;
   type: PromQLFunctionParamType;
   optional: boolean;
@@ -278,7 +263,7 @@ export interface Literals {
   description: string;
 }
 
-export interface ValidationErrors {
+interface ValidationErrors {
   wrongNumberArgsExact: {
     message: string;
     type: {
@@ -576,7 +561,7 @@ export interface ValidationErrors {
 export type ErrorTypes = keyof ValidationErrors;
 export type ErrorValues<K extends ErrorTypes> = ValidationErrors[K]['type'];
 
-export type ESQLDiagnosticData = ColumnTypeConflictDiagnosticData;
+type ESQLDiagnosticData = ColumnTypeConflictDiagnosticData;
 interface ColumnTypeConflictDiagnosticData {
   columnName: string;
   types: string[];
@@ -598,7 +583,7 @@ export interface ESQLMessage {
  */
 export const ESQL_COMMON_NUMERIC_TYPES = ['double', 'long', 'integer'] as const;
 
-export const ESQL_NUMERIC_DECIMAL_TYPES = [
+const ESQL_NUMERIC_DECIMAL_TYPES = [
   'double',
   'unsigned_long',
   'long',
@@ -612,10 +597,7 @@ export const ESQL_NUMBER_TYPES: readonly SupportedDataType[] = [
   ...ESQL_NUMERIC_DECIMAL_TYPES,
 ];
 
-export const ESQL_ARITHMETIC_TYPES: readonly string[] = [
-  ...ESQL_NUMBER_TYPES,
-  'aggregate_metric_double',
-];
+const ESQL_ARITHMETIC_TYPES: readonly string[] = [...ESQL_NUMBER_TYPES, 'aggregate_metric_double'];
 
 export function isNumericType(type: unknown): type is ESQLNumericLiteralType {
   return typeof type === 'string' && (type === 'decimal' || ESQL_NUMBER_TYPES.includes(type));

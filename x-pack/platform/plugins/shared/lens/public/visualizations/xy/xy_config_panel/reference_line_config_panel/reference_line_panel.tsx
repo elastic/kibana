@@ -154,7 +154,7 @@ function getFillPositionOptions({ isHorizontal, axisMode }: LabelConfigurationOp
   ];
 }
 
-export const FillSetting = ({
+const FillSetting = ({
   currentConfig,
   setConfig,
   isHorizontal,

@@ -15,4 +15,4 @@ Status: the saved object, the `xpack.slo.sliRetention` override and the resolver
 - Removing an override restores the stored value, or the default when nothing was ever stored.
 - An override must be set identically on every Kibana node. A task applies the value of the node it runs on.
 - Every config override needs an ECH user-settings allow-list entry before customers can set it.
-- Future global settings, such as the SLI index rounding, follow the same rule. This reverses the rejection of a `kibana.yml` rounding setting made during the rollover design.
+- Future global settings follow the same rule. The SLI index rounding ships without an override ([ADR 0002](./0002_rounding_schedule_ownership.md)); one added later follows this rule.

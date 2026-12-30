@@ -7,9 +7,9 @@
 
 import React from 'react';
 import { EuiIcon, EuiSkeletonRectangle, useEuiTheme } from '@elastic/eui';
-import { useGetPackageInfoByKeyQuery } from '../../../..';
-import { epmRouteService } from '../../../../../common';
-import type { PackageSpecIcon } from '../../../../../common';
+import { useGetPackageInfoByKeyQuery } from '../../../../hooks/use_request/epm';
+import { epmRouteService } from '../../../../../common/services/routes';
+import type { PackageSpecIcon } from '../../../../../common/types/models/package_spec';
 
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { CoreStart } from '@kbn/core/public';

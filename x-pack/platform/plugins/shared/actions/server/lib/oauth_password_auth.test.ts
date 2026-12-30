@@ -124,6 +124,7 @@ describe('OAuth password authentication', () => {
     await expect((await configure()).get(`${origin}/api/indicator/types`)).rejects.toThrow();
     expect(connectorTokenClient.deleteConnectorTokens).toHaveBeenCalledWith({
       connectorId: 'connector',
+      tokenType: 'access_token',
     });
 
     nock(origin)

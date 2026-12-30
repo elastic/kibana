@@ -63,7 +63,7 @@ describe('source helpers', () => {
         isServerless: true,
       })
     ).toBe(
-      'https://cluster.ingest.us-central1.gcp.elastic.cloud/inputs/prometheus-remote-write/prometheus-remote-write-prod-app-metrics-abc123/api/v1/write'
+      'https://cluster.ingest.us-central1.gcp.elastic.cloud/sources/prometheus-remote-write/prometheus-remote-write-prod-app-metrics-abc123/api/v1/write'
     );
   });
 
@@ -78,11 +78,11 @@ describe('source helpers', () => {
     ).toEqual([
       {
         id: 'logs',
-        url: 'https://cluster.ingest.elastic.cloud/inputs/otlp/otlp-prod-app-logs-abc123/v1/logs',
+        url: 'https://cluster.ingest.elastic.cloud/sources/otlp/otlp-prod-app-logs-abc123/v1/logs',
       },
       {
         id: 'traces',
-        url: 'https://cluster.ingest.elastic.cloud/inputs/otlp/otlp-prod-app-logs-abc123/v1/traces',
+        url: 'https://cluster.ingest.elastic.cloud/sources/otlp/otlp-prod-app-logs-abc123/v1/traces',
       },
     ]);
   });
@@ -97,15 +97,15 @@ describe('source helpers', () => {
     ).toEqual([
       {
         id: 'logs',
-        url: 'https://cluster.ingest.elastic.cloud/inputs/otlp/otlp-prod-app-logs-abc123/v1/logs',
+        url: 'https://cluster.ingest.elastic.cloud/sources/otlp/otlp-prod-app-logs-abc123/v1/logs',
       },
       {
         id: 'metrics',
-        url: 'https://cluster.ingest.elastic.cloud/inputs/otlp/otlp-prod-app-logs-abc123/v1/metrics',
+        url: 'https://cluster.ingest.elastic.cloud/sources/otlp/otlp-prod-app-logs-abc123/v1/metrics',
       },
       {
         id: 'traces',
-        url: 'https://cluster.ingest.elastic.cloud/inputs/otlp/otlp-prod-app-logs-abc123/v1/traces',
+        url: 'https://cluster.ingest.elastic.cloud/sources/otlp/otlp-prod-app-logs-abc123/v1/traces',
       },
     ]);
   });
@@ -119,15 +119,15 @@ describe('source helpers', () => {
       })
     ).toEqual(
       expect.objectContaining({
-        endpoint: 'https://cluster.ingest.elastic.cloud/inputs/elasticsearch/orders/_bulk',
+        endpoint: 'https://cluster.ingest.elastic.cloud/sources/elasticsearch/orders/_bulk',
         endpoints: [
           {
             id: 'bulk',
-            url: 'https://cluster.ingest.elastic.cloud/inputs/elasticsearch/orders/_bulk',
+            url: 'https://cluster.ingest.elastic.cloud/sources/elasticsearch/orders/_bulk',
           },
           {
             id: 'bulkTarget',
-            url: 'https://cluster.ingest.elastic.cloud/inputs/elasticsearch/orders/<target>/_bulk',
+            url: 'https://cluster.ingest.elastic.cloud/sources/elasticsearch/orders/<target>/_bulk',
           },
         ],
         isAvailable: true,
@@ -301,11 +301,11 @@ describe('source helpers', () => {
       })
     ).toEqual({
       endpoint:
-        'https://cluster.ingest.elastic.cloud/inputs/prometheus-remote-write/source-id/api/v1/write',
+        'https://cluster.ingest.elastic.cloud/sources/prometheus-remote-write/source-id/api/v1/write',
       endpoints: [
         {
           id: 'default',
-          url: 'https://cluster.ingest.elastic.cloud/inputs/prometheus-remote-write/source-id/api/v1/write',
+          url: 'https://cluster.ingest.elastic.cloud/sources/prometheus-remote-write/source-id/api/v1/write',
         },
       ],
       apiKeyStrategy: 'source_scoped',

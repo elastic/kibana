@@ -7,9 +7,12 @@
 
 import { renderHook, waitFor } from '@testing-library/react';
 
-jest.mock('../../../..', () => ({ sendGetCloudOnboardingDeployment: jest.fn() }));
+jest.mock('../../../../hooks/use_request/cloud_onboarding_deployment', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/cloud_onboarding_deployment'),
+  sendGetCloudOnboardingDeployment: jest.fn(),
+}));
 
-import { sendGetCloudOnboardingDeployment } from '../../../..';
+import { sendGetCloudOnboardingDeployment } from '../../../../hooks/use_request/cloud_onboarding_deployment';
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';
 import type { ServiceInstance } from '../service_settings_step/use_service_settings';
 import { useOnboardingDriftDetection } from './use_onboarding_drift_detection';

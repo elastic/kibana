@@ -10,6 +10,7 @@ import {
   SyncPrivateLocationMonitorsTask,
   runSynPrivateLocationMonitorsTaskSoon,
   runTaskPerPrivateLocation,
+  runTasksForPrivateLocations,
   DEFAULT_TASK_SCHEDULE,
   FAILED_RUN_RETRY_DELAY_MS,
   MAX_FAILED_RUN_RETRIES,
@@ -100,11 +101,18 @@ describe('SyncPrivateLocationMonitorsTask', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockTaskManagerStart.fetch.mockResolvedValue({ docs: [], versionMap: new Map() });
+    mockTaskManagerStart.bulkGet.mockResolvedValue([]);
+    mockTaskManagerStart.bulkRemove.mockResolvedValue({ saved_objects: [] } as any);
     task = new SyncPrivateLocationMonitorsTask(
       mockServerSetup as any,
       mockSyntheticsMonitorClient as unknown as SyntheticsMonitorClient
     );
     mockSoClient.createInternalRepository.mockReturnValue(mockSoClient as any);
+    // The mock task state starts in 2023, so time zone offsets have changed since then.
+    jest
+      .spyOn(task.deployPackagePolicies, 'syncCronMonitorsAfterOffsetChange')
+      .mockResolvedValue({ failedMonitorIds: [] });
   });
 
   describe('constructor', () => {
@@ -114,7 +122,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
         'Synthetics:Sync-Private-Location-Monitors': expect.objectContaining({
           title: 'Synthetics Sync Private Location Monitors Task',
           description:
-            'This task syncs private location monitor package policies, handling maintenance window changes.',
+            'This task syncs private location monitor package policies, handling maintenance window and DST changes.',
           timeout: '10m',
           maxAttempts: 2,
           createTaskRunner: expect.any(Function),
@@ -187,7 +195,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
 
       expect(task.hasMWsChanged).toHaveBeenCalled();
       expect(mockLogger.debug).toHaveBeenCalledWith(
-        expect.stringContaining('No data has changed since last run')
+        expect.stringContaining('No data has changed since')
       );
       expect(mockSyntheticsMonitorClient.privateLocationAPI.editMonitors).not.toHaveBeenCalled();
       expect(result.error).toBeUndefined();
@@ -195,6 +203,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
         disableAutoSync: false,
         lastStartedAt: expect.anything(),
         lastSuccessfulSyncAt: expect.anything(),
+        cronSchedulesSyncedAt: result.state.lastStartedAt,
       });
     });
 
@@ -232,6 +241,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
         disableAutoSync: false,
         lastStartedAt: expect.anything(),
         lastSuccessfulSyncAt: expect.anything(),
+        cronSchedulesSyncedAt: result.state.lastStartedAt,
       });
     });
 
@@ -259,14 +269,19 @@ describe('SyncPrivateLocationMonitorsTask', () => {
       expect(result.state).toEqual({
         disableAutoSync: false,
         lastStartedAt: expect.anything(),
+        lastSyncedMwUpdatedAt: expect.any(String),
+        cronSchedulesSyncedAt: result.state.lastStartedAt,
         failedRunCount: 1,
       });
     });
 
-    it('retries a failed run in 5m and keeps the previous lastStartedAt', async () => {
+    it('retries a failed run in 5m and keeps the previous MW watermark', async () => {
       const initialLastStartedAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
       const taskInstance = {
-        ...getMockTaskInstance({ lastStartedAt: initialLastStartedAt }),
+        ...getMockTaskInstance({
+          lastStartedAt: initialLastStartedAt,
+          lastSyncedMwUpdatedAt: '2024-01-01T00:00:00.000Z',
+        }),
         startedAt: new Date(),
       };
       jest.spyOn(task, 'fetchMonitorMwsIds').mockResolvedValue(['mw-1']);
@@ -283,7 +298,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
       const before = Date.now();
       const result = await task.runTask({ taskInstance });
 
-      expect(result.state.lastStartedAt).toBe(initialLastStartedAt);
+      expect(result.state.lastSyncedMwUpdatedAt).toBe('2024-01-01T00:00:00.000Z');
       expect(result.state.failedRunCount).toBe(1);
       expect(scheduleOf(result)).toBeUndefined();
       expect(runAtOf(result)?.getTime()).toBeGreaterThanOrEqual(before + FAILED_RUN_RETRY_DELAY_MS);
@@ -295,6 +310,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
         ...getMockTaskInstance({
           failedRunCount: MAX_FAILED_RUN_RETRIES,
           lastStartedAt: previousLastStartedAt,
+          lastSyncedMwUpdatedAt: '2024-01-01T00:00:00.000Z',
         }),
         startedAt: new Date(),
       };
@@ -315,16 +331,19 @@ describe('SyncPrivateLocationMonitorsTask', () => {
       expect(runAtOf(result)).toBeUndefined();
       expect(result.state.failedRunCount).toBeUndefined();
       // the safety-net run must still see the edits the failed runs missed
-      expect(result.state.lastStartedAt).toBe(previousLastStartedAt);
+      expect(result.state.lastSyncedMwUpdatedAt).toBe('2024-01-01T00:00:00.000Z');
     });
 
     describe('lookback window', () => {
+      const previousWatermark = '2024-01-01T00:00:00.000Z';
+
       const runWithLastStartedAt = async (lastStartedAt: string) => {
         const hasMWsChangedSpy = jest.spyOn(task, 'hasMWsChanged').mockResolvedValue({
           hasMWsChanged: false,
           updatedMWs: [],
           missingMWIds: [],
           maintenanceWindows: [],
+          latestMwUpdatedAt: undefined,
         });
         jest.spyOn(task, 'fetchMonitorMwsIds').mockResolvedValue(['mw-1']);
         jest.spyOn(task, 'haveMWsUpdatedSince').mockResolvedValue(false);
@@ -337,15 +356,20 @@ describe('SyncPrivateLocationMonitorsTask', () => {
           },
         ]);
 
-        await task.runTask({ taskInstance: getMockTaskInstance({ lastStartedAt }) });
+        await task.runTask({
+          taskInstance: getMockTaskInstance({
+            lastStartedAt,
+            lastSyncedMwUpdatedAt: previousWatermark,
+          }),
+        });
 
-        return hasMWsChangedSpy.mock.calls[0][0].lastStartedAt;
+        return hasMWsChangedSpy.mock.calls[0][0].changedSince;
       };
 
-      it('keeps the previous run start after an outage shorter than the lookback', async () => {
+      it('keeps the previous MW watermark after an outage shorter than the lookback', async () => {
         const previousRun = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
 
-        expect(await runWithLastStartedAt(previousRun)).toBe(previousRun);
+        expect(await runWithLastStartedAt(previousRun)).toBe(previousWatermark);
       });
 
       it('falls back to a 10 minute lookback after a long outage', async () => {
@@ -356,6 +380,141 @@ describe('SyncPrivateLocationMonitorsTask', () => {
 
         expect(new Date(lookback).getTime()).toBeGreaterThanOrEqual(before - 10 * 60 * 1000);
       });
+    });
+
+    // A window's `updatedAt` is stamped before its document is written, so a run can
+    // read the pre-edit document. The watermark must stay behind that edit.
+    it('still deploys an edit the previous run read too early', async () => {
+      const privateLocation = {
+        id: 'pl-1',
+        label: 'Private Location 1',
+        isServiceManaged: false,
+        agentPolicyId: 'policy-1',
+      };
+      const beforeEdit = [{ id: 'mw-1', updatedAt: '2024-06-01T09:00:00.000Z' }];
+      const afterEdit = [{ id: 'mw-1', updatedAt: '2024-06-01T09:59:59.000Z' }];
+
+      jest.spyOn(task, 'fetchMonitorMwsIds').mockResolvedValue(['mw-1']);
+      jest
+        .spyOn(getPrivateLocationsModule, 'getPrivateLocations')
+        .mockResolvedValue([privateLocation]);
+      const syncSpy = jest
+        .spyOn(task.deployPackagePolicies, 'syncPackagePoliciesForMws')
+        .mockResolvedValue(undefined);
+      mockSyntheticsMonitorClient.getMaintenanceWindows = jest
+        .fn()
+        .mockResolvedValueOnce(beforeEdit)
+        .mockResolvedValue(afterEdit);
+
+      const collidingRun = await task.runTask({
+        taskInstance: {
+          ...getMockTaskInstance({
+            lastStartedAt: new Date().toISOString(),
+            lastSyncedMwUpdatedAt: beforeEdit[0].updatedAt,
+          }),
+          startedAt: new Date(),
+        },
+      });
+
+      expect(syncSpy).not.toHaveBeenCalled();
+      expect(collidingRun.state.lastSyncedMwUpdatedAt).toBe(beforeEdit[0].updatedAt);
+      // the edit became readable while the run was finishing
+      expect(runAtOf(collidingRun)).toBeInstanceOf(Date);
+
+      const nextRun = await task.runTask({
+        taskInstance: {
+          ...getMockTaskInstance(collidingRun.state),
+          startedAt: new Date(),
+        },
+      });
+
+      expect(syncSpy).toHaveBeenCalledWith(expect.objectContaining({ updatedMWs: afterEdit }));
+      expect(nextRun.state.lastSyncedMwUpdatedAt).toBe(afterEdit[0].updatedAt);
+      expect(runAtOf(nextRun)).toBeUndefined();
+    });
+
+    it('falls back to lastStartedAt for legacy task state without a watermark', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2024-06-01T10:00:00.000Z'));
+      try {
+        const privateLocation = {
+          id: 'pl-1',
+          label: 'Private Location 1',
+          isServiceManaged: false,
+          agentPolicyId: 'policy-1',
+        };
+        const editedMw = [{ id: 'mw-1', updatedAt: '2024-06-01T09:30:00.000Z' }];
+
+        jest.spyOn(task, 'fetchMonitorMwsIds').mockResolvedValue(['mw-1']);
+        jest
+          .spyOn(getPrivateLocationsModule, 'getPrivateLocations')
+          .mockResolvedValue([privateLocation]);
+        const syncSpy = jest
+          .spyOn(task.deployPackagePolicies, 'syncPackagePoliciesForMws')
+          .mockResolvedValue(undefined);
+        mockSyntheticsMonitorClient.getMaintenanceWindows = jest.fn().mockResolvedValue(editedMw);
+
+        const result = await task.runTask({
+          taskInstance: {
+            ...getMockTaskInstance({ lastStartedAt: '2024-06-01T09:00:00.000Z' }),
+            startedAt: new Date(),
+          },
+        });
+
+        expect(syncSpy).toHaveBeenCalledWith(expect.objectContaining({ updatedMWs: editedMw }));
+        expect(result.state.lastSyncedMwUpdatedAt).toBe(editedMw[0].updatedAt);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('retains the bootstrap lookback boundary across a failed run and its 5m retry', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2024-06-01T10:00:00.000Z'));
+      try {
+        const privateLocation = {
+          id: 'pl-1',
+          label: 'Private Location 1',
+          isServiceManaged: false,
+          agentPolicyId: 'policy-1',
+        };
+        const editedMw = [{ id: 'mw-1', updatedAt: '2024-06-01T09:51:00.000Z' }];
+
+        jest.spyOn(task, 'fetchMonitorMwsIds').mockResolvedValue(['mw-1']);
+        jest
+          .spyOn(getPrivateLocationsModule, 'getPrivateLocations')
+          .mockResolvedValue([privateLocation]);
+        const syncSpy = jest
+          .spyOn(task.deployPackagePolicies, 'syncPackagePoliciesForMws')
+          .mockRejectedValueOnce(new Error('transient deploy failure'))
+          .mockResolvedValueOnce(undefined);
+        mockSyntheticsMonitorClient.getMaintenanceWindows = jest.fn().mockResolvedValue(editedMw);
+
+        const failedRun = await task.runTask({
+          taskInstance: {
+            ...getMockTaskInstance({ lastStartedAt: undefined }),
+            startedAt: new Date(),
+          },
+        });
+
+        expect(failedRun.error).toBeDefined();
+        expect(failedRun.state.lastSyncedMwUpdatedAt).toBe('2024-06-01T09:50:00.000Z');
+        expect(runAtOf(failedRun)).toEqual(new Date('2024-06-01T10:05:00.000Z'));
+
+        jest.setSystemTime(new Date('2024-06-01T10:05:00.000Z'));
+
+        const retryRun = await task.runTask({
+          taskInstance: {
+            ...getMockTaskInstance(failedRun.state),
+            startedAt: new Date(),
+          },
+        });
+
+        expect(retryRun.error).toBeUndefined();
+        expect(syncSpy).toHaveBeenCalledTimes(2);
+        expect(syncSpy).toHaveBeenLastCalledWith(expect.objectContaining({ updatedMWs: editedMw }));
+        expect(retryRun.state.lastSyncedMwUpdatedAt).toBe(editedMw[0].updatedAt);
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     describe('lastSuccessfulSyncAt', () => {
@@ -380,6 +539,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
           updatedMWs: [],
           missingMWIds: [],
           maintenanceWindows: [],
+          latestMwUpdatedAt: undefined,
         });
         jest.spyOn(task, 'haveMWsUpdatedSince').mockResolvedValue(false);
         jest
@@ -435,6 +595,128 @@ describe('SyncPrivateLocationMonitorsTask', () => {
         });
 
         expect(result.state.lastSuccessfulSyncAt).toBe(previousSuccess);
+      });
+    });
+
+    describe('cron monitors after a UTC offset change', () => {
+      const runFrom = (
+        cronSchedulesSyncedAt: string,
+        startedAt: string,
+        state = {},
+        monitorMwsIds: string[] = []
+      ) => {
+        jest.spyOn(task, 'fetchMonitorMwsIds').mockResolvedValue(monitorMwsIds);
+        jest.spyOn(getPrivateLocationsModule, 'getPrivateLocations').mockResolvedValue([
+          {
+            id: 'pl-1',
+            label: 'Private Location 1',
+            isServiceManaged: false,
+            agentPolicyId: 'policy-1',
+          },
+        ]);
+        return task.runTask({
+          taskInstance: {
+            ...getMockTaskInstance({ lastStartedAt: startedAt, cronSchedulesSyncedAt, ...state }),
+            startedAt: new Date(startedAt),
+          },
+        });
+      };
+
+      it('deploys cron monitors again when a DST change happened since the last sync', async () => {
+        // US clocks moved forward on 2026-03-08.
+        const result = await runFrom('2026-03-07T12:00:00.000Z', '2026-03-08T12:00:00.000Z');
+
+        expect(task.deployPackagePolicies.syncCronMonitorsAfterOffsetChange).toHaveBeenCalledWith(
+          expect.objectContaining({
+            fromMs: Date.parse('2026-03-07T12:00:00.000Z'),
+            toMs: Date.parse('2026-03-08T12:00:00.000Z'),
+          })
+        );
+        expect(result.state.cronSchedulesSyncedAt).toBe('2026-03-08T12:00:00.000Z');
+      });
+
+      it('does not look at monitors when no UTC offset changed', async () => {
+        const result = await runFrom('2026-06-10T10:00:00.000Z', '2026-06-10T11:00:00.000Z');
+
+        expect(task.deployPackagePolicies.syncCronMonitorsAfterOffsetChange).not.toHaveBeenCalled();
+        expect(result.state.cronSchedulesSyncedAt).toBe('2026-06-10T11:00:00.000Z');
+      });
+
+      it('keeps the previous sync time when deploying throws, and still syncs maintenance windows', async () => {
+        jest
+          .spyOn(task.deployPackagePolicies, 'syncCronMonitorsAfterOffsetChange')
+          .mockRejectedValue(new Error('Fleet unavailable'));
+
+        const result = await runFrom('2026-03-07T12:00:00.000Z', '2026-03-08T12:00:00.000Z');
+
+        expect(result.error).toBeUndefined();
+        expect(task.fetchMonitorMwsIds).toHaveBeenCalled();
+        expect(mockLogger.error).toHaveBeenCalledWith(
+          'Sync of cron monitors after a UTC offset change failed: Fleet unavailable'
+        );
+        expect(result.state.cronSchedulesSyncedAt).toBe('2026-03-07T12:00:00.000Z');
+      });
+
+      it('advances the sync time and keeps only the monitors that were not deployed', async () => {
+        jest
+          .spyOn(task.deployPackagePolicies, 'syncCronMonitorsAfterOffsetChange')
+          .mockResolvedValue({ failedMonitorIds: ['m1'] });
+
+        const result = await runFrom('2026-03-07T12:00:00.000Z', '2026-03-08T12:00:00.000Z');
+
+        expect(result.error).toBeUndefined();
+        expect(result.state.cronSchedulesSyncedAt).toBe('2026-03-08T12:00:00.000Z');
+        expect(result.state.failedCronMonitorIds).toEqual(['m1']);
+      });
+
+      it('retries the monitors that failed before when no UTC offset changed', async () => {
+        const result = await runFrom('2026-06-10T10:00:00.000Z', '2026-06-10T11:00:00.000Z', {
+          failedCronMonitorIds: ['m1'],
+        });
+
+        expect(task.deployPackagePolicies.syncCronMonitorsAfterOffsetChange).toHaveBeenCalledWith(
+          expect.objectContaining({ retryMonitorIds: ['m1'] })
+        );
+        expect(result.state.cronSchedulesSyncedAt).toBe('2026-06-10T11:00:00.000Z');
+        expect(result.state.failedCronMonitorIds).toBeUndefined();
+      });
+
+      it('drops monitors a retry deployed, even when the maintenance window sync fails after it', async () => {
+        jest.spyOn(task, 'hasMWsChanged').mockRejectedValue(new Error('MW sync failed'));
+
+        const result = await runFrom(
+          '2026-06-10T10:00:00.000Z',
+          '2026-06-10T11:00:00.000Z',
+          { failedCronMonitorIds: ['m1'] },
+          ['mw-1']
+        );
+
+        expect(result.error).toEqual(new Error('MW sync failed'));
+        expect(result.state.failedCronMonitorIds).toBeUndefined();
+      });
+
+      it('keeps the cron result when the maintenance window sync fails after it', async () => {
+        jest
+          .spyOn(task.deployPackagePolicies, 'syncCronMonitorsAfterOffsetChange')
+          .mockResolvedValue({ failedMonitorIds: ['m1'] });
+        jest.spyOn(task, 'hasMWsChanged').mockRejectedValue(new Error('MW sync failed'));
+
+        const result = await runFrom('2026-03-07T12:00:00.000Z', '2026-03-08T12:00:00.000Z', {}, [
+          'mw-1',
+        ]);
+
+        expect(result.error).toEqual(new Error('MW sync failed'));
+        expect(result.state.cronSchedulesSyncedAt).toBe('2026-03-08T12:00:00.000Z');
+        expect(result.state.failedCronMonitorIds).toEqual(['m1']);
+      });
+
+      it('does not deploy while auto sync is disabled, and keeps the previous sync time', async () => {
+        const result = await runFrom('2026-03-07T12:00:00.000Z', '2026-03-08T12:00:00.000Z', {
+          disableAutoSync: true,
+        });
+
+        expect(task.deployPackagePolicies.syncCronMonitorsAfterOffsetChange).not.toHaveBeenCalled();
+        expect(result.state.cronSchedulesSyncedAt).toBe('2026-03-07T12:00:00.000Z');
       });
     });
 
@@ -761,6 +1043,182 @@ describe('SyncPrivateLocationMonitorsTask', () => {
       expect(result.error).toBeDefined();
       expect(scheduleOf(result)).toBeUndefined();
     });
+
+    it('prunes older duplicate idle tasks for the same location before syncing, keeping newer tasks and agent-policy moves', async () => {
+      const startedAt = new Date('2026-12-24T12:00:00.000Z');
+      const taskInstance = {
+        ...getMockTaskInstance({ privateLocationId: 'pl-1' }),
+        id: 'current-task',
+        startedAt,
+      };
+      (mockServerSetup.coreStart.savedObjects as any).createInternalRepository = jest
+        .fn()
+        .mockReturnValue(mockSoClient as any);
+      jest.spyOn(getPrivateLocationsModule, 'getPrivateLocations').mockResolvedValue([
+        {
+          id: 'pl-1',
+          label: 'Private Location 1',
+          isServiceManaged: false,
+          agentPolicyId: 'policy-1',
+        },
+      ]);
+      const syncSpy = jest
+        .spyOn(task.deployPackagePolicies, 'syncAllPackagePolicies')
+        .mockResolvedValue({ failedCreatesBySpace: [] });
+
+      mockTaskManagerStart.fetch.mockResolvedValue({
+        docs: [
+          taskManagerMock.createTask({
+            id: 'current-task',
+            scheduledAt: new Date('2026-12-23T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+          taskManagerMock.createTask({
+            id: 'dup-old-1',
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+          taskManagerMock.createTask({
+            id: 'dup-old-2',
+            scheduledAt: startedAt,
+            state: { privateLocationId: 'pl-1' },
+          }),
+          taskManagerMock.createTask({
+            id: 'just-claimed-sibling',
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+          taskManagerMock.createTask({
+            id: 'newer-request',
+            scheduledAt: new Date('2026-12-24T12:00:01.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+          taskManagerMock.createTask({
+            id: 'move-task-keep',
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1', previousAgentPolicyId: 'old-ap' },
+          }),
+          taskManagerMock.createTask({
+            id: 'other-location',
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-2' },
+          }),
+          taskManagerMock.createTask({
+            id: 'singleton-keep',
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { lastStartedAt: '2026-12-20T00:00:00.000Z' },
+          }),
+        ],
+        versionMap: new Map(),
+      });
+      mockTaskManagerStart.bulkGet.mockResolvedValue([
+        {
+          tag: 'ok',
+          value: taskManagerMock.createTask({
+            id: 'current-task',
+            status: TaskStatus.Running,
+            scheduledAt: new Date('2026-12-23T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+        },
+        {
+          tag: 'ok',
+          value: taskManagerMock.createTask({
+            id: 'dup-old-1',
+            status: TaskStatus.Idle,
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+        },
+        {
+          tag: 'ok',
+          value: taskManagerMock.createTask({
+            id: 'dup-old-2',
+            status: TaskStatus.Idle,
+            scheduledAt: startedAt,
+            state: { privateLocationId: 'pl-1' },
+          }),
+        },
+        {
+          tag: 'ok',
+          value: taskManagerMock.createTask({
+            id: 'just-claimed-sibling',
+            status: TaskStatus.Running,
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+        },
+        {
+          tag: 'ok',
+          value: taskManagerMock.createTask({
+            id: 'newer-request',
+            status: TaskStatus.Idle,
+            scheduledAt: new Date('2026-12-24T12:00:01.000Z'),
+            state: { privateLocationId: 'pl-1' },
+          }),
+        },
+        {
+          tag: 'ok',
+          value: taskManagerMock.createTask({
+            id: 'move-task-keep',
+            status: TaskStatus.Idle,
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-1', previousAgentPolicyId: 'old-ap' },
+          }),
+        },
+        {
+          tag: 'ok',
+          value: taskManagerMock.createTask({
+            id: 'other-location',
+            status: TaskStatus.Idle,
+            scheduledAt: new Date('2026-12-20T00:00:00.000Z'),
+            state: { privateLocationId: 'pl-2' },
+          }),
+        },
+      ]);
+
+      const result = await task.runTask({ taskInstance });
+
+      expect(result.error).toBeUndefined();
+      expect(mockTaskManagerStart.bulkGet).toHaveBeenCalledWith([
+        'current-task',
+        'dup-old-1',
+        'dup-old-2',
+        'just-claimed-sibling',
+        'newer-request',
+        'move-task-keep',
+        'other-location',
+      ]);
+      expect(mockTaskManagerStart.bulkRemove).toHaveBeenCalledWith(['dup-old-1', 'dup-old-2']);
+      expect(mockTaskManagerStart.bulkRemove.mock.invocationCallOrder[0]).toBeLessThan(
+        syncSpy.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('still syncs if pruning duplicate idle tasks fails', async () => {
+      const taskInstance = getMockTaskInstance({ privateLocationId: 'pl-1' });
+      (mockServerSetup.coreStart.savedObjects as any).createInternalRepository = jest
+        .fn()
+        .mockReturnValue(mockSoClient as any);
+      jest.spyOn(getPrivateLocationsModule, 'getPrivateLocations').mockResolvedValue([
+        {
+          id: 'pl-1',
+          label: 'Private Location 1',
+          isServiceManaged: false,
+          agentPolicyId: 'policy-1',
+        },
+      ]);
+      const syncSpy = jest
+        .spyOn(task.deployPackagePolicies, 'syncAllPackagePolicies')
+        .mockResolvedValue({ failedCreatesBySpace: [] });
+      mockTaskManagerStart.fetch.mockRejectedValueOnce(new Error('es unavailable'));
+
+      const result = await task.runTask({ taskInstance });
+
+      expect(result.error).toBeUndefined();
+      expect(mockLogger.warn).toHaveBeenCalled();
+      expect(syncSpy).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('hasAnyDataChanged', () => {
@@ -772,7 +1230,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
       const res = await task.hasMWsChanged({
         taskState: { lastTotalMWs: 1 } as any,
         soClient: mockSoClient as any,
-        lastStartedAt: new Date().toISOString(),
+        changedSince: new Date().toISOString(),
         monitorMwsIds: ['mw-1'],
       });
 
@@ -789,7 +1247,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
       const res = await task.hasMWsChanged({
         taskState: taskState as any,
         soClient: mockSoClient as any,
-        lastStartedAt: new Date().toISOString(),
+        changedSince: new Date().toISOString(),
         monitorMwsIds: ['mw-1'],
       });
 
@@ -806,7 +1264,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
 
       const { hasMWsChanged } = await task.hasMWsChanged({
         soClient: mockSoClient as any,
-        lastStartedAt: '2024-01-01T00:00:00.000Z',
+        changedSince: '2024-01-01T00:00:00.000Z',
         taskState: {
           lastTotalMWs: 5,
         } as any,
@@ -821,7 +1279,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
 
       const { hasMWsChanged } = await task.hasMWsChanged({
         soClient: mockSoClient as any,
-        lastStartedAt: '...',
+        changedSince: '...',
         taskState: {
           lastTotalMWs: 5,
         } as any,
@@ -839,7 +1297,7 @@ describe('SyncPrivateLocationMonitorsTask', () => {
 
       const { hasMWsChanged } = await task.hasMWsChanged({
         soClient: mockSoClient as any,
-        lastStartedAt: '2023-02-01T00:00:00.000Z',
+        changedSince: '2023-02-01T00:00:00.000Z',
         taskState: {
           lastTotalMWs: 5,
         } as any,
@@ -888,10 +1346,14 @@ describe('SyncPrivateLocationMonitorsTask', () => {
       // Mocking the return of getAllMonitorConfigs
       jest.spyOn(task.deployPackagePolicies, 'getAllMonitorConfigs').mockResolvedValue({
         configsBySpaces: {
-          space1: [{ id: 'm1', locations: [{ name: 'pl-1', isServiceManaged: false }] }],
+          space1: [
+            {
+              config: { id: 'm1', locations: [{ name: 'pl-1', isServiceManaged: false }] },
+              globalParams: { global: 'param' },
+            },
+          ],
         },
         monitorSpaceIds: new Set(['space1']),
-        paramsBySpace: { space1: { global: 'param' } },
         maintenanceWindows: [],
       } as any);
 
@@ -919,10 +1381,9 @@ describe('SyncPrivateLocationMonitorsTask', () => {
     it('should not call editMonitors if no monitors are on private locations', async () => {
       jest.spyOn(task.deployPackagePolicies, 'getAllMonitorConfigs').mockResolvedValue({
         configsBySpaces: {
-          space1: [{ id: 'm1', locations: [] }],
+          space1: [{ config: { id: 'm1', locations: [] }, globalParams: {} }],
         },
         spaceIds: new Set(['space1']),
-        paramsBySpace: {},
         maintenanceWindows: [],
       } as any);
 
@@ -1024,19 +1485,93 @@ describe('SyncPrivateLocationMonitorsTask', () => {
 });
 
 describe('runTaskPerPrivateLocation', () => {
+  const mockIdleTasks = (tasks: Array<ReturnType<typeof taskManagerMock.createTask>>) => {
+    mockTaskManagerStart.fetch.mockResolvedValue({ docs: tasks, versionMap: new Map() });
+    mockTaskManagerStart.bulkGet.mockResolvedValue(
+      tasks
+        .filter((doc) => Boolean((doc.state as any)?.privateLocationId))
+        .map((value) => ({ tag: 'ok' as const, value }))
+    );
+  };
+
   beforeEach(() => {
     jest.clearAllMocks();
+    mockIdleTasks([]);
   });
 
-  it('schedules a one-shot task for the location', async () => {
+  it('schedules a one-shot task for the location when no idle task is queued', async () => {
     await runTaskPerPrivateLocation({ server: mockServerSetup as any, privateLocationId: 'pl-1' });
 
+    expect(mockTaskManagerStart.fetch).toHaveBeenCalledWith({
+      size: 1000,
+      query: {
+        bool: {
+          filter: [
+            { term: { 'task.taskType': 'Synthetics:Sync-Private-Location-Monitors' } },
+            { term: { 'task.status': TaskStatus.Idle } },
+          ],
+        },
+      },
+    });
+    expect(mockTaskManagerStart.bulkGet).not.toHaveBeenCalled();
     expect(mockTaskManagerStart.schedule).toHaveBeenCalledWith(
       expect.objectContaining({
         taskType: 'Synthetics:Sync-Private-Location-Monitors',
         state: { privateLocationId: 'pl-1' },
       })
     );
+  });
+
+  it('skips scheduling when an idle sync task for the same location is already queued', async () => {
+    mockIdleTasks([
+      taskManagerMock.createTask({
+        id: 'idle-1',
+        taskType: 'Synthetics:Sync-Private-Location-Monitors',
+        status: TaskStatus.Idle,
+        state: { privateLocationId: 'pl-1' },
+      }),
+    ]);
+
+    await runTaskPerPrivateLocation({ server: mockServerSetup as any, privateLocationId: 'pl-1' });
+
+    expect(mockTaskManagerStart.bulkGet).toHaveBeenCalledWith(['idle-1']);
+    expect(mockTaskManagerStart.schedule).not.toHaveBeenCalled();
+  });
+
+  it('still schedules when a stale search hit was already claimed or deleted in realtime bulkGet', async () => {
+    const staleTask = taskManagerMock.createTask({
+      id: 'just-claimed',
+      taskType: 'Synthetics:Sync-Private-Location-Monitors',
+      status: TaskStatus.Idle,
+      state: { privateLocationId: 'pl-1' },
+    });
+    mockTaskManagerStart.fetch.mockResolvedValue({ docs: [staleTask], versionMap: new Map() });
+    mockTaskManagerStart.bulkGet.mockResolvedValue([
+      { tag: 'ok', value: { ...staleTask, status: TaskStatus.Running } },
+    ]);
+
+    await runTaskPerPrivateLocation({ server: mockServerSetup as any, privateLocationId: 'pl-1' });
+
+    expect(mockTaskManagerStart.schedule).toHaveBeenCalledTimes(1);
+  });
+
+  it('still schedules when only another location or the recurring singleton is idle', async () => {
+    mockIdleTasks([
+      taskManagerMock.createTask({
+        taskType: 'Synthetics:Sync-Private-Location-Monitors',
+        status: TaskStatus.Idle,
+        state: { lastStartedAt: '2026-01-01T00:00:00.000Z' },
+      }),
+      taskManagerMock.createTask({
+        taskType: 'Synthetics:Sync-Private-Location-Monitors',
+        status: TaskStatus.Idle,
+        state: { privateLocationId: 'pl-other' },
+      }),
+    ]);
+
+    await runTaskPerPrivateLocation({ server: mockServerSetup as any, privateLocationId: 'pl-1' });
+
+    expect(mockTaskManagerStart.schedule).toHaveBeenCalledTimes(1);
   });
 
   it('carries the previous agent policy in the task state', async () => {
@@ -1051,6 +1586,113 @@ describe('runTaskPerPrivateLocation', () => {
         state: { privateLocationId: 'pl-1', previousAgentPolicyId: 'policy-old' },
       })
     );
+  });
+
+  it('still schedules an agent-policy move when the queued idle task has no matching previousAgentPolicyId', async () => {
+    mockIdleTasks([
+      taskManagerMock.createTask({
+        taskType: 'Synthetics:Sync-Private-Location-Monitors',
+        status: TaskStatus.Idle,
+        state: { privateLocationId: 'pl-1' },
+      }),
+    ]);
+
+    await runTaskPerPrivateLocation({
+      server: mockServerSetup as any,
+      privateLocationId: 'pl-1',
+      previousAgentPolicyId: 'policy-old',
+    });
+
+    expect(mockTaskManagerStart.schedule).toHaveBeenCalledWith(
+      expect.objectContaining({
+        state: { privateLocationId: 'pl-1', previousAgentPolicyId: 'policy-old' },
+      })
+    );
+  });
+
+  it('skips scheduling an agent-policy move when an idle task already carries the same previousAgentPolicyId', async () => {
+    mockIdleTasks([
+      taskManagerMock.createTask({
+        taskType: 'Synthetics:Sync-Private-Location-Monitors',
+        status: TaskStatus.Idle,
+        state: { privateLocationId: 'pl-1', previousAgentPolicyId: 'policy-old' },
+      }),
+    ]);
+
+    await runTaskPerPrivateLocation({
+      server: mockServerSetup as any,
+      privateLocationId: 'pl-1',
+      previousAgentPolicyId: 'policy-old',
+    });
+
+    expect(mockTaskManagerStart.schedule).not.toHaveBeenCalled();
+  });
+
+  it('still schedules if checking for existing idle tasks fails', async () => {
+    mockTaskManagerStart.fetch.mockRejectedValueOnce(new Error('es unavailable'));
+
+    await runTaskPerPrivateLocation({ server: mockServerSetup as any, privateLocationId: 'pl-1' });
+
+    expect(mockLogger.warn).toHaveBeenCalled();
+    expect(mockTaskManagerStart.schedule).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('runTasksForPrivateLocations', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockTaskManagerStart.fetch.mockResolvedValue({ docs: [], versionMap: new Map() });
+    mockTaskManagerStart.bulkGet.mockResolvedValue([]);
+  });
+
+  it('fetches idle sync tasks once and skips locations that already have one queued', async () => {
+    const queuedTask = taskManagerMock.createTask({
+      id: 'idle-pl1',
+      taskType: 'Synthetics:Sync-Private-Location-Monitors',
+      status: TaskStatus.Idle,
+      state: { privateLocationId: 'pl-1' },
+    });
+    mockTaskManagerStart.fetch.mockResolvedValue({ docs: [queuedTask], versionMap: new Map() });
+    mockTaskManagerStart.bulkGet.mockResolvedValue([{ tag: 'ok', value: queuedTask }]);
+
+    await runTasksForPrivateLocations({
+      server: mockServerSetup as any,
+      privateLocationIds: ['pl-1', 'pl-2'],
+    });
+
+    expect(mockTaskManagerStart.fetch).toHaveBeenCalledTimes(1);
+    expect(mockTaskManagerStart.bulkGet).toHaveBeenCalledTimes(1);
+    expect(mockTaskManagerStart.schedule).toHaveBeenCalledTimes(1);
+    expect(mockTaskManagerStart.schedule).toHaveBeenCalledWith(
+      expect.objectContaining({ state: { privateLocationId: 'pl-2' } })
+    );
+  });
+
+  it('keeps scheduling the remaining locations when one fails to schedule', async () => {
+    mockTaskManagerStart.schedule.mockRejectedValueOnce(new Error('schedule failed'));
+
+    await expect(
+      runTasksForPrivateLocations({
+        server: mockServerSetup as any,
+        privateLocationIds: ['pl-1', 'pl-2'],
+      })
+    ).resolves.toBeUndefined();
+
+    expect(mockTaskManagerStart.schedule).toHaveBeenCalledTimes(2);
+    expect(mockTaskManagerStart.schedule).toHaveBeenLastCalledWith(
+      expect.objectContaining({ state: { privateLocationId: 'pl-2' } })
+    );
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      expect.stringContaining('Failed to schedule sync for private location [pl-1]'),
+      expect.anything()
+    );
+  });
+
+  it('does not query task manager when given no locations', async () => {
+    await runTasksForPrivateLocations({ server: mockServerSetup as any, privateLocationIds: [] });
+
+    expect(mockTaskManagerStart.fetch).not.toHaveBeenCalled();
+    expect(mockTaskManagerStart.schedule).not.toHaveBeenCalled();
   });
 });
 

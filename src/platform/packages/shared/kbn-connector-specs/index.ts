@@ -34,6 +34,7 @@ export {
 } from './src/connector_skills';
 export { getSandboxSupportedAuthTypeIds } from './src/get_sandbox_supported_auth_type_ids';
 export { getSandboxHosts } from './src/get_sandbox_hosts';
+export { getDeclaredTokenUrls, isDeclaredTokenUrl } from './src/declared_token_urls';
 export {
   connectorSpecHasEvents,
   connectorTypeHasInboundEvents,
@@ -57,7 +58,14 @@ export {
 export { SLACK_MESSAGE_EVENT_ID } from './src/specs/slack/constants';
 export { toSlackPlainText } from './src/specs/slack/message_text';
 export { buildSlackThreadUrl } from './src/specs/slack/thread_url';
-export { isToolAction, TEST_CONNECTOR_SUB_ACTION, buildSkill } from './src/connector_spec';
+export {
+  buildSkill,
+  getConnectorAuthType,
+  getSupportedActionNames,
+  isActionSupportedForAuthType,
+  isToolAction,
+  TEST_CONNECTOR_SUB_ACTION,
+} from './src/connector_spec';
 export type {
   ConnectorIngressContext,
   EventDefinition,
@@ -127,6 +135,7 @@ export {
 export { getMeta, setMeta, addMeta } from './src/connector_spec_ui';
 export type { BaseMetadata } from './src/connector_spec_ui';
 export { fromConnectorSpecSchema } from './src/lib/deserialize_connector_spec';
+export { getSchemaForAuthType } from './src/lib/get_schema_for_auth_type';
 export type { ConnectorZodSchema } from './src/lib/deserialize_connector_spec';
 export { narrowSecretsSchemaForAuthMode } from './src/lib/narrow_secrets_schema_for_auth_mode';
 export type {

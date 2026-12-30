@@ -38,7 +38,7 @@ spaceTest.describe(
 
     spaceTest.beforeEach(async ({ browserAuth }) => {
       // Asks for the workflow insights sub-feature, so only the Essentials tier can hide it.
-      await browserAuth.loginAsSecurityRole('endpoint_operations_analyst');
+      await browserAuth.loginAsEndpointOperationsAnalyst();
     });
 
     spaceTest.afterAll(async () => {

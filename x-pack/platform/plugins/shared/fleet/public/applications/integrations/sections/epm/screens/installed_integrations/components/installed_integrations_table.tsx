@@ -321,7 +321,7 @@ export const InstalledIntegrationsTable: React.FunctionComponent<{
               const showPendingReview = status === 'pending_upgrade_review' && review;
 
               if (!policyCount && !showPendingReview) {
-                return null;
+                return '-';
               }
 
               const isDisabled = !authz.fleet.readAgentPolicies;

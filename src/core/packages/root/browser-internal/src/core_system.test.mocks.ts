@@ -22,7 +22,7 @@ import { pluginsServiceMock } from '@kbn/core-plugins-browser-mocks';
 import { uiSettingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
 import { settingsServiceMock } from '@kbn/core-ui-settings-browser-mocks';
 import { renderingServiceMock } from '@kbn/core-rendering-browser-mocks';
-import { integrationsServiceMock } from '@kbn/core-integrations-browser-mocks';
+import { integrationsServiceMock } from '@kbn/core-integrations-browser/mocks';
 import { coreAppsMock } from '@kbn/core-apps-browser-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-browser-mocks';
 import { customBrandingServiceMock } from '@kbn/core-custom-branding-browser-mocks';
@@ -76,7 +76,9 @@ jest.doMock('@kbn/core-notifications-browser-internal', () => ({
 
 export const MockHttpService = httpServiceMock.create();
 export const HttpServiceConstructor = jest.fn().mockImplementation(() => MockHttpService);
+// `httpServiceMock` uses the real `BasePath`, so keep the actual exports.
 jest.doMock('@kbn/core-http-browser-internal', () => ({
+  ...jest.requireActual('@kbn/core-http-browser-internal'),
   HttpService: HttpServiceConstructor,
 }));
 
@@ -125,6 +127,9 @@ jest.doMock('@kbn/core-application-browser-internal', () => ({
 }));
 
 export const MockDocLinksService = docLinksServiceMock.create();
+// `docLinksServiceMock` builds its start contract lazily from the real `DocLinksService`, so build
+// it before `@kbn/core-doc-links-browser-internal` is mocked below.
+MockDocLinksService.start.mockReturnValue(docLinksServiceMock.createStartContract());
 export const DocLinksServiceConstructor = jest.fn().mockImplementation(() => MockDocLinksService);
 jest.doMock('@kbn/core-doc-links-browser-internal', () => ({
   DocLinksService: DocLinksServiceConstructor,
@@ -140,7 +145,7 @@ export const MockIntegrationsService = integrationsServiceMock.create();
 export const IntegrationsServiceConstructor = jest
   .fn()
   .mockImplementation(() => MockIntegrationsService);
-jest.doMock('@kbn/core-integrations-browser-internal', () => ({
+jest.doMock('@kbn/core-integrations-browser/internal', () => ({
   IntegrationsService: IntegrationsServiceConstructor,
 }));
 

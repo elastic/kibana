@@ -194,19 +194,16 @@ export class HasData {
         return true;
       });
 
-  private getIndices = async ({
-    http,
-    pattern,
-    showAllIndices,
-  }: {
-    http: HttpStart;
-    pattern: string;
-    showAllIndices: boolean;
-  }): Promise<IndicesResponseModified[]> =>
+  private getIndices = async (
+    http: HttpStart,
+    scope: 'local' | 'remote'
+  ): Promise<IndicesResponseModified[]> =>
     http
-      .get<IndicesResponse>(`/internal/index-pattern-management/resolve_index/${pattern}`, {
-        query: showAllIndices ? { expand_wildcards: 'all' } : undefined,
-      })
+      .get<IndicesResponse>(
+        scope === 'local'
+          ? '/internal/index-pattern-management/resolve_index/*'
+          : '/internal/index-pattern-management/resolve_index/*:*'
+      )
       .then((response) => {
         if (!response) {
           return [];
@@ -216,22 +213,14 @@ export class HasData {
       });
 
   private checkLocalESData = (http: HttpStart): Promise<boolean> =>
-    this.getIndices({
-      http,
-      pattern: '*',
-      showAllIndices: false,
-    })
+    this.getIndices(http, 'local')
       .then((dataSources: IndicesResponseModified[]) => {
         return dataSources.some(this.isUserDataSource);
       })
       .catch(() => this.getIndicesViaSearch({ http, pattern: '*', showAllIndices: false }));
 
   private checkRemoteESData = (http: HttpStart): Promise<boolean> =>
-    this.getIndices({
-      http,
-      pattern: '*:*',
-      showAllIndices: false,
-    })
+    this.getIndices(http, 'remote')
       .then((dataSources: IndicesResponseModified[]) => {
         return !!dataSources.filter(this.removeAliases).length;
       })

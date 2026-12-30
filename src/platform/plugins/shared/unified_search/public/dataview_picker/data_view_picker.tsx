@@ -16,6 +16,8 @@ import { ChangeDataView } from './change_dataview';
 export type ChangeDataViewTriggerProps = EuiButtonProps & {
   label: string;
   title?: string;
+  /** Overrides the generated DOM id of the trigger button. */
+  id?: string;
 };
 
 /** @public */

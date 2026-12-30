@@ -35,6 +35,9 @@ export const generateMaintenanceWindowEvents = ({
 
   const rRuleOptions = {
     ...rest,
+    // A schedule without freq is a one-time window. @kbn/rrule defaults freq to YEARLY,
+    // which would create a new event every year, so limit it to a single occurrence.
+    ...(rest.freq == null ? { count: 1 } : {}),
     dtstart: rRuleStartDate,
     until: until ? new Date(until) : null,
     wkst: null,

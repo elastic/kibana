@@ -7,12 +7,30 @@
 
 import { coreMock } from '@kbn/core/public/mocks';
 import type { ContentClient } from '@kbn/content-management-plugin/public';
+import { contentManagementMock } from '@kbn/content-management-plugin/public/mocks';
 import type { GraphWorkspaceSavedObject } from '../types';
-import { saveSavedWorkspace } from './saved_workspace_utils';
+import { findSavedWorkspace, saveSavedWorkspace } from './saved_workspace_utils';
 
 const core = coreMock.createStart();
 
 describe('saved_workspace_utils', () => {
+  describe('findSavedWorkspace', () => {
+    it.each([
+      { description: 'forwards the supplied limit', size: 30, expectedLimit: 30 },
+      { description: 'uses the default limit when omitted', size: undefined, expectedLimit: 100 },
+    ])('$description', async ({ size, expectedLimit }) => {
+      const { client: contentClient } = contentManagementMock.createStartContract();
+      jest.mocked(contentClient.search).mockResolvedValue({ hits: [], pagination: { total: 0 } });
+
+      await findSavedWorkspace({ contentClient, basePath: core.http.basePath }, 'workspace', size);
+
+      expect(contentClient.search).toHaveBeenCalledWith({
+        contentTypeId: 'graph',
+        query: { text: 'workspace*', limit: expectedLimit },
+      });
+    });
+  });
+
   describe('saveSavedWorkspace', () => {
     it('should delete the savedWorkspace id and set isSaving to true immediately when copyOnSave is true', async () => {
       const savedWorkspace = {

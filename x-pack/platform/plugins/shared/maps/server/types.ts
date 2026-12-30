@@ -16,7 +16,6 @@ import type {
   PluginStart as DataPluginStart,
 } from '@kbn/data-plugin/server';
 import type { CustomIntegrationsPluginSetup } from '@kbn/custom-integrations-plugin/server';
-import type { ContentManagementServerSetup } from '@kbn/content-management-plugin/server';
 
 export interface SetupDeps {
   data: DataPluginSetup;
@@ -27,7 +26,6 @@ export interface SetupDeps {
   mapsEms: MapsEmsPluginServerSetup;
   embeddable: EmbeddableSetup;
   customIntegrations: CustomIntegrationsPluginSetup;
-  contentManagement: ContentManagementServerSetup;
 }
 
 export interface StartDeps {

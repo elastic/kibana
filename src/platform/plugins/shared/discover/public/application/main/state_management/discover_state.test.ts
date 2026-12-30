@@ -45,12 +45,8 @@ import { dataViewMock } from '@kbn/discover-utils/src/__mocks__';
 import { waitFor } from '@testing-library/react';
 import { FetchStatus } from '../../types';
 import { dataViewAdHoc, dataViewComplexMock } from '../../../__mocks__/data_view_complex';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
-import {
-  createKbnUrlStateStorage,
-  setStateToKbnUrl,
-  Storage,
-} from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
+import { createKbnUrlStateStorage, setStateToKbnUrl, Storage } from '@kbn/kibana-utils-browser';
 import { scopedHistoryMock } from '@kbn/core/public/mocks';
 import { mockCustomizationContext } from '../../../customizations/__mocks__/customization_context';
 import { createDataViewDataSource, createEsqlDataSource } from '../../../../common/data_sources';
@@ -77,6 +73,8 @@ import {
   type ProfileStateDefinition,
 } from '../../../../common/context_awareness';
 import type { DiscoverSessionApiClassicTab } from '@kbn/as-code-discover-schema';
+import type { ControlPanelsState } from '@kbn/control-group-renderer';
+import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
 import type { DiscoverSessionApiResponse, DiscoverSessionWarning } from '../../../../server';
 import {
   discoverSessionInternalDataSchema,
@@ -826,6 +824,7 @@ describe('Discover state', () => {
         return cloneDeep(savedResponse);
       };
       const apiClient: jest.Mocked<DiscoverSessionClient> = {
+        search: jest.fn(),
         create: jest.fn(respondToSave),
         upsert: jest.fn((_id: string, data: DiscoverSessionClientRequestData) =>
           respondToSave(data)
@@ -1300,6 +1299,54 @@ describe('Discover state', () => {
   });
 
   describe('Test discover state actions', () => {
+    test('initializeSingleTab normalizes legacy ES|QL controls from the locator', async () => {
+      const { state, customizationService } = await getState('/');
+      await state.internalState.dispatch(internalStateActions.loadDataViewList());
+
+      // pre 9.4 shape, as an old link would carry it
+      const legacyControls = {
+        'service-control': {
+          order: 0,
+          type: 'esqlControl',
+          width: 'medium',
+          grow: false,
+          controlType: 'STATIC_VALUES',
+          availableOptions: ['api', 'web'],
+          selectedOptions: ['api'],
+          singleSelect: true,
+          variableName: 'service',
+          variableType: 'values',
+        },
+      } as unknown as ControlPanelsState<OptionsListESQLControlState>;
+
+      await state.internalState.dispatch(
+        state.injectCurrentTab(internalStateActions.initializeSingleTab)({
+          initializeSingleTabParams: {
+            customizationService,
+            dataViewSpec: undefined,
+            defaultUrlState: undefined,
+            esqlControls: legacyControls,
+            dataStateContainer: createDataStateContainer(state),
+          },
+        })
+      );
+
+      const { attributes, esqlVariables } = state.getCurrentTab();
+      expect(attributes.controlGroupState?.['service-control']).toEqual({
+        order: 0,
+        type: 'esql_control',
+        width: 'medium',
+        grow: false,
+        control_type: 'STATIC_VALUES',
+        available_options: ['api', 'web'],
+        selected_options: ['api'],
+        single_select: true,
+        variable_name: 'service',
+        variable_type: 'values',
+      });
+      expect(esqlVariables).toEqual([{ key: 'service', type: 'values', value: 'api' }]);
+    });
+
     test('fetchData', async () => {
       const { state, customizationService } = await getState('/');
       await state.internalState.dispatch(internalStateActions.loadDataViewList());

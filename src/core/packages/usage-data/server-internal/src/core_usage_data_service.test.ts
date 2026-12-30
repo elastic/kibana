@@ -18,7 +18,10 @@ import { configServiceMock } from '@kbn/config-mocks';
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
 import { config as RawLoggingConfig } from '@kbn/core-logging-server-internal';
 import { config as RawElasticsearchConfig } from '@kbn/core-elasticsearch-server-internal';
-import { config as RawHttpConfig } from '@kbn/core-http-server-internal';
+import {
+  config as RawHttpConfig,
+  permissionsPolicyConfig as RawPermissionsPolicyConfig,
+} from '@kbn/core-http-server-internal';
 import { savedObjectsConfig as RawSavedObjectsConfig } from '@kbn/core-saved-objects-base-server-internal';
 import { httpServiceMock } from '@kbn/core-http-server-mocks';
 import { metricsServiceMock } from '@kbn/core-metrics-server-mocks';
@@ -346,7 +349,13 @@ describe('CoreUsageDataService', () => {
                 "securityResponseHeaders": Object {
                   "crossOriginOpenerPolicy": "same-origin",
                   "disableEmbedding": false,
-                  "permissionsPolicyConfigured": true,
+                  "permissionsPolicy": Object {
+                    "configured": false,
+                    "disabled": false,
+                    "multipleReportTo": false,
+                    "stricterThanBaseline": false,
+                    "unsupportedDirectives": Array [],
+                  },
                   "referrerPolicy": "strict-origin-when-cross-origin",
                   "strictTransportSecurity": "NULL",
                   "xContentTypeOptions": "nosniff",
@@ -702,6 +711,175 @@ describe('CoreUsageDataService', () => {
           return doTest({
             serviceAccountToken: 'any',
             expectedPrincipal: 'kibana_service_account',
+          });
+        });
+      });
+
+      describe('securityResponseHeaders.permissionsPolicy', () => {
+        async function doTest({
+          permissionsPolicy,
+          permissionsPolicyReportOnly,
+          enabled,
+          reportTo,
+          expected,
+        }: {
+          permissionsPolicy?: string | null;
+          permissionsPolicyReportOnly?: string | null;
+          enabled?: boolean;
+          reportTo?: string[];
+          expected: Record<string, unknown>;
+        }) {
+          const defaultMockImplementation = getConfigServiceAtPathMockImplementation();
+          configService.atPath.mockImplementation((path) => {
+            if (path === 'server') {
+              return new BehaviorSubject(
+                RawHttpConfig.schema.validate({
+                  securityResponseHeaders: { permissionsPolicy, permissionsPolicyReportOnly },
+                })
+              );
+            }
+            if (path === 'permissionsPolicy') {
+              return new BehaviorSubject(
+                RawPermissionsPolicyConfig.schema.validate({ enabled, report_to: reportTo })
+              );
+            }
+            return defaultMockImplementation(path);
+          });
+          const { getCoreUsageData } = setup();
+          return expect(getCoreUsageData()).resolves.toEqual(
+            expect.objectContaining({
+              config: expect.objectContaining({
+                http: expect.objectContaining({
+                  securityResponseHeaders: expect.objectContaining({
+                    permissionsPolicy: expect.objectContaining(expected),
+                  }),
+                }),
+              }),
+            })
+          );
+        }
+
+        it('reports neither when nothing is configured', async () => {
+          return doTest({
+            expected: { configured: false, disabled: false },
+          });
+        });
+
+        it('reports a deprecated policy string as configured but not disabled', async () => {
+          return doTest({
+            permissionsPolicy: 'camera=()',
+            expected: { configured: true, disabled: false },
+          });
+        });
+
+        // `null` is how the header is disabled today, and the setting that allows it goes in 10.0.0.
+        it('reports a deprecated null as configured and disabled', async () => {
+          return doTest({
+            permissionsPolicy: null,
+            expected: { configured: true, disabled: true },
+          });
+        });
+
+        it('reports permissionsPolicy.enabled: false as disabled but not configured', async () => {
+          return doTest({
+            enabled: false,
+            expected: { configured: false, disabled: true },
+          });
+        });
+
+        it('reports a policy that blocks a built-in source as stricter than the baseline', async () => {
+          return doTest({
+            permissionsPolicy: 'fullscreen=(self), camera=(self)',
+            expected: { stricterThanBaseline: true },
+          });
+        });
+
+        it('does not report a policy that only adds sources as stricter', async () => {
+          return doTest({
+            permissionsPolicy:
+              'camera=(self "https://meet.example.com"), fullscreen=(self "https://play.vidyard.com")',
+            expected: { stricterThanBaseline: false, unsupportedDirectives: [] },
+          });
+        });
+
+        // Browsers limit a directive the policy does not set to `self`, and migrating adds the rest.
+        it('reports a policy that does not set a directive with a built-in source as stricter', async () => {
+          return doTest({
+            permissionsPolicy: 'camera=(self "https://meet.example.com")',
+            expected: { stricterThanBaseline: true },
+          });
+        });
+
+        it('reports unsupported directives from both policies, with unknown names as other', async () => {
+          return doTest({
+            permissionsPolicy: 'usb=(), payment=(), my-secret-name=()',
+            permissionsPolicyReportOnly: 'usb=(), serial=()',
+            reportTo: ['violations'],
+            expected: { unsupportedDirectives: ['usb', 'payment', 'other', 'serial'] },
+          });
+        });
+
+        it('reports a policy that sends reports to more than one endpoint', async () => {
+          return doTest({
+            permissionsPolicy: 'camera=();report-to=a, microphone=()',
+            reportTo: ['violations'],
+            expected: { multipleReportTo: true },
+          });
+        });
+
+        // Kibana sends no report-only header without `permissionsPolicy.report_to`.
+        it('ignores the directives of a report-only policy that Kibana does not send', async () => {
+          return doTest({
+            permissionsPolicy: 'usb=()',
+            permissionsPolicyReportOnly: 'serial=()',
+            expected: { unsupportedDirectives: ['usb'] },
+          });
+        });
+
+        it('does not count a report-to value that can never name an endpoint', async () => {
+          return doTest({
+            permissionsPolicy: 'camera=();report-to=A, microphone=()',
+            reportTo: ['violations'],
+            expected: { multipleReportTo: false },
+          });
+        });
+
+        // Both headers share the one `permissionsPolicy.report_to`.
+        it('reports policies that each send reports to a different endpoint', async () => {
+          return doTest({
+            permissionsPolicy: 'camera=();report-to=a',
+            permissionsPolicyReportOnly: 'microphone=();report-to=b',
+            reportTo: ['violations'],
+            expected: { multipleReportTo: true },
+          });
+        });
+
+        // Kibana sends no report-only header without `permissionsPolicy.report_to`.
+        it('ignores the endpoints of a report-only policy that Kibana does not send', async () => {
+          return doTest({
+            permissionsPolicy: 'camera=();report-to=a',
+            permissionsPolicyReportOnly: 'microphone=();report-to=b',
+            expected: { multipleReportTo: false },
+          });
+        });
+
+        it('reports one endpoint as a single endpoint', async () => {
+          return doTest({
+            permissionsPolicy: 'camera=();report-to=violations, microphone=()',
+            reportTo: ['violations'],
+            expected: { multipleReportTo: false },
+          });
+        });
+
+        it('counts nothing for a policy it cannot read', async () => {
+          return doTest({
+            permissionsPolicy: 'usb=(self',
+            expected: {
+              configured: true,
+              stricterThanBaseline: false,
+              unsupportedDirectives: [],
+              multipleReportTo: false,
+            },
           });
         });
       });

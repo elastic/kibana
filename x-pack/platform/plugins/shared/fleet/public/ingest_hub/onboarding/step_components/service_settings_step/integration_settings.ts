@@ -6,12 +6,12 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import { CLOUD_ONBOARDING_INTEGRATION_NAME_MAX_LENGTH } from '../../../../../common/constants/saved_objects';
 import {
-  CLOUD_ONBOARDING_INTEGRATION_NAME_MAX_LENGTH,
   PACKAGE_POLICY_CONDITION_MAX_LENGTH,
   VALIDATE_DATASTREAMS_PERMISSION_REGEX,
-  formatAgentConditionErrors,
-} from '../../../../../common';
+} from '../../../../../common/constants/package_policy';
+import { formatAgentConditionErrors } from '../../../../../common/services/validate_package_policy';
 import { validateAgentConditionExpression } from '@kbn/elastic-agent-condition-language';
 
 import type { AwsServiceMatrixEntry, DeploymentMethod } from '../../aws_service_matrix';

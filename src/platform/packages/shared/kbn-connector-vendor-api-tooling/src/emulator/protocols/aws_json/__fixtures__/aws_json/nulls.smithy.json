@@ -1,0 +1,72 @@
+{
+  "smithy": "2.0",
+  "shapes": {
+    "example.metrics#Metrics_20240101": {
+      "type": "service",
+      "version": "2024-01-01",
+      "operations": [
+        {
+          "target": "example.metrics#PutTags"
+        }
+      ],
+      "traits": {
+        "aws.api#service": {
+          "sdkId": "Metrics",
+          "endpointPrefix": "metrics"
+        },
+        "aws.auth#sigv4": {
+          "name": "metrics"
+        },
+        "aws.protocols#awsJson1_0": {}
+      }
+    },
+    "example.metrics#PutTags": {
+      "type": "operation",
+      "input": {
+        "target": "example.metrics#PutTagsInput"
+      }
+    },
+    "example.metrics#PutTagsInput": {
+      "type": "structure",
+      "members": {
+        "Name": {
+          "target": "smithy.api#String",
+          "traits": {
+            "smithy.api#required": {}
+          }
+        },
+        "Tags": {
+          "target": "example.metrics#Tags",
+          "traits": {
+            "smithy.api#length": {
+              "min": 1
+            }
+          }
+        },
+        "Detail": {
+          "target": "example.metrics#Detail"
+        }
+      }
+    },
+    "example.metrics#Tags": {
+      "type": "map",
+      "key": {
+        "target": "smithy.api#String"
+      },
+      "value": {
+        "target": "smithy.api#String"
+      },
+      "traits": {
+        "smithy.api#sparse": {}
+      }
+    },
+    "example.metrics#Detail": {
+      "type": "structure",
+      "members": {
+        "Note": {
+          "target": "smithy.api#String"
+        }
+      }
+    }
+  }
+}

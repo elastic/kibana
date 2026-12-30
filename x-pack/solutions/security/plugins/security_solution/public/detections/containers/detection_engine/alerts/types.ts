@@ -8,7 +8,7 @@
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
 import type { AlertClosingReason } from '../../../../../common/types';
 import type { Status } from '../../../../../common/api/detection_engine';
-import type { RuntimeFieldType } from '../../../../../common/api/detection_engine/signals/set_signal_status/set_signals_status_route.gen';
+import type { RuntimeFieldType } from '../../../../../common/api/detection_engine/model/runtime_field_mapping.gen';
 import type { BulkCloseRuntimeMappings } from '../../../../common/components/toolbar/bulk_actions/runtime_mappings_for_bulk_close';
 
 export interface BasicSignals {

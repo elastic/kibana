@@ -351,7 +351,7 @@ describe('source models', () => {
     ).toEqual([
       {
         id: 'logs',
-        url: 'https://cluster.ingest.elastic.cloud/inputs/otlp/otlp-logs/v1/logs',
+        url: 'https://cluster.ingest.elastic.cloud/sources/otlp/otlp-logs/v1/logs',
       },
     ]);
   });

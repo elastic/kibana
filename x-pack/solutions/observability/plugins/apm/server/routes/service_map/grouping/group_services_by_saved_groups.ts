@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ServiceGroupingStrategy, ServiceMapGroup } from '@kbn/apm-types';
+import type { ServiceGroupingPartition, ServiceMapGroup } from '@kbn/apm-types';
 import type { ServiceGroupingSavedGroup } from '../get_service_grouping_attributes';
 import { NO_SAVED_GROUP_ID } from './constants';
 import { assignGroups, compareNames } from './utils';
@@ -22,7 +22,7 @@ import { assignGroups, compareNames } from './utils';
  * id, so the grouping doesn't depend on the order the groups are listed in.
  *
  * `assignment[i]` is the index in `groups` of `services[i]`, and groups are listed in the order
- * their first service appears. Whether the grouping reads well, `passes`, is for the caller to add.
+ * their first service appears. Whether the grouping reads well is for the caller to judge.
  */
 export function groupServicesBySavedGroups({
   services,
@@ -30,7 +30,7 @@ export function groupServicesBySavedGroups({
 }: {
   services: readonly string[];
   savedGroupsOf: (service: string) => readonly ServiceGroupingSavedGroup[] | undefined;
-}): Omit<ServiceGroupingStrategy, 'passes'> {
+}): ServiceGroupingPartition {
   const sizeById = new Map<string, number>();
   for (const service of services) {
     for (const { id } of savedGroupsOf(service) ?? []) {

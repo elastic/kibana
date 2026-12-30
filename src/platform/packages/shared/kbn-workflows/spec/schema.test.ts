@@ -16,6 +16,7 @@ import {
   ConcurrencySettingsSchema,
   DataSetStepSchema,
   DEFAULT_PARALLEL_MAX_CONCURRENCY,
+  DEPRECATED_WORKFLOW_SETTINGS_KEYS,
   DurationSchema,
   DYNAMIC_TIMEOUT_TEMPLATE_MAX_LENGTH,
   DynamicTimeoutSchema,
@@ -611,6 +612,23 @@ describe('ConcurrencySettingsSchema', () => {
 });
 
 describe('WorkflowSettingsSchema', () => {
+  describe('timezone', () => {
+    it('still accepts the deprecated setting so existing workflows keep parsing', () => {
+      const result = WorkflowSettingsSchema.safeParse({ timezone: 'Europe/Rome' });
+      expect(result.success).toBe(true);
+    });
+
+    it('lists exactly the settings flagged as deprecated in the JSON schema', () => {
+      const { properties = {} } = z.toJSONSchema(WorkflowSettingsSchema, { io: 'input' });
+      const flaggedKeys = Object.entries(properties)
+        .filter(([, property]) => typeof property === 'object' && property.deprecated === true)
+        .map(([key]) => key);
+
+      expect(flaggedKeys).toContain('timezone');
+      expect([...DEPRECATED_WORKFLOW_SETTINGS_KEYS].sort()).toEqual(flaggedKeys.sort());
+    });
+  });
+
   describe('concurrency', () => {
     it('should accept valid concurrency settings', () => {
       const result = WorkflowSettingsSchema.safeParse({
@@ -1406,6 +1424,38 @@ describe('HITL external channel schemas', () => {
     );
   };
 
+  describe('waitForInput ui hints', () => {
+    const withUi = (ui: unknown) =>
+      WaitForInputStepSchema.safeParse({
+        name: 's',
+        type: 'waitForInput',
+        with: { schema: { properties: { notes: { type: 'string' } } }, ui },
+      });
+
+    it('keeps the layout hints next to the schema', () => {
+      const ui = {
+        'ui:order': ['notes'],
+        notes: { 'ui:widget': 'textarea', 'ui:help': 'Add context' },
+        'ui:submitButtonOptions': { submitText: 'Send' },
+      };
+
+      const result = withUi(ui);
+
+      expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data.with?.ui).toEqual(ui);
+      }
+    });
+
+    it('rejects a widget the form does not ship', () => {
+      expect(withUi({ notes: { 'ui:widget': 'colorPicker' } }).success).toBe(false);
+    });
+
+    it('rejects a hint the form does not accept', () => {
+      expect(withUi({ notes: { 'ui:field': 'CustomField' } }).success).toBe(false);
+    });
+  });
+
   it('keeps an optional channel message on waitForInput', () => {
     const result = WaitForInputStepSchema.safeParse({
       name: 's',
@@ -1477,6 +1527,21 @@ describe('HITL external channel schemas', () => {
     });
 
     expect(result.success).toBe(true);
+  });
+
+  it.each([
+    ['waitForInput', WaitForInputChannelsSchema],
+    ['waitForApproval', WaitForApprovalChannelsSchema],
+  ])('does not suggest the legacy Slack channels in %s', (_stepType, channelsSchema) => {
+    const { properties = {} } = z.toJSONSchema(channelsSchema.unwrap(), {
+      target: 'draft-7',
+      unrepresentable: 'any',
+    });
+    const hiddenChannels = Object.entries(properties)
+      .filter(([, channel]) => typeof channel === 'object' && channel.doNotSuggest)
+      .map(([name]) => name);
+
+    expect(hiddenChannels).toEqual(['slack', 'slack_api']);
   });
 
   it('exposes connector-id or url as anyOf without splitting the HTTP channel properties', () => {

@@ -6,9 +6,14 @@
  */
 
 import { act, renderHook, waitFor } from '@testing-library/react';
-import type { SessionsStatus } from '../../../../common/sessions';
+import type { SessionsStatus, SessionsStatusResponse } from '../../../../common/sessions';
 import { useApiClient } from '../../../hooks/use_api_client';
-import { STATUS_REFRESH_MS, useSessionsStatusState } from './use_sessions_status';
+import {
+  STATUS_FAST_REFRESH_WINDOW_MS,
+  STATUS_REFRESH_MS,
+  STATUS_SLOW_REFRESH_MS,
+  useSessionsStatusState,
+} from './use_sessions_status';
 
 const STATUS_ENDPOINT = 'GET /internal/digital_experience/sessions/status';
 const ENABLE_ENDPOINT = 'POST /internal/digital_experience/sessions/enable';
@@ -119,6 +124,131 @@ describe('useSessionsStatusState', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+
+  it('checks the status again while only the mobile sessions rebuild', async () => {
+    jest.useFakeTimers();
+    try {
+      const mobileOf = (rebuilding: boolean) =>
+        ({
+          installed: true,
+          rebuilding: false,
+          mobile: { installed: true, rebuilding },
+        }) as SessionsStatusResponse;
+      fetch.mockResolvedValueOnce(mobileOf(true)).mockResolvedValue(mobileOf(false));
+      const { result } = renderHook(() => useSessionsStatusState());
+      await waitFor(() => expect(result.current.status?.mobile.rebuilding).toBe(true));
+
+      await act(async () => jest.advanceTimersByTime(STATUS_REFRESH_MS));
+      await waitFor(() => expect(result.current.status?.mobile.rebuilding).toBe(false));
+      await act(async () => jest.advanceTimersByTime(3 * STATUS_REFRESH_MS));
+
+      expect(fetch.mock.calls.filter(([endpoint]) => endpoint === STATUS_ENDPOINT)).toHaveLength(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('lets a slow status request finish rather than checking over it again', async () => {
+    jest.useFakeTimers();
+    try {
+      const slow = deferred<SessionsStatus>();
+      fetch
+        .mockResolvedValueOnce({ installed: true, rebuilding: true } as SessionsStatus)
+        .mockReturnValueOnce(slow.promise)
+        .mockResolvedValue({ installed: true, rebuilding: true } as SessionsStatus);
+      const { result } = renderHook(() => useSessionsStatusState());
+      await waitFor(() => expect(result.current.status?.rebuilding).toBe(true));
+      const statusCalls = () =>
+        fetch.mock.calls.filter(([endpoint]) => endpoint === STATUS_ENDPOINT).length;
+
+      await act(async () => jest.advanceTimersByTime(STATUS_REFRESH_MS));
+      expect(statusCalls()).toBe(2);
+      // The second request takes longer than the interval: the checks in between wait for it.
+      await act(async () => jest.advanceTimersByTime(3 * STATUS_REFRESH_MS));
+      expect(statusCalls()).toBe(2);
+
+      await act(async () => slow.resolve({ installed: true, rebuilding: true } as SessionsStatus));
+      await act(async () => jest.advanceTimersByTime(STATUS_REFRESH_MS));
+      expect(statusCalls()).toBe(3);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('checks a long rebuild less often once it has outlasted the first catch-up', async () => {
+    jest.useFakeTimers();
+    try {
+      fetch.mockResolvedValue({ installed: true, rebuilding: true } as SessionsStatus);
+      const { result } = renderHook(() => useSessionsStatusState());
+      await waitFor(() => expect(result.current.status?.rebuilding).toBe(true));
+      const statusCalls = () =>
+        fetch.mock.calls.filter(([endpoint]) => endpoint === STATUS_ENDPOINT).length;
+
+      // The fast window, one check at a time so each is let finish.
+      for (let elapsed = 0; elapsed < STATUS_FAST_REFRESH_WINDOW_MS; elapsed += STATUS_REFRESH_MS) {
+        await act(async () => jest.advanceTimersByTime(STATUS_REFRESH_MS));
+      }
+      const afterFastWindow = statusCalls();
+      expect(afterFastWindow).toBeGreaterThan(10);
+
+      await act(async () => jest.advanceTimersByTime(STATUS_SLOW_REFRESH_MS - 1));
+      expect(statusCalls()).toBe(afterFastWindow);
+      await act(async () => jest.advanceTimersByTime(1));
+      expect(statusCalls()).toBe(afterFastWindow + 1);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('keeps checking a long rebuild slowly when a page leaves and shows it again', async () => {
+    jest.useFakeTimers();
+    try {
+      fetch.mockResolvedValue({ installed: true, rebuilding: true } as SessionsStatus);
+      const { result, rerender } = renderHook(
+        ({ isWatched }) => useSessionsStatusState({ isWatched }),
+        { initialProps: { isWatched: true } }
+      );
+      await waitFor(() => expect(result.current.status?.rebuilding).toBe(true));
+      const statusCalls = () =>
+        fetch.mock.calls.filter(([endpoint]) => endpoint === STATUS_ENDPOINT).length;
+
+      // The fast window passes with a page away from the rebuild for most of it.
+      rerender({ isWatched: false });
+      await act(async () => jest.advanceTimersByTime(STATUS_FAST_REFRESH_WINDOW_MS + 1_000));
+      rerender({ isWatched: true });
+      // Showing it again checks at once, as it may have finished meanwhile.
+      await waitFor(() => expect(statusCalls()).toBe(2));
+
+      await act(async () => jest.advanceTimersByTime(STATUS_SLOW_REFRESH_MS - 1));
+      expect(statusCalls()).toBe(2);
+      await act(async () => jest.advanceTimersByTime(1));
+      expect(statusCalls()).toBe(3);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('refreshes unless a request is still waiting for its answer', async () => {
+    const slow = deferred<SessionsStatus>();
+    fetch.mockResolvedValueOnce(statusOf('first')).mockReturnValueOnce(slow.promise);
+    const { result } = renderHook(() => useSessionsStatusState());
+    await waitFor(() => expect(result.current.status).toEqual(statusOf('first')));
+    const statusCalls = () =>
+      fetch.mock.calls.filter(([endpoint]) => endpoint === STATUS_ENDPOINT).length;
+
+    act(() => {
+      result.current.refreshIfIdle();
+      result.current.refreshIfIdle();
+    });
+    expect(statusCalls()).toBe(2);
+
+    await act(async () => slow.resolve(statusOf('second')));
+    await waitFor(() => expect(result.current.status).toEqual(statusOf('second')));
+    fetch.mockResolvedValueOnce(statusOf('third'));
+    act(() => result.current.refreshIfIdle());
+    await waitFor(() => expect(result.current.status).toEqual(statusOf('third')));
+    expect(statusCalls()).toBe(3);
   });
 
   it('checks a rebuild again at once when a page shows it again, as it may have finished meanwhile', async () => {

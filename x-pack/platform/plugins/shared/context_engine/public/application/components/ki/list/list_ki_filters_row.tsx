@@ -12,10 +12,11 @@ import type { KiListSort } from '../../../../../common/ki_list_sort';
 import type { ListKiStatusFilterValue } from './list_ki_helpers';
 import { ListKiSearchBox } from './list_ki_search_box';
 import { ListKiSortSelect } from './list_ki_sort_select';
+import {
+  KNOWLEDGE_DOCUMENTS_LIST_COLUMN,
+  KNOWLEDGE_DOCUMENTS_NARROW_MEDIA,
+} from './list_ki_panel_styles';
 import { ListKiStatusFilter } from './list_ki_status_filter';
-
-const SEARCH_MAX_WIDTH = '340px';
-const SEARCH_MIN_WIDTH = '200px';
 
 interface ListKiFiltersRowProps {
   searchText: string;
@@ -41,16 +42,25 @@ export const ListKiFiltersRow = ({
   const { euiTheme } = useEuiTheme();
   const styles = useMemo(
     () => ({
+      // The search box is as wide as the tree below it (same column and gap). The status and
+      // sort selects keep their own width and sit at the right end of the row.
       row: css({
-        display: 'flex',
-        flexWrap: 'wrap',
+        display: 'grid',
+        gridTemplateColumns: `${KNOWLEDGE_DOCUMENTS_LIST_COLUMN} minmax(0, 1fr)`,
         alignItems: 'center',
-        gap: `${euiTheme.size.s} ${euiTheme.size.m}`,
+        gap: euiTheme.size.base,
+        [KNOWLEDGE_DOCUMENTS_NARROW_MEDIA]: {
+          gridTemplateColumns: 'minmax(0, 1fr)',
+        },
       }),
       search: css({
-        flex: `1 1 ${SEARCH_MIN_WIDTH}`,
-        minWidth: SEARCH_MIN_WIDTH,
-        maxWidth: SEARCH_MAX_WIDTH,
+        minWidth: 0,
+      }),
+      filters: css({
+        display: 'flex',
+        flexWrap: 'wrap',
+        justifyContent: 'flex-end',
+        gap: `${euiTheme.size.s} ${euiTheme.size.m}`,
       }),
     }),
     [euiTheme]
@@ -66,14 +76,16 @@ export const ListKiFiltersRow = ({
           onCommit={onSearchSubmit}
         />
       </div>
-      <div>
-        <ListKiStatusFilter
-          statusFilter={statusFilter}
-          onStatusFilterChange={onStatusFilterChange}
-        />
-      </div>
-      <div>
-        <ListKiSortSelect sort={sort} onSortChange={onSortChange} />
+      <div css={styles.filters}>
+        <div>
+          <ListKiStatusFilter
+            statusFilter={statusFilter}
+            onStatusFilterChange={onStatusFilterChange}
+          />
+        </div>
+        <div>
+          <ListKiSortSelect sort={sort} onSortChange={onSortChange} />
+        </div>
       </div>
     </div>
   );

@@ -8,6 +8,7 @@
 import { expect } from '@kbn/scout-oblt/ui';
 import { test, testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_WITH_UX_TAGS } from '../../tags';
+import { SCORED_SESSIONS_TIME_RANGE } from '../../common/fixtures/sessions_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 
 const { SERVICE_NAME, OTEL_APPS, STAGING_ENVIRONMENT, LIST_TIME_RANGE } = testData;
@@ -28,6 +29,34 @@ test.describe(
 
     test.afterAll(async ({ apiServices }) => {
       await apiServices.core.settings(FLAG_RESET_OVERRIDE);
+    });
+
+    test('shows the Session Apdex of an EDOT Browser application with its default target, and sorts by it', async ({
+      pageObjects: { digitalExperience },
+    }) => {
+      // The sessions are summarized from the last day, so a range from 2021 can't be scored.
+      await digitalExperience.gotoApplications(SCORED_SESSIONS_TIME_RANGE);
+
+      await test.step('shows the score with the default target', async () => {
+        const score = digitalExperience.applicationExperienceScore(OTEL_APPS.shop);
+
+        await expect(score).toContainText(/\d\.\d{2}/);
+        await expect(score).toContainText('T = 3 s (default)');
+      });
+
+      await test.step('sorts by the Session Apdex column in both directions', async () => {
+        const header = digitalExperience.applicationsSessionApdexHeader;
+
+        await header.getByText('Session Apdex', { exact: true }).click();
+        await expect(header).toHaveAttribute('aria-sort', 'ascending');
+        await expect(digitalExperience.applicationRow(OTEL_APPS.shop)).toBeVisible();
+
+        await header.getByText('Session Apdex', { exact: true }).click();
+        await expect(header).toHaveAttribute('aria-sort', 'descending');
+        await expect(digitalExperience.applicationExperienceScore(OTEL_APPS.shop)).toContainText(
+          /\d\.\d{2}/
+        );
+      });
     });
 
     test('lists the applications of both sources and narrows them with the filters', async ({

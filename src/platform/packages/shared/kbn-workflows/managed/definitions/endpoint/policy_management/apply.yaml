@@ -1,0 +1,179 @@
+version: '1'
+name: 'Elastic Defend: policy management apply'
+description: >-
+  Assess changes to an Elastic Defend policy and apply only after approval. Internal: reached only by id through execute_workflow.
+enabled: true
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        idOrName:
+          description: Policy ID or exact stored name in the execution space.
+          type: string
+          minLength: 1
+        changes:
+          description: Setting operations for one policy; family controls affect every supported OS, while set_field changes the given path plus any dependent settings, which may span OSes.
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            oneOf:
+              - type: object
+                properties:
+                  op:
+                    description: Setting operation to perform.
+                    const: set_protection_enabled
+                  protection:
+                    description: Protection family to change.
+                    type: string
+                    enum: [malware, ransomware, memory_protection, behavior_protection]
+                  enabled:
+                    description: Whether the protection family is enabled.
+                    type: boolean
+                required: [op, protection, enabled]
+                additionalProperties: false
+              - type: object
+                properties:
+                  op:
+                    description: Setting operation to perform.
+                    const: set_protection_level
+                  protection:
+                    description: Protection family to change.
+                    type: string
+                    enum: [malware, ransomware, memory_protection, behavior_protection]
+                  mode:
+                    description: Protection level for the family.
+                    type: string
+                    enum: [detect, prevent]
+                required: [op, protection, mode]
+                additionalProperties: false
+              - type: object
+                properties:
+                  op:
+                    description: Setting operation to perform.
+                    const: set_field
+                  path:
+                    description: Specific policy setting path.
+                    type: string
+                    minLength: 1
+                  value:
+                    description: Value from the field reference’s accepted values.
+                required: [op, path, value]
+                additionalProperties: false
+      required: [idOrName, changes]
+      additionalProperties: false
+steps:
+  - name: assess
+    type: security.assessEndpointPolicyChange
+    with:
+      idOrName: "${{ inputs.idOrName }}"
+      changes: "${{ inputs.changes }}"
+      includeApprovalContent: true
+  - name: assessment_succeeded
+    type: if
+    condition: "${{ steps.assess.output.status == 'success' and steps.assess.output.result != nil }}"
+    steps:
+      - name: ready
+        type: if
+        condition: "${{ steps.assess.output.result.approvable == true and steps.assess.output.result.approvedProposalDigest != nil and steps.assess.output.result.approvedProposalDigest != '' }}"
+        steps:
+          - name: await_approval
+            type: waitForApproval
+            timeout: 15m
+            on-failure:
+              continue: true
+            with:
+              message: '{{ steps.assess.output.result.confirmationMarkdown }}'
+          - name: approved
+            type: if
+            condition: '${{ steps.await_approval.output.response.approved == true }}'
+            steps:
+              - name: apply
+                type: security.applyEndpointPolicyChange
+                with:
+                  idOrName: '${{ steps.assess.output.result.policy.id }}'
+                  changes: '${{ inputs.changes }}'
+                  expectedVersion: '${{ steps.assess.output.result.policy.version }}'
+                  expectedProposalDigest: '${{ steps.assess.output.result.approvedProposalDigest }}'
+  - name: select_output
+    type: data.set
+    with:
+      output_json: >-
+        {%- assign outcome = 'error' -%}
+        {%- assign error = 'unknown_error' -%}
+        {%- assign failure = nil -%}
+        {%- if steps.assess.output.status == 'success' and steps.assess.output.result != nil -%}
+          {%- if steps.assess.output.result.approvable == true and steps.assess.output.result.approvedProposalDigest != nil and steps.assess.output.result.approvedProposalDigest != '' -%}
+            {%- if steps.await_approval.error != nil -%}
+              {%- if steps.await_approval.error.type == 'TimeoutError' and steps.await_approval.output.channel == 'timeout' -%}
+                {%- assign outcome = 'expired' -%}
+              {%- endif -%}
+            {%- elsif steps.await_approval.output.response.approved == true -%}
+              {%- if steps.apply.output.status == 'success' and steps.apply.output.result != nil -%}
+                {%- assign outcome = 'applied' -%}
+              {%- else -%}
+                {%- assign failure = steps.apply.output -%}
+              {%- endif -%}
+            {%- else -%}
+              {%- assign outcome = 'rejected' -%}
+            {%- endif -%}
+          {%- elsif steps.assess.output.result.approvable == false -%}
+            {%- assign policy_id = steps.assess.output.result.policy.id | strip -%}
+            {%- assign policy_version = steps.assess.output.result.policy.version | strip -%}
+            {%- if policy_id != blank and policy_version != blank -%}
+              {%- unless steps.assess.output.result.policy.id_string_truncated == true or steps.assess.output.result.policy.version_string_truncated == true -%}
+                {%- assign error = 'blocked_change' -%}
+                {%- assign failure = steps.assess.output.result -%}
+              {%- endunless -%}
+            {%- endif -%}
+          {%- endif -%}
+        {%- else -%}
+          {%- assign failure = steps.assess.output -%}
+          {%- if failure.error == 'no_change' -%}
+            {%- assign error = 'no_change' -%}
+            {%- assign failure = nil -%}
+          {%- endif -%}
+        {%- endif -%}
+        {"outcome":{{ outcome | json }}
+        {%- if outcome == 'applied' -%}
+          ,"result":{{ steps.apply.output.result | json }}
+        {%- elsif outcome == 'error' -%}
+          ,"error":{{ failure.error | default: error | json }}
+          {%- assign failure_fields = 'message,before,observation,observed,candidates,candidates_total,candidates_truncated,rejections,rejections_total,rejections_truncated,truncation,globalBlockers,global_blockers_value_total,global_blockers_value_truncated,expandedChanges,expanded_changes_value_total,expanded_changes_value_truncated' | split: ',' -%}
+          {%- for field in failure -%}
+            {%- if failure_fields contains field[0] -%}
+              ,{{ field[0] | json }}:{{ field[1] | json }}
+            {%- endif -%}
+          {%- endfor -%}
+          {%- if error == 'blocked_change' and steps.assess.output.truncation != nil -%}
+            ,"truncation":{{ steps.assess.output.truncation | json }}
+          {%- endif -%}
+        {%- endif -%}
+        }
+  - name: prepare_output
+    type: data.set
+    with:
+      output: '${{ variables.output_json | json_parse }}'
+  - name: output_result
+    type: workflow.output
+    with:
+      outcome: '${{ variables.output.outcome }}'
+      result: '${{ variables.output.result }}'
+      error: '${{ variables.output.error }}'
+      message: '${{ variables.output.message }}'
+      before: '${{ variables.output.before }}'
+      observation: '${{ variables.output.observation }}'
+      observed: '${{ variables.output.observed }}'
+      candidates: '${{ variables.output.candidates }}'
+      candidates_total: '${{ variables.output.candidates_total }}'
+      candidates_truncated: '${{ variables.output.candidates_truncated }}'
+      rejections: '${{ variables.output.rejections }}'
+      rejections_total: '${{ variables.output.rejections_total }}'
+      rejections_truncated: '${{ variables.output.rejections_truncated }}'
+      truncation: '${{ variables.output.truncation }}'
+      globalBlockers: '${{ variables.output.globalBlockers }}'
+      global_blockers_value_total: '${{ variables.output.global_blockers_value_total }}'
+      global_blockers_value_truncated: '${{ variables.output.global_blockers_value_truncated }}'
+      expandedChanges: '${{ variables.output.expandedChanges }}'
+      expanded_changes_value_total: '${{ variables.output.expanded_changes_value_total }}'
+      expanded_changes_value_truncated: '${{ variables.output.expanded_changes_value_truncated }}'

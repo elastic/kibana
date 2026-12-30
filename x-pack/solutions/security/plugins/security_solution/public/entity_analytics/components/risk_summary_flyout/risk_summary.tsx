@@ -167,14 +167,11 @@ const FlyoutRiskSummaryComponent = <T extends EntityType>({
   }, [entityData?.name, entityData?.risk?.calculated_level, entityType, entityId, spaceId]);
 
   const xsFontSize = useEuiFontSize('xxs').fontSize;
-  const isPrivmonModifierEnabled = useIsExperimentalFeatureEnabled(
-    'enableRiskScorePrivmonModifier'
-  );
   const isWatchlistEnabled = useIsExperimentalFeatureEnabled('entityAnalyticsWatchlistEnabled');
   const isNewEntityAnalyticsPage = useNewEntityAnalyticsPage();
   const rows = useMemo(
-    () => getItems(entityData, isPrivmonModifierEnabled, isWatchlistEnabled),
-    [entityData, isPrivmonModifierEnabled, isWatchlistEnabled]
+    () => getItems(entityData, isWatchlistEnabled),
+    [entityData, isWatchlistEnabled]
   );
 
   const onToggle = useCallback(
@@ -256,8 +253,8 @@ const FlyoutRiskSummaryComponent = <T extends EntityType>({
       : undefined) ?? prefetchedResolutionRisk;
   const resolutionEntityData = getEntityData<T>(entityType, resolutionRiskData);
   const resolutionRows = useMemo(
-    () => getItems(resolutionEntityData, isPrivmonModifierEnabled, isWatchlistEnabled),
-    [resolutionEntityData, isPrivmonModifierEnabled, isWatchlistEnabled]
+    () => getItems(resolutionEntityData, isWatchlistEnabled),
+    [resolutionEntityData, isWatchlistEnabled]
   );
   // Legacy behavior (new entity analytics page flag off): a grouped entity shows its own score
   // plus a second "Resolution group risk score" panel. With the flag on, the group score is only

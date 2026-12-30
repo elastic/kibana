@@ -16,6 +16,7 @@ export {
   spaceTest,
   lighthouseTest,
   apiTest,
+  upgradeTest,
   globalSetupHook,
   globalTeardownHook,
   getPlaywrightTagsFor,
@@ -52,6 +53,7 @@ export * from './src/playwright/ui_components';
 // Page-object wrappers and helpers for shared Kibana surfaces.
 export {
   AppMenu,
+  CasesComponent,
   ContentListWrapper,
   Controls,
   DataGrid,
@@ -62,7 +64,9 @@ export {
   UnifiedTabs,
   ListingTable,
   EmbeddableAlertsTablePage,
+  PanelActions,
 } from './src/playwright/page_objects';
+export type { CasesComponentOptions } from './src/playwright/page_objects';
 
 // Scout core types
 export type {
@@ -107,6 +111,7 @@ export type {
 
 // Authentication types
 export type { RoleApiCredentials } from './src/playwright/fixtures/scope/worker/api_key';
+export type { UpgradeFixture } from './src/playwright';
 export type {
   RoleSessionCredentials,
   CookieHeader,

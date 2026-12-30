@@ -6,7 +6,8 @@
  */
 
 import type { PDFFont, PDFPage } from 'pdf-lib';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, PDFHexString, StandardFonts, rgb } from 'pdf-lib';
+import { REPORT_LINK_PATTERN } from '../../../../common/report_link';
 
 /**
  * A report as a designed PDF, drawn from data with no screenshot: a header with the subject and
@@ -31,10 +32,11 @@ const COLOR = {
   good: rgb(0.05, 0.66, 0.46),
   needsImprovement: rgb(0.96, 0.65, 0.0),
   poor: rgb(0.74, 0.16, 0.14),
+  link: rgb(0.0, 0.38, 0.8),
 } as const;
 
 /** How a piece of text or a callout is colored: a status, or plain and subdued text. */
-export type PdfTone = 'good' | 'needsImprovement' | 'poor' | 'subdued' | 'text';
+export type PdfTone = 'good' | 'needsImprovement' | 'poor' | 'subdued' | 'text' | 'link';
 
 const TONE_COLOR: Record<PdfTone, PdfColor> = {
   good: COLOR.good,
@@ -42,12 +44,15 @@ const TONE_COLOR: Record<PdfTone, PdfColor> = {
   poor: COLOR.poor,
   subdued: COLOR.subdued,
   text: COLOR.text,
+  link: COLOR.link,
 };
 
 export interface PdfCell {
   text: string;
   tone?: PdfTone;
   bold?: boolean;
+  /** An absolute http(s) URL the text opens; it is drawn as a link. Ignored for any other URL. */
+  link?: string;
 }
 
 /** The shares of good, needs improvement and poor samples, drawn as a bar under a row's first cell. */
@@ -92,6 +97,8 @@ export interface PdfScopeLine {
   text: string;
   /** Bold, like the environment: the first line of the scope. */
   emphasis?: boolean;
+  /** An absolute http(s) URL the line opens; it is drawn as a link. Ignored for any other URL. */
+  link?: string;
 }
 
 export interface PdfReport {
@@ -166,6 +173,10 @@ const fit = (font: PDFFont, size: number, text: string, maxWidth: number): strin
   return `${safe.slice(0, low)}${ELLIPSIS}`;
 };
 
+/** The link a PDF can open, or `undefined`, so a cell is not styled as a link that does nothing. */
+const safeLink = (link: string | undefined): string | undefined =>
+  link && REPORT_LINK_PATTERN.test(link) ? link : undefined;
+
 class Canvas {
   private page: PDFPage;
   public y: number;
@@ -198,18 +209,44 @@ class Canvas {
       color = COLOR.text,
       align = 'left',
       maxWidth = PDF_CONTENT_WIDTH,
+      link,
     }: {
       size?: number;
       bold?: boolean;
       color?: PdfColor;
       align?: 'left' | 'right';
       maxWidth?: number;
+      link?: string;
     } = {}
   ): void {
     const font = bold ? this.fonts.bold : this.fonts.regular;
     const safe = fit(font, size, text, maxWidth);
-    const left = align === 'right' ? x - font.widthOfTextAtSize(safe, size) : x;
+    const width = font.widthOfTextAtSize(safe, size);
+    const left = align === 'right' ? x - width : x;
     this.page.drawText(safe, { x: left, y, size, font, color });
+    if (link) {
+      // Underlined, so it reads as a link in a print as well.
+      this.rect(left, y - 1.5, width, 0.5, color);
+      this.linkArea(link, left, y - 3, width, size + 3);
+    }
+  }
+
+  /** Makes the area open `url`, with no border drawn around it. */
+  private linkArea(url: string, x: number, y: number, width: number, height: number): void {
+    const { context } = this.doc;
+    const annotation = context.obj({
+      Type: 'Annot',
+      Subtype: 'Link',
+      Rect: [x, y, x + width, y + height],
+      Border: [0, 0, 0],
+      // Hex, not a literal string: `PDFString.of` does not escape, so a `)` in the URL would end it.
+      A: {
+        Type: 'Action',
+        S: 'URI',
+        URI: PDFHexString.of(Buffer.from(url, 'latin1').toString('hex')),
+      },
+    });
+    this.page.node.addAnnot(context.register(annotation));
   }
 
   rect(x: number, y: number, width: number, height: number, color: PdfColor): void {
@@ -228,12 +265,17 @@ const drawHeader = (canvas: Canvas, { title, subject, scope }: PdfReport): void 
   canvas.text(subject, MARGIN, PAGE_HEIGHT - 66, { size: 22, bold: true, color: COLOR.white });
   canvas.y = PAGE_HEIGHT - HEADER_HEIGHT - 24;
 
-  scope.forEach(({ text, emphasis }, index) => {
+  scope.forEach(({ text, emphasis, link: scopeLink }, index) => {
+    const link = safeLink(scopeLink);
     canvas.text(
       text,
       MARGIN,
       canvas.y,
-      emphasis ? { size: 10, bold: true } : { size: 9, color: COLOR.subdued }
+      link
+        ? { size: 9, bold: true, color: COLOR.link, link }
+        : emphasis
+          ? { size: 10, bold: true }
+          : { size: 9, color: COLOR.subdued }
     );
     if (index === scope.length - 1) {
       canvas.y -= 30;
@@ -325,14 +367,16 @@ const drawTable = (canvas: Canvas, { title, columns, rows, keepTogether }: PdfTa
       canvas.rect(MARGIN, bottom, PDF_CONTENT_WIDTH, rowHeight, COLOR.stripe);
     }
     const baseline = row.shares ? top - 15 : top - rowHeight / 2 - 3;
-    row.cells.forEach(({ text, tone = 'text', bold = false }, column) => {
+    row.cells.forEach(({ text, tone = 'text', bold = false, link: cellLink }, column) => {
       const { align, offset, maxWidth } = columns[column];
+      const link = safeLink(cellLink);
       canvas.text(text, MARGIN + offset, baseline, {
         size: 10,
         bold,
-        color: TONE_COLOR[tone],
+        color: link ? COLOR.link : TONE_COLOR[tone],
         align,
         ...(maxWidth ? { maxWidth } : {}),
+        ...(link ? { link } : {}),
       });
     });
     if (row.shares) {

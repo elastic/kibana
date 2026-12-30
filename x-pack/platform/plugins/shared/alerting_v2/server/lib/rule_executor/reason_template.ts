@@ -61,6 +61,32 @@ const getEngine = (): LiquidEngine => {
   return engine;
 };
 
+type ParseResult = { parsed: ParsedTemplate } | { error: unknown };
+
+const parseTemplate = (template: string): ParseResult => {
+  try {
+    return { parsed: getEngine().parse(template) };
+  } catch (error) {
+    return { error };
+  }
+};
+
+export type ReasonTemplateValidation = { valid: true } | { valid: false; message: string };
+
+/**
+ * Checks that a reason template parses with the executor's engine, so what is accepted on save is
+ * what the executor can render. On failure the message is the engine's own, which includes the line
+ * and column. Variables are not checked: a missing one renders as an empty string by design.
+ */
+export const validateReasonTemplate = (template: string): ReasonTemplateValidation => {
+  const result = parseTemplate(template);
+  if ('parsed' in result) {
+    return { valid: true };
+  }
+  const { error } = result;
+  return { valid: false, message: error instanceof Error ? error.message : String(error) };
+};
+
 /**
  * Writes `value` at the nested `path` of `data`, creating intermediate objects. It only descends
  * into objects created here, so a flat value (`a` next to `a.b`) is never overwritten or mutated.
@@ -169,13 +195,12 @@ export const createReasonRenderer = ({
     }
   };
 
-  let parsed: ParsedTemplate;
-  try {
-    parsed = getEngine().parse(template);
-  } catch (error) {
-    report(error);
+  const result = parseTemplate(template);
+  if ('error' in result) {
+    report(result.error);
     return NO_REASON;
   }
+  const { parsed } = result;
 
   const ruleContext = buildRuleContext(rule);
   let stopped = false;

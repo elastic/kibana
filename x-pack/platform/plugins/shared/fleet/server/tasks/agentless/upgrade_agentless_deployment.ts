@@ -275,11 +275,6 @@ export class UpgradeAgentlessDeploymentsTask {
       return getDeleteTaskRunResult();
     }
 
-    if (!appContextService.getExperimentalFeatures().enabledUpgradeAgentlessDeploymentsTask) {
-      this.endRun('Upgrade Agentless Deployments Task is disabled');
-      return;
-    }
-
     if (cloudSetup?.isServerlessEnabled) {
       this.endRun('Upgrading Agentless deployments is only supported in cloud');
       return;

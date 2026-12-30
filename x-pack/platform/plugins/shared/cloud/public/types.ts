@@ -92,12 +92,14 @@ export interface CloudBasicUrls {
  */
 export interface CloudPrivilegedUrls {
   /**
-   * The full URL to the billing page on Elastic Cloud.
+   * The full URL to the billing page on Elastic Cloud. Undefined unless UIAM grants the user access to
+   * the organization's billing details. Without UIAM, users with the `superuser` or `admin` role get it.
    */
   billingUrl?: string;
   /**
    * The full URL to the users and roles page on Elastic Cloud. Undefined if not running on Cloud,
-   * or if the user does not have the `manage_security` cluster privilege.
+   * or if the user can't invite organization members: on UIAM the `organization-invitation:create`
+   * permission, otherwise the `manage_security` cluster privilege.
    */
   usersAndRolesUrl?: string;
   /**
@@ -120,6 +122,10 @@ export interface CloudStart extends CloudBasicUrls {
    * `true` when Kibana is running on Elastic Cloud.
    */
   isCloudEnabled: boolean;
+  /**
+   * `true` when running on ECE (Elastic Cloud Enterprise). See `CloudSetup.isEce`.
+   */
+  isEce?: boolean;
   /**
    * Cloud ID.
    */

@@ -86,23 +86,57 @@
     "relationships": [
       {
         "type": "knows",
-        "description": "The user knows a person, and how, such as their manager or sister."
+        "description": "The user knows a person, and how, such as their manager or sister.",
+        "from": [
+          "user"
+        ],
+        "to": [
+          "person"
+        ]
       },
       {
         "type": "lives_in",
-        "description": "A person lives in a place."
+        "description": "A person lives in a place.",
+        "from": [
+          "user",
+          "person"
+        ],
+        "to": [
+          "place"
+        ]
       },
       {
         "type": "member_of",
-        "description": "A person works for or belongs to an organization."
+        "description": "A person works for or belongs to an organization.",
+        "from": [
+          "user",
+          "person"
+        ],
+        "to": [
+          "organization"
+        ]
       },
       {
         "type": "plans_to_visit",
-        "description": "A person plans to visit a place."
+        "description": "A person plans to visit a place.",
+        "from": [
+          "user",
+          "person"
+        ],
+        "to": [
+          "place"
+        ]
       },
       {
         "type": "works_on",
-        "description": "A person works on a project, in the role the project's role attribute names, such as leading it."
+        "description": "A person works on a project, in the role the project's role attribute names, such as leading it.",
+        "from": [
+          "user",
+          "person"
+        ],
+        "to": [
+          "project"
+        ]
       }
     ]
   }

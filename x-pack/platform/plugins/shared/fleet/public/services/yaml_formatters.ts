@@ -14,7 +14,11 @@ import { fullAgentPolicyToYaml } from '../../common/services/full_agent_policy_t
 import { fullAgentConfigMapToYaml } from '../../common/services/agent_cm_to_yaml';
 
 export interface YamlFormatters {
-  fullAgentPolicyToYaml: (policy: FullAgentPolicy, apiKey?: string) => string;
+  fullAgentPolicyToYaml: (
+    policy: FullAgentPolicy,
+    apiKey?: string,
+    encodedApiKey?: string
+  ) => string;
   fullAgentConfigMapToYaml: (policy: FullAgentConfigMap) => string;
 }
 
@@ -27,8 +31,8 @@ let formattersPromise: Promise<YamlFormatters> | null = null;
 export const getYamlFormatters = (): Promise<YamlFormatters> => {
   if (!formattersPromise) {
     formattersPromise = loadYaml().then((yaml: Awaited<ReturnType<typeof loadYaml>>) => ({
-      fullAgentPolicyToYaml: (policy: FullAgentPolicy, apiKey?: string) =>
-        fullAgentPolicyToYaml(policy, yaml, apiKey),
+      fullAgentPolicyToYaml: (policy: FullAgentPolicy, apiKey?: string, encodedApiKey?: string) =>
+        fullAgentPolicyToYaml(policy, yaml, apiKey, encodedApiKey),
       fullAgentConfigMapToYaml: (policy: FullAgentConfigMap) =>
         fullAgentConfigMapToYaml(policy, yaml),
     }));

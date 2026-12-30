@@ -29,8 +29,8 @@ jest.mock('@kbn/esql-server-utils', () => ({
 const hostNameColumns = [{ name: 'host.name', type: 'keyword', userDefined: false }];
 
 interface MakeDepsOptions {
-  /** Value of `workflowsManagement.pages.enabled`. */
-  pagesEnabled?: boolean;
+  /** Value of `workflowsManagement.forms.enabled`. */
+  formsEnabled?: boolean;
   /** Connector types the request can see, as `listTypes` returns them. */
   listedConnectorTypes?: Array<Record<string, unknown>>;
   /** Registered step definitions, keyed by step type. */
@@ -45,7 +45,7 @@ const makeDeps = (
     listedConnectorTypes = [],
     stepDefinitions = {},
     workflows = [],
-    pagesEnabled = false,
+    formsEnabled = false,
   }: MakeDepsOptions = {}
 ): {
   deps: WorkflowValidationDeps;
@@ -78,7 +78,8 @@ const makeDeps = (
       getWorkflowsForOutputs: jest.fn(async (ids: string[]) =>
         workflows.filter(({ id }) => ids.includes(id))
       ),
-      pagesEnabled,
+      formsEnabled,
+      secretsEnabled: false,
     },
     actionsClient,
     actionsClientWithRequest,
@@ -516,11 +517,11 @@ describe('WorkflowValidationService', () => {
     });
   });
 
-  describe('page trigger feature flag', () => {
-    const pageWorkflowYaml = [
-      'name: page',
+  describe('form trigger feature flag', () => {
+    const formWorkflowYaml = [
+      'name: form',
       'triggers:',
-      '  - type: page',
+      '  - type: form',
       '    title: Report an incident',
       'steps:',
       '  - name: step-one',
@@ -534,13 +535,13 @@ describe('WorkflowValidationService', () => {
       [false, false],
       [true, true],
     ])(
-      'with workflowsManagement.pages.enabled %s, a page trigger is valid: %s',
-      async (pagesEnabled, valid) => {
-        const { deps } = makeDeps([], { pagesEnabled });
+      'with workflowsManagement.forms.enabled %s, a form trigger is valid: %s',
+      async (formsEnabled, valid) => {
+        const { deps } = makeDeps([], { formsEnabled });
         const service = new WorkflowValidationService(deps);
         const request = {} as any;
 
-        const result = await service.validateWorkflow(pageWorkflowYaml, 'default', request, {
+        const result = await service.validateWorkflow(formWorkflowYaml, 'default', request, {
           isManaged: false,
           includeVariableRules: false,
           includeEsqlRules: false,
@@ -550,8 +551,8 @@ describe('WorkflowValidationService', () => {
         expect(result.valid).toBe(valid);
         expect(
           schema.safeParse({
-            name: 'page',
-            triggers: [{ type: 'page', title: 'Report an incident' }],
+            name: 'form',
+            triggers: [{ type: 'form', title: 'Report an incident' }],
             steps: [{ name: 'step-one', type: 'console', with: { message: 'hello' } }],
           }).success
         ).toBe(valid);
@@ -795,6 +796,123 @@ describe('WorkflowValidationService', () => {
         `ES|QL: fields of ${
           sourceCount - MAX_ESQL_COLUMNS_REQUESTS
         } sources were not checked: one validation fetches columns for at most ${MAX_ESQL_COLUMNS_REQUESTS} sources.`
+      );
+    });
+  });
+
+  describe('settings.run_as mode guard', () => {
+    it.each(['owner', 'initiator'] as const)(
+      'marks settings.run_as: %s invalid with runAsModeUnavailable',
+      async (mode) => {
+        const service = new WorkflowValidationService(makeDeps().deps);
+        const yaml = [
+          "version: '1'",
+          'name: Run as test',
+          'settings:',
+          `  run_as: ${mode}`,
+          'triggers:',
+          '  - type: manual',
+          'steps:',
+          '  - name: hello',
+          '    type: console',
+          '    with:',
+          '      message: hi',
+        ].join('\n');
+
+        const result = await service.validateWorkflow(yaml, 'default', {} as any, {
+          isManaged: false,
+          includeVariableRules: false,
+          includeEsqlRules: false,
+        });
+
+        expect(result.valid).toBe(false);
+        expect(result.diagnostics).toContainEqual(
+          expect.objectContaining({
+            severity: 'error',
+            ruleId: 'runAsModeUnavailable',
+            path: ['settings', 'run_as'],
+          })
+        );
+      }
+    );
+
+    it('accepts owner but still marks initiator invalid with runAsModeUnavailable when runAsModesEnabled is true', async () => {
+      const { deps } = makeDeps();
+      const service = new WorkflowValidationService({ ...deps, runAsModesEnabled: true });
+      const makeYaml = (mode: string) =>
+        [
+          "version: '1'",
+          'name: Run as test',
+          'settings:',
+          `  run_as: ${mode}`,
+          'triggers:',
+          '  - type: manual',
+          'steps:',
+          '  - name: hello',
+          '    type: console',
+          '    with:',
+          '      message: hi',
+        ].join('\n');
+
+      const ownerResult = await service.validateWorkflow(makeYaml('owner'), 'default', {} as any, {
+        isManaged: false,
+        includeVariableRules: false,
+        includeEsqlRules: false,
+      });
+      expect(ownerResult.valid).toBe(true);
+      expect(ownerResult.diagnostics).not.toContainEqual(
+        expect.objectContaining({ ruleId: 'runAsModeUnavailable' })
+      );
+
+      const initiatorResult = await service.validateWorkflow(
+        makeYaml('initiator'),
+        'default',
+        {} as any,
+        {
+          isManaged: false,
+          includeVariableRules: false,
+          includeEsqlRules: false,
+        }
+      );
+      expect(initiatorResult.valid).toBe(false);
+      expect(initiatorResult.diagnostics).toContainEqual(
+        expect.objectContaining({
+          severity: 'error',
+          ruleId: 'runAsModeUnavailable',
+          path: ['settings', 'run_as'],
+        })
+      );
+
+      const aliasedInitiatorYaml = [
+        "version: '1'",
+        'name: &mode initiator',
+        'settings:',
+        '  run_as: *mode',
+        'triggers:',
+        '  - type: manual',
+        'steps:',
+        '  - name: hello',
+        '    type: console',
+        '    with:',
+        '      message: hi',
+      ].join('\n');
+      const aliasedResult = await service.validateWorkflow(
+        aliasedInitiatorYaml,
+        'default',
+        {} as any,
+        {
+          isManaged: false,
+          includeVariableRules: false,
+          includeEsqlRules: false,
+        }
+      );
+      expect(aliasedResult.valid).toBe(false);
+      expect(aliasedResult.diagnostics).toContainEqual(
+        expect.objectContaining({
+          severity: 'error',
+          ruleId: 'runAsModeUnavailable',
+          path: ['settings', 'run_as'],
+        })
       );
     });
   });

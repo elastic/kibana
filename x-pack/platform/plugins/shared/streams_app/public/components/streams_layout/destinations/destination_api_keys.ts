@@ -15,22 +15,13 @@ export interface DestinationApiKeyServicesDeps {
 
 export type DestinationApiKeyGenerationDeps = DestinationApiKeyServicesDeps;
 
-export interface DestinationApiKey {
-  id: string;
-  name: string;
-  createdAt: string;
-  encoded: string;
-}
-
+/** The unit save mints a local Elasticsearch destination key, so the client only checks privileges. */
 export interface DestinationApiKeyServices {
   checkPrivileges: (patterns: string[]) => Promise<void>;
-  generate: (destinationId: string, patterns: string[]) => Promise<DestinationApiKey>;
-  delete: (destinationId: string, apiKeyId: string) => Promise<void>;
 }
 
 export const createDestinationApiKeyServices = ({
   streamsRepositoryClient,
-  unitId,
 }: DestinationApiKeyServicesDeps): DestinationApiKeyServices => ({
   checkPrivileges: async (patterns) => {
     const { canCreate, errorMessage } = await streamsRepositoryClient.fetch(
@@ -45,31 +36,5 @@ export const createDestinationApiKeyServices = ({
           })
       );
     }
-  },
-  generate: async (destinationId, patterns) => {
-    const response = await streamsRepositoryClient.fetch(
-      'POST /internal/streams/destinations/api_key',
-      {
-        params: {
-          body: { destinationId, patterns, unitId },
-        },
-        signal: null,
-      }
-    );
-
-    return {
-      id: response.id,
-      name: response.name,
-      createdAt: response.createdAt,
-      encoded: response.encodedApiKey,
-    };
-  },
-  delete: async (destinationId, apiKeyId) => {
-    await streamsRepositoryClient.fetch('DELETE /internal/streams/destinations/api_key', {
-      params: {
-        body: { destinationId, apiKeyId, unitId },
-      },
-      signal: null,
-    });
   },
 });

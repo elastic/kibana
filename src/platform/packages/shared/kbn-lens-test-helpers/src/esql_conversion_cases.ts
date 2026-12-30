@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { buildAtTimestampCases } from './esql_conversion_cases/cases.at_timestamp';
 import { buildCoreCases } from './esql_conversion_cases/cases.core';
 import { buildDateHistogramCases } from './esql_conversion_cases/cases.date_histogram';
 import { buildDuplicateCases } from './esql_conversion_cases/cases.duplicates';
@@ -39,4 +40,5 @@ export const buildEsqlConversionCasesByGroup = () => ({
   top_n: buildTopNCases(),
   static_value: buildStaticValueCases(),
   duplicates: buildDuplicateCases(),
+  at_timestamp: buildAtTimestampCases(),
 });

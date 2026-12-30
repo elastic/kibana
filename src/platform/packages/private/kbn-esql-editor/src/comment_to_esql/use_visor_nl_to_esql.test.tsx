@@ -100,9 +100,7 @@ describe('useVisorNlToEsql', () => {
         editorRef,
         editorModel,
         onSubmit,
-        previewPendingRef,
-        publishQuery,
-        dismissAllReviews,
+        host: { previewPendingRef, publishQuery, dismissAllReviews },
       })
     );
 

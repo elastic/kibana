@@ -302,7 +302,6 @@ export function WaterfallFlyout({
                   index={hit.raw._index}
                   dataView={dataView}
                   esqlHit={hit}
-                  onRefresh={() => {}}
                 />
               ) : null}
             </EuiSkeletonText>

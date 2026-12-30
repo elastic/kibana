@@ -28,7 +28,7 @@ interface DocViewerProps {
 }
 
 const DocViewer = ({ hitId, title = 'Document', onClose }: DocViewerProps) => {
-  useDocViewerFlyoutSession({ flyoutId: DOC_VIEWER_ID, historyKey: HISTORY_KEY, hitId, onClose });
+  useDocViewerFlyoutSession({ flyoutId: DOC_VIEWER_ID, historyKey: HISTORY_KEY, hitId });
 
   return (
     <EuiFlyoutMain

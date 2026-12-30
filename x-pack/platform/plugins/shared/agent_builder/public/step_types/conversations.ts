@@ -15,6 +15,7 @@ import { updateConversationMetadataStepCommonDefinition } from '../../common/wor
 import { createConversationStepCommonDefinition } from '../../common/workflows/steps/create_conversation';
 import { addConversationEventStepCommonDefinition } from '../../common/workflows/steps/add_conversation_event';
 import { addUserMessageStepCommonDefinition } from '../../common/workflows/steps/add_user_message';
+import { createThreadStepCommonDefinition } from '../../common/workflows/steps/create_thread';
 
 export const sharedIcon: React.ComponentType = React.lazy(() =>
   import('@elastic/eui/es/components/icon/assets/product_agent').then(({ icon }) => ({
@@ -51,4 +52,8 @@ export const addConversationEventStepDefinition = createPublicStepDefinition(
 
 export const addUserMessageStepDefinition = createPublicStepDefinition(
   addUserMessageStepCommonDefinition
+);
+
+export const createThreadStepDefinition = createPublicStepDefinition(
+  createThreadStepCommonDefinition
 );

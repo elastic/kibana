@@ -14,7 +14,8 @@ import type {
   SecurityServiceStart,
 } from '@kbn/core/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
-import type { CheckPrivilegesWithRequest } from '@kbn/security-plugin-types-server';
+import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
+import type { ExecutionCredentialClientContract } from '@kbn/task-manager-plugin/server';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type {
   IWorkflowLogsQueryService,
@@ -22,12 +23,13 @@ import type {
   WorkflowExecutionsDataClient,
   WorkflowsExecutionEnginePluginStart,
 } from '@kbn/workflows-execution-engine/server';
+import type { ExecutionsIoClient } from '@kbn/workflows-execution-engine/server/repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 
 import type { IWorkflowChangeHistoryService } from './workflow_change_history_types';
 import type { WorkflowExecutionQueryService } from './workflow_execution_query_service';
 import type { WorkflowValidationService } from './workflow_validation_service';
-import type { WorkflowPagesSystemClient } from '../pages/workflow_pages_system_client';
+import type { WorkflowFormsSystemClient } from '../forms/workflow_forms_system_client';
 import type { WorkflowStorage } from '../storage/workflow_storage';
 import type { WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
 
@@ -39,7 +41,9 @@ export interface WorkflowStorageDeps {
 
 /** Deps for WorkflowCrudService (CRUD + deletion + disable-all). */
 export interface WorkflowCrudDeps extends WorkflowStorageDeps {
-  authz?: { checkPrivilegesWithRequest: CheckPrivilegesWithRequest };
+  runAsModesEnabled?: boolean;
+  authz?: SecurityPluginStart['authz'];
+  ownerCredentials?: ExecutionCredentialClientContract;
   getSpaceId: (request: KibanaRequest) => string;
   getServiceAccountBindings: () => WorkflowsExecutionEnginePluginStart['serviceAccountBindings'];
   getSecurity: () => SecurityServiceStart | undefined;
@@ -51,14 +55,23 @@ export interface WorkflowCrudDeps extends WorkflowStorageDeps {
   changeHistoryService: IWorkflowChangeHistoryService;
   workflowExecutionsDataClient: WorkflowExecutionsDataClient;
   stepExecutionsDataClient: StepExecutionsDataClient;
-  /** Keeps the `workflow-page` saved objects in step with the page triggers. */
-  pagesSystemClient?: WorkflowPagesSystemClient;
+  /** Keeps the `workflow-form` saved objects in step with the form triggers. */
+  formsSystemClient?: WorkflowFormsSystemClient;
+  /** Retires searchable SML metadata right after a private write commits. */
+  onPrivateVisibilityCleanup?: (
+    id: string,
+    spaceId: string,
+    request: KibanaRequest
+  ) => Promise<void>;
+  /** Whether the secrets plugin is enabled. With it, the `secret-validation` rules check the YAML. */
+  secretsEnabled: boolean;
 }
 
 /** Deps for WorkflowSearchService. */
 export interface WorkflowSearchDeps extends WorkflowStorageDeps {
   esClient: ElasticsearchClient;
   workflowExecutionsDataClient: WorkflowExecutionsDataClient;
+  userProfile: Pick<CoreStart['userProfile'], 'bulkGet' | 'suggest'>;
 }
 
 /** Deps for WorkflowExecutionQueryService. */
@@ -67,6 +80,7 @@ export interface WorkflowExecutionQueryDeps {
   esClient: ElasticsearchClient;
   workflowExecutionsDataClient: WorkflowExecutionsDataClient;
   stepExecutionsDataClient: StepExecutionsDataClient;
+  executionsIoDataClient: ExecutionsIoClient;
   workflowEventLoggerService: IWorkflowLogsQueryService;
 }
 
@@ -85,6 +99,10 @@ export interface WorkflowValidationDeps {
     spaceId: string,
     request: KibanaRequest
   ) => Promise<Array<{ id: string; name?: string; definition?: unknown }>>;
-  /** `workflowsManagement.pages.enabled`. Without it, `type: page` fails like an unknown trigger. */
-  pagesEnabled: boolean;
+  /** `workflowsManagement.forms.enabled`. Without it, `type: form` fails like an unknown trigger. */
+  formsEnabled: boolean;
+  /** Whether the secrets plugin is enabled. With it, the `secret-validation` rules check the YAML. */
+  secretsEnabled: boolean;
+  /** `workflowsManagement.runAsModes.enabled`. When true, `settings.run_as: owner` is valid. */
+  runAsModesEnabled?: boolean;
 }

@@ -22,7 +22,7 @@ import type { GaugeVisualizationState } from '../constants';
 import { gaugeTitlesByType } from '../constants';
 
 const PREFIX = `lns_gaugeOrientation_`;
-export const bulletTypes = [
+const bulletTypes = [
   {
     id: `${PREFIX}horizontalBullet`,
     label: i18n.translate('xpack.lens.gauge.bullet.orientantionHorizontal', {

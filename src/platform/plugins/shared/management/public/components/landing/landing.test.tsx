@@ -258,4 +258,55 @@ describe('Landing Page', () => {
       expect(screen.getByTestId('autoOpsEnabledCallout')).toBeInTheDocument();
     });
   });
+
+  describe('AutoOps callouts in solution view (chromeStyle "project")', () => {
+    const TEST_AUTOOPS_URL = 'https://cloud.elastic.co/deployments/deployment-id';
+
+    beforeEach(() => {
+      localStorage.clear();
+    });
+
+    test('Shows AutoOps enabled banner above the solution empty prompt', async () => {
+      await renderLandingPage({
+        chromeStyle: 'project',
+        cardsNavigationConfig: { enabled: false },
+        cloud: { isCloudEnabled: true },
+        getAutoOpsStatusHook: () => () => ({
+          isCloudConnectAutoopsEnabled: true,
+          autoOpsServiceUrl: TEST_AUTOOPS_URL,
+          isLoading: false,
+        }),
+      });
+
+      expect(screen.getByTestId('managementHomeSolution')).toBeInTheDocument();
+      expect(screen.getByTestId('autoOpsEnabledCallout')).toBeInTheDocument();
+      expect(screen.getByTestId('autoOpsEnabledCalloutOpenBtn')).toHaveAttribute(
+        'href',
+        TEST_AUTOOPS_URL
+      );
+    });
+
+    test('Shows AutoOps promotion callout above the solution empty prompt when not in cloud', async () => {
+      await renderLandingPage({
+        chromeStyle: 'project',
+        cardsNavigationConfig: { enabled: false },
+        cloud: { isCloudEnabled: false },
+      });
+
+      expect(screen.getByTestId('managementHomeSolution')).toBeInTheDocument();
+      expect(screen.getByTestId('autoOpsPromotionCallout')).toBeInTheDocument();
+    });
+
+    test('Renders only the solution empty prompt when no callout applies', async () => {
+      await renderLandingPage({
+        chromeStyle: 'project',
+        cardsNavigationConfig: { enabled: false },
+        cloud: { isCloudEnabled: true },
+      });
+
+      expect(screen.getByTestId('managementHomeSolution')).toBeInTheDocument();
+      expect(screen.queryByTestId('autoOpsPromotionCallout')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('autoOpsEnabledCallout')).not.toBeInTheDocument();
+    });
+  });
 });

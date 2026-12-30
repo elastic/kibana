@@ -80,41 +80,194 @@ export const TinesLink = lazySchema(() =>
 export type TinesLink = z.infer<typeof TinesLink>;
 
 /**
- * A Tines story export JSON document.
+ * A field on a Tines page or form.
  */
-export const TinesStoryExport = lazySchema(() =>
+export const TinesPageField = lazySchema(() =>
   z
     .object({
       /**
-       * The story name.
+       * The field name.
        */
-      name: z.string().min(1).max(1024).describe('The story name.'),
+      name: z.string().min(1).max(1024).describe('The field name.'),
       /**
-       * The story description. Tines exports often set this to null.
+       * The field type, such as SHORT_TEXT or EMAIL.
+       */
+      type: z.string().max(256).optional().describe('The field type, such as SHORT_TEXT or EMAIL.'),
+      /**
+       * Whether the field must be filled in.
+       */
+      required: z.boolean().optional().describe('Whether the field must be filled in.'),
+      /**
+       * The field description. Tines exports often set this to an empty string.
        */
       description: z
         .string()
         .max(10000)
         .nullable()
         .optional()
-        .describe('The story description. Tines exports often set this to null.'),
+        .describe('The field description. Tines exports often set this to an empty string.'),
       /**
-       * The story guid.
+       * Selectable values for the field.
        */
-      guid: z.string().max(256).optional().describe('The story guid.'),
-      /**
-       * Story tags.
-       */
-      tags: z.array(z.string().max(256)).max(100).optional().describe('Story tags.'),
-      /**
-       * Agents in the story.
-       */
-      agents: z.array(TinesAgent).min(1).max(5000).describe('Agents in the story.'),
-      /**
-       * Links between agents.
-       */
-      links: z.array(TinesLink).max(20000).optional().describe('Links between agents.'),
+      options: z
+        .array(z.string().max(1024))
+        .max(200)
+        .optional()
+        .describe('Selectable values for the field.'),
     })
     .catchall(z.unknown())
 );
-export type TinesStoryExport = z.infer<typeof TinesStoryExport>;
+export type TinesPageField = z.infer<typeof TinesPageField>;
+
+/**
+ * A Tines page or form attached to a story.
+ */
+export const TinesPage = lazySchema(() =>
+  z
+    .object({
+      /**
+       * The page or form name.
+       */
+      name: z.string().max(1024).optional().describe('The page or form name.'),
+      /**
+       * Fields on the page or form.
+       */
+      fields: z.array(TinesPageField).max(1000).optional().describe('Fields on the page or form.'),
+    })
+    .catchall(z.unknown())
+);
+export type TinesPage = z.infer<typeof TinesPage>;
+
+/**
+ * A Tines story export JSON document.
+ */
+export interface TinesStoryExport {
+  /**
+   * The story name.
+   */
+  name: string;
+  /**
+   * The story description. Tines exports often set this to null.
+   */
+  description?: string;
+  /**
+   * The story guid.
+   */
+  guid?: string;
+  /**
+   * Story tags.
+   */
+  tags?: string[];
+  /**
+   * Agents in the story.
+   */
+  agents: TinesAgent[];
+  /**
+   * Links between agents.
+   */
+  links?: TinesLink[];
+  /**
+   * Stories embedded in this export. Each entry is itself a story export.
+   */
+  send_to_stories?: TinesStoryExport[];
+  /**
+   * The story form, when the export uses a single form.
+   */
+  form?: TinesPage;
+  /**
+   * Pages attached to the story.
+   */
+  pages?: TinesPage[];
+  [key: string]: unknown;
+}
+export interface TinesStoryExportInput {
+  /**
+   * The story name.
+   */
+  name: string;
+  /**
+   * The story description. Tines exports often set this to null.
+   */
+  description?: string;
+  /**
+   * The story guid.
+   */
+  guid?: string;
+  /**
+   * Story tags.
+   */
+  tags?: string[];
+  /**
+   * Agents in the story.
+   */
+  agents: TinesAgent[];
+  /**
+   * Links between agents.
+   */
+  links?: TinesLink[];
+  /**
+   * Stories embedded in this export. Each entry is itself a story export.
+   */
+  send_to_stories?: TinesStoryExportInput[];
+  /**
+   * The story form, when the export uses a single form.
+   */
+  form?: TinesPage;
+  /**
+   * Pages attached to the story.
+   */
+  pages?: TinesPage[];
+  [key: string]: unknown;
+}
+export const TinesStoryExport: z.ZodType<TinesStoryExport, TinesStoryExportInput> = lazySchema(
+  () =>
+    z
+      .object({
+        /**
+         * The story name.
+         */
+        name: z.string().min(1).max(1024).describe('The story name.'),
+        /**
+         * The story description. Tines exports often set this to null.
+         */
+        description: z
+          .string()
+          .max(10000)
+          .nullable()
+          .optional()
+          .describe('The story description. Tines exports often set this to null.'),
+        /**
+         * The story guid.
+         */
+        guid: z.string().max(256).optional().describe('The story guid.'),
+        /**
+         * Story tags.
+         */
+        tags: z.array(z.string().max(256)).max(100).optional().describe('Story tags.'),
+        /**
+         * Agents in the story.
+         */
+        agents: z.array(TinesAgent).min(1).max(5000).describe('Agents in the story.'),
+        /**
+         * Links between agents.
+         */
+        links: z.array(TinesLink).max(20000).optional().describe('Links between agents.'),
+        /**
+         * Stories embedded in this export. Each entry is itself a story export.
+         */
+        send_to_stories: z
+          .array(z.lazy(() => TinesStoryExport))
+          .max(1000)
+          .optional()
+          .describe('Stories embedded in this export. Each entry is itself a story export.'),
+        /**
+         * The story form, when the export uses a single form.
+         */
+        form: TinesPage.optional().describe('The story form, when the export uses a single form.'),
+        /**
+         * Pages attached to the story.
+         */
+        pages: z.array(TinesPage).max(100).optional().describe('Pages attached to the story.'),
+      })
+      .catchall(z.unknown()) as z.ZodType<TinesStoryExport, TinesStoryExportInput>
+);

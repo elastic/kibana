@@ -17,6 +17,8 @@ import { getSpaceUrlPrefix, setupAuth } from './helpers';
 
 /** Workflow management API version required by the public versioned routes. */
 const WORKFLOWS_API_VERSION = '2023-10-31';
+const WORKFLOWS_INTERNAL_API_VERSION = '1';
+const TRIGGER_EVENTS_PAGE_SIZE = 100;
 
 /**
  * Creates a workflow via POST /api/workflows/workflow.
@@ -105,6 +107,74 @@ export const getWorkflowExecution = async ({
   const { body } = await apiCall.set('elastic-api-version', WORKFLOWS_API_VERSION).expect(200);
 
   return body as WorkflowExecutionSummary;
+};
+
+/**
+ * Runs a workflow via POST /api/workflows/workflow/{workflowId}/run.
+ * Returns the execution id.
+ */
+export const runWorkflow = async ({
+  supertest: st,
+  workflowId,
+  inputs = {},
+  auth = { user: superUser, space: null },
+}: {
+  supertest: SuperTest.Agent;
+  workflowId: string;
+  inputs?: Record<string, unknown>;
+  auth?: { user: User; space: string | null } | null;
+}): Promise<string> => {
+  const apiCall = st.post(
+    `${getSpaceUrlPrefix(auth?.space)}/api/workflows/workflow/${workflowId}/run`
+  );
+
+  void setupAuth({ apiCall, headers: {}, auth });
+
+  const { body } = await apiCall
+    .set('kbn-xsrf', 'true')
+    .set('elastic-api-version', WORKFLOWS_API_VERSION)
+    .send({ inputs })
+    .expect(200);
+
+  return (body as { workflowExecutionId: string }).workflowExecutionId;
+};
+
+/** A trigger event logged by the workflows engine. */
+export interface LoggedTriggerEvent {
+  triggerId: string;
+  payload: Record<string, unknown>;
+}
+
+/**
+ * Reads the events of one trigger logged since `from`, via the workflows trigger event log API.
+ * `.workflows-events` is a system data stream and its `payload` is not indexed, so callers
+ * filter the payload in code. Only the first page is read.
+ */
+export const searchTriggerEvents = async ({
+  supertest: st,
+  triggerId,
+  from,
+  auth = { user: superUser, space: null },
+}: {
+  supertest: SuperTest.Agent;
+  triggerId: string;
+  from: string;
+  auth?: { user: User; space: string | null } | null;
+}): Promise<LoggedTriggerEvent[]> => {
+  const apiCall = st.post(
+    `${getSpaceUrlPrefix(auth?.space)}/internal/workflows/trigger_events/_search`
+  );
+
+  void setupAuth({ apiCall, headers: {}, auth });
+
+  const { body } = await apiCall
+    .set('kbn-xsrf', 'true')
+    .set('x-elastic-internal-origin', 'foo')
+    .set('elastic-api-version', WORKFLOWS_INTERNAL_API_VERSION)
+    .send({ kql: `triggerId: "${triggerId}"`, from, size: TRIGGER_EVENTS_PAGE_SIZE })
+    .expect(200);
+
+  return (body as { hits: Array<{ source: LoggedTriggerEvent }> }).hits.map(({ source }) => source);
 };
 
 /**

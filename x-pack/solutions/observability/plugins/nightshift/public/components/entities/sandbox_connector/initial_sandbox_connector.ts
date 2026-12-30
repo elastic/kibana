@@ -12,21 +12,25 @@ const TEST_CONNECTOR_SUB_ACTION = '_test';
 
 export interface InitialSandboxConnector {
   actionTypeId: string;
+  authMode: 'shared';
   config?: { selectedActions: string[] };
 }
 
 /**
- * The connector the Nightshift add flyouts start from. Spec connectors default to their `_test`
- * sub-action only: the investigation sandbox uses the connector's credentials, not its sub-actions.
+ * The connector the Nightshift add flyouts start from. Nightshift runs autonomously as a service
+ * account with no user profile, so `authMode: 'shared'` hides per-user credential options (such as
+ * OAuth authorization code). Spec connectors also default to their `_test` sub-action only: the
+ * investigation sandbox uses the connector's credentials, not its sub-actions.
  */
 export const getInitialSandboxConnector = (
   actionType: Pick<ActionType, 'id' | 'source'>
 ): InitialSandboxConnector => {
   if (actionType.source !== ACTION_TYPE_SOURCES.spec) {
-    return { actionTypeId: actionType.id };
+    return { actionTypeId: actionType.id, authMode: 'shared' };
   }
   return {
     actionTypeId: actionType.id,
+    authMode: 'shared',
     config: { selectedActions: [TEST_CONNECTOR_SUB_ACTION] },
   };
 };

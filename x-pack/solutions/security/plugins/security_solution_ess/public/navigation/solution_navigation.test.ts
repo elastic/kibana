@@ -46,7 +46,7 @@ describe('registerSolutionNavigation', () => {
     const { body } = await getSolutionTree(false);
     const links = body.map((item) => item.link);
 
-    expect(links.slice(0, 2)).toEqual(['inbox', 'discover']);
+    expect(links[0]).toBe('discover');
     expect(links.indexOf('agent_builder')).toBeGreaterThan(links.indexOf('discover'));
   });
 

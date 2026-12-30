@@ -1121,6 +1121,23 @@ describe('executeRuleOperations', () => {
       expect(result.data.metadata?.tags).toEqual(['prod']);
     });
 
+    it('clears the reason when an existing alert becomes a signal', async () => {
+      const existing: Partial<RuleAttachmentData> = {
+        kind: 'alert',
+        metadata: { name: 'Existing Rule', tags: ['prod'] },
+        query: { base: 'FROM metrics-*' },
+        recovery: { strategy: 'no_breach' },
+        no_data: { strategy: 'ignore' },
+        reason: { template: 'CPU on {{ data.host.name }}' },
+      };
+      const ops: RuleOperation[] = [{ operation: 'set_kind', kind: 'signal' }];
+
+      const result = await executeRuleOperations(existing, ops, undefined, createMockSoClient());
+
+      expect(result.data).not.toHaveProperty('reason');
+      expect(result.data.metadata?.tags).toEqual(['prod']);
+    });
+
     it('throws when isNew is true and no name is provided', async () => {
       const ops: RuleOperation[] = [{ operation: 'set_kind', kind: 'alert' }];
 

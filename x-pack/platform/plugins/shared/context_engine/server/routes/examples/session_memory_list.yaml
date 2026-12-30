@@ -1,0 +1,84 @@
+responses:
+  200:
+    content:
+      application/json:
+        examples:
+          listSessionMemoriesResponseExample:
+            summary: "Memories of one session"
+            description: "The caller's live memories of one session, most recently revised first. The first is for an AI index, the second is for none"
+            value:
+              memories:
+                - id: 7c1f0b2e-5a43-4b0e-9a57-2f0f6f1d3a10
+                  session_id: incident-4211
+                  ai_index_ids:
+                    - ops-memory
+                  date: "2026-11-16T09:45:12.120Z"
+                  content: "The checkout latency was caused by the connection pool limit, not the database."
+                  attributes:
+                    path: /scratch/ops-memory/checkout-latency.md
+                - id: 0d4e8a91-6c2b-4f3a-8d15-9b7e1c5a2f44
+                  session_id: incident-4211
+                  ai_index_ids: []
+                  date: "2026-11-16T09:31:03.004Z"
+                  content: "Ask the platform team who owns the pool settings."
+          noSessionMemoriesResponseExample:
+            summary: "No memories"
+            description: "The caller has no live memory in the session"
+            value:
+              memories: []
+  403:
+    content:
+      application/json:
+        examples:
+          manageMemoryRequiredExample:
+            summary: "Missing manage memory privilege"
+            description: "The request names another user in `user_id` and the caller lacks the manage memory privilege"
+            value:
+              statusCode: 403
+              error: Forbidden
+              message: "Acting on the memory of another user requires the [contextEngine:manage_memory] privilege."
+          noUserProfileExample:
+            summary: "No user profile"
+            description: "`user_id` is missing and the caller has no user profile"
+            value:
+              statusCode: 403
+              error: Forbidden
+              message: The caller has no user profile, so it has no memories of its own to read. Log in to Kibana once to create a profile, or use an API key whose owner has one.
+  404:
+    content:
+      application/json:
+        examples:
+          contextEngineDisabledExample:
+            summary: "Context Engine turned off"
+            description: "Context Engine is turned off in this space"
+            value:
+              statusCode: 404
+              error: Not Found
+              message: Not Found
+          memoryDisabledExample:
+            summary: "Memory turned off"
+            description: "Context Engine memory is turned off in this space"
+            value:
+              statusCode: 404
+              error: Not Found
+              message: Context Engine memory is turned off.
+  429:
+    content:
+      application/json:
+        examples:
+          overloadedExample:
+            summary: "Elasticsearch overloaded"
+            description: "Elasticsearch rejected the search because it is overloaded. Retry with backoff"
+            value:
+              statusCode: 429
+              error: Too Many Requests
+              message: "es_rejected_execution_exception: too many requests"
+x-codeSamples:
+  - lang: curl
+    source: |
+      curl \
+        -X GET "${KIBANA_URL}/api/context_engine/memory?session_id=incident-4211" \
+        -H "Authorization: ApiKey ${API_KEY}"
+  - lang: Console
+    source: |
+      GET kbn:/api/context_engine/memory?session_id=incident-4211

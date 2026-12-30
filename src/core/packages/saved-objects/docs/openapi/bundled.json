@@ -97,7 +97,8 @@
               }
             }
           }
-        }
+        },
+        "x-space-isolated": false
       }
     }
   },

@@ -144,7 +144,10 @@ export const createConfigDistributorClient = ({
       const parsed = parseValidationVerdict(response.text);
 
       if (parsed?.valid) {
-        return compiledConfigResult(parsed.compiled_config);
+        return {
+          ...compiledConfigResult(parsed.compiled_config),
+          ...(parsed.diagnostics.length > 0 ? { diagnostics: parsed.diagnostics } : {}),
+        };
       }
 
       if (parsed) {
@@ -221,6 +224,13 @@ const credentialsField = (credentials: UnitCredential[]): { credentials?: UnitCr
 // The distributor answers 401/403 when it rejects Kibana's client certificate. Passed through, a 401
 // logs the browser session out and a 403 reads as missing Kibana privileges, so both become 502.
 const DISTRIBUTOR_CERTIFICATE_STATUSES: ReadonlySet<number> = new Set([401, 403]);
+
+/**
+ * Whether a failed publish is one the distributor answered with a 4xx, so it stored nothing. A
+ * timeout, a network error, a 5xx and a certificate rejection all reach Kibana as a 502.
+ */
+export const isPublishRejectedByDistributor = (error: unknown): boolean =>
+  error instanceof StatusError && error.statusCode >= 400 && error.statusCode < 500;
 
 const statusErrorFromDistributorResponse = (
   prefix: string,

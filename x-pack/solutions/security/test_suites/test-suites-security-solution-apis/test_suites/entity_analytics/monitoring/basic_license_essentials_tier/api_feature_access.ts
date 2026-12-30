@@ -79,16 +79,6 @@ export default ({ getService }: FtrProviderContext) => {
       expect(response.body.message).toEqual(licenseMessage);
     });
 
-    it('should not be able to access privileged access detection install api due to license', async () => {
-      const response = await privilegedUserMonitoringRoutes.padInstall(403);
-      expect(response.body.message).toEqual(licenseMessage);
-    });
-
-    it('should not be able to access privileged access detection status api due to license', async () => {
-      const response = await privilegedUserMonitoringRoutes.padStatus(403);
-      expect(response.body.message).toEqual(licenseMessage);
-    });
-
     it('should not be able to access create source api due to license', async () => {
       const response = await privilegedUserMonitoringRoutes.createSource(
         { type: 'index', name: 'test' },

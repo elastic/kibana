@@ -15,7 +15,8 @@ import {
 } from '../../../../common/constants';
 import type { BurnRateAlert } from '../types';
 import type { WindowSchema } from '../../../typings';
-import { getActionGroupFromReason, getActionGroupWindow } from './alert';
+import { getActionGroupFromReason } from '../../../../common/burn_rate_rule/get_action_group_from_reason';
+import { getActionGroupWindow } from './alert';
 
 const mockWindows: WindowSchema[] = [
   {

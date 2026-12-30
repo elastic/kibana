@@ -30,6 +30,14 @@ import { PanelMessage } from '@kbn/presentation-panel-message';
 
 The default icon for each severity is labelled for screen readers ("Error", "Warning", "Information"). A custom `icon` replaces it, so give that icon an accessible name if it carries meaning, or hide it with `aria-hidden` if it is decorative.
 
+## Test subjects
+
+Set `data-test-subj` on the message only. Its actions get subjects derived from it:
+
+- `{subject}-primaryAction`: the primary action button, whatever it does.
+- `{subject}-secondaryAction`: every secondary action link. Tests pick one by its text.
+- `{subject}-viewDetails`: the "View details" link.
+
 ## Actions that navigate
 
 Set `href` on an action that goes to another page. Kibana handles a plain click on a link to an app in the current space, such as one built with `application.getUrlForApp`, without reloading the page. Modified clicks such as Cmd+click open it in a new tab:

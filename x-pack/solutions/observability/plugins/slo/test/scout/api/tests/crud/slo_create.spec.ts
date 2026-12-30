@@ -5,22 +5,36 @@
  * 2.0.
  */
 
+import type { IngestPipeline } from '@elastic/elasticsearch/lib/api/types';
 import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
 import type { CreateSLOInput } from '@kbn/slo-schema';
 import {
+  getLegacySliRounding,
+  getSLIIndexNamePrefix,
   getSLOPipelineId,
   getSLOSummaryTransformId,
   getSLOTransformId,
+  SLI_ROUTING_PIPELINE_NAME,
+  SLO_RESOURCES_VERSION,
 } from '../../../../../common/constants';
 import {
   apiTest,
+  createSloPipelineAssertions,
   createSloTransformAssertions,
   DEFAULT_SLO,
+  GLOBAL_SETTINGS_PATH,
   mergeSloApiHeaders,
   pollUntilTrue,
   type SloTransformAssertions,
 } from '../../fixtures';
+
+const DATE_MATH_ROUNDINGS: Readonly<Record<string, string>> = {
+  legacy: getLegacySliRounding(SLO_RESOURCES_VERSION),
+  monthly: 'M',
+  weekly: 'w',
+  daily: 'd',
+};
 
 const getRollupDataEsQuery = (id: string) => ({
   index: '.slo-observability.sli-v3*',
@@ -223,6 +237,51 @@ apiTest.describe(
           responseType: 'json',
         });
         expect(conflict).toHaveStatusCode(409);
+      }
+    );
+
+    apiTest(
+      'installs an SLI pipeline routing through the shared routing pipeline',
+      async ({ apiClient, esClient }) => {
+        const apiResponse = await apiClient.post('api/observability/slos', {
+          headers,
+          body: DEFAULT_SLO,
+          responseType: 'json',
+        });
+        expect(apiResponse).toHaveStatusCode(200);
+        const id = apiResponse.body.id as string;
+        const pipelineHelper = createSloPipelineAssertions(esClient);
+
+        const sliPipelineId = getSLOPipelineId(id, 1);
+        const sliPipelines = await pipelineHelper.assertExists(sliPipelineId);
+        const { processors = [] } = sliPipelines[sliPipelineId] as IngestPipeline;
+        expect(processors.map((processor) => processor?.pipeline?.name)).toContain(
+          SLI_ROUTING_PIPELINE_NAME
+        );
+        expect(processors.some((processor) => processor?.date_index_name !== undefined)).toBe(
+          false
+        );
+        await pipelineHelper.assertExists(SLI_ROUTING_PIPELINE_NAME);
+
+        const settings = await apiClient.get(GLOBAL_SETTINGS_PATH, {
+          headers: { ...headers, 'elastic-api-version': '2023-10-31' },
+          responseType: 'json',
+        });
+        expect(settings).toHaveStatusCode(200);
+        const [{ rounding }] = settings.body.sliIndexRounding.schedule;
+
+        // An old date is routed by the first segment of the schedule.
+        const simulation = await esClient.ingest.simulate({
+          id: sliPipelineId,
+          docs: [{ _source: { '@timestamp': '2020-03-15T12:00:00.000Z' } }],
+        });
+        const [{ doc }] = simulation.docs;
+        expect(doc?._index).toBe(
+          `<${getSLIIndexNamePrefix(SLO_RESOURCES_VERSION)}{2020-03-15||/${
+            DATE_MATH_ROUNDINGS[rounding]
+          }{yyyy-MM-dd|UTC}}>`
+        );
+        expect(doc?._source?._slo_routing).toBeUndefined();
       }
     );
 

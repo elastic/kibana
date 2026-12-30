@@ -13,14 +13,20 @@ import type { SandboxConnection } from './secrets';
 type SettingValue = string | number | boolean;
 
 const SANDBOX_API_KEY_SETTING = 'xpack.sandbox.api_key';
+const RELAY_SETTING_PREFIX = 'xpack.actions.relay';
+const RELAY_URL_SETTING = `${RELAY_SETTING_PREFIX}.url`;
 
 /** The settings a local Kibana needs to run Nightshift investigations in the eval sandbox. */
-export const getLocalDevSettings = ({
-  host,
-  port,
-  apiKey,
-  certificateAuthorities,
-}: SandboxConnection): Record<string, SettingValue> => ({
+export interface RelaySettings {
+  url: string;
+  /** On Serverless the Relay authenticates Kibana through UIAM, with Kibana's UIAM certificate. */
+  uiam?: { certificate: string; key: string };
+}
+
+export const getLocalDevSettings = (
+  { host, port, apiKey, certificateAuthorities }: SandboxConnection,
+  relay?: RelaySettings
+): Record<string, SettingValue> => ({
   // Nightshift itself: the feature flag gates the app and every investigation route.
   'feature_flags.overrides.nightshift.enabled': true,
   'xpack.nightshift_investigations.enabled': true,
@@ -34,6 +40,14 @@ export const getLocalDevSettings = ({
   [SANDBOX_API_KEY_SETTING]: apiKey,
   ...(certificateAuthorities
     ? { 'xpack.sandbox.ssl.certificate_authorities': certificateAuthorities }
+    : {}),
+  ...(relay ? { [RELAY_URL_SETTING]: relay.url } : {}),
+  ...(relay?.uiam
+    ? {
+        [`${RELAY_SETTING_PREFIX}.uiam.enabled`]: true,
+        [`${RELAY_SETTING_PREFIX}.ssl.certificate`]: relay.uiam.certificate,
+        [`${RELAY_SETTING_PREFIX}.ssl.key`]: relay.uiam.key,
+      }
     : {}),
 });
 
@@ -77,6 +91,20 @@ const readSettings = (yamlContent: string): Record<string, unknown> => {
     throw new Error('The Kibana config is not valid YAML; fix it and re-run');
   }
   return parsed && typeof parsed === 'object' ? getFlattenedObject(parsed) : {};
+};
+
+/** Whether the config sets any `xpack.actions.relay` setting outside the managed block. */
+export const hasRelayConfig = (content: string): boolean => {
+  const { before, after } = splitManagedBlock(content);
+  return Object.keys(readSettings(`${before}\n${after}`)).some((key) =>
+    key.startsWith(RELAY_SETTING_PREFIX)
+  );
+};
+
+/** Whether the managed block points Kibana at the Relay dev container. */
+export const blockManagesRelay = (content: string): boolean => {
+  const { block } = splitManagedBlock(content);
+  return block !== undefined && RELAY_URL_SETTING in readSettings(block);
 };
 
 export interface PlannedBlock {

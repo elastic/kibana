@@ -14,17 +14,18 @@
  * bounded by total template length are reused across the app.
  */
 
-import type { Liquid, Template } from 'liquidjs';
+import type { Template } from 'liquidjs';
+import type { SafeLiquidEngine } from '@kbn/liquid-engine';
 import { LRUCache } from 'lru-cache';
 import { createWorkflowLiquidEngine } from '@kbn/workflows';
 
-let liquidInstance: Liquid | null = null;
+let liquidInstance: SafeLiquidEngine | null = null;
 
 /**
  * Returns the shared workflow Liquid engine instance (lazy-initialized).
  * Registers stub filters so that parse() does not throw on known filter names.
  */
-export function getLiquidInstance(): Liquid {
+export function getLiquidInstance(): SafeLiquidEngine {
   if (!liquidInstance) {
     liquidInstance = createWorkflowLiquidEngine({
       strictFilters: true,

@@ -16,6 +16,7 @@ import ts from 'typescript';
 import type { ScoutServerConfig } from '../types';
 import { loadRawServerConfig } from '../servers/configs/loader/read_config_file';
 import { getScoutCiExcludedConfigs } from '../tests_discovery/search_configs';
+import { UPGRADE_CONFIG_PATH_PATTERN } from '../upgrade/constants';
 
 const CONFIG_SETS_DIR = 'src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets';
 const DEFAULT_SET = 'default';
@@ -47,10 +48,6 @@ export const MUST_STAY_SEPARATE: Readonly<Record<string, string>> = {
     'the EDR set presets a default Fleet Server and output that would conflict with the ones this suite registers at runtime',
   search_sessions:
     'the examples set loads every example plugin, which would change the Data, Dashboard, Discover and Lens UI tests',
-  uiam_local:
-    'tests run on every serverless project type and service_accounts only has configs for two of them',
-  ai_value_report:
-    'tests also run on serverless security_ease and security_attacks_alignment has no config for it',
 };
 
 /** Config keys core lets tests change at runtime through `/internal/core/_settings`. */
@@ -82,9 +79,15 @@ export interface ConfigSetsReport {
   sameAsDefault: string[];
   /** Sets whose every difference from the default is a runtime updatable Kibana setting. */
   runtimeOnly: string[];
-  /** Sets (same flavor and file) with identical, non empty differences from the default. */
+  /**
+   * Sets (same flavor and file) with identical, non empty differences from the default, where one
+   * of them could host every config file of the other.
+   */
   identical: string[][];
-  /** Sets whose differences are a strict subset of another set's. */
+  /**
+   * Sets whose differences are a strict subset of another set's, where that set could host every
+   * config file of theirs.
+   */
   subsets: Array<{ set: string; of: string }>;
   /** The runtime updatable keys the check used. */
   runtimeKeys: string[];
@@ -262,12 +265,15 @@ export function listConfigSetFiles(repoRoot: string): ConfigSetFile[] {
 
 /**
  * Config sets with at least one test config that CI runs in a Scout lane. A set nobody runs in
- * CI costs no lane, so the audit ignores it.
+ * CI costs no lane, so the audit ignores it. Upgrade configs never run in a Scout lane: the
+ * upgrade runner starts their servers.
  */
 export const findSetsRunInCi = (): Set<string> => {
   const excluded = new Set(getScoutCiExcludedConfigs());
   return new Set(
-    testConfigs.all.filter(({ path }) => !excluded.has(path)).map(({ server }) => server.configSet)
+    testConfigs.all
+      .filter(({ path }) => !excluded.has(path) && !UPGRADE_CONFIG_PATH_PATTERN.test(`/${path}`))
+      .map(({ server }) => server.configSet)
   );
 };
 
@@ -366,7 +372,26 @@ export function summarizeConfigSets(
     const sig = signature(s);
     bySignature.set(sig, [...(bySignature.get(sig) ?? []), s]);
   }
+  // A suite directory selects one set for every target its tests run on, so tests can only move
+  // to another set when that set can host every config file of theirs.
+  const byName = new Map<string, ConfigSetOverrides[]>();
+  for (const s of sets) byName.set(s.name, [...(byName.get(s.name) ?? []), s]);
+  const hosts = (b: ConfigSetOverrides, a: ConfigSetOverrides) =>
+    a.flavor === b.flavor &&
+    a.file === b.file &&
+    (signature(a) === signature(b) ||
+      (Object.keys(a.other).length === 0 &&
+        Object.keys(b.other).length === 0 &&
+        isSubset(a.kibana, b.kibana) &&
+        isSubset(a.elasticsearch, b.elasticsearch)));
+  const canMoveTo = (from: string, to: string) =>
+    from !== to &&
+    (byName.get(from) ?? []).every((a) => (byName.get(to) ?? []).some((b) => hosts(b, a)));
+
   const identical = [...bySignature.values()]
+    .map((group) =>
+      group.filter((a) => group.some((b) => canMoveTo(a.name, b.name) || canMoveTo(b.name, a.name)))
+    )
     .filter((group) => group.length > 1)
     .map((group) => group.map(label).sort());
 
@@ -387,7 +412,7 @@ export function summarizeConfigSets(
     // preboot is not a merge target for one that does not.
     if (aSize === 0 || Object.keys(a.other).length > 0) continue;
     const supersets = representatives.filter(
-      (b) => Object.keys(b.other).length === 0 && covers(a, b)
+      (b) => Object.keys(b.other).length === 0 && covers(a, b) && canMoveTo(a.name, b.name)
     );
     // Nearest supersets only: if A ⊆ B ⊆ C, listing C under A adds nothing.
     const nearest = supersets.filter((b) => !supersets.some((c) => c !== b && covers(c, b)));

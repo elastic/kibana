@@ -626,14 +626,6 @@ export class WorkflowTaskManager {
     }
   }
 
-  /**
-   * Requests a best-effort extra claim cycle for a task that was just scheduled. A failure only
-   * leaves the task to regular polling, including a poll that claimed it first.
-   */
-  async requestImmediateClaim(taskId: string): Promise<void> {
-    await this.taskManager.runSoon(taskId, { requestImmediateClaim: true });
-  }
-
   private async runSoonWithConflictRetry(taskId: string, options?: RunSoonOptions): Promise<void> {
     // Re-read after a conflicting update; never report a wake-up that was not accepted.
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -642,10 +634,47 @@ export class WorkflowTaskManager {
         : await this.taskManager.runSoon(taskId);
       if (!result.conflict) return;
     }
+    // Concurrent wake-ups conflict with each other; the winner already made the task due or a
+    // runner claimed it, and either fires after this caller's state change.
+    const { status, runAt } = await this.taskManager.get(taskId);
+    if (
+      status === TaskStatus.Claiming ||
+      status === TaskStatus.Running ||
+      (status === TaskStatus.Idle && runAt.getTime() <= Date.now() + RESUME_TASK_DUE_GRACE_MS)
+    ) {
+      return;
+    }
     throw SavedObjectsErrorHelpers.createConflictError(
       'task',
       taskId,
       'Failed to wake resume task after conflicting updates'
+    );
+  }
+
+  /** Check the initial runner by id. A scope search can be stale and includes the resume task itself. */
+  async hasActiveInitialRunner(execution: EsWorkflowExecution): Promise<boolean> {
+    if (execution.context?.inlineExecution) return true;
+
+    const isActive = async (id: string, recurring = false): Promise<boolean> => {
+      try {
+        const task = await this.taskManager.get(id);
+        if (task.status === TaskStatus.Idle) return !recurring;
+        if (task.status !== TaskStatus.Running && task.status !== TaskStatus.Claiming) return false;
+        return (
+          !recurring || !execution.taskRunAt || task.runAt.toISOString() === execution.taskRunAt
+        );
+      } catch (error) {
+        // A failed lookup cannot establish that the runner has gone away.
+        return !SavedObjectsErrorHelpers.isNotFoundError(error);
+      }
+    };
+
+    const runId = getWorkflowRunTaskId(execution.id, execution.triggeredBy);
+    if (await isActive(runId)) return true;
+    // Scheduled runs may run in the recurring task or as a separate run after queue promotion.
+    return (
+      execution.triggeredBy === 'scheduled' &&
+      isActive(`workflow:${execution.workflowId}:scheduled`, true)
     );
   }
 
@@ -672,10 +701,11 @@ export class WorkflowTaskManager {
     return docs.length > 0;
   }
 
+  /** Returns whether it woke the execution, `false` when a task is active or there is none to wake. */
   async forceRunIdleTasks(
     workflowExecutionId: string,
     options?: { spaceId: string; fakeRequest: KibanaRequest }
-  ): Promise<void> {
+  ): Promise<boolean> {
     const scopeTerm = {
       term: {
         'task.scope': `workflow:execution:${workflowExecutionId}`,
@@ -703,12 +733,31 @@ export class WorkflowTaskManager {
 
     if (idleTasksToRun.length) {
       // TODO: To use bulkRunSoon once available
-      await Promise.all(idleTasksToRun.map((idleTask) => this.taskManager.runSoon(idleTask.id)));
-      return;
+      // Search results can be stale: a task returned as idle may have started running since, in
+      // which case it needs no wake.
+      let woken = true;
+      await Promise.all(
+        idleTasksToRun.map((idleTask) =>
+          this.taskManager.runSoon(idleTask.id).catch((error) => {
+            if (!(error instanceof TaskAlreadyRunningError)) throw error;
+            woken = false;
+          })
+        )
+      );
+      return woken;
+    }
+
+    // A newly scheduled wake task is available by ID before it appears in search.
+    try {
+      await this.runSoonWithConflictRetry(getWorkflowWakeTaskId(workflowExecutionId));
+      return true;
+    } catch (error) {
+      if (error instanceof TaskAlreadyRunningError) return false;
+      if (!SavedObjectsErrorHelpers.isNotFoundError(error)) throw error;
     }
 
     if (await this.hasActiveExecutionTask(workflowExecutionId)) {
-      return;
+      return false;
     }
 
     if (options?.spaceId) {
@@ -717,6 +766,8 @@ export class WorkflowTaskManager {
         spaceId: options.spaceId,
         fakeRequest: options.fakeRequest,
       });
+      return true;
     }
+    return false;
   }
 }

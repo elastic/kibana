@@ -14,8 +14,6 @@ import { expectedCategoryCoverageEvaluator } from './category/expected_category_
 import { severityComplianceEvaluator } from './severity/severity_compliance';
 import { evidenceGroundingEvaluator } from './evidence/evidence_grounding';
 import { queryTypeDistributionEvaluator } from './query_type/query_type_distribution';
-import { statsStructureValidationEvaluator } from './stats/stats_structure_validation';
-import { createStatsQualityCalibrationEvaluator } from './stats/stats_quality_calibration';
 import { createToolUsageEvaluator } from './tool_usage/tool_usage_validation';
 import { exactDuplicateAvoidanceEvaluator } from './novelty/exact_duplicate_avoidance';
 import { generationSuccessEvaluator } from './generation_success';
@@ -50,7 +48,6 @@ export const createKIQueryGenerationEvaluators = (
     severityComplianceEvaluator,
     evidenceGroundingEvaluator,
     queryTypeDistributionEvaluator,
-    statsStructureValidationEvaluator,
     createToolUsageEvaluator(),
     exactDuplicateAvoidanceEvaluator,
     generationSuccessEvaluator,
@@ -89,6 +86,5 @@ export const createKIQueryGenerationEvaluators = (
         },
       }
     ),
-    createStatsQualityCalibrationEvaluator({ criteriaFn }),
   ];
 };

@@ -7,9 +7,7 @@
 
 import path from 'path';
 import { createSLOParamsSchema, createSLOResponseSchema } from '@kbn/slo-schema';
-import { CreateSLO } from '../services';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const createSLORoute = createSloServerRoute({
   endpoint: 'POST /api/observability/slos 2023-10-31',
@@ -30,46 +28,8 @@ export const createSLORoute = createSloServerRoute({
   responses: {
     200: { description: 'Successful request', body: () => createSLOResponseSchema },
   },
-  handler: async ({
-    context,
-    params,
-    logger,
-    request,
-    plugins,
-    corePlugins,
-    getScopedClients,
-    resourceInstallState,
-  }) => {
-    await assertPlatinumLicense(plugins);
-    await resourceInstallState.ensureInstalled();
-
-    const {
-      scopedClusterClient,
-      internalSoClient,
-      spaceId,
-      repository,
-      transformManager,
-      summaryTransformManager,
-      telemetry,
-    } = await getScopedClients({ request, logger });
-
-    const core = await context.core;
-    const userId = core.security.authc.getCurrentUser()?.username!;
-    const basePath = corePlugins.http.basePath;
-
-    const createSLO = new CreateSLO(
-      scopedClusterClient,
-      repository,
-      internalSoClient,
-      transformManager,
-      summaryTransformManager,
-      logger,
-      spaceId,
-      basePath,
-      userId,
-      telemetry
-    );
-
-    return await createSLO.execute(params.body);
+  handler: async ({ params, request, getSloClient }) => {
+    const sloClient = await getSloClient(request);
+    return await sloClient.create(params.body);
   },
 });

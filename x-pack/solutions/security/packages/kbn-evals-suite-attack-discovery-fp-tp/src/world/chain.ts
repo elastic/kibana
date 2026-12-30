@@ -22,6 +22,8 @@ export interface FpTpChainParentProcess {
   readonly pid: number;
   readonly executable?: string;
   readonly code_signature?: { readonly status: string; readonly subject_name: string };
+  /** Elastic Defend sets `Ext.real.pid` only when another process created the child. */
+  readonly Ext?: { readonly real: { readonly pid: number } };
 }
 
 export interface FpTpChainProcess {

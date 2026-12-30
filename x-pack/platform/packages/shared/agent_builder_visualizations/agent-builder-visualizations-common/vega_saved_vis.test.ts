@@ -5,12 +5,8 @@
  * 2.0.
  */
 
-import {
-  buildVegaSavedVis,
-  extractVegaSpecFromSavedVis,
-  normalizeVegaConfig,
-  VEGA_VIS_TYPE,
-} from './vega_saved_vis';
+import { buildVegaSavedVis, normalizeVegaConfig } from './vega_saved_vis';
+import { VEGA_VIS_NAME } from '@kbn/vega-constants';
 
 describe('buildVegaSavedVis', () => {
   it('wraps a spec into the by-value legacy-vis savedVis shape', () => {
@@ -19,7 +15,7 @@ describe('buildVegaSavedVis', () => {
     expect(buildVegaSavedVis({ spec, title: 'My chart', description: 'desc' })).toEqual({
       title: 'My chart',
       description: 'desc',
-      type: VEGA_VIS_TYPE,
+      type: VEGA_VIS_NAME,
       params: { spec },
       uiState: {},
       data: { aggs: [], searchSource: {} },
@@ -30,43 +26,6 @@ describe('buildVegaSavedVis', () => {
     const savedVis = buildVegaSavedVis({ spec: '{}' });
     expect(savedVis.title).toBe('');
     expect(savedVis.description).toBe('');
-  });
-});
-
-describe('extractVegaSpecFromSavedVis', () => {
-  it('reads the spec, title, and description from a Vega legacy-vis config', () => {
-    const config = {
-      savedVis: {
-        type: 'vega',
-        title: 'Title',
-        description: 'Desc',
-        params: { spec: '{"mark":"bar"}' },
-      },
-    };
-
-    expect(extractVegaSpecFromSavedVis(config)).toEqual({
-      spec: '{"mark":"bar"}',
-      title: 'Title',
-      description: 'Desc',
-    });
-  });
-
-  it('returns undefined for a non-Vega savedVis', () => {
-    expect(
-      extractVegaSpecFromSavedVis({ savedVis: { type: 'markdown', params: { spec: 'x' } } })
-    ).toBeUndefined();
-  });
-
-  it('returns undefined when there is no savedVis or spec', () => {
-    expect(extractVegaSpecFromSavedVis({ attributes: {} })).toBeUndefined();
-    expect(extractVegaSpecFromSavedVis({ savedVis: { type: 'vega', params: {} } })).toBeUndefined();
-    expect(extractVegaSpecFromSavedVis(undefined)).toBeUndefined();
-  });
-
-  it('returns undefined when the spec does not fit a native vega panel', () => {
-    const savedVis = (spec: string) => ({ savedVis: { type: 'vega', params: { spec } } });
-    expect(extractVegaSpecFromSavedVis(savedVis(''))).toBeUndefined();
-    expect(extractVegaSpecFromSavedVis(savedVis('x'.repeat(1_000_001)))).toBeUndefined();
   });
 });
 

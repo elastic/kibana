@@ -11,7 +11,7 @@ import { createContext, useContext } from 'react';
 import useObservable from 'react-use/lib/useObservable';
 import { isFunction } from 'lodash';
 import { distinctUntilChanged, from, map } from 'rxjs';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { SavedSearch } from '@kbn/saved-search-plugin/public';
 import type {
   CustomizationCallback,

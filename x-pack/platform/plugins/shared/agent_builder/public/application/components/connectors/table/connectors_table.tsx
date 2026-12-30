@@ -9,7 +9,6 @@ import type { CriteriaWithPagination } from '@elastic/eui';
 import { EuiInMemoryTable, EuiSkeletonText, EuiText, useEuiTheme } from '@elastic/eui';
 import React, { memo, useEffect, useState } from 'react';
 import { css } from '@emotion/react';
-import { isEarsExperimentalConnector } from '@kbn/connector-specs';
 import type { ConnectorItem } from '../../../../../common/http_api/tools';
 import { useListConnectors } from '../../../hooks/tools/use_mcp_connectors';
 import { useAgentBuilderServices } from '../../../hooks/use_agent_builder_service';
@@ -37,8 +36,7 @@ export const AgentBuilderConnectorsTable = memo(() => {
   const isDisabledEarsConnector = (connector: ConnectorItem): boolean => {
     if (connector.config?.authType !== 'ears') return false;
     if (!isEarsEnabled) return true;
-    if (isEarsExperimentalConnector(connector.actionTypeId) && !isEarsExperimentalEnabled)
-      return true;
+    if (Boolean(connector.isEarsExperimental) && !isEarsExperimentalEnabled) return true;
     return false;
   };
 

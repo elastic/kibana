@@ -47,10 +47,6 @@ export const describeArtifactTabPolicyDetails = (
     { tag: options?.tag ?? ARTIFACT_TAB_POLICY_DETAILS_TAGS },
     () => {
       spaceTest.beforeAll(async ({ apiServices }) => {
-        // Agnostic opt-in SO. This file is the only consumer; local tags keep it off MKI.
-        if (artifact.kind === 'endpointExceptions') {
-          await apiServices.endpointArtifacts.optInEndpointExceptionsPerPolicy();
-        }
         await apiServices.endpointArtifacts.deleteList(artifact.listId);
       });
 

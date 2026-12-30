@@ -20,10 +20,11 @@ import { ServiceStatusLevels } from '@kbn/core-status-common';
 const STARTED = /^Event loop watchdog started/;
 
 /**
- * Resolves the flag through Core's real FeatureFlagsService, where `feature_flags.overrides` wins
- * over the fallback, `ops.eventLoopWatchdog.enabled`.
+ * Resolves the flags through Core's real FeatureFlagsService, where `feature_flags.overrides` wins
+ * over the fallbacks: `ops.eventLoopWatchdog.enabled` and
+ * `ops.eventLoopWatchdog.profiling.startAfter`.
  */
-describe('event loop watchdog feature flag', () => {
+describe('event loop watchdog feature flags', () => {
   let featureFlagsConfig$: BehaviorSubject<{ overrides: Record<string, unknown> }>;
   let featureFlags: FeatureFlagsService;
   let watchdog: EventLoopWatchdogService;
@@ -126,5 +127,26 @@ describe('event loop watchdog feature flag', () => {
     await waitFor(() => infoLogLines().some((line) => STARTED.test(line)));
     setOverride(false);
     await waitFor(() => infoLogLines().includes('Event loop watchdog stopped'));
+  });
+
+  it('applies a startAfter override at runtime and uses the config value again without it', async () => {
+    await start({ enabled: true });
+    await waitFor(started);
+
+    featureFlagsConfig$.next({
+      overrides: { 'core.eventLoopWatchdog.profiling.running.startAfterMs': 2_000 },
+    });
+    await waitFor(() =>
+      infoLogLines().includes(
+        'Event loop watchdog profiling startAfter: starting 30000ms (config), running 2000ms (flag)'
+      )
+    );
+
+    featureFlagsConfig$.next({ overrides: {} });
+    await waitFor(() =>
+      infoLogLines().includes(
+        'Event loop watchdog profiling startAfter: starting 30000ms (config), running 30000ms (config)'
+      )
+    );
   });
 });

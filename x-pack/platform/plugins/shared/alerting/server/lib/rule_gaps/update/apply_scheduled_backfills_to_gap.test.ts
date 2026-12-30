@@ -101,6 +101,24 @@ describe('applyScheduledBackfillsToGap', () => {
       testToHaveBeenCalledBefore(updateGapFromScheduleMock, calculateGapStateFromAllBackfillsMock);
     });
 
+    test('passes the namespace of the rule on', async () => {
+      await applyScheduledBackfillsToGap({
+        gap,
+        scheduledItems: [],
+        savedObjectsRepository,
+        logger: mockLogger,
+        backfillClient,
+        actionsClient,
+        ruleId,
+        namespace: 'space-a',
+        initiator: backfillInitiator.USER,
+      });
+
+      expect(calculateGapStateFromAllBackfillsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ ruleId, namespace: 'space-a' })
+      );
+    });
+
     test('when there is a scheduled item with an errored task', async () => {
       const scheduledItemsWithFailedTask = [
         ...scheduledItems,

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server';
 import { syncRoutes } from './sync_route';
 import { assertSignificantEventsAccess } from '../../utils/assert_significant_events_access';
 import { StatusError } from '../../../lib/errors/status_error';
@@ -34,6 +35,7 @@ const makeHandlerParams = ({ sourceIds }: { sourceIds: string[] }): HandlerParam
       getKnowledgeIndicatorClient: jest.fn().mockResolvedValue({
         getSourceIdsToReconcile: jest.fn().mockResolvedValue(sourceIds),
         findSourceIdsWithOwnedRules: jest.fn().mockResolvedValue(sourceIds),
+        findSourceIdsWithRulesInState: jest.fn().mockResolvedValue([]),
         setSourceRulesEnabled: jest.fn().mockResolvedValue(undefined),
         deleteOwnedRules: jest.fn().mockResolvedValue(undefined),
         deleteAllQueries: jest.fn().mockResolvedValue(undefined),
@@ -42,6 +44,7 @@ const makeHandlerParams = ({ sourceIds }: { sourceIds: string[] }): HandlerParam
     }),
     workflowClients: {},
     maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
+    logger: { warn: jest.fn() },
     server: {} as HandlerParams['server'],
   }) as unknown as HandlerParams;
 
@@ -120,7 +123,7 @@ describe('reconcileSourceRoute', () => {
         licensing: {},
         sourcesClient: {
           list: jest.fn().mockResolvedValue({ sources }),
-          get: jest.fn().mockResolvedValue({ source: SOURCE }),
+          get: jest.fn().mockResolvedValue({ source: sources[0] ?? SOURCE }),
         },
         sourceKnowledgeState,
         scheduleSourceOnboarding,
@@ -207,6 +210,20 @@ describe('reconcileSourceRoute', () => {
     expect(logger.error).not.toHaveBeenCalled();
   });
 
+  it('only warns when the cleanup of a deleted source hits a Task Manager task that is already running', async () => {
+    const { handlerParams, sourceKnowledgeState, logger } = makeReconcileParams({ sources: [] });
+    handlerParams.workflowClients.streamsKIsOnboardingClient = {
+      cancelBySource: jest.fn().mockRejectedValue(new TaskAlreadyRunningError('workflow-wake-1')),
+    } as unknown as typeof handlerParams.workflowClients.streamsKIsOnboardingClient;
+
+    await expect(reconcileSource.handler(handlerParams)).rejects.toThrow(
+      'Failed to run task "workflow-wake-1" as it is currently running'
+    );
+    expect(sourceKnowledgeState.retire).toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(SOURCE.id));
+    expect(logger.error).not.toHaveBeenCalled();
+  });
+
   it('leaves the detections of a live source alone', async () => {
     const markSourceDetectionsProcessed = jest.fn();
     const { handlerParams } = makeReconcileParams({
@@ -216,5 +233,48 @@ describe('reconcileSourceRoute', () => {
     await reconcileSource.handler(handlerParams);
 
     expect(markSourceDetectionsProcessed).not.toHaveBeenCalled();
+  });
+
+  // With the multi-space flag off, a source removed or disabled in another space must still be
+  // retired: the source change listener enqueues this route for it there.
+  describe('outside a Nightshift space', () => {
+    const inMarketing = (params: ReconcileParams): ReconcileParams =>
+      ({ ...params, request: { spaceId: 'marketing' } }) as unknown as ReconcileParams;
+
+    it('retires a deleted source', async () => {
+      const markSourceDetectionsProcessed = jest.fn();
+      const { handlerParams, sourceKnowledgeState } = makeReconcileParams({
+        sources: [],
+        getDetectionClient: jest.fn().mockResolvedValue({ markSourceDetectionsProcessed }),
+      });
+
+      await expect(reconcileSource.handler(inMarketing(handlerParams))).resolves.toEqual({
+        reconciled: true,
+      });
+      expect(markSourceDetectionsProcessed).toHaveBeenCalled();
+      expect(sourceKnowledgeState.retire).toHaveBeenCalled();
+    });
+
+    it('turns off the rules of a disabled source without scheduling onboarding', async () => {
+      const { handlerParams, scheduleSourceOnboarding, order } = makeReconcileParams({
+        sources: [{ ...SOURCE, enabled: false }],
+      });
+
+      await expect(reconcileSource.handler(inMarketing(handlerParams))).resolves.toEqual({
+        reconciled: true,
+      });
+      expect(order).toContain('rules');
+      expect(scheduleSourceOnboarding).not.toHaveBeenCalled();
+    });
+
+    it('refuses an enabled source', async () => {
+      const { handlerParams, scheduleSourceOnboarding, order } = makeReconcileParams();
+
+      await expect(reconcileSource.handler(inMarketing(handlerParams))).rejects.toThrow(
+        /only available in the "default" space/
+      );
+      expect(order).toEqual([]);
+      expect(scheduleSourceOnboarding).not.toHaveBeenCalled();
+    });
   });
 });

@@ -9,8 +9,8 @@
 
 import fs from 'fs';
 import stripAnsi from 'strip-ansi';
+import { getInfraReason } from '@kbn/scout-reporting';
 import type { TestFailure } from './get_failures';
-import { getInfraReason } from './infra_failure_rules';
 
 // Extended TestFailure type for Scout failures
 export interface ScoutTestFailureExtended extends TestFailure {

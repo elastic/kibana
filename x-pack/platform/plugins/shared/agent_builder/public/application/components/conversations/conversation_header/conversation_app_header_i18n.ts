@@ -11,6 +11,9 @@ export const labels = {
   newChat: i18n.translate('xpack.agentBuilder.conversationAppHeader.newChat', {
     defaultMessage: 'New chat',
   }),
+  newThread: i18n.translate('xpack.agentBuilder.conversationAppHeader.newThread', {
+    defaultMessage: 'New thread',
+  }),
   editTitle: i18n.translate('xpack.agentBuilder.conversationAppHeader.editTitle', {
     defaultMessage: 'Edit chat title',
   }),

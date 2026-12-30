@@ -9,32 +9,31 @@ import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import { getAlertEntities } from './get_alert_entities';
 
+const hit = ({
+  entityIds,
+  hostId,
+  hostName,
+  userName,
+}: {
+  entityIds?: string[];
+  hostId: string;
+  hostName: string;
+  userName: string;
+}) => ({
+  _source: { host: { id: hostId, name: hostName }, user: { name: userName } },
+  fields: {
+    'host.name': [hostName],
+    'user.name': [userName],
+    ...(entityIds ? { 'kibana.alert.entity.id': entityIds } : {}),
+  },
+});
+
 const response = {
-  aggregations: {
-    host_count: { value: 1 },
-    host_entities: {
-      buckets: [
-        {
-          doc_count: 2,
-          key: 'host:572750b8',
-          latest: { hits: { hits: [{ fields: { 'host.name': ['SRVWIN01'] } }] } },
-        },
-      ],
-    },
-    user_count: { value: 1 },
-    user_entities: {
-      buckets: [
-        {
-          doc_count: 2,
-          key: 'user:Administrator@572750b8@local',
-          latest: {
-            hits: {
-              hits: [{ fields: { 'host.name': ['SRVWIN01'], 'user.name': ['Administrator'] } }],
-            },
-          },
-        },
-      ],
-    },
+  hits: {
+    hits: [
+      hit({ hostId: '572750b8', hostName: 'SRVWIN01', userName: 'Administrator' }),
+      hit({ hostId: '572750b8', hostName: 'SRVWIN01', userName: 'Administrator' }),
+    ],
   },
 };
 
@@ -92,7 +91,7 @@ describe('getAlertEntities', () => {
     );
   });
 
-  it('reads only the alerts it was given, and no documents', async () => {
+  it('reads only the alerts it was given, newest first', async () => {
     const { client, search } = createClient();
 
     await getAlertEntities({
@@ -104,9 +103,37 @@ describe('getAlertEntities', () => {
     });
 
     expect(search).toHaveBeenCalledWith(
-      expect.objectContaining({ query: { ids: { values: ['a', 'b'] } }, size: 0 }),
+      expect.objectContaining({ query: { ids: { values: ['a', 'b'] } }, size: 2 }),
       expect.anything()
     );
+  });
+
+  // The identity rules read more than the ranking fields: gates and namespaces too.
+  it('requests only the fields the identity rules of the requested types can read', async () => {
+    const { client, search } = createClient();
+
+    await getAlertEntities({
+      alertIds: ['a'],
+      entityTypes: ['host', 'user'],
+      esClient: client,
+      maxEntities: 5,
+      spaceId: 'default',
+    });
+
+    const { _source: source, fields } = search.mock.calls[0][0];
+
+    expect(source).toEqual(
+      expect.arrayContaining([
+        'host.id',
+        'user.name',
+        'event.module',
+        'event.kind',
+        'cloud.provider',
+      ])
+    );
+    expect(source).not.toContain('service.name');
+    expect(new Set(source).size).toBe(source.length);
+    expect(fields).toEqual(['host.name', 'user.name', 'service.name', 'kibana.alert.entity.id']);
   });
 
   it('reaches alerts in rolled-over and hidden backing indices', async () => {
@@ -142,9 +169,9 @@ describe('getAlertEntities', () => {
     expect(search.mock.calls[0][0]).not.toHaveProperty('ignore_unavailable');
   });
 
-  // A smaller `size` would let Elasticsearch drop an entity from a shard's candidate list when
-  // the alerts span several backing indices, and the cap could then keep the wrong entities.
-  it('counts every entity the alerts reference, and caps only after ranking', async () => {
+  // A smaller `size` would leave alerts out of the count, and the cap could then keep the wrong
+  // entities.
+  it('reads every alert it was given before it caps', async () => {
     const { client, search } = createClient();
 
     await getAlertEntities({
@@ -155,7 +182,9 @@ describe('getAlertEntities', () => {
       spaceId: 'default',
     });
 
-    expect(search.mock.calls[0][0].aggs.host_entities.terms.size).toBe(3);
+    expect(search.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ size: 3, sort: [{ '@timestamp': { order: 'desc' } }] })
+    );
   });
 
   // A partial result would be a short entity list reported as complete.
@@ -265,20 +294,18 @@ describe('getAlertEntities', () => {
     }
   );
 
-  it('asks for only the requested types', async () => {
-    const { client, search } = createClient();
+  it('returns only the requested types', async () => {
+    const { client } = createClient();
 
-    await getAlertEntities({
-      alertIds: ['a'],
-      entityTypes: ['service'],
-      esClient: client,
-      maxEntities: 5,
-      spaceId: 'default',
-    });
-
-    const request = search.mock.calls[0][0];
-
-    expect(Object.keys(request.runtime_mappings)).toEqual(['entity_service']);
+    expect(
+      await getAlertEntities({
+        alertIds: ['a'],
+        entityTypes: ['service'],
+        esClient: client,
+        maxEntities: 5,
+        spaceId: 'default',
+      })
+    ).toEqual({ entities: [], total: 0, truncated: false });
   });
 
   it('passes the abort signal to the search', async () => {
@@ -297,8 +324,8 @@ describe('getAlertEntities', () => {
     expect(search).toHaveBeenCalledWith(expect.anything(), { signal });
   });
 
-  it('is empty when the search found no aggregations', async () => {
-    const { client } = createClient({});
+  it('is empty when the search found no alerts', async () => {
+    const { client } = createClient({ hits: { hits: [] } });
 
     expect(
       await getAlertEntities({

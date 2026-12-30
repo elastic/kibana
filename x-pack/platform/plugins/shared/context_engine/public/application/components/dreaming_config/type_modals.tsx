@@ -227,9 +227,41 @@ export const FactTypeModal = ({ initial, taken, onSave, onClose }: FactTypeModal
   );
 };
 
+const EndTypesField = ({
+  label,
+  value,
+  entityTypes,
+  onChange,
+  'data-test-subj': dataTestSubj,
+}: {
+  label: string;
+  value: string[];
+  entityTypes: readonly string[];
+  onChange: (value: string[]) => void;
+  'data-test-subj': string;
+}) => (
+  <EuiFormRow
+    fullWidth
+    label={label}
+    helpText={i18n.translate('xpack.contextEngine.dreamingConfig.relationshipModal.endHelp', {
+      defaultMessage: 'Leave empty to allow any entity type.',
+    })}
+  >
+    <EuiComboBox
+      fullWidth
+      options={entityTypes.map((type) => ({ label: type }))}
+      selectedOptions={value.map((type) => ({ label: type }))}
+      onChange={(options) => onChange(options.map(({ label: type }) => type))}
+      data-test-subj={dataTestSubj}
+    />
+  </EuiFormRow>
+);
+
 interface RelationshipTypeModalProps {
   initial?: DreamingRelationshipType;
   taken: readonly string[];
+  /** The entity types either end may be limited to. */
+  entityTypes: readonly string[];
   onSave: (relationshipType: DreamingRelationshipType) => void;
   onClose: () => void;
 }
@@ -237,11 +269,14 @@ interface RelationshipTypeModalProps {
 export const RelationshipTypeModal = ({
   initial,
   taken,
+  entityTypes,
   onSave,
   onClose,
 }: RelationshipTypeModalProps) => {
   const [name, setName] = useState(initial?.type ?? '');
   const [description, setDescription] = useState(initial?.description ?? '');
+  const [from, setFrom] = useState<string[]>(initial?.from ?? []);
+  const [to, setTo] = useState<string[]>(initial?.to ?? []);
   const error = nameError(name, taken);
   return (
     <TypeModal
@@ -255,7 +290,18 @@ export const RelationshipTypeModal = ({
             })
       }
       isValid={error === undefined}
-      onSave={() => onSave(withDescription({ type: name }, description))}
+      onSave={() =>
+        onSave(
+          withDescription(
+            {
+              type: name,
+              ...(from.length > 0 && { from }),
+              ...(to.length > 0 && { to }),
+            },
+            description
+          )
+        )
+      }
       onClose={onClose}
       data-test-subj="contextDreamingRelationshipTypeModal"
     >
@@ -272,6 +318,27 @@ export const RelationshipTypeModal = ({
                   'What it links, read from one item to the other, such as "a person works for a company".',
               }
             )}
+          />
+          <EndTypesField
+            label={i18n.translate(
+              'xpack.contextEngine.dreamingConfig.relationshipModal.fromLabel',
+              {
+                defaultMessage: 'From entity types',
+              }
+            )}
+            value={from}
+            entityTypes={entityTypes}
+            onChange={setFrom}
+            data-test-subj="contextDreamingRelationshipTypeModalFrom"
+          />
+          <EndTypesField
+            label={i18n.translate('xpack.contextEngine.dreamingConfig.relationshipModal.toLabel', {
+              defaultMessage: 'To entity types',
+            })}
+            value={to}
+            entityTypes={entityTypes}
+            onChange={setTo}
+            data-test-subj="contextDreamingRelationshipTypeModalTo"
           />
         </>
       )}

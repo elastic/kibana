@@ -8,14 +8,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import {
-  AclChangeError,
-  buildAclReadFilter,
-  evaluateAcl,
-  prepareInitialAcl,
-  toObjectDecision,
-  type AclObjectDecision,
-} from '@kbn/ols';
+import { AclChangeError, failClosed, type AclObjectDecision } from '@kbn/ols';
 import {
   SavedObjectsErrorHelpers,
   getOlsObjectKey,
@@ -44,15 +37,7 @@ export const createFailClosedOlsExtension = (
     for (const [type, namespaces] of namespacesByType) {
       const policy = typeRegistry.getAccessPolicy(type);
       if (policy) {
-        filters.set(
-          type,
-          buildAclReadFilter({
-            policy,
-            access: 'view',
-            recoverySpaces: [],
-            ordinarySpaces: namespaces,
-          })
-        );
+        filters.set(type, failClosed.getReadFilter(policy, namespaces));
       }
     }
     return filters;
@@ -63,10 +48,7 @@ export const createFailClosedOlsExtension = (
     for (const { type, id, acl } of objects) {
       const policy = typeRegistry.getAccessPolicy(type);
       if (policy) {
-        decisions.set(
-          getOlsObjectKey(type, id),
-          toObjectDecision(evaluateAcl({ policy, acl }), operation)
-        );
+        decisions.set(getOlsObjectKey(type, id), failClosed.decide(policy, acl, operation));
       }
     }
     return decisions;
@@ -87,8 +69,7 @@ export const createFailClosedOlsExtension = (
     // Without a principal, nobody can own the object: it gets no ACL, so the type's default
     // general access applies, and any other request is refused.
     try {
-      return prepareInitialAcl({ policy, requested, enabled: true, now: new Date().toISOString() })
-        ?.next;
+      return failClosed.prepareInitialAcl(policy, requested);
     } catch (error) {
       // A refused request is the caller's error. Anything else is a bug and stays a server error.
       if (error instanceof AclChangeError) {

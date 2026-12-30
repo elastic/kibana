@@ -34,6 +34,10 @@ import { compactMap } from '../../utils/compact_map';
 import { createApmEventFieldsAccessor } from '../../utils/create_apm_event_fields_accessor';
 
 const MAX_NUM_SPANS = 1000;
+// A parent transaction can start slightly before the child span that falls inside the selected
+// window, so the transaction lookup extends the range backwards to avoid dropping legitimate
+// parents while still bounding the scan.
+const TRANSACTION_LOOKBACK = 5 * 60 * 1000;
 
 export async function getTopDependencySpans({
   apmEventClient,
@@ -121,24 +125,35 @@ export async function getTopDependencySpans({
     TRANSACTION_NAME,
   ] as const);
 
-  const transactionHits = (
-    await apmEventClient.search('get_transactions_for_dependency_spans', {
-      apm: {
-        events: [ProcessorEvent.transaction],
-      },
-      track_total_hits: false,
-      size: traceIds.length,
-      query: {
-        bool: {
-          filter: [...termsQuery(TRACE_ID, ...traceIds), { exists: { field: TRANSACTION_ID } }],
-        },
-      },
-      fields: txRequiredFields,
-      sort: {
-        '@timestamp': 'desc',
-      },
-    })
-  ).hits.hits;
+  // Short-circuit when there are no spans: an empty `terms` query would scan every transaction
+  // index for nothing.
+  const transactionHits = traceIds.length
+    ? (
+        await apmEventClient.search('get_transactions_for_dependency_spans', {
+          apm: {
+            events: [ProcessorEvent.transaction],
+          },
+          track_total_hits: false,
+          size: traceIds.length,
+          query: {
+            bool: {
+              // Bound the transaction lookup by the (slightly extended) time range. Without this
+              // the search scans every transaction data stream and times out on wide ranges with
+              // large `traces-*` datasets, returning a 500.
+              filter: [
+                ...rangeQuery(start - TRANSACTION_LOOKBACK, end),
+                ...termsQuery(TRACE_ID, ...traceIds),
+                { exists: { field: TRANSACTION_ID } },
+              ],
+            },
+          },
+          fields: txRequiredFields,
+          sort: {
+            '@timestamp': 'desc',
+          },
+        })
+      ).hits.hits
+    : [];
 
   const txAccessor = createApmEventFieldsAccessor({
     logger,

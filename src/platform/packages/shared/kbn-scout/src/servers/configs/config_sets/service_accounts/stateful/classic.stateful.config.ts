@@ -33,7 +33,7 @@ export const servers: ScoutServerConfig = {
       ...defaultConfig.kbnTestServer.serverArgs,
       ...serviceAccountsServerArgs,
       // Workflow pages run as a service account, so their API tests live in this config set.
-      '--workflowsManagement.pages.enabled=true',
+      '--workflowsManagement.forms.enabled=true',
       // The audit log is shared by every spec in this config set, so audit specs match events by
       // the unique account or workload they create.
       ...securityAuditServerArgs,

@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { errors } from '@elastic/elasticsearch';
 import type { ElasticsearchClientMock } from '@kbn/core/server/mocks';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { MockedLogger } from '@kbn/logging-mocks';
@@ -18,8 +17,6 @@ const agedOutIndex = (dayOffset: number) =>
   `.slo-observability.sli-v3.6.${new Date(Date.UTC(2025, 0, 2 + dayOffset))
     .toISOString()
     .slice(0, 10)}`;
-
-const agedOutIndices = Array.from({ length: 120 }, (_, i) => agedOutIndex(i));
 
 describe('runSliRetention', () => {
   let esClient: ElasticsearchClientMock;
@@ -66,57 +63,14 @@ describe('runSliRetention', () => {
     expect(esClient.indices.delete).not.toHaveBeenCalled();
   });
 
-  it('deletes the aged-out indices in chunks of 50', async () => {
-    mockListedIndices(['.slo-observability.sli-v3.6.2026-11-30', ...agedOutIndices]);
+  it('deletes the aged-out indices', async () => {
+    mockListedIndices(['.slo-observability.sli-v3.6.2026-11-30', agedOutIndex(0), agedOutIndex(1)]);
 
     await run();
 
-    expect(esClient.indices.delete).toHaveBeenCalledTimes(3);
-    expect(esClient.indices.delete).toHaveBeenNthCalledWith(
-      1,
-      { index: agedOutIndices.slice(0, 50), ignore_unavailable: true },
+    expect(esClient.indices.delete).toHaveBeenCalledWith(
+      { index: [agedOutIndex(0), agedOutIndex(1)], ignore_unavailable: true },
       { signal: abortController.signal }
     );
-    expect(esClient.indices.delete).toHaveBeenNthCalledWith(
-      3,
-      { index: agedOutIndices.slice(100), ignore_unavailable: true },
-      { signal: abortController.signal }
-    );
-    expect(logger.info).toHaveBeenCalledWith(
-      `Deleted aged-out SLI indices: [${agedOutIndices.slice(100).join(', ')}]`
-    );
-  });
-
-  it('stops at the abort signal', async () => {
-    mockListedIndices(agedOutIndices);
-    esClient.indices.delete.mockImplementationOnce(async () => {
-      abortController.abort();
-      return { acknowledged: true };
-    });
-
-    await expect(run()).rejects.toThrow();
-
-    expect(esClient.indices.delete).toHaveBeenCalledTimes(1);
-  });
-
-  it('warns about the indices of an aborted delete request', async () => {
-    mockListedIndices([agedOutIndex(0)]);
-    const abortError = new errors.RequestAbortedError('Request aborted');
-    esClient.indices.delete.mockRejectedValueOnce(abortError);
-
-    await expect(run()).rejects.toBe(abortError);
-
-    expect(logger.warn).toHaveBeenCalledWith(
-      `SLI retention aborted while deleting [${agedOutIndex(0)}]: these indices may be deleted`
-    );
-  });
-
-  it('rethrows other errors without a warning', async () => {
-    mockListedIndices([agedOutIndex(0)]);
-    esClient.indices.delete.mockRejectedValueOnce(new Error('forbidden'));
-
-    await expect(run()).rejects.toThrow('forbidden');
-
-    expect(logger.warn).not.toHaveBeenCalled();
   });
 });

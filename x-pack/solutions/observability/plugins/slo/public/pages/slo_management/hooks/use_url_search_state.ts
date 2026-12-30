@@ -8,7 +8,7 @@
 import {
   createKbnUrlStateStorage,
   createSessionStorageStateStorage,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 import deepmerge from 'deepmerge';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useHistory } from 'react-router-dom';

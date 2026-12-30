@@ -39,6 +39,7 @@ export class NightshiftPlugin implements Plugin<
 > {
   private readonly appUpdater$ = new BehaviorSubject<AppUpdater>(() => ({ visibleIn: [] }));
   private readonly focusedSignificantEventService = new FocusedSignificantEventService();
+  private readonly hidesSectionLinks$ = new BehaviorSubject(false);
   private servicesSubscription?: Subscription;
   private stopped = false;
   private isSignificantEventsAvailable = false;
@@ -72,6 +73,7 @@ export class NightshiftPlugin implements Plugin<
 
     if (pluginsSetup.agenticInvestigations) {
       this.registerSignificantEventFlyout(pluginsSetup.agenticInvestigations, startServicesPromise);
+      this.registerAutomationFlyout(pluginsSetup.agenticInvestigations, startServicesPromise);
     }
 
     coreSetup.application.register({
@@ -91,6 +93,24 @@ export class NightshiftPlugin implements Plugin<
       visibleIn: [],
       deepLinks: [
         {
+          id: 'overview' satisfies NightshiftLinkId,
+          title: i18n.translate('xpack.nightshift.overviewDeepLinkTitle', {
+            defaultMessage: 'Overview',
+          }),
+          path: '/',
+          visibleIn: [],
+          keywords: ['overview', 'significant events'],
+        },
+        {
+          id: 'automations' satisfies NightshiftLinkId,
+          title: i18n.translate('xpack.nightshift.automationsDeepLinkTitle', {
+            defaultMessage: 'Automations',
+          }),
+          path: '/automations',
+          visibleIn: [],
+          keywords: ['automations', 'significant events'],
+        },
+        {
           id: 'detections' satisfies NightshiftLinkId,
           title: i18n.translate('xpack.nightshift.detectionsDeepLinkTitle', {
             defaultMessage: 'Detections',
@@ -98,6 +118,24 @@ export class NightshiftPlugin implements Plugin<
           path: '/detections/events',
           visibleIn: [],
           keywords: ['detections', 'alerts', 'significant events'],
+        },
+        {
+          id: 'knowledge' satisfies NightshiftLinkId,
+          title: i18n.translate('xpack.nightshift.knowledgeDeepLinkTitle', {
+            defaultMessage: 'Knowledge',
+          }),
+          path: '/knowledge',
+          visibleIn: [],
+          keywords: ['knowledge', 'significant events'],
+        },
+        {
+          id: 'settings' satisfies NightshiftLinkId,
+          title: i18n.translate('xpack.nightshift.settingsDeepLinkTitle', {
+            defaultMessage: 'Settings',
+          }),
+          path: '/settings',
+          visibleIn: [],
+          keywords: ['settings', 'significant events'],
         },
         {
           id: 'rules' satisfies NightshiftLinkId,
@@ -142,6 +180,7 @@ export class NightshiftPlugin implements Plugin<
           pluginsStart,
           isServerless: this.context.env.packageInfo.buildFlavor === 'serverless',
           focusedSignificantEventService: this.focusedSignificantEventService,
+          hidesSectionLinks$: this.hidesSectionLinks$,
         });
       },
     });
@@ -162,7 +201,9 @@ export class NightshiftPlugin implements Plugin<
           appUpdater$: this.appUpdater$,
           context: this.context,
           chrome: coreStart.chrome,
+          application: coreStart.application,
           focusedSignificantEventService: this.focusedSignificantEventService,
+          hidesSectionLinks$: this.hidesSectionLinks$,
           onAvailabilityChange: (isAvailable) => {
             this.isSignificantEventsAvailable = isAvailable;
           },
@@ -206,6 +247,32 @@ export class NightshiftPlugin implements Plugin<
         this.context.logger
           .get()
           .error(`Failed to register the significant event flyout: ${error}`);
+      });
+  }
+
+  private registerAutomationFlyout(
+    agenticInvestigations: AgenticInvestigationsPublicPluginSetup,
+    startServicesPromise: ReturnType<CoreSetup<NightshiftStartDependencies>['getStartServices']>
+  ) {
+    Promise.all([
+      import('./pages/automations/flyout_host/lazy_automation_flyout'),
+      startServicesPromise,
+    ])
+      .then(([{ registerAutomationFlyout }, [coreStart, pluginsStart]]) => {
+        if (!this.stopped) {
+          registerAutomationFlyout({
+            agenticInvestigations,
+            coreStart,
+            pluginsStart,
+            ensureEbtEvents: this.ensureEbtEvents,
+            canOpen: () =>
+              pluginsStart.nightshiftInvestigations !== undefined &&
+              getNightshiftCapabilities(coreStart.application.capabilities.nightshift).canShow,
+          });
+        }
+      })
+      .catch((error) => {
+        this.context.logger.get().error(`Failed to register the automation flyout: ${error}`);
       });
   }
 

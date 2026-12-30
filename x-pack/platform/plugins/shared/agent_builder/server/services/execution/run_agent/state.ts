@@ -7,7 +7,7 @@
 
 import { Annotation } from '@langchain/langgraph';
 import type {
-  AttachmentTimelineEvent,
+  NoticeTimelineEvent,
   CompactionSummary,
   ConversationRoundStep,
 } from '@kbn/agent-builder-common';
@@ -71,8 +71,11 @@ export const StateAnnotation = Annotation.Root({
     reducer: (current, next) => [...current, ...next],
     default: () => [],
   }),
-  /** Attachment events materialized during the run, rendered at their anchors; never persisted from here. */
-  attachmentEvents: Annotation<AttachmentTimelineEvent[]>({
+  /**
+   * Attachment events and skill loads materialized during the run, rendered at their anchors;
+   * never persisted from here.
+   */
+  noticeEvents: Annotation<NoticeTimelineEvent[]>({
     reducer: (current, next) => [...current, ...next],
     default: () => [],
   }),
@@ -122,5 +125,5 @@ export const toCurrentRun = (state: StateType): CurrentRun => ({
   pendingToolCallIds: state.pendingToolCallIds,
   retryNotices: state.retryNotices,
   compactionSummary: state.compactionSummary,
-  attachmentEvents: state.attachmentEvents,
+  noticeEvents: state.noticeEvents,
 });

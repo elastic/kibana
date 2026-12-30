@@ -7,8 +7,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useHistory } from 'react-router-dom';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { Primitive } from 'utility-types';
 
 export interface UseQueryStateOptions<T> {
@@ -63,8 +63,10 @@ export const useQueryState: UseQueryState = <T extends NonNullable<Primitive> | 
 
   const clearQueryParam = useCallback(() => {
     const searchParams = new URLSearchParams(history.location.search);
+    if (!searchParams.has(key)) return;
     searchParams.delete(key);
     history.replace({
+      ...history.location,
       search: searchParams.toString(),
     });
   }, [history, key]);

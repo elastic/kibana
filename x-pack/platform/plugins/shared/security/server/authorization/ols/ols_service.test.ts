@@ -17,6 +17,8 @@ import type { AccessPolicy } from '@kbn/ols';
 import { type AccessPolicyRegistry, OlsService } from './ols_service';
 import { getRecoveryAction } from './recovery';
 import { Actions } from '..';
+import type { SecurityLicense } from '../../../common';
+import { licenseMock } from '../../../common/licensing/index.mock';
 import { auditServiceMock } from '../../audit/mocks';
 import { userProfileServiceMock } from '../../user_profile/user_profile_service.mock';
 import { authorizationMock } from '../index.mock';
@@ -47,9 +49,13 @@ describe('OlsService', () => {
   let scopedClusterClient: ReturnType<typeof elasticsearchServiceMock.createScopedClusterClient>;
   let getAuthenticatedPrincipal: jest.Mock<AuthenticatedPrincipal | null, [KibanaRequest]>;
 
-  const createOlsService = ({ enabled = true }: { enabled?: boolean } = {}) =>
+  const createOlsService = ({
+    enabled = true,
+    license = licenseMock.create(),
+  }: { enabled?: boolean; license?: SecurityLicense } = {}) =>
     new OlsService({
       enabled,
+      license,
       spacesEnabled: true,
       clusterClient,
       authz: { ...authorizationMock.create(), actions },
@@ -80,6 +86,25 @@ describe('OlsService', () => {
     it('reflects the setting', () => {
       expect(createOlsService().isEnabled()).toBe(true);
       expect(createOlsService({ enabled: false }).isEnabled()).toBe(false);
+    });
+
+    it('is disabled while the license says that security is disabled in Elasticsearch', () => {
+      const license = licenseMock.create();
+      license.isEnabled.mockReturnValue(false);
+
+      expect(createOlsService({ license }).isEnabled()).toBe(false);
+      expect(
+        createOlsService({ license }).asScoped(httpServerMock.createKibanaRequest()).enabled
+      ).toBe(false);
+    });
+
+    // Only a license can say that security is disabled, so OLS stays enforced until one arrives.
+    it('stays enabled while Kibana has no license yet', () => {
+      const license = licenseMock.create();
+      license.isLicenseAvailable.mockReturnValue(false);
+      license.isEnabled.mockReturnValue(false);
+
+      expect(createOlsService({ license }).isEnabled()).toBe(true);
     });
   });
 

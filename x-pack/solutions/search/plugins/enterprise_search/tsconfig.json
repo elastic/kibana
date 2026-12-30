@@ -10,6 +10,7 @@
     "common/**/*",
     "public/**/*",
     "server/**/*",
+    "test/scout/**/*",
   ],
   "kbn_references": [
     "@kbn/core",
@@ -84,5 +85,6 @@
     "@kbn/react-kibana-context-render",
     "@kbn/ui-callout",
     "@kbn/app-header",
+    "@kbn/scout-search",
   ]
 }

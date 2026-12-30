@@ -7,7 +7,10 @@
 
 import type { AttachmentResolveContext } from '@kbn/agent-builder-server/attachments';
 import { createResolveContextMock } from '../../test_utils';
-import { validateAttachmentInputs } from './validate_attachment_inputs';
+import {
+  ATTACHMENT_RESOLVE_CONCURRENCY,
+  validateAttachmentInputs,
+} from './validate_attachment_inputs';
 import type { AttachmentTypeRegistry } from './attachment_type_registry';
 
 const createRegistry = (definition?: {
@@ -168,5 +171,129 @@ describe('validateAttachmentInputs', () => {
         validateContext,
       })
     ).rejects.toThrow('Attachment validation failed: not valid');
+  });
+  describe('several inputs', () => {
+    const createDeferred = () => {
+      let resolve: (value: unknown) => void = () => {};
+      const promise = new Promise<unknown>((res) => {
+        resolve = res;
+      });
+      return { promise, resolve };
+    };
+
+    const flushPromises = () => new Promise((resolve) => setImmediate(resolve));
+
+    it('resolves all inputs at the same time and keeps their order', async () => {
+      const deferreds = { a: createDeferred(), b: createDeferred(), c: createDeferred() };
+      const resolve = jest.fn(
+        (origin: string) => deferreds[origin as keyof typeof deferreds].promise
+      );
+      const registry = createRegistry({
+        validate: async (input) => ({ valid: true, data: input }),
+        resolve,
+      });
+
+      const result = validateAttachmentInputs({
+        attachments: ['a', 'b', 'c'].map((origin) => ({ type: 'binary', origin })),
+        registry,
+        resolveContext,
+        validateContext,
+      });
+      await flushPromises();
+
+      expect(resolve).toHaveBeenCalledTimes(3);
+
+      deferreds.c.resolve({ text: 'c' });
+      deferreds.a.resolve({ text: 'a' });
+      deferreds.b.resolve({ text: 'b' });
+
+      await expect(result).resolves.toEqual([
+        expect.objectContaining({ origin: 'a', data: { text: 'a' } }),
+        expect.objectContaining({ origin: 'b', data: { text: 'b' } }),
+        expect.objectContaining({ origin: 'c', data: { text: 'c' } }),
+      ]);
+    });
+
+    it(`resolves at most ${ATTACHMENT_RESOLVE_CONCURRENCY} inputs at the same time`, async () => {
+      let running = 0;
+      let mostRunning = 0;
+      const resolve = jest.fn(async () => {
+        running += 1;
+        mostRunning = Math.max(mostRunning, running);
+        await flushPromises();
+        running -= 1;
+        return { text: 'read' };
+      });
+      const registry = createRegistry({
+        validate: async (input) => ({ valid: true, data: input }),
+        resolve,
+      });
+      const count = ATTACHMENT_RESOLVE_CONCURRENCY + 5;
+
+      await expect(
+        validateAttachmentInputs({
+          attachments: Array.from({ length: count }, (_, index) => ({
+            type: 'binary',
+            origin: `file-${index}`,
+          })),
+          registry,
+          resolveContext,
+          validateContext,
+        })
+      ).resolves.toHaveLength(count);
+
+      expect(resolve).toHaveBeenCalledTimes(count);
+      expect(mostRunning).toBe(ATTACHMENT_RESOLVE_CONCURRENCY);
+    });
+
+    it('rejects with the error of the input that fails', async () => {
+      const registry = createRegistry({
+        validate: async (input) => ({ valid: true, data: input }),
+        resolve: async (origin) => {
+          if (origin === 'broken') {
+            throw new Error('Could not read the file');
+          }
+          return { text: origin };
+        },
+      });
+
+      await expect(
+        validateAttachmentInputs({
+          attachments: [
+            { type: 'binary', origin: 'ok-1' },
+            { type: 'binary', origin: 'broken' },
+            { type: 'binary', origin: 'ok-2' },
+          ],
+          registry,
+          resolveContext,
+          validateContext,
+        })
+      ).rejects.toThrow('Attachment validation failed: Could not read the file');
+    });
+
+    it('rejects an unknown type before resolving any input', async () => {
+      const resolve = jest.fn(async () => ({ text: 'read' }));
+      const definition = {
+        validate: async (input: unknown) => ({ valid: true, data: input }),
+        resolve,
+      };
+      const registry = {
+        get: (type: string) => (type === 'binary' ? definition : undefined),
+      } as unknown as AttachmentTypeRegistry;
+
+      await expect(
+        validateAttachmentInputs({
+          attachments: [
+            { type: 'binary', origin: 'file-1' },
+            { type: 'bad', data: {} },
+          ],
+          registry,
+          resolveContext,
+          validateContext,
+        })
+      ).rejects.toThrow('Attachment validation failed: Unknown attachment type: bad');
+
+      expect(resolve).not.toHaveBeenCalled();
+    });
   });
 });

@@ -378,5 +378,92 @@ describe('extractSchemaPropertyPaths', () => {
 
       expect(result).toEqual([{ path: 'union', type: 'union' }]);
     });
+
+    it('should traverse object union branches and deduplicate shared paths', () => {
+      const schema = z.object({
+        effectiveIdentity: z
+          .discriminatedUnion('type', [
+            z.object({
+              type: z.literal('service_account'),
+              id: z.string(),
+              inheritedFrom: z.object({ workloadId: z.string() }).optional(),
+            }),
+            z.object({
+              type: z.literal('user'),
+              mode: z.enum(['owner', 'initiator']),
+              username: z.string(),
+            }),
+          ])
+          .optional(),
+      });
+
+      const result = extractSchemaPropertyPaths(schema, {
+        includeMetadata: true,
+        includeSegments: true,
+      });
+
+      expect(result.map((entry) => entry.path)).toEqual([
+        'effectiveIdentity',
+        'effectiveIdentity.type',
+        'effectiveIdentity.id',
+        'effectiveIdentity.inheritedFrom',
+        'effectiveIdentity.inheritedFrom.workloadId',
+        'effectiveIdentity.mode',
+        'effectiveIdentity.username',
+      ]);
+      expect(result.find((entry) => entry.path === 'effectiveIdentity.type')).toMatchObject({
+        segments: ['effectiveIdentity', 'type'],
+        displayType: 'string',
+      });
+    });
+
+    it('should not expand non-discriminated unions containing objects or arrays', () => {
+      const schema = z.object({
+        total: z.union([
+          z.number(),
+          z.object({ value: z.number(), relation: z.enum(['eq', 'gte']) }),
+        ]),
+        assignees: z.union([z.array(z.object({ uid: z.string() })), z.null()]),
+      });
+
+      const result = extractSchemaPropertyPaths(schema);
+
+      expect(result).toEqual([
+        { path: 'total', type: 'union' },
+        { path: 'assignees', type: 'union' },
+      ]);
+    });
+  });
+
+  describe('includeSegments', () => {
+    it('keeps a key that contains a dot as one segment', () => {
+      const schema = z.object({
+        'host.name': z.string(),
+        user: z.object({ 'first.name': z.string(), id: z.number() }),
+      });
+
+      const result = extractSchemaPropertyPaths(schema, { includeSegments: true });
+
+      expect(result.map(({ segments }) => segments)).toEqual([
+        ['host.name'],
+        ['user'],
+        ['user', 'first.name'],
+        ['user', 'id'],
+      ]);
+    });
+
+    it('keeps the dot-joined path as it is', () => {
+      const schema = z.object({ user: z.object({ 'first.name': z.string() }) });
+
+      expect(extractSchemaPropertyPaths(schema, { includeSegments: true })[1].path).toBe(
+        'user.first.name'
+      );
+    });
+
+    it('adds no segments unless asked', () => {
+      expect(extractSchemaPropertyPaths(z.object({ a: z.string() }))).toEqual([
+        { path: 'a', type: 'string' },
+      ]);
+    });
   });
 });

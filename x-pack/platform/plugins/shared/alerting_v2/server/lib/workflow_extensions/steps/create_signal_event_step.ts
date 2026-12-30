@@ -29,7 +29,9 @@ export function getCreateSignalEventStepDefinition(
 
       try {
         const parsed = createSignalEventDataSchema.parse(context.input);
-        const result = await client.createSignalEvent(parsed);
+        const result = await client.createSignalEvent(parsed, {
+          abortSignal: context.abortSignal,
+        });
         return { output: result };
       } catch (error) {
         return throwStepExecutionError(error, {

@@ -6,7 +6,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { toComparedValue } from '../../../../common/mobile/kpis';
+import { toComparedValue } from '../../../../common/compared_value';
 import type { ScorecardMeasure } from '../../../../common/types/scorecard';
 import type { Formatters } from '../../../hooks/use_formatters';
 import { formatChange } from '../../../utils/compared_value';
@@ -68,6 +68,6 @@ export const formatMeasureValue = (
  */
 export const formatMeasureChange = (
   { value, previous, changeUnit }: Pick<ScorecardMeasure, 'value' | 'previous' | 'changeUnit'>,
-  formatters: Pick<Formatters, 'formatSignedNumber' | 'formatSignedPercent'>
+  formatters: Pick<Formatters, 'formatDecimal' | 'formatSignedNumber' | 'formatSignedPercent'>
 ): string | undefined =>
   formatChange(toComparedValue(value, previous), changeUnit, formatters)?.label;

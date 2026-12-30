@@ -8,13 +8,19 @@
 import Boom from '@hapi/boom';
 import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import { NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID } from '@kbn/workflows/managed';
+import {
+  NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+  NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID,
+  NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
+import { NonTerminalExecutionStatuses } from '@kbn/workflows';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { createAgentNotFoundError } from '@kbn/agent-builder-common';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
 import type { LockManagerService } from '@kbn/lock-manager';
+import { NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER } from '../managed_workflows/constants';
 import { BOUND_WORKFLOW_IDS } from './bound_workflows';
 import { getBoundInvestigationWorkflowId } from './constants';
 import { createInvestigatorServiceAccountService } from './investigator_service_account';
@@ -101,8 +107,9 @@ const setup = ({
       return {};
     }
   );
+  const getWorkflowExecutions = jest.fn().mockResolvedValue({ total: 0, results: [] });
   const workflowsManagement = {
-    management: { getWorkflow, updateWorkflow },
+    management: { getWorkflow, updateWorkflow, getWorkflowExecutions },
   } as unknown as WorkflowsServerPluginSetup;
   const getInstalledWorkflowState = jest.fn(async () => ({
     workflowId: ENTRY_POINT_ID,
@@ -184,6 +191,7 @@ const setup = ({
     serviceAccounts,
     managedWorkflows,
     getWorkflow,
+    getWorkflowExecutions,
     updateWorkflow,
     listInstalledWorkflowStates,
     scheduleSourceVolumeTask,
@@ -353,7 +361,7 @@ describe('createInvestigatorServiceAccountService', () => {
     expect(setServiceAccount).toHaveBeenCalledTimes(1);
   });
 
-  it('turns a disabled entry point back on', async () => {
+  it('turns a disabled entry point back on, and the failure sweep that installs disabled', async () => {
     const { service, updateWorkflow } = setup({ enabled: false });
 
     await expect(service.enable(request, SPACE_ID, IDS)).resolves.toMatchObject({ enabled: true });
@@ -363,6 +371,33 @@ describe('createInvestigatorServiceAccountService', () => {
       SPACE_ID,
       request
     );
+    expect(updateWorkflow).toHaveBeenCalledWith(
+      `${NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID}-${SPACE_ID}`,
+      { enabled: true },
+      SPACE_ID,
+      request
+    );
+  });
+
+  it('removes the legacy per-space failure sweep once the bound workflows are installed', async () => {
+    const { service, managedWorkflows } = setup();
+
+    await service.enable(request, SPACE_ID, IDS);
+    expect(managedWorkflows.uninstall).toHaveBeenCalledWith(
+      NIGHTSHIFT_INVESTIGATIONS_MANAGED_WORKFLOW_OWNER,
+      NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+      { spaceId: SPACE_ID, workflowIdSuffix: SPACE_ID }
+    );
+    expect(managedWorkflows.uninstall.mock.invocationCallOrder[0]).toBeGreaterThan(
+      Math.max(...managedWorkflows.install.mock.invocationCallOrder)
+    );
+  });
+
+  it('completes setup when the legacy failure sweep cannot be removed', async () => {
+    const { service, managedWorkflows } = setup();
+    managedWorkflows.uninstall.mockRejectedValueOnce(new Error('denied'));
+
+    await expect(service.enable(request, SPACE_ID, IDS)).resolves.toMatchObject({ enabled: true });
   });
 
   it('refuses callers without manage_security before writing anything', async () => {
@@ -451,6 +486,43 @@ describe('createInvestigatorServiceAccountService', () => {
     expect(setServiceAccount.mock.invocationCallOrder[0]).toBeLessThan(
       managedWorkflows.uninstall.mock.invocationCallOrder[0]
     );
+  });
+
+  it.each([0, BOUND_WORKFLOW_IDS.length - 1])(
+    'rejects disable without changing anything when bound workflow %i has an active execution',
+    async (activeIndex) => {
+      const { service, getWorkflowExecutions, setServiceAccount, managedWorkflows } = setup();
+      for (let index = 0; index < activeIndex; index++) {
+        getWorkflowExecutions.mockResolvedValueOnce({ total: 0, results: [] });
+      }
+      getWorkflowExecutions.mockResolvedValueOnce({ total: 1, results: [{ id: 'execution' }] });
+
+      await expect(service.disable(request, SPACE_ID)).rejects.toMatchObject({
+        message: expect.stringContaining('while investigations or related workflows are running'),
+        output: { statusCode: 400 },
+      });
+      expect(getWorkflowExecutions).toHaveBeenCalledWith(
+        {
+          workflowId: `${BOUND_WORKFLOW_IDS[activeIndex]}-${SPACE_ID}`,
+          statuses: [...NonTerminalExecutionStatuses],
+          size: 1,
+          request,
+        },
+        SPACE_ID
+      );
+      expect(setServiceAccount).not.toHaveBeenCalled();
+      expect(managedWorkflows.uninstall).not.toHaveBeenCalled();
+      await expect(service.getStatus(request, SPACE_ID)).resolves.toMatchObject({ bound: true });
+    }
+  );
+
+  it('leaves the setup unchanged when checking executions fails', async () => {
+    const { service, getWorkflowExecutions, setServiceAccount, managedWorkflows } = setup();
+    getWorkflowExecutions.mockRejectedValue(new Error('execution search failed'));
+
+    await expect(service.disable(request, SPACE_ID)).rejects.toThrow('execution search failed');
+    expect(setServiceAccount).not.toHaveBeenCalled();
+    expect(managedWorkflows.uninstall).not.toHaveBeenCalled();
   });
 
   it('unbinds the assistant agent too on disable when it is enabled', async () => {

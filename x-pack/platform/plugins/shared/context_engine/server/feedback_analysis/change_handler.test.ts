@@ -8,6 +8,7 @@
 import { httpServerMock } from '@kbn/core/server/mocks';
 import type { AiIndexHttpItem } from '../../common/http_api/ai_indices';
 import { createFeedbackAnalysisChangeHandler } from './change_handler';
+import { feedbackAnalysisWorkflowIdFor } from './schedule';
 import type { FeedbackAnalysisScheduleService } from './schedule';
 
 const aiIndex: AiIndexHttpItem = {
@@ -24,7 +25,7 @@ const aiIndex: AiIndexHttpItem = {
 describe('createFeedbackAnalysisChangeHandler', () => {
   const request = httpServerMock.createKibanaRequest();
   const scheduleService: jest.Mocked<FeedbackAnalysisScheduleService> = {
-    reconcile: jest.fn().mockResolvedValue(undefined),
+    reconcile: jest.fn().mockResolvedValue({ installed: false }),
     remove: jest.fn().mockResolvedValue(undefined),
   };
   const handler = createFeedbackAnalysisChangeHandler(() => scheduleService);
@@ -49,6 +50,7 @@ describe('createFeedbackAnalysisChangeHandler', () => {
       aiIndexId: 'support',
       spaceId: 'marketing',
       feedbackAnalysis,
+      paused: false,
       request,
     });
   });
@@ -59,6 +61,7 @@ describe('createFeedbackAnalysisChangeHandler', () => {
     expect(scheduleService.reconcile).toHaveBeenCalledWith({
       aiIndexId: 'support',
       spaceId: 'marketing',
+      paused: false,
       request,
     });
   });
@@ -71,5 +74,44 @@ describe('createFeedbackAnalysisChangeHandler', () => {
       spaceId: 'marketing',
     });
     expect(scheduleService.reconcile).not.toHaveBeenCalled();
+  });
+
+  describe('while Run automations is off', () => {
+    const paused = {
+      ...aiIndex,
+      feedback_analysis: { enabled: true },
+      run_automations: { paused: true },
+    };
+
+    it('reconciles as paused, so the workflow is installed disabled', async () => {
+      await handler.onChange({ ...event, current: paused });
+
+      expect(scheduleService.reconcile).toHaveBeenCalledWith(
+        expect.objectContaining({ paused: true })
+      );
+    });
+
+    it('records a workflow it installs as on, for the resume', async () => {
+      const record = jest.fn().mockResolvedValue(undefined);
+      scheduleService.reconcile.mockResolvedValueOnce({ installed: true });
+      const withRecorder = createFeedbackAnalysisChangeHandler(() => scheduleService, record);
+
+      await withRecorder.onChange({ ...event, current: paused });
+
+      expect(record).toHaveBeenCalledWith({
+        aiIndexId: 'support',
+        spaceId: 'marketing',
+        workflowIds: [feedbackAnalysisWorkflowIdFor('support', 'marketing')],
+      });
+    });
+
+    it('records nothing for a workflow that was already installed', async () => {
+      const record = jest.fn();
+      const withRecorder = createFeedbackAnalysisChangeHandler(() => scheduleService, record);
+
+      await withRecorder.onChange({ ...event, current: paused });
+
+      expect(record).not.toHaveBeenCalled();
+    });
   });
 });

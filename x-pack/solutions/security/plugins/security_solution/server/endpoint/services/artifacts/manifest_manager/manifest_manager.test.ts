@@ -48,6 +48,7 @@ import {
 import type { ExperimentalFeatures } from '../../../../../common';
 import { allowedExperimentalValues } from '../../../../../common';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
+import { EndpointIntegrationFleetError } from '../../../../fleet_integration/handlers/errors';
 import { createLicenseServiceMock } from '../../../../../common/license/mocks';
 import { GLOBAL_ARTIFACT_TAG } from '../../../../../common/endpoint/service/artifacts';
 import { CUSTOM_YARA_SIGNATURE_FIELD_TYPE } from '../../../../../common/endpoint/service/artifacts/constants';
@@ -652,6 +653,56 @@ describe('ManifestManager', () => {
           new Set([TEST_POLICY_ID_1])
         );
       }
+    });
+
+    test(`Produces the same artifacts when items sharing created_at are returned in different order`, async () => {
+      const createdAt = '2024-01-01T00:00:00.000Z';
+      const itemA = getExceptionListItemSchemaMock({
+        id: 'item-a',
+        item_id: 'item-a',
+        tie_breaker_id: 'tie-a',
+        created_at: createdAt,
+        os_types: ['windows'],
+        entries: [{ field: 'process.name', operator: 'included', type: 'match', value: 'a.exe' }],
+      });
+      const itemB = getExceptionListItemSchemaMock({
+        id: 'item-b',
+        item_id: 'item-b',
+        tie_breaker_id: 'tie-b',
+        created_at: createdAt,
+        os_types: ['windows'],
+        entries: [{ field: 'process.name', operator: 'included', type: 'match', value: 'b.exe' }],
+      });
+      const context = buildManifestManagerContextMock({});
+      disableCustomYaraSignaturesFF(context);
+      const manifestManager = new ManifestManager(context);
+      context.packagePolicyService.fetchAllItemIds = getMockPolicyFetchAllItemIds([
+        TEST_POLICY_ID_1,
+      ]);
+
+      context.exceptionListClient.findExceptionListItem = mockFindExceptionListItemResponses({
+        [ENDPOINT_ARTIFACT_LISTS.endpointExceptions.id]: { windows: [itemA, itemB] },
+      });
+      const oldManifest = await manifestManager.buildNewManifest();
+
+      context.exceptionListClient.findExceptionListItem = mockFindExceptionListItemResponses({
+        [ENDPOINT_ARTIFACT_LISTS.endpointExceptions.id]: { windows: [itemB, itemA] },
+      });
+      const manifest = await manifestManager.buildNewManifest(oldManifest);
+
+      const getWindowsExceptions = (m: typeof manifest) =>
+        m
+          .getAllArtifacts()
+          .find(({ identifier }) => identifier === ARTIFACT_NAME_EXCEPTIONS_WINDOWS);
+
+      const oldWindowsExceptions = getWindowsExceptions(oldManifest);
+      expect(oldWindowsExceptions).toBeDefined();
+      expect(getWindowsExceptions(manifest)?.decodedSha256).toBe(
+        oldWindowsExceptions?.decodedSha256
+      );
+      const { additions, removals } = manifest.diff(oldManifest);
+      expect(additions).toEqual([]);
+      expect(removals).toEqual([]);
     });
 
     test(`Builds fully new manifest with single entries when they are duplicated`, async () => {
@@ -2566,10 +2617,21 @@ describe('ManifestManager', () => {
       expect(context.packagePolicyService.bulkUpdate).toHaveBeenCalledTimes(1);
     });
 
-    test('Should retry policy update if a Conflict error is encountered', async () => {
+    test.each<[string, Error]>([
+      [
+        'a Conflict error',
+        SavedObjectsErrorHelpers.createConflictError('update failed', TEST_POLICY_ID_1),
+      ],
+      [
+        'a 409 from the Elastic Defend update callback',
+        new EndpointIntegrationFleetError(
+          "credentials.key_id isn't the provider's current key",
+          409
+        ),
+      ],
+    ])('Should retry policy update if %s is encountered', async (_, error) => {
       const context = buildManifestManagerContextMock({});
       const manifestManager = new ManifestManager(context);
-      const error = SavedObjectsErrorHelpers.createConflictError('update failed', TEST_POLICY_ID_1);
       const policy = createPackagePolicyWithConfigMock({
         id: TEST_POLICY_ID_1,
         config: {

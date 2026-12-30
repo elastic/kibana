@@ -22,12 +22,10 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import type { InputFieldProps } from '../../../..';
-import {
-  DataStreamTypeSelector,
-  LazyPackagePolicyInputVarField,
-  useGetDataStreams,
-} from '../../../..';
+import type { InputFieldProps } from '../../../../applications/fleet/sections/agent_policy/create_package_policy_page/components/steps/components/package_policy_input_var_field';
+import { DataStreamTypeSelector } from '../../../../components/data_stream_type_selector';
+import { LazyPackagePolicyInputVarField } from '../../../../components/lazy_package_policy_input_var_field';
+import { useGetDataStreams } from '../../../../hooks/use_request/data_stream';
 import { KibanaStyledComponentsThemeProvider } from '@kbn/react-kibana-context-styled';
 
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';

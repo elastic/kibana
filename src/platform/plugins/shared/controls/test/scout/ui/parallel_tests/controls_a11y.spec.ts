@@ -13,7 +13,7 @@ import {
   ANIMALS_DATA_VIEW_TITLE,
   CONTROLS_DASHBOARD_ARCHIVE,
   CONTROLS_DASHBOARD_TITLE,
-  SIDE_NAV_A11Y_EXCLUDE,
+  DATA_VIEW_PICKER_LIST_A11Y_EXCLUDE,
 } from '../constants';
 
 let controlsDashboardId = '';
@@ -46,27 +46,29 @@ spaceTest.describe('Controls - accessibility', { tag: tags.deploymentAgnostic },
       await controls.editor.waitForOpen();
 
       await spaceTest.step('control editor flyout', async () => {
-        const { violations } = await page.checkA11y({ exclude: [SIDE_NAV_A11Y_EXCLUDE] });
+        const { violations } = await page.checkA11y();
         expect(violations).toStrictEqual([]);
       });
 
       await spaceTest.step('data view picker open', async () => {
         await controls.editor.openDataViewPicker();
-        const { violations } = await page.checkA11y({ exclude: [SIDE_NAV_A11Y_EXCLUDE] });
+        const { violations } = await page.checkA11y({
+          exclude: [DATA_VIEW_PICKER_LIST_A11Y_EXCLUDE],
+        });
         expect(violations).toStrictEqual([]);
         await controls.editor.selectDataView(ANIMALS_DATA_VIEW_TITLE);
       });
 
       await spaceTest.step('field type filter open', async () => {
         await controls.editor.openFieldTypeFilter('keyword');
-        const { violations } = await page.checkA11y({ exclude: [SIDE_NAV_A11Y_EXCLUDE] });
+        const { violations } = await page.checkA11y();
         expect(violations).toStrictEqual([]);
         await page.keyboard.press('Escape');
       });
 
       await spaceTest.step('options list control settings', async () => {
         await controls.editor.selectField('sound.keyword');
-        const { violations } = await page.checkA11y({ exclude: [SIDE_NAV_A11Y_EXCLUDE] });
+        const { violations } = await page.checkA11y();
         expect(violations).toStrictEqual([]);
       });
 
@@ -76,7 +78,7 @@ spaceTest.describe('Controls - accessibility', { tag: tags.deploymentAgnostic },
         await page.testSubj
           .locator('rangeSliderControl__stepAdditionalSetting')
           .waitFor({ state: 'visible' });
-        const { violations } = await page.checkA11y({ exclude: [SIDE_NAV_A11Y_EXCLUDE] });
+        const { violations } = await page.checkA11y();
         expect(violations).toStrictEqual([]);
       });
 
@@ -91,13 +93,13 @@ spaceTest.describe('Controls - accessibility', { tag: tags.deploymentAgnostic },
     const [optionsListId, rangeSliderId] = await controls.getControlIds();
 
     await spaceTest.step('dashboard with options list and range slider', async () => {
-      const { violations } = await page.checkA11y({ exclude: [SIDE_NAV_A11Y_EXCLUDE] });
+      const { violations } = await page.checkA11y();
       expect(violations).toStrictEqual([]);
     });
 
     await spaceTest.step('options list popover', async () => {
       await controls.optionsList.openPopover(optionsListId);
-      const { violations } = await page.checkA11y({ exclude: [SIDE_NAV_A11Y_EXCLUDE] });
+      const { violations } = await page.checkA11y();
       expect(violations).toStrictEqual([]);
       await controls.optionsList.ensurePopoverIsClosed();
     });
@@ -106,10 +108,7 @@ spaceTest.describe('Controls - accessibility', { tag: tags.deploymentAgnostic },
       await controls.rangeSlider.openPopover(rangeSliderId);
       // EuiDualRange drops aria-label from its thumbs with showInput="inputWithPopover" (EUI-owned)
       const { violations } = await page.checkA11y({
-        exclude: [
-          SIDE_NAV_A11Y_EXCLUDE,
-          '[data-test-subj="rangeSlider__slider"] ~ [role="slider"]',
-        ],
+        exclude: ['[data-test-subj="rangeSlider__slider"] ~ [role="slider"]'],
       });
       expect(violations).toStrictEqual([]);
       await controls.rangeSlider.ensurePopoverIsClosed();

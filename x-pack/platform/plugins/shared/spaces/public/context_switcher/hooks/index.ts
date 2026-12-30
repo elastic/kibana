@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-export { useActiveSpace } from './use_active_space';
+export { useSpacesInfo, SPACES_QUERY_KEY } from './use_spaces_info';
 export { useEnvironmentContext } from './use_environment_context';
 export { useFooterLinks } from './use_footer_links';
 export { useManagementActions } from './use_management_actions';

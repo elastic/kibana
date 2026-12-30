@@ -338,6 +338,42 @@ export function SessionsFreshness({
 }
 
 /**
+ * Shown while the expired summaries cannot be deleted. On its own, as every other callout reads
+ * the run that builds the summaries, which is working: it is retention alone that is not met, and
+ * a deployment that turned it on to meet a policy would otherwise have nothing to go on.
+ */
+export function SessionsRetentionErrorCallout({ status }: { status: SessionsStatus }) {
+  const { retentionError } = status;
+  if (!retentionError) {
+    return null;
+  }
+  return (
+    <>
+      <KbnWarningCallout
+        data-test-subj="digitalExperienceSessionsRetentionError"
+        size="s"
+        title={i18n.translate('xpack.digitalExperience.sessions.status.retentionErrorTitle', {
+          defaultMessage: 'Sessions past the retention period are not being deleted',
+        })}
+        text={
+          // Filled in only for users who may see Elasticsearch details, as a failed run's is.
+          retentionError.message
+            ? i18n.translate('xpack.digitalExperience.sessions.status.retentionErrorReason', {
+                defaultMessage: 'Deleting them failed: {error}',
+                values: { error: retentionError.message },
+              })
+            : i18n.translate('xpack.digitalExperience.sessions.status.retentionErrorAskAdmin', {
+                defaultMessage:
+                  'Deleting them failed. An administrator with the Manage session summaries privilege can see why.',
+              })
+        }
+      />
+      <EuiSpacer size="m" />
+    </>
+  );
+}
+
+/**
  * The time range starts before the sessions are built from, so that part may miss sessions: the
  * task builds only the lookback, though it doesn't delete what it built before.
  */

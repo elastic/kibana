@@ -95,7 +95,8 @@ export function SingleSelectFilter({
             element: ebtElement,
           })}
           css={css({ maxInlineSize: maxButtonInlineSize })}
-          title={buttonText}
+          // Only a selection can be long enough to truncate; the bare label would repeat itself.
+          title={isActive ? buttonText : undefined}
           iconType="chevronSingleDown"
           onClick={() => setIsOpen((open) => !open)}
           isSelected={isOpen}

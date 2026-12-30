@@ -16,7 +16,6 @@ import {
   CONVERSATION_TITLE_MAX_LENGTH,
   ConversationAccessControlMode,
   ConversationAccessControlRole,
-  isThread,
   agentBuilderDefaultAgentId,
   agentIdMaxLength,
   isAgentNotFoundError,
@@ -24,7 +23,7 @@ import {
   isConversationAlreadyExistsError,
 } from '@kbn/agent-builder-common';
 import { createConversationPublicClient } from '../services/conversation/conversation_public_client';
-import { threadWithoutParentHistory } from '../services/conversation/client/threads';
+import { THREADS_PER_LIST_ROW_MAX } from '../services/conversation/client/threads';
 import type { RouteDependencies } from './types';
 import { getHandlerWrapper } from './wrap_handler';
 import type {
@@ -189,6 +188,13 @@ export function registerConversationRoutes({
                     },
                   })
                 ),
+                include_threads: schema.boolean({
+                  defaultValue: false,
+                  meta: {
+                    availability: { stability: 'experimental', since: '9.7.0' },
+                    description: `Adds a \`threads\` object to each conversation. \`threads.results\` holds up to ${THREADS_PER_LIST_ROW_MAX} of its most recently created threads, newest first, and \`threads.total\` is the number of threads the conversation has.`,
+                  },
+                }),
               },
               {
                 validate: ({ page, per_page: perPage }) => {
@@ -212,10 +218,18 @@ export function registerConversationRoutes({
           per_page: perPage,
           sort_order: sortOrder,
           pinned,
+          include_threads: includeThreads,
         } = request.query;
 
         const client = await conversationsService.getScopedClient({ request });
-        const { results, total } = await client.list({ agentId, page, perPage, sortOrder, pinned });
+        const { results, total } = await client.list({
+          agentId,
+          page,
+          perPage,
+          sortOrder,
+          pinned,
+          includeThreads,
+        });
 
         return response.ok<ListConversationsResponse>({
           body: {
@@ -265,10 +279,10 @@ export function registerConversationRoutes({
         const { conversation_id: conversationId } = request.params;
 
         const client = await conversationsService.getScopedClient({ request });
-        const conversation = await client.get(conversationId);
+        const conversation = await client.get(conversationId, { excludeThreadParentHistory: true });
 
         return response.ok<GetConversationResponse>({
-          body: isThread(conversation) ? threadWithoutParentHistory(conversation) : conversation,
+          body: conversation,
         });
       })
     );

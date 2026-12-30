@@ -28,9 +28,10 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import type { UiSettingsServiceStart } from '@kbn/core-ui-settings-server';
 import type { SavedObjectsServiceStart } from '@kbn/core-saved-objects-server';
 import type { SecurityServiceStart } from '@kbn/core-security-server';
+import type { UserProfileServiceStart } from '@kbn/core-user-profile-server';
 import type { ElasticsearchServiceStart } from '@kbn/core-elasticsearch-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { ExecutionConversationAccess, RunAgentFn } from '@kbn/agent-builder-server';
+import type { ExecutionConversationAccess } from '@kbn/agent-builder-server';
 import type { ConversationOperation } from '@kbn/agent-builder-server/execution';
 import type { ChatEvent, ConverseInput, ConversationRoundAuthor } from '@kbn/agent-builder-common';
 import {
@@ -55,6 +56,7 @@ import type {
 import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
 import { ElasticGenAIAttributes, UserAttributes } from '@kbn/inference-tracing';
 import type { Span } from '@opentelemetry/api';
+import type { InternalRunAgentFn } from './runner/types';
 import type { ConversationService, ConversationClient } from '../conversation';
 import type { AgentsServiceStart } from '../agents';
 import {
@@ -74,12 +76,18 @@ import {
   resolveTelemetryOrigin,
   persistExecutionInterruption,
   trackExecutionInterruption,
+  mergeAdjacentChunkEvents,
   type ConversationWithOperation,
 } from './utils';
 import { reportRoundTelemetry } from './utils/report_round_telemetry';
 import { buildExecutionTelemetryMetadata } from './utils/build_execution_telemetry_metadata';
 import type { AnalyticsService, TrackingService } from '../../telemetry';
-import { getCurrentTraceId, loadTracingPrivacySettings, withConverseSpan } from '../../tracing';
+import {
+  getCurrentTraceId,
+  loadTracedUserProfile,
+  loadTracingPrivacySettings,
+  withConverseSpan,
+} from '../../tracing';
 import { getCurrentSpaceId } from '../../utils/spaces';
 import type { MeteringService } from '../metering';
 import type { AgentExecutionClient } from './persistence';
@@ -95,11 +103,12 @@ export interface AgentExecutionDeps {
   inference: InferenceServerStart;
   conversationService: ConversationService;
   agentService: AgentsServiceStart;
-  runAgent: RunAgentFn;
+  runAgent: InternalRunAgentFn;
   uiSettings: UiSettingsServiceStart;
   savedObjects: SavedObjectsServiceStart;
   spaces?: SpacesPluginStart;
   security: SecurityServiceStart;
+  userProfile: UserProfileServiceStart;
   elasticsearch: ElasticsearchServiceStart;
   meteringService: MeteringService;
   trackingService?: TrackingService;
@@ -109,7 +118,7 @@ export interface AgentExecutionDeps {
 
 export const setUserAttributes = (
   span: Span | undefined,
-  user: { id?: string; username?: string }
+  user: { id?: string; username?: string; email?: string; fullName?: string }
 ): void => {
   if (!span) {
     return;
@@ -119,6 +128,12 @@ export const setUserAttributes = (
   }
   if (user.username) {
     span.setAttribute(UserAttributes.UserName, user.username);
+  }
+  if (user.email) {
+    span.setAttribute(UserAttributes.UserEmail, user.email);
+  }
+  if (user.fullName) {
+    span.setAttribute(UserAttributes.UserFullName, user.fullName);
   }
 };
 /**
@@ -308,6 +323,7 @@ const handleConversationExecution = async ({
       parentExecutionId: execution.parentExecutionId,
       projectRouting,
       workflowExecutionId,
+      rootExecutionId: execution.rootExecutionId,
       roundId,
       conversationAccess,
     });
@@ -316,30 +332,58 @@ const handleConversationExecution = async ({
     // OR when the conversation still carries the default placeholder title
     const needsTitle =
       storeConversation && conversationNeedsTitle(conversation) && !subagentCreation;
-    const spaceId = getCurrentSpaceId({ request, spaces: deps.spaces });
-    const [titleChatModel, { chatModel }, { name: agentName }, privacySettings] = await Promise.all(
-      [
-        needsTitle
-          ? modelProvider.selectModel({ effortLevel: 'low' }).then((model) => model.chatModel)
-          : undefined,
-        modelProvider.getDefaultModel(),
-        agentService
-          .getRegistry({ request })
-          .then((registry) =>
-            registry.get(
-              agentId,
-              execution.runAs ? { runAs: execution.runAs.serviceAccountId } : undefined
-            )
-          ),
-        loadTracingPrivacySettings({
-          uiSettingsClient: deps.uiSettings.asScopedToClient(
-            deps.savedObjects.getScopedClient(request)
-          ),
-          logger,
-          spaceId,
-        }),
-      ]
-    );
+    const spaceId = getCurrentSpaceId({ request });
+
+    // The conversation is stored by now, so its owner is known — except for a run that does
+    // not store one, whose placeholder owner is nobody and stays unreported.
+    const tracedUser =
+      author || !isPlaceholderUser(conversation.user)
+        ? {
+            id: author?.id ?? conversation.user.id,
+            username: author?.username ?? conversation.user.username,
+            // Only a service account or an external author carries one; a user's comes from their profile.
+            fullName: author?.full_name,
+          }
+        : undefined;
+
+    const loadTracingContext = async () => {
+      const privacySettings = await loadTracingPrivacySettings({
+        uiSettingsClient: deps.uiSettings.asScopedToClient(
+          deps.savedObjects.getScopedClient(request)
+        ),
+        logger,
+        spaceId,
+      });
+      // An external author's id belongs to another system: only a Kibana user has a profile.
+      const tracedUserProfile = await loadTracedUserProfile({
+        userId: origin?.author ? undefined : tracedUser?.id,
+        privacySettings,
+        userProfile: deps.userProfile,
+        logger,
+      });
+      return { privacySettings, tracedUserProfile };
+    };
+
+    const [
+      titleChatModel,
+      { chatModel },
+      { name: agentName },
+      { privacySettings, tracedUserProfile },
+    ] = await Promise.all([
+      needsTitle
+        ? modelProvider.selectModel({ effortLevel: 'low' }).then((model) => model.chatModel)
+        : undefined,
+      modelProvider.getDefaultModel(),
+      agentService
+        .getRegistry({ request })
+        .then((registry) =>
+          registry.get(
+            agentId,
+            execution.runAs ? { runAs: execution.runAs.serviceAccountId } : undefined
+          )
+        ),
+      loadTracingContext(),
+    ]);
     const connectorProvider = getConnectorProvider(chatModel.getConnector());
 
     const title$ = (
@@ -384,13 +428,8 @@ const handleConversationExecution = async ({
         opikHeaders,
       },
       (span) => {
-        // The conversation is stored by now, so its owner is known — except for a run that does
-        // not store one, whose placeholder owner is nobody and stays unreported.
-        if (author || !isPlaceholderUser(conversation.user)) {
-          setUserAttributes(span, {
-            id: author?.id ?? conversation.user.id,
-            username: author?.username ?? conversation.user.username,
-          });
+        if (tracedUser) {
+          setUserAttributes(span, { ...tracedUser, ...tracedUserProfile });
         }
 
         const titleAttr$ = storeConversation
@@ -494,7 +533,7 @@ const handleConversationExecution = async ({
 };
 
 /**
- * Subscribe to the event stream and append events to the execution document with 200ms batching.
+ * Subscribe to the event stream and append events to the execution document in batches.
  * Returns a promise that resolves when the observable completes and all events are flushed.
  */
 export const collectAndWriteEvents = ({
@@ -511,15 +550,27 @@ export const collectAndWriteEvents = ({
   return new Promise<void>((resolve, reject) => {
     let pendingEvents: ChatEvent[] = [];
     let flushTimer: ReturnType<typeof setTimeout> | undefined;
-    let flushInProgress: Promise<void> | undefined;
+    let flushChain: Promise<void> = Promise.resolve();
 
     const flush = async () => {
       if (pendingEvents.length === 0) {
         return;
       }
-      const batch = pendingEvents;
+      // A streamed message arrives as many small chunk events, whose wrappers outweigh the text many
+      // times over when stored as is. Stored events are only read by polling, a batch at a time, so
+      // merging the chunks of a batch costs readers nothing.
+      const batch = mergeAdjacentChunkEvents(pendingEvents);
       pendingEvents = [];
       await executionClient.appendEvents(execution.executionId, batch);
+    };
+
+    // Flushes run one after another, so a single append per execution is in flight: overlapping
+    // appends conflict on the document and can land out of order. Events emitted meanwhile go in
+    // the next batch. A failed flush is reported to its caller and does not stop the later ones.
+    const enqueueFlush = (): Promise<void> => {
+      const next = flushChain.then(flush);
+      flushChain = next.catch(() => undefined);
+      return next;
     };
 
     let lastFlushAt = 0;
@@ -532,7 +583,7 @@ export const collectAndWriteEvents = ({
         flushTimer = setTimeout(() => {
           flushTimer = undefined;
           lastFlushAt = Date.now();
-          flushInProgress = flush().catch((err) => {
+          enqueueFlush().catch((err) => {
             logger.error(
               `Failed to flush events for execution ${execution.executionId}: ${err.message}`
             );
@@ -548,12 +599,8 @@ export const collectAndWriteEvents = ({
       }
     };
 
-    const finalFlush = async () => {
-      if (flushInProgress) {
-        await flushInProgress;
-      }
-      await flush();
-    };
+    // Queued behind every flush already started, so it resolves once all the events have landed.
+    const finalFlush = (): Promise<void> => enqueueFlush();
 
     events$.subscribe({
       next: (event) => {
@@ -718,6 +765,7 @@ const handleStandaloneExecution = async ({
     executionMode: AgentExecutionMode.standalone,
     interactivity,
     workflowExecutionId,
+    rootExecutionId: execution.rootExecutionId,
     parentExecutionId: execution.parentExecutionId,
   });
 

@@ -9,8 +9,6 @@ import { i18n } from '@kbn/i18n';
 import { IconChartHeatmap } from '@kbn/chart-icons';
 import type { DataType } from '@kbn/lens-common';
 
-export const LENS_HEATMAP_RENDERER = 'lens_heatmap_renderer';
-
 export const LENS_HEATMAP_ID = 'lnsHeatmap';
 export const DEFAULT_PALETTE_NAME = 'temperature';
 

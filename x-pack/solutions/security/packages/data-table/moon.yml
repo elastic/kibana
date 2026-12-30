@@ -23,7 +23,6 @@ dependsOn:
   - '@kbn/securitysolution-ecs'
   - '@kbn/safer-lodash-set'
   - '@kbn/i18n'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/i18n-react'
   - '@kbn/ui-actions-plugin'
   - '@kbn/data-views-plugin'
@@ -31,6 +30,7 @@ dependsOn:
   - '@kbn/data-plugin'
   - '@kbn/response-ops-alerts-fields-browser'
   - '@kbn/react-query'
+  - '@kbn/kibana-utils-browser'
 tags:
   - shared-browser
   - package

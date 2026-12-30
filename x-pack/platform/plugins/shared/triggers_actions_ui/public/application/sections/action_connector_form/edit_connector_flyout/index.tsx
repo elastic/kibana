@@ -27,7 +27,7 @@ import type { ActionTypeExecutorResult } from '@kbn/actions-plugin/common';
 import { isActionTypeExecutorResult } from '@kbn/actions-plugin/common';
 import type { Option } from 'fp-ts/Option';
 import { none, some } from 'fp-ts/Option';
-import type { ConnectorFormSchema } from '@kbn/alerts-ui-shared';
+import type { ConnectorFormHiddenSection, ConnectorFormSchema } from '@kbn/alerts-ui-shared';
 import { useActionTypeModel } from '@kbn/alerts-ui-shared/src/common/hooks/use_action_type_model';
 import { connectorTypeIsDual } from '@kbn/connector-specs';
 import { ReadOnlyConnectorMessage } from './read_only';
@@ -58,6 +58,7 @@ import {
   isInboundIngressConnector,
 } from '../../../lib/inbound_ingress';
 import { useRotateInboundIngress } from '../../../hooks/use_rotate_inbound_ingress';
+import { useConnectorSetupGuide } from '../connector_setup_guide';
 
 export interface EditConnectorFlyoutProps {
   actionTypeRegistry: ActionTypeRegistryContract;
@@ -68,9 +69,16 @@ export interface EditConnectorFlyoutProps {
   isServerless?: boolean;
   icon?: IconType;
   hideRulesTab?: boolean;
+  /**
+   * Sections of the connector form to hide. A hidden section keeps its form value, so the
+   * connector is still saved with it.
+   */
+  hiddenSections?: ConnectorFormHiddenSection[];
 }
 
 interface EditConnectorFlyoutContentProps extends EditConnectorFlyoutProps {
+  settingsTitleAction?: ReactNode;
+  onTabChange?: (tab: EditConnectorTabs) => void;
   isFormModified: boolean;
   onFormModifiedChange: (isModified: boolean) => void;
   onCloseAttempt: () => void;
@@ -78,6 +86,13 @@ interface EditConnectorFlyoutContentProps extends EditConnectorFlyoutProps {
   onConfirmModalCancel: () => void;
   beforeCloseRef: React.MutableRefObject<() => void>;
 }
+
+const managedEditFlyoutTitle = i18n.translate(
+  'xpack.triggersActionsUI.editConnectorFlyout.managedFlyoutTitle',
+  {
+    defaultMessage: 'Edit connector',
+  }
+);
 
 const getConnectorWithoutSecrets = (
   connector: UserConfiguredActionConnector<Record<string, unknown>, Record<string, unknown>>
@@ -174,6 +189,9 @@ export const EditConnectorFlyoutContent: React.FC<EditConnectorFlyoutContentProp
   onConnectorUpdated,
   icon,
   hideRulesTab = false,
+  hiddenSections,
+  settingsTitleAction,
+  onTabChange,
   isFormModified,
   onFormModifiedChange: onFormModifiedChangeProp,
   onCloseAttempt,
@@ -242,8 +260,9 @@ export const EditConnectorFlyoutContent: React.FC<EditConnectorFlyoutContentProp
       }
       setShowFormErrors(false);
       setTab(nextPage);
+      onTabChange?.(nextPage);
     },
-    [testExecutionResult, setTestExecutionResult]
+    [testExecutionResult, setTestExecutionResult, onTabChange]
   );
 
   const [isEdit] = useState<boolean>(true);
@@ -574,6 +593,8 @@ export const EditConnectorFlyoutContent: React.FC<EditConnectorFlyoutContentProp
                     onChange={setFormState}
                     onFormModifiedChange={onFormModifiedChange}
                     settingsContent={inboundSettingsContent}
+                    settingsTitleAction={settingsTitleAction}
+                    hiddenSections={hiddenSections}
                   />
                   {!!preSubmitValidationErrorMessage && <p>{preSubmitValidationErrorMessage}</p>}
                 </>
@@ -606,6 +627,8 @@ export const EditConnectorFlyoutContent: React.FC<EditConnectorFlyoutContentProp
     preSubmitValidationErrorMessage,
     refetchConnectorSpec,
     inboundSettingsContent,
+    settingsTitleAction,
+    hiddenSections,
     formRevision,
   ]);
 
@@ -742,10 +765,34 @@ const EditConnectorFlyoutComponent: React.FC<EditConnectorFlyoutProps> = ({
   onConnectorUpdated,
   icon,
   hideRulesTab = false,
+  hiddenSections,
 }) => {
   const [isFormModified, setIsFormModified] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
   const beforeCloseRef = useRef<() => void>(() => undefined);
+
+  const {
+    hasSetupGuide,
+    closeSetupGuide,
+    managedFlyoutProps,
+    settingsTitleAction,
+    setupGuideFlyout,
+  } = useConnectorSetupGuide({
+    actionTypeId: connector.actionTypeId,
+    enabled: !connector.isPreconfigured && !connector.isSystemAction,
+    buttonTestSubj: 'edit-connector-flyout-setup-guide-button',
+    flyoutTestSubj: 'edit-connector-setup-guide-flyout',
+    managedFlyoutTitle: managedEditFlyoutTitle,
+  });
+
+  const handleTabChange = useCallback(
+    (nextTab: EditConnectorTabs) => {
+      if (nextTab !== EditConnectorTabs.Configuration) {
+        closeSetupGuide();
+      }
+    },
+    [closeSetupGuide]
+  );
 
   const onFlyoutClose = useCallback(() => {
     if (isFormModified) {
@@ -757,28 +804,38 @@ const EditConnectorFlyoutComponent: React.FC<EditConnectorFlyoutProps> = ({
   }, [isFormModified, onClose]);
 
   return (
-    <EuiFlyout
-      onClose={onFlyoutClose}
-      aria-labelledby="flyoutActionEditTitle"
-      size="m"
-      data-test-subj="edit-connector-flyout"
-    >
-      <EditConnectorFlyoutContent
-        actionTypeRegistry={actionTypeRegistry}
-        connector={connector}
-        onClose={onClose}
-        tab={tab}
-        onConnectorUpdated={onConnectorUpdated}
-        icon={icon}
-        hideRulesTab={hideRulesTab}
-        isFormModified={isFormModified}
-        onFormModifiedChange={setIsFormModified}
-        onCloseAttempt={onFlyoutClose}
-        showConfirmModal={showConfirmModal}
-        onConfirmModalCancel={() => setShowConfirmModal(false)}
-        beforeCloseRef={beforeCloseRef}
-      />
-    </EuiFlyout>
+    <>
+      <EuiFlyout
+        // The setup guide opens as a managed child flyout, so the main flyout must then start a
+        // session. EUI closes a flyout that switches from standard to managed, so remount instead.
+        key={hasSetupGuide ? 'managed' : 'standard'}
+        onClose={onFlyoutClose}
+        {...managedFlyoutProps}
+        aria-labelledby="flyoutActionEditTitle"
+        size="m"
+        data-test-subj="edit-connector-flyout"
+      >
+        <EditConnectorFlyoutContent
+          actionTypeRegistry={actionTypeRegistry}
+          connector={connector}
+          onClose={onClose}
+          tab={tab}
+          onConnectorUpdated={onConnectorUpdated}
+          icon={icon}
+          hideRulesTab={hideRulesTab}
+          hiddenSections={hiddenSections}
+          settingsTitleAction={settingsTitleAction}
+          onTabChange={handleTabChange}
+          isFormModified={isFormModified}
+          onFormModifiedChange={setIsFormModified}
+          onCloseAttempt={onFlyoutClose}
+          showConfirmModal={showConfirmModal}
+          onConfirmModalCancel={() => setShowConfirmModal(false)}
+          beforeCloseRef={beforeCloseRef}
+        />
+      </EuiFlyout>
+      {setupGuideFlyout}
+    </>
   );
 };
 

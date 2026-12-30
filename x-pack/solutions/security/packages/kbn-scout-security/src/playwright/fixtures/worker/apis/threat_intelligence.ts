@@ -19,6 +19,12 @@ export interface ThreatIndicator {
   feedName: string;
   dataset: string;
   timestamp: string;
+  /**
+   * Indexes a `file` indicator with this SHA-256 hash, which the indicators page also shows as the
+   * indicator name. Without it, the indicator is an `ipv4-addr` one holding
+   * {@link THREAT_INDICATOR_IP}.
+   */
+  sha256?: string;
 }
 
 export interface TransformIndicatorFeed {
@@ -49,20 +55,47 @@ export interface ThreatIntelligenceApiService {
 
 const indicatorProperties: Record<string, estypes.MappingProperty> = {
   '@timestamp': { type: 'date' },
-  event: { properties: { type: { type: 'keyword' }, dataset: { type: 'keyword' } } },
+  event: {
+    properties: {
+      type: { type: 'keyword' },
+      dataset: { type: 'keyword' },
+      category: { type: 'keyword' },
+      kind: { type: 'keyword' },
+    },
+  },
   threat: {
     properties: {
       feed: { properties: { name: { type: 'keyword' } } },
-      indicator: { properties: { ip: { type: 'ip' }, type: { type: 'keyword' } } },
+      indicator: {
+        properties: {
+          ip: { type: 'ip' },
+          type: { type: 'keyword' },
+          file: { properties: { hash: { properties: { sha256: { type: 'keyword' } } } } },
+        },
+      },
     },
   },
 };
 
-const toIndicatorDocument = ({ feedName, dataset, timestamp }: ThreatIndicator) => ({
-  '@timestamp': timestamp,
-  event: { type: 'indicator', dataset },
-  threat: { feed: { name: feedName }, indicator: { ip: THREAT_INDICATOR_IP, type: 'ipv4-addr' } },
-});
+const toIndicatorDocument = ({ feedName, dataset, timestamp, sha256 }: ThreatIndicator) => {
+  if (sha256 === undefined) {
+    return {
+      '@timestamp': timestamp,
+      event: { type: 'indicator', dataset },
+      threat: {
+        feed: { name: feedName },
+        indicator: { ip: THREAT_INDICATOR_IP, type: 'ipv4-addr' },
+      },
+    };
+  }
+
+  // The indicators page queries `event.category: threat` too, and names a file indicator by its hash.
+  return {
+    '@timestamp': timestamp,
+    event: { type: 'indicator', category: 'threat', kind: 'enrichment', dataset },
+    threat: { feed: { name: feedName }, indicator: { type: 'file', file: { hash: { sha256 } } } },
+  };
+};
 
 const createIndicatorIndex = async (
   esClient: EsClient,

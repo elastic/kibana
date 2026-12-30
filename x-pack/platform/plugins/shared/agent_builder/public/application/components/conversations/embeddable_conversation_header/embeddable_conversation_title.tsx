@@ -15,7 +15,7 @@ import {
   EuiFlexItem,
   EuiIcon,
   EuiPopover,
-  useEuiTheme,
+  type UseEuiTheme,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -27,6 +27,7 @@ import {
   useConversationTitle,
   useHasPersistedConversation,
 } from '../../../hooks/use_conversation';
+import { useIsThread } from '../../../hooks/threads/use_thread';
 import { DeleteConversationModal } from '../delete_conversation_modal';
 import { RenameConversationModal } from '../rename_conversation_modal';
 
@@ -40,6 +41,9 @@ const labels = {
   newConversation: i18n.translate('xpack.agentBuilder.conversationTitle.newConversation', {
     defaultMessage: 'New conversation',
   }),
+  newThread: i18n.translate('xpack.agentBuilder.conversationTitle.newThread', {
+    defaultMessage: 'New thread',
+  }),
   openTitleMenu: i18n.translate('xpack.agentBuilder.conversationTitle.openTitleMenu', {
     defaultMessage: 'Open conversation menu',
   }),
@@ -50,6 +54,29 @@ const labels = {
 
 const titleSlotStyles = css`
   min-width: 0;
+`;
+
+const popoverStyles = css`
+  max-width: 100%;
+`;
+
+const deleteMenuItemStyles = ({ euiTheme }: UseEuiTheme) => css`
+  color: ${euiTheme.colors.danger};
+`;
+
+const plainTitleStyles = ({ euiTheme }: UseEuiTheme) => css`
+  font-weight: ${euiTheme.font.weight.semiBold};
+`;
+
+const titleButtonStyles = ({ euiTheme }: UseEuiTheme) => css`
+  max-width: 100%;
+  block-size: auto;
+  font-weight: ${euiTheme.font.weight.semiBold};
+  .euiButtonEmpty__text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 `;
 
 const ConversationReadOnlyBadge = () => (
@@ -72,13 +99,14 @@ export const EmbeddableConversationTitle = ({
   const hasPersistedConversation = useHasPersistedConversation();
   const { rename: canRename, delete: canDelete } = useConversationPermissions();
   const { isReadOnly } = useConversationReadOnly();
-  const { euiTheme } = useEuiTheme();
+  const isThread = useIsThread();
 
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const [isRenameModalOpen, setIsRenameModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
-  const displayedTitle = isLoadingTitle ? '' : title || labels.newConversation;
+  const untitledLabel = isThread ? labels.newThread : labels.newConversation;
+  const displayedTitle = isLoadingTitle ? '' : title || untitledLabel;
 
   const menuItems = [
     ...(canRename
@@ -101,7 +129,7 @@ export const EmbeddableConversationTitle = ({
           </EuiContextMenuItem>,
         ]
       : []),
-    ...(canDelete
+    ...(!isThread && canDelete
       ? [
           <EuiContextMenuItem
             key="delete"
@@ -110,9 +138,7 @@ export const EmbeddableConversationTitle = ({
               setIsPopoverOpen(false);
               setIsDeleteModalOpen(true);
             }}
-            css={css`
-              color: ${euiTheme.colors.danger};
-            `}
+            css={deleteMenuItemStyles}
             data-test-subj="agentBuilderConversationDeleteButton"
             {...getEbtProps({
               element: AGENT_BUILDER_UI_EBT.element.pageContent,
@@ -133,9 +159,7 @@ export const EmbeddableConversationTitle = ({
         <EuiFlexItem grow={true} css={titleSlotStyles}>
           <h4
             id={ariaLabelledBy}
-            css={css`
-              font-weight: ${euiTheme.font.weight.semiBold};
-            `}
+            css={plainTitleStyles}
             data-test-subj="agentBuilderConversationTitle"
           >
             {displayedTitle}
@@ -150,58 +174,48 @@ export const EmbeddableConversationTitle = ({
     );
   }
 
-  const titleButtonStyles = css`
-    max-width: 100%;
-    block-size: auto;
-    font-weight: ${euiTheme.font.weight.semiBold};
-    .euiButtonEmpty__text {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-  `;
-
   const titleButton = (
-    <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
-      <EuiFlexItem grow={true} css={titleSlotStyles}>
-        <EuiButtonEmpty
-          color="text"
-          iconType="chevronSingleDown"
-          iconSide="right"
-          flush="left"
-          onClick={() => setIsPopoverOpen((open) => !open)}
-          aria-expanded={isPopoverOpen}
-          css={titleButtonStyles}
-          data-test-subj="agentBuilderConversationTitleButton"
-          {...getEbtProps({
-            element: AGENT_BUILDER_UI_EBT.element.pageContent,
-            action: AGENT_BUILDER_UI_EBT.action.conversation.OPEN_TITLE_MENU,
-            detail: 'conversation',
-          })}
-        >
-          <span id={ariaLabelledBy}>{displayedTitle}</span>
-        </EuiButtonEmpty>
-      </EuiFlexItem>
-      {isReadOnly && (
-        <EuiFlexItem grow={false}>
-          <ConversationReadOnlyBadge />
-        </EuiFlexItem>
-      )}
-    </EuiFlexGroup>
+    <EuiButtonEmpty
+      color="text"
+      iconType="chevronSingleDown"
+      iconSide="right"
+      flush="left"
+      onClick={() => setIsPopoverOpen((open) => !open)}
+      aria-expanded={isPopoverOpen}
+      css={titleButtonStyles}
+      data-test-subj="agentBuilderConversationTitleButton"
+      {...getEbtProps({
+        element: AGENT_BUILDER_UI_EBT.element.pageContent,
+        action: AGENT_BUILDER_UI_EBT.action.conversation.OPEN_TITLE_MENU,
+        detail: 'conversation',
+      })}
+    >
+      <span id={ariaLabelledBy}>{displayedTitle}</span>
+    </EuiButtonEmpty>
   );
 
   return (
     <>
-      <EuiPopover
-        button={titleButton}
-        isOpen={isPopoverOpen}
-        closePopover={() => setIsPopoverOpen(false)}
-        panelPaddingSize="none"
-        anchorPosition="downCenter"
-        aria-label={labels.openTitleMenu}
-      >
-        <EuiContextMenuPanel items={menuItems} />
-      </EuiPopover>
+      <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+        <EuiFlexItem grow={true} css={titleSlotStyles}>
+          <EuiPopover
+            button={titleButton}
+            isOpen={isPopoverOpen}
+            closePopover={() => setIsPopoverOpen(false)}
+            panelPaddingSize="none"
+            anchorPosition="downCenter"
+            aria-label={labels.openTitleMenu}
+            css={popoverStyles}
+          >
+            <EuiContextMenuPanel items={menuItems} />
+          </EuiPopover>
+        </EuiFlexItem>
+        {isReadOnly && (
+          <EuiFlexItem grow={false}>
+            <ConversationReadOnlyBadge />
+          </EuiFlexItem>
+        )}
+      </EuiFlexGroup>
 
       <RenameConversationModal
         isOpen={isRenameModalOpen}

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { goalScorePassed } from './scoring';
+import { goalScorePassed } from '@kbn/nightshift-investigation-evaluators';
 import { scoreOrcaHallucination, scoreOrcaRcaAccuracy } from './orca_scoring';
 
 describe('ORCA RCA accuracy', () => {

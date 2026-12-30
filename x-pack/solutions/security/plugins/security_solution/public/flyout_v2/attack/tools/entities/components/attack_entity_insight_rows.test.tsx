@@ -76,6 +76,34 @@ describe('AttackHostInsightsRow', () => {
       'Host-dbzugdlqdn'
     );
   });
+
+  it('uses host.name from a flat sample _source, as returned by a logsdb_columnar index', () => {
+    const identityFields = {
+      'entity.id': '7eb51035-5582-4cb8-9db2-5e71ef09aa5b',
+      'entity.namespace': 'local',
+    };
+    const sampleSource = {
+      'host.name': 'Host-dbzugdlqdn',
+      'host.id': '7eb51035-5582-4cb8-9db2-5e71ef09aa5b',
+    };
+
+    render(
+      <EuiProvider>
+        <AttackHostInsightsRow
+          identityFields={identityFields}
+          sampleSource={sampleSource}
+          timestamp="2025-06-01T00:00:00Z"
+          scopeId="attacks-page"
+          buildEntityOverrides={buildEntityOverrides}
+        />
+      </EuiProvider>
+    );
+
+    expect(screen.getByTestId('host-details-mock')).toHaveAttribute(
+      'data-host-name',
+      'Host-dbzugdlqdn'
+    );
+  });
 });
 
 describe('AttackUserInsightsRow', () => {

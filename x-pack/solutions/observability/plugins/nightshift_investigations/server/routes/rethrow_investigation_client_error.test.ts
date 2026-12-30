@@ -9,6 +9,7 @@ import { isBoom } from '@hapi/boom';
 import {
   NightshiftModelBlockedError,
   NightshiftModelNotFoundError,
+  NightshiftNoModelAvailableError,
 } from '@kbn/significant-events-schema';
 import {
   InvalidNotificationDestinationError,
@@ -45,6 +46,7 @@ describe('rethrowInvestigationClientError', () => {
       new NightshiftModelBlockedError('blocked-model', 'default-model'),
       400,
     ],
+    ['NightshiftNoModelAvailableError', new NightshiftNoModelAvailableError('investigation'), 400],
     [
       'InvestigationsForbiddenError',
       Object.assign(new Error('Missing manage_investigations'), {

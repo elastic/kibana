@@ -8,6 +8,7 @@
 import type { Capabilities } from '@kbn/core/public';
 import {
   canCreateShortUrl,
+  canManageRemoteClusters,
   canManageReports,
   canSaveViews,
   canScheduleReports,
@@ -36,6 +37,14 @@ describe('canSaveViews', () => {
     expect(canSaveViews({ navLinks: {}, management: {}, catalogue: {} } as Capabilities)).toBe(
       false
     );
+  });
+});
+
+describe('canManageRemoteClusters', () => {
+  it('is granted by its own sub-feature privilege, not by saving views', () => {
+    expect(canManageRemoteClusters(capabilities({ manageRemoteClusters: true }))).toBe(true);
+    expect(canManageRemoteClusters(capabilities({ show: true, save: true }))).toBe(false);
+    expect(canManageRemoteClusters(capabilities({ manageRemoteClusters: false }))).toBe(false);
   });
 });
 

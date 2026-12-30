@@ -43,6 +43,7 @@ export interface ChangePointDetectionProps {
   viewType?: ChangePointDetectionViewType;
   dataViewId: string;
   timeRange: TimeRange;
+  searchSessionId?: string;
   fn: ChangePointAggregationFunction;
   metricField: string;
   splitField?: string;
@@ -84,6 +85,7 @@ const ChangePointDetectionWrapper: FC<ChangePointDetectionPropsWithDeps> = ({
   partitions,
   maxSeriesToPlot,
   timeRange,
+  searchSessionId,
   onLoading,
   onError,
   onRenderComplete,
@@ -118,9 +120,10 @@ const ChangePointDetectionWrapper: FC<ChangePointDetectionPropsWithDeps> = ({
   const aiopsAppContextValue = useMemo<AiopsAppContextValue>(() => {
     return {
       embeddingOrigin: embeddingOrigin ?? AIOPS_EMBEDDABLE_ORIGIN.DEFAULT,
+      searchSessionId,
       ...deps,
     };
-  }, [deps, embeddingOrigin]);
+  }, [deps, embeddingOrigin, searchSessionId]);
 
   const [manualReload$] = useState<BehaviorSubject<number>>(
     new BehaviorSubject<number>(lastReloadRequestTime ?? Date.now())

@@ -18,7 +18,7 @@ import {
   DISCOVER_SESSION_HISTORY_DATASET,
   DISCOVER_SESSION_HISTORY_MODULE,
   DISCOVER_SESSION_HISTORY_OBJECT_TYPE,
-} from '../../../../../server/change_history/constants';
+} from '../../../../../common/constants';
 
 const SYSTEM_INDICES_SUPERUSER_ROLE = 'system_indices_superuser';
 const POLL_TIMEOUT_MS = 30_000;

@@ -8,9 +8,11 @@
     // have to declare *.json explicitly due to https://github.com/microsoft/TypeScript/issues/25636
     "server/**/*.json",
     "public/**/*",
-    "common/**/*"
+    "common/**/*",
+    "scripts/**/*"
   ],
   "kbn_references": [
+    "@kbn/ols",
     "@kbn/agent-builder-elastic-ai-index-ki-types",
     "@kbn/core",
     "@kbn/crypto",
@@ -69,6 +71,12 @@
     "@kbn/core-security-server",
     "@kbn/core-test-helpers-model-versions",
     "@kbn/kibana-utils-common",
+    "@kbn/package-registry-plugin",
+    "@kbn/repo-info",
+    "@kbn/dev-cli-runner",
+    "@kbn/dev-cli-errors",
+    "@kbn/tooling-log",
+    "@kbn/mcp-client",
   ],
   "exclude": [
     "target/**/*",

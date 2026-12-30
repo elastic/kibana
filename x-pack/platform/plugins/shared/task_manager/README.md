@@ -193,9 +193,10 @@ export class Plugin {
 ### Task priority
 
 `priority` is the tier a task type sits in when Task Manager decides what to claim next. Available
-capacity is filled highest priority first, and tasks within a tier are claimed oldest first. The
-members are named after *what the task is for*, so the right tier should be readable from the name
-alone:
+capacity is filled highest priority first, and tasks within a tier are claimed oldest first. A task
+that stays overdue past its tier's threshold is claimed from an aged band just below
+`UserInteractive` (see [Priority aging](#priority-aging)). The members are named after *what the
+task is for*, so the right tier should be readable from the name alone:
 
 | Priority | Value | Use it for |
 |---|---|---|
@@ -203,6 +204,21 @@ alone:
 | `TaskPriority.Standard` | 50 | The default, and correct for almost every task. Applied when no priority is set on the task type or the task instance. |
 | `TaskPriority.Deferrable` | 40 | Long-running work that should yield to `Standard` tasks rather than hold the regular pool while it grinds through a large workload. |
 | `TaskPriority.Maintenance` | 1 | Background bookkeeping that may be deferred under load — cleanup, telemetry rollups, backfills. Nothing is waiting on it. |
+
+#### Priority aging
+
+Claim sorting reads the priority already stored on the task and does not write a new one. Once a
+task is overdue past its tier's threshold, it sorts in a band just below `UserInteractive` and
+above every task that has not aged. Aged tasks are ordered by due time (`retryAt` when it is set,
+otherwise `runAt`), oldest first.
+
+| Priority | Enters the aged band after |
+|---|---|
+| `Standard` | 3 minutes overdue |
+| `Deferrable` | 10 minutes overdue |
+| `Maintenance` | 30 minutes overdue |
+
+`UserInteractive` stays in its own tier, ahead of the aged band, however long it has been overdue.
 
 Two things `priority` is **not**:
 

@@ -86,7 +86,7 @@ test.describe('Saved objects management - imports (UI)', { tag: tags.stateful.cl
 
     // Seed `another_space` with the 8.0 ndjson via the UI import flow so we
     // exercise the same path a user would take before copying.
-    await pageObjects.savedObjectsManagement.gotoListing(ANOTHER_SPACE_ID);
+    await pageObjects.savedObjectsManagement.gotoListingUrl(ANOTHER_SPACE_ID);
     await pageObjects.savedObjectsManagement.importFile(
       ndjsonPath(NDJSON_EXPORTS.V_8_0_MULTISPACE)
     );

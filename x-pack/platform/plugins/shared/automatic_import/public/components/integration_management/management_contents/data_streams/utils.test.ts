@@ -11,6 +11,8 @@ import {
   flattenPipelineObject,
   isValidIp,
   diffPipelineLines,
+  unwrapPipelineDocument,
+  getFlyoutFooterState,
 } from './utils';
 
 describe('data stream utils', () => {
@@ -59,6 +61,14 @@ describe('data stream utils', () => {
 
     it('should return tokenBoolean for boolean type', () => {
       expect(getIconFromType('boolean')).toBe('tokenBoolean');
+    });
+
+    it.each([
+      ['constant_keyword', 'tokenConstant'],
+      ['text', 'tokenString'],
+      ['version', 'tokenTag'],
+    ])('should map %s to %s', (type, icon) => {
+      expect(getIconFromType(type)).toBe(icon);
     });
 
     it('should return tokenQuestion for undefined type', () => {
@@ -197,19 +207,22 @@ describe('data stream utils', () => {
     });
   });
 
-  describe('flattenPipelineObject', () => {
-    it('should show every differently typed value from an array of objects', () => {
+  describe('unwrapPipelineDocument', () => {
+    it('returns the source of plain, ingest _source and simulate wrapper documents', () => {
+      const document = { message: 'hello', 'source.ip': '10.0.0.1' };
+      expect(unwrapPipelineDocument(document)).toEqual(document);
+      expect(unwrapPipelineDocument({ _source: { message: 'hello' } })).toEqual({
+        message: 'hello',
+      });
       expect(
-        flattenPipelineObject({ rules: [{ flag: true }, { flag: 1 }, { flag: [false] }] })
-      ).toEqual([{ field: 'rules.flag', value: '[true,1,false]', type: 'string' }]);
+        unwrapPipelineDocument({
+          doc: { _id: '1', _source: { message: 'hello', status: 200 } },
+        })
+      ).toEqual({ message: 'hello', status: 200 });
     });
+  });
 
-    it('should show repeated values from an array of objects', () => {
-      expect(flattenPipelineObject({ rules: [{ ports: [443, 443] }] })).toEqual([
-        { field: 'rules.ports', value: '[443,443]', type: 'long' },
-      ]);
-    });
-
+  describe('flattenPipelineObject', () => {
     it('should flatten a simple object', () => {
       const input = {
         field1: 'value1',
@@ -284,14 +297,6 @@ describe('data stream utils', () => {
       expect(flattenPipelineObject(input).map(({ field }) => field)).toEqual([
         'rules.targets.host',
         'rules.targets.port',
-      ]);
-    });
-
-    it('should prefer objects over scalars when array elements disagree', () => {
-      const input = { rules: [{ value: 'x' }, { value: { a: 1 } }] };
-
-      expect(flattenPipelineObject(input)).toEqual([
-        { field: 'rules.value.a', value: '1', type: 'long' },
       ]);
     });
 
@@ -451,6 +456,40 @@ describe('data stream utils', () => {
       expect(result.linesAdded).toBe(1);
       expect(result.linesRemoved).toBe(1);
       expect(result.netLineChange).toBe(0);
+    });
+  });
+
+  describe('getFlyoutFooterState', () => {
+    const base = {
+      isDirty: false,
+      isBusy: false,
+      pipelineText: '{ "processors": [] }',
+    };
+
+    it('enables save and reset on either tab when the draft is dirty', () => {
+      expect(getFlyoutFooterState({ ...base, isTableTab: true, isDirty: true })).toEqual({
+        isResetDisabled: false,
+        isSaveDisabled: false,
+        saveTestSubj: 'mappingEditorApplyButton',
+      });
+      expect(getFlyoutFooterState({ ...base, isTableTab: false, isDirty: true })).toEqual({
+        isResetDisabled: false,
+        isSaveDisabled: false,
+        saveTestSubj: 'editPipelineFlyoutSaveButton',
+      });
+    });
+
+    it('disables save when the draft is clean, a request is running or the pipeline is empty', () => {
+      expect(getFlyoutFooterState({ ...base, isTableTab: true })).toMatchObject({
+        isResetDisabled: true,
+        isSaveDisabled: true,
+      });
+      expect(
+        getFlyoutFooterState({ ...base, isTableTab: false, isDirty: true, isBusy: true })
+      ).toMatchObject({ isResetDisabled: true, isSaveDisabled: true });
+      expect(
+        getFlyoutFooterState({ ...base, isTableTab: false, isDirty: true, pipelineText: '  ' })
+      ).toMatchObject({ isResetDisabled: false, isSaveDisabled: true });
     });
   });
 });

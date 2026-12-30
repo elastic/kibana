@@ -24,11 +24,21 @@ import type { ChangeUnit } from '../utils/compared_value';
 export interface ComparedKpiPanelProps {
   title: string;
   /** How the value is calculated. */
-  tooltip: string;
+  tooltip?: string;
+  /** A richer explanation, e.g. a popover, in place of `tooltip`. */
+  infoAction?: ReactNode;
+  /** A button that edits a setting the value depends on. */
+  editAction?: ReactNode;
+  /** A line under the value, e.g. the setting it is computed with. */
+  footer?: ReactNode;
   /** A button that opens the events behind the value in Discover. */
   discoverAction?: ReactNode;
+  /** A button that creates an alert rule from this KPI. */
+  alertAction?: ReactNode;
   value: ComparedValue | undefined;
   formatValue: (value: number) => string;
+  /** Renders the current value in place of `formatValue`, e.g. colored by its rating. */
+  renderValue?: (value: number) => ReactNode;
   changeUnit: ChangeUnit;
   /** Colours the change: green when it goes the better way, red otherwise; neutral when unset. */
   higherIsBetter?: boolean;
@@ -77,9 +87,14 @@ const previousPeriodLabel = (previous: string) =>
 export function ComparedKpiPanel({
   title,
   tooltip,
+  infoAction,
+  editAction,
+  footer,
   discoverAction,
+  alertAction,
   value,
   formatValue,
+  renderValue = formatValue,
   changeUnit,
   higherIsBetter,
   emptyLabel = NOT_ENOUGH_DATA_LABEL,
@@ -95,12 +110,16 @@ export function ComparedKpiPanel({
       data-test-subj={dataTestSubj}
       label={title}
       hint={tooltip}
+      infoAction={infoAction}
+      editAction={editAction}
+      footer={footer}
       discoverAction={discoverAction}
+      alertAction={alertAction}
       isLoading={isLoading}
       isEmpty={!value || value.value === null}
       value={
         <span data-test-subj={`${dataTestSubj}Value`}>
-          {!value || value.value === null ? emptyLabel : formatValue(value.value)}
+          {!value || value.value === null ? emptyLabel : renderValue(value.value)}
         </span>
       }
       change={

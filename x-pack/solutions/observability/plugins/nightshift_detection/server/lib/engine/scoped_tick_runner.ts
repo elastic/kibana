@@ -5,15 +5,13 @@
  * 2.0.
  */
 
-import { v4 as uuidv4 } from 'uuid';
 import { inject, injectable } from 'inversify';
 import type { KibanaRequest } from '@kbn/core/server';
 import { AccountScope } from './account_scope';
 import { EngineRunner } from './run_engine';
 import type { TickResult } from '../../../common/tick';
 import { RunContext } from './tokens';
-
-const MINUTE_MS = 60_000;
+import { MINUTE_MS } from '../../../common/time';
 
 /**
  * Runs one engine tick as the account behind a request. It builds a scope for that tick, binds the
@@ -26,20 +24,26 @@ export class ScopedTickRunner {
 
   /**
    * @param accountRequest A request authenticated as the space's detection service account.
+   * @param runId The id the run's summary and activity are stored under.
+   * @param onRunnerStart Called right before the runner starts. From then on the runner stores
+   *   the run's summary, also when it throws; a failure before it leaves the caller to do it.
    */
   public async run({
     accountRequest,
     spaceId,
+    runId,
     skipBacklog,
     abortSignal,
+    onRunnerStart,
   }: {
     accountRequest: KibanaRequest;
     spaceId: string;
+    runId: string;
     skipBacklog: boolean;
     abortSignal: AbortSignal;
+    onRunnerStart: () => void;
   }): Promise<TickResult> {
     const now = Date.now();
-    const runId = uuidv4();
 
     return this.accountScope.run({
       accountRequest,
@@ -55,7 +59,10 @@ export class ScopedTickRunner {
         });
         scope.bind(EngineRunner).toSelf();
 
-        return scope.get(EngineRunner).run({ now, skipBacklog, abortSignal });
+        const runner = scope.get(EngineRunner);
+        onRunnerStart();
+
+        return runner.run({ now, skipBacklog, abortSignal });
       },
     });
   }

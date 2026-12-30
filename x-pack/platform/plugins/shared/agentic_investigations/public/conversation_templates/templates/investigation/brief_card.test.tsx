@@ -25,7 +25,7 @@ const conversation = {
   updated_at: '2026-07-28T14:00:00.000Z',
   template_id: 'investigation',
   metadata: { status: 'open', severity: 'critical', summary: 'Checkout is down' },
-  permissions: { rename: true, delete: true, update_access_control: true },
+  permissions: { rename: true, delete: true, update_access_control: true, feedback: true },
 } as ConversationWithoutRoundsWithPermissions;
 
 describe('InvestigationBriefCard', () => {

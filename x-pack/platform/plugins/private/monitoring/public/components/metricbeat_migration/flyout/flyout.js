@@ -27,7 +27,7 @@ import {
   EuiCheckbox,
 } from '@elastic/eui';
 import { getInstructionSteps } from '../instruction_steps';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import {
   STORAGE_KEY,
   ELASTICSEARCH_SYSTEM_ID,

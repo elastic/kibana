@@ -19,6 +19,7 @@ import { getUserActionsTelemetryData } from './queries/user_actions';
 import { getTemplatesTelemetryData } from './queries/templates';
 import { getFieldLibraryTelemetryData } from './queries/field_definitions';
 import { getWorkflowsTelemetryData } from './queries/workflows';
+import { getObservableTypeSettingsTelemetryData } from './queries/observable_type_settings';
 
 jest.mock('./queries/alerts');
 jest.mock('./queries/cases');
@@ -31,6 +32,7 @@ jest.mock('./queries/user_actions');
 jest.mock('./queries/templates');
 jest.mock('./queries/field_definitions');
 jest.mock('./queries/workflows');
+jest.mock('./queries/observable_type_settings');
 
 const getAlertsMock = getAlertsTelemetryData as jest.Mock;
 const getCasesMock = getCasesTelemetryData as jest.Mock;
@@ -43,6 +45,7 @@ const getUserActionsMock = getUserActionsTelemetryData as jest.Mock;
 const getTemplatesMock = getTemplatesTelemetryData as jest.Mock;
 const getFieldLibraryMock = getFieldLibraryTelemetryData as jest.Mock;
 const getWorkflowsMock = getWorkflowsTelemetryData as jest.Mock;
+const getObservableTypeSettingsMock = getObservableTypeSettingsTelemetryData as jest.Mock;
 
 const preExistingAreas = {
   cases: getCasesMock,
@@ -115,6 +118,12 @@ const expectedWorkflows = {
   main: workflowsScope,
 };
 
+const expectedObservableTypeSettings = {
+  configurationsWithSettings: 2,
+  customFieldsAdded: 3,
+  disabledDefaultFields: [{ typeKey: 'observable-type-hostname', path: 'host.name', count: 1 }],
+};
+
 describe('collectTelemetryData', () => {
   const logger = loggingSystemMock.createLogger();
   const savedObjectsClient = new TelemetrySavedObjectsClient(savedObjectsRepositoryMock.create());
@@ -140,6 +149,7 @@ describe('collectTelemetryData', () => {
       main: populatedFieldLibraryScope,
     });
     getWorkflowsMock.mockResolvedValue(expectedWorkflows);
+    getObservableTypeSettingsMock.mockResolvedValue(expectedObservableTypeSettings);
   });
 
   it('reports templates, field library, and workflows alongside every pre-existing area', async () => {
@@ -153,6 +163,7 @@ describe('collectTelemetryData', () => {
       templates: expectedTemplates,
       fieldLibrary: expectedFieldLibrary,
       workflows: expectedWorkflows,
+      observableTypeSettings: expectedObservableTypeSettings,
     });
   });
 
@@ -171,6 +182,7 @@ describe('collectTelemetryData', () => {
         ...preExistingPayload(),
         fieldLibrary: expectedFieldLibrary,
         workflows: expectedWorkflows,
+        observableTypeSettings: expectedObservableTypeSettings,
       });
     });
 
@@ -195,6 +207,7 @@ describe('collectTelemetryData', () => {
         ...preExistingPayload(),
         templates: expectedTemplates,
         workflows: expectedWorkflows,
+        observableTypeSettings: expectedObservableTypeSettings,
       });
     });
   });
@@ -213,6 +226,7 @@ describe('collectTelemetryData', () => {
         ...preExistingPayload(),
         templates: expectedTemplates,
         fieldLibrary: expectedFieldLibrary,
+        observableTypeSettings: expectedObservableTypeSettings,
       });
     });
 
@@ -220,6 +234,26 @@ describe('collectTelemetryData', () => {
       await collect();
 
       expect(logger.debug).toHaveBeenCalledWith('Failed collecting Cases workflows telemetry data');
+    });
+  });
+
+  describe('when the observable type settings query fails', () => {
+    beforeEach(() => {
+      getObservableTypeSettingsMock.mockRejectedValue(new Error('settings boom'));
+    });
+
+    it('omits only the observable type settings key, leaving every other area intact', async () => {
+      const result = await collect();
+
+      expect(result).toStrictEqual({
+        ...preExistingPayload(),
+        templates: expectedTemplates,
+        fieldLibrary: expectedFieldLibrary,
+        workflows: expectedWorkflows,
+      });
+      expect(logger.debug).toHaveBeenCalledWith(
+        'Failed collecting Cases observable type settings telemetry data'
+      );
     });
   });
 

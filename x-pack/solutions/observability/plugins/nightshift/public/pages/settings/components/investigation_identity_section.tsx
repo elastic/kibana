@@ -18,9 +18,14 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { KbnWarningCallout } from '@kbn/ui-callout';
+import { getEbtProps } from '@kbn/ebt-click';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import {
   isNightshiftSetUp,
+  isNightshiftSetupOutdated,
   useInvestigatorServiceAccount,
+  useSetUpNightshiftServiceAccount,
 } from '../../../data/service_accounts/use_investigator_service_account';
 import { useDeveloperMode } from '../../../hooks/use_developer_mode';
 import { SettingsSectionRow } from './settings_section';
@@ -29,7 +34,10 @@ import { SettingsSectionRow } from './settings_section';
 export const InvestigationIdentitySection = () => {
   const status = useInvestigatorServiceAccount();
   const { isDeveloperMode } = useDeveloperMode();
+  const setUp = useSetUpNightshiftServiceAccount();
   const isSetUp = isNightshiftSetUp(status.data);
+  const showOutdatedWarning =
+    isNightshiftSetupOutdated(status.data) && status.data?.canModifyBoundWorkflows === true;
 
   const renderStatus = () => {
     if (status.isLoading) return <EuiLoadingSpinner size="m" />;
@@ -84,6 +92,34 @@ export const InvestigationIdentitySection = () => {
             </EuiBadge>
           )}
         </EuiFlexItem>
+        {showOutdatedWarning && (
+          <EuiFlexItem grow={false}>
+            <KbnWarningCallout
+              size="s"
+              data-test-subj="nightshiftServiceAccountOutdated"
+              title={i18n.translate('xpack.nightshift.settings.serviceAccount.outdatedTitle', {
+                defaultMessage: 'Nightshift setup is out of date',
+              })}
+              text={i18n.translate('xpack.nightshift.settings.serviceAccount.outdatedText', {
+                defaultMessage: 'Enable Elastic nightshift again to finish setting it up.',
+              })}
+              actionProps={{
+                primary: {
+                  children: i18n.translate('xpack.nightshift.settings.serviceAccount.enableAgain', {
+                    defaultMessage: 'Enable again',
+                  }),
+                  onClick: () => setUp.mutate(),
+                  isLoading: setUp.isLoading,
+                  'data-test-subj': 'nightshiftServiceAccountEnableAgain',
+                  ...getEbtProps({
+                    action: NIGHTSHIFT_EBT_ACTIONS.ENABLE_NIGHTSHIFT_AGAIN,
+                    element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+                  }),
+                },
+              }}
+            />
+          </EuiFlexItem>
+        )}
         {isDeveloperMode && (
           <EuiFlexItem grow={false}>
             <EuiText size="xs" color="subdued">

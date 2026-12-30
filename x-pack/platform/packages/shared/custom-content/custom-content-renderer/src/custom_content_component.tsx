@@ -11,13 +11,18 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import type { AggregateQuery, Filter, Query, TimeRange, ProjectRouting } from '@kbn/es-query';
 import type { ESQLControlVariable } from '@kbn/esql-types';
-import React, { useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo } from 'react';
+import useLatest from 'react-use/lib/useLatest';
 import type { RequestAdapter } from '@kbn/inspector-plugin/common';
 import { useCustomContentHtml } from './use_custom_content_html';
 import { CustomContentEmptyPrompt } from './custom_content_empty_prompt';
 import { CustomContentGeneratingPrompt } from './custom_content_generating_prompt';
 import type { CustomContentRendererServices } from './types';
-import { CUSTOM_CONTENT_IFRAME_SANDBOX } from './constants';
+import {
+  CUSTOM_CONTENT_IFRAME_SANDBOX_TOP_NAV_ONLY,
+  CUSTOM_CONTENT_IFRAME_SANDBOX_WITH_SAME_ORIGIN,
+} from './constants';
+import { readInteraction, type CustomContentInteraction } from './interactions';
 
 export interface CustomContentComponentProps {
   services: CustomContentRendererServices;
@@ -42,6 +47,11 @@ export interface CustomContentComponentProps {
   isGenerating?: boolean;
   /** False in a read-only view such as a dashboard preview, where nothing may navigate away. */
   isInteractive?: boolean;
+  /**
+   * Called when a click on the content asks for an allowlisted action (see `interactions.ts`). When
+   * given, this component listens to clicks in the frame, which is same-origin but has no scripts.
+   */
+  onInteraction?: (interaction: CustomContentInteraction) => void;
   /** Floor for the panel height. Only lower it in a host that gives the panel a definite height. */
   minHeight?: number;
   /** Records the panel's ES|QL request so the host can offer Inspect. */
@@ -69,6 +79,15 @@ const iframeCss = css({
   background: 'transparent',
 });
 
+// Same-origin only for a panel that listens to clicks: the chat card shows unreviewed model output,
+// and a panel with nothing to click has no use for it.
+const getSandbox = (isInteractive: boolean, listensToClicks: boolean): string => {
+  if (!isInteractive) return '';
+  return listensToClicks
+    ? CUSTOM_CONTENT_IFRAME_SANDBOX_WITH_SAME_ORIGIN
+    : CUSTOM_CONTENT_IFRAME_SANDBOX_TOP_NAV_ONLY;
+};
+
 const IFRAME_TITLE = i18n.translate('xpack.customContent.iframeTitle', {
   defaultMessage: 'Custom panel',
 });
@@ -93,33 +112,61 @@ export const CustomContentComponent = ({
   isInteractive = true,
   minHeight = DEFAULT_MIN_HEIGHT,
   requestAdapter,
+  onInteraction,
   onLoadingChange,
   setApproximationApplied,
   onGenerateWithChat,
 }: CustomContentComponentProps) => {
   const { euiTheme, colorMode } = useEuiTheme();
-  const { html, isLoading, error, noContent } = useCustomContentHtml({
-    services,
-    embeddableId,
-    esqlQueries,
-    timeRange,
-    generationVersion,
-    savedTemplate,
-    colorMode,
-    euiTheme,
-    isApproximate,
-    projectRouting,
-    searchSessionId,
-    query,
-    filters,
-    esqlVariables,
-    isFetchContextReady,
-    isInteractive,
-    requestAdapter,
-    setApproximationApplied,
-  });
+  const { html, columns, interactionNonce, listensToClicks, isLoading, error, noContent } =
+    useCustomContentHtml({
+      services,
+      embeddableId,
+      esqlQueries,
+      timeRange,
+      generationVersion,
+      savedTemplate,
+      colorMode,
+      euiTheme,
+      isApproximate,
+      projectRouting,
+      searchSessionId,
+      query,
+      filters,
+      esqlVariables,
+      isFetchContextReady,
+      isInteractive,
+      hostListens: isInteractive && onInteraction !== undefined,
+      requestAdapter,
+      setApproximationApplied,
+    });
 
   useEffect(() => onLoadingChange(isLoading), [isLoading, onLoadingChange]);
+
+  const sandbox = getSandbox(isInteractive, listensToClicks);
+  // The listener outlives renders, so it reads what is current instead of closing over it.
+  const latest = useLatest({ columns, interactionNonce, onInteraction });
+
+  // A new srcDoc is a new document, so the listener is attached on every load and goes with it.
+  const attachListener = useCallback(
+    (event: React.SyntheticEvent<HTMLIFrameElement>) => {
+      if (!listensToClicks) return;
+
+      const frameDocument = event.currentTarget.contentDocument;
+      if (!frameDocument) return;
+      const onClick = (clickEvent: Event) => {
+        if (!clickEvent.isTrusted) return;
+        const interaction = readInteraction(clickEvent.target, {
+          columns: latest.current.columns,
+          nonce: latest.current.interactionNonce,
+        });
+        if (interaction) latest.current.onInteraction?.(interaction);
+      };
+      // Through the prototype, so nothing in the frame can replace the method (DOM clobbering).
+      EventTarget.prototype.addEventListener.call(frameDocument, 'click', onClick);
+    },
+    [listensToClicks, latest]
+  );
 
   const wrapperCss = useMemo(
     () =>
@@ -165,9 +212,12 @@ export const CustomContentComponent = ({
         html && (
           <div css={containerCss}>
             <iframe
+              // A changed `sandbox` applies only on the next navigation: a new key loads a new frame.
+              key={sandbox}
               css={iframeCss}
               srcDoc={html}
-              sandbox={isInteractive ? CUSTOM_CONTENT_IFRAME_SANDBOX : ''}
+              sandbox={sandbox}
+              onLoad={attachListener}
               title={IFRAME_TITLE}
             />
           </div>

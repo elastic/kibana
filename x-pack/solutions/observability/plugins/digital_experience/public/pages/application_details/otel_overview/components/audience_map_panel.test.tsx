@@ -5,9 +5,10 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { EuiProvider } from '@elastic/eui';
+import { EuiProvider, useResizeObserver } from '@elastic/eui';
 import type { LensAttributes } from '@kbn/lens-embeddable-utils';
 import { useEnvironment } from '../../../../hooks/use_environment';
 import { useKibanaServices } from '../../../../hooks/use_kibana_services';
@@ -17,7 +18,14 @@ import { useTimeRange } from '../../../../hooks/use_time_range';
 import { createUiSettingsMock } from '../../../../test_utils/ui_settings_mock';
 import type { Breakdowns } from '../../../../../common/types/usage';
 import { AudienceMapPanel } from './audience_map_panel';
+import { useIndices } from '../../../../hooks/use_indices';
+import { LOCAL_INDICES } from '../../../../../common/indices';
 
+jest.mock('@elastic/eui', () => ({
+  ...jest.requireActual('@elastic/eui'),
+  useResizeObserver: jest.fn(),
+}));
+jest.mock('../../../../hooks/use_indices');
 jest.mock('../../../../hooks/use_environment');
 jest.mock('../../../../hooks/use_kibana_services');
 jest.mock('../../../../hooks/use_overview_filters');
@@ -65,15 +73,21 @@ const onRetryUsage = jest.fn();
 const renderPanel = ({
   hasCountryData,
   countries = COUNTRIES,
+  regions,
+  cities,
   isUsageLoading = false,
   usageError,
   lastReloadRequestTime,
+  summariesQuery = null,
 }: {
   hasCountryData?: boolean;
   countries?: Breakdowns['countries'];
+  regions?: Breakdowns['regions'];
+  cities?: Breakdowns['cities'];
   isUsageLoading?: boolean;
   usageError?: Error;
   lastReloadRequestTime?: number;
+  summariesQuery?: estypes.QueryDslQueryContainer | null;
 } = {}) =>
   render(
     <EuiProvider>
@@ -81,6 +95,8 @@ const renderPanel = ({
         serviceName="shop"
         hasCountryData={hasCountryData}
         countries={countries}
+        regions={regions}
+        cities={cities}
         totalPageLoads={40}
         isUsageLoading={isUsageLoading}
         usageError={usageError}
@@ -88,12 +104,17 @@ const renderPanel = ({
         sessionsHref={sessionsHref}
         onSelectFilter={onSelectFilter}
         lastReloadRequestTime={lastReloadRequestTime}
+        summariesQuery={summariesQuery}
       />
     </EuiProvider>
   );
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.mocked(useResizeObserver).mockReturnValue({ width: 0, height: 0 });
+  jest
+    .mocked(useIndices)
+    .mockReturnValue({ indices: LOCAL_INDICES, isLoading: false, isCrossProjectSearch: false });
   window.localStorage.clear();
   jest.mocked(useKibanaServices).mockReturnValue({
     lens: { EmbeddableComponent },
@@ -124,6 +145,32 @@ describe('AudienceMapPanel', () => {
     expect(stateOf(props)).toContain('== \\"lcp\\"');
     expect(stateOf(props)).toContain('production');
     expect(stateOf(props)).toContain('filter_browser IN (\\"Chrome\\")');
+  });
+
+  it('maps the p75 of the session summaries the usage read, merging their histograms', () => {
+    const summariesQuery = { bool: { filter: [{ term: { 'service.name': 'shop' } }] } };
+    renderPanel({ hasCountryData: true, summariesQuery });
+
+    const { attributes } = lastProps();
+    const state = stateOf(lastProps());
+    expect(attributes.visualizationType).toBe('lnsChoropleth');
+    expect(state).toContain('FROM digital-experience-sessions-browser-*');
+    expect(state).toContain('PERCENTILE(web_vital_histograms.lcp::tdigest, 75)');
+    expect(state).not.toContain('FROM logs-');
+    // The range comes from Lens's time range, so the map follows any time picker it is opened in,
+    // and the usage's query scopes the application.
+    expect(state).toContain(
+      'start_time <= TO_DATETIME(?_tend) AND end_time >= TO_DATETIME(?_tstart)'
+    );
+    expect(JSON.stringify(attributes.state.filters)).toContain('"service.name":"shop"');
+    expect(JSON.stringify(attributes.state.filters)).not.toContain('start_time');
+  });
+
+  it('waits for the usage, which tells whether the map reads the summaries or the events', () => {
+    renderPanel({ hasCountryData: true, isUsageLoading: true });
+
+    expect(screen.getByTestId('digitalExperienceOverviewAudienceMapLoading')).toBeInTheDocument();
+    expect(EmbeddableComponent).not.toHaveBeenCalled();
   });
 
   it('is a region map of the world countries', () => {
@@ -294,6 +341,99 @@ describe('AudienceMapPanel', () => {
     });
   });
 
+  describe('where the panel is wide', () => {
+    beforeEach(() => {
+      jest.mocked(useResizeObserver).mockReturnValue({ width: 1400, height: 600 });
+    });
+
+    it('shows the map and the list side by side, with nothing to toggle', () => {
+      renderPanel({ hasCountryData: true });
+
+      expect(screen.getByTestId('lensEmbeddable')).toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceOverviewCountries')).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('digitalExperienceOverviewAudienceMapView-list')
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceOverviewAudienceMap-inp')).toBeInTheDocument();
+    });
+
+    it('shows the map even when the list was the last view picked', () => {
+      window.localStorage.setItem(
+        'xpack.digitalExperience.overview.audienceMapView',
+        JSON.stringify('list')
+      );
+
+      renderPanel({ hasCountryData: true });
+
+      expect(screen.getByTestId('lensEmbeddable')).toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceOverviewCountries')).toBeInTheDocument();
+    });
+
+    it('lists ten countries at a time, in one list, as tall as the map', () => {
+      const codes = Array.from({ length: 25 }, (_, index) => `C${index}`);
+      renderPanel({
+        hasCountryData: true,
+        countries: codes.map((name, index) => country(name, 100 - index)),
+      });
+
+      const list = within(screen.getByTestId('digitalExperienceOverviewCountries'));
+      expect(list.getAllByRole('link')).toHaveLength(10);
+      expect(list.getAllByRole('list')).toHaveLength(1);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Page 3 of 3' }));
+
+      expect(
+        within(screen.getByTestId('digitalExperienceOverviewCountries')).getAllByRole('link')
+      ).toHaveLength(5);
+    });
+
+    it('says on its own side that the map has no countries, and still lists the page loads', () => {
+      renderPanel({ hasCountryData: false });
+
+      expect(screen.queryByTestId('lensEmbeddable')).not.toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceOverviewAudienceMapEmpty')).toHaveTextContent(
+        'GeoIP'
+      );
+      expect(screen.getByTestId('digitalExperienceOverviewCountries')).toBeInTheDocument();
+    });
+
+    it('says on its own side that no page load has a country, and still draws the map', () => {
+      renderPanel({ hasCountryData: true, countries: [] });
+
+      expect(screen.getByTestId('lensEmbeddable')).toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceOverviewCountriesEmpty')).toHaveTextContent(
+        'No page loads with a country'
+      );
+    });
+
+    it('explains where the country comes from, once, when nothing has one', () => {
+      renderPanel({ hasCountryData: false, countries: [] });
+
+      expect(screen.queryByTestId('lensEmbeddable')).not.toBeInTheDocument();
+      expect(screen.getAllByTestId('digitalExperienceOverviewAudienceMapEmpty')).toHaveLength(1);
+    });
+
+    it('keeps the retry of a usage that failed, beside the map', () => {
+      renderPanel({ hasCountryData: true, countries: [], usageError: new Error('boom') });
+
+      expect(screen.getByTestId('lensEmbeddable')).toBeInTheDocument();
+      expect(screen.getByTestId('digitalExperienceOverviewAudienceMapError')).toBeInTheDocument();
+    });
+
+    it('is only the list where Lens is disabled, however wide', () => {
+      jest
+        .mocked(useKibanaServices)
+        .mockReturnValue({ uiSettings: createUiSettingsMock() } as unknown as ReturnType<
+          typeof useKibanaServices
+        >);
+
+      renderPanel({ hasCountryData: true });
+
+      expect(screen.getByTestId('digitalExperienceOverviewCountries')).toBeInTheDocument();
+      expect(screen.queryByTestId('lensEmbeddable')).not.toBeInTheDocument();
+    });
+  });
+
   it('is only the list where Lens is disabled', () => {
     jest
       .mocked(useKibanaServices)
@@ -307,5 +447,59 @@ describe('AudienceMapPanel', () => {
     expect(
       screen.queryByTestId('digitalExperienceOverviewAudienceMapView-map')
     ).not.toBeInTheDocument();
+  });
+
+  describe('city and region drill-down below country', () => {
+    it('drills down to regions and cities when a single country is filtered and GeoIP data exists', () => {
+      jest.mocked(useResizeObserver).mockReturnValue({ width: 1200, height: 400 });
+      jest.mocked(useOverviewFilters).mockReturnValue({
+        filters: { country: [{ value: 'DE', exclude: false }] },
+        params: {},
+        setFilter: jest.fn(),
+        setFilters: jest.fn(),
+        clearFilters: jest.fn(),
+        hasActiveFilters: true,
+      });
+
+      renderPanel({
+        countries: [country('DE', 30)],
+        // The labels come with their country, which the list is already in
+        regions: [country('Bavaria, DE', 20), country('Berlin, DE', 10)],
+        cities: [country('Munich, Bavaria, DE', 18), country('Berlin, DE', 10)],
+      });
+
+      const regionsSection = screen.getByTestId('digitalExperienceOverviewRegions');
+      expect(within(regionsSection).getByText('Regions in Germany')).toBeInTheDocument();
+      expect(within(regionsSection).getByText('Bavaria')).toBeInTheDocument();
+      expect(within(regionsSection).queryByText('Bavaria, DE')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('digitalExperienceOverviewGeoLevel-city'));
+      const citiesSection = screen.getByTestId('digitalExperienceOverviewCities');
+      expect(within(citiesSection).getByText('Cities in Germany')).toBeInTheDocument();
+      expect(within(citiesSection).getByText('Munich, Bavaria')).toBeInTheDocument();
+
+      fireEvent.click(screen.getByTestId('digitalExperienceOverviewCountriesBack'));
+      expect(onSelectFilter).toHaveBeenCalledWith('country', 'DE');
+    });
+
+    it('stays on countries when a country is filtered but GeoIP has no region or city data', () => {
+      jest.mocked(useResizeObserver).mockReturnValue({ width: 1200, height: 400 });
+      jest.mocked(useOverviewFilters).mockReturnValue({
+        filters: { country: [{ value: 'DE', exclude: false }] },
+        params: {},
+        setFilter: jest.fn(),
+        setFilters: jest.fn(),
+        clearFilters: jest.fn(),
+        hasActiveFilters: true,
+      });
+
+      renderPanel({ countries: [country('DE', 30)] });
+
+      expect(screen.getByTestId('digitalExperienceOverviewCountries')).toBeInTheDocument();
+      expect(screen.queryByTestId('digitalExperienceOverviewRegions')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('digitalExperienceOverviewCountriesBack')
+      ).not.toBeInTheDocument();
+    });
   });
 });

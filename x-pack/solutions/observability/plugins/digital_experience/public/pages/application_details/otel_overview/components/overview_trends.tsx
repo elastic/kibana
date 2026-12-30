@@ -39,6 +39,7 @@ import {
   OVERVIEW_PERCENTILES,
 } from '../../../../../common/overview_filters';
 import type { OverviewPercentile } from '../../../../../common/overview_filters';
+import { formatApdexThreshold } from '../../../../../common/apdex';
 import type { HistogramBuckets } from '../../../../../common/types/applications';
 import type { OverviewTrendPoint } from '../../../../../common/types/overview';
 import { ChartArea } from '../../../../components/chart_area';
@@ -76,6 +77,11 @@ const TRENDS_SUBTITLE = i18n.translate(
   }
 );
 
+const ESTIMATED_TRENDS_SUBTITLE = i18n.translate(
+  'xpack.digitalExperience.overview.trends.estimateDescription',
+  { defaultMessage: 'Page loads and load times include estimates based on session start times.' }
+);
+
 const PAGE_LOADS_HINT = i18n.translate('xpack.digitalExperience.overview.trends.pageLoadsHint', {
   defaultMessage:
     'Full page loads in each interval of the time range; in-app navigations are not counted. The figure beside the label is the total.',
@@ -85,6 +91,37 @@ const LOAD_TIME_HINT = i18n.translate('xpack.digitalExperience.overview.trends.l
   defaultMessage:
     'The selected percentile of the load event end of the page loads in each interval. Page loads that reported no load event do not contribute. The figure beside the label is over the whole range.',
 });
+
+const SESSION_APDEX_HINT = i18n.translate(
+  'xpack.digitalExperience.overview.trends.sessionApdexHint',
+  {
+    defaultMessage:
+      'The Session Apdex of the sessions that started in each interval: the share rated good, plus half the share rated tolerating.',
+  }
+);
+
+const NO_SESSION_APDEX = i18n.translate(
+  'xpack.digitalExperience.overview.trends.noSessionApdexDescription',
+  {
+    defaultMessage:
+      "No Session Apdex to chart: it needs the session summaries, which a page filter or a query doesn't use, and each interval must be wide enough, with summaries covering it.",
+  }
+);
+
+const sessionApdexLabel = (thresholdMs: number | undefined) =>
+  thresholdMs === undefined
+    ? i18n.translate('xpack.digitalExperience.overview.trends.sessionApdexLabel', {
+        defaultMessage: 'Session Apdex',
+      })
+    : i18n.translate('xpack.digitalExperience.overview.trends.sessionApdexTargetLabel', {
+        defaultMessage: 'Session Apdex (T = {threshold})',
+        values: { threshold: formatApdexThreshold(thresholdMs) },
+      });
+
+const SCORE_Y_DOMAIN = { min: 0, max: 1 };
+
+/** Scores always show two decimals, e.g. "0.80". */
+const SCORE_DECIMALS = 2;
 
 const NO_PAGE_LOADS = i18n.translate('xpack.digitalExperience.overview.trends.noDataDescription', {
   defaultMessage: 'No page loads in the selected time range',
@@ -148,15 +185,18 @@ function TrendChart({
   name,
   color,
   formatValue,
+  yDomain,
   chartType,
   xDomain,
   onTimeRangeSelect,
 }: {
   points: OverviewTrendPoint[];
-  metric: 'pageLoads' | 'loadTimePercentileMs';
+  metric: 'pageLoads' | 'loadTimePercentileMs' | 'experienceScore';
   name: string;
   color: string;
   formatValue: (value: number) => string;
+  /** Fixes the value axis, e.g. 0 to 1 for the Session Apdex. */
+  yDomain?: { min: number; max: number };
   chartType: TrendChartType;
   xDomain: TimeChartXDomain | undefined;
   onTimeRangeSelect: TimeRangeSelect;
@@ -193,6 +233,7 @@ function TrendChart({
         position={Position.Left}
         gridLine={{ visible: true }}
         ticks={2}
+        domain={yDomain}
         style={HIDDEN_AXIS_LINES}
         tickFormat={formatValue}
       />
@@ -293,9 +334,11 @@ export function TrendRow({
  */
 export function OverviewTrends({
   points,
+  trendFromSummaries,
   histogram,
   pageLoads,
   loadTimePercentileMs,
+  apdexThresholdMs,
   percentile,
   onPercentileChange,
   discoverHrefs,
@@ -304,12 +347,15 @@ export function OverviewTrends({
   children,
 }: {
   points: OverviewTrendPoint[];
+  trendFromSummaries?: boolean;
   /** The buckets of the points; `undefined` until the first response. */
   histogram: HistogramBuckets | undefined;
   /** The page loads of the whole range, the sum of the points. */
   pageLoads: number;
   /** The load time of the whole range, which the points' percentiles do not add up to. */
   loadTimePercentileMs: number | null;
+  /** The Apdex target T the points' sessions are rated with, named in the row's label. */
+  apdexThresholdMs?: number;
   /** The percentile of the load time and its trend. */
   percentile: OverviewPercentile;
   onPercentileChange: (percentile: OverviewPercentile) => void;
@@ -321,7 +367,7 @@ export function OverviewTrends({
   children?: ReactNode;
 }) {
   const { euiTheme } = useEuiTheme();
-  const { formatNumber, timeZone } = useFormatters();
+  const { formatNumber, formatDecimal, timeZone } = useFormatters();
   // The chart type the user last picked, kept across visits; areas by default.
   const [chartType, setChartType] = usePersistedChoice(
     CHART_TYPE_STORAGE_KEY,
@@ -331,6 +377,7 @@ export function OverviewTrends({
 
   const hasPageLoads = points.some((point) => point.pageLoads > 0);
   const hasLoadTimes = points.some((point) => point.loadTimePercentileMs !== null);
+  const hasExperienceScore = points.some((point) => point.experienceScore !== null);
 
   // Both charts span the whole time range, whatever each one has data for.
   const xDomain = getTimeChartXDomain({
@@ -360,7 +407,7 @@ export function OverviewTrends({
             <h2>{TRENDS_TITLE}</h2>
           </EuiTitle>
           <EuiText size="xs" color="subdued">
-            {TRENDS_SUBTITLE}
+            {trendFromSummaries ? ESTIMATED_TRENDS_SUBTITLE : TRENDS_SUBTITLE}
           </EuiText>
         </EuiFlexItem>
         {/* Wide enough for the label of the select, which it would otherwise cut short. */}
@@ -434,6 +481,25 @@ export function OverviewTrends({
           name={loadTimeLabel(percentile)}
           color={euiTheme.colors.vis.euiColorVis1}
           formatValue={formatDurationMs}
+        />
+      </TrendRow>
+      <EuiSpacer size="s" />
+      <TrendRow
+        data-test-subj="digitalExperienceOverviewExperienceScoreTrend"
+        label={sessionApdexLabel(apdexThresholdMs)}
+        hint={SESSION_APDEX_HINT}
+        discoverHref={undefined}
+        isLoading={isLoading}
+        hasData={hasExperienceScore}
+        emptyMessage={hasPageLoads ? NO_SESSION_APDEX : NO_PAGE_LOADS}
+      >
+        <TrendChart
+          {...chartProps}
+          metric="experienceScore"
+          name={sessionApdexLabel(apdexThresholdMs)}
+          color={euiTheme.colors.vis.euiColorVis2}
+          formatValue={(value: number) => formatDecimal(value, SCORE_DECIMALS)}
+          yDomain={SCORE_Y_DOMAIN}
         />
       </TrendRow>
       {children}

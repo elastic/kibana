@@ -104,5 +104,9 @@ export interface ReinforcementTaskOutput {
     tree_id: string;
     prior_mermaid?: string;
     submitted_mermaid?: string;
+    /** Whether this run committed the tree or wrote its counts. A rejected submit writes neither. */
+    written?: boolean;
+    /** Whether this run's writes reinforced an edge of the tree, read from its stored counts. */
+    reinforced?: boolean;
   }>;
 }

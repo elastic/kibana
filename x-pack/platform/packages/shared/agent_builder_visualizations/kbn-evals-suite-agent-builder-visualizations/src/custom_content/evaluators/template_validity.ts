@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { Liquid, TokenKind } from 'liquidjs';
+import { TokenKind } from 'liquidjs';
+import { createSafeLiquidEngine } from '@kbn/liquid-engine';
 import {
   CUSTOM_CONTENT_LIQUID_OPTIONS,
   CUSTOM_CONTENT_MAX_HEIGHT,
@@ -19,7 +20,7 @@ import type { CustomContentEvaluator } from '../types';
 export const CUSTOM_CONTENT_TEMPLATE_EVALUATOR_NAME = 'Custom Content Template';
 
 /** The stored template is usable: present, script-free, within the size and height limits. */
-const liquid = new Liquid(CUSTOM_CONTENT_LIQUID_OPTIONS);
+const liquid = createSafeLiquidEngine(CUSTOM_CONTENT_LIQUID_OPTIONS);
 
 export const isValidLiquid = (template: string): boolean => {
   try {

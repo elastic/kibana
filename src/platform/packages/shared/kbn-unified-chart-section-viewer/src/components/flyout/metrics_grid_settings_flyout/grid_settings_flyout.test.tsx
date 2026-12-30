@@ -11,6 +11,8 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { EuiSuperSelectTestHarness } from '@kbn/test-eui-helpers';
+import type { SolutionId } from '@kbn/core-chrome-browser';
+import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { type MetricsGridSettings } from '@kbn/discover-utils';
 import { FEATURE_FLAGS } from '../../../common/constants';
 import { ExternalServicesProvider } from '../../../context/external_services';
@@ -40,8 +42,16 @@ const defaultSettings: MetricsGridSettings = {
   gaugeAggregation: 'avg',
   histogramPercentile: 'p95',
   histogramVisualization: 'lnsHeatmap',
+  showExemplars: false,
   dimensions: [],
   searchTerm: '',
+};
+
+const createChromeMock = (solutionNavId: SolutionId | null) => {
+  const chrome = chromeServiceMock.createStartContract();
+  chrome.getActiveSolutionNavId.mockReturnValue(solutionNavId);
+
+  return chrome;
 };
 
 const counterSelect = new EuiSuperSelectTestHarness('metricsExperienceGridSettingsCounterSelect');
@@ -52,14 +62,24 @@ const histogramSelect = new EuiSuperSelectTestHarness(
 
 const renderFlyout = (
   ui: React.ReactElement,
-  { isHeatmapsEnabled = true }: { isHeatmapsEnabled?: boolean } = {}
+  {
+    isHeatmapsEnabled = true,
+    isExemplarsEnabled = false,
+    solutionNavId = 'oblt',
+  }: {
+    isHeatmapsEnabled?: boolean;
+    isExemplarsEnabled?: boolean;
+    solutionNavId?: SolutionId | null;
+  } = {}
 ) =>
   render(
     <ExternalServicesProvider
       externalServices={{
         featureFlags: createFeatureFlagsMock({
           [FEATURE_FLAGS.IS_HEATMAPS_ENABLED]: isHeatmapsEnabled,
+          [FEATURE_FLAGS.IS_EXEMPLARS_ENABLED]: isExemplarsEnabled,
         }),
+        chrome: createChromeMock(solutionNavId),
       }}
     >
       {ui}
@@ -315,6 +335,100 @@ describe('GridSettingsFlyout', () => {
 
     expect(onGridSettingsChange).not.toHaveBeenCalled();
     expect(mockTrackAggregationConfigChanged).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('hides the exemplars switch when the exemplars feature flag is off', () => {
+    renderFlyout(
+      <GridSettingsFlyout
+        gridSettings={defaultSettings}
+        onGridSettingsChange={jest.fn()}
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(
+      screen.queryByTestId('metricsExperienceGridSettingsExemplarsSwitch')
+    ).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['a Security space or project', 'security'],
+    ['a Search space or project', 'es'],
+    ['a classic space', null],
+  ] as const)('hides the exemplars switch in %s, where nothing is drawn', (_, solutionNavId) => {
+    renderFlyout(
+      <GridSettingsFlyout
+        gridSettings={defaultSettings}
+        onGridSettingsChange={jest.fn()}
+        onClose={jest.fn()}
+      />,
+      { isExemplarsEnabled: true, solutionNavId }
+    );
+
+    expect(
+      screen.queryByTestId('metricsExperienceGridSettingsExemplarsSwitch')
+    ).not.toBeInTheDocument();
+  });
+
+  it('applies the exemplars switch on apply', async () => {
+    const onGridSettingsChange = jest.fn();
+    const onClose = jest.fn();
+    renderFlyout(
+      <GridSettingsFlyout
+        gridSettings={defaultSettings}
+        onGridSettingsChange={onGridSettingsChange}
+        onClose={onClose}
+      />,
+      { isExemplarsEnabled: true }
+    );
+
+    const applyButton = screen.getByTestId('metricsExperienceGridSettingsApplyButton');
+    expect(applyButton).toBeDisabled();
+
+    await userEvent.click(screen.getByTestId('metricsExperienceGridSettingsExemplarsSwitch'));
+    expect(applyButton).toBeEnabled();
+    expect(onGridSettingsChange).not.toHaveBeenCalled();
+
+    await userEvent.click(applyButton);
+
+    expect(onGridSettingsChange).toHaveBeenCalledWith({ showExemplars: true });
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it('turns exemplars back off from the applied value', async () => {
+    const onGridSettingsChange = jest.fn();
+    renderFlyout(
+      <GridSettingsFlyout
+        gridSettings={{ ...defaultSettings, showExemplars: true }}
+        onGridSettingsChange={onGridSettingsChange}
+        onClose={jest.fn()}
+      />,
+      { isExemplarsEnabled: true }
+    );
+
+    await userEvent.click(screen.getByTestId('metricsExperienceGridSettingsExemplarsSwitch'));
+    await userEvent.click(screen.getByTestId('metricsExperienceGridSettingsApplyButton'));
+
+    expect(onGridSettingsChange).toHaveBeenCalledWith({ showExemplars: false });
+  });
+
+  it('discards a toggled exemplars switch when the flyout is cancelled', async () => {
+    const onGridSettingsChange = jest.fn();
+    const onClose = jest.fn();
+    renderFlyout(
+      <GridSettingsFlyout
+        gridSettings={defaultSettings}
+        onGridSettingsChange={onGridSettingsChange}
+        onClose={onClose}
+      />,
+      { isExemplarsEnabled: true }
+    );
+
+    await userEvent.click(screen.getByTestId('metricsExperienceGridSettingsExemplarsSwitch'));
+    await userEvent.click(screen.getByTestId('metricsExperienceGridSettingsCancelButton'));
+
+    expect(onGridSettingsChange).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });
 });

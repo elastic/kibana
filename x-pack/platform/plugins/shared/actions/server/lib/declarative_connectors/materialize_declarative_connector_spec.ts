@@ -66,6 +66,7 @@ export const materializeDeclarativeConnectorSpec = (
         ? { isTechnicalPreview: connector.metadata.isTechnicalPreview }
         : {}),
       supportedFeatureIds: connector.metadata.supportedFeatureIds,
+      specVersion: connector.version,
     },
     auth: {
       types: connector.auth.types,

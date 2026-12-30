@@ -173,6 +173,7 @@ export function healthRoute(params: HealthRouteParams): {
       // },
       validate: false,
       options: {
+        spaceIsolated: false,
         access: 'public',
         summary: `Get task manager health`,
       },

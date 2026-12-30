@@ -10,7 +10,7 @@
 import { renderHook, act } from '@testing-library/react';
 import { QuerySource } from '@kbn/esql-types';
 import type { monaco } from '@kbn/code-editor';
-import { useQueryActions } from './use_query_actions';
+import { getToggleCommentLines, useQueryActions } from './use_query_actions';
 import type { ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
 import type { ESQLEditorProps } from '../types';
 
@@ -259,5 +259,41 @@ describe('useQueryActions', () => {
 
       expect(result.current.isQueryLoading).toBe(false);
     });
+  });
+});
+
+describe('getToggleCommentLines', function () {
+  it('should comment all lines when none are commented', function () {
+    const lines = ['FROM logs-*', '| WHERE host.name == "server1"', '| LIMIT 10'];
+    expect(getToggleCommentLines(lines)).toEqual([
+      '//FROM logs-*',
+      '//| WHERE host.name == "server1"',
+      '//| LIMIT 10',
+    ]);
+  });
+
+  it('should uncomment all lines when all are commented', function () {
+    const lines = ['//FROM logs-*', '//| WHERE host.name == "server1"', '//| LIMIT 10'];
+    expect(getToggleCommentLines(lines)).toEqual([
+      'FROM logs-*',
+      '| WHERE host.name == "server1"',
+      '| LIMIT 10',
+    ]);
+  });
+
+  it('should comment all lines when selection has a mix of commented and uncommented', function () {
+    const lines = ['//| WHERE host.name == "server1"', '| LIMIT 10'];
+    expect(getToggleCommentLines(lines)).toEqual([
+      '//| WHERE host.name == "server1"',
+      '//| LIMIT 10',
+    ]);
+  });
+
+  it('should comment the single uncommented line', function () {
+    expect(getToggleCommentLines(['| LIMIT 10'])).toEqual(['//| LIMIT 10']);
+  });
+
+  it('should uncomment the single commented line', function () {
+    expect(getToggleCommentLines(['//| LIMIT 10'])).toEqual(['| LIMIT 10']);
   });
 });

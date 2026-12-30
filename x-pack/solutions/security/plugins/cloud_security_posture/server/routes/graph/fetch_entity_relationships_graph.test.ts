@@ -335,7 +335,9 @@ describe('fetchEntityRelationships', () => {
       // Pre-aggregate by the actor TYPE dimensions (NOT raw actorId — entity.id is unique,
       // so it would never merge same-type actors). actorIds collected via VALUES.
       expect(query).toContain('| STATS badge = COUNT(*)');
-      expect(query).toMatch(/BY actorEntityType,\s*actorEntitySubType,\s*relationship,\s*pinned/);
+      expect(query).toMatch(
+        /BY actorEntityType,\s*actorEntitySubType,\s*relationship,\s*pinnedActor,\s*pinnedTarget\s*\|/
+      );
       expect(query).toContain('actorIds = VALUES(actorId)');
       expect(query).toContain('targetIds = VALUES(targetId)');
       expect(query).toContain('actorTargetMap = VALUES(actorTargetMap)');
@@ -351,6 +353,37 @@ describe('fetchEntityRelationships', () => {
 
       // Verify sourceFields are included in actor doc data
       expect(query).toContain('sourceFields');
+    });
+
+    it('pins the actor and the target independently and passes pinnedIds as query params', async () => {
+      const toRecordsMock = jest.fn().mockResolvedValue({ records: [] });
+      esClient.asCurrentUser.helpers.esql.mockReturnValue({
+        toRecords: toRecordsMock,
+        toArrowTable: jest.fn(),
+        toArrowReader: jest.fn(),
+      });
+
+      await fetchEntityRelationships({
+        esClient,
+        logger,
+        entityIds: [{ id: 'user:alice', isOrigin: true }],
+        entityStoreIndexName: '.entities.v2.latest.default-00001',
+        pinnedIds: ['host:host-2', 'user:alice'],
+      });
+
+      const [{ query, params }] = esClient.asCurrentUser.helpers.esql.mock.calls[0];
+
+      // Each pinned column tests only its own source, so a pinned actor cannot hide a pinned target
+      expect(query).toContain(
+        'pinnedActor = CASE(COALESCE(actorId, "") IN (?pinned_id0, ?pinned_id1), actorId, null)'
+      );
+      expect(query).toContain(
+        'pinnedTarget = CASE(COALESCE(targetId, "") IN (?pinned_id0, ?pinned_id1), targetId, null)'
+      );
+      expect(query).toContain('CASE(pinnedActor IS NULL AND pinnedTarget IS NULL, 1, 0)');
+      expect(params).toEqual(
+        expect.arrayContaining([{ pinned_id0: 'host:host-2' }, { pinned_id1: 'user:alice' }])
+      );
     });
   });
 });
@@ -502,7 +535,8 @@ describe('regroupRelationships', () => {
         targetIds: ['host:t'],
         targetDocData: '{"id":"host:t"}',
         actorTargetMap: ['host:a\nhost:t'],
-        pinned: null,
+        pinnedActor: null,
+        pinnedTarget: null,
         badge: 4,
       },
       {
@@ -516,7 +550,8 @@ describe('regroupRelationships', () => {
         targetIds: ['host:t'],
         targetDocData: '{"id":"host:t"}',
         actorTargetMap: ['host:b\nhost:t'],
-        pinned: null,
+        pinnedActor: null,
+        pinnedTarget: null,
         badge: 6,
       },
     ];
@@ -547,7 +582,8 @@ describe('regroupRelationships', () => {
       targetIds: ['host:t'],
       targetDocData: '{"id":"host:t"}',
       actorTargetMap: ['host:a\nhost:t', 'host:b\nhost:t'],
-      pinned: null,
+      pinnedActor: null,
+      pinnedTarget: null,
       badge: 5,
     };
 
@@ -606,7 +642,8 @@ describe('regroupRelationships', () => {
       targetDocData: ['{"id":"host:x"}', '{"id":"host:y"}'],
       // svc:a → host:x, svc:b → host:y (different target sets)
       actorTargetMap: ['svc:a\nhost:x', 'svc:b\nhost:y'],
-      pinned: null,
+      pinnedActor: null,
+      pinnedTarget: null,
       badge: 2,
     };
 
@@ -637,7 +674,8 @@ describe('regroupRelationships', () => {
       targetIds: ['host:t'],
       targetDocData: '',
       actorTargetMap: ['host:a\nhost:t'],
-      pinned: null,
+      pinnedActor: null,
+      pinnedTarget: null,
       badge: 1,
     };
 
@@ -833,7 +871,8 @@ describe('regroupRelationships', () => {
       targetDocData: ['{"id":"host:x","type":"entity"}', '{"id":"host:y","type":"entity"}'],
       // Both actors point at both targets, so they stay merged in one group.
       actorTargetMap: ['svc:a\nhost:x', 'svc:a\nhost:y', 'svc:b\nhost:x', 'svc:b\nhost:y'],
-      pinned: null,
+      pinnedActor: null,
+      pinnedTarget: null,
       badge: 4,
     };
 
@@ -871,6 +910,94 @@ describe('regroupRelationships', () => {
     expect(group.actorAssetCriticality).toBeUndefined();
     expect(group.targetRiskScore).toBeUndefined();
     expect(group.targetAssetCriticality).toBeUndefined();
+  });
+
+  describe('pinned actor and pinned target of the same relationship', () => {
+    // These tests document the expected regroup output for rows as the fixed query returns them.
+    // They pass with or without `pinnedTarget` in the TS group key, because `partitionSignature`
+    // already separates the rows. The guard for this path is the query-level
+    // `STATS ... BY ... pinnedActor, pinnedTarget` assertion in 'pre-aggregates rows via STATS BY
+    // actor/relationship/target for TypeScript-side regrouping'.
+    // Both targets share the same type and sub-type, so only the pinned columns can keep them apart.
+    const enrichmentMap = new Map<string, EntityEnrichmentFields>([
+      ['host:host-2', { type: 'Host', subType: 'Linux Server', name: 'host-2' }],
+      ['host:host-3', { type: 'Host', subType: 'Linux Server', name: 'host-3' }],
+    ]);
+
+    it('isolates the pinned target when the actor is pinned too', () => {
+      // Rows as the fixed ES|QL query returns them: the pinned actor no longer hides the pinned
+      // target, so (alice, host-2) and (alice, host-3) arrive as two separate STATS rows.
+      const pinnedTargetRow = buildRelationshipEsqlRow({
+        actorId: 'user:alice',
+        targetId: 'host:host-2',
+        relationship: 'communicates_with',
+        pinnedActor: 'user:alice',
+        pinnedTarget: 'host:host-2',
+      });
+      const otherTargetRow = buildRelationshipEsqlRow({
+        actorId: 'user:alice',
+        targetId: 'host:host-3',
+        relationship: 'communicates_with',
+        pinnedActor: 'user:alice',
+        pinnedTarget: null,
+      });
+
+      const result = regroupRelationships([pinnedTargetRow, otherTargetRow], enrichmentMap);
+
+      expect(result).toHaveLength(2);
+      expect(result.map((edge) => edge.targetNodeId).sort()).toEqual([
+        'host:host-2',
+        'host:host-3',
+      ]);
+      for (const edge of result) {
+        expect(edge.actorNodeId).toBe('user:alice');
+        expect(edge.relationshipNodeId).toBe('user:alice-communicates_with');
+        expect(edge.targetIdsCount).toBe(1);
+      }
+    });
+
+    it('keeps a pinned target separate from an unpinned target of the same type', () => {
+      const pinnedTargetRow = buildRelationshipEsqlRow({
+        actorId: 'user:alice',
+        targetId: 'host:host-2',
+        relationship: 'communicates_with',
+        pinnedActor: null,
+        pinnedTarget: 'host:host-2',
+      });
+      const otherTargetRow = buildRelationshipEsqlRow({
+        actorId: 'user:alice',
+        targetId: 'host:host-3',
+        relationship: 'communicates_with',
+      });
+
+      const result = regroupRelationships([pinnedTargetRow, otherTargetRow], enrichmentMap);
+
+      expect(result).toHaveLength(2);
+      expect(result.map((edge) => edge.targetNodeId).sort()).toEqual([
+        'host:host-2',
+        'host:host-3',
+      ]);
+      for (const edge of result) {
+        expect(edge.targetIdsCount).toBe(1);
+      }
+    });
+
+    it('does not split same-type targets when only the actor is pinned', () => {
+      const row = buildRelationshipEsqlRow({
+        actorId: 'user:alice',
+        targetIds: ['host:host-2', 'host:host-3'],
+        actorTargetMap: ['user:alice\nhost:host-2', 'user:alice\nhost:host-3'],
+        relationship: 'communicates_with',
+        pinnedActor: 'user:alice',
+        pinnedTarget: null,
+      });
+
+      const result = regroupRelationships([row], enrichmentMap);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].targetNodeId).toBe(hashIds(['host:host-2', 'host:host-3']));
+      expect(result[0].targetIdsCount).toBe(2);
+    });
   });
 });
 

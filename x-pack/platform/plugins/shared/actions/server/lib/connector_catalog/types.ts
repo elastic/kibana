@@ -25,9 +25,78 @@ export interface CatalogDefinitionRef {
   version: string;
 }
 
+export interface CatalogManifestDefinitionEntry extends CatalogDefinitionRef {
+  /** Relative to the catalog root. */
+  path: string;
+  contentHash: string;
+}
+
+export interface CatalogManifestAssetEntry {
+  sha256: string;
+  /** Relative to the catalog root. */
+  path: string;
+}
+
+export interface ParsedCatalogManifest {
+  catalogVersion: string;
+  definitions: CatalogManifestDefinitionEntry[];
+  assets: CatalogManifestAssetEntry[];
+  hasSkippedEntries: boolean;
+}
+
+/**
+ * Where the catalog comes from. The source vouches for the manifest it returns: the EPR source
+ * returns it only from a package whose signature verified against Elastic's key, as Fleet does.
+ * The actions plugin then checks each definition and asset against its hash in the manifest.
+ */
+export interface CatalogSource {
+  /**
+   * The catalogVersion that getManifest would return, read without downloading the catalog.
+   * The sync stops when it equals the stored catalogVersion. Optional: without it, every sync
+   * reads the manifest.
+   */
+  getLatestVersion?(options?: CatalogRequestOptions): Promise<string>;
+  getManifest(options?: CatalogRequestOptions): Promise<string>;
+  getDefinition(
+    entry: CatalogManifestDefinitionEntry,
+    options?: CatalogRequestOptions
+  ): Promise<string>;
+  getAsset(entry: CatalogManifestAssetEntry, options?: CatalogRequestOptions): Promise<Buffer>;
+}
+
+/** Checks each definition and asset against the manifest. The source vouches for the manifest. */
+export interface CatalogVerifier {
+  verifyDefinition(entry: CatalogManifestDefinitionEntry, yaml: string): Promise<void>;
+  verifyAsset(entry: CatalogManifestAssetEntry, content: Buffer): Promise<void>;
+}
+
+export interface CatalogManifestVersion {
+  raw: string;
+  parsed: ParsedCatalogManifest;
+}
+
+export interface CatalogManifestUpdate {
+  /** The manifest in the index before this sync, if any. */
+  stored: CatalogManifestVersion | undefined;
+  /** The verified manifest from the source. */
+  incoming: CatalogManifestVersion;
+}
+
+/** Throws when the incoming manifest must not be stored. Nothing is written then. */
+export type CheckCatalogManifestUpdate = (update: CatalogManifestUpdate) => void;
+
+export interface CatalogSyncResult {
+  definitionsCreated: number;
+  assetsCreated: number;
+  manifestReplaced: boolean;
+  manifestUpdateSkipped: boolean;
+}
+
 export interface StoredCatalogManifest {
   /** Manifest JSON text as given. */
-  raw: string;
+  raw: string | undefined;
+  seqNo: number;
+  primaryTerm: number;
 }
 
 export interface StoredCatalogDefinition {
@@ -55,7 +124,16 @@ export interface ConnectorCatalogStorage {
     refs: CatalogDefinitionRef[],
     options?: CatalogRequestOptions
   ): Promise<StoredCatalogDefinition[]>;
+  getMissingDefinitions(
+    refs: CatalogDefinitionRef[],
+    options?: CatalogRequestOptions
+  ): Promise<CatalogDefinitionRef[]>;
+  getAssets(sha256s: string[], options?: CatalogRequestOptions): Promise<StoredCatalogAsset[]>;
+  getMissingAssets(sha256s: string[], options?: CatalogRequestOptions): Promise<string[]>;
   createDefinition(definition: StoredCatalogDefinition): Promise<{ created: boolean }>;
   createAsset(asset: StoredCatalogAsset): Promise<{ created: boolean }>;
-  replaceManifest(manifest: StoredCatalogManifest): Promise<void>;
+  replaceManifest(
+    manifest: { raw: string },
+    expected?: Pick<StoredCatalogManifest, 'seqNo' | 'primaryTerm'>
+  ): Promise<{ replaced: boolean }>;
 }

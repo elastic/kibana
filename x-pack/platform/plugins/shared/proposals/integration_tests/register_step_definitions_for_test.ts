@@ -9,6 +9,7 @@ import type { WorkflowRunFixture } from '@kbn/workflows-execution-engine/test_he
 import type { ProposalsService } from '../server/services/proposals_service';
 import type { ProposalPrivilegesChecker } from '../server/services/check_proposal_privileges';
 import type { ResolveProposalUser } from '../server/services/resolve_proposal_user';
+import { getAbortProposalStepDefinition } from '../server/step_types/abort_proposal_step';
 import { getCheckDecidePrivilegesStepDefinition } from '../server/step_types/check_decide_privileges_step';
 import { getCloneProposalStepDefinition } from '../server/step_types/clone_proposal_step';
 import { getCreateProposalStepDefinition } from '../server/step_types/create_proposal_step';
@@ -59,6 +60,7 @@ export const registerStepDefinitionsForTest = ({
       resolveWorkerUser,
       privileges,
     }),
+    getAbortProposalStepDefinition({ getProposalsService, getSpaceId, privileges }),
     getSettleIncompleteProposalStepDefinition({ getProposalsService, getSpaceId }),
     getCheckDecidePrivilegesStepDefinition({ privileges }),
     getGetProposalStepDefinition({ getProposalsService, getSpaceId, privileges }),

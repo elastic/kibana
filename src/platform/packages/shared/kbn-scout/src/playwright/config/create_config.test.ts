@@ -40,6 +40,7 @@ describe('createPlaywrightConfig', () => {
   const originalCI = process.env.CI;
   const originalRetries = process.env.SCOUT_TEST_RETRIES;
   const originalBuildkiteRetryCount = process.env.BUILDKITE_RETRY_COUNT;
+  const originalGlobalTimeout = process.env.PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS;
   const originalUseCitadelProxy = process.env.USE_CITADEL_PROXY;
   const originalIpv6Only = process.env.KIBANA_TEST_IPV6_ONLY;
   const originalHttpsProxy = process.env.HTTPS_PROXY;
@@ -58,6 +59,7 @@ describe('createPlaywrightConfig', () => {
     delete process.env.CI;
     delete process.env.SCOUT_TEST_RETRIES;
     delete process.env.BUILDKITE_RETRY_COUNT;
+    delete process.env.PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS;
     // Set on CI builds that opt in to the Citadel proxy, including this test's own job.
     delete process.env.USE_CITADEL_PROXY;
     delete process.env.KIBANA_TEST_IPV6_ONLY;
@@ -68,6 +70,7 @@ describe('createPlaywrightConfig', () => {
     restoreEnvVar('CI', originalCI);
     restoreEnvVar('SCOUT_TEST_RETRIES', originalRetries);
     restoreEnvVar('BUILDKITE_RETRY_COUNT', originalBuildkiteRetryCount);
+    restoreEnvVar('PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS', originalGlobalTimeout);
     restoreEnvVar('USE_CITADEL_PROXY', originalUseCitadelProxy);
     restoreEnvVar('KIBANA_TEST_IPV6_ONLY', originalIpv6Only);
     restoreEnvVar('HTTPS_PROXY', originalHttpsProxy);
@@ -173,8 +176,8 @@ describe('createPlaywrightConfig', () => {
     const local = config.projects!.find((p) => p.name === 'local');
 
     // Cloud projects (ech/mki) need extra time: cloud SAML auth hits a real service and is slower than the local mock.
-    expect(mki).toHaveProperty('timeout', 90_000);
-    expect(ech).toHaveProperty('timeout', 90_000);
+    expect(mki).toHaveProperty('timeout', 180_000);
+    expect(ech).toHaveProperty('timeout', 180_000);
     // local falls back to the global 60 s default (no per-project override)
     expect(local).not.toHaveProperty('timeout');
   });
@@ -229,7 +232,7 @@ describe('createPlaywrightConfig', () => {
       expect(main).toBeDefined();
       expect(main).toHaveProperty('dependencies', [`setup-${projectName}`]);
       if (projectName === 'mki' || projectName === 'ech') {
-        expect(main).toHaveProperty('timeout', 90_000);
+        expect(main).toHaveProperty('timeout', 180_000);
       } else {
         expect(main).not.toHaveProperty('timeout');
       }
@@ -317,6 +320,44 @@ describe('createPlaywrightConfig', () => {
       process.env.SCOUT_TEST_RETRIES = '-1';
       expect(() => createPlaywrightConfig({ testDir: './my_tests' })).toThrow(
         /SCOUT_TEST_RETRIES must be a non-negative integer/
+      );
+    });
+  });
+
+  describe('globalTimeout', () => {
+    it('is off locally (CI unset)', () => {
+      expect(createPlaywrightConfig({ testDir: './my_tests' }).globalTimeout).toBe(0);
+    });
+
+    it('is 30 minutes on CI', () => {
+      process.env.CI = 'true';
+      expect(createPlaywrightConfig({ testDir: './my_tests' }).globalTimeout).toBe(30 * 60 * 1000);
+    });
+
+    it('PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS overrides the CI default and the local one', () => {
+      process.env.PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS = '2700';
+      expect(createPlaywrightConfig({ testDir: './my_tests' }).globalTimeout).toBe(2_700_000);
+
+      process.env.CI = 'true';
+      expect(createPlaywrightConfig({ testDir: './my_tests' }).globalTimeout).toBe(2_700_000);
+    });
+
+    it('PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS=0 turns it off on CI', () => {
+      process.env.CI = 'true';
+      process.env.PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS = '0';
+      expect(createPlaywrightConfig({ testDir: './my_tests' }).globalTimeout).toBe(0);
+    });
+
+    it('treats an empty PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS as unset', () => {
+      process.env.CI = 'true';
+      process.env.PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS = '';
+      expect(createPlaywrightConfig({ testDir: './my_tests' }).globalTimeout).toBe(30 * 60 * 1000);
+    });
+
+    it.each(['not-a-number', '-1', '1.5'])('throws on the invalid override %p', (value) => {
+      process.env.PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS = value;
+      expect(() => createPlaywrightConfig({ testDir: './my_tests' })).toThrow(
+        /PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS must be a non-negative integer/
       );
     });
   });

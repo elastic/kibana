@@ -96,6 +96,7 @@ export const registerRoutes = (router: FleetAuthzRouter) => {
   router.versioned
     .get({
       path: DATA_STREAM_API_ROUTES.HAS_DATA_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           // Read-only: the handler runs a search and mutates nothing. Index-level access is

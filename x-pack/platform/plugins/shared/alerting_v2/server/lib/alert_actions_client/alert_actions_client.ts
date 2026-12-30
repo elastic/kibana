@@ -38,6 +38,7 @@ import {
   ResourceManager,
   type ResourceManagerContract,
 } from '../services/resource_service/resource_manager';
+import { assertResourcesReady } from '../services/resource_service/assert_resources_ready';
 import { AlertActionEventPublisher } from '../events/alert_action_event_publisher/alert_action_event_publisher';
 import { type QueryServiceContract } from '../services/query_service/query_service';
 import { QueryServiceInternalToken } from '../services/query_service/tokens';
@@ -154,6 +155,12 @@ const isLifecycleActionType = (actionType: EpisodeAlertActionType): boolean =>
   actionType === ALERT_EPISODE_ACTION_TYPE.ACTIVATE ||
   actionType === ALERT_EPISODE_ACTION_TYPE.DEACTIVATE;
 
+/** Lifecycle actions write a `.rule-events` doc alongside the audit doc, so both are needed. */
+const ALERT_ACTIONS_CLIENT_RESOURCE_KEYS = [
+  ALERT_ACTIONS_RESOURCE_KEY,
+  ALERT_EVENTS_RESOURCE_KEY,
+] as const;
+
 @injectable()
 export class AlertActionsClient {
   constructor(
@@ -180,6 +187,8 @@ export class AlertActionsClient {
     seriesId: string;
     action: CreateSeriesAlertActionBody;
   }): Promise<void> {
+    this.assertResourcesReady();
+
     const { seriesId, action } = params;
     const series = decodeSeriesIdOrThrow(seriesId);
     if (!this.isInRequestSpace(series)) {
@@ -224,6 +233,8 @@ export class AlertActionsClient {
     episodeId: string;
     action: CreateEpisodeAlertActionBody;
   }): Promise<void> {
+    this.assertResourcesReady();
+
     const { episodeId, action } = params;
 
     const [userProfileUid, alertEvent, actionStates] = await Promise.all([
@@ -270,6 +281,11 @@ export class AlertActionsClient {
       spaceId: this.spaceId,
       episodeIds,
     });
+  }
+
+  /** Docs omit `@timestamp`, so the ingest pipelines must be in place before writing. */
+  private assertResourcesReady(): void {
+    assertResourcesReady(this.resourceManager, ALERT_ACTIONS_CLIENT_RESOURCE_KEYS);
   }
 
   /** Whether a decoded series id belongs to the space of the current request. */
@@ -408,12 +424,6 @@ export class AlertActionsClient {
         : [{ index: ALERT_ACTIONS_DATA_STREAM, doc: alertActionDoc }]
     );
 
-    // Docs omit `@timestamp`, so the ingest pipelines must be in place before writing.
-    await Promise.all([
-      this.resourceManager.ensureResourceReady(ALERT_ACTIONS_RESOURCE_KEY),
-      this.resourceManager.ensureResourceReady(ALERT_EVENTS_RESOURCE_KEY),
-    ]);
-
     await this.storageService.bulkIndexDocsAcrossIndices({
       docs,
       refresh: 'wait_for',
@@ -432,6 +442,8 @@ export class AlertActionsClient {
   public async createBulkSeriesActions(
     items: BulkCreateSeriesAlertActionItemBody[]
   ): Promise<BulkResponse> {
+    this.assertResourcesReady();
+
     const decodedItems = items.map((item) => {
       const series = decodeSeriesIdOrThrow(item.series_id);
       return { item, series, inRequestSpace: this.isInRequestSpace(series) };
@@ -512,6 +524,8 @@ export class AlertActionsClient {
   public async createBulkEpisodeActions(
     items: BulkCreateEpisodeAlertActionItemBody[]
   ): Promise<BulkResponse> {
+    this.assertResourcesReady();
+
     const [userProfileUid, episodeEvents, actionStates] = await Promise.all([
       this.userService.getCurrentUserProfileUid(),
       loadLatestAlertEventsByEpisodeId({

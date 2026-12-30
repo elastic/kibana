@@ -22,7 +22,8 @@ const UBUNTU_ALERT = {
   host: { os: { name: 'Ubuntu' } },
 } as unknown as ParsedTechnicalFields & { _index: string };
 
-// The UI only offers saved query and pack runs to `runSavedQueries` users who can also read them.
+// A `runSavedQueries` user without `writeLiveQueries` who can read saved queries and packs: the UI
+// offers them saved query and pack runs, and the server must check what they send.
 const RUN_SAVED_WITH_READS = {
   writeLiveQueries: false,
   runSavedQueries: true,

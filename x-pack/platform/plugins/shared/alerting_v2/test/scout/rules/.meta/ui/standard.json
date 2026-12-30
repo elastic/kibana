@@ -1,5 +1,5 @@
 {
-  "sha1": "866b573640670975a559f3c219d211a545547c82",
+  "sha1": "dc6cb86dd2dbeba658913d55946562f22c5c02fd",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -94,8 +94,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/ui/tests/create_rule_search_agent.spec.ts",
-        "line": 68,
-        "column": 29
+        "line": 52,
+        "column": 35
       }
     },
     {
@@ -108,8 +108,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/ui/tests/create_rule_search_agent.spec.ts",
-        "line": 73,
-        "column": 13
+        "line": 58,
+        "column": 7
       }
     },
     {
@@ -122,8 +122,22 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/ui/tests/create_rule_search_agent.spec.ts",
-        "line": 82,
-        "column": 13
+        "line": 74,
+        "column": 20
+      }
+    },
+    {
+      "id": "3060a8263cdb0c8-12e4d27a51bf6b2",
+      "title": "Create rule flyout - create with agent opens the side chat and sends the initial prompt",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/rules/ui/tests/create_rule_with_agent.spec.ts",
+        "line": 41,
+        "column": 25
       }
     },
     {

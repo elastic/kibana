@@ -40,10 +40,6 @@ jest.mock('./maintainer/steps/build_alert_filters', () => ({
   buildAlertFilters: () => [ENGINE_ALERT_FILTER],
 }));
 
-jest.mock('./maintainer/lookup/lookup_index', () => ({
-  getLookupIndexName: () => '.risk-score-lookup-default',
-}));
-
 jest.mock('./maintainer/utils/fetch_watchlist_configs', () => ({
   fetchWatchlistConfigs: async () => new Map(),
 }));

@@ -8,6 +8,7 @@
 import { lazySchema, z } from '@kbn/zod/v4';
 import { SCORECARD_PDF_PATH } from '../../../common/report_routes';
 import type { ScorecardReport } from '../../../common/types/scorecard';
+import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 import { getScorecardReport } from '../../lib/report/get_scorecard_report';
 import { toPdfFileName, toPdfResponseOptions } from '../../lib/report/pdf/pdf_file';
 import { renderScorecardPdf } from '../../lib/report/scorecard_pdf';
@@ -17,7 +18,11 @@ import {
   filteredApplicationTabRouteParams,
   toApplicationSearch,
 } from '../application_tab_route';
-import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
+import {
+  createDigitalExperienceServerRoute,
+  type DigitalExperienceRouteHandlerResources,
+} from '../create_digital_experience_server_route';
+import { getRequestAbortedSignal } from '../get_request_aborted_signal';
 import {
   filteredTimeRangeShape,
   isStartBeforeEnd,
@@ -31,13 +36,26 @@ export const APPLICATION_SCORECARD_ENDPOINT =
 
 export const APPLICATION_SCORECARD_PDF_ENDPOINT = `GET ${SCORECARD_PDF_PATH}` as const;
 
+const scorecardSearch = async (
+  resources: Parameters<typeof toApplicationSearch>[0] &
+    Pick<DigitalExperienceRouteHandlerResources, 'getSessionsServices'>
+) => {
+  const search = await toApplicationSearch(resources);
+  const { getSessionsServices, logger, request } = resources;
+  return {
+    ...search,
+    signal: getRequestAbortedSignal(request.events.aborted$),
+    summaries: await getSummariesReachFor({ indices: search.indices, getSessionsServices, logger }),
+  };
+};
+
 const scorecardRoute = createDigitalExperienceServerRoute({
   endpoint: APPLICATION_SCORECARD_ENDPOINT,
   options: APPLICATION_TAB_ROUTE_OPTIONS,
   security: APPLICATION_TAB_ROUTE_SECURITY,
   params: filteredApplicationTabRouteParams,
   handler: async (resources): Promise<ScorecardReport> =>
-    getScorecardReport({ ...(await toApplicationSearch(resources)), includeFilterOptions: true }),
+    getScorecardReport({ ...(await scorecardSearch(resources)), includeFilterOptions: true }),
 });
 
 /** The params of the scorecard's route, and the time zone the days of the PDF's periods are in. */
@@ -56,7 +74,7 @@ const scorecardPdfRoute = createDigitalExperienceServerRoute({
   security: APPLICATION_TAB_ROUTE_SECURITY,
   params: scorecardPdfParams,
   handler: async (resources) => {
-    const report = await getScorecardReport(await toApplicationSearch(resources));
+    const report = await getScorecardReport(await scorecardSearch(resources));
     const pdf = await renderScorecardPdf(report, {
       timeZone: resources.params.query.timeZone,
     });

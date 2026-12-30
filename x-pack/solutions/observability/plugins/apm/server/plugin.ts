@@ -84,12 +84,7 @@ export class APMPlugin implements Plugin<
 
     const currentConfig = this.initContext.config.get<APMConfig>();
     this.currentConfig = currentConfig;
-    this.stopRum = setupRum(
-      core,
-      plugins.taskManager,
-      currentConfig.managedRumEnabled,
-      logger.get('rum')
-    );
+    this.stopRum = setupRum(core, plugins.taskManager, logger.get('rum'));
 
     if (
       plugins.taskManager &&
@@ -198,6 +193,7 @@ export class APMPlugin implements Plugin<
       plugins: resourcePlugins,
       telemetryUsageCounter,
       kibanaVersion,
+      isDev: this.initContext.env.mode.dev,
     });
 
     const { getApmIndices } = plugins.apmDataAccess;

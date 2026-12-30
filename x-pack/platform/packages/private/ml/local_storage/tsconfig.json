@@ -16,7 +16,7 @@
     "target/**/*",
   ],
   "kbn_references": [
-    "@kbn/kibana-utils-plugin",
     "@kbn/ml-is-defined",
+    "@kbn/kibana-utils-browser",
   ]
 }

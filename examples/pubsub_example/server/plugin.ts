@@ -70,7 +70,6 @@ export class PubSubExamplePlugin implements Plugin {
                 body: () =>
                   schema.object({
                     id: schema.string({ minLength: 1, maxLength: 256 }),
-                    acceptedAt: schema.string({ minLength: 1, maxLength: 64 }),
                   }),
               },
             },
@@ -78,12 +77,13 @@ export class PubSubExamplePlugin implements Plugin {
         },
         async (_context, request, response) => {
           const [start] = await core.getStartServices();
-          const { id, acceptedAt } = await start.pubsub.publish(pingTopic, {
-            id: request.body.idempotencyKey,
+          const id = request.body.idempotencyKey;
+          await start.pubsub.publish(pingTopic, {
+            id,
             data: { source: 'http', message: request.body.message },
           });
 
-          return response.ok({ body: { id, acceptedAt } });
+          return response.ok({ body: { id } });
         }
       );
   }

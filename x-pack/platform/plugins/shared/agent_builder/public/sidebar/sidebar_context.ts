@@ -9,8 +9,7 @@ import { BehaviorSubject } from 'rxjs';
 import type { CoreStart } from '@kbn/core/public';
 import type { AttachmentInput } from '@kbn/agent-builder-common/attachments';
 import type { AgentBuilderInternalService } from '../services';
-import type { OpenConversationSidebarOptions } from './types';
-import type { EmbeddableConversationProps } from '../embeddable/types';
+import type { OpenSidebarInternalOptions } from './types';
 
 /**
  * Services set once at plugin start
@@ -33,9 +32,9 @@ export const setSidebarServices = (coreStart: CoreStart, services: AgentBuilderI
  * Runtime context set before each sidebar open
  */
 export interface SidebarRuntimeContext {
-  options: OpenConversationSidebarOptions;
+  options: OpenSidebarInternalOptions;
   onRegisterCallbacks?: (callbacks: {
-    updateProps: (props: EmbeddableConversationProps) => void;
+    updateProps: (props: OpenSidebarInternalOptions) => void;
     resetChatConfig: () => void;
     addAttachment: (attachment: AttachmentInput) => void;
     removeAttachmentById: (attachmentId: string) => void;

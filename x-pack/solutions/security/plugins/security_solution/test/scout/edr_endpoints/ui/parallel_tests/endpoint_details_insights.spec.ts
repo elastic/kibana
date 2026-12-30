@@ -44,7 +44,7 @@ spaceTest.describe(
 
     spaceTest.beforeEach(async ({ browserAuth, page }) => {
       // Has the workflow insights read and write sub-feature. Same default role as Cypress.
-      await browserAuth.loginAsSecurityRole('endpoint_operations_analyst');
+      await browserAuth.loginAsEndpointOperationsAnalyst();
       // The scan state machine is covered by the RTL integration test; here the backend only
       // has to report a connector and no running scan, so Scan can be enabled.
       await mockInferenceConnectors(page, CONNECTOR);

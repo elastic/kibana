@@ -12,6 +12,7 @@ import {
   getCategory,
   getDescription,
   getFieldCount,
+  excludeSourceField,
   filterBrowserFieldsByFieldName,
   filterSelectedBrowserFields,
 } from './helpers';
@@ -395,6 +396,47 @@ describe('helpers', () => {
           columnIds,
         })
       ).toEqual(filtered);
+    });
+  });
+
+  describe('excludeSourceField', () => {
+    // `_source` can't be fetched via the ES `fields` API, so a column for it could never show values
+    it('removes the `_source` field and keeps every other field, including other meta fields', () => {
+      const browserFields: BrowserFields = {
+        base: {
+          fields: {
+            _id: { name: '_id', type: 'string' },
+            _index: { name: '_index', type: 'string' },
+            _source: { name: '_source', type: '_source' },
+          },
+        },
+      };
+
+      expect(excludeSourceField(browserFields)).toEqual({
+        base: {
+          fields: {
+            _id: { name: '_id', type: 'string' },
+            _index: { name: '_index', type: 'string' },
+          },
+        },
+      });
+    });
+
+    it('drops a category that only contained `_source`', () => {
+      const browserFields: BrowserFields = {
+        ...mockBrowserFields,
+        meta: { fields: { _source: { name: '_source', type: '_source' } } },
+      };
+
+      expect(excludeSourceField(browserFields)).toEqual(mockBrowserFields);
+    });
+
+    it('does not remove a regular field that merely has `_source` in its name', () => {
+      const browserFields: BrowserFields = {
+        base: { fields: { 'my._source': { name: 'my._source', type: 'keyword' } } },
+      };
+
+      expect(excludeSourceField(browserFields)).toEqual(browserFields);
     });
   });
 });

@@ -12,7 +12,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { MutableRefObject } from 'react';
 import type { EuiThemeComputed } from '@elastic/eui';
 import { ReviewActionsWidget } from './review_actions_widget';
-import type { PreviewPendingRef } from './preview_pending';
+import type { ReviewHost } from './use_review_host';
 import { CODE_ADDED_CLASS, LINE_REPLACED_CLASS } from '../editor_ai.styles';
 
 export interface ReviewState {
@@ -29,10 +29,12 @@ interface UseReplaceReviewParams {
   contextKeyId: string;
   rejectAction: { id: string; label: string };
   editSourceId: string;
-  /** Cleared when the review ends so the following accept/reject edit can publish. */
-  previewPendingRef?: PreviewPendingRef;
-  /** Publishes the editor text when an edit ends the review without removing any suggestion text. */
-  publishQuery: (query: string) => void;
+  /**
+   * `previewPendingRef` is cleared when the review ends so the following accept/reject edit can
+   * publish. `publishQuery` publishes the editor text when an edit ends the review without
+   * removing any suggestion text.
+   */
+  host: Pick<ReviewHost, 'previewPendingRef' | 'publishQuery'>;
   onAfterAccept?: (state: ReviewState, acceptedQuery: string) => void;
   onAfterReject?: (state: ReviewState) => void;
 }
@@ -63,11 +65,11 @@ export const useReplaceReview = ({
   contextKeyId,
   rejectAction,
   editSourceId,
-  previewPendingRef,
-  publishQuery,
+  host,
   onAfterAccept,
   onAfterReject,
 }: UseReplaceReviewParams) => {
+  const { previewPendingRef, publishQuery } = host;
   const decorationsRef = useRef<monaco.editor.IEditorDecorationsCollection | undefined>(undefined);
   const widgetRef = useRef<ReviewActionsWidget | undefined>(undefined);
   const actionDisposablesRef = useRef<monaco.IDisposable[]>([]);

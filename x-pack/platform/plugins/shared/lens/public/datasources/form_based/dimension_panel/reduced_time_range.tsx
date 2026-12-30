@@ -17,7 +17,7 @@ import { adjustTimeScaleLabelSuffix } from '@kbn/lens-common';
 import { operationDefinitionMap } from '../operations';
 import { reducedTimeRangeOptions } from '../reduced_time_range_utils';
 
-export function setReducedTimeRange(
+function setReducedTimeRange(
   columnId: string,
   layer: FormBasedLayer,
   reducedTimeRange: string | undefined,

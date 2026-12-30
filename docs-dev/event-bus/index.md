@@ -107,6 +107,8 @@ const caseUpdated = defineTopic<CaseUpdatedTopic>('cases.updated');
 
 `defineTopic` requires a type argument and checks the name against it. `Topic` data defaults to `never`, so a name-only topic (`Topic<never, 'orders'>`) cannot be published on. `registerTopic` and `subscribe` also validate the name at runtime.
 
+Treat a topic name as permanent: durable topics store their events under it, so renaming a durable topic loses its history.
+
 ### Setup and publication
 
 `CoreSetup.pubsub` exposes `registerTopic` and `subscribe`. Both are setup-only. In the registering plugin's setup:
@@ -121,7 +123,7 @@ In each consumer's setup:
 core.pubsub.subscribe(caseUpdated, {
   consumer: 'jira',
   handler: async (event) => {
-    // event: { id, data, topic, acceptedAt }
+    // event: { id, data, topic, publisher, acceptedAt }
   },
 });
 ```
@@ -129,13 +131,13 @@ core.pubsub.subscribe(caseUpdated, {
 `CoreStart.pubsub` exposes `publish`. Await publication in an async operation and handle rejection through that operation's error handling:
 
 ```ts
-const { id, acceptedAt } = await core.pubsub.publish(caseUpdated, {
+await core.pubsub.publish(caseUpdated, {
   id: 'case:abc:rev-3',
   data: { caseId: 'abc', spaceId: 'default' },
 });
 ```
 
-The producer supplies `{ id, data }`. Publish resolves with `{ id, acceptedAt }`; handlers receive `{ id, data, topic, acceptedAt }`. IDs must be source-derived, at most 256 UTF-16 code units (`PUBSUB_MAX_ID_LENGTH`), and unique within the topic for distinct events. Reuse the ID when retrying the same logical delivery.
+The producer supplies `{ id, data }`. Publish resolves once the event is accepted; handlers receive `{ id, data, topic, publisher, acceptedAt }`, where `publisher` is the publishing plugin's id. IDs must be source-derived, at most 256 UTF-16 code units (`PUBSUB_MAX_ID_LENGTH`), and unique within the topic for distinct events. Reuse the ID when retrying a publish of the same event.
 
 Consumer names are plugin-local suffixes. Core scopes them as `${pluginId}.${consumer}`, so two plugins can both use `engine`. A second subscription with the same scoped name **on the same topic** throws; the suffix can be reused on another topic.
 

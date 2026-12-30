@@ -28,8 +28,15 @@ export interface UseYamlValidationResult {
   validationResults: YamlValidationResult[];
 }
 
+/**
+ * Validates the computed workflow and writes the markers and decorations to the editor's model.
+ * `isModelCurrent` is false while the model still holds older text than the store (a hidden editor
+ * catches up after a pause): markers written then would be wiped when it does, and nothing would
+ * validate again. Validation waits and runs once the model is current.
+ */
 export function useYamlValidation(
-  editor: monaco.editor.IStandaloneCodeEditor | null
+  editor: monaco.editor.IStandaloneCodeEditor | null,
+  isModelCurrent = true
 ): UseYamlValidationResult {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
@@ -57,6 +64,10 @@ export function useYamlValidation(
 
   useEffect(() => {
     const esqlAbortController = new AbortController();
+    // The cleanup of the previous run has already stopped a validation of the older text.
+    if (!isModelCurrent) {
+      return undefined;
+    }
 
     async function validateYaml() {
       if (!editor) {
@@ -166,6 +177,7 @@ export function useYamlValidation(
     graphBuildError,
     yamlDocument,
     isWorkflowTab,
+    isModelCurrent,
     workflowLookup,
     validationContext,
     setStableValidationResults,

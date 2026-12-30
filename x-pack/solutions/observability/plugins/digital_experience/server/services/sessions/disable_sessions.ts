@@ -7,6 +7,7 @@
 
 import type { KibanaRequest } from '@kbn/core/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
+import { SESSIONS_RETENTION_TASK_ID } from '../../../common/sessions';
 import { SESSIONS_PLATFORMS } from './sessions_platforms';
 import { getSessionsTask } from './sessions_status';
 
@@ -22,13 +23,15 @@ export const disableSessions = async ({
   taskManager: TaskManagerStartContract;
   request: KibanaRequest;
 }): Promise<boolean> => {
-  const tasks = await Promise.all(
-    SESSIONS_PLATFORMS.map((platform) => getSessionsTask(taskManager, platform))
-  );
-  const installed = tasks.filter((task) => task !== undefined);
-  if (installed.length === 0) {
+  const [retention, ...platformTasks] = await Promise.all([
+    getSessionsTask(taskManager, { taskId: SESSIONS_RETENTION_TASK_ID }),
+    ...SESSIONS_PLATFORMS.map((platform) => getSessionsTask(taskManager, platform)),
+  ]);
+  // Only a platform's task says sessions were set up: the retention one deletes what they built.
+  if (platformTasks.every((task) => task === undefined)) {
     return false;
   }
+  const installed = [...platformTasks, retention].filter((task) => task !== undefined);
   const enabledIds = installed.filter(({ enabled }) => enabled !== false).map(({ id }) => id);
   if (enabledIds.length === 0) {
     return true;

@@ -17,7 +17,7 @@
   ],
   "kbn_references": [
     "@kbn/data-plugin",
-    "@kbn/kibana-utils-plugin",
-    "@kbn/search-types"
+    "@kbn/search-types",
+    "@kbn/kibana-utils-common"
   ]
 }

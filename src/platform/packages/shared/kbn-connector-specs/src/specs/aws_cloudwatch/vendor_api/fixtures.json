@@ -1,4 +1,13 @@
 {
+  "_test": {
+    "queries": [
+      {
+        "source": "metrics",
+        "method": "POST",
+        "path": "/ListMetrics"
+      }
+    ]
+  },
   "filterLogEvents": {
     "input": {
       "logGroupName": "/aws/lambda/checkout",

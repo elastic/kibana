@@ -11,7 +11,7 @@ applies_to:
 
 Use the OneLogin connector to respond to an identity incident in OneLogin, such as a suspicious sign-in or a stolen password. Look up a user, the user's apps, roles, and activity events, then lock the account, end the user's OneLogin session, or set a new password when the evidence shows the account is compromised. OneLogin is the cloud identity and access management (IAM) service from One Identity, and the connector works through the [OneLogin API](https://developers.onelogin.com/api-docs/2/getting-started/dev-overview).
 
-You can use this connector in **Agent Builder** and **Workflows**. Agents can use only the actions that read data. The actions that change data in OneLogin (`lockUser`, `unlockUser`, `logUserOut`, `setPasswordCleartext`, and `deleteUser`) aren't offered to agents. Run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+You can use this connector in **Agent Builder** and **Workflows**. Agents can use only the actions that read data. The actions that change data in OneLogin (`lockUser`, `unlockUser`, `logUserOut`, `setPasswordCleartext`, and `deleteUser`) aren't offered to agents. Run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ::::{note}
 This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the actions that change data, if the API credential's scope allows them. A workflow can also run them, including a workflow that an agent starts.

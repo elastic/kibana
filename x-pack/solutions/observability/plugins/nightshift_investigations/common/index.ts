@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ChatCompletionReasoningEffort } from '@kbn/inference-common';
 import type { Severity } from '@kbn/significant-events-schema';
 import type { InvestigationTriggerType } from './workflows/triggers';
 
@@ -15,12 +16,18 @@ export type { AlertSourceMode } from './automation_limits';
 export {
   MAX_RULE_NAMES,
   MAX_ALERT_SOURCES,
+  MAX_RULE_TYPE_IDS,
+  MAX_ACTION_GROUPS,
+  MAX_MESSAGE_FILTER_LENGTH,
   MAX_ALERT_SOURCE_LENGTH,
+  MESSAGE_FILTER_RULE_TYPE_IDS,
+  supportsMessageFilter,
   CLASSIC_ALERT_SOURCE,
   UNIVERSAL_ALERT_SOURCE,
   EXTERNAL_ALERT_SOURCE,
   MAX_AUTOMATION_INSTRUCTIONS_LENGTH,
 } from './automation_limits';
+export { INVESTIGABLE_RULE_TYPE_IDS } from './investigable_rule_types';
 export { isSlackChannelId, parseSlackChannelInput } from './slack_channel';
 export { isScheduleOnlyAutomation } from './automation_run';
 export { parsePresetSchedule, presetScheduleSchema } from './automation_schedule';
@@ -56,7 +63,9 @@ export {
   investigationSubjectSchema,
   MAX_ALERTS_PER_INVESTIGATION,
   MAX_INVESTIGATION_NOTIFICATIONS,
+  MAX_RULE_TYPE_CONTEXT_LENGTH,
   MAX_V2_ALERT_DATA_LENGTH,
+  notificationPhaseSchema,
   v2AlertSnapshotSchema,
 } from './schemas';
 
@@ -85,6 +94,11 @@ export interface StartInvestigationRequest {
   timeout_seconds?: number;
   /** Optional chat model connector or inference endpoint id for this run. */
   connector_id?: string;
+  /**
+   * Optional reasoning effort for this run's model. Unset, the model's own default applies. A
+   * level the model does not support fails the run.
+   */
+  reasoning_level?: ChatCompletionReasoningEffort;
   context?: InvestigationContext | AlertInvestigationContext;
   /** Destinations receiving investigation lifecycle messages. */
   notificationDestinations?: InvestigationNotificationDestination[];
@@ -141,6 +155,9 @@ export interface StartInvestigationResponse {
 }
 
 export const NIGHTSHIFT_INVESTIGATION_AGENT_ID = 'nightshift.investigation';
+
+export const NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_ID =
+  'significant-events.decision-tree-reinforcement';
 
 /** Answers one telemetry question from the sandbox without running an investigation. */
 export const NIGHTSHIFT_ASSISTANT_AGENT_ID = 'nightshift.assistant';
@@ -202,6 +219,12 @@ export {
   type PutSandboxAllowlistResponse,
 } from './sandbox_allowlist';
 export {
+  SANDBOX_SESSION_FINISH_API_PATH,
+  MAX_SANDBOX_FINISH_REASON_LENGTH,
+  type FinishSandboxSessionRequest,
+  type FinishSandboxSessionResponse,
+} from './sandbox_session';
+export {
   CUSTOM_CONTEXT_API_PATH,
   MAX_CUSTOM_CONTEXT_SNIPPET_LENGTH,
   MAX_CUSTOM_CONTEXT_SNIPPETS,
@@ -223,6 +246,7 @@ export {
   MAX_ONBOARDING_SUGGESTION_TITLE_LENGTH,
   MAX_ONBOARDING_SUGGESTION_PROMPT_LENGTH,
   MAX_ONBOARDING_SUGGESTION_RATIONALE_LENGTH,
+  type OnboardingProgressStep,
   type OnboardingSuggestion,
   type OnboardingSuggestionSource,
   type OnboardingSuggestionsStatus,
@@ -301,6 +325,8 @@ export {
   type KnowledgePurgePreview,
   type KnowledgePurgeResult,
   type KnowledgePurgeScope,
+  type KnowledgePurgeStatus,
+  KNOWLEDGE_PURGE_TASK_TIMEOUT_MINUTES,
 } from './purge';
 
 export {

@@ -82,6 +82,8 @@ export interface WorkflowLogEvent extends GetFieldsOf<typeof logsRepositoryMappi
     message?: string;
     type?: string;
     stack_trace?: string;
+    /** Set when the event carries a serialized `ExecutionError`. Stored in the document, not indexed. */
+    details?: Record<string, unknown>;
   };
   tags?: string[];
   labels?: Record<string, string | number | undefined>;

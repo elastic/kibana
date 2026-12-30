@@ -8,18 +8,14 @@
 import { mergeObjectElements, mergeSamples, mergeValueTypes } from './merge_samples';
 
 describe('mergeSamples', () => {
-  it('returns empty object for empty input', () => {
+  it('returns nothing to merge as is and combines docs with distinct keys', () => {
     expect(mergeSamples([])).toEqual({});
-  });
-
-  it('returns the doc itself for a single doc', () => {
-    const doc = { foo: 'bar', count: 42 };
-    expect(mergeSamples([doc])).toEqual({ foo: 'bar', count: 42 });
-  });
-
-  it('merges multiple docs with distinct keys', () => {
-    const docs = [{ a: 1 }, { b: 'hello' }, { c: true }];
-    expect(mergeSamples(docs)).toEqual({ a: 1, b: 'hello', c: true });
+    expect(mergeSamples([{ foo: 'bar', count: 42 }])).toEqual({ foo: 'bar', count: 42 });
+    expect(mergeSamples([{ a: 1 }, { b: 'hello' }, { c: true }])).toEqual({
+      a: 1,
+      b: 'hello',
+      c: true,
+    });
   });
 
   it('deep-merges nested objects', () => {
@@ -62,10 +58,7 @@ describe('mergeSamples', () => {
     expect(mergeObjectElements([{ score: 1 }, { score: 1 }, { score: 0.5 }], distinct)).toEqual({
       score: [1, 0.5],
     });
-  });
-
-  it('keeps null once when distinct', () => {
-    expect(mergeSamples([{ x: [null, 1, null] }, { x: [null] }], { distinct: true })).toEqual({
+    expect(mergeSamples([{ x: [null, 1, null] }, { x: [null] }], distinct)).toEqual({
       x: [null, 1],
     });
   });
@@ -76,19 +69,6 @@ describe('mergeSamples', () => {
     expect(
       mergeSamples([{ x: [shared, nested] }, { x: [shared, nested] }], { distinct: true })
     ).toEqual({ x: [shared, nested, shared, nested] });
-  });
-
-  it('keeps whole and decimal numbers together in an array', () => {
-    expect(mergeSamples([{ score: 3 }, { score: 3.14 }])).toEqual({ score: [3, 3.14] });
-    expect(mergeSamples([{ score: 3.14 }, { score: 3 }])).toEqual({ score: [3.14, 3] });
-  });
-
-  it('keeps values of different types together in an array', () => {
-    expect(mergeSamples([{ port: 443 }, { port: 'tcp' }])).toEqual({ port: [443, 'tcp'] });
-    expect(mergeSamples([{ port: 'tcp' }, { port: 443 }])).toEqual({ port: ['tcp', 443] });
-    expect(mergeSamples([{ flag: 1 }, { flag: true }, { flag: 2 }])).toEqual({
-      flag: [1, true, 2],
-    });
   });
 
   it('fills empty values from later docs', () => {
@@ -102,13 +82,10 @@ describe('mergeSamples', () => {
     expect(mergeSamples([{ value: { a: 1 } }, { value: 'x' }])).toEqual({ value: { a: 1 } });
   });
 
-  it('concatenates arrays across docs', () => {
-    const docs = [{ tags: ['web', 'prod'] }, { tags: ['staging'] }];
-    const result = mergeSamples(docs);
-    expect(result.tags).toEqual(['web', 'prod', 'staging']);
-  });
-
-  it('combines a plain value and an array under the same key, in either order', () => {
+  it('concatenates arrays and plain values under the same key, in order', () => {
+    expect(mergeSamples([{ tags: ['web', 'prod'] }, { tags: ['staging'] }])).toEqual({
+      tags: ['web', 'prod', 'staging'],
+    });
     expect(mergeSamples([{ tags: 'web' }, { tags: ['staging'] }])).toEqual({
       tags: ['web', 'staging'],
     });
@@ -178,15 +155,9 @@ describe('mergeObjectElements', () => {
 });
 
 describe('mergeValueTypes', () => {
-  it('returns the type all values share', () => {
+  it('returns the shared type, double for mixed numbers, or the fallback', () => {
     expect(mergeValueTypes(['long', 'long'], 'keyword')).toBe('long');
-  });
-
-  it('returns double for whole and decimal numbers', () => {
     expect(mergeValueTypes(['long', 'double', 'long'], 'keyword')).toBe('double');
-  });
-
-  it('returns the fallback type for other mixes or no values', () => {
     expect(mergeValueTypes(['long', 'keyword'], 'keyword')).toBe('keyword');
     expect(mergeValueTypes(['long', 'boolean'], 'string')).toBe('string');
     expect(mergeValueTypes([], 'keyword')).toBe('keyword');

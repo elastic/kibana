@@ -32,7 +32,7 @@ import {
 import { EndpointError } from '../../../../common/endpoint/errors';
 import { catchAndWrapError } from '../../utils';
 import { stringify } from '../../utils/stringify';
-import { NotFoundError } from '../../errors';
+import { EndpointAgentNotInSpaceError, NotFoundError } from '../../errors';
 import type { SavedObjectsClientFactory } from '../saved_objects';
 
 /**
@@ -310,11 +310,10 @@ const checkInCurrentSpace = async ({
 }: CheckInCurrentSpaceOptions): Promise<void> => {
   const handlePromiseErrors = (err: Error): never => {
     // We wrap the error with our own Error class so that the API can property return a 404
-    if (
-      err instanceof AgentNotFoundError ||
-      err instanceof AgentPolicyNotFoundError ||
-      err instanceof PackagePolicyNotFoundError
-    ) {
+    if (err instanceof AgentNotFoundError) {
+      throw new EndpointAgentNotInSpaceError(err.message, err);
+    }
+    if (err instanceof AgentPolicyNotFoundError || err instanceof PackagePolicyNotFoundError) {
       throw new NotFoundError(err.message, err);
     }
 
@@ -328,7 +327,9 @@ const checkInCurrentSpace = async ({
           .then((response) => {
             // When `matchAll` is false, the results must have at least matched 1 id
             if (!matchAll && response.length === 0) {
-              throw new NotFoundError(`Agent ID(s) not found: [${agentIds.join(', ')}]`);
+              throw new EndpointAgentNotInSpaceError(
+                `Agent ID(s) not found: [${agentIds.join(', ')}]`
+              );
             }
           })
       : null,

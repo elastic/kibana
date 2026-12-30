@@ -366,6 +366,43 @@ paths:
                             type: string
                             description: The observable type label.
                             example: My observable type
+                    observableTypeSettings:
+                      type: array
+                      description: |
+                        The auto-extract settings for preset and custom observable types. A type without an entry uses its default settings.
+                      items:
+                        type: object
+                        properties:
+                          key:
+                            type: string
+                            description: The key of a preset or custom observable type.
+                            example: employee-id
+                          paths:
+                            type: array
+                            description: |
+                              The alert or event fields to auto-extract values from. For a preset type, these entries change or add to the default fields.
+                            items:
+                              type: object
+                              properties:
+                                path:
+                                  type: string
+                                  description: The alert or event field name.
+                                  example: user.employee_id
+                                enabled:
+                                  type: boolean
+                                  description: When `false`, auto-extract skips this field.
+                                  example: true
+                                excludedValues:
+                                  type: array
+                                  description: Values to skip. Matching is exact and case-sensitive.
+                                  items:
+                                    type: string
+                                  example:
+                                    - E000000
+                          valuePattern:
+                            type: string
+                            description: An RE2 regular expression that values must match. Custom types only.
+                            example: ^E\d{6}$
                     extractObservables:
                       type: boolean
                       description: |
@@ -567,6 +604,43 @@ paths:
                           type: string
                           description: The observable type label.
                           example: My observable type
+                  observableTypeSettings:
+                    type: array
+                    description: |
+                      The auto-extract settings for preset and custom observable types. A type without an entry uses its default settings.
+                    items:
+                      type: object
+                      properties:
+                        key:
+                          type: string
+                          description: The key of a preset or custom observable type.
+                          example: employee-id
+                        paths:
+                          type: array
+                          description: |
+                            The alert or event fields to auto-extract values from. For a preset type, these entries change or add to the default fields.
+                          items:
+                            type: object
+                            properties:
+                              path:
+                                type: string
+                                description: The alert or event field name.
+                                example: user.employee_id
+                              enabled:
+                                type: boolean
+                                description: When `false`, auto-extract skips this field.
+                                example: true
+                              excludedValues:
+                                type: array
+                                description: Values to skip. Matching is exact and case-sensitive.
+                                items:
+                                  type: string
+                                example:
+                                  - E000000
+                        valuePattern:
+                          type: string
+                          description: An RE2 regular expression that values must match. Custom types only.
+                          example: ^E\d{6}$
                   extractObservables:
                     type: boolean
                     description: |
@@ -647,6 +721,8 @@ paths:
             examples:
               updateCaseConfigurationRequest:
                 $ref: '#/components/examples/update_case_configuration_request'
+              updateCaseConfigurationObservableTypesRequest:
+                $ref: '#/components/examples/update_case_configuration_observable_types_request'
       responses:
         '200':
           description: Indicates a successful call.
@@ -770,6 +846,43 @@ paths:
                           type: string
                           description: The observable type label.
                           example: My observable type
+                  observableTypeSettings:
+                    type: array
+                    description: |
+                      The auto-extract settings for preset and custom observable types. A type without an entry uses its default settings.
+                    items:
+                      type: object
+                      properties:
+                        key:
+                          type: string
+                          description: The key of a preset or custom observable type.
+                          example: employee-id
+                        paths:
+                          type: array
+                          description: |
+                            The alert or event fields to auto-extract values from. For a preset type, these entries change or add to the default fields.
+                          items:
+                            type: object
+                            properties:
+                              path:
+                                type: string
+                                description: The alert or event field name.
+                                example: user.employee_id
+                              enabled:
+                                type: boolean
+                                description: When `false`, auto-extract skips this field.
+                                example: true
+                              excludedValues:
+                                type: array
+                                description: Values to skip. Matching is exact and case-sensitive.
+                                items:
+                                  type: string
+                                example:
+                                  - E000000
+                        valuePattern:
+                          type: string
+                          description: An RE2 regular expression that values must match. Custom types only.
+                          example: ^E\d{6}$
                   extractObservables:
                     type: boolean
                     description: |
@@ -1071,7 +1184,7 @@ paths:
       summary: Update a case template
       operationId: updateCaseTemplateDefaultSpace
       description: |
-        Fully replaces a case template. Every accepted update creates a new template version; previous versions stay retrievable with the `version` query parameter of the get template API, and cases keep the version they were created with. You must have the "Manage templates" sub-privilege for the Cases feature of the owning solution. Set `dry_run=true` to run the full validation without writing. Requires the Cases feature to be enabled in the space.
+        Fully replaces a case template. Optional attributes that you omit, such as `description` and `tags`, are cleared rather than kept, so send them on every request. Every accepted update creates a new template version; previous versions stay retrievable with the `version` query parameter of the get template API, and cases keep the version they were created with. You must have the "Manage templates" sub-privilege for the Cases feature of the owning solution. Set `dry_run=true` to run the full validation without writing. Requires the Cases feature to be enabled in the space.
       x-state: Technical preview
       tags:
         - cases
@@ -4199,6 +4312,92 @@ components:
             description: The name of the template.
           tags:
             $ref: '#/components/schemas/template_tags'
+    observable_types_request:
+      type: array
+      description: |
+        The custom observable types. If you send this array, it replaces all existing custom types, and any type you leave out is deleted. To change how a type is auto-extracted, use `observableTypeSettings`.
+      minItems: 0
+      maxItems: 10
+      items:
+        type: object
+        required:
+          - key
+          - label
+        properties:
+          key:
+            type: string
+            description: The observable type key.
+            minLength: 1
+            maxLength: 36
+            pattern: ^[a-z0-9_-]+$
+            example: employee-id
+          label:
+            type: string
+            description: The observable type label.
+            minLength: 1
+            maxLength: 50
+            example: Employee ID
+    observable_type_settings_request:
+      type: array
+      description: |
+        The auto-extract settings for preset and custom observable types, one entry per type key. If you send this array, it replaces all existing settings, and any type you leave out reverts to its default settings. A create request without this array removes all existing settings. Only owners that support automatic observable extraction can set it.
+      minItems: 0
+      maxItems: 19
+      items:
+        type: object
+        required:
+          - key
+        properties:
+          key:
+            type: string
+            description: |
+              The key of a preset or custom observable type.
+            minLength: 1
+            maxLength: 36
+            pattern: ^[a-z0-9_-]+$
+            example: employee-id
+          paths:
+            type: array
+            description: |
+              The alert or event fields to auto-extract values from. For a preset type, list only the fields you change or add. Each field can be listed only once per type.
+            minItems: 0
+            maxItems: 50
+            items:
+              type: object
+              required:
+                - path
+                - enabled
+              properties:
+                path:
+                  type: string
+                  description: |
+                    The alert or event field name, matched exactly against the flattened `_source`
+                  minLength: 1
+                  maxLength: 256
+                  example: user.employee_id
+                enabled:
+                  type: boolean
+                  description: When `false`, auto-extract skips this field.
+                  example: true
+                excludedValues:
+                  type: array
+                  description: |
+                    Values to skip. Matching is exact and case-sensitive.
+                  minItems: 0
+                  maxItems: 50
+                  items:
+                    type: string
+                    minLength: 1
+                    maxLength: 256
+                  example:
+                    - E000000
+          valuePattern:
+            type: string
+            description: |
+              An RE2 regular expression that values must match. Custom types only.
+            minLength: 1
+            maxLength: 256
+            example: ^E\d{6}$
     set_case_configuration_request:
       title: Set case configuration request
       description: External connection details, such as the closure type and default connector for cases.
@@ -4279,6 +4478,10 @@ components:
           type: boolean
           description: |
             Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. When omitted, defaults to the owner's default: `true` for Security, `false` for Stack and Observability. Observable extraction is available only for Security cases. For Stack and Observability cases, a value that is not sent resolves to `false`, and setting it to `true` returns a 400 error.
+        observableTypes:
+          $ref: '#/components/schemas/observable_types_request'
+        observableTypeSettings:
+          $ref: '#/components/schemas/observable_type_settings_request'
         owner:
           $ref: '#/components/schemas/owner'
         templates:
@@ -4369,6 +4572,10 @@ components:
           type: boolean
           description: |
             Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. Observable extraction is available only for Security cases. For Stack and Observability cases, changing it to `true` returns a 400 error. A request that keeps an already stored `true` is accepted.
+        observableTypes:
+          $ref: '#/components/schemas/observable_types_request'
+        observableTypeSettings:
+          $ref: '#/components/schemas/observable_type_settings_request'
         templates:
           $ref: '#/components/schemas/templates'
         workflowTags:
@@ -4412,11 +4619,13 @@ components:
           maxLength: 50
           description: The owning solution (e.g. cases, observability, securitySolution).
         definition:
-          description: The parsed template definition.
+          description: |
+            The parsed template definition. This is derived output rebuilt from the stored YAML: keys appear in schema order rather than the order you wrote them, keys the schema does not recognize are omitted, and defaults are filled in (for example `type: keyword` on fields and `combine: all` on `show_when` conditions). Treat `definitionString` as the source of truth when storing or diffing a template.
         definitionString:
           type: string
           maxLength: 30000
-          description: The raw YAML definition string.
+          description: |
+            The raw YAML definition string, exactly as stored. Send it back unchanged as `definitionString` (or `definition`) when creating or replacing a template.
         templateVersion:
           type: integer
           description: The version number of this template revision.
@@ -4515,11 +4724,10 @@ components:
       description: |
         The body for creating or fully replacing a case template. Server-managed attributes (author, usage statistics, field summaries, version flags) are computed and cannot be set.
 
-        Resource limits (enforced on write; a violation returns `400`): an owner may have at most 200 templates per space, and a definition may declare at most 200 fields. Version history is intentionally uncapped. A single stored extended-field value may not exceed 30000 UTF-8 bytes. The YAML `definition` string itself may not exceed 30000 characters (enforced on create, update, and `dry_run`).
+        Resource limits (enforced on write; a violation returns `400`): an owner may have at most 200 templates per space, and a definition may declare at most 200 fields. Version history is intentionally uncapped. A single stored extended-field value may not exceed 30000 UTF-8 bytes. The YAML definition may not exceed 30000 characters, whether you send it as `definitionString`, as a `definition` string, or as a `definition` object (the limit applies to the YAML the object is converted to). It is enforced on create, update, and `dry_run`.
       type: object
       required:
         - owner
-        - definition
       properties:
         name:
           type: string
@@ -4529,11 +4737,19 @@ components:
             The template identity name, unique per owner (case-insensitive). May be omitted when the YAML definition provides a case-default title (`name:`), which is then used as the identity name.
         owner:
           $ref: '#/components/schemas/owner'
-        definition:
+        definitionString:
           type: string
           maxLength: 30000
           description: |
-            The template definition as a YAML string: case defaults (name, severity, category, tags, assignees, connector, settings) and a `fields` array of inline field definitions or `$ref` entries pointing into the owner's field library. Stored field values appear on cases under `extended_fields` keys shaped `<field_name>_as_<storage_type>`. Observable extraction (`settings.extractObservables`) is available only for Security templates. For Stack and Observability templates, setting it to `true` returns a 400 error. An update that keeps an already stored `true` for the same owner is accepted.
+            The template definition as a YAML string, the same value GET returns as `definitionString`. Exactly one of `definition` or `definitionString` is required; sending both, or neither, returns a `400`.
+        definition:
+          oneOf:
+            - type: string
+              maxLength: 30000
+            - type: object
+              additionalProperties: true
+          description: |
+            The template definition, either as a YAML string or as an object (the shape GET returns as `definition`). Exactly one of `definition` or `definitionString` is required; sending both, or neither, returns a `400`. Keys the schema does not recognize are rejected with a `400`. The definition contains case defaults (name, severity, category, tags, assignees, connector, settings) and a `fields` array of inline field definitions or `$ref` entries pointing into the owner's field library. Stored field values appear on cases under `extended_fields` keys shaped `<field_name>_as_<storage_type>`. Observable extraction (`settings.extractObservables`) is available only for Security templates. For Stack and Observability templates, setting it to `true` returns a 400 error. An update that keeps an already stored `true` for the same owner is accepted.
           example: |
             name: Security incident
             severity: high
@@ -6298,6 +6514,27 @@ components:
             label: my-toggle
             required: false
             type: toggle
+    update_case_configuration_observable_types_request:
+      summary: Add a custom observable type and adjust auto-extract settings.
+      description: |
+        Adds a custom type with a value pattern, and skips one value for the preset `observable-type-agent-id` type. This request replaces the existing custom types and settings, so include any you want to keep.
+      value:
+        version: WzExOSw0XQ==
+        observableTypes:
+          - key: employee-id
+            label: Employee ID
+        observableTypeSettings:
+          - key: observable-type-agent-id
+            paths:
+              - path: agent.id
+                enabled: true
+                excludedValues:
+                  - static-integration-id
+          - key: employee-id
+            valuePattern: ^E\d{6}$
+            paths:
+              - path: user.employee_id
+                enabled: true
     update_case_configuration_response:
       summary: This is an example response when the case configuration was updated.
       value:

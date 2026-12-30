@@ -14,7 +14,6 @@ import * as Rx from 'rxjs';
 import { mergeMap, map, catchError, ignoreElements, takeWhile } from 'rxjs';
 import type { Lifecycle } from '@kbn/test';
 import type { ToolingLog } from '@kbn/tooling-log';
-import chromeDriver from 'chromedriver';
 import type { WebDriver } from 'selenium-webdriver';
 import { Builder, logging } from 'selenium-webdriver';
 import chrome from 'selenium-webdriver/chrome';
@@ -49,6 +48,10 @@ const MINUTE = 60 * SECOND;
 const NO_QUEUE_COMMANDS = ['getLog', 'getStatus', 'newSession', 'quit'];
 const downloadDir = resolve(REPO_ROOT, 'target/functional-tests/downloads');
 let runtimeEnvVariables: Configuration | undefined;
+
+// Selenium Manager resolves and caches the driver matching the local browser. Opt out of the
+// usage stats it posts to plausible.io on every invocation.
+process.env.SE_AVOID_STATS = process.env.SE_AVOID_STATS ?? 'true';
 
 // ENV variables may be injected dynamically by the test runner CLI script
 // so do not read on module load, rather read on demand.
@@ -237,6 +240,14 @@ async function attemptToCreateCommand(
 
     switch (browserType) {
       case 'chrome': {
+        // Selenium Manager applies SE_DRIVER_MIRROR_URL to whichever driver it resolves, so it is
+        // only set here, where the driver being resolved is chromedriver.
+        if (process.env.TEST_CHROMEDRIVER_MIRROR_URL) {
+          process.env.SE_DRIVER_MIRROR_URL = process.env.TEST_CHROMEDRIVER_MIRROR_URL;
+          // Recorded so a run shows whether the driver came from the proxy cache or upstream.
+          log.info(`[webdriver] chromedriver mirror: ${process.env.SE_DRIVER_MIRROR_URL}`);
+        }
+
         const chromeOptions = initChromiumOptions(
           browserType,
           config.acceptInsecureCerts
@@ -253,7 +264,7 @@ async function attemptToCreateCommand(
             .forBrowser(browserType)
             .setChromeOptions(chromeOptions)
             .setChromeService(
-              new chrome.ServiceBuilder(process.env.TEST_CHROMEDRIVER_PATH || chromeDriver.path)
+              new chrome.ServiceBuilder(process.env.TEST_CHROMEDRIVER_PATH)
                 .enableVerboseLogging()
                 .setEnvironment(driverEnv)
             )

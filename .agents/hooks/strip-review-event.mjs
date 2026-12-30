@@ -7,7 +7,7 @@
  * cooperating agent would actually type — nothing more. It is deny-only and
  * fails OPEN, so anything it misses is a no-op (never worse than having no hook)
  * and it can never block unrelated work or cause a bad action. The real backstop
- * is the kbn-github skill plus the AGENTS.md human-in-the-loop publication gate.
+ * is the kbn-pr skill plus the AGENTS.md human-in-the-loop publication gate.
  *
  * Denied (the common-case slips):
  *   - gh pr review --approve | --request-changes | --comment  (and -a/-r/-c, and

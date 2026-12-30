@@ -34,6 +34,38 @@ describe('ToolResultStoreImpl', () => {
 
   const dirName = (entry: FsEntry) => entry.path.split('/').pop();
 
+  it('stores unescaped text with the right filename and token count while retaining the original result', async () => {
+    const store = new ToolResultStoreImpl({});
+    const result = { tool_result_id: 'r1', type: ToolResultType.text, data: { content: 'a\n"b"' } };
+    store.add(makeToolCall({ results: [result] }));
+    const entry = await store.getEntryByResultId('r1');
+    expect(entry?.path).toBe('/platform_core_list_indices_call-1/result.txt');
+    expect(entry?.content.plain_text).toBe(result.data.content);
+    expect(entry?.metadata.token_count).toBe(2);
+    expect(store.get('r1')).toEqual(result);
+  });
+
+  it('uses the actual extensions in a mixed result manifest', async () => {
+    const store = new ToolResultStoreImpl({});
+    store.add(
+      makeToolCall({
+        results: [
+          makeResult('r1'),
+          { tool_result_id: 'r2', type: ToolResultType.text, data: { content: '' } },
+        ],
+      })
+    );
+    const dir = '/platform_core_list_indices_call-1';
+    const meta = await store.getEntry(`${dir}/meta.json`);
+    expect(meta?.content.raw).toMatchObject({
+      results: [
+        { file: 'result_1.json', type: 'other', tool_result_id: 'r1' },
+        { file: 'result_2.txt', type: 'text', tool_result_id: 'r2' },
+      ],
+    });
+    expect((await store.getEntry(`${dir}/result_2.txt`))?.content.plain_text).toBe('');
+  });
+
   describe('add — single result', () => {
     it('writes meta.json + result.json under {sanitizeToolId}_{tool_call_id}', async () => {
       const store = new ToolResultStoreImpl({});

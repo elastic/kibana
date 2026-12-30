@@ -1,5 +1,24 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "post",
+        "pagination": {
+          "request": {
+            "cursorParam": "NextToken",
+            "in": "body",
+            "sizeParam": "MaxResults"
+          },
+          "response": {
+            "itemsPath": "InstanceInformationList",
+            "nextPath": "NextToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/DescribeInstanceInformation",
+        "source": "ssm"
+      }
+    ],
     "cancelCommand": [
       {
         "method": "post",

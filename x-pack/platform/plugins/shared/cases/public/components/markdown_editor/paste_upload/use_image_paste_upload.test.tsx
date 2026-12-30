@@ -13,35 +13,43 @@ import { type DoneNotification } from '@kbn/shared-ux-file-upload';
 import { type FileState } from '@kbn/shared-ux-file-upload/src/upload_state';
 import { FilesContext } from '@kbn/shared-ux-file-context';
 import type { FilesClient } from '@kbn/files-plugin/public';
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, Subject } from 'rxjs';
 import { useImagePasteUpload } from './use_image_paste_upload';
 import { type MarkdownEditorRef } from '../types';
 import { UNSUPPORTED_MIME_TYPE_MESSAGE, NO_SIMULTANEOUS_UPLOADS_MESSAGE } from '../translations';
+
+jest.mock('@kbn/shared-ux-file-upload/src/upload_state', () => ({
+  ...jest.requireActual('@kbn/shared-ux-file-upload/src/upload_state'),
+  createUploadState: () => mockUploadState,
+}));
+
+// mock uploadState implementation; subject types match the real UploadState
+const createMockUploadState = () => {
+  const files$ = new BehaviorSubject<FileState[]>([]);
+  const done$ = new Subject<DoneNotification[]>();
+  const error$ = new BehaviorSubject<Error | undefined>(undefined);
+  const uploading$ = new BehaviorSubject<boolean>(false);
+  return {
+    files$,
+    done$,
+    error$,
+    uploading$,
+    setFiles: jest.fn((files: File[]) =>
+      files$.next(files.map((file) => ({ file, status: 'idle' }) as FileState))
+    ),
+    hasFiles: jest.fn(() => files$.value.length > 0),
+    isUploading: jest.fn(() => uploading$.value),
+    upload: jest.fn(),
+  };
+};
+
+let mockUploadState: ReturnType<typeof createMockUploadState>;
 
 describe('useImagePasteUpload', () => {
   describe('usePasteImageUpload', () => {
     const FILE_KIND_ID = 'cases:test';
     const CASE_ID = 'case-1';
     const OWNER = 'cases';
-
-    // mock uploadState implementation
-    const createMockUploadState = () => {
-      const files$ = new BehaviorSubject<FileState[]>([]);
-      const done$ = new BehaviorSubject<DoneNotification[]>([]);
-      const error$ = new BehaviorSubject<Array<string | Error> | null>(null);
-      const uploading$ = new BehaviorSubject<boolean>(false);
-      return {
-        files$,
-        done$,
-        error$,
-        uploading$,
-        setFiles: jest.fn((files: File[]) => files$.next(files as unknown as FileState[])),
-        hasFiles: jest.fn(() => files$.value.length > 0),
-        upload: jest.fn(),
-      };
-    };
-
-    let mockUploadState: ReturnType<typeof createMockUploadState>;
 
     beforeAll(() => {
       if (typeof global.DataTransfer === 'undefined') {
@@ -70,18 +78,6 @@ describe('useImagePasteUpload', () => {
     beforeEach(() => {
       jest.resetAllMocks();
       mockUploadState = createMockUploadState();
-
-      jest.doMock('@kbn/shared-ux-file-upload/src/upload_state', () => {
-        const actual = jest.requireActual('@kbn/shared-ux-file-upload/src/upload_state');
-        return {
-          ...actual,
-          createUploadState: () => mockUploadState,
-        };
-      });
-    });
-
-    afterEach(() => {
-      jest.dontMock('@kbn/shared-ux-file-upload/src/upload_state');
     });
 
     const setup = () => {

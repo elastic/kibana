@@ -25,7 +25,6 @@ dependsOn:
   - '@kbn/home-plugin'
   - '@kbn/inspector-plugin'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/usage-collection-plugin'
   - '@kbn/actions-plugin'
   - '@kbn/alerting-plugin'
@@ -64,6 +63,7 @@ dependsOn:
   - '@kbn/rule-data-utils'
   - '@kbn/core-lifecycle-browser'
   - '@kbn/shared-ux-page-kibana-template'
+  - '@kbn/shared-ux-page-no-data'
   - '@kbn/es-types'
   - '@kbn/analytics'
   - '@kbn/rison'
@@ -180,16 +180,21 @@ dependsOn:
   - '@kbn/apm-shared'
   - '@kbn/app-header'
   - '@kbn/core-chrome-app-menu-components'
-  - '@kbn/core-chrome-browser-hooks'
+  - '@kbn/core-chrome-layout'
   - '@kbn/lens-common'
   - '@kbn/core-http-browser-mocks'
   - '@kbn/genai-common'
   - '@kbn/slo-constants'
+  - '@kbn/trace-latency-map'
+  - '@kbn/core-logging-server-mocks'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/test-jest-helpers'
 tags:
   - plugin
   - prod
   - group-observability
   - private
+  - actions-registry-publisher
   - jest-unit-tests
   - scout-tests
 fileGroups:

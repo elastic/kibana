@@ -15,9 +15,11 @@ import type {
 import { HTTPAuthorizationHeader } from '@kbn/core-security-server';
 import type { UserProfileData } from '@kbn/core-user-profile-common';
 import type { CoreUserProfileDelegateContract } from '@kbn/core-user-profile-server';
+import { AclChangeError, type AclDecision } from '@kbn/ols';
 
 import { auditServiceMock } from './audit/mocks';
 import { authenticationServiceMock } from './authentication/authentication_service.mock';
+import { scopedOlsServiceMock } from './authorization/ols/scoped_ols_service.mock';
 import { buildSecurityApi, buildUserProfileApi } from './build_delegate_apis';
 import { securityMock } from './mocks';
 import { serviceAccountsServiceMock } from './service_accounts/service_accounts_service.mock';
@@ -25,6 +27,7 @@ import { getPrintableSessionId } from './session_management';
 import { sessionMock } from './session_management/session.mock';
 import { uiamServiceMock } from './uiam/uiam_service.mock';
 import { userProfileServiceMock } from './user_profile/user_profile_service.mock';
+import { licenseMock } from '../common/licensing/index.mock';
 
 describe('buildSecurityApi', () => {
   let authc: ReturnType<typeof authenticationServiceMock.createStart>;
@@ -46,9 +49,11 @@ describe('buildSecurityApi', () => {
       getAuthc: () => authc,
       getSession: () => session,
       getServiceAccounts: () => serviceAccounts,
+      getOlsService: jest.fn(),
       getUiam: () => uiam,
       audit: auditService,
       config: { uiam: { enabled: false } },
+      license: licenseMock.create(),
       logger,
     });
   });
@@ -247,9 +252,11 @@ describe('buildSecurityApi', () => {
         getAuthc: () => authc,
         getSession: () => session,
         getServiceAccounts: () => serviceAccounts,
+        getOlsService: jest.fn(),
         getUiam: () => uiam,
         audit: auditService,
         config,
+        license: licenseMock.create(),
         logger,
       });
 
@@ -270,6 +277,149 @@ describe('buildSecurityApi', () => {
     });
   });
 
+  describe('authz.ols', () => {
+    const buildApiWithOls = (enabled?: boolean, { licenseAvailable = true } = {}) => {
+      const license = licenseMock.create();
+      license.isLicenseAvailable.mockReturnValue(licenseAvailable);
+      const scoped = scopedOlsServiceMock.create();
+      const olsService = { asScoped: jest.fn().mockReturnValue(scoped) };
+      const getOlsService = jest.fn().mockReturnValue(olsService);
+      const securityApi = buildSecurityApi({
+        getAuthc: () => authc,
+        getSession: () => session,
+        getServiceAccounts: () => serviceAccounts,
+        getOlsService,
+        getUiam: () => uiam,
+        audit: auditService,
+        config: enabled === undefined ? {} : { authz: { ols: { enabled } } },
+        license,
+        logger,
+      });
+      return { securityApi, getOlsService, olsService, scoped };
+    };
+
+    const getScopedOls = (securityApi: CoreSecurityDelegateContract) => {
+      const ols = securityApi.authz.ols?.asScoped(httpServerMock.createKibanaRequest());
+      if (!ols) {
+        throw new Error('OLS is disabled.');
+      }
+      return ols;
+    };
+
+    it('is null when OLS is disabled in configuration', () => {
+      expect(buildApiWithOls(false).securityApi.authz.ols).toBeNull();
+    });
+
+    it('is null when the setting is not available', () => {
+      expect(buildApiWithOls().securityApi.authz.ols).toBeNull();
+    });
+
+    it('scopes the runtime lazily, with the request', () => {
+      const { securityApi, getOlsService, olsService } = buildApiWithOls(true);
+      expect(getOlsService).not.toHaveBeenCalled();
+
+      const request = httpServerMock.createKibanaRequest();
+      securityApi.authz.ols?.asScoped(request);
+
+      expect(getOlsService).toHaveBeenCalledTimes(1);
+      expect(olsService.asScoped).toHaveBeenCalledWith(request);
+    });
+
+    // Security can't tell yet whether security is enabled in Elasticsearch, so Core fails closed.
+    it('returns nothing while Kibana has no license yet', () => {
+      const { securityApi, getOlsService } = buildApiWithOls(true, { licenseAvailable: false });
+
+      expect(securityApi.authz.ols?.asScoped(httpServerMock.createKibanaRequest())).toBeUndefined();
+      expect(getOlsService).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])('reports whether the runtime enforces OLS (%s)', (enabled) => {
+      const { securityApi, scoped } = buildApiWithOls(true);
+      scoped.isEnabled.mockReturnValue(enabled);
+
+      expect(getScopedOls(securityApi).enabled).toBe(enabled);
+    });
+
+    it('gives Core only the contract methods', () => {
+      const ols = getScopedOls(buildApiWithOls(true).securityApi);
+
+      expect(Object.keys(ols).sort()).toEqual([
+        'authorizeObjectAccess',
+        'enabled',
+        'ensureObjectAccess',
+        'filterVisible',
+        'getPermissions',
+        'getPrincipal',
+        'getReadFilter',
+        'validateInitialAcl',
+      ]);
+    });
+
+    it('calls the runtime method with the same name and parameters', async () => {
+      const { securityApi, scoped } = buildApiWithOls(true);
+      const ols = getScopedOls(securityApi);
+
+      const principal = { type: 'user' as const, id: 'u_owner' };
+      scoped.getPrincipal.mockResolvedValue(principal);
+      await expect(ols.getPrincipal()).resolves.toBe(principal);
+
+      const permissionsParams = { type: 'widget', spaceId: 'default' };
+      const decision: AclDecision = {
+        state: 'absent',
+        access: 'edit',
+        isOwner: false,
+        restricted: false,
+        operations: new Set(['view']),
+        operationsViaRecovery: new Set(),
+      };
+      scoped.getPermissions.mockResolvedValue(decision);
+      await expect(ols.getPermissions(permissionsParams)).resolves.toBe(decision);
+      expect(scoped.getPermissions).toHaveBeenCalledWith(permissionsParams);
+
+      const accessParams = {
+        type: 'widget',
+        spaceId: 'default',
+        operation: 'use',
+        objects: [{ id: 'widget-1' }],
+      };
+      const decisions = new Map([['widget-1', { status: 'allowed' as const }]]);
+      scoped.authorizeObjectAccess.mockResolvedValue(decisions);
+      await expect(ols.authorizeObjectAccess(accessParams)).resolves.toBe(decisions);
+      expect(scoped.authorizeObjectAccess).toHaveBeenCalledWith(accessParams);
+
+      scoped.ensureObjectAccess.mockResolvedValue(undefined);
+      await expect(ols.ensureObjectAccess(accessParams)).resolves.toBeUndefined();
+      expect(scoped.ensureObjectAccess).toHaveBeenCalledWith(accessParams);
+
+      const visibleParams = { type: 'widget', spaceId: 'default', objects: [{ id: 'widget-1' }] };
+      const visible = [{ id: 'widget-1' }];
+      scoped.filterVisible.mockResolvedValue(visible);
+      await expect(ols.filterVisible(visibleParams)).resolves.toBe(visible);
+      expect(scoped.filterVisible).toHaveBeenCalledWith(visibleParams);
+
+      const readFilterParams = { type: 'widget', spaceIds: ['default'] };
+      const readFilter = { match_all: {} };
+      scoped.getReadFilter.mockResolvedValue(readFilter);
+      await expect(ols.getReadFilter(readFilterParams)).resolves.toBe(readFilter);
+      expect(scoped.getReadFilter).toHaveBeenCalledWith(readFilterParams);
+
+      const initialAclParams = { type: 'widget', spaceId: 'default' };
+      scoped.validateInitialAcl.mockResolvedValue(undefined);
+      await expect(ols.validateInitialAcl(initialAclParams)).resolves.toBeUndefined();
+      expect(scoped.validateInitialAcl).toHaveBeenCalledWith(initialAclParams);
+    });
+
+    it('rejects with the error of the runtime, unchanged', async () => {
+      const { securityApi, scoped } = buildApiWithOls(true);
+      const error = new AclChangeError('bad_request', 'No.');
+      scoped.validateInitialAcl.mockRejectedValue(error);
+
+      await expect(
+        getScopedOls(securityApi).validateInitialAcl({ type: 'widget', spaceId: 'default' })
+      ).rejects.toBe(error);
+    });
+  });
+
   describe('serviceAccounts.create', () => {
     const params = { name: 'nightshift-relay', roles: ['viewer'] };
 
@@ -280,9 +430,11 @@ describe('buildSecurityApi', () => {
         getAuthc: () => authc,
         getSession: () => session,
         getServiceAccounts,
+        getOlsService: jest.fn(),
         getUiam: () => uiam,
         audit: auditService,
         config: {},
+        license: licenseMock.create(),
         logger,
       });
 
@@ -520,10 +672,12 @@ describe('buildSecurityApi', () => {
           getAuthc: () => authc,
           getSession: () => session,
           getServiceAccounts: () => serviceAccounts,
+          getOlsService: jest.fn(),
           getUiam: () => uiam,
           organizationId: 'org-1',
           audit: auditService,
           config: { uiam: { enabled: true } },
+          license: licenseMock.create(),
           logger,
         });
       });
@@ -589,9 +743,11 @@ describe('buildSecurityApi', () => {
             getAuthc: () => authc,
             getSession: () => session,
             getServiceAccounts: () => serviceAccounts,
+            getOlsService: jest.fn(),
             getUiam: () => uiam,
             audit: auditService,
             config: { uiam: { enabled: true } },
+            license: licenseMock.create(),
             logger,
           });
 
@@ -609,12 +765,14 @@ describe('buildSecurityApi', () => {
           getAuthc: () => authc,
           getSession: () => session,
           getServiceAccounts: () => serviceAccounts,
+          getOlsService: jest.fn(),
           getUiam: () => {
             throw new Error('UIAM service is not available.');
           },
           organizationId: 'org-1',
           audit: auditService,
           config: { uiam: { enabled: true } },
+          license: licenseMock.create(),
           logger,
         });
 
@@ -706,9 +864,11 @@ describe('buildSecurityApi', () => {
           getAuthc: () => authc,
           getSession: () => session,
           getServiceAccounts: () => serviceAccounts,
+          getOlsService: jest.fn(),
           getUiam: () => uiam,
           audit: auditService,
           config: { uiam: { enabled: false } },
+          license: licenseMock.create(),
           logger,
         });
       });
@@ -728,9 +888,11 @@ describe('buildSecurityApi', () => {
           getAuthc: () => authc,
           getSession: () => session,
           getServiceAccounts: () => serviceAccounts,
+          getOlsService: jest.fn(),
           getUiam: () => uiam,
           audit: auditService,
           config: {},
+          license: licenseMock.create(),
           logger,
         });
       });

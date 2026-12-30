@@ -8,8 +8,8 @@
 import type { EngineHealth, EngineHealthStatus, StrategyHealth } from '../../../common/health';
 import type { HealthRunSummary } from '../runs/run_summary_store';
 import type { DetectionStrategyDescriptor } from '../strategies/types';
+import { MINUTE_MS } from '../../../common/time';
 
-const ONE_MINUTE_MS = 60_000;
 /**
  * A space whose last run ended longer ago than this is stalled: a tick starts within a minute of
  * the last run ending and may take the workflow's whole five-minute timeout, plus a minute of margin.
@@ -66,10 +66,7 @@ const getStrategyHealth = ({
       processedUntil === undefined
         ? null
         : // A tenth of a minute, so the degraded boundary is off by 3 seconds at most.
-          Math.max(
-            0,
-            Math.round(((now - processedUntil) / ONE_MINUTE_MS - settleMinutes) * 10) / 10
-          ),
+          Math.max(0, Math.round(((now - processedUntil) / MINUTE_MS - settleMinutes) * 10) / 10),
     consecutive_failures: countLeading(runs, ({ error }) => error !== undefined),
     last_error: runs.find(({ error }) => error !== undefined)?.error ?? null,
     signals_last_hour: runs.reduce((sum, { signals }) => sum + signals, 0),
@@ -95,24 +92,30 @@ const getDegradedReasons = ({
     : []),
 ];
 
-/**
- * Why the space is stalled. Busy ticks after the last finished run show the workflow still fires
- * while a run that never ends holds the space.
- */
+/** Why the space is stalled: busy ticks mean a run holds the space, refused ticks mean the engine turned them away, and the latest refusal says why. */
 const getStalledReason = ({
   latest,
-  busyInARow,
+  busy: busyCount,
+  refused,
 }: {
   latest: HealthRunSummary | undefined;
-  busyInARow: number;
+  busy: number;
+  refused: HealthRunSummary[];
 }): string => {
   const lastRun =
     latest === undefined
       ? 'No run in the last hour.'
       : `No run in the last ${STALLED_AFTER_MINUTES} minutes; the last one ended at ${latest['@timestamp']}.`;
-  return busyInARow === 0
-    ? lastRun
-    : `${lastRun} ${busyInARow} tick(s) since found the space held by a run that has not ended.`;
+  const busy =
+    busyCount === 0
+      ? ''
+      : ` ${busyCount} tick(s) since found the space held by a run that has not ended.`;
+  const [lastRefusal] = refused;
+  const refusals =
+    lastRefusal === undefined
+      ? ''
+      : ` ${refused.length} tick(s) were refused; the latest: ${lastRefusal.error}`;
+  return `${lastRun}${busy}${refusals}`;
 };
 
 const getStatus = ({
@@ -159,8 +162,9 @@ export const computeHealth = ({
     }),
   }));
   const strategies = evaluated.map(({ health }) => health);
-  // A run that threw before any strategy ran fails the space, not a strategy. Busy runs did nothing.
-  const ran = summaries.filter(({ status }) => status !== 'busy');
+  // A run that threw before any strategy ran fails the space, not a strategy. Busy and refused
+  // ticks did nothing.
+  const ran = summaries.filter(({ status }) => status !== 'busy' && status !== 'refused');
   const thrownInARow = countLeading(ran, ({ error }) => error !== undefined);
   const degradedReasons = [
     ...(thrownInARow >= FAILURES_IN_A_ROW
@@ -169,20 +173,26 @@ export const computeHealth = ({
     ...evaluated.flatMap(getDegradedReasons),
   ];
   // A run that never ends keeps the lock renewed and turns every tick busy, so busy ticks do not
-  // count as runs here either.
+  // count as runs here either, nor do refused ones.
   const [latest] = ran;
   const isStalled =
     latest === undefined ||
-    now - Date.parse(latest['@timestamp']) > STALLED_AFTER_MINUTES * ONE_MINUTE_MS;
+    now - Date.parse(latest['@timestamp']) > STALLED_AFTER_MINUTES * MINUTE_MS;
   const status = getStatus({
     isPaused,
     isSetUp,
     isStalled,
     isDegraded: degradedReasons.length > 0,
   });
+  // Only ticks newer than the last run explain a stall; older ones were superseded by that run.
+  const sinceLastRun = summaries.slice(
+    0,
+    latest === undefined ? undefined : summaries.indexOf(latest)
+  );
   const stalledReason = getStalledReason({
     latest,
-    busyInARow: countLeading(summaries, ({ status: runStatus }) => runStatus === 'busy'),
+    busy: sinceLastRun.filter(({ status: runStatus }) => runStatus === 'busy').length,
+    refused: sinceLastRun.filter(({ status: runStatus }) => runStatus === 'refused'),
   });
 
   return {
