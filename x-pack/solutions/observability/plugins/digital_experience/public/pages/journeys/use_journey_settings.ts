@@ -8,18 +8,20 @@
 import { useCallback, useMemo } from 'react';
 import {
   decodeJourneyPath,
-  decodeJourneyStep,
   DEFAULT_JOURNEY_DIRECTION,
   DEFAULT_JOURNEY_STEPS,
   encodeJourneyPath,
-  encodeJourneyStep,
   JOURNEY_CONTINUES_NODE_ID,
   type JourneyComparison,
   type JourneyDirection,
   type JourneyNodeRef,
   type JourneySessionSteps,
-  type JourneyStep,
 } from '../../../common/journeys';
+import {
+  decodeJourneyStep,
+  encodeJourneyStep,
+  type JourneyStep,
+} from '../../../common/analysis/step';
 import { useDigitalExperienceParams } from '../../hooks/use_digital_experience_params';
 import { useUpdateUrlQuery } from '../../hooks/use_update_url_query';
 

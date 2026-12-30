@@ -7,7 +7,6 @@
 
 import { i18n } from '@kbn/i18n';
 import {
-  decodeJourneyStep,
   JOURNEY_CONTINUES_NODE_ID,
   JOURNEY_CUT_OFF_NODE_ID,
   JOURNEY_ENTRY_NODE_ID,
@@ -28,10 +27,13 @@ import {
   type JourneyNodeData,
   type JourneyNodeRef,
   type JourneySignalKind,
-  type JourneyStep,
   type JourneyStepDetails,
-  type JourneyStepType,
 } from '../../../common/journeys';
+import {
+  decodeJourneyStep,
+  type JourneyStep,
+  type JourneyStepType,
+} from '../../../common/analysis/step';
 import type {
   JourneyColumn,
   JourneyLink,

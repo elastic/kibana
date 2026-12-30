@@ -39,10 +39,10 @@ import {
   type JourneyNodeRef,
   type JourneySignalKind,
   type JourneySignalShares,
-  type JourneyStep,
   type JourneyStepDetails,
   type JourneyStepEvidence,
 } from '../../../common/journeys';
+import { type JourneyStep } from '../../../common/analysis/step';
 import { encodeSessionIds } from '../../../common/sessions';
 import type { ApplicationSource } from '../../../common/types/applications';
 import { ShareBar, ShareValue } from '../../components/bar_list';

@@ -5,9 +5,7 @@
  * 2.0.
  */
 
-import type { estypes } from '@elastic/elasticsearch';
 import {
-  decodeJourneyStep,
   DEFAULT_JOURNEY_DIRECTION,
   JOURNEY_ENTRY_NODE_ID,
   JOURNEY_EVIDENCE_SESSIONS,
@@ -18,6 +16,7 @@ import {
   JOURNEY_PATH_MIN_SESSIONS,
   JOURNEY_PROBLEM_PATHS,
   JOURNEY_SIGNAL_MIN_SESSIONS,
+  JOURNEY_SLICE_SESSIONS,
   JOURNEY_WATCH_SESSIONS,
   type ApplicationJourneyResponse,
   type ApplicationJourneySignalsResponse,
@@ -33,11 +32,11 @@ import {
   type JourneyComparisonData,
   type JourneySessionSteps,
   journeyComparisonRange,
-  type JourneyStep,
   type JourneyStepDetails,
   type JourneyStepOption,
 } from '../../../common/journeys';
-import { runEsql, timeFilter } from '../../lib/esql';
+import { decodeJourneyStep, type JourneyStep } from '../../../common/analysis/step';
+import { runEsql, searchFilter } from '../../lib/esql';
 import { retainedSummaries, summariesCoverPeriod } from '../../services/sessions/summaries_cover';
 import type { SummariesReach } from '../../services/sessions/summaries_reach';
 import { canReadSummaries, summariesScopeQuery } from '../overview/otel/summary_filters';
@@ -73,7 +72,12 @@ import {
   type StepDetailsRow,
 } from './journey_queries';
 import { journeyPickerSearch } from './picker_search';
-import { estimateOf, PROBE_SLICE, sliceFor, type SessionSlice } from './session_slices';
+import {
+  estimateOf,
+  PROBE_SLICE,
+  sliceFor,
+  type SessionSlice,
+} from '../../../common/analysis/sampling';
 import {
   evidenceSessionsOf,
   sessionsToWatch,
@@ -104,20 +108,6 @@ export const SUMMARIES_PICK_SPAN_SUFFIX = '_summaries_pick';
 const SUMMARY_SESSION_ID_FIELD = 'session.id';
 const SUMMARY_JOURNEY_ROUTES_FIELD = 'journey_routes';
 
-/** The period's documents in the environment, and those the KQL query matches when given. */
-const filterOf = ({
-  start,
-  end,
-  environment,
-  kuery,
-}: Pick<
-  ApplicationSearch,
-  'start' | 'end' | 'environment' | 'kuery'
->): estypes.QueryDslQueryContainer => {
-  const period = timeFilter(start, end, environment);
-  return kuery ? { bool: { filter: [period, kuery] } } : period;
-};
-
 /** What the journey routes read their sessions with: the journey's settings and its sessions' length. */
 type JourneyReadOptions = Pick<BuildJourneyOptions, 'direction' | 'anchor' | 'includeClicks'> & {
   sessionSteps?: JourneySessionSteps;
@@ -136,9 +126,9 @@ const readSessionSlice = async (
     search.esClient,
     `${operationName}${SESSIONS_PROBE_SPAN_SUFFIX}`,
     journeySessionsQuery({ ...params, sessionsBelow: PROBE_SLICE.below }),
-    filterOf(search)
+    searchFilter(search)
   );
-  return sliceFor(probe?.sessions ?? 0);
+  return sliceFor(probe?.sessions ?? 0, JOURNEY_SLICE_SESSIONS);
 };
 
 /**
@@ -255,14 +245,14 @@ const pickSessions = async (
       esClient,
       `${operationName}${PICK_SPAN_SUFFIX}`,
       journeyPickQuery(params),
-      filterOf(search)
+      searchFilter(search)
     ),
     params.anchor?.type === 'page'
       ? runEsql(
           esClient,
           `${operationName}${ROUTELESS_SPAN_SUFFIX}`,
           routelessPageViewsQuery(params),
-          filterOf(search)
+          searchFilter(search)
         )
       : [],
   ]);
@@ -310,7 +300,7 @@ const readJourney = async (
       esClient,
       operationName,
       journeyQuery({ ...params, ...scope }),
-      filterOf(search)
+      searchFilter(search)
     );
   const pick = await pickSessions(search, params, summaries, operationName);
   switch (pick.kind) {
@@ -384,7 +374,7 @@ const readStepDetails = async (
     esClient,
     JOURNEY_STEP_DETAILS_SPAN_NAME,
     stepDetailsQuery({ serviceName, indices, steps, ...scope }),
-    filterOf(search)
+    searchFilter(search)
   );
   const details = new Map<string, JourneyStepDetails>();
   // The rows come with the most events first, so a step's first row is its most frequent.
@@ -515,7 +505,7 @@ export const getJourneyStep = async ({
           esClient,
           JOURNEY_STEP_EVIDENCE_SPAN_NAME,
           stepEvidenceQuery({ serviceName, indices, sessionIds: evidenceSessions }),
-          filterOf(search)
+          searchFilter(search)
         )
       : [];
   const own = toStepEvidence(visits, evidenceRows);
@@ -554,7 +544,7 @@ export const getJourneySteps = async (
       esClient,
       JOURNEY_STEPS_SPAN_NAME,
       journeyStepsQuery({ serviceName, filters, indices, sessionsBelow: slice?.below }),
-      filterOf(search)
+      searchFilter(search)
     );
     return { rows, slice };
   };
@@ -725,7 +715,7 @@ export const getJourneySignals = async ({
     esClient,
     JOURNEY_SIGNALS_EVIDENCE_SPAN_NAME,
     stepEvidenceQuery({ serviceName, indices, sessionIds: [...sample] }),
-    filterOf(search)
+    searchFilter(search)
   );
 
   const nodes: JourneyNodeSignals[] = model.columns.flatMap(({ offset, nodes: columnNodes }) =>

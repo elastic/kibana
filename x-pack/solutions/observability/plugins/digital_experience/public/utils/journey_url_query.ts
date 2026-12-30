@@ -9,13 +9,12 @@ import * as t from 'io-ts';
 import { inRangeFromStringRt } from '@kbn/io-ts-utils';
 import {
   decodeJourneyPath,
-  decodeJourneyStep,
   MAX_JOURNEY_PATH_PARAM_LENGTH,
   MAX_JOURNEY_SESSION_STEPS,
-  MAX_JOURNEY_STEP_PARAM_LENGTH,
   MAX_JOURNEY_STEPS,
   MIN_JOURNEY_STEPS,
 } from '../../common/journeys';
+import { decodeJourneyStep, MAX_JOURNEY_STEP_PARAM_LENGTH } from '../../common/analysis/step';
 
 /** A step as `encodeJourneyStep` encodes it, as long as the journey route takes it. */
 const journeyStepParamRt = t.refinement(

@@ -15,17 +15,16 @@ import {
 } from '../../common/overview_filters';
 import {
   decodeJourneyPath,
-  decodeJourneyStep,
   DEFAULT_JOURNEY_DIRECTION,
   DEFAULT_JOURNEY_STEPS,
   JOURNEY_COMPARISONS,
   JOURNEY_DIRECTIONS,
   MAX_JOURNEY_PATH_PARAM_LENGTH,
-  MAX_JOURNEY_STEP_PARAM_LENGTH,
   MAX_JOURNEY_SESSION_STEPS,
   MAX_JOURNEY_STEPS,
   MIN_JOURNEY_STEPS,
 } from '../../common/journeys';
+import { decodeJourneyStep, MAX_JOURNEY_STEP_PARAM_LENGTH } from '../../common/analysis/step';
 import { FILTERS_PARAM_MAX_LENGTH, type FiltersParamCodec } from '../../common/filters_param';
 import { overviewFiltersParam } from '../../common/overview_filters_param';
 import { environmentParam, serviceNameParam } from '../../common/param_schemas';

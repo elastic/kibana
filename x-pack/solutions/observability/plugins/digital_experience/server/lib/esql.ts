@@ -76,3 +76,19 @@ export const timeFilter = (
     ],
   },
 });
+
+/** The period's documents in the environment, and those the KQL query matches when given. */
+export const searchFilter = ({
+  start,
+  end,
+  environment,
+  kuery,
+}: {
+  start: number;
+  end: number;
+  environment?: string;
+  kuery?: estypes.QueryDslQueryContainer;
+}): estypes.QueryDslQueryContainer => {
+  const period = timeFilter(start, end, environment);
+  return kuery ? { bool: { filter: [period, kuery] } } : period;
+};
