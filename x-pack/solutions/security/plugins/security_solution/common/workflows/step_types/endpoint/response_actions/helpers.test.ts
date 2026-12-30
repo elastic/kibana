@@ -26,6 +26,7 @@ const buildDetails = (overrides: Partial<Details> = {}): Details => ({
   hosts: { a: { name: 'host-a' } },
   agentState: {
     a: {
+      isExpired: false,
       isCompleted: true,
       wasSuccessful: true,
       wasCanceled: false,
@@ -55,6 +56,7 @@ describe('response action step helpers', () => {
       const details = buildDetails({
         agentState: {
           a: {
+            isExpired: false,
             isCompleted: true,
             wasSuccessful: false,
             wasCanceled: false,
@@ -76,6 +78,7 @@ describe('response action step helpers', () => {
         hosts: { a: { name: 'host-a' }, b: { name: 'host-b' } },
         agentState: {
           b: {
+            isExpired: false,
             isCompleted: true,
             wasSuccessful: false,
             wasCanceled: true,
@@ -109,6 +112,7 @@ describe('response action step helpers', () => {
         buildDetails({
           agentState: {
             a: {
+              isExpired: false,
               isCompleted: true,
               wasSuccessful: true,
               wasCanceled: false,
@@ -130,6 +134,7 @@ describe('response action step helpers', () => {
           buildDetails({
             agentState: {
               a: {
+                isExpired: false,
                 isCompleted: true,
                 wasSuccessful: true,
                 wasCanceled: false,
@@ -149,6 +154,7 @@ describe('response action step helpers', () => {
       const details = buildDetails({
         agentState: {
           a: {
+            isExpired: false,
             isCompleted: false,
             wasSuccessful: false,
             wasCanceled: false,
@@ -165,6 +171,7 @@ describe('response action step helpers', () => {
       const details = buildDetails({
         agentState: {
           a: {
+            isExpired: false,
             isCompleted: true,
             wasSuccessful: false,
             wasCanceled: false,
@@ -184,6 +191,7 @@ describe('response action step helpers', () => {
         hosts: {},
         agentState: {
           a: {
+            isExpired: false,
             isCompleted: true,
             wasSuccessful: false,
             wasCanceled: false,

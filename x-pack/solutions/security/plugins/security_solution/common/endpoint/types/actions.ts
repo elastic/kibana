@@ -587,6 +587,8 @@ export interface ActionDetailsAgentState {
   isCompleted: boolean;
   wasSuccessful: boolean;
   wasCanceled: boolean;
+  /** `true` only if the action is not completed for this agent and the request's expiration has elapsed */
+  isExpired: boolean;
   errors: undefined | string[];
   completedAt: string | undefined;
 }
@@ -621,8 +623,8 @@ export interface ActionDetails<
    */
   command: ResponseActionsApiCommandNames;
   /**
-   * Will be set to true only if action is not yet completed and elapsed time has exceeded
-   * the request's expiration date
+   * Will be set to true only if the action has expired for ALL of the agents it was sent to
+   * (see `agentState[agentId].isExpired` for the per-agent value)
    */
   isExpired: boolean;
   /** Action has been completed */

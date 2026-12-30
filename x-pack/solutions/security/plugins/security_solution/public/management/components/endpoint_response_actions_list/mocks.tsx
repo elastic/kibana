@@ -81,6 +81,7 @@ export const getActionListMock = async ({
       actionDetailsOverrides.agentState = agentIds.reduce(
         (acc, agentId) => {
           acc[agentId] = {
+            isExpired: false,
             isCompleted: isCompleted ?? true,
             wasSuccessful: wasSuccessful ?? true,
             wasCanceled: false,

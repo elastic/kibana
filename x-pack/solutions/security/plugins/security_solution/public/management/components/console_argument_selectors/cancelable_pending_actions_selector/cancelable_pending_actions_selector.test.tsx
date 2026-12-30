@@ -85,6 +85,7 @@ describe('CancelablePendingActionsSelector', () => {
     },
     agentState: {
       'agent-1': {
+        isExpired: false,
         isCompleted: false,
         wasSuccessful: false,
         wasCanceled: false,

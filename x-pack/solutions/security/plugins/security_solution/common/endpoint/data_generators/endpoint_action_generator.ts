@@ -360,6 +360,7 @@ export class EndpointActionGenerator extends BaseDataGenerator {
             completedAt: '2022-04-30T16:08:47.449Z',
             wasSuccessful: true,
             wasCanceled: false,
+            isExpired: false,
           };
           return acc;
         },

@@ -34,6 +34,7 @@ const useSendCancelRequestMock = _useSendCancelRequest as jest.Mock;
 const useFetchEndpointListMock = _useFetchEndpointList as jest.Mock;
 
 const makePendingAgentState = (): ActionDetails['agentState'][string] => ({
+  isExpired: false,
   isCompleted: false,
   wasSuccessful: false,
   errors: undefined,
@@ -42,6 +43,7 @@ const makePendingAgentState = (): ActionDetails['agentState'][string] => ({
 });
 
 const makeCompletedAgentState = (): ActionDetails['agentState'][string] => ({
+  isExpired: false,
   isCompleted: true,
   wasSuccessful: true,
   errors: undefined,

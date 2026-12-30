@@ -299,6 +299,7 @@ describe('When using cancel action from response actions console', () => {
         cancelActionDetails.errors = ['error one', 'error two'];
         cancelActionDetails.agentState = {
           'a.b.c': {
+            isExpired: false,
             isCompleted: true,
             wasSuccessful: false,
             wasCanceled: false,

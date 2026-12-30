@@ -70,6 +70,7 @@ describe('When using runscript action from response console', () => {
     runscriptActionDetails.errors = ['error one', 'error two'];
     runscriptActionDetails.agentState = {
       'a.b.c': {
+        isExpired: false,
         isCompleted: true,
         wasSuccessful: false,
         wasCanceled: false,

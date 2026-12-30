@@ -181,6 +181,7 @@ describe('When using the release action from response actions console', () => {
     pendingDetailResponse.data.errors = ['error one', 'error two'];
     pendingDetailResponse.data.agentState = {
       'agent-a': {
+        isExpired: false,
         isCompleted: true,
         wasSuccessful: false,
         wasCanceled: false,

@@ -987,6 +987,7 @@ describe('Response actions history', () => {
           name: 'host b',
         };
         action.agentState['agent-b'] = {
+          isExpired: false,
           errors: undefined,
           wasSuccessful: true,
           wasCanceled: false,
@@ -1050,6 +1051,7 @@ describe('Response actions history', () => {
             commands: [command],
             agentState: {
               'agent-a': {
+                isExpired: false,
                 errors: undefined,
                 wasSuccessful: true,
                 wasCanceled: false,
@@ -1057,6 +1059,7 @@ describe('Response actions history', () => {
                 completedAt: '2023-05-10T20:09:25.824Z',
               },
               'agent-b': {
+                isExpired: false,
                 errors: undefined,
                 wasSuccessful: true,
                 wasCanceled: false,
@@ -1226,6 +1229,7 @@ describe('Response actions history', () => {
           errors: [],
           agentState: {
             'agent-a': {
+              isExpired: false,
               errors: [],
               wasSuccessful: true,
               wasCanceled: false,
@@ -1265,6 +1269,7 @@ describe('Response actions history', () => {
               errors: ['Error here!'],
               agentState: {
                 'agent-a': {
+                  isExpired: false,
                   errors: ['Error here!'],
                   wasSuccessful: false,
                   wasCanceled: false,
@@ -1331,6 +1336,7 @@ describe('Response actions history', () => {
                 outputs: undefined,
                 agentState: {
                   'agent-a': {
+                    isExpired: false,
                     errors: ['Error message w/o output'],
                     wasSuccessful: false,
                     wasCanceled: false,
@@ -1368,6 +1374,7 @@ describe('Response actions history', () => {
           errors: [''],
           agentState: {
             'agent-a': {
+              isExpired: false,
               errors: [''],
               wasSuccessful: true,
               wasCanceled: false,
@@ -1375,6 +1382,7 @@ describe('Response actions history', () => {
               completedAt: '2023-05-10T20:09:25.824Z',
             },
             'agent-b': {
+              isExpired: false,
               errors: [''],
               wasSuccessful: false,
               wasCanceled: false,
@@ -1382,6 +1390,7 @@ describe('Response actions history', () => {
               completedAt: '2023-05-10T20:09:25.824Z',
             },
             'agent-c': {
+              isExpired: false,
               errors: [''],
               wasSuccessful: false,
               wasCanceled: false,
@@ -1424,6 +1433,7 @@ describe('Response actions history', () => {
               errors: ['Error with agent-a!', 'Error with agent-b!'],
               agentState: {
                 'agent-a': {
+                  isExpired: false,
                   errors: ['Error with agent-a!'],
                   wasSuccessful: false,
                   wasCanceled: false,
@@ -1431,6 +1441,7 @@ describe('Response actions history', () => {
                   completedAt: '2023-05-10T20:09:25.824Z',
                 },
                 'agent-b': {
+                  isExpired: false,
                   errors: ['Error with agent-b!'],
                   wasSuccessful: false,
                   wasCanceled: false,
@@ -1527,6 +1538,7 @@ describe('Response actions history', () => {
               errors: ['Error with agent-a!', 'Error with agent-b!'],
               agentState: {
                 'agent-a': {
+                  isExpired: false,
                   errors: ['Error with agent-a!'],
                   wasSuccessful: false,
                   wasCanceled: false,
@@ -1534,6 +1546,7 @@ describe('Response actions history', () => {
                   completedAt: '2023-05-10T20:09:25.824Z',
                 },
                 'agent-b': {
+                  isExpired: false,
                   errors: ['Error with agent-b!'],
                   wasSuccessful: false,
                   wasCanceled: false,
@@ -1692,12 +1705,13 @@ describe('Response actions history', () => {
       await user.click(getByTestId(`${testPrefix}-${filterPrefix}-popoverButton`));
       const filterList = getByTestId(`${testPrefix}-${filterPrefix}-popoverList`);
       expect(filterList).toBeTruthy();
-      expect(getAllByTestId(`${filterPrefix}-option`).length).toEqual(4);
+      expect(getAllByTestId(`${filterPrefix}-option`).length).toEqual(5);
       expect(getAllByTestId(`${filterPrefix}-option`).map((option) => option.textContent)).toEqual([
         'Failed',
         'Pending',
         'Successful',
         'Canceled',
+        'Partial',
       ]);
     });
 

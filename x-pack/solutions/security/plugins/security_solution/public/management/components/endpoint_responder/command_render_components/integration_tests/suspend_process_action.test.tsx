@@ -390,6 +390,7 @@ describe('When using the suspend-process action from response actions console', 
     pendingDetailResponse.data.errors = ['error one', 'error two'];
     pendingDetailResponse.data.agentState = {
       'agent-a': {
+        isExpired: false,
         isCompleted: true,
         wasSuccessful: false,
         wasCanceled: false,
@@ -444,6 +445,7 @@ describe('When using the suspend-process action from response actions console', 
       pendingDetailResponse.data.errors = ['error one', 'error two'];
       pendingDetailResponse.data.agentState = {
         'agent-a': {
+          isExpired: false,
           isCompleted: true,
           wasSuccessful: false,
           wasCanceled: false,

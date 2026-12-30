@@ -279,6 +279,7 @@ describe('When using the kill-process action from response actions console', () 
     pendingDetailResponse.data.wasSuccessful = false;
     pendingDetailResponse.data.agentState = {
       'agent-a': {
+        isExpired: false,
         isCompleted: false,
         wasSuccessful: false,
         wasCanceled: false,
@@ -424,6 +425,7 @@ describe('When using the kill-process action from response actions console', () 
     pendingDetailResponse.data.errors = ['error one', 'error two'];
     pendingDetailResponse.data.agentState = {
       'agent-a': {
+        isExpired: false,
         isCompleted: true,
         wasSuccessful: false,
         wasCanceled: false,
@@ -455,6 +457,7 @@ describe('When using the kill-process action from response actions console', () 
       pendingDetailResponse.data.errors = ['not found'];
       pendingDetailResponse.data.agentState = {
         'agent-a': {
+          isExpired: false,
           isCompleted: true,
           wasSuccessful: false,
           wasCanceled: false,
@@ -492,6 +495,7 @@ describe('When using the kill-process action from response actions console', () 
     detailResponse.data.wasCanceled = false;
     detailResponse.data.agentState = {
       'agent-a': {
+        isExpired: false,
         isCompleted: true,
         wasSuccessful: false,
         wasCanceled: false,
@@ -537,6 +541,7 @@ describe('When using the kill-process action from response actions console', () 
     detailResponse.data.wasCanceled = true;
     detailResponse.data.agentState = {
       'agent-a': {
+        isExpired: false,
         isCompleted: true,
         wasSuccessful: false,
         wasCanceled: true,
