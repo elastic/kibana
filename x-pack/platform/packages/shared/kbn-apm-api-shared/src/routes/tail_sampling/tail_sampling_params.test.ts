@@ -138,7 +138,9 @@ describe('clearTailSamplingRoute params', () => {
   });
 
   it('accepts the version of the stored document', () => {
-    expectParseSuccess(clearTailSamplingRoute.params!.safeParse({ query: { version: 'WzEsMV0=' } }));
+    expectParseSuccess(
+      clearTailSamplingRoute.params!.safeParse({ query: { version: 'WzEsMV0=' } })
+    );
   });
 
   it('rejects an empty version, which would skip the concurrent-edit check', () => {

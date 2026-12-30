@@ -189,7 +189,8 @@ export function TailBasedSamplingSettings() {
       } else {
         toasts.addSuccess(
           i18n.translate('xpack.apm.tailBasedSampling.clear.succeeded', {
-            defaultMessage: 'All policies deleted. Tail-based sampling is off and all traces are kept.',
+            defaultMessage:
+              'All policies deleted. Tail-based sampling is off and all traces are kept.',
           })
         );
       }
