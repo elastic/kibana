@@ -152,6 +152,7 @@ describe('getPanelQueryCondition', () => {
     ['a negated selector', '-runtime_host:css'],
     ['a NOT selector', 'NOT runtime_host:css'],
     ['an exists query on a wildcard selector', 'runtime_\\*:*'],
+    ['an escaped quote in an unquoted term', 'a\\"b runtime_\\*:x "c"'],
   ])('rejects a Lucene panel query with %s that matches a data view only field', (_, query) => {
     expect(
       getPanelQueryCondition({
@@ -179,6 +180,19 @@ describe('getPanelQueryCondition', () => {
       ).toEqual({ success: true, condition: expect.stringContaining('QSTR(') });
     }
   );
+
+  it.each<[string, string]>([
+    ['an unterminated quote', `"${'\\"'.repeat(100000)}`],
+    ['escaped quotes only', '\\"'.repeat(100000)],
+    ['a long query without a selector', 'a'.repeat(200000)],
+  ])('handles a very long Lucene panel query with %s', (_, query) => {
+    expect(
+      getPanelQueryCondition({
+        panelQuery: { query, language: 'lucene' },
+        indexPattern: createIndexPattern({ fields: [runtimeField] }),
+      })
+    ).toEqual({ success: true, condition: expect.stringContaining('QSTR(') });
+  });
 
   it('rejects a data view only field combined with match-all', () => {
     expect(

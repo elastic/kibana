@@ -79,27 +79,56 @@ const getKqlFieldNamesOrUndefined = (queryText: string): string[] | undefined =>
   }
 };
 
-/** Field part of `field:value`; escaped characters are allowed, such as `runtime_\*`. */
-const LUCENE_FIELD_SELECTOR = /(?:[^\s:()"\\]|\\.)+(?=:)/g;
+const isLuceneBoundary = (char: string): boolean => /[\s()]/.test(char);
 
-/** Quoted values can contain `x:y`, which is not a field selector. */
-const LUCENE_QUOTED_VALUE = /"(?:[^"\\]|\\.)*"/g;
-
-/** `*:*` matches every document; it only counts as such when it is a clause on its own. */
-const LUCENE_MATCH_ALL = /(^|[\s()+\-!])\*:\*(?=$|[\s()])/g;
-
-const getLuceneFieldSelectors = (queryText: string): string[] =>
-  (
-    queryText
-      .replace(LUCENE_QUOTED_VALUE, '""')
-      .replace(LUCENE_MATCH_ALL, '$1')
-      .match(LUCENE_FIELD_SELECTOR) ?? []
-  ).map((token) => token.replace(/^[+\-!]+/, '').replace(/\\(.)/g, '$1'));
+/**
+ * Reads the `field:` selectors of a Lucene query in one pass. A scanner is used instead of
+ * regular expressions, which backtrack heavily on long inputs with many escaped quotes.
+ */
+const getLuceneFieldSelectors = (queryText: string): string[] => {
+  const selectors: string[] = [];
+  let token = '';
+  let index = 0;
+  while (index < queryText.length) {
+    const char = queryText[index];
+    if (char === '\\') {
+      // An escaped character belongs to the current token, such as `runtime_\*`.
+      token += queryText.slice(index, index + 2);
+      index += 2;
+    } else if (char === '"') {
+      // A quoted value can contain `x:y`, which is not a field selector.
+      let end = index + 1;
+      while (end < queryText.length && queryText[end] !== '"') {
+        end += queryText[end] === '\\' ? 2 : 1;
+      }
+      token = '';
+      index = end < queryText.length ? end + 1 : index + 1; // unterminated: drop only the quote
+    } else if (char === ':') {
+      const selector = token.replace(/^[+\-!]+/, '');
+      // `*:*` matches every document, so it is not a selector when it is a clause on its own.
+      const valueIsMatchAll =
+        queryText[index + 1] === '*' &&
+        (index + 2 >= queryText.length || isLuceneBoundary(queryText[index + 2]));
+      if (selector && !(selector === '*' && valueIsMatchAll)) {
+        selectors.push(selector.replace(/\\(.)/g, '$1'));
+      }
+      token = '';
+      index += 1;
+    } else if (isLuceneBoundary(char)) {
+      token = '';
+      index += 1;
+    } else {
+      token += char;
+      index += 1;
+    }
+  }
+  return selectors;
+};
 
 /**
  * KQL()/QSTR() run against index mappings, so filters on data-view-only fields would
  * silently match nothing. KQL field names come from the parser. Lucene has no parser, so
- * its `field:` selectors are read with a regex and matched like KQL ones, plus a plain
+ * its `field:` selectors are read with a scanner and matched like KQL ones, plus a plain
  * substring check.
  *
  * Known gap: a Lucene term with no field, such as `css` or `a OR css`, searches every
