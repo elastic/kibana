@@ -24,44 +24,14 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
 
   let apiClient: StreamsSupertestRepositoryClient;
 
-  /**
-   * Waits until a document has been rejected into the failure store. Failure store writes and the
-   * index behind `<data stream>::failures` are both created asynchronously, so the query below
-   * cannot run until this settles. Same approach as the dataset quality failure store suites.
-   */
-  const waitForFailureStoreDocument = async (dataStream: string, timeoutMs = 60000) => {
-    const deadline = Date.now() + timeoutMs;
-    let lastCount = 0;
-
-    while (Date.now() < deadline) {
-      await esClient.indices.refresh(
-        { index: `${dataStream}::failures`, ignore_unavailable: true, expand_wildcards: 'open' },
-        { ignore: [404] }
-      );
-      const { count } = await esClient.count(
-        { index: `${dataStream}::failures`, ignore_unavailable: true },
-        { ignore: [404] }
-      );
-      lastCount = count;
-      if (count > 0) {
-        return count;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-    }
-
-    throw new Error(
-      `No document reached the failure store of ${dataStream} within ${timeoutMs}ms (last count: ${lastCount})`
-    );
-  };
-
   describe('Failure store ES|QL selector', () => {
     before(async () => {
       apiClient = await createStreamsRepositoryAdminClient(roleScopedSupertest);
       await enableStreams(apiClient);
 
-      // The pipeline rejects every document, which is how a document gets routed into the
-      // failure store. The failure store itself is enabled through the stream definition, the
-      // same way the preconfigured streams do it, so this works on serverless as well.
+      // The pipeline rejects every document, so the index request is what routes the document into
+      // the failure store. The priority has to stay above the built-in logs@template, which also
+      // matches this name and would otherwise win and index the document normally.
       await esClient.ingest.putPipeline({
         id: PIPELINE_NAME,
         processors: [{ fail: { message: 'rejected by the failure store selector test' } }],
@@ -69,13 +39,14 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
       await esClient.indices.putIndexTemplate({
         name: STREAM_NAME,
         index_patterns: [STREAM_NAME],
+        priority: 500,
         data_stream: {},
-        template: {
-          mappings: { properties: { count: { type: 'long' } } },
-          settings: { 'index.default_pipeline': PIPELINE_NAME },
-        },
+        template: { settings: { 'index.default_pipeline': PIPELINE_NAME } },
       });
       await esClient.indices.createDataStream({ name: STREAM_NAME });
+
+      // The failure store is enabled through the stream definition, the same way the
+      // preconfigured streams do it, so this works on serverless as well.
       await putStream(apiClient, STREAM_NAME, {
         ...emptyAssets,
         stream: {
@@ -100,16 +71,19 @@ export default function ({ getService }: DeploymentAgnosticFtrProviderContext) {
     });
 
     it('accepts a quoted failure store selector for a stream name with parentheses', async () => {
-      await esClient.index({
+      const response = await esClient.index({
         index: STREAM_NAME,
         document: { '@timestamp': new Date().toISOString(), message: 'rejected on purpose' },
         refresh: 'wait_for',
       });
-      await waitForFailureStoreDocument(STREAM_NAME);
+      // The redirect into the failure store happens during the index request, and the response
+      // says it was used.
+      expect((response as unknown as { failure_store?: string }).failure_store).to.eql('used');
 
-      const { columns } = await executeEsql(esClient, QUOTED_QUERY);
+      const { columns, values } = await executeEsql(esClient, QUOTED_QUERY);
 
       expect(columns.map(({ name }) => name)).to.eql(['count']);
+      expect(values).to.eql([[1]]);
     });
 
     it('rejects the same selector when it is not quoted', async () => {
