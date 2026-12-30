@@ -211,7 +211,7 @@ apiTest.describe(
       );
     });
 
-    apiTest.afterAll(async ({ kbnClient }) => {
+    apiTest.afterAll(async ({ esClient, kbnClient }) => {
       await Promise.all(agents.map(({ agent }) => agent.stop().catch(() => undefined)));
       await kbnClient
         .request({
@@ -229,7 +229,7 @@ apiTest.describe(
           body: { agentPolicyId, force: true },
         })
         .catch(() => undefined);
-      await uploadedPackage?.uninstall().catch(() => undefined);
+      await uploadedPackage?.uninstall(esClient).catch(() => undefined);
     });
 
     apiTest(

@@ -215,7 +215,7 @@ apiTest.describe(
       );
     });
 
-    apiTest.afterAll(async ({ kbnClient }) => {
+    apiTest.afterAll(async ({ esClient, kbnClient }) => {
       await Promise.all(agents.map(({ agent }) => agent.stop().catch(() => undefined)));
       await kbnClient
         .request({
@@ -236,7 +236,7 @@ apiTest.describe(
       // the latest version is the installed one
       await uploadedPackages
         .at(-1)
-        ?.uninstall()
+        ?.uninstall(esClient)
         .catch(() => undefined);
     });
 

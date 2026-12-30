@@ -9,6 +9,7 @@ import execa from 'execa';
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
+import type { EsClient } from '@kbn/scout';
 
 const API_VERSION_HEADER = { 'elastic-api-version': '2023-10-31' };
 const UPLOAD_ATTEMPTS = 5;
@@ -33,8 +34,12 @@ interface KbnClientLike {
 export interface UploadedTestPackage {
   name: string;
   version: string;
-  /** Uninstalls the package. The package policies of the package have to be deleted first. */
-  uninstall: () => Promise<void>;
+  /**
+   * Uninstalls the package and deletes the data streams its agents created, which Fleet keeps: an
+   * upload of the package refuses data streams of its datasets that it does not own. The package
+   * policies of the package have to be deleted and the agents stopped first.
+   */
+  uninstall: (esClient: EsClient) => Promise<void>;
 }
 
 /**
@@ -91,13 +96,24 @@ export const uploadTestPackage = async (
   return {
     name: uploadName,
     version: packageVersion,
-    uninstall: async () => {
-      await kbnClient.request({
-        method: 'DELETE',
-        path: `/api/fleet/epm/packages/${uploadName}/${packageVersion}`,
-        headers: API_VERSION_HEADER,
-        body: { force: true },
-      });
+    uninstall: async (esClient: EsClient) => {
+      try {
+        await kbnClient.request({
+          method: 'DELETE',
+          path: `/api/fleet/epm/packages/${uploadName}/${packageVersion}`,
+          headers: API_VERSION_HEADER,
+          body: { force: true },
+        });
+      } finally {
+        // deleted by name: a wildcard delete is refused by `action.destructive_requires_name`
+        const { data_streams: dataStreams } = await esClient.indices.getDataStream({
+          name: `*-${uploadName}.*`,
+          expand_wildcards: 'all',
+        });
+        if (dataStreams.length > 0) {
+          await esClient.indices.deleteDataStream({ name: dataStreams.map(({ name }) => name) });
+        }
+      }
     },
   };
 };
