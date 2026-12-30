@@ -1163,7 +1163,11 @@ describe('When using Actions service utilities', () => {
 
     const successful = buildAgentState({ isCompleted: true, wasSuccessful: true });
     const failed = buildAgentState({ isCompleted: true, wasSuccessful: false });
-    const canceled = buildAgentState({ isCompleted: true, wasSuccessful: false, wasCanceled: true });
+    const canceled = buildAgentState({
+      isCompleted: true,
+      wasSuccessful: false,
+      wasCanceled: true,
+    });
     const pending = buildAgentState();
     const expired = buildAgentState({ isExpired: true });
 
