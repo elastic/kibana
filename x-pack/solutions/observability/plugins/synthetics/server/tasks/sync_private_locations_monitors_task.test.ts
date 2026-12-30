@@ -1668,6 +1668,26 @@ describe('runTasksForPrivateLocations', () => {
     );
   });
 
+  it('keeps scheduling the remaining locations when one fails to schedule', async () => {
+    mockTaskManagerStart.schedule.mockRejectedValueOnce(new Error('schedule failed'));
+
+    await expect(
+      runTasksForPrivateLocations({
+        server: mockServerSetup as any,
+        privateLocationIds: ['pl-1', 'pl-2'],
+      })
+    ).resolves.toBeUndefined();
+
+    expect(mockTaskManagerStart.schedule).toHaveBeenCalledTimes(2);
+    expect(mockTaskManagerStart.schedule).toHaveBeenLastCalledWith(
+      expect.objectContaining({ state: { privateLocationId: 'pl-2' } })
+    );
+    expect(mockLogger.error).toHaveBeenCalledWith(
+      expect.stringContaining('Failed to schedule sync for private location [pl-1]'),
+      expect.anything()
+    );
+  });
+
   it('does not query task manager when given no locations', async () => {
     await runTasksForPrivateLocations({ server: mockServerSetup as any, privateLocationIds: [] });
 

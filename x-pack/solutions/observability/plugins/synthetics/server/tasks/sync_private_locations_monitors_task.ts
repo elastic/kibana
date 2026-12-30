@@ -763,6 +763,15 @@ export const runTasksForPrivateLocations = async ({
   }
   const idleTasks = await fetchIdlePerLocationSyncTasks(server);
   for (const privateLocationId of privateLocationIds) {
-    await schedulePerLocationSync({ server, privateLocationId, idleTasks });
+    // One location failing to schedule must not stop the others, or the clean up that
+    // called this: its deletions of leftovers on unaffected locations still need to run.
+    try {
+      await schedulePerLocationSync({ server, privateLocationId, idleTasks });
+    } catch (error) {
+      server.logger.error(
+        `[SyncPrivateLocationMonitorsTask] Failed to schedule sync for private location [${privateLocationId}]: ${error.message}`,
+        { error }
+      );
+    }
   }
 };
