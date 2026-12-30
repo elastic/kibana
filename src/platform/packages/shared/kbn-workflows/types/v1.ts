@@ -483,36 +483,75 @@ const MAX_BULK_CREATE_WORKFLOWS = 500;
 
 export const CreateWorkflowCommandSchema = lazySchema(() =>
   z.object({
-    yaml: z.string().max(MAX_WORKFLOW_YAML_LENGTH),
-    access_control: workflowAccessControlSchema.optional(),
+    yaml: z.string().max(MAX_WORKFLOW_YAML_LENGTH).describe('Workflow definition in YAML format.'),
+    access_control: workflowAccessControlSchema
+      .optional()
+      .meta({ openapi: { availability: { stability: 'tech_preview', since: '9.7.0' } } })
+      .describe(
+        'Sharing and access control settings for the workflow. When omitted, defaults to `public`, or `private` (owner-only) when `settings.run_as` is `owner`.'
+      ),
     id: z
       .string()
       .min(HUMAN_READABLE_ID_MIN_LENGTH)
       .max(HUMAN_READABLE_ID_MAX_LENGTH)
       .regex(HUMAN_READABLE_ID_PATTERN)
-      .optional(),
+      .optional()
+      .describe('Optional custom workflow ID. When omitted, Kibana generates a unique ID.'),
   })
 );
 export type CreateWorkflowCommand = z.input<typeof CreateWorkflowCommandSchema>;
 
-export const BulkCreateWorkflowsCommandSchema = z.object({
-  workflows: z.array(CreateWorkflowCommandSchema).max(MAX_BULK_CREATE_WORKFLOWS),
-});
+export const BulkCreateWorkflowsCommandSchema = lazySchema(() =>
+  z.object({
+    workflows: z
+      .array(CreateWorkflowCommandSchema)
+      .max(MAX_BULK_CREATE_WORKFLOWS)
+      .describe('List of workflows to create in this batch.'),
+  })
+);
 
 export type BulkCreateWorkflowsCommand = z.input<typeof BulkCreateWorkflowsCommandSchema>;
 
+const buildUpdateManagedWorkflowFields = () => ({
+  name: z.string().describe('Display name of the workflow.'),
+  description: z.string().optional().describe('Human-readable description of the workflow.'),
+  enabled: z.boolean().describe('Whether the workflow is enabled and eligible to run.'),
+  tags: z.array(z.string()).describe('Tags used to organize and filter the workflow.'),
+  yaml: z.string().max(MAX_WORKFLOW_YAML_LENGTH).describe('Workflow definition in YAML format.'),
+  version: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .meta({ openapi: { availability: { stability: 'stable', since: '9.7.0' } } })
+    .describe(
+      'Expected workflow definition version for optimistic concurrency control. Returns `409 Conflict` if the stored version differs. Does not advance on sharing-only (`access_control`) updates; use `if_last_updated_at` to detect those.'
+    ),
+  // Definition versions intentionally do not advance for ACL-only updates.
+  if_last_updated_at: z
+    .string()
+    .max(64)
+    .optional()
+    .meta({ openapi: { availability: { stability: 'stable', since: '9.7.0' } } })
+    .describe(
+      'Expected `lastUpdatedAt` ISO-8601 timestamp for optimistic concurrency control. Returns `409 Conflict` if the workflow was modified since this timestamp, including sharing-only (`access_control`) updates that do not increment `version`.'
+    ),
+});
+
 export const UpdateWorkflowCommandSchema = lazySchema(() =>
   z.object({
-    name: z.string(),
-    description: z.string().optional(),
-    enabled: z.boolean(),
-    tags: z.array(z.string()),
-    yaml: z.string().max(MAX_WORKFLOW_YAML_LENGTH),
-    access_control: workflowAccessControlSchema.optional(),
-    version: z.number().int().min(1).optional(),
-    // Definition versions intentionally do not advance for ACL-only updates.
-    if_last_updated_at: z.string().max(64).optional(),
+    ...buildUpdateManagedWorkflowFields(),
+    access_control: workflowAccessControlSchema
+      .optional()
+      .meta({ openapi: { availability: { stability: 'tech_preview', since: '9.7.0' } } })
+      .describe(
+        'Updated sharing and access control settings. When omitted, existing sharing settings are kept, except when entering `owner` Run as mode, which resets access to `private` (owner-only).'
+      ),
   })
+);
+
+export const UpdateManagedWorkflowCommandSchema = lazySchema(() =>
+  z.object(buildUpdateManagedWorkflowFields())
 );
 
 export type UpdateWorkflowCommand = Partial<z.input<typeof UpdateWorkflowCommandSchema>>;

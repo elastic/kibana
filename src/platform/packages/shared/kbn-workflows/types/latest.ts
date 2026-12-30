@@ -101,6 +101,7 @@ export {
   NonTerminalExecutionStatuses,
   ConcurrencySlotOccupyingExecutionStatuses,
   SearchWorkflowCommandSchema,
+  UpdateManagedWorkflowCommandSchema,
   UpdateWorkflowCommandSchema,
   // shared constants
   MAX_WORKFLOW_YAML_LENGTH,

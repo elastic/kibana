@@ -70,7 +70,7 @@ const createRequest: typeof httpServerMock.createKibanaRequest = (options = {}) 
   httpServerMock.createKibanaRequest({ spaceId: asSpaceId('default-space'), ...options });
 
 describe('Workflow routes', () => {
-  let routeHandlers: Record<string, { handler: (...args: any[]) => Promise<any> }>;
+  let routeHandlers: Record<string, { config?: any; handler: (...args: any[]) => Promise<any> }>;
   let routeSecurity: Record<string, unknown>;
   let mockApi: Record<string, jest.Mock>;
   const getTriggerQuotaUsage = jest.fn();
@@ -117,8 +117,9 @@ describe('Workflow routes', () => {
     const createVersionedRoute = (method: string, path: string) => ({
       addVersion: jest
         .fn()
-        .mockImplementation((_config: unknown, handler: (...args: any[]) => Promise<any>) => {
+        .mockImplementation((config: unknown, handler: (...args: any[]) => Promise<any>) => {
           routeHandlers[`${method}:${path}`] = {
+            config,
             handler: async (context, request, response) => {
               request.authzResult ??= defaultAuthzResult;
               return handler(context, request, response);
@@ -612,6 +613,13 @@ describe('Workflow routes', () => {
 
     it('should register route handler', () => {
       expect(routeHandlers[key]).toBeDefined();
+    });
+
+    it('should omit access_control from the managed update body schema', () => {
+      const bodySchema = routeHandlers[key].config.validate.request.body;
+      expect(bodySchema.shape).not.toHaveProperty('access_control');
+      expect(bodySchema.shape).toHaveProperty('version');
+      expect(bodySchema.shape).toHaveProperty('if_last_updated_at');
     });
 
     it('should call api.updateWorkflow with managed mutation enabled', async () => {
