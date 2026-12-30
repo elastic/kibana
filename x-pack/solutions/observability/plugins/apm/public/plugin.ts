@@ -105,6 +105,7 @@ import { getLazyAPMPolicyCreateExtension } from './components/fleet_integration/
 import { getLazyAPMPolicyEditExtension } from './components/fleet_integration/lazy_apm_policy_edit_extension';
 import { APMServiceDetailLocator } from './locator/service_detail_locator';
 import { featureCatalogueEntry } from './feature_catalogue_entry';
+import { getTracesPageHref } from './services/get_traces_page_href';
 import type { ITelemetryClient } from './services/telemetry';
 import { TelemetryService } from './services/telemetry';
 import type { ApmCoreSetup } from './components/alerting/utils/create_lazy_component_with_context';
@@ -436,6 +437,16 @@ export class ApmPlugin implements Plugin<ApmPluginSetup, ApmPluginStart> {
           await import('./services/rest/fetch_latency_overall_span_distribution');
         return fetchLatencyOverallSpanDistribution(params, signal);
       },
+    });
+
+    plugins.discoverShared.features.registry.register({
+      id: 'observability-traces-fetch-tail-sampling-status',
+      fetchTailSamplingStatus: async (signal) => {
+        const { fetchTailSamplingStatus } =
+          await import('./services/rest/fetch_tail_sampling_status');
+        return fetchTailSamplingStatus(signal);
+      },
+      getTracesPageHref: (range) => getTracesPageHref(core.http.basePath, range),
     });
 
     const { observabilityRuleTypeRegistry } = plugins.observability;
