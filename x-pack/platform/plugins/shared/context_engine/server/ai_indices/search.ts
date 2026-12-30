@@ -44,7 +44,6 @@ export interface AiIndexSearchResult {
 type Row = Record<string, KiJsonValue | undefined>;
 
 const BACKING_INDEX_PATTERN = /^\.ds-(.+)-\d{4}\.\d{2}\.\d{2}-\d+$/;
-const MAX_MISSING_INDEX_RETRIES = 3;
 
 const assertSearchScope = ({
   spaceId,
@@ -76,12 +75,7 @@ const probeReadable = async ({
   logger: Logger;
 }): Promise<ProbedAiIndex[]> => {
   try {
-    const probed = await probeAiIndices({ esClient, aiIndices, logger });
-    const throttled = probed.find(({ failure }) => failure?.throttled);
-    if (throttled?.failure) {
-      throw new AiIndexThrottledError(throttled.failure.reason);
-    }
-    return probed;
+    return await probeAiIndices({ esClient, aiIndices, logger });
   } catch (error) {
     if (isResponseError(error) && error.statusCode === 403) {
       logger.debug(`AI index search skipped: no readable AI index (${error.message})`);
@@ -122,7 +116,13 @@ export const searchAiIndices = async (
   if (params.size <= 0 || params.aiIndexIds?.length === 0) {
     return [];
   }
+  return searchReadableIndices(params, { retryMissingIndex: true });
+};
 
+const searchReadableIndices = async (
+  params: SearchAiIndicesParams,
+  { retryMissingIndex }: { retryMissingIndex: boolean }
+): Promise<AiIndexSearchResult[]> => {
   const { esClient, aiIndexService, logger, spaceId, userId, query, size, aiIndexIds } = params;
   const registry =
     aiIndexIds === undefined
@@ -139,55 +139,19 @@ export const searchAiIndices = async (
   }
   const probed = await probeReadable({ esClient, aiIndices: selected, logger });
 
+  const throttled = probed.find(({ failure }) => failure?.throttled);
+  if (throttled?.failure) {
+    throw new AiIndexThrottledError(throttled.failure.reason);
+  }
+
   const targetsByDest = new Map<string, AiIndexSearchTarget>();
   for (const { aiIndex, failure, missing } of probed) {
     if (failure === undefined && !missing && !targetsByDest.has(aiIndex.dest.value)) {
       targetsByDest.set(aiIndex.dest.value, aiIndex);
     }
   }
-  let response: QueryAiIndicesResponse | undefined;
-  let reprobed = false;
-  for (let attempt = 0; targetsByDest.size > 0; attempt++) {
-    const targets = [...targetsByDest.values()];
-    try {
-      response = await executeAiIndexQuery({
-        esClient,
-        spaceId,
-        query: buildHybridQuery(targets, size),
-        params: { query },
-        limit: size,
-        user_id: userId,
-        aiIndexDests: targets.map(({ dest }) => dest),
-        allowPartialResults: false,
-      });
-      break;
-    } catch (error) {
-      if (attempt >= MAX_MISSING_INDEX_RETRIES) {
-        throw error;
-      }
-      if (isNotFoundError(error) && error.body?.error?.type === 'index_not_found_exception') {
-        targetsByDest.delete(error.body.error.index);
-      } else if (isEsqlUnknownIndexError(error)) {
-        if (targets.length === 1) {
-          return [];
-        }
-        if (reprobed) {
-          throw error;
-        }
-        reprobed = true;
-        const refreshed = await probeReadable({ esClient, aiIndices: targets, logger });
-        for (const { aiIndex, missing } of refreshed) {
-          if (missing) {
-            targetsByDest.delete(aiIndex.dest.value);
-          }
-        }
-      }
-      if (targetsByDest.size === targets.length) {
-        throw error;
-      }
-    }
-  }
-  if (!response) {
+  const targets = [...targetsByDest.values()];
+  if (targets.length === 0) {
     return [];
   }
 
@@ -203,6 +167,36 @@ export const searchAiIndices = async (
     const stream = streamName !== undefined ? targetsByDest.get(streamName) : undefined;
     return stream?.dest.type === 'data_stream' ? stream.id : undefined;
   };
+
+  let response: QueryAiIndicesResponse;
+  try {
+    response = await executeAiIndexQuery({
+      esClient,
+      spaceId,
+      query: buildHybridQuery(targets, size),
+      params: { query },
+      limit: size,
+      user_id: userId,
+      aiIndexDests: targets.map(({ dest }) => dest),
+      allowPartialResults: false,
+    });
+  } catch (error) {
+    const unknownIndex = isEsqlUnknownIndexError(error);
+    const missingIndex =
+      isNotFoundError(error) && error.body?.error?.type === 'index_not_found_exception';
+    if (unknownIndex || missingIndex) {
+      if (targets.length === 1) {
+        return [];
+      }
+      if (retryMissingIndex) {
+        return searchReadableIndices(params, { retryMissingIndex: false });
+      }
+      if (unknownIndex) {
+        return [];
+      }
+    }
+    throw error;
+  }
 
   return toRows(response).flatMap((row): AiIndexSearchResult[] => {
     const aiIndexId = resolveAiIndexId(nonEmptyString(row._index));

@@ -408,162 +408,85 @@ describe('searchAiIndices', () => {
   });
 
   describe('query errors', () => {
-    const missingIndex = (index: string) =>
-      new errors.ResponseError(
-        elasticsearchClientMock.createApiResponse({
-          statusCode: 404,
-          body: {
-            error: {
-              type: 'index_not_found_exception',
-              index,
-              reason: `no such index [${index}]`,
-            },
-          },
-        })
-      );
-
-    const unknownIndex = new errors.ResponseError(
+    const missingIndex = new errors.ResponseError(
       elasticsearchClientMock.createApiResponse({
-        statusCode: 400,
+        statusCode: 404,
         body: {
-          error: { type: 'verification_exception', reason: 'Unknown index [ai-index-idx-plain]' },
+          error: {
+            type: 'index_not_found_exception',
+            reason: `no such index [${PLAIN.dest.value}]`,
+          },
         },
       })
     );
 
-    it.each([
-      ['wildcard', undefined],
-      ['explicit', [PLAIN.id, STREAM.id]],
-    ] as const)(
-      'drops a named 404 without another probe for %s selection',
-      async (_, aiIndexIds) => {
-        givenAiIndices(PLAIN, STREAM);
-        esClient.esql.query.mockRejectedValueOnce(missingIndex(PLAIN.dest.value));
-        mockRows(row(PLAIN.dest.value, 'stale'), row(STREAM_BACKING, 'kept'));
-
-        await expect(resultSources({ aiIndexIds })).resolves.toEqual([['kept', 'stream']]);
-        expect(probeAiIndicesMock).toHaveBeenCalledTimes(1);
-        expect(
-          aiIndexIds ? aiIndexService.listByIds : aiIndexService.listSearchTargets
-        ).toHaveBeenCalledTimes(1);
-        expect(esClient.esql.query).toHaveBeenCalledTimes(2);
-        expect(esClient.esql.query.mock.calls[1][0].query).not.toContain(PLAIN.dest.value);
-      }
-    );
-
-    it('removes successive missing destinations without probing again', async () => {
-      givenAiIndices(PLAIN, STREAM, OTHER_PLAIN);
-      esClient.esql.query
-        .mockRejectedValueOnce(missingIndex(STREAM.dest.value))
-        .mockRejectedValueOnce(missingIndex(OTHER_PLAIN.dest.value));
-      mockRows(row(PLAIN.dest.value, 'kept'));
-
-      await expect(resultSources()).resolves.toEqual([['kept', 'plain']]);
-      expect(probeAiIndicesMock).toHaveBeenCalledTimes(1);
-      expect(esClient.esql.query.mock.calls[1][0].query).toContain(
-        `FROM "${PLAIN.dest.value}", "${OTHER_PLAIN.dest.value}" METADATA`
-      );
-      expect(esClient.esql.query.mock.calls[2][0].query).toContain(
-        `FROM "${PLAIN.dest.value}" METADATA`
-      );
-    });
-
-    it('re-probes only distinct remaining destinations on an ambiguous error', async () => {
-      const duplicate = aiIndex('duplicate', 'index', PLAIN.dest.value);
-      const indices = [PLAIN, duplicate, STREAM, OTHER_PLAIN];
-      givenAiIndices(...indices);
-      probeAiIndicesMock.mockResolvedValueOnce(indices.map((entry) => ({ aiIndex: entry })));
-      givenProbes({ aiIndex: PLAIN, missing: true }, { aiIndex: STREAM });
-      esClient.esql.query
-        .mockRejectedValueOnce(missingIndex(OTHER_PLAIN.dest.value))
-        .mockRejectedValueOnce(unknownIndex);
-      mockRows(row(STREAM_BACKING, 'kept'));
-
-      const aiIndexIds = indices.map(({ id }) => id);
-      await expect(resultSources({ aiIndexIds })).resolves.toEqual([['kept', 'stream']]);
-      expect(aiIndexService.listByIds).toHaveBeenCalledTimes(1);
-      expect(probeAiIndicesMock).toHaveBeenNthCalledWith(2, {
-        esClient,
-        logger,
-        aiIndices: [PLAIN, STREAM],
-      });
-      expect(esClient.esql.query.mock.calls[2][0].query).toContain(
-        `FROM "${STREAM.dest.value}" METADATA`
-      );
-    });
-
-    it('returns nothing when the re-probe finds all destinations missing', async () => {
+    it('re-probes destinations when a backing index disappears after the first probe', async () => {
       givenAiIndices(PLAIN, STREAM);
       probeAiIndicesMock.mockResolvedValueOnce([{ aiIndex: PLAIN }, { aiIndex: STREAM }]);
-      givenProbes({ aiIndex: PLAIN, missing: true }, { aiIndex: STREAM, missing: true });
-      esClient.esql.query.mockRejectedValue(unknownIndex);
+      givenProbes({ aiIndex: PLAIN, missing: true }, { aiIndex: STREAM });
+      esClient.esql.query.mockRejectedValueOnce(missingIndex);
+      mockRows(row(STREAM_BACKING, 'kept'));
 
-      await expect(searchAiIndices(baseParams)).resolves.toEqual([]);
-      expect(esClient.esql.query).toHaveBeenCalledTimes(1);
-    });
-
-    it('propagates an ambiguous error when the probe cannot narrow the query', async () => {
-      givenAiIndices(PLAIN, STREAM);
-      esClient.esql.query.mockRejectedValue(unknownIndex);
-
-      await expect(searchAiIndices(baseParams)).rejects.toBe(unknownIndex);
-      expect(probeAiIndicesMock).toHaveBeenCalledTimes(2);
-      expect(esClient.esql.query).toHaveBeenCalledTimes(1);
-    });
-
-    it('re-probes at most once even if a second ambiguous error occurs', async () => {
-      givenAiIndices(PLAIN, STREAM, OTHER_PLAIN);
-      probeAiIndicesMock.mockResolvedValueOnce([
-        { aiIndex: PLAIN },
-        { aiIndex: STREAM },
-        { aiIndex: OTHER_PLAIN },
-      ]);
-      givenProbes({ aiIndex: PLAIN, missing: true }, { aiIndex: STREAM }, { aiIndex: OTHER_PLAIN });
-      esClient.esql.query.mockRejectedValue(unknownIndex);
-
-      await expect(searchAiIndices(baseParams)).rejects.toBe(unknownIndex);
-      expect(probeAiIndicesMock).toHaveBeenCalledTimes(2);
+      await expect(resultSources()).resolves.toEqual([['kept', 'stream']]);
       expect(esClient.esql.query).toHaveBeenCalledTimes(2);
+      expect(esClient.esql.query.mock.calls[1][0].query).not.toContain(PLAIN.dest.value);
     });
 
-    it('propagates a 404 naming an unrelated destination', async () => {
-      givenAiIndices(PLAIN);
-      const unrelated = missingIndex(`${PLAIN.dest.value}-other`);
-      esClient.esql.query.mockRejectedValue(unrelated);
+    it('refreshes the requested IDs in the same space when an index leaves it', async () => {
+      givenAiIndices(STREAM);
+      aiIndexService.listByIds.mockResolvedValueOnce([PLAIN, STREAM]);
+      esClient.esql.query.mockRejectedValueOnce(
+        new errors.ResponseError(
+          elasticsearchClientMock.createApiResponse({
+            statusCode: 400,
+            body: {
+              error: {
+                type: 'verification_exception',
+                reason: `Unknown index [${PLAIN.dest.value}]`,
+              },
+            },
+          })
+        )
+      );
+      mockRows(row(STREAM_BACKING, 'kept'));
 
-      await expect(searchAiIndices(baseParams)).rejects.toBe(unrelated);
-      expect(probeAiIndicesMock).toHaveBeenCalledTimes(1);
+      const aiIndexIds = [PLAIN.id, STREAM.id];
+      await expect(resultSources({ aiIndexIds })).resolves.toEqual([['kept', 'stream']]);
+      expect(aiIndexService.listByIds).toHaveBeenNthCalledWith(2, aiIndexIds, baseParams.spaceId);
+      expect(esClient.esql.query.mock.calls[1][0].query).not.toContain(PLAIN.dest.value);
     });
 
     it('returns nothing when the only destination disappears', async () => {
       givenAiIndices(PLAIN);
-      esClient.esql.query.mockRejectedValue(missingIndex(PLAIN.dest.value));
+      esClient.esql.query.mockRejectedValue(missingIndex);
 
       await expect(searchAiIndices(baseParams)).resolves.toEqual([]);
       expect(esClient.esql.query).toHaveBeenCalledTimes(1);
     });
 
-    it('counts the re-probe retry towards the three-retry limit', async () => {
-      const fourth = aiIndex('fourth', 'index', 'ai-index-idx-fourth');
-      const fifth = aiIndex('fifth', 'index', 'ai-index-idx-fifth');
-      const indices = [PLAIN, STREAM, OTHER_PLAIN, fourth, fifth];
-      givenAiIndices(...indices);
-      probeAiIndicesMock.mockResolvedValueOnce(indices.map((entry) => ({ aiIndex: entry })));
-      givenProbes(...indices.map((entry) => ({ aiIndex: entry, missing: entry === PLAIN })));
-      const lastError = missingIndex(fourth.dest.value);
-      esClient.esql.query
-        .mockRejectedValueOnce(unknownIndex)
-        .mockRejectedValueOnce(missingIndex(STREAM.dest.value))
-        .mockRejectedValueOnce(missingIndex(OTHER_PLAIN.dest.value))
-        .mockRejectedValueOnce(lastError);
+    it('limits retries when destinations keep disappearing', async () => {
+      givenAiIndices(PLAIN, STREAM);
+      esClient.esql.query.mockRejectedValue(missingIndex);
 
-      await expect(searchAiIndices(baseParams)).rejects.toBe(lastError);
-      expect(esClient.esql.query).toHaveBeenCalledTimes(4);
+      await expect(searchAiIndices(baseParams)).rejects.toBe(missingIndex);
+      expect(esClient.esql.query).toHaveBeenCalledTimes(2);
     });
 
     it('returns nothing when ES|QL reports an unknown index', async () => {
       givenAiIndices(PLAIN);
-      esClient.esql.query.mockRejectedValue(unknownIndex);
+      esClient.esql.query.mockRejectedValue(
+        new errors.ResponseError(
+          elasticsearchClientMock.createApiResponse({
+            statusCode: 400,
+            body: {
+              error: {
+                type: 'verification_exception',
+                reason: 'Unknown index [ai-index-idx-plain]',
+              },
+            },
+          })
+        )
+      );
 
       await expect(searchAiIndices(baseParams)).resolves.toEqual([]);
     });
