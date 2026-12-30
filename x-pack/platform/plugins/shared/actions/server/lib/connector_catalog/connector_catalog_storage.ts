@@ -18,6 +18,7 @@ import {
 import type {
   CatalogRequestOptions,
   ConnectorCatalogStorage,
+  StoredCatalogAsset,
   StoredCatalogDefinition,
 } from './types';
 
@@ -28,6 +29,10 @@ interface ManifestSource {
 
 interface DefinitionSource extends StoredCatalogDefinition {
   type: 'definition';
+}
+
+interface AssetSource extends StoredCatalogAsset {
+  type: 'asset';
 }
 
 const INDEX_NOT_FOUND_ERROR_TYPE = 'index_not_found_exception';
@@ -166,6 +171,38 @@ export const createConnectorCatalogStorage = ({
           }
           const { connectorId, version, yaml, contentHash, catalogVersion } = doc._source;
           return [{ connectorId, version, yaml, contentHash, catalogVersion }];
+        });
+      } catch (error) {
+        if (isResponseErrorWithStatus(error, 404)) {
+          return [];
+        }
+        throw error;
+      }
+    },
+
+    getAssets: async (sha256s, { signal }: CatalogRequestOptions = {}) => {
+      if (sha256s.length === 0) {
+        return [];
+      }
+      try {
+        const response = await esClient.mget<AssetSource>(
+          { index: CONNECTOR_TYPE_CATALOG_INDEX, ids: sha256s.map(getCatalogAssetDocId) },
+          { signal }
+        );
+        return response.docs.flatMap((doc) => {
+          if ('error' in doc) {
+            if (doc.error.type === INDEX_NOT_FOUND_ERROR_TYPE) {
+              return [];
+            }
+            throw new Error(
+              `Failed to read connector catalog asset "${doc._id}": ${doc.error.type}: ${doc.error.reason}`
+            );
+          }
+          if (!doc.found || !doc._source) {
+            return [];
+          }
+          const { sha256, content } = doc._source;
+          return [{ sha256, content }];
         });
       } catch (error) {
         if (isResponseErrorWithStatus(error, 404)) {

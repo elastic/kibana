@@ -1,0 +1,98 @@
+# Routes on custom fields, to go with `traffic --fields assets/fields/routing_cases.yaml`:
+# log records of VIP customers and audit records get their own data streams, and so do
+# audit documents. The cases of that file are what these conditions match, so the counts
+# `traffic` prints per case are the counts of these data streams.
+sources:
+  - id: shop-telemetry
+    type: otlp
+    supported_telemetry: [logs, metrics, traces]
+  - id: shop-prometheus
+    type: prometheus_remote_write
+    supported_telemetry: [metrics]
+  - id: business-events
+    type: async_bulk
+    supported_telemetry: [docs]
+destinations:
+  - id: es-all
+    description: Everything no route singled out.
+    type: elasticsearch
+    supported_telemetry: [logs, metrics, traces]
+    config:
+      - name: index
+        telemetry: [logs]
+        value: logs-shop.otel-default
+      - name: index
+        telemetry: [metrics]
+        value: metrics-shop.otel-default
+      - name: index
+        telemetry: [traces]
+        value: traces-shop.otel-default
+      - name: api_key
+        value: { credential: es-all-api-key }
+  - id: es-vip
+    description: Log records of VIP customers.
+    type: elasticsearch
+    supported_telemetry: [logs]
+    config:
+      - name: index
+        value: logs-shop.otel-vip
+      - name: api_key
+        value: { credential: es-vip-api-key }
+  - id: es-audit
+    description: Log records marked for audit.
+    type: elasticsearch
+    supported_telemetry: [logs]
+    config:
+      - name: index
+        value: logs-shop.otel-audit
+      - name: api_key
+        value: { credential: es-audit-api-key }
+  - id: es-events
+    description: Business events written with the bulk API.
+    type: elasticsearch
+    supported_telemetry: [docs]
+    config:
+      - name: index
+        value: logs-events.all-default
+      - name: api_key
+        value: { credential: es-events-api-key }
+  - id: es-events-audit
+    description: Business events marked for audit.
+    type: elasticsearch
+    supported_telemetry: [docs]
+    config:
+      - name: index
+        value: logs-events.audit-default
+      - name: api_key
+        value: { credential: es-events-audit-api-key }
+pipelines:
+  - id: logs
+    supported_telemetry: [logs]
+    config:
+      - name: sources
+        value: [shop-telemetry]
+      - name: routes
+        value:
+          - when: 'attributes["customer.tier"] == "vip"'
+            destinations: [es-vip]
+          - when: 'attributes["event.kind"] == "audit"'
+            destinations: [es-audit]
+          - destinations: [es-all]
+  - id: rest
+    supported_telemetry: [metrics, traces]
+    config:
+      - name: sources
+        value: [shop-telemetry, shop-prometheus]
+      - name: routes
+        value:
+          - destinations: [es-all]
+  - id: events
+    supported_telemetry: [docs]
+    config:
+      - name: sources
+        value: [business-events]
+      - name: routes
+        value:
+          - when: 'body["event.kind"] == "audit"'
+            destinations: [es-events-audit]
+          - destinations: [es-events]

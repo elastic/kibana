@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
+import { WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID } from '@kbn/workflows/common/constants';
 import { WorkflowExecutionsPage } from './executions_page';
 import { EXECUTION_TABLE_DEFAULT_PAGE_SIZE } from './workflow_executions_page_constants';
 import { createStartServicesMock } from '../../mocks';
@@ -93,5 +94,52 @@ describe('WorkflowExecutionsPage', () => {
     });
     expect(screen.getByTestId('workflowExecutionFlyout')).toHaveTextContent('exec-1');
     expect(mockSetSelectedExecution).not.toHaveBeenCalled();
+  });
+
+  it('clears the selected execution on the first Run as mode filter change', async () => {
+    mockUseWorkflowUrlState.mockReturnValue({
+      selectedExecutionId: 'exec-1',
+      setSelectedExecution: mockSetSelectedExecution,
+    });
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('workflowExecutionsRunAsModeFilter')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByTestId('workflowExecutionsRunAsModeFilter'), {
+      target: { value: 'initiator' },
+    });
+
+    expect(mockSetSelectedExecution).toHaveBeenCalledWith(null, { replace: true });
+  });
+
+  it('omits executor fields from the SearchBar data view when workflows:ui:showExecutor is false', async () => {
+    const services = createStartServicesMock();
+    services.spaces.getActiveSpace = jest.fn().mockResolvedValue({ id: 'default' });
+    services.settings.client.get.mockImplementation(((key: string, defaultValue?: unknown) =>
+      key === WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID ? false : defaultValue) as any);
+    let receivedFieldNames: string[] = [];
+    services.unifiedSearch.ui.SearchBar = ({ indexPatterns }: any) => {
+      receivedFieldNames = Object.keys(indexPatterns?.[0]?.fields?.toSpec?.() ?? {});
+      return <div data-test-subj="searchBarStub" />;
+    };
+    jest.mocked(services.http.get).mockResolvedValue({
+      results: [],
+      page: 1,
+      size: EXECUTION_TABLE_DEFAULT_PAGE_SIZE,
+      total: 0,
+    });
+
+    render(<WorkflowExecutionsPage />, { wrapper: getTestProvider({ services }) });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('searchBarStub')).toBeInTheDocument();
+    });
+    expect(receivedFieldNames).not.toContain('executedBy');
+    expect(receivedFieldNames).not.toContain('executedByUser.name');
+    expect(receivedFieldNames).not.toContain('effectiveIdentity.profileUid');
+    expect(receivedFieldNames).toContain('effectiveIdentity.mode');
   });
 });

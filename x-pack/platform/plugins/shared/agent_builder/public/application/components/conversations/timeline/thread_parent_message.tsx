@@ -19,7 +19,7 @@ import { executionTerminatedToResponse } from './items/execution_terminated_even
 import { resolveParentReference } from './parent_reference';
 import { ChatMessageText } from './response/chat_message_text';
 import { isCompletedTurn, isFailedTurn } from './timeline_item_utils';
-import { TURN_COLUMN_GUTTER, turnAvatarColumnWidth } from './turn_content_inset';
+import { turnAvatarColumnWidth, turnColumnGap } from './turn_content_inset';
 import type { AgentTurnItem } from './types';
 import { useHoverOrFocus } from './use_hover_or_focus';
 
@@ -28,6 +28,10 @@ interface ThreadParentMessageProps {
   cutEventId: string;
   agent?: AgentDefinition | null;
 }
+
+const rowStyles = ({ euiTheme }: UseEuiTheme) => css`
+  column-gap: ${turnColumnGap(euiTheme)};
+`;
 
 const avatarColumnStyles = ({ euiTheme }: UseEuiTheme) => css`
   min-inline-size: ${turnAvatarColumnWidth(euiTheme)};
@@ -130,7 +134,8 @@ const ThreadParentMessageComponent = ({
   return (
     <div data-test-subj="agentBuilderThreadParentMessage">
       <EuiFlexGroup
-        gutterSize={TURN_COLUMN_GUTTER}
+        gutterSize="none"
+        css={rowStyles}
         alignItems="flexStart"
         responsive={false}
         {...handlers}
@@ -145,12 +150,7 @@ const ThreadParentMessageComponent = ({
         <EuiFlexItem grow={true} css={contentColumnStyles}>
           <EuiFlexGroup direction="column" gutterSize="xs">
             {agent && (
-              <AuthorHeader
-                name={agent.name}
-                showAgentBadge
-                origin={parentTurn.origin}
-                isActive={isActive}
-              />
+              <AuthorHeader name={agent.name} origin={parentTurn.origin} isActive={isActive} />
             )}
             {body}
           </EuiFlexGroup>
