@@ -19,6 +19,10 @@ jest.mock('../../../../unit_stats/state_management/use_stats_manager', () => ({
   useDestinationStats: (id: string | undefined) => mockUseDestinationStats(id),
 }));
 
+jest.mock('../activity/use_is_awaiting_activity', () => ({
+  useIsAwaitingActivity: () => false,
+}));
+
 const ELASTICSEARCH_NODE_DATA: DestinationNodeData = {
   title: 'logs-stuff',
   subtitle: 'Auto',
@@ -72,9 +76,7 @@ describe('DestinationNode', () => {
 
     expect(mockUseDestinationStats).toHaveBeenCalledWith(undefined);
     expect(mockUseDestinationStats).not.toHaveBeenCalledWith('es-prod');
-    expect(screen.getByTestId('streamsCanvasDestinationNotFlowing').textContent).toBe(
-      'Data not flowing in'
-    );
+    expect(isShown('streamsCanvasDestinationRate')).toBe(false);
   });
 
   it('shows the stats footer of a remote Elasticsearch destination, without an index count', () => {

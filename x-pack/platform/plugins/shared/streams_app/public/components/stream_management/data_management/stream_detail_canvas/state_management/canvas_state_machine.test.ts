@@ -31,6 +31,7 @@ import {
 } from '../../../../streams_layout/destinations/destination_models';
 import { EMPTY_DESTINATION_CREATION_FORM } from '../../../../streams_layout/destinations/types';
 import { s3CredentialNames } from '../../../../streams_layout/destinations/s3_destination_models';
+import { AWAITING_ACTIVITY_PERIOD_MS } from '../activity/awaiting_activity';
 import {
   canvasStateMachine,
   createCanvasMachineImplementations,
@@ -1973,5 +1974,218 @@ describe('canvas save diagnostics', () => {
     });
     ref?.send({ type: 'flyout.save' });
     expect(canvas.getSnapshot().context.routingDiagnostics).toEqual([]);
+  });
+});
+
+describe('canvas awaiting activity', () => {
+  const SAVED_AT = 1_000_000;
+  const archive: UnitDestination = {
+    id: 'archive',
+    type: 'elasticsearch',
+    supported_telemetry: ['logs'],
+  };
+
+  const unitWithArchive = (): Unit => {
+    const unit = loadedUnit();
+    unit.unit.destinations.push(archive);
+    return unit;
+  };
+
+  const connectToArchive = (unit: Unit): Unit =>
+    connectLine(unit, { kind: 'source', id: 'src' }, { kind: 'destination', id: 'archive' });
+
+  /** Adds the archive to a unit that does not have it, and feeds it from the source. */
+  const stageArchive = (unit: Unit): Unit =>
+    connectToArchive(withUnitDestinations(unit, [...getUnitDestinations(unit), archive]));
+
+  let now: jest.SpyInstance<number, []>;
+
+  beforeEach(() => {
+    now = jest.spyOn(Date, 'now').mockReturnValue(SAVED_AT);
+  });
+
+  afterEach(() => {
+    now.mockRestore();
+  });
+
+  it('records nothing for a load', async () => {
+    const { canvas } = startCanvas(async (unit) => unit);
+    await waitForUnitReady(canvas);
+
+    expect(canvas.getSnapshot().context.awaitingActivity).toBeUndefined();
+    canvas.stop();
+  });
+
+  it('records a destination that a save adds and feeds, with the save time', async () => {
+    const saved = loadedUnit();
+    const { canvas } = startCanvas(async (unit) => unit, saved);
+    await waitForUnitReady(canvas);
+
+    canvas.send({ type: 'unit.stage', unitDefinition: stageArchive(saved) });
+    canvas.send({ type: 'unit.save' });
+    await waitForUnitReady(canvas);
+
+    expect(canvas.getSnapshot().context.awaitingActivity).toEqual({
+      source: {},
+      destination: { archive: SAVED_AT },
+      processing: {},
+    });
+    canvas.stop();
+  });
+
+  it('ends the wait of a destination when a later save leaves it with no source', async () => {
+    const saved = unitWithArchive();
+    const { canvas } = startCanvas(async (unit) => unit, saved);
+    await waitForUnitReady(canvas);
+
+    canvas.send({ type: 'unit.stage', unitDefinition: connectToArchive(saved) });
+    canvas.send({ type: 'unit.save' });
+    await waitForUnitReady(canvas);
+    expect(canvas.getSnapshot().context.awaitingActivity?.destination).toEqual({
+      archive: SAVED_AT,
+    });
+
+    now.mockReturnValue(SAVED_AT + 60_000);
+    const { nextUnit } = canvas.getSnapshot().context;
+    canvas.send({
+      type: 'unit.stage',
+      unitDefinition: disconnectLine(
+        nextUnit,
+        { kind: 'source', id: 'src' },
+        { kind: 'destination', id: 'archive' }
+      ),
+    });
+    canvas.send({ type: 'unit.save' });
+    await waitForUnitReady(canvas);
+
+    expect(canvas.getSnapshot().context.awaitingActivity?.destination).toEqual({});
+    canvas.stop();
+  });
+
+  it('records the processing slot that a save gives its first processors', async () => {
+    const { canvas } = startCanvas(async (unit) => unit);
+    await waitForUnitReady(canvas);
+
+    stageProcessorAndSave(canvas);
+    canvas.send({ type: 'unit.save' });
+    await waitForUnitReady(canvas);
+
+    expect(canvas.getSnapshot().context.awaitingActivity).toEqual({
+      source: {},
+      destination: {},
+      processing: { 'processing-pipeline-p-src': SAVED_AT },
+    });
+    canvas.stop();
+  });
+
+  it('records the source that a save adds, with the save time', async () => {
+    const saved = loadedUnit();
+    const { canvas } = startCanvas(async (unit) => unit, saved);
+    await waitForUnitReady(canvas);
+
+    canvas.send({
+      type: 'unit.stage',
+      unitDefinition: withUnitSources(saved, [
+        ...getUnitSources(saved),
+        { id: 'new-intake', type: 'otlp', supported_telemetry: ['logs'] },
+      ]),
+    });
+    canvas.send({ type: 'unit.save' });
+    await waitForUnitReady(canvas);
+
+    expect(canvas.getSnapshot().context.awaitingActivity?.source).toEqual({
+      'new-intake': SAVED_AT,
+    });
+    canvas.stop();
+  });
+
+  it.each<[string, number, Record<string, number>]>([
+    [
+      'keeps the earlier slot while it is still new',
+      60_000,
+      { 'processing-pipeline-p-src': SAVED_AT },
+    ],
+    ['drops the earlier slot once its wait has ended', AWAITING_ACTIVITY_PERIOD_MS, {}],
+  ])('on a second save, %s', async (_description, laterBy, expectedSlots) => {
+    const { canvas } = startCanvas(async (unit) => unit);
+    await waitForUnitReady(canvas);
+
+    stageProcessorAndSave(canvas);
+    canvas.send({ type: 'unit.save' });
+    await waitForUnitReady(canvas);
+
+    now.mockReturnValue(SAVED_AT + laterBy);
+    const { nextUnit } = canvas.getSnapshot().context;
+    canvas.send({ type: 'unit.stage', unitDefinition: stageArchive(nextUnit) });
+    canvas.send({ type: 'unit.save' });
+    await waitForUnitReady(canvas);
+
+    expect(canvas.getSnapshot().context.awaitingActivity).toEqual({
+      source: {},
+      destination: { archive: SAVED_AT + laterBy },
+      processing: expectedSlots,
+    });
+    canvas.stop();
+  });
+
+  it('records nothing when a save fails', async () => {
+    const persist = jest.fn(async (): Promise<Unit> => {
+      throw new Error('PUT failed');
+    });
+    const { canvas } = startCanvas(persist);
+    await waitForUnitReady(canvas);
+
+    stageProcessorAndSave(canvas);
+    canvas.send({ type: 'unit.save' });
+    await waitFor(canvas, (snapshot) => snapshot.matches({ ready: { unit: 'saveFailed' } }));
+
+    expect(canvas.getSnapshot().context.awaitingActivity).toBeUndefined();
+    canvas.stop();
+  });
+
+  it('keeps what a save recorded through a reload, and records nothing for the reload', async () => {
+    const { canvas } = startCanvas(async (unit) => unit);
+    await waitForUnitReady(canvas);
+    stageProcessorAndSave(canvas);
+    canvas.send({ type: 'unit.save' });
+    await waitForUnitReady(canvas);
+    const recorded = canvas.getSnapshot().context.awaitingActivity;
+
+    canvas.send({ type: 'unit.reload' });
+    await waitForUnitReady(canvas);
+
+    expect(canvas.getSnapshot().context.awaitingActivity).toBe(recorded);
+    canvas.stop();
+  });
+
+  describe('when a component shows activity', () => {
+    const startWithTwoWaits = async () => {
+      const saved = loadedUnit();
+      const { canvas } = startCanvas(async (unit) => unit, saved);
+      await waitForUnitReady(canvas);
+      stageProcessorAndSave(canvas);
+      canvas.send({ type: 'unit.save' });
+      await waitForUnitReady(canvas);
+      canvas.send({
+        type: 'unit.stage',
+        unitDefinition: stageArchive(canvas.getSnapshot().context.nextUnit),
+      });
+      canvas.send({ type: 'unit.save' });
+      await waitForUnitReady(canvas);
+      return canvas;
+    };
+
+    it('ends the wait of that component only', async () => {
+      const canvas = await startWithTwoWaits();
+
+      canvas.send({ type: 'component.activityObserved', kind: 'destination', id: 'archive' });
+
+      expect(canvas.getSnapshot().context.awaitingActivity).toEqual({
+        source: {},
+        destination: {},
+        processing: { 'processing-pipeline-p-src': SAVED_AT },
+      });
+      canvas.stop();
+    });
   });
 });

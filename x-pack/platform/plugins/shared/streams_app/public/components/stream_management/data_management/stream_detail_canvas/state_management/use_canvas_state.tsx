@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import React, { useContext, useRef, useMemo } from 'react';
+import React, { useCallback, useContext, useRef, useMemo } from 'react';
 import { createActorContext } from '@xstate/react';
 import type { SnapshotFrom } from 'xstate';
 import type { XYPosition } from '@xyflow/react';
@@ -17,6 +17,7 @@ import {
   type UnitChange,
 } from '../../../../../services/unit_changes';
 import type { ProcessingNodeRef, UnitLine } from '../../../../../services/unit_graph';
+import type { ComponentWithActivityKind } from '../activity/component_with_activity_kind';
 import type { RoutingFlyoutTarget } from '../../../../stream_routing_flyout/state_management/routing_flyout_machine';
 import type { ProcessingStepPosition } from '../../../../stream_processing_flyout/state_management/processing_flyout_machine';
 import type {
@@ -155,6 +156,25 @@ export const useCanvasDestinationsRef = () => {
 
 export const useCanvasNodePositions = () => {
   return useCanvasStateSelector((state) => state.context.nodePositions);
+};
+
+/** When the wait of the component for its first activity started, in ms, or undefined when it is not waiting. */
+export const useCanvasAwaitingActivitySince = (
+  kind: ComponentWithActivityKind,
+  id: string
+): number | undefined =>
+  useCanvasStateSelector((state) => state.context.awaitingActivity?.[kind][id]);
+
+/** Ends the wait of a component that showed activity. */
+export const useCanvasEndAwaitingActivity = () => {
+  const service = CanvasStateContext.useActorRef();
+
+  return useCallback(
+    (kind: ComponentWithActivityKind, id: string) => {
+      service.send({ type: 'component.activityObserved', kind, id });
+    },
+    [service]
+  );
 };
 
 export const useCanvasRoutingFlyout = () => {

@@ -37,10 +37,17 @@ import {
 import {
   createDefaultUnit,
   isKibanaErrorResponse,
+  type Unit,
   type UnitRepository,
 } from '../../../../../services/unit_repository';
 import { diffUnits } from '../../../../../services/unit_changes';
 import { getUnitProblems } from '../../../../../services/unit_problems';
+import {
+  clearAwaitingActivity,
+  getComponentsAwaitingActivity,
+  endUnfedDestinationWaits,
+  recordAwaitingActivity,
+} from '../activity/awaiting_activity';
 import { usedComponentIds } from '../../../../../services/unit_pipeline';
 import {
   getProcessingDiagnostics,
@@ -154,6 +161,10 @@ const contextForStoredUnit = ({ unit }: CanvasSaveResult): Partial<CanvasState> 
 const getReservedIds = ({ reservedIds = [], nextUnit }: CanvasState): string[] => [
   ...new Set([...reservedIds, ...collectUnitComponentIds(nextUnit.unit)]),
 ];
+
+/** The unit a save returned. */
+const getSavedUnit = (event: CanvasUrlEvent): Unit | undefined =>
+  event.type === 'xstate.done.actor.persistUnitDefinition' ? event.output.unit : undefined;
 
 const COMPONENT_CHANGE_TRANSITIONS = [
   {
@@ -273,6 +284,30 @@ export const canvasStateMachine = setup({
         error: undefined,
       };
     }),
+    // Runs before the store action, while `context.unit` is still the unit before the save.
+    recordAwaitingActivity: assign(({ context, event }) => {
+      const saved = getSavedUnit(event);
+      if (!saved) {
+        return {};
+      }
+      return {
+        awaitingActivity: endUnfedDestinationWaits(
+          recordAwaitingActivity(
+            context.awaitingActivity,
+            getComponentsAwaitingActivity(context.unit, saved),
+            Date.now()
+          ),
+          saved
+        ),
+      };
+    }),
+    clearAwaitingActivity: assign(({ context, event }) =>
+      event.type === 'component.activityObserved'
+        ? {
+            awaitingActivity: clearAwaitingActivity(context.awaitingActivity, event.kind, event.id),
+          }
+        : {}
+    ),
     storePersistedUnitDefinition: assign(({ event }) =>
       event.type === 'xstate.done.actor.persistUnitDefinition'
         ? contextForStoredUnit(event.output)
@@ -508,6 +543,9 @@ export const canvasStateMachine = setup({
         'unit.check.invalid': {
           actions: 'storeCheckDiagnostics',
         },
+        'component.activityObserved': {
+          actions: 'clearAwaitingActivity',
+        },
         'unit.stage': {
           guard: 'canEditUnit',
           actions: [
@@ -741,6 +779,7 @@ export const canvasStateMachine = setup({
                 onDone: {
                   target: 'ready',
                   actions: [
+                    'recordAwaitingActivity',
                     'storePersistedUnitDefinition',
                     'syncNextUnitToSources',
                     'syncNextUnitToDestinations',

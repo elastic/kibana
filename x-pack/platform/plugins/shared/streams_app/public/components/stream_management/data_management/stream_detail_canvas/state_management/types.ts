@@ -12,6 +12,8 @@ import type { StreamsUnit } from '@kbn/streams-schema';
 import type { Unit, UnitRepository } from '../../../../../services/unit_repository';
 import type { ProcessingNodeRef, UnitLine } from '../../../../../services/unit_graph';
 import type { RoutingSignalEdits } from '../../../../../services/unit_changes';
+import type { AwaitingActivity } from '../activity/awaiting_activity';
+import type { ComponentWithActivityKind } from '../activity/component_with_activity_kind';
 import type {
   ProcessingDiagnostic,
   RoutingDiagnostic,
@@ -104,6 +106,8 @@ export interface CanvasState {
   unit: Unit;
   nextUnit: Unit;
   draftDestinations: Record<string, { secrets?: StreamsUnit.Secrets }>;
+  /** The components waiting for their first activity after a save of this session. A load keeps it. */
+  awaitingActivity?: AwaitingActivity;
   routingFlyout?: CanvasRoutingFlyout;
   flyoutStagedUnit?: Unit;
   processingFlyout?: CanvasProcessingFlyout;
@@ -154,6 +158,7 @@ export type CanvasUrlEvent =
   | { type: 'unit.check.invalid'; diagnostics: StreamsUnit.Diagnostic[] }
   | { type: 'nodes.positions.change'; positions: Record<string, XYPosition> }
   | { type: 'nodes.positions.restore'; positions: Record<string, XYPosition> }
+  | { type: 'component.activityObserved'; kind: ComponentWithActivityKind; id: string }
   | { type: 'xstate.done.actor.loadUnitDefinition'; output: Unit }
   | { type: 'xstate.error.actor.loadUnitDefinition'; error: unknown }
   | { type: 'xstate.done.actor.validateUnitDefinition'; output: void }
