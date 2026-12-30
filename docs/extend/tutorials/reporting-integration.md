@@ -56,7 +56,7 @@ interface BaseParams {
 
 #### Job parameters of CsvSearchSource [_job_parameters_of_csvsearchsource]
 
-The export type to generate CSV reports and is available in Discover uses "search source" objects. This export type is called `csv_searchsource` in the code. A configuration for a CSV report job is represented with an interface that includes the `BaseParams` and the following fields. To create a request for a CSV report, these required job parameters are Rison encoded into a query string variable of the report generation URL:
+The export type that generates CSV reports from "search source" objects is called `csv_searchsource` in the code. The dashboard CSV panel action uses it for panels that don't use ES|QL. Discover uses it only when the `reporting.discoverCsvV2Enabled` feature flag is off. A configuration for a CSV report job is represented with an interface that includes the `BaseParams` and the following fields. To create a request for a CSV report, these required job parameters are Rison encoded into a query string variable of the report generation URL:
 
 ```
 interface JobParamsCSV {
@@ -72,7 +72,7 @@ interface JobParamsCSV {
 
 #### Job parameters of CsvFromSavedObject [_job_parameters_of_csvfromsavedobject]
 
-A newer export type to generate CSV reports is available, currently only by API. This export type is called `csv_v2` in the code.
+The export type that generates CSV reports from Discover locator parameters is called `csv_v2` in the code. By default, Discover uses it for CSV exports and scheduled CSV reports of both ES|QL and classic (data view) searches. The dashboard CSV panel action uses it for ES|QL panels.
 
 ```
 interface JobParamsCsvFromSavedObject {
