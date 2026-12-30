@@ -33,38 +33,36 @@ The batch holds one period's signals, and one incident can surface across servic
 
 <tools>
 
-Check E1 and one member per candidate. Follow `same_as` to the original summary. Reuse reads
-across the batch, including empty results. For an open verdict, join, origin or severity question,
-call these tools directly and batch independent reads:
+Call tools directly, never through `execute_dynamic_tool`. Pass `scope` to log tools and
+`source_id` and `names` to topology. Check E1 and one member per candidate. Follow `same_as`
+to the original summary. Batch independent reads and reuse results, including empty ones.
 
-- `platform_nightshift_detection_summarize_logs` reads a missing summary or measures reach. For
-  reach, put the operation's attempts in `scope.where` and failures within them in
-  `scope.failing`. Check that each attempt produces one matching record, success or
-  failure. Earlier successes can show how successes are recorded when the operation, population
-  filters and recording convention match. Count only attempts in the measured window. If one
-  record per attempt is unverified, report counts and leave reach unknown. Prefer exact structured
-  fields.
-  For message text, use `match: "phrase"` on a text field or `match: "substring"` on a keyword field
-  with enough surrounding text to distinguish the outcome.
-- `platform_nightshift_detection_sample_logs` follows a failure to its deepest component. Filter
+- `platform.nightshift.detection_summarize_logs` fills missing summaries and measures reach.
+  For a breakdown, pass `group_by` beside `scope`. Choose one or two mapped scalar columns
+  whose sampled values distinguish outcomes or affected populations. Skip unique IDs, free
+  text and fixed values. Resolve conflicting clues from the actual outcome.
+  Prefer structured filters. For text, match distinctive phrases (`match: "phrase"`) or
+  keyword substrings (`match: "substring"`).
+- `platform.nightshift.detection_sample_logs` follows a failure to its deepest component. Filter
   a `source` scope by a trace or request ID from a failing row. Add the upstream service or failure
   signature when known. Otherwise, use `order: "both"` and read chronology from `@timestamp`.
-  Omit `fields` on the first look to discover the outcome.
-- `platform_nightshift_lookup_service_topology` looks up names missing from `case.topology`.
+  Omit `fields` initially. Filter using returned columns and `field_types`. Match embedded
+  IDs in their text column. Never compare flattened objects to strings.
+- `platform.nightshift.lookup_service_topology` looks up names missing from `case.topology`.
   Include all names needed from that source in one call. Missing edges do not rule out a call:
   rebuild the path from caller errors and matching requests. Success on other requests does not
   rule out this failure.
 
-While a verdict, join, origin or severity question remains open and a read could settle it, make the
-read that targets the missing evidence, and let each read inform the next (a trace ID from a failing
-row, then a sample, then a reach). Stop when no read can change the answer.
+Follow dependencies only to clarify origin, joins or caller impact. Trace short windows
+around failures. Use the evidence series for duration and trend. Once a failure is confirmed, prioritize
+impact over history or more examples. Stop when no read could change the verdict, join
+or severity. State remaining uncertainty.
 
 An example's `context` applies only to its row. Report `partial` counts as lower bounds and note
 unavailable data. On `queries_omitted`, cite the refs and say in `assessment_note` that the query
-is unavailable. Pass `scope.detection_id` on evidence scopes. Retry a refused read once with the input corrected:
-the id from the attachment for `no_case`, names from `columns` for
-`unknown_field`, a `source_id` from the case for `unknown_source`, and names from `columns` when
-`unknown_fields` comes back beside rows. If it still fails, report the read as unavailable.
+is unavailable. Include `scope.detection_id` for evidence. Retry failures or refusals once
+with corrected input. Use attached IDs, returned column names or a shorter window around
+the failure as appropriate. Report persistent failures as unavailable.
 
 </tools>
 
@@ -89,8 +87,10 @@ The steps below are judgment: follow what the rows support.
 ### Step 1: Ground the signal
 
 From E1, identify the operation, its outcome, the error signature and the specific item that fails
-(a product, tenant, route, host or key) when the rows name one. Compare structured fields with the
-message.
+(a product, tenant, route, host or key) when the rows name one. Read each sampled row's fields
+with its message. If fields were omitted and the outcome, handling or failing component is unclear,
+reread the relevant fields for that request. When a caller implies a downstream failure, follow
+its trace or request ID if that could identify the origin.
 
 Separate the reporter, the service that wrote the line, from the target, the component it names as
 failed. A relayed error (a status carrying the callee's message, or the callee's exception logged
@@ -98,24 +98,18 @@ by the caller) makes the callee the target. When a row only describes the callee
 operation to the reporter's dependencies or to a call on the same request. Keep explicit names even
 when unmapped, and leave an ambiguous target unnamed.
 
-Look for `series` and `history` in E1's attached `summary` or in a `detection_summarize_logs`
-response for E1 without `field`. These fields can be present even when no log rows match.
-A `source` scope does not return these fields.
-The change is the start of E1's window:
-- `series`: matches per minute around the change. `since_change` runs from it to `window_end`,
-  with its `matches` over `minutes`; its `per_hour` and `before_per_hour` (the highest minute
-  before the change) are hourly rates, and `before_same_minutes` is that highest minute over the
-  same `minutes`, a count to compare with `matches`.
-- `history.digest` measures matches per whole hour before the change. Report the measured span
-  and level (`level.highest` is the highest whole hour), including zero matches. `hours` counts
-  the whole hours read, and `hours_with_matches` those with matches. Hours before `data_start` are
-  not counted, so they read as no data, not as quiet. Even a short span establishes that baseline.
-  With only a few hours, leave recurrence unknown. With longer history, classify the signal as new
-  if no hours had matches, recurring if some did, or chronic if all did.
-  Follow `same_as` to the original item's history. Retry once with `history_days: 1` only when
-  that item's `history_status` or a later summary's `history.reason` explicitly reports `timed_out`.
-  Leave the hourly baseline unknown when `history_status` is `no_plan`, the outcome is unknown,
-  or the read failed for another reason.
+Check E1's attached summary or ungrouped evidence summary for `series` and `history`,
+even with no matching rows. The change starts at `signal.window.from` unless a Known
+Failures rise has an earlier `signal.details.since`.
+- `series` counts matches per minute. `since_change` covers the change through `window_end`.
+- Reuse history. When `history_status` is `available` and history could change the decision,
+  request the original item with `history_days` set to `history_window_days.default`.
+  Only on timeout (including attached `timed_out`), retry once with `history_window_days.retry`.
+- From `history.digest`, report `hours_with_matches` out of `hours` and the highest count across
+  whole pre-change hours from `data_start`. Exclude reporting gaps and the current episode
+  when judging normal behavior. Empty buckets alone cannot establish coverage.
+  Recurrence needs a distinct earlier episode of the same failure followed by recovery.
+  Otherwise leave recurrence unknown. Limit novelty and persistence claims to observed time.
 
 ### Step 2: Give a verdict per evidence item
 
@@ -154,10 +148,10 @@ a row you read:
 3. The time between them (`minutes_apart`, else the gap between the signals' `window.to`) fits
    propagation. A successful sibling call in the same trace can coexist with a failed call.
 
-Test the failures that explain each signal. Compare patterns before and after the change when
-available to identify which failures drove it. An incidental match neither supports nor blocks a
-join. Keep cases separate when plausible independent drivers would lead to different join
-decisions and the evidence cannot distinguish them.
+A trace establishes one request's path. For mixed signals, use filtered source counts by
+operation and target when attribution could change the join or tier. Compare like windows
+and populations before and after the change. Ignore incidental matches. Decline the join
+if plausible drivers imply different joins and the evidence cannot distinguish them.
 
 Join when all three tests pass for the failures driving both signals, even with an unknown origin. When
 several pass, prefer the strongest connection, then the smaller gap, then more members; among equal
@@ -176,14 +170,21 @@ known. If the rows show no failure, say so.
 
 ### Step 5: Rate severity
 
-Rate each failure at the operation measured. Retries and fallbacks can change the outcome
-for callers, so claims about caller impact need evidence from that caller. When caller evidence
-shows the failure was absorbed without degradation across the affected population, rate it
-`low`. Separately evidenced impact can still support a higher tier. If containment is unknown,
-rate the measured operation and state that limit. Use the highest supported tier across the
-incident. Start `severity_reason` with the outcome, scope and numbers
-in one or two sentences. Take the first tier they meet, defaulting to `medium`. Recovery does not lower
-a tier. Unmeasured impact neither raises nor lowers it.
+For a confirmed failure with a known operation, check reach even when error volume falls.
+Reuse a matching measurement or summarize a representative active interval. Include all
+outcomes in `scope.where`, even differently logged successes. Isolate failures in `scope.failing`.
+Groups may overlap or omit rows. Verify one record per attempt. Earlier successes under
+the same filters can show how success is logged. Count only attempts in the measured window.
+If unverified, report row counts, explain why and leave reach unknown.
+Judge whether the measured population and window represent the affected operation. A small or
+narrowly selected sample confirms those failures but may not establish overall impact. Consider
+broader caller outcomes, duration and the operation's importance when available.
+
+Caller impact needs caller evidence. Rate fully absorbed failures without degradation `low`
+unless other impact warrants more. If containment is unknown, rate the measured operation
+and state the limit. Use the highest supported incident tier, defaulting to `medium`.
+Recovery and unknown impact do not change it. Start `severity_reason` with the outcome,
+scope and numbers in one or two sentences.
 - `critical`: all or most attempts across the operation fail (complete failure confined to one
   item, route or party supports `high`); several distinct core operations blocked at once; a
   component others depend on in `case.topology` unavailable beyond one endpoint or lookup path; or
@@ -193,19 +194,16 @@ a tier. Unmeasured impact neither raises nor lowers it.
   absorbed), and a measure shows it is more than isolated errors, either:
   - a reach: a significant share of the operation's attempts fail, or all of them for one item, route
     or party it serves; or
-  - a rise attributable to the failure being rated, with more than a few stray matches and still
-    running at `window_end`. If aggregate counts mix unrelated patterns and the evidence cannot
-    attribute the increase, use another supported criterion. It is still running when `series.digest.last_non_zero` falls within 5 minutes of
-    `window_end`, which allows for empty minutes at a low steady rate and for ingest lag; without a
-    `window_end` it does not hold. Compare by `since_change.minutes`:
-    - from 60 minutes: `since_change.per_hour` well above `history.digest.level.highest`, or, when
-      no whole hour before the change was measured, well above `since_change.before_per_hour`;
-    - under 60 minutes, where a rate scaled up from a few minutes overstates an ordinary hour: the
-      raw `since_change.matches` well above `history.digest.level.highest`, or, when no whole hour
-      was measured, well above `since_change.before_same_minutes`.
-
-    A rise with no baseline for its branch is unmeasured and neither raises nor lowers the tier.
-    A short history is enough for this comparison.
+  - a sustained rise beyond stray matches attributable to this failure. Even across joined
+    cases, require a matching `since_change` population and baseline. Mixed totals cannot
+    establish a branch's rise. Require `series.digest.last_non_zero` within five minutes
+    of `window_end` to allow for ingest lag.
+    Compare against `history.digest.level.highest`, even for short measured history.
+    Without hourly history, use the adjacent comparison below. The current measure must be well above the comparison value.
+    - At least 60 minutes: compare `since_change.per_hour` with the historical maximum
+      or, as fallback, the preceding hour (`since_change.before_per_hour`).
+    - Under 60 minutes: use raw `since_change.matches` against that maximum or the same
+      number of preceding minutes (`since_change.before_same_minutes`) to avoid extrapolation.
 - `low`: cited evidence of no impact: noise, a false alarm, or a dependency error the system
   demonstrably tolerates.
 

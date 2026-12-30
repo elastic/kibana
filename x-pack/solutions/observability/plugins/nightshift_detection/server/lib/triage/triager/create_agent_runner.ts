@@ -6,6 +6,7 @@
  */
 
 import { createHash } from 'crypto';
+import { isEqual, omit } from 'lodash';
 import { filter, fromEvent, lastValueFrom, takeUntil } from 'rxjs';
 import {
   AgentExecutionMode,
@@ -69,6 +70,36 @@ const collectRefs = (value: unknown, refs: Set<string> = new Set()): Set<string>
     Object.values(value).forEach((item) => collectRefs(item, refs));
   }
   return refs;
+};
+
+// Tool groups identify parallel calls. Only a later group can react to a refusal or error.
+const createReadTracker = (tools: TriagerToolUsage) => {
+  const groups = new Set<string>();
+  const seen: Array<{ toolId: string; args: object }> = [];
+  const failed: Array<{ target: object; group: string }> = [];
+  return (toolId: string, params: unknown, group: string | undefined, unsuccessful: boolean) => {
+    if (toolId === attachmentTools.read) return;
+    if (group) groups.add(group);
+    tools.explorationRounds =
+      group && tools.explorationRounds !== undefined ? groups.size : undefined;
+    if (!isRecord(params) || !isRecord(params.scope)) return;
+
+    const args = omit(params, '_intent');
+    const read = { toolId, args };
+    const scope = params.scope;
+    const target = { toolId, scope: omit(scope, 'from', 'to', 'history_days') };
+    const previous = group
+      ? failed.findIndex((entry) => entry.group !== group && isEqual(entry.target, target))
+      : -1;
+    if (seen.some((entry) => isEqual(entry, read))) {
+      tools.repeatedReads += 1;
+    } else if (previous >= 0) {
+      tools.possibleRetries += 1;
+    }
+    if (previous >= 0) failed.splice(previous, 1);
+    if (unsuccessful && group) failed.push({ target, group });
+    seen.push(read);
+  };
 };
 
 /** The case a grounding call named in `params.scope.detection_id`, when it named one. */
@@ -206,11 +237,15 @@ export const createTriagerAgentRunner = ({
         refusals: 0,
         failures: 0,
         resultChars: 0,
-        shorterHistoryAttempts: 0,
+        historyAttempts: 0,
+        explorationRounds: 0,
+        repeatedReads: 0,
+        possibleRetries: 0,
       };
+      const trackRead = createReadTracker(tools);
       const toolSteps: ToolStepSummary[] = [];
       let groundingFailure: GroundingFailure | undefined;
-      for (const { tool_id: toolId, params, results } of calls) {
+      for (const { tool_id: toolId, tool_call_group_id: group, params, results } of calls) {
         // Attachment reads wrap a withheld batch in an ordinary text result.
         let withheld = false;
         if (toolId === attachmentTools.read) {
@@ -234,23 +269,24 @@ export const createTriagerAgentRunner = ({
           });
         }
         const statuses = results.map(({ data }) => (isRecord(data) ? data.status : undefined));
-        if (
-          withheld ||
-          results.some(({ type }) => type === 'error') ||
-          statuses.includes('error')
-        ) {
-          tools.failures += 1;
-        } else if (
-          statuses.some((status) => typeof status === 'string' && TOOL_REFUSALS.has(status))
-        ) {
-          tools.refusals += 1;
-        }
+        const failed =
+          withheld || results.some(({ type }) => type === 'error') || statuses.includes('error');
+        const refused = statuses.some(
+          (status) => typeof status === 'string' && TOOL_REFUSALS.has(status)
+        );
+        if (failed) tools.failures += 1;
+        else if (refused) tools.refusals += 1;
+        const historyTimedOut = results.some(
+          ({ data }) =>
+            isRecord(data) && isRecord(data.history) && data.history.reason === 'timed_out'
+        );
+        trackRead(toolId, params, group, failed || refused || historyTimedOut);
         if (
           toolId === DETECTION_SUMMARIZE_LOGS_TOOL_ID &&
           isRecord(params) &&
           params.history_days !== undefined
         ) {
-          tools.shorterHistoryAttempts += 1;
+          tools.historyAttempts += 1;
         }
         for (const { data } of results) {
           tools.resultChars += JSON.stringify(data)?.length ?? 0;

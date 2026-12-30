@@ -30,6 +30,7 @@ import { EvidencePlanMismatchError } from '../../lib/errors/evidence_plan_mismat
 import { UNMAPPED_REASON_MAX_LENGTH } from '../../lib/judge_case/detection_case_builder';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
 import type { CaseEvidence, JudgeCase } from '../../lib/judge_case/judge_case_types';
+import { GROUNDING_BOUNDS } from '../../lib/grounding/grounding_limits';
 
 /** One case, with its planned evidence queries, and the answer schema fit under it. */
 const MAX_CASE_CONTENT_LENGTH = 120_000;
@@ -38,8 +39,11 @@ const MAX_CONTENT_LENGTH = MAX_CASE_CONTENT_LENGTH * TRIAGER_BATCH_MAX;
 const MAX_ID_LENGTH = 1_024;
 
 const getHistoryStatus = (
+  plan: CaseEvidence['history'],
   read: HistoryRead['history']
-): 'unknown' | 'measured' | 'timed_out' | 'unavailable' => {
+): 'no_plan' | 'available' | 'unknown' | 'measured' | 'timed_out' | 'unavailable' => {
+  if (!plan) return 'no_plan';
+  if (plan.on_demand) return 'available';
   if (!read) return 'unknown';
   if ('digest' in read) return 'measured';
   return read.reason === 'timed_out' ? 'timed_out' : 'unavailable';
@@ -93,6 +97,7 @@ const judgeCaseShape = lazySchema(() =>
             .object({
               query: z.string().max(MAX_CASE_CONTENT_LENGTH),
               data_start_query: z.string().max(MAX_CASE_CONTENT_LENGTH),
+              on_demand: z.literal(true).optional(),
             })
             .optional(),
         })
@@ -255,6 +260,7 @@ export const createDetectionCaseAttachmentType = ({
         value: JSON.stringify({
           task: `Triage ${data.cases.length} cases. Use attached summaries and follow same_as to shared evidence. Use the native log tools with the case's detection_id for gaps.`,
           version: 1,
+          history_window_days: { default: GROUNDING_BOUNDS.default_history_days, retry: 1 },
           cases: parsed.data.cases.map(
             ({ detection_id: detectionId, source_id: sourceId, case: judgeCase }) => ({
               detection_id: detectionId,
@@ -268,7 +274,7 @@ export const createDetectionCaseAttachmentType = ({
                   const historyState = {
                     ...metadata,
                     ...(!item.same_as && {
-                      history_status: history ? getHistoryStatus(historyRead) : 'no_plan',
+                      history_status: getHistoryStatus(history, historyRead),
                     }),
                   };
                   if (summary?.status === 'found') {

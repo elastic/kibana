@@ -7,7 +7,7 @@
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { DAY_MS, HOUR_MS } from '../../../../common/time';
-import { shortenHistoryQueries } from '../../strategies/known_failures/compile_known_failure_query';
+import { limitHistoryQueries } from '../../strategies/known_failures/compile_known_failure_query';
 import {
   readColumnNames,
   runEsqlQuery,
@@ -17,6 +17,7 @@ import {
 } from '../queries/run_esql_query';
 import type { EsqlCell, GroundingFailure, GroundingRun } from '../queries/run_esql_query';
 import {
+  composeGroups,
   composeExamples,
   composeNewestRows,
   composePatterns,
@@ -37,7 +38,7 @@ import type {
   PatternsState,
   ResolvedScope,
   SeriesRead,
-  ShorterHistoryOutcome,
+  EvidenceHistoryOutcome,
   SummaryOutcome,
 } from '../types';
 
@@ -160,6 +161,69 @@ const groupColumns = (names: string[]): ColumnGroup[] => {
     groups.set(prefix, [...(groups.get(prefix) ?? []), rest]);
   });
   return [...groups].map(([prefix, grouped]) => ({ prefix, names: grouped }));
+};
+
+interface GroupedLogs {
+  group_by: readonly string[];
+  groups: Array<{ ref: string; values: EsqlCell[]; count: number; failing?: number }>;
+  truncated: boolean;
+}
+
+export const groupLogs = async ({
+  scope,
+  fields,
+  esClient,
+  logger,
+}: {
+  scope: ResolvedScope;
+  fields: readonly string[];
+  esClient: ElasticsearchClient;
+  logger: Logger;
+}): Promise<GroundingOutcome<GroupedLogs>> => {
+  const mapped = await readColumnNames({ scope, esClient, logger });
+  if ('result' in mapped) return toError(mapped);
+  const missing = fields.find((name) => !mapped.names.includes(name));
+  if (missing && !mapped.partial) return toUnknownField(missing, mapped.names);
+  const run = await runGrounding({
+    esClient,
+    logger,
+    label: 'grouped counts',
+    toQuery: () => composeGroups(scope, fields),
+  });
+  if (run.result === 'error') return toError(run);
+  const partial = mapped.partial || run.partial ? { partial: true as const } : {};
+  const rows = toRecords(run.table);
+  if (!rows.length) return { status: 'empty', ...partial };
+  const groups: GroupedLogs['groups'] = [];
+  for (const [index, row] of rows.slice(0, GROUNDING_BOUNDS.max_groups).entries()) {
+    if (
+      typeof row.count !== 'number' ||
+      (scope.failing?.length && typeof row.failing !== 'number')
+    ) {
+      return { status: 'error', reason: 'Missing grouped counts.' };
+    }
+    groups.push({
+      ref: createEvidenceRowReference({ query: run.query, index: index + 1 }),
+      values: fields.map((_, i) => row[`key${i + 1}`] ?? null),
+      count: row.count,
+      ...(typeof row.failing === 'number' ? { failing: row.failing } : {}),
+    });
+  }
+  while (groups.length) {
+    const result = {
+      status: 'found' as const,
+      ...partial,
+      group_by: fields,
+      groups,
+      truncated: rows.length > groups.length,
+    };
+    if (JSON.stringify(result).length <= GROUNDING_BOUNDS.max_result_chars) return result;
+    groups.pop();
+  }
+  return {
+    status: 'error',
+    reason: 'Group values exceed the response budget. Choose a smaller field.',
+  };
 };
 
 const toError = ({ message }: GroundingFailure): GroundingError => ({
@@ -481,7 +545,9 @@ const readSeriesAndHistory = async (
 ): Promise<{ series: SeriesReading; history: HistoryRead['history'] }> => {
   const [series, history] = await Promise.all([
     readSeries(params),
-    readHistory({ ...params, abortSignal: params.historyAbortSignal ?? params.abortSignal }),
+    params.scope.history?.onDemand
+      ? undefined
+      : readHistory({ ...params, abortSignal: params.historyAbortSignal ?? params.abortSignal }),
   ]);
   return { series, history };
 };
@@ -561,34 +627,33 @@ const readHistory = async ({
 };
 
 /**
- * The history of an item over its last `days` only, for a first read that timed out. It reads
- * neither the lines nor the series, which the first summary returned.
+ * Reads only the requested whole days of an evidence item's planned history.
  */
-export const readShorterHistory = async ({
+export const readEvidenceHistory = async ({
   days,
   scope,
   ...params
-}: SideReadParams & { days: number }): Promise<ShorterHistoryOutcome> => {
-  const shorter =
+}: SideReadParams & { days: number }): Promise<EvidenceHistoryOutcome> => {
+  const queries =
     scope.history &&
-    shortenHistoryQueries({
+    limitHistoryQueries({
       countsQuery: scope.history.query,
       dataStartQuery: scope.history.dataStartQuery,
       spanMs: days * DAY_MS,
       dataStartLeadMs: HOUR_MS,
     });
   const history =
-    shorter &&
+    queries &&
     (await readHistory({
       ...params,
       scope: {
         ...scope,
-        history: { query: shorter.countsQuery, dataStartQuery: shorter.dataStartQuery },
+        history: { query: queries.countsQuery, dataStartQuery: queries.dataStartQuery },
       },
     }));
   return history
     ? { status: 'found', history }
-    : { status: 'not_readable', reason: 'the item has no history to shorten' };
+    : { status: 'not_readable', reason: 'the item has no readable history plan' };
 };
 
 /** The digest of a series item's own query; its failure is a note, since the lines were read. */

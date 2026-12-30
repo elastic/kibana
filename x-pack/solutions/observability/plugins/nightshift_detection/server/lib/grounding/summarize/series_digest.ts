@@ -70,6 +70,26 @@ const windowEndOf = (inTimeOrder: readonly SeriesBucket[]): string | undefined =
     : undefined;
 };
 
+// Compare with actual consecutive minutes immediately before the change, never a scaled peak.
+const precedingCounts = (buckets: readonly SeriesBucket[], split: number, minutes: number) => {
+  const hour = HOUR_MS / MINUTE_MS;
+  const length = Math.min(minutes, hour);
+  const start = split - length * MINUTE_MS;
+  // Empty buckets are zero-filled even before the source starts reporting.
+  if (!buckets.some(({ period, matches }) => matches > 0 && Date.parse(period) <= start)) {
+    return {};
+  }
+  const comparison = buckets.filter(({ period }) => Date.parse(period) >= start);
+  if (
+    comparison.length !== length + minutes ||
+    comparison.some(({ period }, index) => Date.parse(period) !== start + index * MINUTE_MS)
+  ) {
+    return {};
+  }
+  const total = comparison.slice(0, length).reduce((sum, bucket) => sum + bucket.matches, 0);
+  return minutes >= hour ? { before_per_hour: total } : { before_same_minutes: total };
+};
+
 /**
  * The digest of a series result: total, peak, first and last bucket with a match and, given a
  * split, the level before and from it. `since_change` is the matches from the split to
@@ -124,18 +144,13 @@ export const toSeriesDigest = (
   return {
     digest,
     ...(windowEnd === undefined ? {} : { window_end: windowEnd }),
-    ...(sinceMinutes > 0
+    ...(sinceMinutes > 0 && splitMs !== undefined
       ? {
           since_change: {
             matches: sinceMatches,
             minutes: sinceMinutes,
             per_hour: Math.round((sinceMatches * (HOUR_MS / MINUTE_MS)) / sinceMinutes),
-            ...(before === undefined
-              ? {}
-              : {
-                  before_per_hour: before.highest * (HOUR_MS / MINUTE_MS),
-                  before_same_minutes: before.highest * sinceMinutes,
-                }),
+            ...precedingCounts(inTimeOrder, splitMs, sinceMinutes),
           },
         }
       : {}),
