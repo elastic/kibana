@@ -105,6 +105,7 @@ const KUBERNETES_NAMESPACES: ReadonlyMap<string, string> = new Map([
 export function serviceMapGrouping({
   from,
   to,
+  serviceNamePrefix = '',
   environments = {
     main: SERVICE_MAP_GROUPING_ENVIRONMENT,
     other: SERVICE_MAP_GROUPING_OTHER_ENVIRONMENT,
@@ -113,11 +114,17 @@ export function serviceMapGrouping({
   from: number;
   to: number;
   /**
+   * Prefixed onto every `service.name`, and onto destination hosts so calls still resolve to
+   * these services. Empty for the shared API fixture.
+   */
+  serviceNamePrefix?: string;
+  /**
    * The API global setup ingests the fixture in the default environments. A suite that deletes the
    * data it ingests gives it environments of its own, and deletes by them.
    */
   environments?: ServiceMapGroupingEnvironments;
 }): SynthtraceGenerator<ApmFields> {
+  const serviceName = (name: string) => `${serviceNamePrefix}${name}`;
   /** The environments a service runs in: both, but the service that runs elsewhere. */
   const environmentsOf = (service: string): readonly string[] =>
     service === SERVICE_MAP_GROUPING_ELSEWHERE
@@ -128,7 +135,9 @@ export function serviceMapGrouping({
   );
   const instances = new Map(
     runs.map(({ name, environment }) => {
-      const created = apm.service({ name, environment, agentName: 'java' }).instance(`${name}-1`);
+      const created = apm
+        .service({ name: serviceName(name), environment, agentName: 'java' })
+        .instance(`${name}-1`);
       const namespace = NAMESPACES.get(name);
       const kubernetesNamespace = KUBERNETES_NAMESPACES.get(name);
       const inEnvironment = (value: string) =>
@@ -147,7 +156,7 @@ export function serviceMapGrouping({
   const blankInstances = BLANK_NAMESPACES.map((blank, index) =>
     apm
       .service({
-        name: SERVICE_MAP_GROUPING_MOSTLY_BLANK_NAMESPACE,
+        name: serviceName(SERVICE_MAP_GROUPING_MOSTLY_BLANK_NAMESPACE),
         environment: environments.main,
         agentName: 'java',
       })
@@ -181,7 +190,7 @@ export function serviceMapGrouping({
                 .span(
                   httpExitSpan({
                     spanName: `GET ${callee}`,
-                    destinationUrl: `http://${callee}:8080`,
+                    destinationUrl: `http://${serviceName(callee)}:8080`,
                   })
                 )
                 .timestamp(timestamp + 10)

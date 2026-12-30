@@ -123,7 +123,7 @@ describe('Continuous Threat Hunt outcome reports', () => {
     }: {
       branchesFailed?: number;
       ids?: readonly string[];
-      outcomes?: ReadonlyArray<'completed' | 'partial' | 'failed'>;
+      outcomes?: ReadonlyArray<'completed' | 'partial' | 'failed' | 'not_applicable'>;
       scope?: 'ok' | 'degraded' | 'blocked';
       scopeFailed?: boolean;
       selectFailed?: boolean;
@@ -207,6 +207,58 @@ describe('Continuous Threat Hunt outcome reports', () => {
           degraded_reason: 'dependency_unavailable',
           items_dispatched: 2,
           items_failed: '2',
+          lookup_failed: false,
+          run_outcome: 'failed_all_items',
+          source_read_failed: false,
+        },
+      ],
+      [
+        'every report skipped by the technology gate',
+        { outcomes: ['not_applicable', 'not_applicable'] as const },
+        {
+          candidates_found: 2,
+          degraded_reason: 'none',
+          items_dispatched: 2,
+          items_failed: '0',
+          lookup_failed: false,
+          run_outcome: 'empty_nothing_pending',
+          source_read_failed: false,
+        },
+      ],
+      [
+        'a skipped report among completed ones',
+        { outcomes: ['not_applicable', 'completed'] as const },
+        {
+          candidates_found: 2,
+          degraded_reason: 'none',
+          items_dispatched: 2,
+          items_failed: '0',
+          lookup_failed: false,
+          run_outcome: 'produced',
+          source_read_failed: false,
+        },
+      ],
+      [
+        'a skipped report among partial ones',
+        { outcomes: ['not_applicable', 'partial'] as const },
+        {
+          candidates_found: 2,
+          degraded_reason: 'other',
+          items_dispatched: 2,
+          items_failed: '0',
+          lookup_failed: false,
+          run_outcome: 'degraded_partial',
+          source_read_failed: false,
+        },
+      ],
+      [
+        'a skipped report beside a failed hunt',
+        { outcomes: ['not_applicable', 'failed'] as const },
+        {
+          candidates_found: 2,
+          degraded_reason: 'dependency_unavailable',
+          items_dispatched: 2,
+          items_failed: '1',
           lookup_failed: false,
           run_outcome: 'failed_all_items',
           source_read_failed: false,
