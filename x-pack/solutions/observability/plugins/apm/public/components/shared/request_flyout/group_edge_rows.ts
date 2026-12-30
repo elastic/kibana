@@ -8,6 +8,7 @@
 import {
   MAX_GROUP_EDGE_CONNECTIONS,
   MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION,
+  MAX_SERVICE_NAME_LENGTH,
 } from '@kbn/apm-api-shared';
 import type { ServiceGroupConnection } from '../../../../common/service_map';
 import { SERVICE_NAME, SPAN_DESTINATION_SERVICE_RESOURCE } from '../../../../common/es_fields/apm';
@@ -62,37 +63,59 @@ export function groupEdgeServiceName(connection: ServiceGroupConnection): string
 
 export interface GroupEdgeRequest {
   connections: GroupEdgeRequestConnection[];
-  /** Connections left out because the list is past the cap. */
+  /** Connections left out because the list or the request body is past the cap. */
   omitted: number;
   resourcesTruncated: boolean;
 }
 
-/** The connections the stats route is asked for, trimmed to the route's caps. */
+/** Kibana's default `server.maxPayload`. A larger body is rejected with 413. */
+const MAX_GROUP_EDGE_BODY_BYTES = 1024 * 1024;
+
+/** The connections the stats route is asked for, trimmed to the route's caps and the payload limit. */
 export function buildGroupEdgeRequest(connections: ServiceGroupConnection[]): GroupEdgeRequest {
   const limited = connections.slice(0, MAX_GROUP_EDGE_CONNECTIONS);
   let resourcesTruncated = false;
   const requested: GroupEdgeRequestConnection[] = [];
+  let included = limited.length;
 
-  for (const connection of limited) {
+  for (let index = 0; index < limited.length; index++) {
+    const connection = limited[index];
     const serviceName = groupEdgeServiceName(connection);
     if (!serviceName) {
+      continue;
+    }
+    // The route rejects a longer node id. Leave the connection out instead of failing the request.
+    if (
+      serviceName.length > MAX_SERVICE_NAME_LENGTH ||
+      connection.source.length > MAX_SERVICE_NAME_LENGTH ||
+      connection.target.length > MAX_SERVICE_NAME_LENGTH
+    ) {
+      resourcesTruncated = true;
       continue;
     }
     const resources = groupEdgeConnectionResources(connection);
     if (resources.length > MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION) {
       resourcesTruncated = true;
     }
-    requested.push({
+    const entry: GroupEdgeRequestConnection = {
       source: connection.source,
       target: connection.target,
       serviceName,
       resources: resources.slice(0, MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION),
-    });
+    };
+    const bodyBytes = new TextEncoder().encode(
+      JSON.stringify({ connections: [...requested, entry] })
+    ).length;
+    if (bodyBytes > MAX_GROUP_EDGE_BODY_BYTES) {
+      included = index;
+      break;
+    }
+    requested.push(entry);
   }
 
   return {
     connections: requested,
-    omitted: connections.length - limited.length,
+    omitted: connections.length - included,
     resourcesTruncated,
   };
 }

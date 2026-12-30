@@ -227,8 +227,20 @@ export function ServiceGroupEdgeFlyout({
     [openConnection]
   );
   const covered = stats.coveredConnections;
+  // Chart caps and stats caps are different. A direction can have complete row totals
+  // while the key-metric charts still drop services or resources past their own limit.
+  const partialBanner =
+    covered != null && !stats.isLoading && !stats.hasError
+      ? {
+          coverage: covered < stats.totalConnections,
+          calls: stats.partial && covered === stats.totalConnections,
+          charts: chart.truncated,
+          covered,
+        }
+      : null;
   const showPartial =
-    (stats.partial || chart.truncated) && covered != null && !stats.isLoading && !stats.hasError;
+    partialBanner != null &&
+    (partialBanner.coverage || partialBanner.calls || partialBanner.charts);
 
   return (
     <TimeRangeMetadataContextProvider
@@ -285,19 +297,39 @@ export function ServiceGroupEdgeFlyout({
                 <RequestFlyoutKeyMetrics />
               </RequestFlyoutContextProvider>
               <EuiSpacer size="m" />
-              {showPartial && (
+              {showPartial && partialBanner && (
                 <>
                   <EuiText size="xs" color="subdued" data-test-subj="serviceGroupEdgePartial">
-                    {covered != null && covered < stats.totalConnections ? (
+                    {partialBanner.coverage && (
+                      <>
+                        <FormattedMessage
+                          id="xpack.apm.serviceGroupEdgeFlyout.partialConnections"
+                          defaultMessage="Stats cover {covered} of {total} connections."
+                          values={{
+                            covered: partialBanner.covered,
+                            total: stats.totalConnections,
+                          }}
+                        />
+                        {partialBanner.charts ? ' ' : null}
+                      </>
+                    )}
+                    {partialBanner.calls && (
+                      <>
+                        <FormattedMessage
+                          id="xpack.apm.serviceGroupEdgeFlyout.partialCalls"
+                          defaultMessage="Some calls behind these connections are not included in the totals."
+                        />
+                        {partialBanner.charts ? ' ' : null}
+                      </>
+                    )}
+                    {partialBanner.charts && (
                       <FormattedMessage
-                        id="xpack.apm.serviceGroupEdgeFlyout.partialConnections"
-                        defaultMessage="Stats cover {covered} of {total} connections."
-                        values={{ covered, total: stats.totalConnections }}
-                      />
-                    ) : (
-                      <FormattedMessage
-                        id="xpack.apm.serviceGroupEdgeFlyout.partialCalls"
-                        defaultMessage="Some calls behind these connections are not included in the totals."
+                        id="xpack.apm.serviceGroupEdgeFlyout.partialChartsDescription"
+                        defaultMessage="Key metrics charts include at most the first {maxServices} services and {maxResources} resources."
+                        values={{
+                          maxServices: MAX_DEPENDENCY_SERVICE_NAMES,
+                          maxResources: MAX_CONNECTION_RESOURCES,
+                        }}
                       />
                     )}
                   </EuiText>

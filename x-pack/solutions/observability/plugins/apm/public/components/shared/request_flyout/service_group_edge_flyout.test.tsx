@@ -478,5 +478,50 @@ describe('ServiceGroupEdgeFlyout', () => {
     expect(screen.getByTestId('serviceGroupEdgePartial')).toHaveTextContent(
       'Some calls behind these connections are not included in the totals.'
     );
+    expect(screen.getByTestId('serviceGroupEdgePartial')).toHaveTextContent(
+      'Key metrics charts include at most the first 100 services and 100 resources.'
+    );
+  });
+
+  it('warns about the chart cap without saying the totals are incomplete', () => {
+    const connections: ServiceGroupConnection[] = ['checkout', 'cart'].map((name) => ({
+      source: name,
+      target: 'deps',
+      sourceLabel: name,
+      targetLabel: 'deps',
+      resources: Array.from({ length: 60 }, (_, index) => `${name}-resource-${index}`),
+      sourceData: serviceNode(name),
+    }));
+    mockUseRequestFlyoutFetcher.mockReturnValue(
+      statsResponse(
+        connections.map((item) => ({
+          source: item.source,
+          target: item.target,
+          calls: 1,
+          throughput: 1,
+          failureRate: 0,
+        }))
+      )
+    );
+    renderFlyout({
+      id: 'group~deps',
+      source: 'group',
+      target: 'deps',
+      data: {
+        isBidirectional: false,
+        sourceLabel: 'group',
+        targetLabel: 'deps',
+        serviceGroupConnections: connections,
+      },
+    } as ServiceMapEdge);
+
+    const banner = screen.getByTestId('serviceGroupEdgePartial');
+    expect(banner).toHaveTextContent(
+      'Key metrics charts include at most the first 100 services and 100 resources.'
+    );
+    expect(banner).not.toHaveTextContent(
+      'Some calls behind these connections are not included in the totals.'
+    );
+    expect(banner).not.toHaveTextContent('Stats cover');
   });
 });

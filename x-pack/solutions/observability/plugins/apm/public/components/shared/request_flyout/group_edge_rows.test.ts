@@ -5,7 +5,10 @@
  * 2.0.
  */
 
-import { MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION } from '@kbn/apm-api-shared';
+import {
+  MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION,
+  MAX_SERVICE_NAME_LENGTH,
+} from '@kbn/apm-api-shared';
 import type { ServiceGroupConnection } from '../../../../common/service_map';
 import {
   buildGroupEdgeRequest,
@@ -87,6 +90,36 @@ describe('group edge rows', () => {
     ]);
 
     expect(request.connections).toEqual([]);
+  });
+
+  it('stops before the request body passes 1MB', () => {
+    const resource = 'r'.repeat(200);
+    const connections = Array.from({ length: 80 }, (_, index) =>
+      connection({
+        source: `service-${index}`,
+        target: 'downstream',
+        resources: Array.from({ length: 100 }, () => `${resource}-${index}`),
+      })
+    );
+
+    const request = buildGroupEdgeRequest(connections);
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({ connections: request.connections })
+    ).length;
+
+    expect(bytes).toBeLessThanOrEqual(1024 * 1024);
+    expect(request.connections.length).toBeGreaterThan(0);
+    expect(request.omitted).toBe(connections.length - request.connections.length);
+  });
+
+  it('leaves out a connection whose node id is past the route limit', () => {
+    const request = buildGroupEdgeRequest([
+      connection({ target: 't'.repeat(MAX_SERVICE_NAME_LENGTH + 1) }),
+      connection({ target: 'ledger' }),
+    ]);
+
+    expect(request.connections.map((item) => item.target)).toEqual(['ledger']);
+    expect(request.resourcesTruncated).toBe(true);
   });
 
   it('trims resources to the route cap', () => {

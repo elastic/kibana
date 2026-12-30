@@ -12,13 +12,13 @@ import { usePopoverFetchOptions } from '../../app/service_map/popover/popover_fe
 
 /** `useFetcher` compares this array by reference, so an unchanged list must keep its array. */
 function useStableDeps(deps: readonly any[]): any[] {
-  const stable = useRef(deps);
+  const stable = useRef<any[]>([...deps]);
   const previous = stable.current;
   if (
     previous.length !== deps.length ||
     previous.some((value, index) => !Object.is(value, deps[index]))
   ) {
-    stable.current = deps;
+    stable.current = [...deps];
   }
   return stable.current;
 }
