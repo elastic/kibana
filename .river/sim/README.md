@@ -40,21 +40,30 @@ or `RIVER_SIM_KIBANA_PASSWORD` in the service environment to override these
 values. The generators accept a self-signed HTTPS Elasticsearch endpoint.
 
 Runtime files live in the ignored `.river/sim/state/<recipe>/` directory.
-`state.json` describes the running processes, `progress.json` records baseline
-heartbeats for restarts, and `control/` holds pending triggers. Chaos keeps
-its config and state under `.river/sim/state/chaos/`. Keep the progress files
-to avoid repeating the initial backfill. A heartbeat older than 30 seconds
-is reported as stopped. During image preparation, the runners serve their
-readiness ports without running generators or writing state.
+`state.json` describes the running processes, and `control/` holds pending
+triggers. Chaos keeps its config and state under `.river/sim/state/chaos/`.
+A status update older than 30 seconds is reported as stopped. During image
+preparation, the runners serve their readiness ports without running generators
+or writing state.
+
+Before starting a baseline, the runner refreshes its checkpoint indices and
+asks Elasticsearch for the newest timestamp in that writer's data. It passes
+the next millisecond as `--lookback` for DataForge or `--from` for synthtrace,
+with a six-hour lookback cap. An empty result uses the recipe's initial
+window (six hours for fake-stack and one minute for claims and APM). The runner
+retries when Elasticsearch cannot supply a checkpoint. Swap incidents use
+the same source label as their baseline, so recovery continues from their data.
 
 ## Limits
 
 - Recipe arguments beginning with `--clean` are rejected because synthtrace
   cleanup deletes data streams shared with seeded data and other generators.
-- DataForge uses `--lookback` and synthtrace live mode uses `--from` to cover
-  downtime, with a six-hour cap. Both use the last process heartbeat rounded
-  to a minute. A heartbeat is an estimate of indexing progress, so boundary
-  buckets can overlap or be incomplete on restart.
+- Earlier simulation data without the new source labels stays available in
+  the same indices. Each writer gets an initial backfill when it first runs
+  with its source label.
+- The checkpoint is an event timestamp. A partially accepted bulk or several
+  streams indexing at different speeds can leave missing events below the
+  newest indexed timestamp.
 - If fresh fake-stack data is unavailable after 15 minutes, SLO setup reports
   failure. Restart the service to retry setup.
 - Run the native ESM tests with `node --test '.river/sim/*.test.mjs'`. They use

@@ -41,10 +41,40 @@ export function lookbackMinutes(value) {
   return Number(match[1]) * { m: 1, h: 60, d: 1440 }[match[2]];
 }
 
-export function resumeValue(resume, aliveAt, now) {
-  if (!aliveAt) return resume.initial;
-  const gap = Math.ceil((now - aliveAt) / 60000);
-  return `now-${Math.min(lookbackMinutes(resume.max ?? resume.initial), Math.max(1, gap))}m`;
+/** Returns the next start after the newest indexed document, within the configured lookback. */
+export async function resumeValue(resume, request, now = Date.now) {
+  const { index, filter } = resume;
+  const indexOptions = 'allow_no_indices=false&ignore_unavailable=true';
+  const missingIndex = ({ status, body }) =>
+    status === 404 && body?.error?.type === 'index_not_found_exception';
+  // The last bulk may have been accepted without becoming searchable before the child stopped.
+  const refreshed = await request('POST', `/${index}/_refresh?${indexOptions}`);
+  if (missingIndex(refreshed)) return resume.initial;
+  if (refreshed.status !== 200 || refreshed.body?._shards?.failed > 0) {
+    throw new Error(`refresh ${index}: HTTP ${refreshed.status ?? 'unreachable'}`);
+  }
+  const search = await request(
+    'POST',
+    `/${index}/_search?${indexOptions}&allow_partial_search_results=false`,
+    {
+      size: 0,
+      ...(filter ? { query: filter } : {}),
+      aggs: { latest: { max: { field: '@timestamp' } } },
+    }
+  );
+  if (missingIndex(search)) return resume.initial;
+  const latest = search.body?.aggregations?.latest?.value;
+  if (
+    search.status !== 200 ||
+    search.body?.timed_out ||
+    search.body?._shards?.failed > 0 ||
+    (latest !== null && !Number.isFinite(latest))
+  ) {
+    throw new Error(`find newest document in ${index}: HTTP ${search.status ?? 'unreachable'}`);
+  }
+  if (latest === null) return resume.initial;
+  const earliest = now() - lookbackMinutes(resume.max ?? resume.initial) * 60000;
+  return new Date(Math.max(earliest, latest + 1)).toISOString();
 }
 
 export function pickIncident(entries, rng = Math.random) {
@@ -61,11 +91,12 @@ export class Runner {
     vars,
     spawn,
     now = Date.now,
+    esRequest,
     store,
     log = () => {},
     killAfter = KILL_AFTER_MS,
   }) {
-    Object.assign(this, { recipe, vars, spawn, now, store, log, killAfter });
+    Object.assign(this, { recipe, vars, spawn, now, esRequest, store, log, killAfter });
     this.startedAt = now();
     this.baseline = recipe.baseline.map((def) => ({
       def,
@@ -78,12 +109,7 @@ export class Runner {
     }));
     this.incidents = [];
     this.recent = [];
-    this.progress = {};
     this.setup = recipe.setup?.slos?.length ? { status: 'pending' } : { status: 'none' };
-  }
-
-  async init() {
-    this.progress = (await this.store.readProgress()) ?? {};
   }
 
   env(def) {
@@ -248,9 +274,6 @@ export class Runner {
       }
       if (incident.phase === 'running') {
         const proc = incident.procs.at(-1);
-        if (proc.status === 'running') {
-          for (const name of incident.replaces) this.progress[name] = { aliveAt: now };
-        }
         if (proc.status === 'exited') {
           if (incident.oneShot)
             this.finalize(
@@ -281,7 +304,7 @@ export class Runner {
     }
   }
 
-  tickBaseline(now) {
+  async tickBaseline(now, stopping) {
     for (const item of this.baseline) {
       const { proc } = item;
       if (proc) this.escalate(proc, now);
@@ -305,22 +328,28 @@ export class Runner {
       }
       if (alive(proc) || now < item.nextStartAt) continue;
       const resume = item.def.resume;
-      const extra = resume
-        ? [resume.flag, resumeValue(resume, this.progress[item.name]?.aliveAt, now)]
-        : [];
+      let extra = [];
+      if (resume) {
+        try {
+          extra = [resume.flag, await resumeValue(resume, this.esRequest, this.now)];
+          item.resumeError = null;
+        } catch (error) {
+          if (item.resumeError !== error.message)
+            this.log(`${item.name} waiting to resume: ${error.message}`);
+          item.resumeError = error.message;
+          continue;
+        }
+      }
+      if (stopping()) return;
       item.proc = this.startProc(item.name, item.def, extra);
-    }
-    for (const item of this.baseline) {
-      if (item.proc?.status === 'running') this.progress[item.name] = { aliveAt: now };
     }
   }
 
-  async tick() {
+  async tick(stopping = () => false) {
     await this.readControl();
     const now = this.now();
     this.tickIncidents(now);
-    this.tickBaseline(now);
-    await this.store.writeProgress(this.progress);
+    await this.tickBaseline(now, stopping);
     await this.store.writeState(this.snapshot());
   }
 
@@ -336,16 +365,18 @@ export class Runner {
         minutes: def.minutes,
         oneShot: Boolean(def.oneShot),
       })),
-      baseline: this.baseline.map(({ name, proc, restarts, suspended }) => ({
+      baseline: this.baseline.map(({ name, proc, restarts, suspended, resumeError }) => ({
         name,
         pid: alive(proc) ? proc.pid : null,
         restarts,
         status:
           suspended > 0
             ? 'suspended'
-            : proc?.status === 'exited'
-              ? 'backoff'
-              : (proc?.status ?? 'starting'),
+            : resumeError
+              ? 'waiting-to-resume'
+              : proc?.status === 'exited'
+                ? 'backoff'
+                : (proc?.status ?? 'starting'),
       })),
       incidents: this.incidents.map(
         ({ id, phase, startedAt, endsAt, minutes, oneShot, replaces }) => ({
@@ -586,6 +617,7 @@ export async function waitForData({
   for (;;) {
     const found = await request('POST', `/${waitFor.index}/_search`, {
       size: 0,
+      ...(waitFor.filter ? { query: waitFor.filter } : {}),
       aggs: { latest: { max: { field: waitFor.field ?? '@timestamp' } } },
     });
     const latest = found.body?.aggregations?.latest?.value;
@@ -660,14 +692,12 @@ async function readJson(path) {
   }
 }
 
-/** Reads and writes state, progress and control files for a service. */
+/** Reads and writes state and control files for a service. */
 export function fileStore(root, recipe) {
   const dir = join(root, recipe);
   const stateFile = join(dir, 'state.json');
   const configFile = join(dir, 'config.json');
   return {
-    readProgress: () => readJson(join(dir, 'progress.json')),
-    writeProgress: (data) => writeAtomic(join(dir, 'progress.json'), data),
     readState: () => readJson(stateFile),
     writeState: (data) => writeAtomic(stateFile, data),
     removeState: () => rm(stateFile, { force: true }),
@@ -911,8 +941,6 @@ async function runService(recipeName, port, recipes, log) {
       runner = new Chaos({ store, log });
     } else {
       const vars = simVars();
-      runner = new Runner({ recipe: recipes[recipeName], vars, spawn: nodeSpawn, store, log });
-      await runner.init();
       for (const { id } of await store.listControl()) {
         const path = join(STATE_ROOT, recipeName, 'control', id);
         const modified = await stat(path).catch((error) => {
@@ -925,6 +953,14 @@ async function runService(recipeName, port, recipes, log) {
       const es = { url: vars.esUrl, user: vars.esUser, password: vars.esPassword };
       const request = (method, path, body) => httpRequest(kibana, method, path, body);
       const esRequest = (method, path, body) => httpRequest(es, method, path, body);
+      runner = new Runner({
+        recipe: recipes[recipeName],
+        vars,
+        spawn: nodeSpawn,
+        esRequest,
+        store,
+        log,
+      });
       await waitForStack(esRequest, request, log, () => stopping);
       if (!stopping && runner.recipe.setup?.slos?.length) {
         runSetup(runner, { request, esRequest }).catch((error) =>
@@ -935,7 +971,7 @@ async function runService(recipeName, port, recipes, log) {
     log(`started ${recipeName}`);
     while (!stopping) {
       try {
-        await runner.tick();
+        await runner.tick(() => stopping);
       } catch (error) {
         log(`tick failed: ${error.stack}`);
       }

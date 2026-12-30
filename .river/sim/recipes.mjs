@@ -25,6 +25,7 @@ const PLACEHOLDERS = [
 ];
 const NAME = /^[a-z][a-z0-9-]*$/;
 const LOOKBACK = /^now-\d+[mhd]$/;
+const isQuery = (value) => value && typeof value === 'object' && !Array.isArray(value);
 
 export class RecipeError extends Error {}
 
@@ -71,12 +72,15 @@ export function validateRecipe(recipe, file = recipe?.name) {
     if (resume) {
       if (
         typeof resume.flag !== 'string' ||
+        typeof resume.index !== 'string' ||
+        !resume.index ||
         !LOOKBACK.test(resume.initial) ||
-        (resume.max && !LOOKBACK.test(resume.max))
+        (resume.max !== undefined && !LOOKBACK.test(resume.max)) ||
+        (resume.filter !== undefined && !isQuery(resume.filter))
       ) {
         fail(
           name,
-          `baseline ${item.name}: resume needs flag and initial (now-6h) and an optional max`
+          `baseline ${item.name}: resume needs flag, index and initial (now-6h), with optional max and filter`
         );
       }
       checkArgs(name, `baseline ${item.name} resume`, [resume.flag]);
@@ -138,7 +142,7 @@ export function loadRecipes(dir = RECIPE_DIR) {
       .map((file) => {
         const recipe = validateRecipe(
           JSON.parse(readFileSync(join(dir, file), 'utf8')),
-          file.slice(0, -5).replaceAll('_', '-')
+          file.slice(0, -5)
         );
         return [recipe.name, recipe];
       })

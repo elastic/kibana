@@ -50,7 +50,12 @@ const RECIPE = {
     {
       name: 'a',
       args: ['a.js', '--url={esUrl}', '--pw={esPassword}'],
-      resume: { flag: '--lookback', initial: 'now-6h' },
+      resume: {
+        flag: '--lookback',
+        initial: 'now-6h',
+        index: 'demo-*',
+        filter: { term: { source: 'demo' } },
+      },
     },
     { name: 'b', args: ['b.js'] },
   ],
@@ -73,19 +78,14 @@ const RECIPE = {
   },
 };
 
-function harness({ recipe = RECIPE, killAfter = 5000 } = {}) {
+function harness({ recipe = RECIPE, killAfter = 5000, esRequest = checkpointRequest() } = {}) {
   const clock = { now: 1_000_000 };
   const children = [];
   const logs = [];
   const store = {
     control: [],
     state: null,
-    progress: null,
     controlSeq: 0,
-    readProgress: async () => store.progress,
-    writeProgress: async (data) => {
-      store.progress = structuredClone(data);
-    },
     writeState: async (data) => {
       store.state = structuredClone(data);
     },
@@ -97,6 +97,7 @@ function harness({ recipe = RECIPE, killAfter = 5000 } = {}) {
     recipe,
     vars: { esUrl: 'https://es:9200', esPassword: 'sekret' },
     store,
+    esRequest,
     killAfter,
     now: () => clock.now,
     log: (line) => logs.push(line),
@@ -291,7 +292,9 @@ test('shipped recipes load, list and validate, including the clean flag restrict
   assert.ok(recipes.apm.incidents['cascading-failure'].args.includes('--from=now-{minutes}m'));
   assert.ok(!recipes.apm.incidents['cascading-failure'].args.includes('--live'));
   assert.ok(
-    recipes.claims.baseline[0].args.includes('--scenarioOpts=scenario=healthy_baseline,seed=42')
+    recipes.claims.baseline[0].args.includes(
+      '--scenarioOpts=source=claims,scenario=healthy_baseline,seed=42'
+    )
   );
   assert.ok(
     recipes.claims.incidents['postgres-timeout'].args.some((arg) =>
@@ -337,7 +340,7 @@ test('shipped recipes load, list and validate, including the clean flag restrict
   }, /cannot use \{minutes\}/);
   bad((recipe) => {
     recipe.baseline[0].resume.initial = '6h';
-  }, /resume needs flag and initial/);
+  }, /resume needs flag, index and initial/);
   bad((recipe) => {
     recipe.incidents.swap.replaces = ['zzz'];
   }, /replaces must be/);
@@ -413,13 +416,6 @@ test('helpers expand placeholders, calculate lookback, and choose free incidents
   assert.throws(() => expandArgs(['{nope}'], {}), /unknown placeholder \{nope\}/);
   assert.equal(lookbackMinutes('now-2d'), 2880);
   assert.throws(() => lookbackMinutes('6h'), /lookback must look like/);
-  const resume = { flag: '--lookback', initial: 'now-6h' };
-  const now = 10_000_000;
-  assert.equal(resumeValue(resume, undefined, now), 'now-6h');
-  assert.equal(resumeValue(resume, now - 90_000, now), 'now-2m');
-  assert.equal(resumeValue(resume, now - 1000, now), 'now-1m');
-  assert.equal(resumeValue(resume, now - 30 * 3600_000, now), 'now-360m');
-  assert.equal(resumeValue({ initial: 'now-1m', max: 'now-6h' }, now - 180_000, now), 'now-3m');
   const entries = [
     { id: 'x', active: true },
     { id: 'y', active: false },
@@ -431,9 +427,96 @@ test('helpers expand placeholders, calculate lookback, and choose free incidents
   assert.equal(pickIncident([]), null);
 });
 
+const checkpointRequest =
+  (latest = null) =>
+  async (_method, path) =>
+    path.includes('/_refresh')
+      ? { status: 200, body: {} }
+      : { status: 200, body: { aggregations: { latest: { value: latest } } } };
+
+test('resume refreshes and searches the writer’s documents, starts after the maximum, and caps downtime', async () => {
+  const resume = { ...RECIPE.baseline[0].resume, initial: 'now-1m', max: 'now-6h' };
+  const now = new Date('2026-12-30T18:00:00Z').valueOf();
+  const latest = now - 1000;
+  const calls = [];
+  const request = async (...args) => {
+    calls.push(args);
+    return checkpointRequest(latest)(...args);
+  };
+  assert.equal(await resumeValue(resume, request, () => now), '2026-12-30T17:59:59.001Z');
+  assert.deepEqual(calls, [
+    ['POST', '/demo-*/_refresh?allow_no_indices=false&ignore_unavailable=true'],
+    [
+      'POST',
+      '/demo-*/_search?allow_no_indices=false&ignore_unavailable=true&allow_partial_search_results=false',
+      {
+        size: 0,
+        query: { term: { source: 'demo' } },
+        aggs: { latest: { max: { field: '@timestamp' } } },
+      },
+    ],
+  ]);
+  assert.equal(await resumeValue(resume, checkpointRequest(), () => now), 'now-1m');
+  assert.equal(
+    await resumeValue(resume, checkpointRequest(now - 7 * 3600_000), () => now),
+    '2026-12-30T12:00:00.000Z'
+  );
+
+  const missing = { status: 404, body: { error: { type: 'index_not_found_exception' } } };
+  assert.equal(
+    await resumeValue(
+      resume,
+      async () => missing,
+      () => now
+    ),
+    'now-1m'
+  );
+  assert.equal(
+    await resumeValue(resume, async (_method, path) =>
+      path.includes('/_refresh') ? { status: 200, body: {} } : missing
+    ),
+    'now-1m'
+  );
+  await assert.rejects(
+    resumeValue(resume, async () => ({ status: null })),
+    /unreachable/
+  );
+  await assert.rejects(
+    resumeValue(resume, async (_method, path) =>
+      path.includes('/_refresh') ? { status: 200, body: {} } : { status: 503 }
+    ),
+    /HTTP 503/
+  );
+});
+
+test('restart during backfill retries an unavailable Elasticsearch and resumes from indexed data', async () => {
+  const recipe = { ...RECIPE, baseline: [RECIPE.baseline[0]] };
+  const now = new Date('2026-12-30T18:00:00Z').valueOf();
+  let latest = null;
+  let available = true;
+  const esRequest = async (...args) =>
+    available ? checkpointRequest(latest)(...args) : { status: null };
+  const first = harness({ recipe, esRequest });
+  first.clock.now = now;
+  await first.tick(0);
+  assert.deepEqual(first.children[0].args.slice(-2), ['--lookback', 'now-6h']);
+  latest = now - 5 * 3600_000;
+  await first.tick();
+  first.children[0].exit(0, 'SIGTERM');
+
+  const second = harness({ recipe, esRequest });
+  second.clock.now = now + 4000;
+  available = false;
+  await second.tick(0);
+  assert.equal(second.children.length, 0);
+  assert.equal(second.store.state.baseline[0].status, 'waiting-to-resume');
+  available = true;
+  await second.tick();
+  assert.deepEqual(second.children[0].args.slice(-2), ['--lookback', '2026-12-30T13:00:00.001Z']);
+});
+
 test('baseline expands arguments, applies heap, redacts passwords, and resumes with backoff', async () => {
   const h = harness();
-  await h.runner.init();
   await h.tick(0);
   assert.deepEqual(
     h.children.map(({ args }) => args),
@@ -457,24 +540,18 @@ test('baseline expands arguments, applies heap, redacts passwords, and resumes w
     h.store.state.available.map(({ id }) => id),
     ['swap', 'one', 'par', 'burst']
   );
-  assert.deepEqual(h.store.progress, { a: { aliveAt: h.clock.now }, b: { aliveAt: h.clock.now } });
   h.children[0].exit(1);
   await h.tick(2000);
   assert.equal(h.children.length, 2);
   assert.equal(h.store.state.baseline[0].status, 'backoff');
   await h.tick(4000);
-  assert.deepEqual(h.children[2].args.slice(-2), ['--lookback', 'now-1m']);
+  assert.deepEqual(h.children[2].args.slice(-2), ['--lookback', 'now-6h']);
   assert.equal(h.store.state.baseline[0].restarts, 1);
   h.children[2].exit(1);
   await h.tick(6000);
   assert.equal(h.children.length, 3);
   await h.tick(5000);
   assert.equal(h.children.length, 4);
-  const second = harness();
-  second.store.progress = { a: { aliveAt: second.clock.now - 10 * 60000 } };
-  await second.runner.init();
-  await second.tick(0);
-  assert.deepEqual(second.children[0].args.slice(-2), ['--lookback', 'now-10m']);
 });
 
 test('swap waits for replaced processes, then restores the baseline when it expires', async () => {
@@ -981,7 +1058,6 @@ test(
       'stopped',
     ]);
     assert.equal(await store.readState(), null);
-    assert.ok((await store.readProgress()).base.aliveAt);
   }
 );
 

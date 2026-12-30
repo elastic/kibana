@@ -15,6 +15,8 @@
         "5",
         "--index-interval",
         "10000",
+        "--concurrency",
+        "1",
         "--elasticsearch-host",
         "{esUrl}",
         "--elasticsearch-username",
@@ -27,18 +29,31 @@
         "{kibanaUser}",
         "--kibana-password",
         "{kibanaPassword}",
-        "--install-kibana-assets"
+        "--install-kibana-assets",
+        "--scenario",
+        "river-sim"
       ],
       "resume": {
         "flag": "--lookback",
-        "initial": "now-6h"
+        "initial": "now-6h",
+        "index": "kbn-data-forge-fake_stack.*",
+        "filter": {
+          "term": {
+            "labels.scenario": "river-sim"
+          }
+        }
       }
     }
   ],
   "setup": {
     "waitFor": {
       "index": "kbn-data-forge-fake_stack.*",
-      "freshSeconds": 120
+      "freshSeconds": 120,
+      "filter": {
+        "term": {
+          "labels.scenario": "river-sim"
+        }
+      }
     },
     "slos": [
       {
@@ -286,7 +301,9 @@
         "--kibana-password",
         "{kibanaPassword}",
         "--lookback",
-        "now-1m"
+        "now-1m",
+        "--scenario",
+        "river-sim"
       ]
     },
     "bad-deploy": {
@@ -315,7 +332,9 @@
         "--kibana-password",
         "{kibanaPassword}",
         "--lookback",
-        "now-1m"
+        "now-1m",
+        "--scenario",
+        "river-sim"
       ]
     },
     "internal-errors": {
@@ -344,7 +363,9 @@
         "--kibana-password",
         "{kibanaPassword}",
         "--lookback",
-        "now-1m"
+        "now-1m",
+        "--scenario",
+        "river-sim"
       ]
     }
   }
