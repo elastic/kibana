@@ -49778,6 +49778,9 @@ paths:
                 force:
                   description: Unenrolls the agent even if it is enrolled in a hosted agent policy or is a managed agent. Does not revoke API keys immediately. To do so, also set `revoke`.
                   type: boolean
+                ignoreScheduledUninstall:
+                  description: With `revoke`, also unenrolls agents that have a scheduled uninstall that may still run. An agent that already received the uninstall can still run it after it is force unenrolled.
+                  type: boolean
                 revoke:
                   description: Immediately invalidates the API keys of the agent without notifying it. The agent keeps running and can still send data to outputs not covered by the invalidated keys, such as Kafka and Logstash. Remote Elasticsearch keys are invalidated by Fleet Server on a best-effort basis. This action cannot be undone. Use it only for offline or compromised agents.
                   type: boolean
@@ -51388,6 +51391,9 @@ paths:
                   type: boolean
                 force:
                   description: Also unenrolls agents that are enrolled in hosted agent policies or are managed agents. Does not revoke API keys immediately. To do so, also set `revoke`.
+                  type: boolean
+                ignoreScheduledUninstall:
+                  description: With `revoke`, also unenrolls agents that have a scheduled uninstall that may still run. An agent that already received the uninstall can still run it after it is force unenrolled.
                   type: boolean
                 includeInactive:
                   description: When passing agents by KQL query, unenrolls inactive agents too
