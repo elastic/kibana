@@ -5,16 +5,18 @@
  * 2.0.
  */
 
-import { getApmPackagePolicies } from '../fleet/get_apm_package_policies';
+import { getInternalSavedObjectsClient } from '../../lib/helpers/get_internal_saved_objects_client';
 import { getTailSamplingStore } from '../settings/tail_sampling/tail_sampling_store';
 import { getTailSamplingStatus } from './get_tail_sampling_status';
 
-jest.mock('../fleet/get_apm_package_policies', () => ({ getApmPackagePolicies: jest.fn() }));
+jest.mock('../../lib/helpers/get_internal_saved_objects_client', () => ({
+  getInternalSavedObjectsClient: jest.fn(),
+}));
 jest.mock('../settings/tail_sampling/tail_sampling_store', () => ({
   getTailSamplingStore: jest.fn(),
 }));
 
-const getPolicies = getApmPackagePolicies as jest.Mock;
+const fetchAllItems = jest.fn();
 const getStore = getTailSamplingStore as jest.Mock;
 
 const policy = (...inputs: Array<{ enabled: boolean; tailSampling?: unknown }>) => ({
@@ -24,10 +26,23 @@ const policy = (...inputs: Array<{ enabled: boolean; tailSampling?: unknown }>) 
   })),
 });
 
+/** What Fleet gives back: the policies page by page, read as the caller asks for the next. */
+const pagesOf = (pages: Array<Array<ReturnType<typeof policy>>>, read = jest.fn()) =>
+  (async function* () {
+    for (const page of pages) {
+      read();
+      yield page;
+    }
+  })();
+
 function getResources({ fleet = true, managedFlag = false } = {}) {
   return {
     core: { start: async () => ({}) },
-    plugins: { fleet: fleet ? { start: async () => ({}) } : undefined },
+    plugins: {
+      fleet: fleet
+        ? { start: async () => ({ packagePolicyService: { fetchAllItems } }) }
+        : undefined,
+    },
     context: {
       core: Promise.resolve({ featureFlags: { getBooleanValue: () => managedFlag } }),
     },
@@ -37,7 +52,8 @@ function getResources({ fleet = true, managedFlag = false } = {}) {
 describe('getTailSamplingStatus', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    getPolicies.mockResolvedValue({ items: [] });
+    jest.mocked(getInternalSavedObjectsClient).mockResolvedValue({} as never);
+    fetchAllItems.mockResolvedValue(pagesOf([]));
     getStore.mockResolvedValue({ get: async () => undefined });
   });
 
@@ -45,7 +61,7 @@ describe('getTailSamplingStatus', () => {
     expect(await getTailSamplingStatus(getResources({ fleet: false }))).toEqual({
       tailSamplingEnabled: false,
     });
-    expect(getPolicies).not.toHaveBeenCalled();
+    expect(fetchAllItems).not.toHaveBeenCalled();
   });
 
   it('is off when no APM policy exists', async () => {
@@ -53,28 +69,63 @@ describe('getTailSamplingStatus', () => {
   });
 
   it('is on when an APM policy has tail-based sampling on', async () => {
-    getPolicies.mockResolvedValue({ items: [policy({ enabled: true, tailSampling: true })] });
+    fetchAllItems.mockResolvedValue(pagesOf([[policy({ enabled: true, tailSampling: true })]]));
     expect(await getTailSamplingStatus(getResources())).toEqual({ tailSamplingEnabled: true });
   });
 
   it.each([false, undefined, 'true'])('is off when the variable is %p', async (tailSampling) => {
-    getPolicies.mockResolvedValue({ items: [policy({ enabled: true, tailSampling })] });
+    fetchAllItems.mockResolvedValue(pagesOf([[policy({ enabled: true, tailSampling })]]));
     expect(await getTailSamplingStatus(getResources())).toEqual({ tailSamplingEnabled: false });
   });
 
   it('is off when the input with it on is disabled', async () => {
-    getPolicies.mockResolvedValue({ items: [policy({ enabled: false, tailSampling: true })] });
+    fetchAllItems.mockResolvedValue(pagesOf([[policy({ enabled: false, tailSampling: true })]]));
     expect(await getTailSamplingStatus(getResources())).toEqual({ tailSamplingEnabled: false });
   });
 
   it('is on when one of several policies has it on', async () => {
-    getPolicies.mockResolvedValue({
-      items: [
-        policy({ enabled: true, tailSampling: false }),
-        policy({ enabled: true }, { enabled: true, tailSampling: true }),
-      ],
-    });
+    fetchAllItems.mockResolvedValue(
+      pagesOf([
+        [
+          policy({ enabled: true, tailSampling: false }),
+          policy({ enabled: true }, { enabled: true, tailSampling: true }),
+        ],
+      ])
+    );
     expect(await getTailSamplingStatus(getResources())).toEqual({ tailSamplingEnabled: true });
+  });
+
+  it('finds a policy past the first page, and reads no further than it', async () => {
+    const read = jest.fn();
+    fetchAllItems.mockResolvedValue(
+      pagesOf(
+        [
+          [policy({ enabled: true, tailSampling: false })],
+          [policy({ enabled: true, tailSampling: true })],
+          [policy({ enabled: true, tailSampling: false })],
+        ],
+        read
+      )
+    );
+    expect(await getTailSamplingStatus(getResources())).toEqual({ tailSamplingEnabled: true });
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('is off when no page has it on', async () => {
+    const read = jest.fn();
+    fetchAllItems.mockResolvedValue(
+      pagesOf([[policy({ enabled: true, tailSampling: false })], [policy({ enabled: true })]], read)
+    );
+    expect(await getTailSamplingStatus(getResources())).toEqual({ tailSamplingEnabled: false });
+    expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the policies of every space with the internal client', async () => {
+    await getTailSamplingStatus(getResources());
+    expect(fetchAllItems).toHaveBeenCalledWith(
+      {},
+      { kuery: 'ingest-package-policies.package.name:apm', spaceIds: ['*'] }
+    );
   });
 
   it('does not read the managed tail sampling while its flag is off', async () => {

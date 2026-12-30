@@ -9,7 +9,8 @@ import type { TailSamplingStatusResponse } from '@kbn/apm-api-shared';
 import { APM_MANAGED_TAIL_SAMPLING_ENABLED_FEATURE_FLAG_KEY } from '../../../common/apm_feature_flags';
 import { TAIL_SAMPLING_ENABLED_VAR_NAME } from '../../../common/fleet';
 import type { APMRouteHandlerResources } from '../apm_routes/register_apm_server_routes';
-import { getApmPackagePolicies } from '../fleet/get_apm_package_policies';
+import { getInternalSavedObjectsClient } from '../../lib/helpers/get_internal_saved_objects_client';
+import { APM_PACKAGE_POLICIES_KUERY } from '../fleet/get_apm_package_policies';
 import { getTailSamplingStore } from '../settings/tail_sampling/tail_sampling_store';
 
 type Resources = Pick<APMRouteHandlerResources, 'core' | 'plugins' | 'context'>;
@@ -19,13 +20,24 @@ async function hasFleetTailSampling({ core, plugins }: Resources): Promise<boole
   if (!fleetPluginStart) {
     return false;
   }
-  const coreStart = await core.start();
-  const { items } = await getApmPackagePolicies({ coreStart, fleetPluginStart });
-  return items.some(({ inputs }) =>
-    inputs.some(
-      ({ enabled, vars }) => enabled && vars?.[TAIL_SAMPLING_ENABLED_VAR_NAME]?.value === true
-    )
-  );
+  const savedObjectsClient = await getInternalSavedObjectsClient(await core.start());
+  // Page by page, as the policies of a large deployment do not fit the default page of 20,
+  // and stop at the first one with tail-based sampling on.
+  const pages = await fleetPluginStart.packagePolicyService.fetchAllItems(savedObjectsClient, {
+    kuery: APM_PACKAGE_POLICIES_KUERY,
+    spaceIds: ['*'],
+  });
+  for await (const policies of pages) {
+    const isOn = policies.some(({ inputs }) =>
+      inputs.some(
+        ({ enabled, vars }) => enabled && vars?.[TAIL_SAMPLING_ENABLED_VAR_NAME]?.value === true
+      )
+    );
+    if (isOn) {
+      return true;
+    }
+  }
+  return false;
 }
 
 async function hasManagedTailSampling(resources: Resources): Promise<boolean> {
