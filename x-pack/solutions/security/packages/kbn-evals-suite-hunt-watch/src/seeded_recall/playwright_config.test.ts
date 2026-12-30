@@ -7,16 +7,18 @@
 
 import type { PlaywrightTestConfig } from '@playwright/test';
 
+// Playwright refuses to load twice in one process, and each case loads the config again.
+let mockPlaywright: unknown;
+jest.mock('@playwright/test', () => (mockPlaywright ??= jest.requireActual('@playwright/test')));
+
 describe('the resolved seeded recall config on CI', () => {
   const env = process.env;
-  let config: PlaywrightTestConfig;
 
-  beforeAll(() => {
+  const loadConfig = (globalTimeoutSeconds?: string): PlaywrightTestConfig => {
     const connector = { name: 'dummy', actionTypeId: '.inference', config: {}, secrets: {} };
     process.env = {
       ...env,
       CI: 'true',
-      PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS: '6000',
       EVAL_CONNECTOR_ID: 'dummy',
       EVALUATION_CONNECTOR_ID: 'dummy',
       KIBANA_TESTING_AI_CONNECTORS: Buffer.from(JSON.stringify({ dummy: connector })).toString(
@@ -24,20 +26,30 @@ describe('the resolved seeded recall config on CI', () => {
       ),
     };
     delete process.env.SCOUT_TEST_RETRIES;
+    delete process.env.PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS;
+    if (globalTimeoutSeconds !== undefined) {
+      process.env.PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS = globalTimeoutSeconds;
+    }
+    let config: PlaywrightTestConfig = {};
     jest.isolateModules(() => {
       config = jest.requireActual('../../seeded_recall.playwright.config');
     });
-  });
+    return config;
+  };
 
-  afterAll(() => {
+  afterEach(() => {
     process.env = env;
   });
 
   it('never repeats the paid sweep', () => {
-    expect(config.retries).toBe(0);
+    expect(loadConfig().retries).toBe(0);
   });
 
-  it("leaves the run deadline to the runner's PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS", () => {
-    expect(config.globalTimeout).toBe(6_000_000);
+  it('is not stopped by the 30 minute CI default, which is shorter than the sweep budget', () => {
+    expect(loadConfig().globalTimeout).toBe(0);
+  });
+
+  it('keeps a run deadline set through PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS', () => {
+    expect(loadConfig('6000').globalTimeout).toBe(6_000_000);
   });
 });

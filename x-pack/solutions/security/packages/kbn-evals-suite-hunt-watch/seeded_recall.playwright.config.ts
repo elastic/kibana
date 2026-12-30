@@ -25,4 +25,9 @@ const config = createPlaywrightEvalsConfig({
 // A retry would repeat the whole paid sweep and could pass a failed gate as flaky.
 config.retries = 0;
 
+// CI gives a whole run 30 minutes by default, less than the sweep needs by plan. An explicit value wins.
+if (!process.env.PLAYWRIGHT_GLOBAL_TIMEOUT_SECONDS) {
+  config.globalTimeout = 0;
+}
+
 export default config;
