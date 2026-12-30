@@ -12,8 +12,6 @@ import type { Rule } from '@kbn/alerting-plugin/common';
 import type { DetectionRulesAuthz } from '../../../../../../common/detection_engine/rule_management/authz';
 import { convertObjectKeysToCamelCase } from '../../../../../utils/object_case_converters';
 import type { BulkActionEditPayload } from '../../../../../../common/api/detection_engine/rule_management';
-import { BulkActionEditTypeEnum } from '../../../../../../common/api/detection_engine/rule_management';
-import { validateEsqlAlertSuppression } from '../../../../../../common/utils/request_validation/esql';
 
 import type { MlAuthz } from '../../../../machine_learning/authz';
 
@@ -86,15 +84,6 @@ export const bulkEditRules = async ({
       immutable: ruleParams.immutable,
       ruleCustomizationStatus,
     });
-
-    if (actions.some((action) => action.type === BulkActionEditTypeEnum.set_alert_suppression)) {
-      const suppressionErrors = validateEsqlAlertSuppression({
-        type: ruleParams.type,
-        query: 'query' in ruleParams ? ruleParams.query : undefined,
-        alert_suppression: true,
-      });
-      invariant(suppressionErrors.length === 0, suppressionErrors.join(', '));
-    }
 
     const currentRule = currentRulesMap.get(partiallyModifiedRule.id);
 

@@ -33,7 +33,7 @@ import type {
 } from '../../../../../common/api/detection_engine/model/alerts';
 import { robustGet } from './source_fields_merging/utils/robust_field_access';
 import { buildAlertGroupFromSequence } from '../eql/build_alert_group_from_sequence';
-import type { EqlRuleParams } from '../../rule_schema';
+import type { EqlRuleParams, EsqlRuleParams } from '../../rule_schema';
 import { bulkCreate, wrapHits } from '../factories';
 import type { BuildReasonMessage } from './reason_formatters';
 
@@ -60,7 +60,7 @@ export interface BulkCreateSuppressedAlertsParams {
 export interface BulkCreateSuppressedSequencesParams {
   services: SecurityRuleServices;
   buildReasonMessage: BuildReasonMessage;
-  sharedParams: SecuritySharedParams<EqlRuleParams>;
+  sharedParams: SecuritySharedParams<EqlRuleParams> | SecuritySharedParams<EsqlRuleParams>;
   sequences: Array<EqlHitsSequence<SignalSource>>;
   toReturn: SearchAfterAndBulkCreateReturnType;
   alertSuppression: AlertSuppressionCamel;

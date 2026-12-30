@@ -1806,9 +1806,7 @@ export default ({ getService }: FtrProviderContext) => {
       });
     });
 
-    // TODO(security-team#21625): sequence alert suppression for EQL command queries is not implemented yet;
-    // the ES|QL rule type rejects suppression on sequence queries, so these tests are skipped until it is.
-    describe.skip('sequence queries with suppression "per rule execution"', () => {
+    describe('sequence queries with suppression "per rule execution"', () => {
       it('suppresses alerts in a given rule execution', async () => {
         const id = uuidv4();
         const timestamp = '2020-10-28T06:50:00.000Z';

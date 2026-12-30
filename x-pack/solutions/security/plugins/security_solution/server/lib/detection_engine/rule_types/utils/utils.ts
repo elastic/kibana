@@ -1003,7 +1003,7 @@ export type RuleWithInMemorySuppression =
   | MachineLearningRuleParams;
 
 export interface SequenceSuppressionTermsAndFieldsParams {
-  sharedParams: SecuritySharedParams<EqlRuleParams>;
+  sharedParams: SecuritySharedParams<EqlRuleParams> | SecuritySharedParams<EsqlRuleParams>;
   shellAlert: WrappedAlert<EqlShellAlertLatest>;
   buildingBlockAlerts: Array<WrappedAlert<EqlBuildingBlockAlertLatest>>;
 }

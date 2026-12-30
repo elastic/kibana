@@ -74,13 +74,6 @@ export const MACHINE_LEARNING_SUPPRESSION_DISABLED_LABEL = i18n.translate(
   }
 );
 
-export const EQL_SEQUENCE_ESQL_SUPPRESSION_DISABLED_LABEL = i18n.translate(
-  'xpack.securitySolution.detectionEngine.createRule.stepDefineRule.eqlSequenceEsqlSuppressionDisabledLabel',
-  {
-    defaultMessage: 'Alert suppression is not supported for EQL sequence queries in ES|QL rules.',
-  }
-);
-
 export const MACHINE_LEARNING_SUPPRESSION_INCOMPLETE_LABEL = i18n.translate(
   'xpack.securitySolution.detectionEngine.createRule.stepDefineRule.machineLearningSuppressionIncompleteLabel',
   {

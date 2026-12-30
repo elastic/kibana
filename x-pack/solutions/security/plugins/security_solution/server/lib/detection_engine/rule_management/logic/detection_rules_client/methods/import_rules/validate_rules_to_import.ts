@@ -18,7 +18,6 @@ import type { PrebuiltImportContext } from './fetch_prebuilt_import_context';
 import { createRuleImportErrorObject } from './errors';
 import { calculateRuleSourceForImport } from './calculate_rule_source_for_import';
 import { checkRuleExceptionReferences } from './check_rule_exception_references';
-import { validateEsqlAlertSuppression } from '../../../../../../../../common/utils/request_validation/esql';
 import { validateMlAuth } from '../../utils';
 import type { ImportableRuleData, ImportRuleError } from './types';
 
@@ -60,11 +59,6 @@ export async function validateRulesToImport({
       } else {
         try {
           await validateMlAuth(mlAuthz, rule.type);
-
-          const suppressionErrors = validateEsqlAlertSuppression(rule);
-          if (suppressionErrors.length > 0) {
-            throw new Error(suppressionErrors.join(', '));
-          }
 
           const [exceptionErrors, exceptionsList] = checkRuleExceptionReferences({
             rule,

@@ -29,7 +29,6 @@ import {
 } from '../utils';
 import { getRuleByIdOrRuleId } from './get_rule_by_id_or_rule_id';
 import type { RuleParams } from '../../../../rule_schema';
-import { validateEsqlAlertSuppression } from '../../../../../../../common/utils/request_validation/esql';
 import { applyRulePatch } from '../mergers/apply_rule_patch';
 import { convertRuleResponseToAlertingRule } from '../converters/convert_rule_response_to_alerting_rule';
 import { updateReadAuthEditRuleFields } from './rbac_methods/update_rule_with_read_privileges';
@@ -79,12 +78,6 @@ export const patchRule = async ({
     existingRule,
     rulePatch,
   });
-
-  // a patch may carry only the query or only the suppression: validate the rule they result in
-  const suppressionErrors = validateEsqlAlertSuppression(patchedRule);
-  if (suppressionErrors.length > 0) {
-    throw new ClientError(suppressionErrors.join(', '), 400);
-  }
 
   // Zod v4 materializes some defaulted optional fields on PATCH payloads (e.g. max_signals),
   // even when the client did not send them. Filter to fields that are both defined and

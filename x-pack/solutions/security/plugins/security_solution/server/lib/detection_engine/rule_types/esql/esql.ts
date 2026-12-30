@@ -301,6 +301,7 @@ export const esqlExecutor = async ({
           sharedParams,
           services,
           result,
+          licensing,
           scheduleNotificationResponseActionsService,
         });
         if (sequencesFound != null) {

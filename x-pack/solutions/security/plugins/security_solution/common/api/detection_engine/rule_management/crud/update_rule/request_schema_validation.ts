@@ -7,7 +7,6 @@
 
 import { validateThresholdBase } from '../../../../../utils/request_validation/threshold';
 import { validateThreatMapping } from '../../../../../utils/request_validation/indicator_match';
-import { validateEsqlAlertSuppression } from '../../../../../utils/request_validation/esql';
 import type { RuleUpdateProps } from '../../../model';
 
 /**
@@ -20,7 +19,6 @@ export const validateUpdateRuleProps = (props: RuleUpdateProps): string[] => {
     ...validateTimelineTitle(props),
     ...validateThreshold(props),
     ...validateThreatMapping(props),
-    ...validateEsqlAlertSuppression(props),
   ];
 };
 

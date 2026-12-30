@@ -25,7 +25,6 @@ import type { FieldSpec } from '@kbn/data-plugin/common';
 import type { SavedQuery } from '@kbn/data-plugin/public';
 import type { DataViewBase } from '@kbn/es-query';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { isEqlSequenceSourceQuery } from '@kbn/securitysolution-utils';
 import type { SetRuleQuery } from '../../../../detections/hooks/use_rule_from_timeline';
 import { useRuleFromTimeline } from '../../../../detections/hooks/use_rule_from_timeline';
 import { isMlRule } from '../../../../../common/machine_learning/helpers';
@@ -320,14 +319,8 @@ const StepDefineRuleComponent: FC<StepDefineRuleProps> = ({
    * - License is insufficient (i.e. less than platinum)
    * - ML Field information is not available
    */
-  /** The ES|QL rule type does not suppress the alerts of an EQL sequence query */
-  const isSuppressionUnsupportedForQuery =
-    isEsqlRule(ruleType) && isEqlSequenceSourceQuery(queryBar?.query?.query as string);
-
   const areSuppressionFieldsDisabled =
-    !isAlertSuppressionLicenseValid ||
-    areSuppressionFieldsDisabledByMlFields ||
-    isSuppressionUnsupportedForQuery;
+    !isAlertSuppressionLicenseValid || areSuppressionFieldsDisabledByMlFields;
 
   const isSuppressionGroupByDisabled =
     (areSuppressionFieldsDisabled || isEsqlSuppressionLoading) && !areSuppressionFieldsSelected;
@@ -335,16 +328,10 @@ const StepDefineRuleComponent: FC<StepDefineRuleProps> = ({
   const suppressionGroupByDisabledText = useMemo(() => {
     if (areSuppressionFieldsDisabledByMlFields) {
       return i18n.MACHINE_LEARNING_SUPPRESSION_DISABLED_LABEL;
-    } else if (isSuppressionUnsupportedForQuery) {
-      return i18n.EQL_SEQUENCE_ESQL_SUPPRESSION_DISABLED_LABEL;
     } else {
       return alertSuppressionUpsellingMessage;
     }
-  }, [
-    alertSuppressionUpsellingMessage,
-    areSuppressionFieldsDisabledByMlFields,
-    isSuppressionUnsupportedForQuery,
-  ]);
+  }, [alertSuppressionUpsellingMessage, areSuppressionFieldsDisabledByMlFields]);
 
   const suppressionGroupByFields = useMemo(() => {
     if (isEsqlRule(ruleType)) {

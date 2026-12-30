@@ -6,6 +6,7 @@
  */
 
 import { cloneDeep } from 'lodash';
+import type { LicensingPluginSetup } from '@kbn/licensing-plugin/server';
 import type { EqlSequence, SearchTypes } from '../../../../../common/detection_engine/types';
 import type {
   EqlBuildingBlockAlertLatest,
@@ -24,6 +25,11 @@ import type {
 } from '../types';
 import { addToSearchAfterReturn, getMaxSignalsWarning } from '../utils/utils';
 import { bulkCreate } from '../factories';
+import { bulkCreateSuppressedSequencesInMemory } from '../utils/bulk_create_suppressed_alerts_in_memory';
+import {
+  alertSuppressionTypeGuard,
+  getIsAlertSuppressionActive,
+} from '../utils/get_is_alert_suppression_active';
 import type { ScheduleNotificationResponseActionsService } from '../../rule_response_actions/schedule_notification_response_actions';
 import type { FetchedDocument } from './fetch_source_documents';
 import { getSourceDocument } from './utils';
@@ -138,7 +144,8 @@ export const wrapEsqlSequences = ({
 
 /**
  * Creates the alerts of an `EQL` sequence query: for each sequence a shell alert and its
- * building-block alerts, as the EQL rule type does.
+ * building-block alerts, as the EQL rule type does. With alert suppression, the shell alerts are
+ * suppressed by the EQL rule type's own sequence suppression.
  *
  * @returns the number of sequences alerted on, or `undefined` if the response is not the response
  * of an `EQL` sequence query, in which case nothing is done
@@ -152,6 +159,7 @@ export const createEqlSequenceAlerts = async ({
   sharedParams,
   services,
   result,
+  licensing,
   scheduleNotificationResponseActionsService,
 }: {
   isEqlQuery: boolean;
@@ -162,6 +170,7 @@ export const createEqlSequenceAlerts = async ({
   sharedParams: SecuritySharedParams<EsqlRuleParams>;
   services: SecurityRuleServices;
   result: SearchAfterAndBulkCreateReturnType;
+  licensing: LicensingPluginSetup;
   scheduleNotificationResponseActionsService: ScheduleNotificationResponseActionsService;
 }): Promise<number | undefined> => {
   if (!isEqlQuery || !hasEqlSequenceColumn(columns)) {
@@ -182,24 +191,35 @@ export const createEqlSequenceAlerts = async ({
 
   result.alertsCandidateCount = sequences.length;
 
-  if (completeRule.ruleParams.alertSuppression != null) {
-    result.warningMessages.push(
-      'Alert suppression is not applied to EQL sequence queries in the ES|QL rule type.'
-    );
-  }
-
-  const wrappedAlerts = wrapEsqlSequences({
-    sharedParams,
-    sequences,
-    buildReasonMessage: buildReasonMessageForEqlAlert,
+  const { alertSuppression } = completeRule.ruleParams;
+  const isAlertSuppressionActive = await getIsAlertSuppressionActive({
+    alertSuppression,
+    licensing,
   });
 
-  if (wrappedAlerts.length > 0) {
-    const bulkCreateResult = await bulkCreate({ wrappedAlerts, services, sharedParams });
-    addToSearchAfterReturn({ current: result, next: bulkCreateResult });
-    ruleExecutionLogger.debug(
-      `Alerts bulk creation completed. Sequences found: ${sequences.length}. Alerts created: ${bulkCreateResult.createdItemsCount}.`
-    );
+  if (isAlertSuppressionActive && alertSuppressionTypeGuard(alertSuppression)) {
+    await bulkCreateSuppressedSequencesInMemory({
+      sharedParams,
+      sequences,
+      toReturn: result,
+      services,
+      buildReasonMessage: buildReasonMessageForEqlAlert,
+      alertSuppression,
+    });
+  } else {
+    const wrappedAlerts = wrapEsqlSequences({
+      sharedParams,
+      sequences,
+      buildReasonMessage: buildReasonMessageForEqlAlert,
+    });
+
+    if (wrappedAlerts.length > 0) {
+      const bulkCreateResult = await bulkCreate({ wrappedAlerts, services, sharedParams });
+      addToSearchAfterReturn({ current: result, next: bulkCreateResult });
+      ruleExecutionLogger.debug(
+        `Alerts bulk creation completed. Sequences found: ${sequences.length}. Alerts created: ${bulkCreateResult.createdItemsCount}.`
+      );
+    }
   }
 
   if (isLastSequenceCut || allSequences.length > tuple.maxSignals) {
