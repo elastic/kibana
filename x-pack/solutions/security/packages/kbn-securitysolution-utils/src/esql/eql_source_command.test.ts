@@ -119,3 +119,35 @@ describe('EQL source command helpers', () => {
     });
   });
 });
+
+describe('EQL source command after ES|QL comments', () => {
+  const query = '// why\n/* and how */ EQL logs-* "any where true" METADATA _id';
+
+  it('is an EQL source query', () => {
+    expect(isEqlSourceQuery(query)).toBe(true);
+  });
+
+  it('is read, and keeps the comments when the size is set', () => {
+    expect(parseEqlSourceQuery(query)?.indices).toEqual(['logs-*']);
+    expect(setEqlSourceQuerySize(query, 5)).toBe(`${query} WITH {"size":5}`);
+  });
+
+  it('is read with comments inside the command', () => {
+    const commented =
+      'EQL /* a */ logs-*, /* b */ other-* // c\n"any where true" /* d */ METADATA /* e */ _id /* f */ WITH /* g */ {"size": 2} // h\n| LIMIT 5';
+
+    expect(parseEqlSourceQuery(commented)).toEqual({
+      indices: ['logs-*', 'other-*'],
+      eqlQuery: 'any where true',
+      options: { size: 2 },
+      commandWithoutOptions:
+        'EQL /* a */ logs-*, /* b */ other-* // c\n"any where true" /* d */ METADATA /* e */ _id',
+      rest: '| LIMIT 5',
+    });
+  });
+
+  it('does not take a comment that mentions the command for the command', () => {
+    expect(isEqlSourceQuery('// EQL logs-* "any where true"\nFROM logs-*')).toBe(false);
+    expect(isEqlSourceQuery('/* a */ FROM logs-* /* b */ EQL logs-* "any where true"')).toBe(false);
+  });
+});

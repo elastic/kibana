@@ -6,7 +6,11 @@
  */
 
 import type { FetchedDocument } from './fetch_source_documents';
-import { buildSequencesFromEsqlRows, isEqlSequenceResponse } from './wrap_esql_sequences';
+import {
+  buildSequencesFromEsqlRows,
+  isEqlSequenceResponse,
+  isLastSequenceShorter,
+} from './wrap_esql_sequences';
 
 const buildDocument = (id: string): FetchedDocument => ({
   _id: id,
@@ -87,5 +91,72 @@ describe('buildSequencesFromEsqlRows', () => {
     });
 
     expect(events).toEqual([{ _id: '', _index: '', _source: {}, missing: true }]);
+  });
+});
+
+describe('buildSequencesFromEsqlRows with commands after the EQL command', () => {
+  it('puts rows that were sorted by a later command back in sequence and stage order', () => {
+    const sequences = buildSequencesFromEsqlRows({
+      rows: [
+        { _id: 'c', _index: 'logs', _sequence: 1, _sequence_stage: 1 },
+        { _id: 'b', _index: 'logs', _sequence: 0, _sequence_stage: 1 },
+        { _id: 'b', _index: 'logs', _sequence: 1, _sequence_stage: 0 },
+        { _id: 'a', _index: 'logs', _sequence: 0, _sequence_stage: 0 },
+      ],
+      sourceDocuments,
+    });
+
+    expect(sequences.map(({ events }) => events.map(({ _id }) => _id))).toEqual([
+      ['a', 'b'],
+      ['b', 'c'],
+    ]);
+  });
+
+  it('keeps a column a later command computed, and leaves the fields of the document as they are', () => {
+    const [{ events }] = buildSequencesFromEsqlRows({
+      rows: [
+        {
+          _id: 'a',
+          _index: 'logs',
+          _sequence: 0,
+          _sequence_stage: 0,
+          'host.name': 'host-a',
+          'host.name.keyword': 'host-a',
+          suppression_key: 'HOST-A',
+        },
+      ],
+      sourceDocuments: {
+        a: [{ ...buildDocument('a'), fields: { 'host.name.keyword': ['host-a'] } }],
+      },
+    });
+
+    expect(events[0]._source).toEqual({ host: { name: 'host-a' }, suppression_key: 'HOST-A' });
+  });
+});
+
+describe('isLastSequenceShorter', () => {
+  const buildSequences = (...stages: number[][]) =>
+    buildSequencesFromEsqlRows({
+      rows: stages.flatMap((sequenceStages, sequence) =>
+        sequenceStages.map((stage) => ({
+          _id: 'a',
+          _index: 'logs',
+          _sequence: sequence,
+          _sequence_stage: stage,
+        }))
+      ),
+      sourceDocuments,
+    });
+
+  it('is true when the rows of the last sequence were cut off', () => {
+    expect(isLastSequenceShorter(buildSequences([0, 1, 2], [0, 1]))).toBe(true);
+  });
+
+  it('is false when the last sequence is complete', () => {
+    expect(isLastSequenceShorter(buildSequences([0, 1, 2], [0, 1, 2]))).toBe(false);
+  });
+
+  it('is false for a single sequence', () => {
+    expect(isLastSequenceShorter(buildSequences([0]))).toBe(false);
   });
 });

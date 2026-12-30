@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { castArray, cloneDeep, omit } from 'lodash';
+import { castArray, cloneDeep, omit, sortBy } from 'lodash';
 import type { LicensingPluginSetup } from '@kbn/licensing-plugin/server';
 import type { EqlSequence, SearchTypes } from '../../../../../common/detection_engine/types';
 import type {
@@ -32,6 +32,7 @@ import {
 } from '../utils/get_is_alert_suppression_active';
 import type { FetchedDocument } from './fetch_source_documents';
 import { getSourceDocument } from './utils';
+import { robustGet } from '../utils/source_fields_merging/utils/robust_field_access';
 
 /**
  * Columns the ES|QL `EQL` source command adds to each row of a sequence query. They describe the
@@ -76,6 +77,29 @@ const getJoinKeys = (row: EsqlRow): SearchTypes[] => {
 };
 
 /**
+ * Adds to the source the columns that a command after the `EQL` command computed (`| EVAL ...`):
+ * the columns with a value that are neither in the source nor in the fields of the document. The
+ * fields of the document itself stay as they are in the source, as in the EQL rule type.
+ */
+const addComputedColumns = ({
+  source,
+  fields = {},
+  columns,
+}: {
+  source: SignalSource;
+  fields: FetchedDocument['fields'];
+  columns: EsqlRow;
+}): void => {
+  Object.entries(columns).forEach(([column, value]) => {
+    const isFieldOfDocument =
+      column in fields || robustGet({ key: column, document: source }) != null;
+    if (value != null && !isFieldOfDocument) {
+      source[column] = value;
+    }
+  });
+};
+
+/**
  * The event of a row, with the `_source` of the matched document as in the EQL rule type. A row
  * without an `_id` stands for a missing event (`![...]` in the EQL query).
  */
@@ -89,14 +113,19 @@ const buildSequenceEvent = (
   }
 
   const sourceDocument = getSourceDocument(sourceDocuments, id, String(index ?? ''));
+  const columns = omit(row, NON_EVENT_COLUMNS);
+  // Elasticsearch returns a hit of its own for each event of each sequence. A fetched document is
+  // shared by the sequences its event is part of, and building an alert changes the source it is
+  // given, so each event gets its own copy. Without the document, the event is the row itself.
+  const source = cloneDeep(sourceDocument?._source);
+  if (source != null) {
+    addComputedColumns({ source, fields: sourceDocument?.fields, columns });
+  }
 
   return {
     _id: id,
     _index: String(index || sourceDocument?._index || ''),
-    // Elasticsearch returns a hit of its own for each event of each sequence. A fetched document is
-    // shared by the sequences its event is part of, and building an alert changes the source it is
-    // given, so each event gets its own copy. Without the document, the event is the row itself.
-    _source: cloneDeep(sourceDocument?._source) ?? omit(row, NON_EVENT_COLUMNS),
+    _source: source ?? columns,
     fields: cloneDeep(sourceDocument?.fields),
   };
 };
@@ -106,8 +135,9 @@ const buildSequenceEvent = (
  * gets them from `_eql/search`.
  *
  * It is the reverse of what Elasticsearch does to build the rows: it walks the sequences in order
- * and writes one row for each event of a sequence, in stage order. The rows of a sequence
- * therefore follow one another, and a new value of `_sequence` starts the next sequence.
+ * and writes one row for each event of a sequence, in stage order. A command after the `EQL`
+ * command (`| SORT ...`) can change that order, so the rows are first put back in it. The rows of
+ * a sequence then follow one another, and a new value of `_sequence` starts the next sequence.
  */
 export const buildSequencesFromEsqlRows = ({
   rows,
@@ -119,7 +149,7 @@ export const buildSequencesFromEsqlRows = ({
   const sequences: Array<EqlSequence<SignalSource>> = [];
   let currentSequence: SearchTypes | undefined;
 
-  for (const row of rows) {
+  for (const row of sortBy(rows, [EQL_SEQUENCE_COLUMN, EQL_SEQUENCE_STAGE_COLUMN])) {
     if (sequences.length === 0 || row[EQL_SEQUENCE_COLUMN] !== currentSequence) {
       currentSequence = row[EQL_SEQUENCE_COLUMN];
       sequences.push({ join_keys: getJoinKeys(row), events: [] });
@@ -158,6 +188,15 @@ export const wrapEsqlSequences = ({
   }, []);
 
 /**
+ * Every sequence of a query has one event for each stage. A last sequence with fewer events than
+ * the first one was cut off by a row limit below the one requested: the cluster can cap the rows
+ * of an ES|QL response (`esql.query.result_truncation_max_size`) without saying so.
+ */
+export const isLastSequenceShorter = (sequences: Array<EqlSequence<SignalSource>>): boolean =>
+  sequences.length > 1 &&
+  sequences[sequences.length - 1].events.length < sequences[0].events.length;
+
+/**
  * Creates the alerts of an `EQL` sequence query: for each sequence a shell alert and its
  * building-block alerts, as the EQL rule type does. With alert suppression, the shell alerts are
  * suppressed by the EQL rule type's own sequence suppression.
@@ -183,8 +222,7 @@ export const createEqlSequenceAlerts = async ({
 }): Promise<number> => {
   const { completeRule, tuple, ruleExecutionLogger } = sharedParams;
   const allSequences = buildSequencesFromEsqlRows({ rows, sourceDocuments });
-  // when the row limit is reached, the rows of the last sequence may be cut off
-  const isLastSequenceCut = rows.length >= rowLimit;
+  const isLastSequenceCut = rows.length >= rowLimit || isLastSequenceShorter(allSequences);
   if (isLastSequenceCut) {
     allSequences.pop();
   }

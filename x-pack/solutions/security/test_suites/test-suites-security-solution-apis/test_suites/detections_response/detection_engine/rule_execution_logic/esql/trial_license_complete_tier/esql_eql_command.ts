@@ -771,6 +771,78 @@ export default ({ getService }: FtrProviderContext) => {
       expect(buildingBlocks).toHaveLength(maxAlerts * 2);
     });
 
+    describe('commands and comments around the EQL command', () => {
+      const getSequences = async (rule: EsqlRuleCreateProps) => {
+        const { previewId, logs } = await previewRule({ supertest, rule });
+        const previewAlerts = await getPreviewAlerts({ es, previewId, size: 1000 });
+        const sequences = previewAlerts
+          .filter((alert) => alert._source?.[ALERT_DEPTH] === 2)
+          .map((alert) =>
+            (alert._source?.[ALERT_ANCESTORS] as Ancestor[])
+              .filter((ancestor) => ancestor.depth === 0)
+              .map((ancestor) => ancestor.id)
+              .join(' > ')
+          )
+          .sort();
+        return { sequences, previewAlerts, logs };
+      };
+      const sequenceRule = getEqlCommandRuleForAlertTesting(
+        ['auditbeat-*'],
+        'sequence by host.name [anomoly where true] [any where true]'
+      );
+
+      it('builds the same sequences when a later command sorts the rows', async () => {
+        const expected = await getSequences(sequenceRule);
+        const sorted = await getSequences({
+          ...sequenceRule,
+          query: `${sequenceRule.query} | SORT @timestamp DESC`,
+        });
+
+        kbnExpect(expected.sequences.length).to.be.greaterThan(0);
+        kbnExpect(sorted.sequences).eql(expected.sequences);
+        kbnExpect(sorted.previewAlerts.length).eql(expected.previewAlerts.length);
+      });
+
+      it('suppresses sequence alerts by a field a later command computes', async () => {
+        const { previewAlerts } = await getSequences({
+          ...sequenceRule,
+          query: `${sequenceRule.query} | EVAL suppression_key = TO_UPPER(host.name)`,
+          alert_suppression: { group_by: ['suppression_key'], missing_fields_strategy: 'suppress' },
+        });
+        const shellAlerts = previewAlerts.filter((alert) => alert._source?.[ALERT_DEPTH] === 2);
+
+        kbnExpect(shellAlerts.length).to.be.greaterThan(0);
+        shellAlerts.forEach((alert) => {
+          const hostName = get(alert._source, 'host.name') as string;
+          kbnExpect(alert._source?.['kibana.alert.suppression.terms']).eql([
+            { field: 'suppression_key', value: hostName.toUpperCase() },
+          ]);
+        });
+      });
+
+      it('runs a query that starts with a comment', async () => {
+        const expected = await getSequences(sequenceRule);
+        const commented = await getSequences({
+          ...sequenceRule,
+          query: `// why this rule exists\n${sequenceRule.query}`,
+        });
+
+        kbnExpect(commented.logs[0].errors).eql([]);
+        kbnExpect(commented.sequences).eql(expected.sequences);
+      });
+
+      it('runs a query with a comment inside the EQL command', async () => {
+        const expected = await getSequences(sequenceRule);
+        const commented = await getSequences({
+          ...sequenceRule,
+          query: sequenceRule.query.replace(' METADATA', ' /* fields */ METADATA'),
+        });
+
+        kbnExpect(commented.logs[0].warnings).eql([]);
+        kbnExpect(commented.sequences).eql(expected.sequences);
+      });
+    });
+
     it('generates alerts when an index name contains special characters to encode', async () => {
       const rule: EsqlRuleCreateProps = {
         ...getEqlCommandRuleForAlertTesting(

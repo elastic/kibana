@@ -15,7 +15,11 @@
  * parser once it supports the command.
  */
 
-const EQL_COMMAND_START = /^\s*EQL\s+/i;
+// Whitespace or an ES|QL comment. Each comment is matched to its own end, so that the text of a
+// comment is never taken for a part of the command.
+const GAP = String.raw`(?:\s|\/\/[^\n]*(?:\n|$)|\/\*(?:[^*]|\*(?!\/))*\*\/)`;
+
+const EQL_COMMAND_START = new RegExp(`^${GAP}*EQL${GAP}+`, 'i');
 
 export interface EqlSourceCommand {
   /** index patterns the EQL query runs against */
@@ -42,10 +46,10 @@ const ESCAPED_CHARACTER = /\\([\s\S])/g;
 const ESCAPES: Record<string, string> = { n: '\n', r: '\r', t: '\t' };
 
 const UNQUOTED_INDEX = /^[^\s,"|]+/;
-const INDEX_SEPARATOR = /^\s*,\s*/;
-const WHITESPACE = /^\s*/;
-const METADATA_CLAUSE = /^\s*METADATA\s+[\w.]+(\s*,\s*[\w.]+)*/i;
-const WITH_KEYWORD = /^\s*WITH\s*(?=\{)/i;
+const INDEX_SEPARATOR = new RegExp(`^${GAP}*,${GAP}*`);
+const GAPS = new RegExp(`^${GAP}*`);
+const METADATA_CLAUSE = new RegExp(`^${GAP}*METADATA${GAP}+[\\w.]+(${GAP}*,${GAP}*[\\w.]+)*`, 'i');
+const WITH_KEYWORD = new RegExp(`^${GAP}*WITH${GAP}*(?=\\{)`, 'i');
 const JSON_STRING_OR_BRACE = /"(?:[^"\\]|\\[\s\S])*"|[{}]/g;
 
 /**
@@ -126,7 +130,7 @@ export const parseEqlSourceQuery = (query: string | undefined): EqlSourceCommand
     indices.push(index);
   } while (take(INDEX_SEPARATOR) != null);
 
-  take(WHITESPACE);
+  take(GAPS);
   const eqlQuery = takeString();
   if (eqlQuery == null) {
     return undefined;
@@ -145,6 +149,7 @@ export const parseEqlSourceQuery = (query: string | undefined): EqlSourceCommand
     rest = rest.slice(json.length);
   }
 
+  take(GAPS);
   rest = rest.trim();
   if (rest !== '' && !rest.startsWith('|')) {
     return undefined;

@@ -61,6 +61,22 @@ describe('fetchSourceDocuments', () => {
     expect(mockEsClient.search).not.toHaveBeenCalled();
   });
 
+  it('should search in parts that stay within the result window of a search', async () => {
+    const results = Array.from({ length: 6006 }, (_, i) => ({ _id: `id-${i}` }));
+    mockEsClient.search.mockImplementation((async ({ query }: estypes.SearchRequest) => ({
+      hits: {
+        hits: (query?.bool?.filter as Array<{ ids?: { values: string[] } }>)[0].ids?.values
+          .slice(0, 1)
+          .map((_id) => ({ _id, _index: 'logs', _source: {} })),
+      },
+    })) as never);
+
+    const result = await fetchSourceDocuments({ ...defaultArgs, results });
+
+    expect(mockEsClient.search.mock.calls.map(([request]) => request?.size)).toEqual([10000, 2012]);
+    expect(Object.keys(result)).toEqual(['id-0', 'id-5000']);
+  });
+
   it('should return empty object when results have no _id', async () => {
     const result = await fetchSourceDocuments({
       ...defaultArgs,
