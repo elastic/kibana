@@ -26,7 +26,8 @@ export const ALERT_EVENTS_MAPPINGS: MappingsDefinition = {
       },
     },
     // The config that produced an event that has no rule, e.g. an external source.
-    // `type` is the kind of config (`external_source`), not the vendor; the vendor stays on `source`.
+    // `type` is the saved object type of the config (`alerting_external_source`), not the vendor;
+    // the vendor stays on `source`. `id` is the saved object id.
     config: {
       type: 'object',
       properties: {

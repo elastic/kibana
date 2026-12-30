@@ -77,7 +77,7 @@ describe('createSignalEventDataSchema', () => {
     expect(
       createSignalEventDataSchema.safeParse({
         source: 'datadog',
-        config: { type: 'external_source', id: 'source-1', version: 3 },
+        config: { type: 'alerting_external_source', id: 'source-1', version: 3 },
       }).success
     ).toBe(false);
   });
@@ -133,7 +133,7 @@ describe('createSignalEventInternalDataSchema', () => {
   });
 
   it('accepts an optional external_source config, with or without a version', () => {
-    const config = { type: 'external_source', id: 'source-1', version: 3 };
+    const config = { type: 'alerting_external_source', id: 'source-1', version: 3 };
 
     expect(
       createSignalEventInternalDataSchema.safeParse({ source: 'datadog', config }).data?.config
@@ -141,7 +141,7 @@ describe('createSignalEventInternalDataSchema', () => {
     expect(
       createSignalEventInternalDataSchema.safeParse({
         source: 'datadog',
-        config: { type: 'external_source', id: 'source-1' },
+        config: { type: 'alerting_external_source', id: 'source-1' },
       }).success
     ).toBe(true);
   });
@@ -156,13 +156,13 @@ describe('createSignalEventInternalDataSchema', () => {
     expect(
       createSignalEventInternalDataSchema.safeParse({
         source: 'datadog',
-        config: { type: 'external_source' },
+        config: { type: 'alerting_external_source' },
       }).success
     ).toBe(false);
     expect(
       createSignalEventInternalDataSchema.safeParse({
         source: 'datadog',
-        config: { type: 'external_source', id: 'source-1', extra: true },
+        config: { type: 'alerting_external_source', id: 'source-1', extra: true },
       }).success
     ).toBe(false);
   });
