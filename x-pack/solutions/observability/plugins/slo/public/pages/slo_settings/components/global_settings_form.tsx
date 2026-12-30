@@ -218,7 +218,7 @@ export function GlobalSettingsForm({ settings, onRefresh, isRefreshing }: Props)
               <p>
                 {i18n.translate('xpack.slo.globalSettings.sliIndexRoundingChangeDescription', {
                   defaultMessage:
-                    'A change applies from the next UTC day, or from the start of the scheduled segment when there is one. A saved rounding can be changed but not reset to the default.',
+                    'A change applies from the next UTC day (or the day after, when saved in the last 5 minutes before UTC midnight), or from the start of the scheduled segment when it starts at least 5 minutes later. A saved rounding can be changed but not reset to the default.',
                 })}
               </p>
             </>

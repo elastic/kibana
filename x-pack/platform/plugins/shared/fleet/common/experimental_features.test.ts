@@ -112,17 +112,11 @@ describe('allowedExperimentalValues', () => {
   const legacyExperimentalFeatures = [
     'showExperimentalShipperOptions',
     'enablePackageRollback',
-    'enableOtelIntegrations',
-    'enableAgentPrivilegeLevelChange',
     'installIntegrationsKnowledge',
-    'enableFleetOrphanedPolicySweep',
     'disableAgentlessLegacyAPI',
     'enableAgentlessPoliciesUI',
     'enableEsqlViewInstall',
-    'enableSloTemplates',
-    'enableIntegrationInactivityAlerting',
     'enableOpAMP',
-    'enableResolveDependencies',
     'enableIncludeTagsInEvents',
   ];
 

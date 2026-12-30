@@ -75,7 +75,7 @@ const AI_INDICES_INDEX = '.context-engine-ai-indices';
 
 interface SearchHitInput {
   _id: string;
-  _source: StoredAiIndexDocument;
+  _source: Partial<StoredAiIndexDocument>;
   _seq_no?: number;
   _primary_term?: number;
 }
@@ -1954,6 +1954,20 @@ describe('AiIndexService', () => {
       });
     });
 
+    it('reads up to the requested size, treating a window of 100 as incomplete', async () => {
+      const managedDocument: AiIndexDocument = { ...aiIndexDocument, id: 'elastic', managed: true };
+      const ensure = jest.fn().mockResolvedValue(undefined);
+      mockSearchHitsOnce(...fullWindowHits());
+      mockSearchHitsOnce(...fullWindowHits(), storedHit(managedDocument));
+      service = createServiceWithManaged({ ensure });
+
+      const items = await service.list(DEFAULT_SPACE, { size: 250 });
+
+      expect(items).toHaveLength(MAX_AI_INDICES + 1);
+      expect(ensure).toHaveBeenCalledWith('elastic', DEFAULT_SPACE);
+      expect(storageClient.search.mock.calls.map(([{ size }]) => size)).toEqual([250, 250]);
+    });
+
     it("derives elastic_agent trace queries from the document's own stored space", async () => {
       const otherSpaceDocument: AiIndexDocument = {
         ...aiIndexDocument,
@@ -2186,6 +2200,103 @@ describe('AiIndexService', () => {
       await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([
         toHttpItem({ ...documentWithoutTraces, traces: [] }),
       ]);
+    });
+  });
+
+  describe('listSearchTargets', () => {
+    const { dest } = aiIndexDocument;
+
+    it('uses logical ids and only overrides managed destinations with a current registration', async () => {
+      const registeredDest = { type: 'index' as const, value: '.ai-index-idx-elastic-index' };
+      const managedIds = ['elastic', 'user-owned', 'legacy'];
+      const ensure = jest.fn();
+      service = new AiIndexService({
+        esClient,
+        logger: loggingSystemMock.createLogger(),
+        managedBootstrap: {
+          isManaged: (id) => managedIds.includes(id),
+          getManagedIds: () => managedIds,
+          getRegistration: (id) =>
+            managedIds.includes(id) ? { ...properties, dest: registeredDest } : undefined,
+          ensure,
+        },
+      });
+      mockSearchHits(
+        {
+          _id: buildManagedAiIndexDocId(DEFAULT_SPACE, 'elastic'),
+          _source: { id: 'elastic', managed: true, dest },
+        },
+        { _id: 'default:retired', _source: { id: 'retired', managed: true, dest } },
+        { _id: 'generated', _source: { id: 'user-owned', managed: false, dest } },
+        { _id: 'legacy', _source: { dest } }
+      );
+
+      await expect(service.listSearchTargets(DEFAULT_SPACE, { size: 2500 })).resolves.toEqual([
+        { id: 'elastic', dest: registeredDest },
+        { id: 'retired', dest },
+        { id: 'user-owned', dest },
+        { id: 'legacy', dest },
+      ]);
+      expect(ensure).not.toHaveBeenCalled();
+      expect(storageClient.search).toHaveBeenCalledTimes(1);
+      expect(storageClient.search).toHaveBeenCalledWith({
+        size: 2500,
+        track_total_hits: false,
+        _source: ['id', 'managed', 'dest'],
+        query: createSpaceDslFilter(DEFAULT_SPACE),
+        sort: [{ id: { order: 'asc', missing: '_last' } }, { _doc: { order: 'asc' } }],
+      });
+    });
+
+    it('checks managed ids beyond a full window and repeats the projection after bootstrap', async () => {
+      const managedIds = ['elastic', 'z-existing'];
+      const ensure = jest.fn();
+      service = createServiceWithManaged({ ensure, managedIds });
+      mockSearchHitsOnce({ _id: 'generated', _source: { id: 'orders', dest } });
+      mockSearchHitsOnce({ _id: 'marketing:z-existing', _source: { id: 'z-existing' } });
+      mockSearchHitsOnce({
+        _id: 'marketing:elastic',
+        _source: { id: 'elastic', managed: true, dest },
+      });
+
+      await expect(service.listSearchTargets('marketing', { size: 1 })).resolves.toEqual([
+        { id: 'elastic', dest },
+      ]);
+      expect(ensure).toHaveBeenCalledTimes(1);
+      expect(ensure).toHaveBeenCalledWith('elastic', 'marketing');
+      const window = {
+        size: 1,
+        track_total_hits: false,
+        _source: ['id', 'managed', 'dest'],
+        query: createSpaceDslFilter('marketing'),
+        sort: [{ id: { order: 'asc', missing: '_last' } }, { _doc: { order: 'asc' } }],
+      };
+      expect(storageClient.search.mock.calls.map(([request]) => request)).toEqual([
+        window,
+        {
+          size: managedIds.length,
+          track_total_hits: false,
+          _source: ['id'],
+          query: { bool: { filter: [window.query, { terms: { id: managedIds } }] } },
+        },
+        window,
+      ]);
+    });
+
+    it('keeps duplicate rows in the window even when a missing managed index fails to bootstrap', async () => {
+      const ensure = jest.fn().mockRejectedValue(new Error('invalid destination'));
+      const logger = loggingSystemMock.createLogger();
+      service = createServiceWithManaged({ ensure, logger });
+      const target = { id: 'orders', dest };
+      mockSearchHits({ _id: 'first', _source: target }, { _id: 'second', _source: target });
+
+      await expect(service.listSearchTargets(DEFAULT_SPACE, { size: 3 })).resolves.toEqual([
+        target,
+        target,
+      ]);
+      expect(ensure).toHaveBeenCalledWith('elastic', DEFAULT_SPACE);
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('invalid destination'));
+      expect(storageClient.search).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -2709,6 +2820,18 @@ describe('AiIndexService', () => {
 
       await expect(service.list(DEFAULT_SPACE)).resolves.toEqual([]);
       expect(migrateLegacy).toHaveBeenCalledTimes(2);
+    });
+
+    it('gates search target reads', async () => {
+      const migrateLegacy = jest.fn().mockRejectedValueOnce(new Error('boom'));
+      service = new AiIndexService({
+        esClient,
+        logger: loggingSystemMock.createLogger(),
+        migrateLegacy,
+      });
+
+      await expect(service.listSearchTargets(DEFAULT_SPACE, { size: 1 })).rejects.toThrow('boom');
+      expect(storageClient.search).not.toHaveBeenCalled();
     });
 
     it('gates spend target reads', async () => {
