@@ -1132,6 +1132,19 @@ describe('Agent actions', () => {
       }
     });
 
+    it('names each result document <actionId>:<agentId>, as Fleet Server does', async () => {
+      const esClientMock = elasticsearchServiceMock.createInternalClient();
+      esClientMock.bulk.mockResolvedValue(okResponse as any);
+
+      await bulkCreateAgentActionResults(esClientMock, results);
+
+      const operations = (esClientMock.bulk.mock.calls[0][0] as any).operations;
+      expect(operations.filter((op: any) => op.create).map((op: any) => op.create._id)).toEqual([
+        'action1:agent1',
+        'action1:agent2',
+      ]);
+    });
+
     it('reads a conflict as already written rather than as a failure', async () => {
       // which is what an attempt that did land, and then looked like it had not, comes back as
       const esClientMock = elasticsearchServiceMock.createInternalClient();

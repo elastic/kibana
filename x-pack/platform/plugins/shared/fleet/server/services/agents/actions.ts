@@ -335,13 +335,26 @@ export async function bulkCreateAgentActionResults(
   const permanentlyRefused: typeof results = [];
 
   /**
-   * Each result's document id, generated once and reused by every attempt below.
+   * Each result's document id: `<actionId>:<agentId>`, the scheme Fleet Server uses for the results
+   * it writes to this index.
    *
-   * This is what makes the write idempotent, and so retryable at all. With a fresh id per attempt,
-   * a retry of a request that had in fact landed writes a second result for every agent in the
-   * batch — and `action_status` counts result documents rather than agents, so that inflates
-   * failures, drives the acknowledged count negative and can complete an action early. Reusing the
-   * id turns that case into a per item 409 instead, which is read below as "already written".
+   * What makes the write idempotent, and so retryable at all, is that the id is the same on every
+   * attempt. With a fresh id per attempt, a retry of a request that had in fact landed writes a
+   * second result for every agent in the batch — and `action_status` counts result documents
+   * rather than agents, so that inflates failures, drives the acknowledged count negative and can
+   * complete an action early. A stable id turns that case into a per item 409 instead, which is
+   * read below as "already written".
+   *
+   * Deriving it from the action and the agent, rather than generating one, also deduplicates
+   * against Fleet Server. It does not refresh when it acknowledges an action, so its result is not
+   * searchable for up to a second, and a caller that first asks which agents have no result yet
+   * (see `getAgentsWithoutActionResults`) can miss it and write a second one. Both writers now
+   * name the document the same way, so the second one is refused as a conflict instead. A create
+   * checks the id against the index's version map, which does not wait for a refresh.
+   *
+   * Results written before this used a random id, which the same-id conflict cannot see. Nothing
+   * reads a result by its id, so those are still found by `action_id` and `agent_id` like any
+   * other; they just keep the duplicate window they always had.
    *
    * That conflict is only guaranteed within one index, though. `.fleet-actions-results` rolls
    * over — results come back from `.ds-`-prefixed indices, and Fleet Server owns how it is set up,
@@ -354,11 +367,11 @@ export async function bulkCreateAgentActionResults(
    * refreshed, and nothing holds the write index still in between. What is left is a rollover
    * landing inside that window, which would duplicate the batch's results as a fresh id per
    * attempt does on every retry. Closing it would take deduplication where the results are read.
-   *
-   * The ids stay local to this call rather than being derived from the action and agent: nothing
-   * here owns the `_id` scheme of an index Fleet Server also writes to.
    */
-  let pending = results.map((result) => ({ documentId: uuidv4(), result }));
+  let pending = results.map((result) => ({
+    documentId: `${result.actionId}:${result.agentId}`,
+    result,
+  }));
 
   /**
    * Which of the given entries are already in the index.
