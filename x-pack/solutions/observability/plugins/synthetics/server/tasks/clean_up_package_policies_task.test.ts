@@ -11,8 +11,12 @@ import { TaskStatus } from '@kbn/task-manager-plugin/server';
 import { createFleetStartContractMock } from '@kbn/fleet-plugin/server/mocks';
 import type { SyntheticsServerSetup } from '../types';
 import { getPrivateLocations } from '../synthetics_service/get_private_locations';
-import { deletePackagePolicies, findLeftoverPackagePolicies } from './clean_up_duplicate_policies';
-import { runTaskPerPrivateLocation } from './sync_private_locations_monitors_task';
+import {
+  deletePackagePolicies,
+  findLeftoverPackagePolicies,
+  partitionLeftoverPoliciesByAgentPolicy,
+} from './clean_up_duplicate_policies';
+import { runTasksForPrivateLocations } from './sync_private_locations_monitors_task';
 import { getFilterForTestNowRun } from './test_now_run_filter';
 import {
   SYNTHETICS_SERVICE_CLEAN_UP_TASK_ID,
@@ -31,6 +35,7 @@ jest.mock('./clean_up_duplicate_policies', () => ({
   PACKAGE_POLICY_SCAN_PAGE_SIZE: 5000,
   findLeftoverPackagePolicies: jest.fn(),
   deletePackagePolicies: jest.fn(),
+  partitionLeftoverPoliciesByAgentPolicy: jest.fn(),
 }));
 
 jest.mock('../synthetics_service/get_private_locations', () => ({
@@ -39,7 +44,7 @@ jest.mock('../synthetics_service/get_private_locations', () => ({
 
 jest.mock('./sync_private_locations_monitors_task', () => ({
   ...jest.requireActual('./sync_private_locations_monitors_task'),
-  runTaskPerPrivateLocation: jest.fn(),
+  runTasksForPrivateLocations: jest.fn(),
 }));
 
 const findLeftoverPackagePoliciesMock = findLeftoverPackagePolicies as jest.MockedFunction<
@@ -48,11 +53,15 @@ const findLeftoverPackagePoliciesMock = findLeftoverPackagePolicies as jest.Mock
 const deletePackagePoliciesMock = deletePackagePolicies as jest.MockedFunction<
   typeof deletePackagePolicies
 >;
+const partitionLeftoverPoliciesByAgentPolicyMock =
+  partitionLeftoverPoliciesByAgentPolicy as jest.MockedFunction<
+    typeof partitionLeftoverPoliciesByAgentPolicy
+  >;
 const getPrivateLocationsMock = getPrivateLocations as jest.MockedFunction<
   typeof getPrivateLocations
 >;
-const runTaskPerPrivateLocationMock = runTaskPerPrivateLocation as jest.MockedFunction<
-  typeof runTaskPerPrivateLocation
+const runTasksForPrivateLocationsMock = runTasksForPrivateLocations as jest.MockedFunction<
+  typeof runTasksForPrivateLocations
 >;
 
 const MINUTE = 60 * 1000;
@@ -105,10 +114,18 @@ describe('clean up package policies task', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     expiredTestNowIds([]);
-    findLeftoverPackagePoliciesMock.mockResolvedValue({ leftoverIds: [], missingLocationIds: [] });
+    findLeftoverPackagePoliciesMock.mockResolvedValue({
+      leftoverIds: [],
+      missingLocationIds: [],
+      missingPolicyIdsByLocation: {},
+    });
     deletePackagePoliciesMock.mockResolvedValue(undefined);
+    partitionLeftoverPoliciesByAgentPolicyMock.mockResolvedValue({
+      deletableIds: [],
+      deferredCount: 0,
+    });
     getPrivateLocationsMock.mockResolvedValue([]);
-    runTaskPerPrivateLocationMock.mockResolvedValue(undefined);
+    runTasksForPrivateLocationsMock.mockResolvedValue(undefined);
     taskManager.ensureScheduled.mockResolvedValue({
       id: SYNTHETICS_SERVICE_CLEAN_UP_TASK_ID,
       schedule: { interval: '24h' },
@@ -197,6 +214,7 @@ describe('clean up package policies task', () => {
       findLeftoverPackagePoliciesMock.mockResolvedValue({
         leftoverIds: ['m1-loc1-default'],
         missingLocationIds: [],
+        missingPolicyIdsByLocation: {},
       });
 
       await runCleanUpTask(server, taskInstance() as any, signal);
@@ -228,23 +246,89 @@ describe('clean up package policies task', () => {
       findLeftoverPackagePoliciesMock.mockResolvedValue({
         leftoverIds: [],
         missingLocationIds: ['pl-2', 'deleted-location'],
+        missingPolicyIdsByLocation: { 'pl-2': ['m1-pl-2'], 'deleted-location': ['m1-deleted'] },
       });
       getPrivateLocationsMock.mockResolvedValue([{ id: 'pl-1' }, { id: 'pl-2' }] as any);
 
       await runCleanUpTask(server, taskInstance() as any, signal);
 
-      expect(runTaskPerPrivateLocationMock).toHaveBeenCalledTimes(1);
-      expect(runTaskPerPrivateLocationMock).toHaveBeenCalledWith({
+      expect(runTasksForPrivateLocationsMock).toHaveBeenCalledTimes(1);
+      expect(runTasksForPrivateLocationsMock).toHaveBeenCalledWith({
         server,
-        privateLocationId: 'pl-2',
+        privateLocationIds: ['pl-2'],
       });
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('defers leftovers on locations missing policies while still deleting leftovers on healthy locations', async () => {
+      expiredTestNowIds(['tn-old']);
+      findLeftoverPackagePoliciesMock.mockResolvedValue({
+        leftoverIds: ['m1-pl1-default', 'orphan-pl2'],
+        missingLocationIds: ['pl-1'],
+        missingPolicyIdsByLocation: { 'pl-1': ['m1-pl1'] },
+      });
+      getPrivateLocationsMock.mockResolvedValue([
+        { id: 'pl-1', agentPolicyId: 'ap-1' },
+        { id: 'pl-2', agentPolicyId: 'ap-2' },
+      ] as any);
+      partitionLeftoverPoliciesByAgentPolicyMock.mockResolvedValue({
+        deletableIds: ['orphan-pl2'],
+        deferredCount: 1,
+      });
+
+      await runCleanUpTask(server, taskInstance() as any, signal);
+
+      expect(runTasksForPrivateLocationsMock).toHaveBeenCalledWith({
+        server,
+        privateLocationIds: ['pl-1'],
+      });
+      expect(partitionLeftoverPoliciesByAgentPolicyMock).toHaveBeenCalledWith(
+        ['m1-pl1-default', 'orphan-pl2'],
+        new Set(['ap-1']),
+        server,
+        soClient,
+        ['m1-pl1']
+      );
+      expect(deletePackagePoliciesMock).toHaveBeenCalledWith(
+        ['tn-old', 'orphan-pl2'],
+        soClient,
+        esClient,
+        server,
+        signal
+      );
+      expect(runTasksForPrivateLocationsMock.mock.invocationCallOrder[0]).toBeLessThan(
+        deletePackagePoliciesMock.mock.invocationCallOrder[0]
+      );
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Deferring deletion'));
+    });
+
+    it('still deletes leftover policies when missing locations no longer exist', async () => {
+      expiredTestNowIds(['tn-old']);
+      findLeftoverPackagePoliciesMock.mockResolvedValue({
+        leftoverIds: ['m1-deleted-default'],
+        missingLocationIds: ['deleted-location'],
+        missingPolicyIdsByLocation: { 'deleted-location': ['m1-deleted'] },
+      });
+      getPrivateLocationsMock.mockResolvedValue([{ id: 'pl-1' }] as any);
+
+      await runCleanUpTask(server, taskInstance() as any, signal);
+
+      expect(runTasksForPrivateLocationsMock).not.toHaveBeenCalled();
+      expect(deletePackagePoliciesMock).toHaveBeenCalledWith(
+        ['tn-old', 'm1-deleted-default'],
+        soClient,
+        esClient,
+        server,
+        signal
+      );
+      expect(logger.warn).not.toHaveBeenCalled();
     });
 
     it('does not look up locations when nothing is missing', async () => {
       await runCleanUpTask(server, taskInstance() as any, signal);
 
       expect(getPrivateLocationsMock).not.toHaveBeenCalled();
-      expect(runTaskPerPrivateLocationMock).not.toHaveBeenCalled();
+      expect(runTasksForPrivateLocationsMock).not.toHaveBeenCalled();
     });
 
     it('runs daily and keeps no state between runs', async () => {
@@ -267,7 +351,7 @@ describe('clean up package policies task', () => {
         await runCleanUpTask(server, disabledInstance() as any, signal);
 
         expect(findLeftoverPackagePoliciesMock).not.toHaveBeenCalled();
-        expect(runTaskPerPrivateLocationMock).not.toHaveBeenCalled();
+        expect(runTasksForPrivateLocationsMock).not.toHaveBeenCalled();
         expect(deletePackagePoliciesMock).toHaveBeenCalledWith(
           ['tn-old'],
           soClient,

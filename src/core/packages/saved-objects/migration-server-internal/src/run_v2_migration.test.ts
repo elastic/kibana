@@ -338,6 +338,8 @@ const mockOptions = (kibanaVersion = '8.2.3'): RunV2MigrationOpts => {
         runOnRoles: ['migrator'],
       },
       useCumulativeLogger: false,
+      cleanupOutdatedIndices: false,
+      cleanupOutdatedIndicesMinAgeDays: 30,
     },
     elasticsearchClient: mockedClient,
     docLinks: docLinksServiceMock.createSetupContract(),
