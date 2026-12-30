@@ -23,6 +23,12 @@ jest.mock('../../lib/esql', () => ({
   runEsql: jest.fn(),
 }));
 
+const RANKING_SPANS = ['page', 'click', 'action'].map(
+  (kind) => `${JOURNEY_STEP_SUGGESTIONS_SPAN_NAME}_${kind}`
+);
+const isRanking = (query: string): boolean =>
+  RANKING_SPANS.some((span) => query.startsWith(`${span}\n`));
+
 const T0 = Date.parse('2026-12-17T10:00:00.000Z');
 const HOUR = 3_600_000;
 
@@ -64,11 +70,11 @@ describe('getStepSuggestions', () => {
             },
           ] as never;
         }
-        if (operationName === JOURNEY_STEP_SUGGESTIONS_SPAN_NAME) {
-          if (text.includes('STARTS_WITH(step, "page:")')) {
+        if (operationName.startsWith(`${JOURNEY_STEP_SUGGESTIONS_SPAN_NAME}_`)) {
+          if (operationName.endsWith('_page')) {
             return [{ step: 'page:/cart', sessions: 9 }] as never;
           }
-          if (text.includes('STARTS_WITH(step, "click:")')) {
+          if (operationName.endsWith('_click')) {
             return [
               { step: 'click:#buy', sessions: 7 },
               { step: 'click:#plain', sessions: 3 },
@@ -112,12 +118,32 @@ describe('getStepSuggestions', () => {
   it('asks for as many of each kind as `size`', async () => {
     await getStepSuggestions(search, 7);
 
-    const rankings = queries.filter((query) =>
-      query.startsWith(`${JOURNEY_STEP_SUGGESTIONS_SPAN_NAME}\n`)
-    );
+    const rankings = queries.filter(isRanking);
     expect(rankings).toHaveLength(3);
     for (const ranking of rankings) {
       expect(ranking).toContain('LIMIT 7');
+    }
+  });
+
+  it('traces the ranking of each kind apart, so that a slow one can be told', async () => {
+    await getStepSuggestions(search, 10);
+
+    const spans = queries.filter(isRanking).map((query) => query.split('\n')[0]);
+    expect(spans.sort()).toEqual([...RANKING_SPANS].sort());
+  });
+
+  it('reads the details of the steps in the same filters as it ranks them', async () => {
+    await getStepSuggestions(
+      { ...search, filters: { browser: [{ value: 'Chrome', exclude: false }] } },
+      10
+    );
+
+    const reads = queries.filter(
+      (query) => query.startsWith(`${JOURNEY_STEP_DETAILS_SPAN_NAME}\n`) || isRanking(query)
+    );
+    expect(reads).toHaveLength(4);
+    for (const read of reads) {
+      expect(read).toContain('"Chrome"');
     }
   });
 });

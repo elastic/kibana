@@ -205,7 +205,6 @@ describe('stepDetailsQuery', () => {
     expect(query).toMatch(
       /STATS events = COUNT\(\*\) BY step, tag = TO_LOWER\(TO_STRING\(attributes\.browser\.tag_name\)\), name, name_source, page/
     );
-    expect(query).toContain('SORT events DESC');
   });
 
   it("names a click by EDOT Browser's name and its source, or else by its data-otel-action", () => {
@@ -218,13 +217,53 @@ describe('stepDetailsQuery', () => {
     );
 
     expect(query).toContain(
-      'name = COALESCE(TO_STRING(attributes.browser.user_action.name), TO_STRING(attributes.browser.element.attributes.action))'
+      'user_action_name = TRIM(TO_STRING(attributes.browser.user_action.name))'
     );
-    expect(query).toContain('TO_STRING(attributes.browser.user_action.name) IS NOT NULL');
-    expect(query).toContain('TO_STRING(attributes.browser.user_action.name_source)');
     expect(query).toContain(
-      'TO_STRING(attributes.browser.element.attributes.action) IS NOT NULL, "attribute"'
+      'element_action = TRIM(TO_STRING(attributes.browser.element.attributes.action))'
     );
+    expect(query).toContain(
+      'named_by_user_action, TO_STRING(attributes.browser.user_action.name_source)'
+    );
+    expect(query).toContain('named_by_attribute, "attribute"');
+  });
+
+  it('treats a blank name as none, so that the next source names the click', () => {
+    const query = queryOf(
+      stepDetailsQuery({ serviceName: 'shop', indices, steps: [{ type: 'click', key: '#buy' }] })
+    );
+
+    expect(query).toContain(
+      'named_by_user_action = (user_action_name IS NOT NULL AND user_action_name != "")'
+    );
+    expect(query).toContain(
+      'named_by_attribute = (element_action IS NOT NULL AND element_action != "")'
+    );
+  });
+
+  it("keeps each step's most frequent combination, the ties broken by their values", () => {
+    const query = queryOf(
+      stepDetailsQuery({ serviceName: 'shop', indices, steps: [{ type: 'click', key: '#buy' }] })
+    );
+
+    expect(query).toContain('INLINE STATS named_combinations = COUNT(name) BY step');
+    expect(query).toContain('WHERE name IS NOT NULL OR named_combinations == 0');
+    expect(query).toContain('INLINE STATS top_events = MAX(events) BY step');
+    expect(query).toContain('WHERE events == top_events');
+    expect(query).toContain('SORT step ASC, name ASC, name_source ASC, tag ASC, page ASC');
+  });
+
+  it('reads the events that the Overview filters select', () => {
+    const query = queryOf(
+      stepDetailsQuery({
+        serviceName: 'shop',
+        indices,
+        steps: [{ type: 'click', key: '#buy' }],
+        filters: { browser: [{ value: 'Chrome', exclude: false }] },
+      })
+    );
+
+    expect(query).toContain('"Chrome"');
   });
 });
 
@@ -243,11 +282,35 @@ describe('journeyStepsQuery', () => {
       journeyStepsQuery({ serviceName: 'shop', indices, type: 'click', limit: 5 })
     );
 
-    expect(query).toContain('WHERE STARTS_WITH(step, "click:")');
     expect(query).toContain('LIMIT 5');
-    expect(queryOf(journeyStepsQuery({ serviceName: 'shop', indices }))).not.toContain(
-      'STARTS_WITH(step,'
+    expect(query).toContain('CONCAT("click:"');
+    expect(query).not.toContain('action:');
+  });
+
+  it("reads only the events of the kind, by their event name, and no page's URL for a click or action", () => {
+    const click = queryOf(journeyStepsQuery({ serviceName: 'shop', indices, type: 'click' }));
+    const action = queryOf(journeyStepsQuery({ serviceName: 'shop', indices, type: 'action' }));
+    const page = queryOf(journeyStepsQuery({ serviceName: 'shop', indices, type: 'page' }));
+
+    expect(click).toContain(
+      'event_name == "browser.user_action.click" AND attributes.browser.css_selector IS NOT NULL'
     );
+    expect(click).not.toContain('browser.navigation');
+    expect(click).not.toContain('page_route');
+    expect(action).toContain('event_name LIKE "action.*"');
+    expect(action).not.toContain('browser.navigation');
+    expect(action).not.toContain('page_route');
+    expect(page).toContain('event_name IN ("browser.navigation")');
+    expect(page).not.toContain('action.*');
+    expect(page).toContain('page_route');
+  });
+
+  it('reads every kind of event without one', () => {
+    const query = queryOf(journeyStepsQuery({ serviceName: 'shop', indices }));
+
+    expect(query).toContain('event_name IN ("browser.navigation")');
+    expect(query).toContain('event_name LIKE "action.*"');
+    expect(query).toContain('browser.user_action.click');
   });
 
   it('counts them in a slice of the sessions when given one', () => {

@@ -382,15 +382,15 @@ const readStepDetails = async (
   if (steps.length === 0) {
     return new Map();
   }
-  const { esClient, serviceName, indices } = search;
+  const { esClient, serviceName, filters, indices } = search;
   const rows = await runEsql<StepDetailsRow>(
     esClient,
     JOURNEY_STEP_DETAILS_SPAN_NAME,
-    stepDetailsQuery({ serviceName, indices, steps, ...scope }),
+    stepDetailsQuery({ serviceName, filters, indices, steps, ...scope }),
     filterOf(search)
   );
   const details = new Map<string, JourneyStepDetails>();
-  // The rows come with the most events first, so a step's first row is its most frequent.
+  // A step's rows are its most frequent combinations, the ties in a fixed order: the first is it.
   for (const { step, tag, name, name_source: nameSource, page } of rows) {
     if (!details.has(step)) {
       details.set(step, {
@@ -621,7 +621,7 @@ export const getStepSuggestions = async (
     SUGGESTION_KINDS.map(async ({ type }) =>
       runEsql<JourneyStepRow>(
         esClient,
-        JOURNEY_STEP_SUGGESTIONS_SPAN_NAME,
+        `${JOURNEY_STEP_SUGGESTIONS_SPAN_NAME}_${type}`,
         journeyStepsQuery({
           serviceName,
           filters,
