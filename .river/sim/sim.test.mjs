@@ -350,6 +350,9 @@ test('shipped recipes load, list and validate, including the clean flag restrict
     recipe.baseline[0].resume.step = '0s';
   }, /resume.step needs a positive interval/);
   bad((recipe) => {
+    recipe.baseline[0].resume.step = ['10s'];
+  }, /resume.step needs a positive interval/);
+  bad((recipe) => {
     recipe.incidents.swap.resumeFrom = 'b';
   }, /resumeFrom must name a replaced baseline with a checkpoint/);
   bad((recipe) => {

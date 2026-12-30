@@ -28,6 +28,7 @@ const LOOKBACK = /^now-\d+[mhd]$/;
 const isQuery = (value) => value && typeof value === 'object' && !Array.isArray(value);
 
 export function resumeStepMs(step) {
+  if (typeof step !== 'string') return 0;
   const match = /^([1-9]\d*)([sm])$/.exec(step);
   const millis = match ? Number(match[1]) * (match[2] === 'm' ? 60000 : 1000) : 0;
   return Number.isSafeInteger(millis) ? millis : 0;
