@@ -272,6 +272,15 @@ const matchesEveryEvent = (node: KueryNode): boolean => {
   return (field.value === null || isBareWildcard(field)) && isBareWildcard(value);
 };
 
+const isKql = (query: string): boolean => {
+  try {
+    fromKueryExpression(query);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 /** KQL that parses and leaves some events out. */
 const isNarrowingKql = (query: string): boolean => {
   try {
@@ -295,7 +304,7 @@ const isInRuleLanguage = (query: string, ruleType: string | undefined): boolean 
   if (ruleType === 'esql') {
     return isEsql(query);
   }
-  return isNarrowingKql(query) && !isEql(query) && !isEsql(query);
+  return isKql(query) && !isEql(query) && !isEsql(query);
 };
 
 /** An interval Kibana alerting accepts. */
@@ -314,6 +323,71 @@ const isLookbackStart = (v: unknown): boolean => {
 const isCardinalityItem = (item: unknown): boolean => {
   const { field, value } = (item ?? {}) as { field?: unknown; value?: unknown };
   return nonEmptyString(field) && Number.isInteger(value) && (value as number) >= 0;
+};
+
+// Mirrors the threshold branch: integer minimum 1, grouping
+// fields, cardinality array ([] allowed). Only a `threshold` rule can
+// have its threshold previewed and patched.
+const isValidThreshold = (
+  proposal: ReturnType<typeof asProposal>,
+  ruleType: string | undefined
+): boolean => {
+  return (
+    ruleType === 'threshold' &&
+    Number.isInteger(proposal.proposed_threshold_value) &&
+    (proposal.proposed_threshold_value as number) >= 1 &&
+    Array.isArray(proposal.proposed_threshold_field) &&
+    proposal.proposed_threshold_field.every(nonEmptyString) &&
+    Array.isArray(proposal.proposed_threshold_cardinality) &&
+    proposal.proposed_threshold_cardinality.every(isCardinalityItem)
+  );
+};
+
+/**
+ * Whether the payload of the proposal's branch is well formed for the rule type. Says nothing about
+ * what the change would match: a match-all query or exception is well formed here.
+ */
+export const isValidPayload = (
+  proposal: ReturnType<typeof asProposal>,
+  ruleType: string | undefined
+): boolean => {
+  switch (proposal.change_type) {
+    case 'exception':
+      // The workflow renders and applies exception_entries one by one; a bare
+      // change_type with no entries produces an empty exception.
+      return (
+        Array.isArray(proposal.exception_entries) &&
+        proposal.exception_entries.length > 0 &&
+        proposal.exception_entries.every(isValidExceptionEntry)
+      );
+    case 'query':
+      // Mirrors can_preview_query_change: on any other rule type the proposed query
+      // can never be applied.
+      return (
+        nonEmptyString(proposal.proposed_query) &&
+        isInRuleLanguage(proposal.proposed_query as string, ruleType) &&
+        (QUERY_TUNABLE_RULE_TYPES as readonly unknown[]).includes(ruleType)
+      );
+    case 'risk_score':
+      // Mirrors the risk_score branch's schema bounds and severity vocabulary.
+      return (
+        Number.isInteger(proposal.proposed_risk_score) &&
+        (proposal.proposed_risk_score as number) >= 0 &&
+        (proposal.proposed_risk_score as number) <= 100 &&
+        (PROPOSED_SEVERITIES as readonly string[]).includes(String(proposal.proposed_severity))
+      );
+    case 'threshold':
+      return isValidThreshold(proposal, ruleType);
+    case 'schedule':
+      // Mirrors the schedule branch: both fields are always
+      // populated because the patch replaces them atomically.
+      return isInterval(proposal.proposed_interval) && isLookbackStart(proposal.proposed_from);
+    case 'manual':
+      // The hand-off branch's whole content IS the summary, checked below.
+      return true;
+    default:
+      return true;
+  }
 };
 
 /**
@@ -338,63 +412,21 @@ export const validProposal: Evaluator = {
       proposal.change_type != null &&
       (CHANGE_TYPES as readonly string[]).includes(proposal.change_type);
 
-    let payloadValid = true;
-    switch (proposal.change_type) {
-      case 'exception':
-        // The workflow renders and applies exception_entries one by one; a bare
-        // change_type with no entries produces an empty exception. Entries are ANDed, so
-        // the exception narrows as long as one of them does.
-        payloadValid =
-          typeof proposal.exception_name === 'string' &&
-          proposal.exception_name.trim() !== '' &&
-          Array.isArray(proposal.exception_entries) &&
-          proposal.exception_entries.length > 0 &&
-          proposal.exception_entries.every(isValidExceptionEntry) &&
-          !proposal.exception_entries.every(matchesAnyValue);
-        break;
-      case 'query':
-        // Mirrors can_preview_query_change: on any other rule type the proposed query
-        // can never be applied.
-        payloadValid =
-          typeof proposal.proposed_query === 'string' &&
-          proposal.proposed_query !== '' &&
-          isInRuleLanguage(proposal.proposed_query, ruleType) &&
-          (QUERY_TUNABLE_RULE_TYPES as readonly unknown[]).includes(ruleType);
-        break;
-      case 'risk_score':
-        // Mirrors the risk_score branch's schema bounds and severity vocabulary.
-        payloadValid =
-          Number.isInteger(proposal.proposed_risk_score) &&
-          (proposal.proposed_risk_score as number) >= 0 &&
-          (proposal.proposed_risk_score as number) <= 100 &&
-          (PROPOSED_SEVERITIES as readonly string[]).includes(String(proposal.proposed_severity));
-        break;
-      case 'threshold':
-        // Mirrors the threshold branch: integer minimum 1, grouping
-        // fields, cardinality array ([] allowed). Only a `threshold` rule can
-        // have its threshold previewed and patched.
-        payloadValid =
-          ruleType === 'threshold' &&
-          Number.isInteger(proposal.proposed_threshold_value) &&
-          (proposal.proposed_threshold_value as number) >= 1 &&
-          Array.isArray(proposal.proposed_threshold_field) &&
-          proposal.proposed_threshold_field.every(nonEmptyString) &&
-          Array.isArray(proposal.proposed_threshold_cardinality) &&
-          proposal.proposed_threshold_cardinality.every(isCardinalityItem);
-        break;
-      case 'schedule':
-        // Mirrors the schedule branch: both fields are always
-        // populated because the patch replaces them atomically.
-        payloadValid =
-          isInterval(proposal.proposed_interval) && isLookbackStart(proposal.proposed_from);
-        break;
-      case 'manual':
-        // The hand-off branch's whole content IS the summary, checked below.
-        payloadValid = true;
-        break;
-      default:
-        break;
-    }
+    // Well formed, and leaves something out. Entries are ANDed, so an exception narrows as long as
+    // one of them does.
+    const narrows = (): boolean => {
+      if (proposal.change_type === 'exception') {
+        return (
+          nonEmptyString(proposal.exception_name) &&
+          !proposal.exception_entries?.every(matchesAnyValue)
+        );
+      }
+      if (proposal.change_type !== 'query' || ruleType === 'eql' || ruleType === 'esql') {
+        return true;
+      }
+      return isNarrowingKql(proposal.proposed_query ?? '');
+    };
+    const payloadValid = isValidPayload(proposal, ruleType) && narrows();
 
     // Every branch requires `summary` plus the shared proposal-card fields the
     // gate renders (`title`, `fp_pattern`, `reasoning`, `confidence`), and the

@@ -865,3 +865,16 @@ describe('rule-tuning evaluators', () => {
     });
   });
 });
+
+describe('validProposal with a malformed exception', () => {
+  it.each([[[null]], ['process.name']])(
+    'scores %j as invalid without throwing',
+    async (entries) => {
+      const result = await validProposal.evaluate!({
+        output: { change_type: 'exception', exception_name: 'x', exception_entries: entries },
+        metadata: { ruleType: 'query' },
+      } as never);
+      expect(result.score).toBe(0);
+    }
+  );
+});

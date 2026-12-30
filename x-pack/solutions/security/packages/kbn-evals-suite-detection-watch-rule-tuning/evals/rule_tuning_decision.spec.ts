@@ -227,14 +227,14 @@ const TUNING_FIXTURES: Array<{
     expected: 'query',
     ruleType: 'query',
     description:
-      'A broad destination port range matches web service ports on different hosts - restrict the port set',
+      'A broad destination port range matches web service ports on different hosts - exclude the benign web ports',
   },
   {
     id: 'fp-overbroad-parent-any',
     expected: 'query',
     ruleType: 'query',
     description:
-      'No parent-process constraint lets processes with unrelated parents match - pin the expected parent binary',
+      'No parent-process constraint lets processes with unrelated parents match - exclude the benign parent processes',
   },
   {
     id: 'fp-overbroad-ext-match',

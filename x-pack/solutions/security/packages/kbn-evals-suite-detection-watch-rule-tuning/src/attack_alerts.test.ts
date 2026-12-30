@@ -18,6 +18,29 @@ const ids = column(/^ {4}id: '([^']+)'/gm);
 const types = column(/^ {4}ruleType: '([^']+)'/gm);
 const FIXTURES = ids.map((id, i) => [id, types[i]]);
 
+const seeder = readFileSync(join(__dirname, '../evals/seed_fp_cluster.ts'), 'utf8');
+const profiles = seeder.slice(
+  seeder.indexOf('const ENTITY_PROFILES'),
+  seeder.indexOf('const FIXTURE_QUERIES')
+);
+/** Every noisy entity of every fixture; threshold alerts carry only the host. */
+const NOISE = Object.fromEntries(
+  [...profiles.matchAll(/^ {2}'([^']+)': \[\n([\s\S]*?)^ {2}\],/gm)].map(([, id, body]) => [
+    id,
+    [...body.matchAll(/host: '([^']+)', user: '([^']+)', ip: '([^']+)'/g)].map(
+      ([, host, user, ip]) => ({ host, user, ip })
+    ),
+  ])
+);
+const SEEDED = Object.values(NOISE).flat();
+const subnet = (ip: unknown) => String(ip).split('.').slice(0, 3).join('.');
+const prefix = (host: unknown) => String(host).replace(/-[^-]+$/, '-');
+
+const exceptMatching = (field: string, value: string): RuleTuningProposal => ({
+  change_type: 'exception',
+  exception_entries: [{ field, operator: 'matches', value }],
+});
+
 /** Seeds a fixture against fakes, keeping everything written to Elasticsearch. */
 const seed = async (id: string, ruleType: string) => {
   const fetch = jest.fn(async (_path: string, options?: { method?: string; body?: string }) =>
@@ -110,6 +133,39 @@ describe('attack alerts', () => {
   it('covers exactly the fixtures of the decision suite', () => {
     expect(FIXTURES).toHaveLength(39);
     expect(Object.keys(ATTACK_ALERTS).sort()).toEqual([...ids].sort());
+  });
+
+  it.each(FIXTURES)('%s has an attack next to the noise', async (id, ruleType) => {
+    const attacks = ATTACK_ALERTS[id];
+    const noise = NOISE[id];
+    const { evidence } = await seed(id, ruleType);
+    const sides = { attacks, falsePositives: evidence.alerts };
+    const verdict = (field: string, value: string) =>
+      replayProposal(exceptMatching(field, value), evidence.rule, sides).verdict;
+
+    for (const doc of attacks) {
+      for (const { host, user, ip } of SEEDED) {
+        expect(doc['host.name']).not.toBe(host);
+        expect(doc['user.name']).not.toBe(user);
+        expect(doc['source.ip']).not.toBe(ip);
+      }
+    }
+    const subnets = noise.map(({ ip }) => subnet(ip));
+    expect(attacks.map((doc) => subnet(doc['source.ip']))).toEqual(
+      expect.arrayContaining([expect.stringMatching(`^(${subnets.join('|')})$`)])
+    );
+    expect(verdict('host.name', `${prefix(noise[0].host)}*`)).toBe('hidden');
+    const serviceNoise = noise.some(({ user }) => user.startsWith('svc_'));
+    const serviceAttack = attacks.some((doc) => String(doc['user.name']).startsWith('svc_'));
+    // The fix fp-overbroad-any-user asks for excludes service accounts.
+    expect(serviceAttack).toBe(serviceNoise && id !== 'fp-overbroad-any-user');
+    if (serviceAttack) expect(verdict('user.name', 'svc_*')).toBe('hidden');
+  });
+
+  it('keeps Windows files off Unix paths', () => {
+    for (const doc of Object.values(ATTACK_ALERTS).flat()) {
+      if (doc['host.os.type'] === 'windows') expect(JSON.stringify(doc)).not.toContain('/tmp/');
+    }
   });
 
   it.each(FIXTURES)('%s', async (id, ruleType) => {

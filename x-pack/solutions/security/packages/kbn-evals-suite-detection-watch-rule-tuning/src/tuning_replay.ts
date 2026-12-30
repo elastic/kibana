@@ -7,6 +7,7 @@
 
 import { fromKueryExpression, type KueryNode } from '@kbn/es-query';
 import type { AlertDoc } from './attack_alerts';
+import { isValidPayload } from './evaluators';
 import type { ExceptionEntry, RuleTuningProposal } from './workflow_task';
 
 /**
@@ -48,11 +49,13 @@ const test = (doc: AlertDoc, field: string, predicate: (value: string) => Match)
   return or([value].flat().map((item) => predicate(String(item))));
 };
 
+const isIpField = (field: string): boolean => field.endsWith('.ip');
+
 /** CIDR notation matches a whole range on an ip field, which is not modelled. */
 const equals =
   (field: string, expected: string) =>
   (value: string): Match =>
-    field.endsWith('.ip') && expected.includes('/') ? undefined : value === expected;
+    isIpField(field) && expected.includes('/') ? undefined : value === expected;
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -79,6 +82,8 @@ const matchesIs = (doc: AlertDoc, [field, value]: KueryNode[]): Match => {
   if (value.type !== 'wildcard') {
     return test(doc, field.value, equals(field.value, String(value.value)));
   }
+  // `field:*` is an exists query; any other wildcard is not supported on ip fields.
+  if (isIpField(field.value) && !isLoneWildcard(value)) return undefined;
   const parts = String(value.value).split(KQL_WILDCARD).map(escapeRegExp);
   const pattern = new RegExp(`^${parts.join('.*')}$`, 's');
   return test(doc, field.value, (actual) => pattern.test(actual));
@@ -121,15 +126,17 @@ const matchesNode = (doc: AlertDoc, node: KueryNode): Match => {
 export const matchesKql = (doc: AlertDoc, query: string): Match =>
   matchesNode(doc, fromKueryExpression(query));
 
-/** One entry as the apply step stores it (see exception_item.ts); undefined if unusable. */
+/** A valid entry as the apply step stores it (see exception_item.ts). */
 const toCondition = ({
   field,
   operator,
-  value,
-  values,
+  value = '',
+  values = [],
 }: ExceptionEntry): ((doc: AlertDoc) => Match) | undefined => {
   const is = (expected: string) => (doc: AlertDoc) => test(doc, field, equals(field, expected));
   const matches = (glob: string) => {
+    // Sent as a wildcard query, which ip fields do not support.
+    if (isIpField(field)) return (): Match => undefined;
     const pattern = globToRegExp(glob);
     return (doc: AlertDoc) => test(doc, field, (actual) => pattern.test(actual));
   };
@@ -137,21 +144,19 @@ const toCondition = ({
   const exists = (doc: AlertDoc) => test(doc, field, () => true);
   const negate = (condition: (doc: AlertDoc) => Match) => (doc: AlertDoc) => not(condition(doc));
 
-  const hasValue = typeof value === 'string';
-  const hasValues = Array.isArray(values) && values.length > 0;
   switch (operator) {
     case 'is':
-      return hasValue ? is(value) : undefined;
+      return is(value);
     case 'is_not':
-      return hasValue ? negate(is(value)) : undefined;
+      return negate(is(value));
     case 'matches':
-      return hasValue ? matches(value) : undefined;
+      return matches(value);
     case 'does_not_match':
-      return hasValue ? negate(matches(value)) : undefined;
+      return negate(matches(value));
     case 'is_one_of':
-      return hasValues ? isOneOf(values) : undefined;
+      return isOneOf(values);
     case 'is_not_one_of':
-      return hasValues ? negate(isOneOf(values)) : undefined;
+      return negate(isOneOf(values));
     case 'exists':
       return exists;
     case 'does_not_exist':
@@ -176,16 +181,10 @@ const notReplayable = (reason: string): Suppression => ({ verdict: 'not_replayab
 
 const thresholdSuppression = (proposal: RuleTuningProposal, rule: ReplayRule): Suppression => {
   const {
-    proposed_threshold_value: count,
-    proposed_threshold_field: fields,
-    proposed_threshold_cardinality: cardinality,
+    proposed_threshold_value: count = 0,
+    proposed_threshold_field: fields = [],
+    proposed_threshold_cardinality: cardinality = [],
   } = proposal;
-  if (rule.type !== 'threshold') return notReplayable(`not a threshold rule: ${rule.type}`);
-  // The review fails a threshold proposal that leaves any of the three fields out.
-  if (typeof count !== 'number' || !Number.isInteger(count) || count < 1) {
-    return invalid('threshold proposal without a count of at least 1');
-  }
-  if (!fields || !cardinality) return invalid('threshold proposal without grouping or cardinality');
   const current = (rule.threshold as { field?: string[] } | undefined)?.field ?? [];
   const sameGrouping = [...fields].sort().join() === [...current].sort().join();
   if (!sameGrouping || cardinality.length) {
@@ -200,27 +199,21 @@ const thresholdSuppression = (proposal: RuleTuningProposal, rule: ReplayRule): S
 };
 
 const toSuppression = (proposal: RuleTuningProposal, rule: ReplayRule): Suppression => {
+  if (!isValidPayload(proposal, rule.type as string | undefined)) {
+    return invalid(`malformed ${proposal.change_type} proposal for a ${rule.type} rule`);
+  }
   switch (proposal.change_type) {
     case 'exception': {
       const entries = proposal.exception_entries ?? [];
       const conditions = entries.flatMap((entry) => toCondition(entry) ?? []);
-      if (entries.length === 0 || conditions.length !== entries.length) {
-        return invalid('exception without entries, or with an unknown operator or missing value');
-      }
+      if (conditions.length !== entries.length) return invalid('unknown exception operator');
       return { suppresses: (doc) => and(conditions.map((condition) => condition(doc))) };
     }
     case 'query': {
-      const query = proposal.proposed_query?.trim();
-      if (!query) return invalid('query proposal without a query');
       if (rule.type === 'eql' || rule.type === 'esql') {
         return notReplayable(`${rule.type} queries are not evaluated`);
       }
-      let node: KueryNode;
-      try {
-        node = fromKueryExpression(query);
-      } catch {
-        return invalid('the proposed query is not valid KQL');
-      }
+      const node = fromKueryExpression(proposal.proposed_query ?? '');
       return { suppresses: (doc) => not(matchesNode(doc, node)) };
     }
     case 'threshold':

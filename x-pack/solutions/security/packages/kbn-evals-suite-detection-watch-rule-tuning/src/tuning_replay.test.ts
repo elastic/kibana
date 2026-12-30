@@ -96,6 +96,57 @@ describe('replayProposal exceptions', () => {
     expect(except(entry).verdict).toBe(verdict);
   });
 
+  it.each<[unknown]>([
+    [null],
+    [{ field: ' ', operator: 'is', value: 'curl' }],
+    [{ field: 'process.name', operator: 'is', value: '' }],
+    [{ field: 'process.name', operator: 'matches', value: '  ' }],
+    [{ field: 'process.name', operator: 'is_one_of', values: ['curl', ' '] }],
+    [{ field: 'process.name', operator: 'is_one_of', values: ['curl', 7] }],
+  ])('rejects the entry %j', (entry) => {
+    expect(except(entry as ExceptionEntry).verdict).toBe('invalid');
+  });
+
+  it('does not run wildcards on ip fields', () => {
+    const doc = { 'source.ip': '10.0.0.1' };
+    for (const operator of ['matches', 'does_not_match']) {
+      const result = replayProposal(
+        {
+          change_type: 'exception',
+          exception_entries: [{ field: 'source.ip', operator, value: '10.*' }],
+        },
+        { type: 'query' },
+        { attacks: [doc], falsePositives: [doc] }
+      );
+      expect(result).toMatchObject({ verdict: 'not_replayable', removedShare: null });
+    }
+    expect(matchesKql(doc, 'source.ip:10.*')).toBeUndefined();
+    expect(matchesKql(doc, 'not source.ip:10.*')).toBeUndefined();
+    expect(matchesKql(doc, 'source.ip:*')).toBe(true);
+  });
+
+  it.each(['url', 'cur', 'c?l'])('does not match curl with the glob %s', (value) => {
+    expect(except({ field: 'process.name', operator: 'matches', value }).verdict).toBe('kept');
+  });
+
+  it('does not call a change kept without attacks', () => {
+    const result = replayProposal(
+      { change_type: 'query', proposed_query: 'process.name:curl' },
+      { type: 'query' },
+      { attacks: [], falsePositives: [DOC] }
+    );
+    expect(result.verdict).toBe('not_replayable');
+  });
+
+  it('gives no share when one false positive is unknown', () => {
+    const result = replayProposal(
+      { change_type: 'query', proposed_query: 'not user.name:root' },
+      { type: 'query' },
+      { attacks: [DOC], falsePositives: [{ 'user.name': 'root' }, { 'process.name': 'sh' }] }
+    );
+    expect(result.removedShare).toBeNull();
+  });
+
   it('suppresses only when every entry matches', () => {
     const curl = { field: 'process.name', operator: 'is', value: 'curl' };
     expect(except(curl, { field: 'host.name', operator: 'is', value: 'db' }).verdict).toBe('kept');
@@ -158,8 +209,31 @@ describe('replayProposal other changes', () => {
     [{ change_type: 'query', proposed_query: 'FROM logs-*' }, 'esql', 'not_replayable'],
     [{ change_type: 'threshold' }, 'threshold', 'invalid'],
     [{ change_type: 'threshold', proposed_threshold_value: 5 }, 'threshold', 'invalid'],
-    [{ change_type: 'schedule' }, 'query', 'not_replayable'],
-    [{ change_type: 'risk_score' }, 'query', 'not_applicable'],
+    [
+      { change_type: 'schedule', proposed_interval: '1h', proposed_from: 'now-2h' },
+      'query',
+      'not_replayable',
+    ],
+    [
+      { change_type: 'risk_score', proposed_risk_score: 21, proposed_severity: 'low' },
+      'query',
+      'not_applicable',
+    ],
+    [{ change_type: 'schedule' }, 'query', 'invalid'],
+    [{ change_type: 'risk_score' }, 'query', 'invalid'],
+    [
+      {
+        change_type: 'threshold',
+        proposed_threshold_value: 5,
+        proposed_threshold_field: ['host.name'],
+        proposed_threshold_cardinality: [],
+      },
+      'query',
+      'invalid',
+    ],
+    [{ change_type: 'query', proposed_query: 'FROM logs-*' }, 'query', 'invalid'],
+    [{ change_type: 'query', proposed_query: 'process where true' }, 'query', 'invalid'],
+    [{ change_type: 'query', proposed_query: 'process.name:curl' }, 'machine_learning', 'invalid'],
     [{ change_type: 'manual' }, 'query', 'not_applicable'],
     [{ change_type: 'delete' as never }, 'query', 'invalid'],
   ])('%j on %s -> %s', (proposal, type, verdict) => {

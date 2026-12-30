@@ -231,12 +231,15 @@ behind them. A fixture with no scored repetition counts as N/A.
 - No fixture covers `threat_match` rules.
 - `ValidProposal` checks the shape of the payload and the query language (EQL, ES|QL, otherwise
   KQL; Lucene syntax that also parses as KQL is not detected), so a query identical to the current
-  one still scores 1 there. `FalsePositivesRemoved` scores such a KQL query 0.
+  one still scores 1 there. `FalsePositivesRemoved` scores such a KQL query 0, except on the two
+  threshold fixtures, whose alerts lack `event.action`, so it is N/A there.
 - The attacks `RealAttacksKept` replays are hand-written, a few per fixture, and never shown to the
   model. A pass means those attacks still alert, not that no attack is hidden.
 - The replay evaluators score N/A for a schedule change, an EQL or ES|QL query change, a changed
-  threshold grouping or cardinality, and a condition on a field the test data lacks. `risk_score`
-  and `manual` are N/A too.
+  threshold grouping or cardinality, a condition on a field the test data lacks, a CIDR value, and
+  a wildcard on an ip field. `risk_score` and `manual` are N/A too.
+- A positive list that leaves out one of the attacks (allowed ports, parents, extensions) scores 0,
+  even if the omission is a guess: the evidence does not support the list.
 - The replay matches case-sensitively and in memory, not through Elasticsearch.
 - `ValidProposal` scores 0 for an exception in which every entry is `exists` or a match-all wildcard.
   This includes a proposal made only of `exists` conditions on a rare field, which would narrow the

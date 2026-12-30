@@ -37,11 +37,14 @@ describe('tuning outcome evaluators', () => {
   it('fails a change that hides an attack and names it', async () => {
     const [gate, share] = await run(except('process.name', 'java'));
     expect([gate.score, share.score]).toEqual([0, 1]);
-    expect(gate.explanation).toContain('fin-ws-104 (java)');
+    expect(gate.explanation).toContain('build-agent-02 (java)');
   });
 
-  it.each(['risk_score', 'manual'])('is N/A for %s', async (changeType) => {
-    const results = await run({ change_type: changeType });
+  it.each([
+    { change_type: 'risk_score', proposed_risk_score: 21, proposed_severity: 'low' },
+    { change_type: 'manual' },
+  ])('is N/A for $change_type', async (proposal) => {
+    const results = await run(proposal);
     expect(results.map(({ score, label }) => [score, label])).toEqual([
       [null, 'not_applicable'],
       [null, 'not_applicable'],
@@ -49,7 +52,11 @@ describe('tuning outcome evaluators', () => {
   });
 
   it('is N/A for a change it cannot replay', async () => {
-    const results = await run({ change_type: 'schedule' });
+    const results = await run({
+      change_type: 'schedule',
+      proposed_interval: '1h',
+      proposed_from: 'now-2h',
+    });
     expect(results.map(({ score, label }) => [score, label])).toEqual([
       [null, 'not_replayable'],
       [null, 'not_replayable'],
