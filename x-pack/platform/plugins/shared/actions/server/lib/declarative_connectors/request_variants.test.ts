@@ -5,15 +5,12 @@
  * 2.0.
  */
 
-import { loadFixture } from './__fixtures__/load_fixture';
-import { parseDeclarativeConnectorSpec } from './parse_declarative_connector_spec';
 import {
   defaultScopeForRequests,
   findUnknownConditionPaths,
   getActionRequests,
   requestWhenSchema,
   selectRequestVariant,
-  usesRequestVariants,
   validateRequestVariantList,
 } from './request_variants';
 import type { DeclarativeRequestVariant } from './types';
@@ -201,14 +198,5 @@ describe('helpers', () => {
     expect(defaultScopeForRequests([{ method: 'GET' }])).toBe('read');
     expect(defaultScopeForRequests([{ method: 'GET' }, { method: 'POST' }])).toBe('write');
     expect(defaultScopeForRequests([{ method: 'POST' }, { method: 'DELETE' }])).toBe('destroy');
-  });
-
-  it('reports whether a spec uses request variants', () => {
-    expect(
-      usesRequestVariants(parseDeclarativeConnectorSpec(loadFixture('request-variants-1.0.yaml')))
-    ).toBe(true);
-    expect(
-      usesRequestVariants(parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.yaml')))
-    ).toBe(false);
   });
 });

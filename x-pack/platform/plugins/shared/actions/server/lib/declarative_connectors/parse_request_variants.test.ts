@@ -13,7 +13,7 @@ import { DeclarativeConnectorSpecError } from './types';
 const specWith = (
   requestYaml: string,
   inputProperties = 'a: { type: string }\n        b: { type: string }'
-): string => `schemaVersion: 2
+): string => `schemaVersion: 1
 id: .test
 version: 1.0
 metadata:

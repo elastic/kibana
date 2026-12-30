@@ -7,11 +7,10 @@
 
 import { loadFixture } from './__fixtures__/load_fixture';
 import { parseDeclarativeConnectorSpec } from './parse_declarative_connector_spec';
-import { SUPPORTED_SCHEMA_VERSION } from './schema_version';
 import type { DeclarativeRequest } from './types';
 import { DeclarativeConnectorSpecError } from './types';
 
-const minimalSpec = (requestYaml: string): string => `schemaVersion: 2
+const minimalSpec = (requestYaml: string): string => `schemaVersion: 1
 id: .test
 version: 1.0
 metadata:
@@ -72,30 +71,10 @@ describe('parseDeclarativeConnectorSpec', () => {
     expect(() => parseDeclarativeConnectorSpec('[')).toThrow(DeclarativeConnectorSpecError);
   });
 
-  describe('schemaVersion', () => {
-    const withSchemaVersion = (value: string): string =>
-      loadFixture('abuseipdb-1.1.yaml').replace('schemaVersion: 1', `schemaVersion: ${value}`);
+  it('throws DeclarativeConnectorSpecError for the wrong schemaVersion', () => {
+    const raw = loadFixture('abuseipdb-1.1.yaml').replace('schemaVersion: 1', 'schemaVersion: 2');
 
-    it('parses the supported maximum', () => {
-      expect(
-        parseDeclarativeConnectorSpec(withSchemaVersion(String(SUPPORTED_SCHEMA_VERSION)))
-          .schemaVersion
-      ).toBe(SUPPORTED_SCHEMA_VERSION);
-    });
-
-    it('refuses a newer version, naming it and the supported maximum', () => {
-      const future = SUPPORTED_SCHEMA_VERSION + 1;
-
-      expect(() => parseDeclarativeConnectorSpec(withSchemaVersion(String(future)))).toThrow(
-        `uses schemaVersion ${future}, but this Kibana supports up to schemaVersion ${SUPPORTED_SCHEMA_VERSION}`
-      );
-    });
-
-    it.each(['0', '1.5', '"1"', 'null'])('rejects schemaVersion %s as invalid', (value) => {
-      expect(() => parseDeclarativeConnectorSpec(withSchemaVersion(value))).toThrow(
-        DeclarativeConnectorSpecError
-      );
-    });
+    expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(DeclarativeConnectorSpecError);
   });
 
   describe('version', () => {

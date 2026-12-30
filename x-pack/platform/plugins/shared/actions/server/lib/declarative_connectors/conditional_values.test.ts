@@ -5,15 +5,12 @@
  * 2.0.
  */
 
-import { loadFixture } from './__fixtures__/load_fixture';
 import {
   assertConditionalValuesAreValid,
   isConditionalNode,
   selectConditionalBranch,
-  usesConditionalValues,
   validateConditionalNode,
 } from './conditional_values';
-import { parseDeclarativeConnectorSpec } from './parse_declarative_connector_spec';
 
 const fail = (message: string): never => {
   throw new Error(message);
@@ -130,18 +127,5 @@ describe('assertConditionalValuesAreValid', () => {
         fail
       )
     ).toThrow('Action "ping": $when requires a "value".');
-  });
-});
-
-describe('usesConditionalValues', () => {
-  it('is true for the conditional fixture and false for specs without them', () => {
-    expect(
-      usesConditionalValues(
-        parseDeclarativeConnectorSpec(loadFixture('conditional-values-1.0.yaml'))
-      )
-    ).toBe(true);
-    expect(
-      usesConditionalValues(parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.yaml')))
-    ).toBe(false);
   });
 });

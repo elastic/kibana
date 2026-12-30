@@ -10,7 +10,6 @@ import { loadFixture } from './__fixtures__/load_fixture';
 import { executeDeclarativeRequest } from './execute_declarative_request';
 import { parseDeclarativeConnectorSpec } from './parse_declarative_connector_spec';
 import { renderTemplateValue, renderUrlTemplate, TemplateRenderError } from './render_template';
-import { usesTemplateFilters } from './template_filters';
 
 const context = {
   input: {
@@ -172,10 +171,6 @@ describe('executeDeclarativeRequest with filters', () => {
     return requestSpy.mock.calls[0][0];
   };
 
-  it('parses the fixture and detects the feature', () => {
-    expect(usesTemplateFilters(connector)).toBe(true);
-  });
-
   it('sends Datadog style joined tags', async () => {
     const call = await run(connector.actions.submitMetric.request, { tags: ['env:prod', 'a'] });
     expect(call?.params).toEqual({ tags: 'env:prod,a' });
@@ -259,7 +254,7 @@ describe('executeDeclarativeRequest with filters', () => {
 });
 
 describe('parseDeclarativeConnectorSpec with filters', () => {
-  const spec = (requestYaml: string) => `schemaVersion: 2
+  const spec = (requestYaml: string) => `schemaVersion: 1
 id: .test
 version: 1.0
 metadata:
@@ -325,11 +320,5 @@ test:
       body:
         "{{ input.x | lower }}": value`);
     expect(() => parseDeclarativeConnectorSpec(raw)).toThrow(/request keys cannot contain/);
-  });
-
-  it('does not report plain specs as using filters', () => {
-    expect(
-      usesTemplateFilters(parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.yaml')))
-    ).toBe(false);
   });
 });

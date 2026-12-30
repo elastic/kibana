@@ -5,12 +5,7 @@
  * 2.0.
  */
 
-import {
-  applyTemplateFilters,
-  TemplateFilterError,
-  tokenizeTemplate,
-  usesTemplateFilters,
-} from './template_filters';
+import { applyTemplateFilters, TemplateFilterError, tokenizeTemplate } from './template_filters';
 
 const run = (template: string, value: unknown): unknown => {
   const [token] = tokenizeTemplate(template);
@@ -146,28 +141,5 @@ describe('applyTemplateFilters', () => {
     expect(run("{{ input.x | join(',') | upper | wrap('[', ']') }}", ['a', 'b'])).toBe('[A,B]');
     expect(run("{{ input.x | wrap('a', 'b') | upper }}", 'x')).toBe('AXB');
     expect(run("{{ input.x | upper | wrap('a', 'b') }}", 'x')).toBe('aXb');
-  });
-});
-
-describe('usesTemplateFilters', () => {
-  const spec = (request: unknown, testRequest: unknown = { url: 'https://example.com' }) => ({
-    actions: { a: { request } },
-    test: { request: testRequest },
-  });
-
-  it('is false for plain templates', () => {
-    expect(
-      usesTemplateFilters(spec({ path: '/x/{{ input.a }}', body: { b: '{{ input.b? }}' } }))
-    ).toBe(false);
-  });
-
-  it('detects filters in any request position', () => {
-    expect(usesTemplateFilters(spec({ query: { a: '{{ input.a | lower }}' } }))).toBe(true);
-    expect(usesTemplateFilters(spec({ body: { a: [{ b: '{{ input.a | json }}' }] } }))).toBe(true);
-    expect(usesTemplateFilters(spec({}, { path: '/{{ input.a | urlencode }}' }))).toBe(true);
-  });
-
-  it('detects the literal brace escape', () => {
-    expect(usesTemplateFilters(spec({ body: { text: "{{ '{{' }}" } }))).toBe(true);
   });
 });

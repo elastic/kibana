@@ -1,6 +1,6 @@
 # Uses template filters (Datadog tags, Bitbucket uuid, CloudWatch epoch seconds) and the
 # literal-brace escape (Slack-style JSON text).
-schemaVersion: 2
+schemaVersion: 1
 id: .template_filters_fixture
 version: 1.0
 metadata:
