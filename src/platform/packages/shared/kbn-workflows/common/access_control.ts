@@ -30,7 +30,7 @@ const workflowAccessControlEntrySchema = baseAccessControlEntrySchema
       'Kibana user profile UID of the user granted access.'
     ),
     role: baseAccessControlEntrySchema.shape.role.describe(
-      "Access role granted within the user's space Workflows privileges: `viewer` (read), `executor` (read and run), or `editor` (read, run, and edit)."
+      'Role to grant the user: `viewer` (read), `executor` (read and run), or `editor` (read, run, and edit). The user must already have the matching Workflows privileges in the space.'
     ),
   })
   .describe('Per-user access grant for a private workflow.');
@@ -38,7 +38,7 @@ const workflowAccessControlEntrySchema = baseAccessControlEntrySchema
 export const workflowAccessControlSchema = baseAccessControlSchema
   .extend({
     access_mode: baseAccessControlSchema.shape.access_mode.describe(
-      'Visibility mode for the workflow. `public` allows any user in the space to access the workflow according to their Workflows privileges. `private` restricts access to the workflow owner, users listed in `entries`, and administrators with read/manage override.'
+      'Visibility mode for the workflow. `public` allows any user in the space to access the workflow according to their Workflows privileges. `private` limits access to the workflow owner, the users listed in `entries`, and superusers, who can view the workflow and change its sharing settings.'
     ),
     entries: lazySchema(() =>
       z

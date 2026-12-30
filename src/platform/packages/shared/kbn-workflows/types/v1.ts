@@ -488,7 +488,7 @@ export const CreateWorkflowCommandSchema = lazySchema(() =>
       .optional()
       .meta({ openapi: { availability: { stability: 'tech_preview', since: '9.7.0' } } })
       .describe(
-        'Sharing and access control settings for the workflow. When omitted, defaults to `public`, or `private` (owner-only) when `settings.run_as` is `owner`.'
+        'Sharing and access control settings for the workflow. When omitted, defaults to `public`.'
       ),
     id: z
       .string()
@@ -513,11 +513,21 @@ export const BulkCreateWorkflowsCommandSchema = lazySchema(() =>
 export type BulkCreateWorkflowsCommand = z.input<typeof BulkCreateWorkflowsCommandSchema>;
 
 const buildUpdateManagedWorkflowFields = () => ({
-  name: z.string().describe('Display name of the workflow.'),
-  description: z.string().optional().describe('Human-readable description of the workflow.'),
+  name: z.string().describe('Display name of the workflow. Ignored when `yaml` is also sent.'),
+  description: z
+    .string()
+    .optional()
+    .describe('Human-readable description of the workflow. Ignored when `yaml` is also sent.'),
   enabled: z.boolean().describe('Whether the workflow is enabled and eligible to run.'),
-  tags: z.array(z.string()).describe('Tags used to organize and filter the workflow.'),
-  yaml: z.string().max(MAX_WORKFLOW_YAML_LENGTH).describe('Workflow definition in YAML format.'),
+  tags: z
+    .array(z.string())
+    .describe('Tags used to organize and filter the workflow. Ignored when `yaml` is also sent.'),
+  yaml: z
+    .string()
+    .max(MAX_WORKFLOW_YAML_LENGTH)
+    .describe(
+      'Workflow definition in YAML format. It replaces the current definition, so `name`, `description`, and `tags` sent in the same request are ignored.'
+    ),
   version: z
     .number()
     .int()
@@ -545,7 +555,7 @@ export const UpdateWorkflowCommandSchema = lazySchema(() =>
       .optional()
       .meta({ openapi: { availability: { stability: 'tech_preview', since: '9.7.0' } } })
       .describe(
-        'Updated sharing and access control settings. When omitted, existing sharing settings are kept, except when entering `owner` Run as mode, which resets access to `private` (owner-only).'
+        'Updated sharing and access control settings. When omitted, existing sharing settings are kept.'
       ),
   })
 );
