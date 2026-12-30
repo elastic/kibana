@@ -98,8 +98,9 @@ by the caller) makes the callee the target. When a row only describes the callee
 operation to the reporter's dependencies or to a call on the same request. Keep explicit names even
 when unmapped, and leave an ambiguous target unnamed.
 
-The attached summary of E1, and a `detection_summarize_logs` read of E1 without `field`, also
-return the level over time, even when the window is empty. A `source` scope read returns none.
+Look for `series` and `history` in E1's attached `summary` or in a `detection_summarize_logs`
+response for E1 without `field`. These fields can be present even when no log rows match.
+A `source` scope does not return these fields.
 The change is the start of E1's window:
 - `series`: matches per minute around the change. `since_change` runs from it to `window_end`,
   with its `matches` over `minutes`; its `per_hour` and `before_per_hour` (the highest minute
@@ -111,8 +112,10 @@ The change is the start of E1's window:
   not counted, so they read as no data, not as quiet. Even a short span establishes that baseline.
   With only a few hours, leave recurrence unknown. With longer history, classify the signal as new
   if no hours had matches, recurring if some did, or chronic if all did.
-  When `history.not_measured` is true, its `reason` says why. On `timed_out`, retry once with
-  `history_days: 1`. For any other reason, say the hourly baseline is unknown.
+  Follow `same_as` to the original item's history. Retry once with `history_days: 1` only when
+  that item's `history_status` or a later summary's `history.reason` explicitly reports `timed_out`.
+  Leave the hourly baseline unknown when `history_status` is `no_plan`, the outcome is unknown,
+  or the read failed for another reason.
 
 ### Step 2: Give a verdict per evidence item
 

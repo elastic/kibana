@@ -17,6 +17,7 @@ import {
   matchDatasetsWithModel,
   normalizeVendorToken,
 } from './match_hunt_datasets';
+import type { HuntScopeReportContext } from './match_hunt_datasets';
 
 const dataset = (name: string): DiscoveredDataset => {
   const dot = name.indexOf('.');
@@ -599,5 +600,139 @@ describe('matchDatasetsWithModel', () => {
     expect(variables.report_text).toHaveLength(6000);
     expect(variables.datasets).toContain('okta.system');
     expect(chatComplete.mock.calls[0][0].template.id).toBe('.hunt-dataset-match');
+  });
+});
+
+describe('matchDatasetsWithModel: what an empty answer meant', () => {
+  const buildInvoke = (output: unknown) => {
+    const invoke = jest.fn().mockResolvedValue(output);
+    const model = {
+      chatModel: {
+        withStructuredOutput: jest.fn().mockReturnValue({ invoke }),
+      } as unknown as ScopedModel['chatModel'],
+      inferenceClient: {} as ScopedModel['inferenceClient'],
+      connector: {} as ScopedModel['connector'],
+    } as ScopedModel;
+    return model;
+  };
+
+  const answerFor = async (
+    output: unknown,
+    options: { datasets?: typeof datasets; report?: HuntScopeReportContext } = {}
+  ) => {
+    const onEmptyAnswer = jest.fn();
+    const result = await matchDatasetsWithModel({
+      model: buildInvoke(output),
+      datasets: options.datasets ?? datasets,
+      report: options.report ?? { text: 'x' },
+      onEmptyAnswer,
+    });
+    return { result, onEmptyAnswer };
+  };
+
+  it('is named_nothing when the model answered with no dataset at all', async () => {
+    const { result, onEmptyAnswer } = await answerFor({ datasets: [] });
+    expect(result).toEqual({ status: 'empty' });
+    expect(onEmptyAnswer.mock.calls).toEqual([['named_nothing']]);
+  });
+
+  it('is input_truncated when the model answered empty but saw only the start of a long report', async () => {
+    const { onEmptyAnswer } = await answerFor(
+      { datasets: [] },
+      { report: { text: 'x'.repeat(6_001) } }
+    );
+    expect(onEmptyAnswer.mock.calls).toEqual([['input_truncated']]);
+  });
+
+  it('is input_truncated when more indicators were named than the prompt carries', async () => {
+    const iocs = Array.from({ length: 26 }, (_, i) => ({
+      type: 'ip' as const,
+      value: `198.51.100.${i}`,
+    }));
+    const { onEmptyAnswer } = await answerFor({ datasets: [] }, { report: { text: 'x', iocs } });
+    expect(onEmptyAnswer.mock.calls).toEqual([['input_truncated']]);
+  });
+
+  it.each([
+    [
+      'the joined indicators pass their limit',
+      {
+        text: 'x',
+        iocs: Array.from({ length: 25 }, (_, i) => ({
+          type: 'domain' as const,
+          value: `${'a'.repeat(400)}${i}.example`,
+        })),
+      },
+    ],
+    [
+      'the technique list passes its limit',
+      { text: 'x', techniques: Array.from({ length: 700 }, (_, i) => `T${1000 + i}`) },
+    ],
+  ])('is input_truncated when %s', async (_label, report) => {
+    const { onEmptyAnswer } = await answerFor({ datasets: [] }, { report });
+    expect(onEmptyAnswer.mock.calls).toEqual([['input_truncated']]);
+  });
+
+  it('is input_truncated when the dataset list passes its limit', async () => {
+    const many = Array.from({ length: 400 }, (_, i) => ({
+      ...datasets[0],
+      dataset: `vendor${i}.${'a'.repeat(100)}`,
+      index_pattern: `logs-vendor${i}.${'a'.repeat(100)}-*`,
+    }));
+    const { onEmptyAnswer } = await answerFor({ datasets: [] }, { datasets: many });
+    expect(onEmptyAnswer.mock.calls).toEqual([['input_truncated']]);
+  });
+
+  it('is named_nothing at exactly the text limit', async () => {
+    const { onEmptyAnswer } = await answerFor(
+      { datasets: [] },
+      { report: { text: 'x'.repeat(6_000) } }
+    );
+    expect(onEmptyAnswer.mock.calls).toEqual([['named_nothing']]);
+  });
+
+  it('is named_unusable when the model named a dataset that is not in the list', async () => {
+    const { result, onEmptyAnswer } = await answerFor({
+      datasets: [{ dataset: 'nope.nothing', confidence: 0.95 }],
+    });
+    expect(result).toEqual({ status: 'empty' });
+    expect(onEmptyAnswer.mock.calls).toEqual([['named_unusable']]);
+  });
+
+  it('is named_unusable when the model named a dataset below the confidence floor', async () => {
+    const { result, onEmptyAnswer } = await answerFor(
+      {
+        datasets: [
+          { dataset: 'okta.system', confidence: HUNT_DATASET_MATCH_MIN_CONFIDENCE - 0.01 },
+        ],
+      },
+      { report: { vendor: 'Okta' } }
+    );
+    expect(result).toEqual({ status: 'empty' });
+    expect(onEmptyAnswer.mock.calls).toEqual([['named_unusable']]);
+  });
+
+  it('is no_datasets when there was nothing to choose from', async () => {
+    const { result, onEmptyAnswer } = await answerFor(
+      { datasets: [] },
+      { datasets: [], report: { vendor: 'Okta' } }
+    );
+    expect(result).toEqual({ status: 'empty' });
+    expect(onEmptyAnswer.mock.calls).toEqual([['no_datasets']]);
+  });
+
+  it('reports no answer for a match', async () => {
+    const { result, onEmptyAnswer } = await answerFor(
+      { datasets: [{ dataset: 'okta.system', confidence: 0.9 }] },
+      { report: { vendor: 'Okta' } }
+    );
+    expect(result.status).toBe('matched');
+    expect(onEmptyAnswer).not.toHaveBeenCalled();
+  });
+
+  it('reports no answer for a failure', async () => {
+    const { result, onEmptyAnswer } = await answerFor(undefined, { report: { vendor: 'Okta' } });
+    expect(result.status).toBe('failed');
+    expect(onEmptyAnswer).not.toHaveBeenCalled();
   });
 });
