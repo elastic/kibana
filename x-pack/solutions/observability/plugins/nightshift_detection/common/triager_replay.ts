@@ -24,13 +24,15 @@ export interface TriagerToolUsage {
   shorterHistoryAttempts: number;
 }
 
+export type GroundingFailure = 'plan_mismatch' | 'unavailable';
+
 export type TriagerActivityContext =
   | { caseId: string; reason?: FallbackReason }
   | {
       batch: {
         caseIds: string[];
         status: 'completed' | 'timeout' | 'error';
-        groundingFailure?: 'plan_mismatch' | 'unavailable';
+        groundingFailure?: GroundingFailure;
         elapsedMs: number;
         modelCalls?: number;
         lastCallInputTokens?: number;
@@ -58,6 +60,7 @@ export interface TriagerReplayResponse {
   activity: TriagerReplayActivity[];
 }
 
+/** Completed outcomes and simulated events from a sequential replay that writes no signals or events. */
 export interface SequentialTriageReplayResponse {
   mode: TriagerMode;
   calls: number;

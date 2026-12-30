@@ -148,7 +148,7 @@ describe('TriagerReplayRoute', () => {
       { service: 'search', title: 'Search timeouts', importance: 40 },
     ];
     readNewest.mockResolvedValue(
-      readings.map(({ service, title, importance }) => ({
+      readings.map(({ service, title, importance }, index) => ({
         ...signal,
         group_hash: service,
         data: {
@@ -157,6 +157,8 @@ describe('TriagerReplayRoute', () => {
           fingerprint: service,
           title,
           importance,
+          bucket_start: bucketStart + index * 60_000,
+          bucket_end: bucketStart + (index + 1) * 60_000,
           compare_with_normal: false,
         },
       }))
@@ -167,6 +169,16 @@ describe('TriagerReplayRoute', () => {
     expect(response.ok).toHaveBeenCalledWith({
       body: expect.objectContaining({
         calls: 0,
+        signals: expect.arrayContaining([
+          expect.objectContaining({
+            caseId: 'search',
+            judgeResult: expect.objectContaining({
+              template: expect.objectContaining({
+                summary: expect.stringContaining('It may relate to Billing latency (billing)'),
+              }),
+            }),
+          }),
+        ]),
         events: [
           expect.objectContaining({
             title: 'Checkout errors (checkout)',
@@ -185,7 +197,12 @@ describe('TriagerReplayRoute', () => {
     });
   });
 
-  it('applies each dry-run outcome before building the next case, even after the tick timeout', async () => {
+  const joinRoles = [
+    ['primary', 'joined'],
+    ['supporting', 'supporting'],
+  ] as const;
+
+  it.each(joinRoles)('uses the %s join in the next case', async (role, outcome) => {
     const updatedNarrative = {
       title: 'Checkout and payment errors',
       summary: 'The incident now includes payment failures.',
@@ -251,6 +268,7 @@ describe('TriagerReplayRoute', () => {
         ...first.data,
         title: 'Payment errors',
         fingerprint: 'payment-errors',
+        role,
         evidence_esql: 'FROM payment-logs',
         bucket_start: bucketStart + 60_000,
         bucket_end: bucketStart + 120_000,
@@ -311,18 +329,24 @@ describe('TriagerReplayRoute', () => {
       },
     });
     const thirdAttachment = executeAgent.mock.calls[2][0].params.nextInput.attachments[0].data;
-    expect(thirdAttachment.cases[0].case.candidates[0].event).toMatchObject(updatedNarrative);
+    expect(thirdAttachment.cases[0].case.candidates[0].event).toMatchObject({
+      ...updatedNarrative,
+      members: expect.arrayContaining([expect.objectContaining({ title: second.data.title })]),
+    });
     expect(response.ok).toHaveBeenCalledWith({
       body: expect.objectContaining({
         calls: 3,
         signals: [
           expect.objectContaining({
             title: first.data.title,
-            triage: expect.objectContaining({ outcome: 'new_event', event_id: 'dry-run-event-1' }),
+            triage: expect.objectContaining({
+              outcome: 'new_event',
+              event_id: 'dry-run-event-1',
+            }),
           }),
           expect.objectContaining({
             title: second.data.title,
-            triage: expect.objectContaining({ outcome: 'joined', event_id: 'dry-run-event-1' }),
+            triage: expect.objectContaining({ outcome, event_id: 'dry-run-event-1' }),
           }),
           expect.objectContaining({
             title: third.data.title,

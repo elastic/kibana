@@ -110,10 +110,6 @@ export type CaseEventSummary = Omit<CaseEvent, 'members'> & {
   unread_member_titles?: string[];
 };
 
-/**
- * An existing event the signal could join: join scoring's candidate with the event it names. The
- * judge needs `via` and `minutes_apart` to tell a cascade from a coincidence.
- */
 /** An unranked working-set offer has no join score or relation timing. */
 type CaseCandidateRelation =
   | (Omit<JoinCandidate, 'event_id' | 'relation'> & {
@@ -121,6 +117,10 @@ type CaseCandidateRelation =
     })
   | { relation: 'working_set'; reasons: string[] };
 
+/**
+ * An existing event the signal could join. A ranked candidate includes `via` and `minutes_apart`
+ * to help the judge tell a cascade from a coincidence.
+ */
 export type CaseCandidate = CaseCandidateRelation & { event: CaseEvent };
 
 /** A candidate as the case shows it. */

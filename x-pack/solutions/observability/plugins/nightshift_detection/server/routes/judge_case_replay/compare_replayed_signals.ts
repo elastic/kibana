@@ -16,6 +16,7 @@ import type { DetectionSignalStore } from '../../lib/signals/signal_store';
 import { MINUTE_MS } from '../../../common/time';
 import { readCoveredMinutes } from './read_covered_minutes';
 
+/** Reads the prior readings and evaluated minutes for one replayed signal's series. */
 export async function readReplayBaselineInputs({
   signal,
   store,

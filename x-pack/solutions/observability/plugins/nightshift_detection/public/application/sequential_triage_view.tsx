@@ -17,10 +17,9 @@ import {
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
-import type { SequentialTriageReplayResponse } from '../../common/triager_replay';
+import type { GroundingFailure, SequentialTriageReplayResponse } from '../../common/triager_replay';
 import { formatMinute } from './format_minute';
 
-type GroundingFailure = 'plan_mismatch' | 'unavailable';
 type SignalRow = SequentialTriageReplayResponse['signals'][number] & {
   groundingFailure?: GroundingFailure;
 };
@@ -115,6 +114,12 @@ const signalColumns: Array<EuiBasicTableColumn<SignalRow>> = [
         );
       }
       if (judgeResult?.template) {
+        const reason =
+          judgeResult.reason === 'budget'
+            ? i18n.translate('xpack.nightshiftDetection.inspector.dryRun.judgeBudgetReached', {
+                defaultMessage: 'Judge call budget reached',
+              })
+            : readableValue(judgeResult.reason);
         return (
           <EuiFlexGroup
             direction="column"
@@ -132,9 +137,7 @@ const signalColumns: Array<EuiBasicTableColumn<SignalRow>> = [
             {(groundingFailure || judgeResult.reason) && (
               <EuiFlexItem grow={false}>
                 <EuiText size="xs" color="subdued">
-                  {groundingFailure
-                    ? GROUNDING_LABEL[groundingFailure]
-                    : readableValue(judgeResult.reason)}
+                  {groundingFailure ? GROUNDING_LABEL[groundingFailure] : reason}
                 </EuiText>
               </EuiFlexItem>
             )}
@@ -166,7 +169,11 @@ const eventColumns: Array<EuiBasicTableColumn<EventRow>> = [
   },
 ];
 
-export function SequentialTriageView({ result }: { result: SequentialTriageReplayResponse }) {
+interface SequentialTriageViewProps {
+  result: SequentialTriageReplayResponse;
+}
+
+export function SequentialTriageView({ result }: SequentialTriageViewProps) {
   const groundingFailures = new Map<string, GroundingFailure>();
   for (const entry of result.activity) {
     if ('batch' in entry && entry.batch?.groundingFailure) {
@@ -183,7 +190,7 @@ export function SequentialTriageView({ result }: { result: SequentialTriageRepla
     ({ judgeResult }) => judgeResult?.template && judgeResult.reason !== 'mode'
   ).length;
   return (
-    <>
+    <div data-test-subj="nightshiftDetectionSequentialTriageView">
       {result.stopped === 'deadline' && (
         <>
           <KbnWarningCallout
@@ -235,6 +242,6 @@ export function SequentialTriageView({ result }: { result: SequentialTriageRepla
           />
         </>
       )}
-    </>
+    </div>
   );
 }

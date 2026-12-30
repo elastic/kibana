@@ -116,7 +116,7 @@ function setup({
   return { resolve, run, reserveNewEvent, ensureAgent, budget, activity };
 }
 
-describe(createSignalTriageResolver, () => {
+describe('createSignalTriageResolver', () => {
   it('passes through a deterministic decision without using the judge or a cap slot', async () => {
     const { resolve, run, reserveNewEvent } = setup();
     const recovered = { ...signal, status: 'recovered' } satisfies DetectionSignal;

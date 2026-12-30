@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   EuiButton,
   EuiButtonEmpty,
@@ -224,6 +224,8 @@ export function InspectorPage({
   const [isLive, setIsLive] = useState(true);
   const liveSignals = useLiveSignals({ data, spaceId, isLive });
   const engineRuns = useEngineRuns({ http, isLive });
+
+  useEffect(() => () => dryRunController?.abort(), [dryRunController]);
 
   const handleRunAction = async (action: EngineAction) => {
     setRunningActionId(action.id);
