@@ -125,7 +125,7 @@ export const UserMessage = ({
 
   const side = isCurrentUser ? 'end' : 'start';
   const rowDirection = isCurrentUser ? 'row-reverse' : 'row';
-  const avatarColumnWidth = euiTheme.size.l;
+  const avatarColumnWidth = isMultiUser ? euiTheme.size.l : '0px';
   const textInset = `calc(${avatarColumnWidth} + ${euiTheme.size.m})`;
 
   const layoutStyles = css`

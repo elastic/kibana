@@ -470,5 +470,34 @@ describe('UserMessage', () => {
       expect(screen.getByText('Alice Maria')).toBeInTheDocument();
       expect(screen.queryByTestId('agentBuilderUserMessageAvatar')).not.toBeInTheDocument();
     });
+
+    it('lets the bubble reach the edge, with no space kept for an avatar', () => {
+      renderSinglePerson();
+
+      expect(screen.getByTestId('agentBuilderUserMessageContent')).toHaveStyleRule(
+        'margin-inline-end',
+        '0px'
+      );
+      expect(screen.getByTestId('agentBuilderUserMessageFooter')).toHaveStyleRule(
+        'padding-inline-end',
+        expect.stringContaining('calc(0px + 12px)')
+      );
+    });
+  });
+
+  it('keeps space for the avatar column when several people take part', () => {
+    render(
+      <UserMessage
+        input="Show me the preview"
+        author={{ id: 'current-user', username: 'alice', full_name: 'Alice Maria' }}
+        isPendingCurrentRound={false}
+        startedAt="2026-01-01T00:00:00.000Z"
+      />
+    );
+
+    expect(screen.getByTestId('agentBuilderUserMessageContent')).toHaveStyleRule(
+      'margin-inline-end',
+      '24px'
+    );
   });
 });
