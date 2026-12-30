@@ -1,6 +1,6 @@
 # @kbn/core-execution-context-server
 
-Execution context connects an Elasticsearch request to the Kibana page or background task that issued it. In a route handler, Core already propagates the [browser context](../browser/README.md). You don't need to forward headers yourself.
+Execution context connects an Elasticsearch request to the Kibana page or background task that issued it. In a route handler, Core already propagates the [browser context](/src/core/packages/execution-context/browser/README.md). You don't need to forward headers yourself.
 
 [Core HTTP](/src/core/packages/http/server-internal/src/http_server.ts) reads `x-kbn-context` and stores the decoded context and request ID in [AsyncLocalStorage](src/execution_context_service.ts). The [Elasticsearch transport](/src/core/packages/elasticsearch/client-server-internal/src/create_transport.ts) uses the resulting `x-opaque-id` unless the caller supplies an `opaqueId`.
 
@@ -8,7 +8,9 @@ In Elasticsearch slow logs, look for the request ID followed by `;kibana:` and a
 
 ## Background work
 
-For a scheduled task with no incoming request, wrap the work in `core.executionContext.withContext`. Include the task name and ID in the [context](../common/src/types.ts):
+[Task Manager](/x-pack/platform/plugins/shared/task_manager/server/task_running/task_runner.ts) already sets the task name and ID for each run. Inside a task, use `withContext` only to identify more specific work, such as evaluating an individual rule.
+
+For background work outside Task Manager, supply the [context](/src/core/packages/execution-context/common/src/types.ts) yourself:
 
 ```ts
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
