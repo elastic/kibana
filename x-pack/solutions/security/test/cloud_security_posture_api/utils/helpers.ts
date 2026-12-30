@@ -36,6 +36,29 @@ export const waitForPluginInitialized = ({
     logger.debug('CSP plugin is initialized');
   });
 
+/**
+ * Waits for Fleet's setup to finish. Fleet sets up its global assets, including the final ingest
+ * pipeline, asynchronously after Kibana starts, and archives whose index settings use it fail to
+ * load before that. The setup endpoint joins a setup that is already running and is a no-op when
+ * it is done, so a suite that runs first in its config (right after Kibana is ready) calls it
+ * before loading archives.
+ */
+export const waitForFleetSetup = async ({
+  supertest,
+  logger,
+}: {
+  supertest: Pick<Agent, 'post'>;
+  logger: ToolingLog;
+}): Promise<void> => {
+  logger.debug('Wait for Fleet setup to complete');
+  await supertest
+    .post('/api/fleet/setup')
+    .set(ELASTIC_HTTP_VERSION_HEADER, '2023-10-31')
+    .set('kbn-xsrf', 'xxxx')
+    .expect(200);
+  logger.debug('Fleet setup is complete');
+};
+
 export function result(status: number, logger?: ToolingLog): CallbackHandler {
   return (err: any, res: Response) => {
     if ((res?.status || err.status) !== status) {

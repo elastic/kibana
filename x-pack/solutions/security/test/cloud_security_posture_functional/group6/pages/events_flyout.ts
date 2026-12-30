@@ -7,6 +7,7 @@
 
 import {
   waitForPluginInitialized,
+  waitForFleetSetup,
   waitForEntityDataIndexed,
   dataViewRouteHelpersFactory,
   installEntityStoreV2,
@@ -57,6 +58,10 @@ const defineSuite = (
 
   describe(indexMode, function () {
     before(async () => {
+      // This suite is the first to run in its config, right after Kibana is ready, and the logs
+      // archive below needs the Fleet final pipeline, which Fleet's setup creates asynchronously.
+      await waitForFleetSetup({ supertest, logger });
+
       // Clean up any leftover alerts indices from previous failed runs
       for (const suffix of ['000001', '000002']) {
         try {
