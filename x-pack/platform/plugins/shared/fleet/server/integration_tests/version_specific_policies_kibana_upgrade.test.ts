@@ -12,6 +12,7 @@ import path from 'path';
 import semver from 'semver';
 
 import type { Client } from '@elastic/elasticsearch';
+import { kibanaPackageJson } from '@kbn/repo-info';
 import {
   type TestElasticsearchUtils,
   type createRoot,
@@ -41,6 +42,8 @@ const INPUT_TYPE = 'test_input';
 // the inputs are compiled per agent version into `inputs_for_versions`
 const TEMPLATE_PACKAGE_NAME = 'auth0';
 const TEMPLATE_PACKAGE_VERSION = '1.26.0';
+// Fleet rejects uploads under the name of a package of the registry: the test packages are renamed
+const toUploadName = (name: string) => `upgrade_test_${name}`;
 // Fleet accepts one package upload every 10 seconds
 const UPLOAD_RETRY_AFTER_MS = 11000;
 const PACKAGE_POLICY_SO_TYPE = 'fleet-package-policies';
@@ -79,10 +82,12 @@ const waitFor = async <T>(description: string, check: () => Promise<T | undefine
 const buildTestPackageArchive = async (name: string, version: string): Promise<Buffer> => {
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), 'fleet-vsp-upgrade-'));
   try {
-    const packageDirName = `${name}-${version}`;
-    await fs.cp(path.join(TEST_PACKAGES_DIR, name, version), path.join(workDir, packageDirName), {
-      recursive: true,
-    });
+    const packageDirName = `${toUploadName(name)}-${version}`;
+    const packageDir = path.join(workDir, packageDirName);
+    await fs.cp(path.join(TEST_PACKAGES_DIR, name, version), packageDir, { recursive: true });
+    const manifestPath = path.join(packageDir, 'manifest.yml');
+    const manifest = await fs.readFile(manifestPath, 'utf8');
+    await fs.writeFile(manifestPath, manifest.replace(/^name:.*$/m, `name: ${toUploadName(name)}`));
     const { stdout } = await execa('tar', ['-czf', '-', '-C', workDir, packageDirName], {
       encoding: null,
     });
@@ -98,7 +103,16 @@ const buildTestPackageArchive = async (name: string, version: string): Promise<B
  * `policy_base_id`, agents upgraded on a variant of their previous version. The new Kibana must
  * repair them without anybody editing a policy.
  */
-describe('version specific policies after a Kibana upgrade', () => {
+const kibanaVersion = semver.coerce(kibanaPackageJson.version)!;
+// The test packages have `^9.3.0` conditions, which the current and the previous minor have to meet
+const describeWhenConditionsMet = semver.satisfies(
+  `${kibanaVersion.major}.${kibanaVersion.minor - 1}.0`,
+  '^9.3.0'
+)
+  ? describe
+  : describe.skip;
+
+describeWhenConditionsMet('version specific policies after a Kibana upgrade', () => {
   let esServer: TestElasticsearchUtils;
   let root: ReturnType<typeof createRoot> | undefined;
   let esClient: Client;
@@ -224,11 +238,11 @@ describe('version specific policies after a Kibana upgrade', () => {
         name: `${PACKAGE_NAME}-kibana-upgrade`,
         namespace: 'default',
         policy_ids: [agentPolicyId],
-        package: { name: PACKAGE_NAME, version: PACKAGE_VERSION },
+        package: { name: toUploadName(PACKAGE_NAME), version: PACKAGE_VERSION },
         inputs: {
           [`${PACKAGE_NAME}-${INPUT_TYPE}`]: {
             enabled: true,
-            streams: { [`${PACKAGE_NAME}.test_stream`]: { enabled: true } },
+            streams: { [`${toUploadName(PACKAGE_NAME)}.test_stream`]: { enabled: true } },
           },
         },
       })
@@ -239,13 +253,16 @@ describe('version specific policies after a Kibana upgrade', () => {
         name: `${TEMPLATE_PACKAGE_NAME}-kibana-upgrade`,
         namespace: 'default',
         policy_ids: [agentPolicyId],
-        package: { name: TEMPLATE_PACKAGE_NAME, version: TEMPLATE_PACKAGE_VERSION },
+        package: { name: toUploadName(TEMPLATE_PACKAGE_NAME), version: TEMPLATE_PACKAGE_VERSION },
         inputs: {
           'auth0_events-http_endpoint': { enabled: false },
           'auth0_events-cel': {
             enabled: true,
             streams: {
-              'auth0.logs': { enabled: true, vars: { client_id: 'id', client_secret: 'secret' } },
+              [`${toUploadName(TEMPLATE_PACKAGE_NAME)}.logs`]: {
+                enabled: true,
+                vars: { client_id: 'id', client_secret: 'secret' },
+              },
             },
           },
         },

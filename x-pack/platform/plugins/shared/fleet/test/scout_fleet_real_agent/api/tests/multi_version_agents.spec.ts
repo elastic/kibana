@@ -131,12 +131,17 @@ apiTest.describe(
             return Promise.all(
               agents.map(async ({ version, variantPolicyId, agent }) => {
                 const variant = variants.get(variantPolicyId);
-                const { agent_policy_id: runningPolicyId, policy_revision_idx: revision } =
-                  await getAgentDoc(esClient, agent.agentId);
+                const {
+                  policy_id: policyId,
+                  agent_policy_id: runningPolicyId,
+                  policy_revision_idx: revision,
+                } = await getAgentDoc(esClient, agent.agentId);
+                // agents before 9.0 do not report the policy they run (`agent_policy_id`)
                 const isOnLatest =
                   variant !== undefined &&
                   variant.revision_idx > minRevision &&
-                  runningPolicyId === variantPolicyId &&
+                  policyId === variantPolicyId &&
+                  (runningPolicyId === undefined || runningPolicyId === variantPolicyId) &&
                   revision === variant.revision_idx;
                 return `${version}: ${isOnLatest}`;
               })
@@ -198,7 +203,8 @@ apiTest.describe(
           return {
             version,
             variantPolicyId: `${agentPolicyId}#${major}.${minor}`,
-            conditionMet: semver.satisfies(semver.coerce(version)!, AGENT_VERSION_CONDITION),
+            // Fleet evaluates the condition for the variant, at `major.minor.0`
+            conditionMet: semver.satisfies(`${major}.${minor}.0`, AGENT_VERSION_CONDITION),
             agent: await realFleet.enrollAgent(agentPolicyId, { allowUnhealthy: true, version }),
           };
         })

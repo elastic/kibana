@@ -29,7 +29,7 @@ const INPUT_COMPONENT_ID = `${INPUT_TYPE}-default`;
 const PACKAGE_VERSIONS: Array<{ version: string; condition?: string; title: string }> = [
   { version: '1.0.0', title: 'without a condition' },
   { version: '1.1.0', condition: '^9.3.0', title: 'that adds a condition' },
-  // a patch-level condition is evaluated as a range over the minor of the agent
+  // the variants are compiled for `major.minor.0`: the 9.3 variant does not meet a patch-level condition
   { version: '1.2.0', condition: '>=9.3.5', title: 'that changes it to a patch-level condition' },
   { version: '1.3.0', title: 'that drops the condition' },
 ];
@@ -56,9 +56,9 @@ interface VersionedAgent {
 const getAgentDoc = async (esClient: EsClient, agentId: string) =>
   (await esClient.get<FleetAgentDoc>({ index: '.fleet-agents', id: agentId }))._source!;
 
-/** Whether some patch of the minor of the agent satisfies the condition, as Fleet evaluates it. */
+/** Whether the condition lets the variant of the minor through: Fleet evaluates it at `major.minor.0`. */
 const isConditionMet = (minor: string, condition?: string) =>
-  condition === undefined || semver.intersects(`${minor}.x`, condition);
+  condition === undefined || semver.satisfies(`${minor}.0`, condition);
 
 /**
  * Package upgrades that add, change and drop an agent version condition, with agents of several
@@ -119,10 +119,11 @@ apiTest.describe(
                 const policy = policies.get(doc.policy_id);
                 return {
                   version,
-                  // the agent acknowledged the latest revision of its policy
+                  // the agent acknowledged the latest revision of its policy. Agents before 9.0 do
+                  // not report the policy they run (`agent_policy_id`).
                   policyId:
                     policy &&
-                    doc.agent_policy_id === doc.policy_id &&
+                    (doc.agent_policy_id === undefined || doc.agent_policy_id === doc.policy_id) &&
                     doc.policy_revision_idx === policy.revision_idx
                       ? doc.policy_id
                       : `${doc.policy_id} (not acknowledged)`,
@@ -146,7 +147,7 @@ apiTest.describe(
       const current = semver.coerce(realFleet.agentVersion)!;
       const versions = [
         realFleet.agentVersion,
-        // the minor of the conditions, where a patch-level condition is only met by some patches
+        // the minor of the conditions: met by `^9.3.0`, not by the patch-level `>=9.3.5`
         await resolveOlderAgentVersion(
           realFleet.agentVersion,
           '9.3.x',
@@ -265,7 +266,12 @@ apiTest.describe(
               method: 'POST',
               path: '/api/fleet/package_policies/upgrade',
               headers: API_VERSION_HEADER,
-              body: { packagePolicyIds: [packagePolicyId] },
+              // the agents the condition does not let through lose the input: the upgrade is blocked
+              // unless acknowledged
+              body: {
+                packagePolicyIds: [packagePolicyId],
+                acknowledge_agent_version_incompatibility: true,
+              },
             });
             expect(results).toStrictEqual([
               expect.objectContaining({ id: packagePolicyId, success: true }),
