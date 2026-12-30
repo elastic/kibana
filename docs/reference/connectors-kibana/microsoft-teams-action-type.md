@@ -20,7 +20,7 @@ Some capabilities of this connector are only available from a certain version:
 - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.5` **OAuth Client Credentials (Private Key JWT)** is available. **Bearer token** is not offered for a new connector.
 - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` Send, update, and create actions to post channel and chat messages, edit a message, look up a user, and create a chat.
 - {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6+` Workflow events from Microsoft Graph change notifications.
-- {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` **Webhook URL** authentication and the send webhook message action.
+- {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` **Webhook URL** authentication and the **Send webhook message** action, to post messages to one channel without an app registration or the Microsoft Graph API.
 
 ## Prerequisites [microsoft-teams-prerequisites]
 
@@ -48,6 +48,8 @@ In Microsoft Entra ID, you need an app registration for **Bearer token**, **OAut
 ::::
 
 Registering the app and granting admin consent requires a role that can do both, such as Cloud Application Administrator. Application Developer can register the app and cannot grant admin consent. Teams Administrator cannot register an app.
+
+{applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` **Webhook URL** authentication doesn't need an app registration. You need the **Workflows** app in Teams, which your Teams administrator must allow, and a channel that you can post to.
 
 In {{kib}}, you need:
 
@@ -183,10 +185,10 @@ stack: preview 9.7+
 Use this method when you only need to send messages to one channel. It does not need an app registration.
 
 1. In Teams, go to the **Workflows** app and create a workflow from a blank template.
-2. Add the **When a Teams webhook request is received** trigger. Set **Who can trigger the flow?** to `Anyone`.
-3. Add **Post message in a chat or channel** as the second step. Select the team and channel, and set **Message** to `@{triggerBody()?['text']}`.
+2. Add the **When a Teams webhook request is received** trigger. Set **Who can trigger the flow?** to `Anyone`, because the connector does not send an authentication token. Anyone who has the workflow URL can post to the channel. Keep the URL private.
+3. Add **Post message in a chat or channel** as the second step. Set **Post as** to `Flow bot` and **Post in** to `Channel`. Then select the team and channel, and set **Message** to `@{triggerBody()?['text']}`.
 4. Save the workflow and copy the HTTP POST URL from the first step.
-5. In the connector configuration, enter the URL in **Webhook URL**.
+5. In the connector configuration, select **Webhook URL** as the authentication method. Then enter the URL in **Webhook URL**.
 
 ### Connector configuration [microsoft-teams-connector-configuration]
 
@@ -214,6 +216,8 @@ Microsoft Teams connectors support **Bearer token**, **OAuth 2.0 Authorization C
 
 :::
 ::::
+
+{applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` You can also select **Webhook URL** authentication if you only need to send messages to one channel. Refer to [Webhook URL](#microsoft-teams-webhook).
 
 #### Quick Connect OAuth 2.0 (recommended)
 ```{applies_to}
@@ -313,13 +317,19 @@ stack: preview 9.7+
 Webhook URL
 :   The HTTP POST URL of a workflow in the Teams **Workflows** app. A connector with a webhook URL supports only the **Send webhook message** action. Refer to [Webhook URL](#microsoft-teams-webhook).
 
+    {{kib}} also shows a **Webhook URL** for [**Receive events**](#microsoft-teams-inbound-events). That address receives events from Microsoft Graph. Don't enter it in this field.
+
 ### Connector networking configuration [microsoft-teams-connector-networking-configuration]
 
-Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. If you use [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings), add `graph.microsoft.com` and `login.microsoftonline.com` to the list. For a webhook, add the host of the webhook URL.
+Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. If you use [`xpack.actions.allowedHosts`](/reference/configuration-reference/alerting-settings.md#action-settings), add `graph.microsoft.com` and `login.microsoftonline.com` to the list.
+
+{applies_to}`stack: preview 9.7+` With **Webhook URL** authentication, add the host of the webhook URL to the list instead.
 
 ### Test the connector [microsoft-teams-action-configuration]
 
-You can test connectors while creating or editing them in {{kib}}. The test verifies connectivity by listing the authenticated user's joined teams when using delegated auth, or all teams in the tenant when using app-only auth. With a webhook URL, the test sends a message to the channel.
+You can test connectors while creating or editing them in {{kib}}. The test verifies connectivity by listing the authenticated user's joined teams when using delegated auth, or all teams in the tenant when using app-only auth.
+
+{applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` With **Webhook URL** authentication, the test sends `Kibana connector test` to the channel. A passing test means that Teams accepted the request. Check the channel to confirm that the message arrived.
 
 ## Connector actions [microsoft-teams-connector-actions]
 
@@ -358,7 +368,7 @@ The Microsoft Teams connector has the following actions.
 
 **Send webhook message** {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+`
 :   Sends a text message through the webhook. Requires **Webhook URL** authentication. The webhook sets the channel.
-    - `content` (required): The message text (up to 102,400 bytes as UTF-8).
+    - `content` (required): The message text (up to 102,400 bytes as UTF-8). Teams can't post a message larger than about 28 KB, including formatting.
 
 **Send channel message** {applies_to}`serverless: preview` {applies_to}`stack: preview 9.6`
 :   Posts a new message to a channel. Requires the `ChannelMessage.Send` delegated permission or `ChannelMessage.ReadWrite.All` application permission.
