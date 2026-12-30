@@ -6,12 +6,18 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { CoreStart } from '@kbn/core/public';
 import type { SharePublicStart } from '@kbn/share-plugin/public/plugin';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { ServiceGroupConnection, ServiceMapEdge } from '../../../../common/service_map';
+import { FETCH_STATUS } from '../../../hooks/use_fetcher';
 import { ServiceGroupEdgeFlyout } from './service_group_edge_flyout';
+
+const mockUseRequestFlyoutFetcher = jest.fn();
+jest.mock('./use_request_flyout_fetcher', () => ({
+  useRequestFlyoutFetcher: (...args: unknown[]) => mockUseRequestFlyoutFetcher(...args),
+}));
 
 jest.mock('@elastic/eui', () => {
   const actual = jest.requireActual<typeof import('@elastic/eui')>('@elastic/eui');
@@ -89,7 +95,7 @@ jest.mock('./request_flyout_level', () => {
 });
 
 const deps = {
-  core: { uiSettings: {} } as unknown as CoreStart,
+  core: { uiSettings: { get: () => 'Browser' } } as unknown as CoreStart,
   share: {} as unknown as SharePublicStart,
 };
 
@@ -179,7 +185,46 @@ function renderFlyout(edge: ServiceMapEdge) {
   return { ...view, rerender: (nextEdge: ServiceMapEdge) => view.rerender(element(nextEdge)) };
 }
 
+function statsResponse(
+  stats: Array<{
+    source: string;
+    target: string;
+    calls: number;
+    throughput: number;
+    failureRate: number | null;
+  }>,
+  { partial = false, totalConnections = stats.length } = {}
+) {
+  const calls = stats.reduce((sum, stat) => sum + stat.calls, 0);
+  const known = stats.filter((stat) => stat.failureRate != null);
+  const failed = known.reduce((sum, stat) => sum + stat.calls * (stat.failureRate ?? 0), 0);
+  const knownCalls = known.reduce((sum, stat) => sum + stat.calls, 0);
+  return {
+    data: {
+      partial,
+      totalConnections,
+      coveredConnections: stats.length,
+      summary: {
+        calls,
+        sourceCount: new Set(stats.map((stat) => stat.source)).size,
+        targetCount: new Set(stats.map((stat) => stat.target)).size,
+        throughput: calls,
+        failureRate: knownCalls > 0 ? failed / knownCalls : null,
+      },
+      stats,
+    },
+    status: FETCH_STATUS.SUCCESS,
+  };
+}
+
 describe('ServiceGroupEdgeFlyout', () => {
+  beforeEach(() => {
+    mockUseRequestFlyoutFetcher.mockReturnValue({
+      data: undefined,
+      status: FETCH_STATUS.SUCCESS,
+    });
+  });
+
   it('titles the flyout with the group name and lists every pair, including one', () => {
     renderFlyout(singleEdge);
 
@@ -201,7 +246,6 @@ describe('ServiceGroupEdgeFlyout', () => {
     expect(level).toHaveAttribute('data-child-session', 'start');
     expect(screen.getByTestId('requestFlyoutTitle')).toHaveTextContent('cart → ledger');
     expect(screen.getByTestId('requestFlyoutQueriedConnection')).toHaveTextContent('cart');
-    expect(screen.getByTestId('serviceGroupEdgeFlyout')).toBeInTheDocument();
 
     rerender({
       ...bidirectionalEdge,
@@ -237,7 +281,6 @@ describe('ServiceGroupEdgeFlyout', () => {
 
     rerender(withCart({ resources: ['ledger-b'] }));
 
-    expect(screen.getByTestId('requestFlyoutLevel')).toBeInTheDocument();
     expect(screen.getByTestId('requestFlyoutQueriedDependencies')).toHaveTextContent('ledger-b');
 
     rerender(
@@ -296,5 +339,111 @@ describe('ServiceGroupEdgeFlyout', () => {
 
     expect(screen.getByRole('button', { name: 'cart → ledger' })).toBeInTheDocument();
     expect(screen.queryByTestId('requestFlyoutNoMetricsMessage')).not.toBeInTheDocument();
+  });
+
+  it('shows the summary and sorts failing connections ahead of busier ones', () => {
+    mockUseRequestFlyoutFetcher.mockReturnValue(
+      statsResponse([
+        { source: 'cart', target: 'ledger', calls: 50, throughput: 10, failureRate: 0 },
+        { source: 'checkout', target: 'billing', calls: 50, throughput: 2, failureRate: 0.5 },
+      ])
+    );
+    renderFlyout(bidirectionalEdge);
+
+    expect(screen.getByTestId('serviceGroupEdgeSummaryCalls')).toHaveTextContent('100');
+    expect(screen.getByTestId('serviceGroupEdgeSummaryServices')).toHaveTextContent('2 → 2');
+
+    const links = screen.getAllByTestId('serviceGroupEdgeConnection');
+    expect(links.map((link) => link.textContent)).toEqual(['checkout → billing', 'cart → ledger']);
+  });
+
+  it('filters by service name and failing only without changing the summary', () => {
+    mockUseRequestFlyoutFetcher.mockReturnValue(
+      statsResponse([
+        { source: 'cart', target: 'ledger', calls: 50, throughput: 10, failureRate: 0 },
+        { source: 'checkout', target: 'billing', calls: 50, throughput: 2, failureRate: 0.5 },
+      ])
+    );
+    renderFlyout(bidirectionalEdge);
+
+    fireEvent.change(screen.getByTestId('serviceGroupEdgeSearch'), { target: { value: 'cart' } });
+    expect(
+      screen.getAllByTestId('serviceGroupEdgeConnection').map((link) => link.textContent)
+    ).toEqual(['cart → ledger']);
+
+    fireEvent.change(screen.getByTestId('serviceGroupEdgeSearch'), { target: { value: '' } });
+    fireEvent.click(screen.getByTestId('requestFlyoutFailingOnly'));
+    expect(
+      screen.getAllByTestId('serviceGroupEdgeConnection').map((link) => link.textContent)
+    ).toEqual(['checkout → billing']);
+    expect(screen.getByTestId('serviceGroupEdgeSummaryCalls')).toHaveTextContent('100');
+    expect(screen.getByTestId('serviceGroupEdgeSummaryServices')).toHaveTextContent('2 → 2');
+  });
+
+  it('says when the stats cover only some of the connections', () => {
+    mockUseRequestFlyoutFetcher.mockReturnValue(
+      statsResponse(
+        [{ source: 'checkout', target: 'billing', calls: 20, throughput: 2, failureRate: 0.5 }],
+        { partial: true, totalConnections: 2 }
+      )
+    );
+    renderFlyout(bidirectionalEdge);
+
+    expect(screen.getByTestId('serviceGroupEdgePartial')).toHaveTextContent(
+      'Stats cover 1 of 2 connections.'
+    );
+    expect(screen.getAllByTestId('serviceGroupEdgeConnection')).toHaveLength(1);
+  });
+
+  it('pages the connection list', () => {
+    const connections: ServiceGroupConnection[] = Array.from({ length: 11 }, (_, index) => ({
+      source: `service-${index}`,
+      target: 'downstream',
+      sourceLabel: `service-${String(index).padStart(2, '0')}`,
+      targetLabel: 'downstream',
+      sourceData: {
+        id: `service-${index}`,
+        'service.name': `service-${index}`,
+        'agent.name': 'nodejs',
+        'service.environment': 'production',
+      },
+      targetData: {
+        id: 'downstream',
+        'service.name': 'downstream',
+        'agent.name': 'java',
+        'service.environment': 'production',
+      },
+    }));
+    mockUseRequestFlyoutFetcher.mockReturnValue(
+      statsResponse(
+        connections.map((item, index) => ({
+          source: item.source,
+          target: item.target,
+          calls: 11 - index,
+          throughput: 11 - index,
+          failureRate: 0,
+        }))
+      )
+    );
+    renderFlyout({
+      id: 'group~downstream',
+      source: 'group',
+      target: 'downstream',
+      data: {
+        isBidirectional: false,
+        sourceLabel: 'group',
+        targetLabel: 'downstream',
+        serviceGroupConnections: connections,
+      },
+    } as ServiceMapEdge);
+
+    const table = screen.getByTestId('serviceGroupEdgeTable');
+    expect(within(table).getAllByTestId('serviceGroupEdgeConnection')).toHaveLength(10);
+    expect(within(table).queryByText('service-10 → downstream')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('pagination-button-next'));
+
+    expect(within(table).getByText('service-10 → downstream')).toBeInTheDocument();
+    expect(within(table).getAllByTestId('serviceGroupEdgeConnection')).toHaveLength(1);
   });
 });

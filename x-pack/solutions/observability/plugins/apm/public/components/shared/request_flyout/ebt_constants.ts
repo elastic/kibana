@@ -17,6 +17,7 @@ export const REQUEST_FLYOUT_EBT_ELEMENTS = {
   OPERATION_NAME: 'requestFlyoutOperationName',
   RESOURCE_NAME: 'requestFlyoutResourceName',
   GROUP_CONNECTION: 'requestFlyoutGroupConnection',
+  FAILING_ONLY: 'requestFlyoutFailingOnly',
   TOP_ERROR: 'requestFlyoutTopError',
   APM_ERROR_GROUP_NAME: 'requestFlyoutApmErrorGroupName',
   LOG_ERROR_NAME: 'requestFlyoutLogErrorName',
@@ -31,6 +32,7 @@ export const REQUEST_FLYOUT_EBT_ACTIONS = {
   VIEW_ERROR_TAB: 'viewRequestFlyoutErrorTab',
   OPEN_DOCUMENTATION: 'openRequestFlyoutDocumentation',
   SWITCH_DIRECTION: 'switchRequestFlyoutDirection',
+  FILTER_FAILING: 'filterRequestFlyoutFailingConnections',
 } as const;
 
 export const REQUEST_FLYOUT_EBT_DETAILS = {

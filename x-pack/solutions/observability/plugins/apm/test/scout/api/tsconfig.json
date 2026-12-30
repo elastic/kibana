@@ -5,6 +5,7 @@
   },
   "include": ["**/*"],
   "kbn_references": [
+    "@kbn/apm-api-shared",
     "@kbn/apm-types",
     "@kbn/synthtrace",
     "@kbn/synthtrace-client",

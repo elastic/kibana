@@ -39,6 +39,8 @@ interface Options {
   environment: string;
   dependencies: string[];
   sourceServiceName?: string;
+  /** Several sources of one group edge. Used instead of `sourceServiceName`. */
+  serviceNames?: string[];
   start: number;
   end: number;
   offset?: string;
@@ -49,6 +51,7 @@ function getServiceMapDependencyNodeInfoForTimeRange({
   environment,
   dependencies,
   sourceServiceName,
+  serviceNames,
   apmEventClient,
   start,
   end,
@@ -68,9 +71,14 @@ function getServiceMapDependencyNodeInfoForTimeRange({
       numBuckets: 20,
     });
 
+    const serviceFilter = serviceNames?.length
+      ? [{ terms: { [SERVICE_NAME]: serviceNames } }]
+      : sourceServiceName
+        ? [{ term: { [SERVICE_NAME]: sourceServiceName } }]
+        : [];
     const connectionFilter = [
       { terms: { [SPAN_DESTINATION_SERVICE_RESOURCE]: dependencies } },
-      ...(sourceServiceName ? [{ term: { [SERVICE_NAME]: sourceServiceName } }] : []),
+      ...serviceFilter,
       ...rangeQuery(startWithOffset, endWithOffset),
       ...environmentQuery(environment),
     ];
@@ -246,6 +254,7 @@ export async function getServiceMapDependencyNodeInfo({
   apmEventClient,
   dependencies,
   sourceServiceName,
+  serviceNames,
   start,
   end,
   environment,
@@ -257,6 +266,7 @@ export async function getServiceMapDependencyNodeInfo({
     apmEventClient,
     dependencies,
     sourceServiceName,
+    serviceNames,
     start,
     end,
     latencyAggregationType,

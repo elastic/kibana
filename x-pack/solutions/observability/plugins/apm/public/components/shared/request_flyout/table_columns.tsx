@@ -8,6 +8,7 @@
 import { EuiBadge, type EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
+import { NOT_AVAILABLE_LABEL } from '../../../../common/i18n';
 import {
   asMillisecondDuration,
   asPercent,
@@ -17,8 +18,6 @@ import { APM_EBT_ACTIONS } from '../../app/ebt_constants';
 import { ImpactBar } from '../impact_bar';
 import { REQUEST_FLYOUT_EBT_ELEMENTS } from './ebt_constants';
 import { RowActionsMenu } from './row_actions_menu';
-
-const DASH = '—';
 
 const LABELS = {
   type: i18n.translate('xpack.apm.requestFlyout.table.typeColumn', { defaultMessage: 'Type' }),
@@ -46,7 +45,7 @@ export function getTypeColumn<T extends object>(field: keyof T & string): EuiBas
     width: '14%',
     name: LABELS.type,
     render: (value: string | undefined) =>
-      value ? <EuiBadge color="hollow">{value}</EuiBadge> : DASH,
+      value ? <EuiBadge color="hollow">{value}</EuiBadge> : NOT_AVAILABLE_LABEL,
   };
 }
 
@@ -57,29 +56,33 @@ export function getAvgTimeColumn<T extends object>(
     field,
     name: LABELS.avgTime,
     align: 'right',
-    render: (value: number | null) => (value == null ? DASH : asMillisecondDuration(value)),
+    render: (value: number | null) =>
+      value == null ? NOT_AVAILABLE_LABEL : asMillisecondDuration(value),
   };
 }
 
 export function getCallRateColumn<T extends object>(
-  field: keyof T & string
+  field: keyof T & string,
+  name: React.ReactNode = LABELS.calls
 ): EuiBasicTableColumn<T> {
   return {
     field,
-    name: LABELS.calls,
+    name,
     align: 'right',
-    render: (value: number | null) => (value == null ? DASH : asTransactionRate(value)),
+    render: (value: number | null) =>
+      value == null ? NOT_AVAILABLE_LABEL : asTransactionRate(value),
   };
 }
 
 export function getFailureRateColumn<T extends object>(
-  field: keyof T & string
+  field: keyof T & string,
+  name: React.ReactNode = LABELS.failed
 ): EuiBasicTableColumn<T> {
   return {
     field,
-    name: LABELS.failed,
+    name,
     align: 'right',
-    render: (value: number | null) => (value == null ? DASH : asPercent(value, 1)),
+    render: (value: number | null) => asPercent(value, 1),
   };
 }
 
@@ -92,7 +95,11 @@ export function getTimeConsumedColumn<T extends object>(
     name: LABELS.timeConsumed,
     align: 'right',
     render: (value: number | null) =>
-      value == null ? DASH : <ImpactBar value={isFraction ? value * 100 : value} size="m" />,
+      value == null ? (
+        NOT_AVAILABLE_LABEL
+      ) : (
+        <ImpactBar value={isFraction ? value * 100 : value} size="m" />
+      ),
   };
 }
 

@@ -7,8 +7,10 @@
 
 import { useMemo } from 'react';
 import { useEuiTheme } from '@elastic/eui';
+import { MAX_KUERY_LENGTH } from '@kbn/apm-api-shared';
+import { escapeQuotes } from '@kbn/es-query';
 import { DEFAULT_PERCENTILE_THRESHOLD } from '../../../../../common/correlations/constants';
-import { EVENT_OUTCOME } from '../../../../../common/es_fields/apm';
+import { EVENT_OUTCOME, SERVICE_NAME } from '../../../../../common/es_fields/apm';
 import { EventOutcome } from '../../../../../common/event_outcome';
 import { LatencyDistributionChartType } from '../../../../../common/latency_distribution_chart_types';
 import { FETCH_STATUS } from '../../../../hooks/use_fetcher';
@@ -23,9 +25,17 @@ import { useRequestFlyoutContext } from '../request_flyout_context';
 export function useRequestFlyoutLatencyDistribution() {
   const { euiTheme } = useEuiTheme();
   const {
-    connection: { sourceServiceName, dependencies },
+    connection: { sourceServiceName, serviceNames, dependencies },
     filters: { environment, start, end },
   } = useRequestFlyoutContext();
+  // One source uses the route's service field. Several sources of a group edge share one kuery,
+  // because that route takes a single service name. The kuery field rejects anything longer.
+  const serviceKuery = serviceNames?.length
+    ? `${SERVICE_NAME}: (${serviceNames.map((name) => `"${escapeQuotes(name)}"`).join(' or ')})`
+    : '';
+  const kueryFits = serviceKuery.length > 0 && serviceKuery.length <= MAX_KUERY_LENGTH;
+  const serviceName = kueryFits ? undefined : sourceServiceName;
+  const kuery = kueryFits ? serviceKuery : '';
 
   // All-spans fetch: establishes the durationMin/durationMax for the second fetch.
   const { data: overallLatencyData = {}, status: overallLatencyStatus } = useRequestFlyoutFetcher(
@@ -33,18 +43,18 @@ export function useRequestFlyoutLatencyDistribution() {
       callApmApi('POST /internal/apm/latency/overall_distribution/spans', {
         params: {
           body: {
-            serviceName: sourceServiceName,
+            serviceName,
             environment,
             start,
             end,
-            kuery: '',
+            kuery,
             percentileThreshold: DEFAULT_PERCENTILE_THRESHOLD,
             chartType: LatencyDistributionChartType.dependencyLatency,
             spanDestinationServiceResources: dependencies,
           },
         },
       }),
-    [sourceServiceName, dependencies, environment, start, end]
+    [serviceName, kuery, dependencies, environment, start, end]
   );
 
   const overallLatencyHistogram = useMemo(
@@ -72,11 +82,11 @@ export function useRequestFlyoutLatencyDistribution() {
       return callApmApi('POST /internal/apm/latency/overall_distribution/spans', {
         params: {
           body: {
-            serviceName: sourceServiceName,
+            serviceName,
             environment,
             start,
             end,
-            kuery: '',
+            kuery,
             percentileThreshold: DEFAULT_PERCENTILE_THRESHOLD,
             chartType: LatencyDistributionChartType.dependencyLatency,
             spanDestinationServiceResources: dependencies,
@@ -88,7 +98,8 @@ export function useRequestFlyoutLatencyDistribution() {
       });
     },
     [
-      sourceServiceName,
+      serviceName,
+      kuery,
       dependencies,
       environment,
       start,

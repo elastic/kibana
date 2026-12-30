@@ -12,6 +12,7 @@ import {
   type ServiceMapServiceDependencyInfoResponse,
   type ConnectionTransactionsResponse,
   type ConnectionFailedCallsResponse,
+  type ServiceMapGroupEdgeResponse,
 } from '@kbn/apm-api-shared';
 import { apmServiceGroupMaxNumberOfServices } from '@kbn/observability-plugin/common';
 import type { BoolQuery } from '@kbn/es-query';
@@ -35,6 +36,7 @@ import { getServiceMapDependencyNodeInfo } from './get_service_map_dependency_no
 import { getServiceMapServiceBadges } from './get_service_map_service_badges';
 import { getConnectionTransactions } from './get_connection_transactions';
 import { getConnectionFailedCalls } from './get_connection_failed_calls';
+import { getServiceMapGroupEdge } from './get_service_map_group_edge';
 import type { APMRouteHandlerResources } from '../apm_routes/register_apm_server_routes';
 
 /** The service map requires the feature to be enabled and a platinum license. */
@@ -179,6 +181,7 @@ const serviceMapDependencyNodeRoute = createApmServerRoute({
       query: {
         dependencies,
         sourceServiceName,
+        serviceNames,
         environment,
         start,
         end,
@@ -190,6 +193,7 @@ const serviceMapDependencyNodeRoute = createApmServerRoute({
     return getServiceMapDependencyNodeInfo({
       apmEventClient,
       sourceServiceName,
+      serviceNames,
       dependencies,
       start,
       end,
@@ -283,10 +287,36 @@ const serviceMapConnectionFailedCallsRoute = createApmServerRoute({
   },
 });
 
+const serviceMapGroupEdgeRoute = createApmServerRoute({
+  endpoint: routeDefinitions.serviceMap.groupEdge.endpoint,
+  params: routeDefinitions.serviceMap.groupEdge.params,
+  security: { authz: { requiredPrivileges: ['apm'] } },
+  handler: async (resources): Promise<ServiceMapGroupEdgeResponse> => {
+    const { params } = resources;
+
+    await assertServiceMapAccess(resources);
+    const apmEventClient = await getApmEventClient(resources);
+
+    const {
+      query: { environment, start, end },
+      body: { connections },
+    } = params;
+
+    return getServiceMapGroupEdge({
+      apmEventClient,
+      environment,
+      start,
+      end,
+      connections,
+    });
+  },
+});
+
 export const serviceMapRouteRepository = {
   ...serviceMapRoute,
   ...serviceMapDependencyNodeRoute,
   ...serviceMapServiceBadgesRoute,
   ...serviceMapConnectionTransactionsRoute,
   ...serviceMapConnectionFailedCallsRoute,
+  ...serviceMapGroupEdgeRoute,
 };

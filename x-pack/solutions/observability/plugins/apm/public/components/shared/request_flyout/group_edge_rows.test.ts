@@ -1,0 +1,92 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION } from '@kbn/apm-api-shared';
+import type { ServiceGroupConnection } from '../../../../common/service_map';
+import {
+  buildGroupEdgeRequest,
+  filterGroupEdgeRows,
+  sortGroupEdgeRows,
+  type GroupEdgeRow,
+} from './group_edge_rows';
+
+function connection(overrides: Partial<ServiceGroupConnection> = {}): ServiceGroupConnection {
+  return {
+    source: 'checkout',
+    target: 'billing',
+    sourceLabel: 'checkout',
+    targetLabel: 'billing',
+    sourceData: {
+      id: 'checkout',
+      'service.name': 'checkout',
+      'agent.name': 'nodejs',
+      'service.environment': 'production',
+    },
+    ...overrides,
+  };
+}
+
+function row(overrides: Partial<GroupEdgeRow> = {}): GroupEdgeRow {
+  const source = overrides.source ?? 'checkout';
+  const target = overrides.target ?? 'billing';
+  return {
+    source,
+    target,
+    sourceLabel: source,
+    targetLabel: target,
+    calls: 0,
+    throughput: 0,
+    failureRate: null,
+    connection: connection({ source, target, sourceLabel: source, targetLabel: target }),
+    ...overrides,
+  };
+}
+
+describe('group edge rows', () => {
+  it('trims resources to the route cap', () => {
+    const request = buildGroupEdgeRequest([
+      connection({
+        resources: Array.from(
+          { length: MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION + 3 },
+          (_, index) => `resource-${index}`
+        ),
+      }),
+    ]);
+
+    expect(request.resourcesTruncated).toBe(true);
+    expect(request.omitted).toBe(0);
+    expect(request.connections[0].resources).toHaveLength(MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION);
+  });
+
+  it('sorts failing rows first and then the busiest', () => {
+    const rows = [
+      row({ source: 'cart', target: 'ledger', throughput: 10, failureRate: 0 }),
+      row({ source: 'checkout', target: 'billing', throughput: 1, failureRate: 0.5 }),
+      row({ source: 'checkout', target: 'quiet', throughput: 4, failureRate: null }),
+      row({ source: 'front', target: 'auth', throughput: 8, failureRate: 0.5 }),
+    ];
+
+    expect(sortGroupEdgeRows(rows).map((item) => `${item.source} → ${item.target}`)).toEqual([
+      'front → auth',
+      'checkout → billing',
+      'cart → ledger',
+      'checkout → quiet',
+    ]);
+  });
+
+  it('searches by service name and can keep only failing rows', () => {
+    const rows = sortGroupEdgeRows([
+      row({ source: 'cart', target: 'ledger', throughput: 10, failureRate: 0 }),
+      row({ source: 'checkout', target: 'billing', throughput: 1, failureRate: 0.5 }),
+    ]);
+
+    expect(filterGroupEdgeRows(rows, { search: 'LEDGER', failingOnly: false })).toEqual([rows[1]]);
+    expect(
+      filterGroupEdgeRows(rows, { search: '', failingOnly: true }).map((item) => item.target)
+    ).toEqual(['billing']);
+  });
+});

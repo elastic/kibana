@@ -1,0 +1,77 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { EuiSpacer, EuiText, EuiTitle } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import React, { useState } from 'react';
+import {
+  EdgePayloadMetricsList,
+  hasEdgePayloadMetrics,
+} from '../../app/service_map/popover/edge_payload_metrics';
+import { getEnvironmentLabel } from '../../../../common/environment_filter_values';
+import { LatencyAggregationType } from '../../../../common/latency_aggregation_types';
+import { asAbsoluteDateTime } from '../../../../common/utils/formatters';
+import { RequestFlyoutLatencyDistribution } from './latency_distribution';
+import { RequestFlyoutRedMetrics } from './red_metrics';
+import { useRequestFlyoutContext } from './request_flyout_context';
+
+/**
+ * Key metrics of an edge flyout: the map's time range and environment, then the latency,
+ * throughput and failed-rate charts. A group edge uses this same block for the calls behind it.
+ */
+export function RequestFlyoutKeyMetrics() {
+  const { connection, filters } = useRequestFlyoutContext();
+  const { environment, start, end } = filters;
+  const [latencyAggregationType, setLatencyAggregationType] = useState(LatencyAggregationType.avg);
+  const hasResources = connection.dependencies.length > 0;
+
+  return (
+    <section data-test-subj="requestFlyoutKeyMetrics">
+      <EuiText size="s" color="subdued">
+        {i18n.translate('xpack.apm.requestFlyout.inheritedFilters', {
+          defaultMessage:
+            '{rangeFrom} – {rangeTo} · Environment: {environment} · inherited from the map',
+          values: {
+            rangeFrom: asAbsoluteDateTime(new Date(start).getTime()),
+            rangeTo: asAbsoluteDateTime(new Date(end).getTime()),
+            environment: getEnvironmentLabel(environment),
+          },
+        })}
+      </EuiText>
+
+      <EuiSpacer size="m" />
+
+      <EuiTitle size="xs">
+        <h3>
+          {i18n.translate('xpack.apm.requestFlyout.keyMetricsSectionTitle', {
+            defaultMessage: 'Key metrics',
+          })}
+        </h3>
+      </EuiTitle>
+      <EuiSpacer size="s" />
+      {hasResources ? (
+        <>
+          <RequestFlyoutRedMetrics
+            latencyAggregationType={latencyAggregationType}
+            setLatencyAggregationType={setLatencyAggregationType}
+          />
+          <EuiSpacer size="m" />
+          <RequestFlyoutLatencyDistribution />
+        </>
+      ) : hasEdgePayloadMetrics(connection.payloadMetrics) ? (
+        <EdgePayloadMetricsList metrics={connection.payloadMetrics} />
+      ) : (
+        <EuiText size="s" color="subdued" data-test-subj="requestFlyoutMetricsNotAvailable">
+          {i18n.translate('xpack.apm.requestFlyout.metricsNotAvailable', {
+            defaultMessage:
+              'Metrics are not available for this connection: the resources it calls are unknown.',
+          })}
+        </EuiText>
+      )}
+    </section>
+  );
+}

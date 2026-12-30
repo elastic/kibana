@@ -18,6 +18,8 @@ export interface GroupedResource {
 /** The connection of a service map edge, as the request flyout needs it. */
 export interface RequestFlyoutConnection {
   sourceServiceName: string;
+  /** Set when the calls come from more than one source service, as on a group edge. */
+  serviceNames?: string[];
   sourceLabel: string;
   targetLabel: string;
   /** span.destination.service.resource values of the edge; a service → service edge can cover several. */

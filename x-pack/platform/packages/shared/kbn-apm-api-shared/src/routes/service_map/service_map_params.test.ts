@@ -13,6 +13,11 @@ import { serviceMapDependencyNodeRoute } from './dependency_node';
 import { serviceMapServiceBadgesRoute } from './service_badges';
 import { serviceMapConnectionFailedCallsRoute } from './connection_failed_calls';
 import { serviceMapConnectionTransactionsRoute } from './connection_transactions';
+import {
+  MAX_GROUP_EDGE_CONNECTIONS,
+  MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION,
+  serviceMapGroupEdgeRoute,
+} from './group_edge';
 
 describe('serviceMapRoute params', () => {
   it('accepts a query with no optional fields', () => {
@@ -357,6 +362,73 @@ describe('serviceMapServiceBadgesRoute params', () => {
     expectParseError(
       serviceMapServiceBadgesRoute.params!.safeParse({
         query: { environment: 'production', start: '2021-01-01', end: '2021-01-02' },
+      })
+    );
+  });
+});
+
+describe('serviceMapGroupEdgeRoute params', () => {
+  const query = {
+    environment: 'production',
+    start: '2021-01-01T00:00:00.000Z',
+    end: '2021-01-01T01:00:00.000Z',
+  };
+
+  it('accepts one connection and parses the range to epoch millis', () => {
+    const result = serviceMapGroupEdgeRoute.params!.safeParse({
+      query,
+      body: {
+        connections: [
+          {
+            source: 'checkout',
+            target: 'billing',
+            serviceName: 'checkout',
+            resources: ['billing:8080'],
+          },
+        ],
+      },
+    });
+
+    expectParseSuccess(result);
+    if (result.success) {
+      expect(result.data.query.start).toBe(new Date(query.start).getTime());
+      expect(result.data.query.end).toBe(new Date(query.end).getTime());
+    }
+  });
+
+  it('rejects more connections than the cap', () => {
+    expectParseError(
+      serviceMapGroupEdgeRoute.params!.safeParse({
+        query,
+        body: {
+          connections: Array.from({ length: MAX_GROUP_EDGE_CONNECTIONS + 1 }, (_, index) => ({
+            source: `source-${index}`,
+            target: `target-${index}`,
+            serviceName: `service-${index}`,
+            resources: [`resource-${index}`],
+          })),
+        },
+      })
+    );
+  });
+
+  it('rejects more resources on a connection than the cap', () => {
+    expectParseError(
+      serviceMapGroupEdgeRoute.params!.safeParse({
+        query,
+        body: {
+          connections: [
+            {
+              source: 'checkout',
+              target: 'resources',
+              serviceName: 'checkout',
+              resources: Array.from(
+                { length: MAX_GROUP_EDGE_RESOURCES_PER_CONNECTION + 1 },
+                (_, index) => `resource-${index}`
+              ),
+            },
+          ],
+        },
       })
     );
   });
