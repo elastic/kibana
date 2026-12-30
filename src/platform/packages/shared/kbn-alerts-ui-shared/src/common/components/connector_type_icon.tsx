@@ -23,12 +23,12 @@ export interface ConnectorTypeIconProps extends Omit<EuiIconProps, 'type' | 'onE
   actionTypeRegistry?: ResolveConnectorTypeIconParams['actionTypeRegistry'];
 }
 
-const ConnectorTypeIconWithFallback = ({
+const ConnectorTypeIconWithFallback: React.FC<ConnectorTypeIconProps> = ({
   actionTypeId,
   iconUrl,
   actionTypeRegistry,
   ...iconProps
-}: ConnectorTypeIconProps): React.JSX.Element => {
+}) => {
   const { http } = useKibana().services;
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const icon = resolveConnectorTypeIcon({
@@ -53,7 +53,7 @@ const ConnectorTypeIconWithFallback = ({
 };
 
 /** Renders the connector icon and lets the surrounding Suspense boundary handle lazy icons. */
-export const ConnectorTypeIcon = (props: ConnectorTypeIconProps): React.JSX.Element => (
+export const ConnectorTypeIcon: React.FC<ConnectorTypeIconProps> = (props) => (
   <ConnectorTypeIconWithFallback
     key={JSON.stringify([props.actionTypeId, props.iconUrl])}
     {...props}
