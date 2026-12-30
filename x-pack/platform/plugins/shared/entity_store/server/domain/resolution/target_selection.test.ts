@@ -81,4 +81,80 @@ describe('selectTarget', () => {
     ];
     expect(selectTarget(entities).entityId).toBe('user-ad');
   });
+
+  describe('current id preference', () => {
+    const CURRENT_ID = 'user:00u7qwer5tyui6opas7d@okta';
+
+    // Each of these sorts before `user:00u…` alphabetically, so without the preference it would win.
+    it.each([
+      'user:_svc.deploy@corp.com@okta',
+      'user:00abc@corp.com@okta',
+      'user:000123@corp.com@okta',
+      'user:-ops@corp.com@okta',
+      'user:john.doe@corp.com@okta',
+      'user:1password@corp.com@okta',
+    ])('prefers the current id over the stale %s', (staleId) => {
+      const entities: TargetSelectionEntity[] = [
+        { entityId: staleId, namespace: 'okta', isCurrentId: false },
+        { entityId: CURRENT_ID, namespace: 'okta', isCurrentId: true },
+      ];
+      expect(selectTarget(entities).entityId).toBe(CURRENT_ID);
+    });
+
+    it('falls back to alphabetical when no candidate is current', () => {
+      const entities: TargetSelectionEntity[] = [
+        { entityId: 'user:b@okta', namespace: 'okta', isCurrentId: false },
+        { entityId: 'user:a@okta', namespace: 'okta', isCurrentId: false },
+      ];
+      expect(selectTarget(entities).entityId).toBe('user:a@okta');
+    });
+
+    it('falls back to alphabetical when every candidate is current', () => {
+      const entities: TargetSelectionEntity[] = [
+        { entityId: 'user:b@okta', namespace: 'okta', isCurrentId: true },
+        { entityId: 'user:a@okta', namespace: 'okta', isCurrentId: true },
+      ];
+      expect(selectTarget(entities).entityId).toBe('user:a@okta');
+    });
+
+    it('falls back to alphabetical when isCurrentId is unset', () => {
+      const entities: TargetSelectionEntity[] = [
+        { entityId: 'user:b@okta', namespace: 'okta' },
+        { entityId: 'user:a@okta', namespace: 'okta' },
+      ];
+      expect(selectTarget(entities).entityId).toBe('user:a@okta');
+    });
+
+    it('prefers a current id over an entity whose flag is unset', () => {
+      const entities: TargetSelectionEntity[] = [
+        { entityId: 'user:a@okta', namespace: 'okta' },
+        { entityId: 'user:b@okta', namespace: 'okta', isCurrentId: true },
+      ];
+      expect(selectTarget(entities).entityId).toBe('user:b@okta');
+    });
+
+    it('falls back to alphabetical when one candidate is not current and the other is unset', () => {
+      const entities: TargetSelectionEntity[] = [
+        { entityId: 'user:b@okta', namespace: 'okta', isCurrentId: false },
+        { entityId: 'user:a@okta', namespace: 'okta' },
+      ];
+      expect(selectTarget(entities).entityId).toBe('user:a@okta');
+    });
+
+    it('lets namespace priority win over the current id', () => {
+      const entities: TargetSelectionEntity[] = [
+        { entityId: 'user:okta-current', namespace: 'okta', isCurrentId: true },
+        { entityId: 'user:ad', namespace: 'active_directory', isCurrentId: false },
+      ];
+      expect(selectTarget(entities).entityId).toBe('user:ad');
+    });
+
+    it('ignores the flag when no priority namespace is present', () => {
+      const entities: TargetSelectionEntity[] = [
+        { entityId: 'user:b@local', namespace: 'local', isCurrentId: true },
+        { entityId: 'user:a@local', namespace: 'local', isCurrentId: false },
+      ];
+      expect(selectTarget(entities).entityId).toBe('user:a@local');
+    });
+  });
 });

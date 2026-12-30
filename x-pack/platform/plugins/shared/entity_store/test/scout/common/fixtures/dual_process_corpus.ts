@@ -141,7 +141,7 @@ export const dualProcessCorpus: Array<Record<string, unknown>> = [
 
 /** Users the corpus must produce in every mode, with the namespace their ID ends in. */
 export const expectedDualProcessUserIds = [
-  'user:okta.only@example.com@okta',
+  'user:dp-okta-asset-only@okta',
   'user:dp-entra-asset-only@entra_id',
   'user:dp-ad-asset-plus-iam@active_directory',
   'user:dp-okta-asset-then-activity@okta',

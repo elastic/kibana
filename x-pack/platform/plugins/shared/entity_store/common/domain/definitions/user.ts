@@ -170,6 +170,16 @@ export function buildUserEntityDefinition(
             ],
           },
           {
+            // The System Log's user.email is the login, not the inventory's profile.email, so user.id is the one
+            // identifier the two share.
+            // A matched branch never falls through, so keep the default ranking after user.id.
+            when: { field: 'entity.namespace', eq: 'okta' },
+            ranking: [
+              [{ field: 'user.id' }, { sep: '@' }, { field: 'entity.namespace' }],
+              ...defaultEuidRanking,
+            ],
+          },
+          {
             ranking: defaultEuidRanking,
           },
         ],

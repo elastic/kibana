@@ -114,7 +114,7 @@ describe('getEuidEsqlFilterBasedOnDocument', () => {
       });
 
       expect(result).toBe(
-        '((user.email == "alice@example.com") AND (((event.module == "okta") OR STARTS_WITH(data_stream.dataset, "okta")) OR ((event.module == "entityanalytics_okta") OR STARTS_WITH(data_stream.dataset, "entityanalytics_okta"))))'
+        '((user.email == "alice@example.com") AND (TO_STRING(user.id) IS NULL OR TO_STRING(user.id) == "") AND (((event.module == "okta") OR STARTS_WITH(data_stream.dataset, "okta")) OR ((event.module == "entityanalytics_okta") OR STARTS_WITH(data_stream.dataset, "entityanalytics_okta"))))'
       );
     });
 
@@ -155,14 +155,14 @@ describe('getEuidEsqlFilterBasedOnDocument', () => {
       ).toBeUndefined();
     });
 
-    it('precedence: uses user.email and source clause when both user.email and user.id are present', () => {
+    it('okta precedence: uses user.id and source clause when both user.email and user.id are present', () => {
       const result = getEuidEsqlFilterBasedOnDocument(getBuiltInEntityDefinition('user'), {
         user: { email: 'alice@example.com', id: 'user-42' },
         event: { kind: 'asset', module: 'entityanalytics_okta' },
       });
 
       expect(result).toBe(
-        '((user.email == "alice@example.com") AND (((event.module == "okta") OR STARTS_WITH(data_stream.dataset, "okta")) OR ((event.module == "entityanalytics_okta") OR STARTS_WITH(data_stream.dataset, "entityanalytics_okta"))))'
+        '((user.id == "user-42") AND (((event.module == "okta") OR STARTS_WITH(data_stream.dataset, "okta")) OR ((event.module == "entityanalytics_okta") OR STARTS_WITH(data_stream.dataset, "entityanalytics_okta"))))'
       );
     });
 

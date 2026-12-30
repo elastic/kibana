@@ -77,16 +77,25 @@ describe('EntityResolutionRuleType', () => {
     expect(createSchema?.validate(crowdstrike)).toEqual(crowdstrike);
   });
 
+  it('model version 3 accepts okta_user_id_bridge, which model version 2 rejects', () => {
+    const oktaBridge = {
+      id: RESOLUTION_RULE_IDS.OKTA_USER_ID_BRIDGE,
+      kind: RESOLUTION_RULE_KINDS.SAME_FIELD,
+      managed: true,
+      enabled: true,
+    };
+
+    expect(modelVersions[3].schemas?.create?.validate(oktaBridge)).toEqual(oktaBridge);
+    expect(() => modelVersions[2].schemas?.create?.validate(oktaBridge)).toThrow();
+  });
+
   it('latest schema accepts every current rule id', () => {
-    const createSchema = modelVersions[2].schemas?.create;
     const latestVersion = Math.max(
       ...Object.keys(EntityResolutionRuleType.modelVersions ?? {}).map(Number)
     );
-    const latestCreate = (
-      EntityResolutionRuleType.modelVersions as Record<number, TestModelVersion>
-    )[latestVersion].schemas?.create;
+    const latestCreate = modelVersions[latestVersion].schemas?.create;
 
-    expect(latestCreate).toBe(createSchema);
+    expect(latestVersion).toBe(3);
 
     for (const id of Object.values(RESOLUTION_RULE_IDS)) {
       const kind =

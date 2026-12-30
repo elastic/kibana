@@ -29,6 +29,9 @@ export const WINDOWS_NON_PERSON_SID_EXCLUSION =
 /** Entra ObjectId / AccountObjectId GUID shape. */
 export const ENTRA_GUID_INCLUSION = '[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}';
 
+/** Okta user id shape (`00u` prefix, e.g. `00u1abcd2efgh3ijk4l5`). */
+export const OKTA_USER_ID_INCLUSION = '00u.*';
+
 /**
  * Account-domain / machine SID (`S-1-5-21-…`). Well-known authorities
  * (SYSTEM, DWM, NT SERVICE, Anonymous, …) are the same string on every host
@@ -131,6 +134,20 @@ export const RESOLUTION_RULE_CONFIGS: ResolutionRuleConfig[] = [
       namespaces: ['m365_defender', 'entra_id'],
       lowercase: false,
       inclusionPattern: ENTRA_GUID_INCLUSION,
+    },
+  },
+  {
+    id: RESOLUTION_RULE_IDS.OKTA_USER_ID_BRIDGE,
+    kind: RESOLUTION_RULE_KINDS.SAME_FIELD,
+    description:
+      'Links Okta user entities that share the same Okta user id (`user.id`, starting with `00u`). Okta System Log and inventory records are identified by this id, so this links user entities created under older email-based ids to the current one. An Okta user id names one account, so duplicates in the okta namespace are the same account (identifier drift), not a collision. Needs Okta System Log (okta 3.18.0 or later) or Okta entity analytics.',
+    defaultEnabled: true,
+    matcher: {
+      field: 'user.id',
+      namespaces: ['okta'],
+      lowercase: false,
+      inclusionPattern: OKTA_USER_ID_INCLUSION,
+      declineSameNamespaceDuplicates: false,
     },
   },
   {

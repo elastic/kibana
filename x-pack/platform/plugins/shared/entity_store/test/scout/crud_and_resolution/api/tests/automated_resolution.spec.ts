@@ -28,8 +28,10 @@ import {
   waitForResolution,
   assertResolutionGroup,
   assertNotResolved,
+  assertRuleRanCleanly,
   assertSidRuleWatermarked,
   triggerMaintainerRun,
+  triggerMaintainerRunUntilRuleRan,
   ingestDoc,
   forceLogExtraction,
   normalizeKeywordList,
@@ -717,6 +719,97 @@ apiTest.describe('Automated resolution integration tests', { tag: ENTITY_STORE_T
     await triggerMaintainerRun(apiClient, internalHeaders);
     await waitForResolution(esClient, defenderEntity, entraEntity);
   });
+
+  // The seeded stale entity is keyed by email, the new one by Okta user id. The user definition
+  // ranks `user.id` first for okta, so only the new one carries the id its own record computes.
+  [
+    {
+      label: 'service account with a leading underscore',
+      staleEntity: 'user:_svc.deploy@corp.com@okta',
+      currentEntity: 'user:00u7qwer5tyui6opas7d@okta',
+      email: '_svc.deploy@corp.com',
+      oktaUserId: '00u7qwer5tyui6opas7d',
+    },
+    {
+      label: 'person',
+      staleEntity: 'user:john.doe@corp.com@okta',
+      currentEntity: 'user:00u1abcd2efgh3ijk4l5@okta',
+      email: 'john.doe@corp.com',
+      oktaUserId: '00u1abcd2efgh3ijk4l5',
+    },
+  ].forEach(({ label, staleEntity, currentEntity, email, oktaUserId }) => {
+    apiTest(
+      `Okta user id bridge retargets a stale email-keyed entity onto the user.id-keyed entity (${label})`,
+      async ({ apiClient, esClient }) => {
+        const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+        await seedUserEntity(esClient, {
+          entityId: staleEntity,
+          namespace: 'okta',
+          email,
+          userId: oktaUserId,
+          timestamp: oneDayAgo,
+        });
+        await seedUserEntity(esClient, {
+          entityId: currentEntity,
+          namespace: 'okta',
+          email,
+          userId: oktaUserId,
+        });
+
+        await triggerMaintainerRunUntilRuleRan(
+          apiClient,
+          internalHeaders,
+          RESOLUTION_RULE_IDS.OKTA_USER_ID_BRIDGE
+        );
+        await assertRuleRanCleanly(
+          apiClient,
+          internalHeaders,
+          RESOLUTION_RULE_IDS.OKTA_USER_ID_BRIDGE
+        );
+        await waitForResolution(esClient, staleEntity, currentEntity);
+        await assertResolutionGroup(apiClient, defaultHeaders, {
+          targetId: currentEntity,
+          aliasIds: [staleEntity],
+        });
+        await assertNotResolved(esClient, currentEntity);
+      }
+    );
+  });
+
+  apiTest(
+    'Okta bridge ignores user.id values not shaped like Okta ids',
+    async ({ apiClient, esClient }) => {
+      const oktaA = 'test17-okta-a';
+      const oktaB = 'test17-okta-b';
+
+      await seedUserEntity(esClient, {
+        entityId: oktaA,
+        namespace: 'okta',
+        email: 'test17-a@co.com',
+        userId: 'user-202',
+      });
+      await seedUserEntity(esClient, {
+        entityId: oktaB,
+        namespace: 'okta',
+        email: 'test17-b@co.com',
+        userId: 'user-202',
+      });
+
+      await triggerMaintainerRunUntilRuleRan(
+        apiClient,
+        internalHeaders,
+        RESOLUTION_RULE_IDS.OKTA_USER_ID_BRIDGE
+      );
+      await assertRuleRanCleanly(
+        apiClient,
+        internalHeaders,
+        RESOLUTION_RULE_IDS.OKTA_USER_ID_BRIDGE
+      );
+      await assertNotResolved(esClient, oktaA);
+      await assertNotResolved(esClient, oktaB);
+    }
+  );
 
   apiTest(
     'CrowdStrike SID bridge does not link leftover crowdstrike-namespace entities when left at the default (disabled)',

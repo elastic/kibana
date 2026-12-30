@@ -39,3 +39,11 @@ export const MATCH_GROUP_COLUMNS = {
 } as const;
 
 export const WATERMARK_COLUMN = 'max_ts';
+
+/**
+ * Watermark for a rule whose first full scan found no candidates. The
+ * maintainer runs one full-scan rule per tick, so a rule left on a null
+ * watermark would hold that slot every tick and starve the rules behind it.
+ * Nothing is older than the epoch, so no entity created later is missed.
+ */
+export const EMPTY_SCAN_WATERMARK = '1970-01-01T00:00:00.000Z';

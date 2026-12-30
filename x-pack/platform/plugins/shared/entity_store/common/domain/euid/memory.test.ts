@@ -7,6 +7,7 @@
 
 import { getBuiltInEntityDefinition } from '../definitions/registry';
 import {
+  getEuidFromEntityRecord,
   getEuidFromObject,
   getEuidFromObjectForSearch,
   getEntityIdentifiersFromDocument,
@@ -267,11 +268,14 @@ describe('getEuidFromObject', () => {
     });
 
     it('precedence: user.email@entity.namespace over user.id@entity.namespace', () => {
-      const obj = withNamespace({
-        user: { email: 'alice@example.com', id: 'user-42' },
-      });
+      const obj = withNamespace(
+        {
+          user: { email: 'alice@example.com', id: 'user-42' },
+        },
+        'entityanalytics_entra_id'
+      );
       expect(getEuidFromObject(getBuiltInEntityDefinition('user'), obj)).toBe(
-        'user:alice@example.com@okta'
+        'user:alice@example.com@entra_id'
       );
     });
 
@@ -433,6 +437,68 @@ describe('getEuidFromObject', () => {
         ).toBe('user:gcp-user-id@gcp');
       });
     });
+
+    describe('okta: user.id ranked first', () => {
+      const OKTA_USER_ID = '00u1abcd2efgh3ijk4l5';
+      const inventoryDoc = {
+        user: { id: OKTA_USER_ID, email: 'john.doe@corp.com', name: 'jdoe@corp' },
+        event: { kind: 'asset', module: 'entityanalytics_okta' },
+      };
+      const systemLogDoc = {
+        user: { id: OKTA_USER_ID, email: 'jdoe@corp', name: 'jdoe@corp' },
+        event: { kind: 'event', module: 'okta' },
+        data_stream: { dataset: 'okta.system' },
+      };
+
+      it('gives the inventory and System Log documents the same user.id-keyed id', () => {
+        const definition = getBuiltInEntityDefinition('user');
+
+        expect(getEuidFromObjectForSearch(definition, inventoryDoc)).toBe(
+          `user:${OKTA_USER_ID}@okta`
+        );
+        expect(getEuidFromObjectForSearch(definition, systemLogDoc)).toBe(
+          `user:${OKTA_USER_ID}@okta`
+        );
+      });
+
+      it('falls back to the default ranking for an Okta System Log document without user.id', () => {
+        expect(
+          getEuidFromObjectForSearch(getBuiltInEntityDefinition('user'), {
+            user: { email: 'jdoe@corp', name: 'jdoe@corp' },
+            event: { kind: 'event', module: 'okta' },
+            data_stream: { dataset: 'okta.system' },
+          })
+        ).toBe('user:jdoe@corp@okta');
+      });
+
+      it('computes the current id of a stale email-keyed stored record from its user.id', () => {
+        expect(
+          getEuidFromEntityRecord(getBuiltInEntityDefinition('user'), {
+            entity: { id: 'user:john.doe@corp.com@okta', namespace: 'okta' },
+            user: { id: OKTA_USER_ID, email: 'john.doe@corp.com' },
+          })
+        ).toBe(`user:${OKTA_USER_ID}@okta`);
+      });
+
+      it('keeps entra_id users email-keyed', () => {
+        expect(
+          getEuidFromObject(getBuiltInEntityDefinition('user'), {
+            user: { id: 'entra-guid-1', email: 'alice@corp.com' },
+            event: { kind: 'asset', module: 'entityanalytics_entra_id' },
+          })
+        ).toBe('user:alice@corp.com@entra_id');
+      });
+
+      it('keeps local users keyed by user.name and host.id', () => {
+        expect(
+          getEuidFromObject(getBuiltInEntityDefinition('user'), {
+            user: { id: OKTA_USER_ID, name: 'alice' },
+            host: { id: 'host-1' },
+            event: { module: 'system' },
+          })
+        ).toBe('user:alice@host-1@local');
+      });
+    });
   });
 
   describe('service', () => {
@@ -508,6 +574,89 @@ describe('getEuidFromObject', () => {
         'user:alice@example.com@okta'
       );
     });
+  });
+});
+
+describe('getEuidFromEntityRecord', () => {
+  const userDefinition = getBuiltInEntityDefinition('user');
+
+  it('trusts the stored entity.namespace instead of re-deriving it', () => {
+    expect(
+      getEuidFromEntityRecord(userDefinition, {
+        entity: { namespace: 'okta' },
+        user: { email: 'a@b.c' },
+      })
+    ).toBe('user:a@b.c@okta');
+  });
+
+  it('falls back to the unknown namespace when the record stores none', () => {
+    expect(getEuidFromEntityRecord(userDefinition, { user: { email: 'a@b.c' } })).toBe(
+      'user:a@b.c@unknown'
+    );
+  });
+
+  it('computes the local id from user.name and host.id', () => {
+    expect(
+      getEuidFromEntityRecord(userDefinition, {
+        entity: { namespace: 'local' },
+        user: { name: 'bob' },
+        host: { id: 'h1' },
+      })
+    ).toBe('user:bob@h1@local');
+  });
+
+  it('gives the same id for an ES hit as for the bare record', () => {
+    const record = { entity: { namespace: 'okta' }, user: { email: 'a@b.c' } };
+
+    expect(getEuidFromEntityRecord(userDefinition, { _source: record })).toBe(
+      getEuidFromEntityRecord(userDefinition, record)
+    );
+    expect(getEuidFromEntityRecord(userDefinition, { _source: record })).toBe('user:a@b.c@okta');
+  });
+
+  it('returns undefined when the record has no identity fields', () => {
+    expect(
+      getEuidFromEntityRecord(userDefinition, { entity: { namespace: 'okta' }, user: {} })
+    ).toBeUndefined();
+    expect(getEuidFromEntityRecord(userDefinition, {})).toBeUndefined();
+    expect(getEuidFromEntityRecord(userDefinition, undefined)).toBeUndefined();
+  });
+
+  it('uses the first value of a multi-valued identity field', () => {
+    expect(
+      getEuidFromEntityRecord(userDefinition, {
+        entity: { namespace: 'okta' },
+        user: { email: ['x@y.z', 'a@b.c'] },
+      })
+    ).toBe('user:x@y.z@okta');
+  });
+
+  describe('aws', () => {
+    const IAM_USER_ARN = 'arn:aws:iam::1:user/a';
+
+    it('ranks the stored user.entity.id first', () => {
+      expect(
+        getEuidFromEntityRecord(userDefinition, {
+          entity: { namespace: 'aws' },
+          cloud: { provider: 'aws' },
+          user: { name: 'a', entity: { id: IAM_USER_ARN } },
+        })
+      ).toBe(`user:${IAM_USER_ARN}@aws`);
+    });
+
+    it('falls back to the default ranking without a stored user.entity.id', () => {
+      expect(
+        getEuidFromEntityRecord(userDefinition, {
+          entity: { namespace: 'aws' },
+          cloud: { provider: 'aws' },
+          user: { name: 'a' },
+        })
+      ).toBe('user:a@aws');
+    });
+  });
+
+  it('computes no id for a single-field identity definition without the field', () => {
+    expect(getEuidFromEntityRecord(getBuiltInEntityDefinition('service'), {})).toBeUndefined();
   });
 });
 
