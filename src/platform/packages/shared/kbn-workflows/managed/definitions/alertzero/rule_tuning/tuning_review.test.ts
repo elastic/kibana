@@ -149,12 +149,13 @@ describe('tuning_review exception comment', () => {
       actionInput: { comments: string[] };
     };
 
-    expect(text).toMatch(/^Proposed by AlertZero on \d{4}-\d{2}-\d{2}\./);
-    expect(text).toContain('Exception: Exclude scheduled backups');
-    expect(text).toContain('Reason: Scheduled backups are expected');
-    expect(text).toContain('False positive pattern: Alerts match the backup job');
-    expect(text).toContain(`Investigation: ${investigation}`);
-    expect(text).not.toContain('selectedProposalId');
+    expect(text.split('\n')).toEqual([
+      'Proposed by Rule Tuning worker.',
+      'Exception: Exclude scheduled backups',
+      'Reason: Scheduled backups are expected',
+      'Alerts match the backup job',
+      `Investigation: ${investigation}`,
+    ]);
     expect(preview).toContain(text);
     expect(
       engine.parseAndRenderSync(inputs.actionInput.comments[0], {
@@ -168,7 +169,7 @@ describe('tuning_review exception comment', () => {
     const text = draft('~~~'.repeat(500), 'Long evidence '.repeat(100), spaceId, 'a'.repeat(256));
     expect(text.length).toBeLessThanOrEqual(1024);
     expect(text).not.toContain('~~~');
-    expect(text).toContain('False positive pattern: Long evidence');
+    expect(text).toContain('\nLong evidence');
     expect(text).toContain(`Investigation: ${investigation.replace('tuning-test', spaceId)}`);
   });
 });

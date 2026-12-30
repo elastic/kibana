@@ -1461,10 +1461,10 @@ steps:
         {%- assign investigation = 'Investigation: /s/' | append: workflow.spaceId | append: '/app/alertzero?selectedConversationId=' | append: investigation_id -%}
         {%- assign details_limit = consts.max_exception_comment_length | minus: investigation.size | minus: 1 -%}
         {%- capture details -%}
-        Proposed by AlertZero on {{ "now" | date: "%Y-%m-%d", "UTC" }}.
+        Proposed by Rule Tuning worker.
         Exception: {{ steps.build_exception_name.output.name | replace: '~~~', '~ ~ ~' | truncate: 100, '…' }}
         Reason: {{ diagnosis.reasoning | strip | default: diagnosis.summary | default: 'See the investigation for the reason for this change.' | replace: '~~~', '~ ~ ~' | truncate: consts.max_exception_comment_excerpt_length, '…' }}
-        False positive pattern: {{ diagnosis.fp_pattern | strip | default: "See the investigation for the reviewed alerts." | replace: '~~~', '~ ~ ~' | truncate: consts.max_exception_comment_excerpt_length, '…' }}
+        {{ diagnosis.fp_pattern | strip | default: "See the investigation for the reviewed alerts." | replace: '~~~', '~ ~ ~' | truncate: consts.max_exception_comment_excerpt_length, '…' }}
         {%- endcapture -%}
         {{ details | truncate: details_limit, '…' }}
         {{ investigation }}

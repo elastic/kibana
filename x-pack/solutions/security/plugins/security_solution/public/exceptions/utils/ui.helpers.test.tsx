@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { EuiCommentList } from '@elastic/eui';
 import { render, screen } from '@testing-library/react';
 import moment from 'moment-timezone';
 
@@ -42,7 +43,7 @@ describe('Exception helpers', () => {
       const payload = getCommentsArrayMock();
       const result = getFormattedComments(payload);
 
-      render(<>{result[0].timelineAvatar}</>);
+      render(<EuiCommentList comments={[{ ...result[0], actions: undefined }]} />);
 
       expect(screen.getByText('SU')).toBeInTheDocument();
     });
