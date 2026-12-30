@@ -705,6 +705,54 @@ describe('computed feature identification route', () => {
     );
   });
 
+  it('logs a canceled computed request at debug and rethrows the abort', async () => {
+    const { handlerParams, request, routeLogger } = makeComputedHandlerParams();
+    const error = new DOMException('This operation was aborted', 'AbortError');
+    mockIdentifyComputedFeatures.mockImplementationOnce(
+      async ({ signal }: { signal: AbortSignal }) => {
+        request.events.aborted$.next();
+        expect(signal.aborted).toBe(true);
+        throw error;
+      }
+    );
+
+    await expect(computedRoute.handler(handlerParams)).rejects.toBe(error);
+    expect(routeLogger.debug).toHaveBeenCalledWith(
+      'Computed feature identification canceled for source [logs.test]'
+    );
+    expect(routeLogger.warn).not.toHaveBeenCalled();
+    expect(routeLogger.error).not.toHaveBeenCalled();
+  });
+
+  it('logs cancellation at debug when a lease wait is interrupted and preserves the 409', async () => {
+    const { handlerParams, request, routeLogger } = makeComputedHandlerParams();
+    mockIdentifyComputedFeatures.mockImplementationOnce(async () => {
+      request.events.aborted$.next();
+      throw new SourceWriteConflictError('lease_held', 'Source knowledge is being updated');
+    });
+
+    await expect(computedRoute.handler(handlerParams)).rejects.toMatchObject({
+      output: { statusCode: 409 },
+    });
+    expect(routeLogger.debug).toHaveBeenCalledWith(
+      'Computed feature identification canceled for source [logs.test]'
+    );
+    expect(routeLogger.warn).not.toHaveBeenCalled();
+    expect(routeLogger.error).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    new DOMException('This operation was aborted', 'AbortError'),
+    new Error('All computed feature generators failed: The operation was aborted due to timeout'),
+  ])('logs %s as an error while the request is active', async (error) => {
+    const { handlerParams, routeLogger } = makeComputedHandlerParams();
+    mockIdentifyComputedFeatures.mockRejectedValueOnce(error);
+
+    await expect(computedRoute.handler(handlerParams)).rejects.toBe(error);
+    expect(routeLogger.error).toHaveBeenCalledWith(expect.stringContaining(error.message));
+    expect(routeLogger.debug).not.toHaveBeenCalled();
+  });
+
   it('logs a refused source write as a warning and answers 409', async () => {
     const { handlerParams, routeLogger } = makeComputedHandlerParams();
     mockIdentifyComputedFeatures.mockRejectedValueOnce(
