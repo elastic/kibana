@@ -7,8 +7,8 @@
 
 import type { RuleChangeHistoryApi } from '../../../../services/rule_change_history_api';
 
-/** Backoff between change-history checks after a restore (~7.5s in total). */
-export const RESTORED_HISTORY_POLL_DELAYS_MS: readonly number[] = [500, 1000, 2000, 4000];
+/** Backoff between change-history checks after a restore. */
+const RESTORED_HISTORY_POLL_DELAYS_MS: readonly number[] = [500, 1000, 2000, 4000];
 
 const sleep = (delayMs: number, signal?: AbortSignal): Promise<void> =>
   new Promise((resolve, reject) => {
@@ -27,13 +27,12 @@ const sleep = (delayMs: number, signal?: AbortSignal): Promise<void> =>
     signal?.addEventListener('abort', onAbort, { once: true });
   });
 
-export interface WaitForRestoredHistoryEntryParams {
+interface WaitForRestoredHistoryEntryParams {
   api: Pick<RuleChangeHistoryApi, 'listRuleChanges'>;
   ruleId: string;
   /** The rule version the restore produced. */
   version: number;
   signal?: AbortSignal;
-  delaysMs?: readonly number[];
 }
 
 /**
@@ -47,9 +46,8 @@ export const waitForRestoredHistoryEntry = async ({
   ruleId,
   version,
   signal,
-  delaysMs = RESTORED_HISTORY_POLL_DELAYS_MS,
 }: WaitForRestoredHistoryEntryParams): Promise<void> => {
-  for (const delayMs of delaysMs) {
+  for (const delayMs of RESTORED_HISTORY_POLL_DELAYS_MS) {
     await sleep(delayMs, signal);
 
     const {

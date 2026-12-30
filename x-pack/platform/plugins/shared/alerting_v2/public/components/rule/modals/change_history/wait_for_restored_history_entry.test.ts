@@ -27,19 +27,32 @@ const listResponse = (version?: number): ListRuleChangeHistoryResponse => ({
 const createApi = () => ({ listRuleChanges: jest.fn() });
 
 describe('waitForRestoredHistoryEntry', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
   it('resolves once the newest entry reaches the restored version', async () => {
     const api = createApi();
     api.listRuleChanges
       .mockResolvedValueOnce(listResponse(3))
       .mockResolvedValueOnce(listResponse(4));
 
-    await waitForRestoredHistoryEntry({
+    const waiting = waitForRestoredHistoryEntry({
       api,
       ruleId: 'rule-1',
       version: 4,
       signal: new AbortController().signal,
-      delaysMs: [0, 0, 0],
     });
+
+    await jest.advanceTimersByTimeAsync(500);
+    expect(api.listRuleChanges).toHaveBeenCalledTimes(1);
+
+    await jest.advanceTimersByTimeAsync(1000);
+    await waiting;
 
     expect(api.listRuleChanges).toHaveBeenCalledTimes(2);
     expect(api.listRuleChanges).toHaveBeenCalledWith({
@@ -54,30 +67,40 @@ describe('waitForRestoredHistoryEntry', () => {
     const api = createApi();
     api.listRuleChanges.mockResolvedValueOnce(listResponse(5));
 
-    await waitForRestoredHistoryEntry({
+    const waiting = waitForRestoredHistoryEntry({
       api,
       ruleId: 'rule-1',
       version: 4,
       signal: new AbortController().signal,
-      delaysMs: [0, 0],
     });
+
+    await jest.advanceTimersByTimeAsync(500);
+    await waiting;
 
     expect(api.listRuleChanges).toHaveBeenCalledTimes(1);
   });
 
-  it('gives up after the last delay when the entry never shows up', async () => {
+  it('gives up once the backoff is exhausted when the entry never shows up', async () => {
     const api = createApi();
     api.listRuleChanges.mockResolvedValue(listResponse());
+    let settled = false;
 
-    await waitForRestoredHistoryEntry({
+    const waiting = waitForRestoredHistoryEntry({
       api,
       ruleId: 'rule-1',
       version: 4,
       signal: new AbortController().signal,
-      delaysMs: [0, 0, 0],
+    }).then(() => {
+      settled = true;
     });
 
-    expect(api.listRuleChanges).toHaveBeenCalledTimes(3);
+    await jest.advanceTimersByTimeAsync(7499);
+    expect(settled).toBe(false);
+
+    await jest.advanceTimersByTimeAsync(1);
+    await waiting;
+
+    expect(api.listRuleChanges).toHaveBeenCalledTimes(4);
   });
 
   it('rejects without checking again once aborted', async () => {
@@ -90,11 +113,12 @@ describe('waitForRestoredHistoryEntry', () => {
       ruleId: 'rule-1',
       version: 4,
       signal: abortController.signal,
-      delaysMs: [60_000],
     });
+    const rejection = expect(waiting).rejects.toBeDefined();
     abortController.abort();
+    await rejection;
 
-    await expect(waiting).rejects.toBeDefined();
+    await jest.advanceTimersByTimeAsync(10_000);
     expect(api.listRuleChanges).not.toHaveBeenCalled();
   });
 });

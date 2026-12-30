@@ -30,7 +30,7 @@ const toChangeHistoryItem = (item: RuleChangeHistoryListItem): ChangeHistoryList
   isCurrent: item.is_current,
 });
 
-export interface RuleChangeHistoryAdapterOptions {
+interface RuleChangeHistoryAdapterOptions {
   /** Called with the restored rule once its history entry is listed or the wait ends. */
   onRestored?: (rule: RuleResponse) => void;
 }

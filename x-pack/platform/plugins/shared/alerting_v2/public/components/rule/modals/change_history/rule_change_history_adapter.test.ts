@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { waitFor } from '@testing-library/react';
 import type { RuleChangeHistoryApi } from '../../../../services/rule_change_history_api';
 import { createRuleChangeHistoryAdapter } from './rule_change_history_adapter';
 import { waitForRestoredHistoryEntry } from './wait_for_restored_history_entry';
@@ -240,15 +241,15 @@ describe('createRuleChangeHistoryAdapter', () => {
         changeId: 'evt-1',
         signal,
       });
-      await Promise.resolve();
-      await Promise.resolve();
 
-      expect(mockWaitForRestoredHistoryEntry).toHaveBeenCalledWith({
-        api,
-        ruleId: 'rule-1',
-        version: 3,
-        signal,
-      });
+      await waitFor(() =>
+        expect(mockWaitForRestoredHistoryEntry).toHaveBeenCalledWith({
+          api,
+          ruleId: 'rule-1',
+          version: 3,
+          signal,
+        })
+      );
       expect(onRestored).not.toHaveBeenCalled();
 
       finishWaiting();

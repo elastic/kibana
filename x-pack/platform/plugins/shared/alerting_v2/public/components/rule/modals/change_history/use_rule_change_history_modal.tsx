@@ -53,10 +53,17 @@ export const useRuleChangeHistoryModal = ({
   const analytics = useService(CoreStart('analytics'));
   const { toasts } = useService(CoreStart('notifications'));
   const queryClient = useQueryClient();
+
+  const [target, setTarget] = useState<RuleChangeHistoryTarget | null>(null);
+  // Advances on every open request so re-opening the same rule remounts the modal.
+  const [openCount, setOpenCount] = useState(0);
+
   const adapter = createRuleChangeHistoryAdapter(api, {
     onRestored: (rule) => {
       // Keeps the open modal's title in sync with the restored rule's name.
-      setTarget((current) => current && { ...current, name: rule.metadata.name });
+      setTarget((current) =>
+        current?.id === rule.id ? { ...current, name: rule.metadata.name } : current
+      );
       toasts.addSuccess(
         i18n.translate('xpack.alertingV2.ruleChangeHistory.restoreSuccessToast', {
           defaultMessage: 'Rule "{ruleName}" restored as version {version}',
@@ -69,10 +76,6 @@ export const useRuleChangeHistoryModal = ({
       queryClient.invalidateQueries(ruleKeys.detail(rule.id));
     },
   });
-
-  const [target, setTarget] = useState<RuleChangeHistoryTarget | null>(null);
-  // Advances on every open request so re-opening the same rule remounts the modal.
-  const [openCount, setOpenCount] = useState(0);
 
   const openChangeHistory = useCallback((rule: RuleChangeHistoryTarget) => {
     setTarget(rule);

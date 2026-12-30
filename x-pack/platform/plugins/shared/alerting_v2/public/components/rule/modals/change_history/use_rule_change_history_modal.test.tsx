@@ -201,4 +201,20 @@ describe('useRuleChangeHistoryModal', () => {
     expect(lastProviderRender().ruleName).toBe('Rule A before rename');
     expect(mockOpenModal).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps the open modal title when the restored rule is not the open one', async () => {
+    mockApiStub.restoreRuleChange.mockResolvedValueOnce({
+      id: 'a',
+      version: 4,
+      metadata: { name: 'Rule A renamed' },
+    });
+    render(<Harness canRestore />);
+
+    fireEvent.click(screen.getByTestId('openB'));
+    await act(() =>
+      lastProviderRender().adapter.restoreChange?.({ objectId: 'a', changeId: 'evt-1' })
+    );
+
+    expect(lastProviderRender().ruleName).toBe('Rule B');
+  });
 });
