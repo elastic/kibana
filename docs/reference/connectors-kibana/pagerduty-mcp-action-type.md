@@ -66,7 +66,7 @@ The PagerDuty connector exposes the following actions. The `browse*` and `manage
 :   Request additional responders for an active PagerDuty incident. Requires the incident ID, your user ID (call `browseUsers` (`get`) to retrieve it), a message, and at least one user ID or escalation policy ID to notify.
 
 `runResponsePlay` {applies_to}`stack: preview =9.6`
-:   Run a predefined PagerDuty response play against an incident. This action fails, because PagerDuty retired response plays and replaced them with incident workflows. To start an incident workflow instead, get its ID with `browseIncidents` (`list_workflows`), then call `manageIncidents` (`start_workflow`) with that workflow ID and the incident ID.
+:   Run a predefined PagerDuty response play against an incident. Because PagerDuty retired response plays and replaced them with incident workflows, this action fails. To start a PagerDuty incident workflow instead, get its ID with `browseIncidents` (`list_workflows`), then call `manageIncidents` (`start_workflow`) with that workflow ID and the incident ID.
 
 `browseIncidents`
 :   Read incidents. Operations: `list` (filter by status, urgency, priority, service, team, and date range), `get`, `list_alerts`, `get_alert`, `list_notes`, `context` (related, past, or outlier incidents), `list_change_events`, `list_workflows`, and `get_workflow`.
