@@ -12,6 +12,7 @@ import type { DetectionSignalReading } from '../lib/strategies/types';
 /** A signal store in memory, for tests. It keeps what was written and can be told to reject a series. */
 export class InMemorySignalStore implements DetectionSignalStore {
   public readonly written: DetectionSignal[] = [];
+  private readonly readingIds = new Set<string>();
 
   constructor(private readonly rejectedFingerprints: string[] = []) {}
 
@@ -29,6 +30,17 @@ export class InMemorySignalStore implements DetectionSignalStore {
 
   public async readHistory(): Promise<Map<string, DetectionSignalReading[]>> {
     return new Map();
+  }
+
+  public async publish(signal: DetectionSignal, readingId: string): Promise<void> {
+    if (this.readingIds.has(readingId)) {
+      return;
+    }
+    const { failures } = await this.write([signal]);
+    if (failures.length > 0) {
+      throw new Error(failures[0].reason);
+    }
+    this.readingIds.add(readingId);
   }
 
   public async readNewest({
