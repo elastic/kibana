@@ -23,18 +23,20 @@ test.describe('Rules list - sticky app header', { tag: testData.UI_TAG }, () => 
   test.beforeAll(async ({ apiServices }) => {
     const { items, errors } = await apiServices.alertingV2.rules.bulkCreate({
       items: [
-        buildCreateRuleData({
+        {
           id: unrelatedRuleId,
-          enabled: false,
-          metadata: { name: UNRELATED_RULE_NAME, tags: [UNRELATED_RULE_TAG] },
-        }),
-        ...ruleIds.map((id, index) =>
-          buildCreateRuleData({
-            id,
+          ...buildCreateRuleData({
+            enabled: false,
+            metadata: { name: UNRELATED_RULE_NAME, tags: [UNRELATED_RULE_TAG] },
+          }),
+        },
+        ...ruleIds.map((id, index) => ({
+          id,
+          ...buildCreateRuleData({
             enabled: false,
             metadata: { name: `Sticky header rule ${RULE_TAG} ${index}`, tags: [RULE_TAG] },
-          })
-        ),
+          }),
+        })),
       ],
     });
 
