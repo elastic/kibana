@@ -322,14 +322,19 @@ export const updatePackRoute = (router: IRouter, osqueryContext: OsqueryAppConte
           });
         }
 
-        // Retargeting to no policies disables a pack that would end up enabled (sent `true`,
-        // or omitted while enabled); the disable branch below removes it from Fleet (#288929).
-        // Otherwise `enabled` is kept as sent, `undefined` included, so edit-only saves
-        // (e.g. on drifted references) keep their state and early return.
+        // A pack with no target policies is stored disabled when the request enables it or
+        // retargets it while it would stay enabled; the disable branch below removes it from
+        // Fleet (#288929). A global (`*`) pack is exempt, so the Fleet create callback can
+        // attach it to integrations added later. Otherwise `enabled` is kept as sent,
+        // `undefined` included, so edit-only saves (e.g. on drifted references) keep their
+        // state and early return.
+        const isGlobalPack = Boolean(effectiveShards['*']);
+        const wouldBeEnabled = rawEnabled ?? currentPackSO.attributes.enabled;
         const enabled =
-          targetingChangeRequested &&
+          !isGlobalPack &&
           policiesList.length === 0 &&
-          (rawEnabled ?? currentPackSO.attributes.enabled)
+          wouldBeEnabled &&
+          (rawEnabled === true || targetingChangeRequested)
             ? false
             : rawEnabled;
 

@@ -209,13 +209,16 @@ describe('createPackRoute', () => {
   });
 
   describe('zero-policy auto-deactivation', () => {
-    const runCreate = async (body: Record<string, unknown>) => {
+    const runCreate = async (
+      body: Record<string, unknown>,
+      { withIntegrations = true }: { withIntegrations?: boolean } = {}
+    ) => {
       const packagePolicyUpdate = jest.fn().mockResolvedValue({});
       const { mockClient } = setupRoute({
-        agentPolicies: [{ id: 'policy-1', name: 'policy-1' }],
-        packagePolicies: [
-          osqueryPackagePolicy({ id: 'package-policy-1', policy_ids: ['policy-1'] }),
-        ],
+        agentPolicies: withIntegrations ? [{ id: 'policy-1', name: 'policy-1' }] : [],
+        packagePolicies: withIntegrations
+          ? [osqueryPackagePolicy({ id: 'package-policy-1', policy_ids: ['policy-1'] })]
+          : [],
         packagePolicyUpdate,
       });
       const request = httpServerMock.createKibanaRequest({
@@ -275,6 +278,17 @@ describe('createPackRoute', () => {
       expect(storedAttributes.enabled).toBe(true);
       expect(responseBody.data.enabled).toBe(true);
       expect(packagePolicyUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps an enabled global pack enabled when no Osquery integrations exist yet', async () => {
+      const { responseBody, storedAttributes, packagePolicyUpdate } = await runCreate(
+        { enabled: true, policy_ids: [], shards: { '*': 100 } },
+        { withIntegrations: false }
+      );
+
+      expect(storedAttributes.enabled).toBe(true);
+      expect(responseBody.data.enabled).toBe(true);
+      expect(packagePolicyUpdate).not.toHaveBeenCalled();
     });
   });
 

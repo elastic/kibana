@@ -196,8 +196,10 @@ export const createPackRoute = (router: IRouter, osqueryContext: OsqueryAppConte
         }
 
         // A pack with no target policies is stored disabled, even if `enabled: true` was
-        // sent. `policiesList` already expands a global (`*`) shard.
-        const enabled = rawEnabled && policiesList.length > 0;
+        // sent. A global (`*`) pack keeps its state even with no Osquery integrations yet,
+        // so the Fleet create callback can attach it to integrations added later.
+        const isGlobalPack = Boolean(shards['*']);
+        const enabled = rawEnabled && (isGlobalPack || policiesList.length > 0);
 
         const agentPolicies = await agentPolicyService?.getByIds(spaceScopedClient, policiesList);
 

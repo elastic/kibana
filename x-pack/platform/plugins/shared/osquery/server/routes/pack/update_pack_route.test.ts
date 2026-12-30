@@ -4391,6 +4391,30 @@ describe('updatePackRoute', () => {
       expect(packagePolicyUpdate).not.toHaveBeenCalled();
     });
 
+    it('refuses to enable a disabled pack with no policies when only `enabled` is sent', async () => {
+      const { responseBody, storedAttributes, packagePolicyUpdate } = await runUpdate({
+        currentSO: buildCurrentSO({ enabled: false, policyIds: [] }),
+        packagePolicies: [buildPackagePolicy('package-policy-1', ['policy-1'], false)],
+        body: { enabled: true },
+      });
+
+      expect(storedAttributes.enabled).toBe(false);
+      expect(responseBody.data.enabled).toBe(false);
+      expect(packagePolicyUpdate).not.toHaveBeenCalled();
+    });
+
+    it('keeps an enabled global pack enabled when no Osquery integrations exist', async () => {
+      const { responseBody, storedAttributes, packagePolicyUpdate } = await runUpdate({
+        currentSO: buildCurrentSO({ enabled: true, policyIds: [] }),
+        packagePolicies: [],
+        body: { enabled: true, policy_ids: [], shards: { '*': 100 } },
+      });
+
+      expect(storedAttributes.enabled).toBe(true);
+      expect(responseBody.data.enabled).toBe(true);
+      expect(packagePolicyUpdate).not.toHaveBeenCalled();
+    });
+
     it('keeps an enabled pack enabled when an edit leaves at least one policy', async () => {
       const { responseBody, storedAttributes, packagePolicyUpdate } = await runUpdate({
         currentSO: buildCurrentSO({ enabled: true, policyIds: ['policy-1', 'policy-2'] }),

@@ -2267,7 +2267,8 @@ components:
       nullable: true
     Enabled:
       description: Enables the pack. A pack with no target agent policies is stored
-        disabled, even when this is true.
+        disabled, even when this is true, unless it is a global pack (`*`
+        shard).
       example: true
       type: boolean
     EnabledOrUndefined:
