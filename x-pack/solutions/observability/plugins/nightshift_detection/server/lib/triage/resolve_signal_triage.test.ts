@@ -277,7 +277,7 @@ describe('createSignalTriageResolver', () => {
     });
   });
 
-  it('skips a supporting signal when the judge cannot establish a join', async () => {
+  it('keeps a supporting reading when the judge cannot establish a join', async () => {
     const { resolve, reserveNewEvent } = setup({ mode: 'template' });
     const supporting = {
       ...signal,
@@ -289,8 +289,8 @@ describe('createSignalTriageResolver', () => {
       openEvents: [candidateEvent],
     });
     await expect(resolve({ signal: supporting, decision })).resolves.toMatchObject({
-      kind: 'skip',
-      reason: 'unmatched_supporting',
+      kind: 'complete',
+      triage: { outcome: 'unmatched_supporting', outcome_reason: 'mode' },
     });
     expect(reserveNewEvent).not.toHaveBeenCalled();
   });

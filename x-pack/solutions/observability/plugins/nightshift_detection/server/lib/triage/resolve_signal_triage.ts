@@ -195,7 +195,7 @@ async function resolveSignalTriage(
     return complete(supporting ? 'supporting' : 'joined', target);
   }
   if (supporting) {
-    return { ...context, kind: 'skip', reason: 'unmatched_supporting' };
+    return complete('unmatched_supporting');
   }
 
   const eventId = reserveNewEvent();
