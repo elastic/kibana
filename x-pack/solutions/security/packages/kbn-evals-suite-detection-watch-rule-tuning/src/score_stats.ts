@@ -15,13 +15,22 @@ export interface ScoreStats {
   n: number;
   mean: number;
   std: number;
-  /** Half-width of the 95% CI on the mean (normal approximation). */
+  /** Half-width of the 95% CI on the mean (Student's t). */
   ci95: number;
   /** true when every observed score is identical AND at an extreme — the
    *  evaluator contributed no discriminating signal in this run. */
   saturated: boolean;
   naCount: number;
 }
+
+/** Two-sided 95% Student's t values for 1 to 30 degrees of freedom. */
+const T_95 = [
+  12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16, 2.145,
+  2.131, 2.12, 2.11, 2.101, 2.093, 2.086, 2.08, 2.074, 2.069, 2.064, 2.06, 2.056, 2.052, 2.048,
+  2.045, 2.042,
+];
+
+const criticalValue = (degreesOfFreedom: number): number => T_95[degreesOfFreedom - 1] ?? 1.96;
 
 export const computeScoreStats = (scores: Array<number | null>): ScoreStats => {
   const scored = scores.filter((s): s is number => s != null);
@@ -34,7 +43,7 @@ export const computeScoreStats = (scores: Array<number | null>): ScoreStats => {
   const variance = n > 1 ? scored.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1) : 0;
   const std = Math.sqrt(variance);
   // One observation has no spread to estimate: no interval, rather than a zero-width one.
-  const ci95 = n > 1 ? (1.96 * std) / Math.sqrt(n) : NaN;
+  const ci95 = n > 1 ? (criticalValue(n - 1) * std) / Math.sqrt(n) : NaN;
   const allSame = scored.every((s) => s === scored[0]);
   const atExtreme = scored[0] === 0 || scored[0] === 1;
   return { n, mean, std, ci95, saturated: allSame && atExtreme, naCount };
@@ -83,7 +92,8 @@ export const pairedDeltas = (
   const deltas: number[] = [];
   const pairedIds: string[] = [];
   const skippedIds: string[] = [];
-  for (const [id, aScore] of aByExample) {
+  for (const id of new Set([...aByExample.keys(), ...bByExample.keys()])) {
+    const aScore = aByExample.get(id);
     const bScore = bByExample.get(id);
     if (aScore == null || bScore == null) {
       skippedIds.push(id);

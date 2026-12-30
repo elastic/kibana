@@ -14,7 +14,7 @@ describe('computeScoreStats', () => {
     expect(s.naCount).toBe(1);
     expect(s.mean).toBeCloseTo(0.625, 5);
     expect(s.std).toBeCloseTo(0.479, 2);
-    expect(s.ci95).toBeCloseTo((1.96 * s.std) / 2, 5);
+    expect(s.ci95).toBeCloseTo((3.182 * s.std) / 2, 5);
     expect(s.saturated).toBe(false);
   });
 
@@ -30,6 +30,16 @@ describe('computeScoreStats', () => {
   it('does not flag a constant mid-range score as saturated', () => {
     // 0.5 everywhere is suspicious for other reasons, but it is not "all pass".
     expect(computeScoreStats([0.5, 0.5, 0.5]).saturated).toBe(false);
+  });
+
+  it.each([
+    [2, 12.706],
+    [9, 2.306],
+    [31, 2.042],
+    [32, 1.96],
+  ])("uses the Student's t value at n=%d", (n, critical) => {
+    const s = computeScoreStats(Array.from({ length: n }, (_, i) => i % 2));
+    expect(s.ci95).toBeCloseTo((critical * s.std) / Math.sqrt(n), 5);
   });
 
   it('claims no interval from a single observation', () => {
@@ -83,6 +93,6 @@ describe('pairedDeltas', () => {
     const r = pairedDeltas(a, b);
     expect(r.pairedIds).toEqual(['ex-1', 'ex-2']);
     expect(r.deltas).toEqual([0.5, 0]);
-    expect(r.skippedIds).toEqual(['ex-3', 'ex-4']);
+    expect(r.skippedIds).toEqual(['ex-3', 'ex-4', 'ex-5']);
   });
 });

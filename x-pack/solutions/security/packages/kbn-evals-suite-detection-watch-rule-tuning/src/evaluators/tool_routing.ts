@@ -314,7 +314,18 @@ export function createToolRoutingEvaluator({
         // every example for an environment reason, which is UNMEASURED, not a
         // routing failure (and the suite's own kill rule fires on 0s).
         const catalog = await readCatalog();
-        if (catalog?.readable && !catalog.investigateRuleReachable) {
+        if (!catalog?.readable) {
+          return {
+            score: null,
+            label: 'unavailable',
+            explanation:
+              `${RULE_TUNING_INVESTIGATE_TOOL_ID} was not called, but the Agent Builder catalog ` +
+              'could not be read, so it is unknown whether the review could call it' +
+              `${catalog ? `: ${catalog.evidence}` : ''}`,
+            metadata: undefined,
+          };
+        }
+        if (!catalog.investigateRuleReachable) {
           log.warning(
             `Tool Routing unmeasured: ${RULE_TUNING_INVESTIGATE_TOOL_ID} is not in this ` +
               `stack's Agent Builder catalog (${catalog.evidence})`
@@ -336,11 +347,8 @@ export function createToolRoutingEvaluator({
           label: undefined,
           explanation:
             `joined on ${uncalled.clause}; ${RULE_TUNING_INVESTIGATE_TOOL_ID} was not called in ` +
-            `${uncalled.total} TOOL span(s)${
-              catalog?.readable
-                ? `, and the catalog carries it (${catalog.evidence}) — a real 0`
-                : ` (catalog not checked, so treat this 0 as unverified)`
-            }`,
+            `${uncalled.total} TOOL span(s), and the catalog carries it (${catalog.evidence}) — ` +
+            'a real 0',
           metadata: undefined,
         };
       }

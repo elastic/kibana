@@ -63,7 +63,10 @@ export const toExpectedException = ({
 const comparable = (entries: StoredEntry[]): string =>
   JSON.stringify(
     entries
-      .map(({ field, type, operator, value }) => JSON.stringify([field, type, operator, value]))
+      // The order of `match_any` values carries no meaning.
+      .map(({ field, type, operator, value }) =>
+        JSON.stringify([field, type, operator, Array.isArray(value) ? [...value].sort() : value])
+      )
       .sort()
   );
 

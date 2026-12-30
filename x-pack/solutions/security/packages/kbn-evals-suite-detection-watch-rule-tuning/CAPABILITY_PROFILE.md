@@ -36,7 +36,8 @@ Reporting rules that follow from the table:
   looks like (`areDistinguishable`).
 - **`Tool Routing` scores 0 only on a finished run.** It needs no failed lookup, a finished agent
   run on a join key (its agent span and a model call) and a recount, a few seconds later, that still
-  finds no graded call; recorded calls that all failed give N/A, never 0. A call
+  finds no graded call; recorded calls that all failed give N/A, never 0. The Agent Builder catalog
+  must also have been read and carry the tool, otherwise it is N/A. A call
   rejected for invalid arguments is not recorded, so it counts as no call. That run may carry other TOOL spans or none. Otherwise it is N/A: a run that
   is not reachable or not finished says nothing about whether the agent called the tool. The setup probe
   (`assertToolSpansReachable` in the spec's `beforeAll`) fails the run loudly when the trace

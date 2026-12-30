@@ -25,7 +25,7 @@ export const AGENT_BUILDER_SKILLS_API_PATH = '/api/agent_builder/skills';
  * so reachability is "the skill is registered OR some skill declares the tool".
  */
 export interface AgentBuilderCatalog {
-  /** False when the skills route did not answer — an unreadable catalog proves nothing. */
+  /** False when the skills route gave no list of skills — an unreadable catalog proves nothing. */
   readable: boolean;
   skillIds: string[];
   toolIds: string[];
@@ -54,7 +54,11 @@ export const readAgentBuilderCatalog = async ({
       method: 'GET',
       headers: { 'kbn-xsrf': 'true' },
     });
-    results = asSkillsResponse(response).results ?? [];
+    const listed = asSkillsResponse(response).results;
+    if (!Array.isArray(listed)) {
+      throw new Error('the reply has no `results` array');
+    }
+    results = listed;
   } catch (error) {
     readable = false;
     log.warning(
@@ -78,7 +82,7 @@ export const readAgentBuilderCatalog = async ({
     investigateRuleReachable: hasInvestigateRuleSkill || hasInvestigateRuleTool,
     evidence:
       `${AGENT_BUILDER_SKILLS_API_PATH} ${
-        readable ? `lists ${skillIds.length} skill(s)` : 'did not answer'
+        readable ? `lists ${skillIds.length} skill(s)` : 'could not be read'
       }; skill "${RULE_TUNING_INVESTIGATE_SKILL_ID}": ` +
       `${hasInvestigateRuleSkill ? 'present' : 'ABSENT'}, tool ` +
       `"${RULE_TUNING_INVESTIGATE_TOOL_ID}": ` +

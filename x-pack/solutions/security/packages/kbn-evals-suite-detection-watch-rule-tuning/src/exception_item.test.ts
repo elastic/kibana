@@ -101,3 +101,21 @@ describe('exceptionMismatch', () => {
     expect(exceptionMismatch(items, expected)).toContain(reason);
   });
 });
+
+describe('exceptionMismatch value order', () => {
+  const holding = (value: string[]) => [
+    { name: item.name, entries: [stored[0], { ...stored[1], value }] },
+  ];
+  const ordered = { name: item.name, entries: [stored[0], stored[1]] };
+
+  it('ignores the order of match_any values', () => {
+    expect(exceptionMismatch(holding(['javac', 'java']), ordered)).toBeUndefined();
+  });
+
+  it.each([[['java']], [['java', 'java']], [['java', 'javac', 'javac']], [['java', 'jar']]])(
+    'still reports %j',
+    (value) => {
+      expect(exceptionMismatch(holding(value), ordered)).toEqual(expect.any(String));
+    }
+  );
+});

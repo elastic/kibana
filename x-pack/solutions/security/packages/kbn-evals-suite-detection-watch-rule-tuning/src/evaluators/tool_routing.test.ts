@@ -72,7 +72,14 @@ const result = (over: Partial<RuleTuningVerdict> = {}): RuleTuningVerdict =>
   }) as unknown as RuleTuningVerdict;
 
 const evaluateWith = (client: EsClient, output: RuleTuningVerdict) =>
-  createToolRoutingEvaluator({ traceEsClient: client, log, recountDelayMs: 0 }).evaluate({
+  createToolRoutingEvaluator({
+    traceEsClient: client,
+    log,
+    recountDelayMs: 0,
+    fetch: (async () => ({
+      results: [{ id: 'find-security-rules', tool_ids: [RULE_TUNING_INVESTIGATE_TOOL_ID] }],
+    })) as unknown as HttpHandler,
+  }).evaluate({
     input: {},
     output,
     expected: {},
@@ -572,14 +579,26 @@ describe('createToolRoutingEvaluator with a catalog probe', () => {
     expect(res.explanation).toContain(RULE_TUNING_INVESTIGATE_TOOL_ID);
   });
 
-  it('flags a 0 as unverified when the catalog cannot be read', async () => {
+  it('is unmeasured when the catalog cannot be read', async () => {
     const res = await evaluateWithCatalog(
       failingCatalogFetch(),
       finishedWith(() => counts(41, 0))
     );
 
-    expect(res.score).toBe(0);
-    expect(res.explanation).toContain('unverified');
+    expect(res.score).toBeNull();
+    expect(res.label).toBe('unavailable');
+    expect(res.explanation).toContain('could not be read');
+  });
+
+  it('is unmeasured when there is no way to read the catalog', async () => {
+    const res = await createToolRoutingEvaluator({
+      traceEsClient: finishedWith(() => counts(41, 0)),
+      log,
+      recountDelayMs: 0,
+    }).evaluate({ input: {}, output: result(), expected: {}, metadata: undefined } as never);
+
+    expect(res.score).toBeNull();
+    expect(res.label).toBe('unavailable');
   });
 
   it('still scores 1 when the graded tool was called, without reading the catalog', async () => {

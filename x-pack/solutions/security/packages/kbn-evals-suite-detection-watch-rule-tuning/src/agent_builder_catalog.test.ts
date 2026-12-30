@@ -28,6 +28,26 @@ const failingFetch = () =>
   }) as unknown as HttpHandler;
 
 describe('readAgentBuilderCatalog', () => {
+  it.each([[{}], [undefined], [{ results: 'nope' }]])(
+    'is not readable when the reply is %j',
+    async (reply) => {
+      const catalog = await readAgentBuilderCatalog({
+        fetch: (async () => reply) as never,
+        log,
+      });
+      expect(catalog.readable).toBe(false);
+      expect(log.warning).toHaveBeenCalledWith(expect.stringContaining('results'));
+    }
+  );
+
+  it('is readable when the list is empty', async () => {
+    const catalog = await readAgentBuilderCatalog({
+      fetch: (async () => ({ results: [] })) as never,
+      log,
+    });
+    expect(catalog.readable).toBe(true);
+  });
+
   it('reads skill ids and the tools they declare', async () => {
     const catalog = await readAgentBuilderCatalog({
       fetch: fetchWith({
@@ -53,7 +73,7 @@ describe('readAgentBuilderCatalog', () => {
     const catalog = await readAgentBuilderCatalog({ fetch: failingFetch(), log });
 
     expect(catalog).toMatchObject({ readable: false, investigateRuleReachable: false });
-    expect(catalog.evidence).toContain('did not answer');
+    expect(catalog.evidence).toContain('could not be read');
   });
 
   it('counts the skill as reachable even when no skill declares its tools', async () => {

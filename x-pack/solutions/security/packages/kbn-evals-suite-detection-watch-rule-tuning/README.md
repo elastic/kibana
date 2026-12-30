@@ -203,8 +203,7 @@ behind them. A fixture with no scored repetition counts as N/A.
   span, so it counts as no call. A model that only sends invalid arguments, such as an empty list of
   alert ids, scores 0 on purpose, and the explanation says the tool "was not called".
 - `Tool Routing` scores from before failed calls were left unscored are not comparable with later ones.
-- If the Agent Builder catalog cannot be read during scoring, a missing call still scores 0 and its
-  explanation marks it as unverified.
+- If the Agent Builder catalog cannot be read during scoring, a missing call is reported as N/A.
 - A partial first trace count without a successful call is reported as N/A without a retry, so a brief shard
   failure can leave an example unmeasured.
 - A partial response to the finished-run check is not logged, so an empty debug log does not rule out a
