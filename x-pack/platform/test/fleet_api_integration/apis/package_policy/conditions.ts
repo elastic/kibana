@@ -250,7 +250,7 @@ export default function (providerContext: FtrProviderContext) {
           package: { name: PKG_NAME, version: PKG_VERSION },
         })
         .expect(400);
-      expect(body.message).to.match(/agentless/i);
+      expect(body.message).to.match(/managed integrations/i);
     });
 
     it('rejects condition on otelcol-type inputs (400)', async () => {
@@ -436,7 +436,7 @@ export default function (providerContext: FtrProviderContext) {
             package: { name: PKG_NAME, version: PKG_VERSION },
           })
           .expect(400);
-        expect(body.message).to.match(/agentless/i);
+        expect(body.message).to.match(/managed integrations/i);
       });
 
       it('fans out integration-level condition to inputs in the full agent policy', async () => {

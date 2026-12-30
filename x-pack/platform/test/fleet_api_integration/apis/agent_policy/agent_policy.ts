@@ -758,22 +758,7 @@ export default function (providerContext: FtrProviderContext) {
         });
       });
 
-      it('should return 400 if setting data output to non-local ES for agentless policy', async () => {
-        const { body: outputResponse } = await supertest
-          .post(`/api/fleet/outputs`)
-          .set('kbn-xsrf', 'xxxx')
-          .send({
-            name: 'logstash-output',
-            type: 'logstash',
-            hosts: ['test.fr:443'],
-            ssl: {
-              certificate: 'CERTIFICATE',
-              key: 'KEY',
-              certificate_authorities: ['CA1', 'CA2'],
-            },
-          })
-          .expect(200);
-
+      it('should return 400 when creating an agentless policy', async () => {
         const response = await supertest
           .post(`/api/fleet/agent_policies?sys_monitoring=false`)
           .set('kbn-xsrf', 'xxxx')
@@ -781,12 +766,11 @@ export default function (providerContext: FtrProviderContext) {
             name: 'test-agentless-policy',
             namespace: 'default',
             supports_agentless: true,
-            data_output_id: outputResponse.item.id,
           })
           .expect(400);
 
         expect(response.body.message).to.eql(
-          'Output of type "logstash" is not usable with policy "test-agentless-policy".'
+          'To create managed integrations, use the managed integrations API.'
         );
       });
 
@@ -817,7 +801,6 @@ export default function (providerContext: FtrProviderContext) {
             description: 'Test agent policy with cloud connectors enabled',
             namespace: 'default',
             monitoring_enabled: ['logs', 'metrics'],
-            supports_agentless: true,
             agentless: {
               cloud_connectors: {
                 enabled: true,
@@ -832,7 +815,6 @@ export default function (providerContext: FtrProviderContext) {
 
         expect(createdPolicy).to.have.property('id');
         expect(createdPolicy.name).to.equal('test-agent-policy-cloud-connectors');
-        expect(createdPolicy.supports_agentless).to.equal(true);
         expect(createdPolicy.agentless).to.have.property('cloud_connectors');
         expect(createdPolicy.agentless.cloud_connectors.enabled).to.equal(true);
         expect(createdPolicy.agentless.cloud_connectors.target_csp).to.equal('aws');
@@ -849,7 +831,6 @@ export default function (providerContext: FtrProviderContext) {
             description: 'Test agent policy without cloud connectors',
             namespace: 'default',
             monitoring_enabled: ['logs', 'metrics'],
-            supports_agentless: true,
             agentless: {
               cloud_connectors: {
                 enabled: false,
@@ -860,7 +841,6 @@ export default function (providerContext: FtrProviderContext) {
 
         expect(createdPolicy).to.have.property('id');
         expect(createdPolicy.name).to.equal('test-agent-policy-no-cloud-connectors');
-        expect(createdPolicy.supports_agentless).to.equal(true);
         expect(createdPolicy.agentless).to.have.property('cloud_connectors');
         expect(createdPolicy.agentless.cloud_connectors.enabled).to.equal(false);
       });
@@ -873,7 +853,6 @@ export default function (providerContext: FtrProviderContext) {
             name: 'test-agent-policy-invalid-csp',
             description: 'Test agent policy with invalid CSP target',
             namespace: 'default',
-            supports_agentless: true,
             agentless: {
               cloud_connectors: {
                 enabled: true,
@@ -1933,35 +1912,30 @@ export default function (providerContext: FtrProviderContext) {
           .expect(400);
       });
 
-      it('should return 400 if updating data output to non-local ES for agentless policy', async () => {
-        const { body: outputResponse } = await supertest
-          .post(`/api/fleet/outputs`)
+      it('should return 400 when converting an agent policy to agentless', async () => {
+        const {
+          body: { item: policy },
+        } = await supertest
+          .post(`/api/fleet/agent_policies?sys_monitoring=false`)
           .set('kbn-xsrf', 'xxxx')
           .send({
-            name: 'logstash-output',
-            type: 'logstash',
-            hosts: ['test.fr:443'],
-            ssl: {
-              certificate: 'CERTIFICATE',
-              key: 'KEY',
-              certificate_authorities: ['CA1', 'CA2'],
-            },
+            name: `test-agentless-policy-${Date.now()}`,
+            namespace: 'default',
           })
           .expect(200);
 
         const response = await supertest
-          .post(`/api/fleet/agent_policies?sys_monitoring=false`)
+          .put(`/api/fleet/agent_policies/${policy.id}`)
           .set('kbn-xsrf', 'xxxx')
           .send({
-            name: 'test-agentless-policy',
+            name: policy.name,
             namespace: 'default',
             supports_agentless: true,
-            data_output_id: outputResponse.item.id,
           })
           .expect(400);
 
         expect(response.body.message).to.eql(
-          'Output of type "logstash" is not usable with policy "test-agentless-policy".'
+          'To update managed integrations, use the managed integrations API.'
         );
       });
 

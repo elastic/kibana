@@ -22,7 +22,6 @@ export default function (providerContext: FtrProviderContext) {
   const supertest = getService('supertest');
   const kibanaServer = getService('kibanaServer');
   const fleetAndAgents = getService('fleetAndAgents');
-  const esArchiver = getService('esArchiver');
   const apiClient = new SpaceTestApiClient(supertest);
 
   const getPackagePolicyById = async (id: string) => {
@@ -958,22 +957,7 @@ export default function (providerContext: FtrProviderContext) {
       expect(response.body.message).to.eql('Cannot create policy for content only packages');
     });
 
-    it('should return 400 if setting output to non-local ES for an agentless integration', async function () {
-      const { body: outputResponse } = await supertest
-        .post(`/api/fleet/outputs`)
-        .set('kbn-xsrf', 'xxxx')
-        .send({
-          name: 'logstash-output',
-          type: 'logstash',
-          hosts: ['test.fr:443'],
-          ssl: {
-            certificate: 'CERTIFICATE',
-            key: 'KEY',
-            certificate_authorities: ['CA1', 'CA2'],
-          },
-        })
-        .expect(200);
-
+    it('should return 400 when creating an agentless integration policy', async function () {
       const response = await supertest
         .post(`/api/fleet/package_policies`)
         .set('kbn-xsrf', 'xxxx')
@@ -987,12 +971,11 @@ export default function (providerContext: FtrProviderContext) {
             version: '0.1.0',
           },
           supports_agentless: true,
-          output_id: outputResponse.item.id,
         })
         .expect(400);
 
       expect(response.body.message).to.eql(
-        'Output type "logstash" is not usable with package "with_required_variables"'
+        'To create managed integrations, use the managed integrations API.'
       );
     });
 
@@ -1471,274 +1454,6 @@ export default function (providerContext: FtrProviderContext) {
         const installationSO = await getInstallationSavedObject('unverified_content');
         expect(installationSO?.verification_status).equal('unverified');
         expect(installationSO?.verification_key_id).equal(TEST_KEY_ID);
-      });
-    });
-    it('should return 400 for custom packages deployed as agentless', async () => {
-      const testCustomIntegrationName = 'test-custom-integration';
-      await supertest
-        .post('/api/fleet/epm/custom_integrations')
-        .set('kbn-xsrf', 'xxxx')
-        .send({
-          integrationName: testCustomIntegrationName,
-          force: true,
-          datasets: [{ type: 'logs', name: testCustomIntegrationName }],
-        })
-        .expect(200);
-
-      const deletableTestPolicyRes = await apiClient.createAgentPolicy(undefined, {
-        name: `Test policy ${uuidv4()}`,
-        namespace: 'default',
-      });
-
-      const deletableTestPolicyId = deletableTestPolicyRes.item.id;
-
-      const res = await supertest
-        .post(`/api/fleet/package_policies`)
-        .set('kbn-xsrf', 'xxxx')
-        .send({
-          name: 'test agentless custom package',
-          description: '',
-          namespace: 'default',
-          policy_ids: [deletableTestPolicyId],
-          enabled: true,
-          inputs: [],
-          package: {
-            name: testCustomIntegrationName,
-            title: 'Test Custom Integration',
-            version: '1.0.0',
-          },
-          supports_agentless: true,
-        });
-
-      expect(res.statusCode).equal(400);
-      expect(res.body.message).equal(
-        'Cannot perform that action in Fleet because custom packages are not allowed to be deployed as agentless. Please choose a different deployment mode.'
-      );
-
-      // Associated agent policy that was created for agentless deployment should be deleted
-      await supertest.get(`/api/fleet/agent_policies/${deletableTestPolicyId}`).expect(404);
-    });
-    describe('Cloud Connector Integration', () => {
-      let agentPolicyWithCloudConnectorsId: string;
-      let agentPolicyWithoutCloudConnectorsId: string;
-      let fleetServerAgentPolicyId: string;
-
-      before(async () => {
-        await esArchiver.load('x-pack/platform/test/fixtures/es_archives/fleet/empty_fleet_server');
-        await apiClient.installPackage({ pkgName: 'cspm', pkgVersion: '1.0.0' });
-
-        // Create a fleet server package policy so isSecretStorageEnabled returns true.
-        // The check returns true when fleet_server package policies exist but no agents are enrolled.
-        // Without this, createCloudConnectorForPackagePolicy is never reached (it lives inside the
-        // isSecretStorageEnabled block in package_policy.ts).
-        const fleetServerPkgRes = await supertest
-          .get('/api/fleet/epm/packages/fleet_server')
-          .set('kbn-xsrf', 'xxxx')
-          .expect(200);
-        const fleetServerVersion: string = fleetServerPkgRes.body.item.version;
-
-        const fleetServerAgentPolicyRes = await supertest
-          .post('/api/fleet/agent_policies')
-          .set('kbn-xsrf', 'xxxx')
-          .send({
-            name: `Fleet Server Policy ${uuidv4()}`,
-            namespace: 'default',
-          })
-          .expect(200);
-        fleetServerAgentPolicyId = fleetServerAgentPolicyRes.body.item.id;
-
-        await supertest
-          .post('/api/fleet/package_policies')
-          .set('kbn-xsrf', 'xxxx')
-          .send({
-            force: true,
-            package: { name: 'fleet_server', version: fleetServerVersion },
-            name: `Fleet Server ${uuidv4()}`,
-            namespace: 'default',
-            policy_id: fleetServerAgentPolicyId,
-            vars: {},
-            inputs: {
-              'fleet_server-fleet-server': {
-                enabled: true,
-                vars: { custom: '' },
-                streams: {},
-              },
-            },
-          })
-          .expect(200);
-
-        // Create agent policies for cloud connector testing
-        const policy1Response = await supertest
-          .post(`/api/fleet/agent_policies`)
-          .set('kbn-xsrf', 'xxxx')
-          .send({
-            name: `Test policy with cloud connectors ${uuidv4()}`,
-            description: 'Test agent policy with cloud connectors enabled',
-            namespace: 'default',
-            monitoring_enabled: ['logs', 'metrics'],
-            agentless: {
-              cloud_connectors: {
-                enabled: true,
-                target_csp: 'aws',
-              },
-            },
-          })
-          .expect(200);
-
-        const policy2Response = await supertest
-          .post(`/api/fleet/agent_policies`)
-          .set('kbn-xsrf', 'xxxx')
-          .send({
-            name: `Test policy without cloud connectors ${uuidv4()}`,
-            description: 'Test agent policy without cloud connectors',
-            namespace: 'default',
-            monitoring_enabled: ['logs', 'metrics'],
-            agentless: {
-              cloud_connectors: {
-                enabled: false,
-              },
-            },
-          })
-          .expect(200);
-
-        agentPolicyWithCloudConnectorsId = policy1Response.body.item.id;
-        agentPolicyWithoutCloudConnectorsId = policy2Response.body.item.id;
-      });
-
-      after(async () => {
-        await supertest
-          .post(`/api/fleet/agent_policies/delete`)
-          .set('kbn-xsrf', 'xxxx')
-          .send({ agentPolicyId: agentPolicyWithCloudConnectorsId });
-        await supertest
-          .post(`/api/fleet/agent_policies/delete`)
-          .set('kbn-xsrf', 'xxxx')
-          .send({ agentPolicyId: agentPolicyWithoutCloudConnectorsId });
-        await supertest
-          .post(`/api/fleet/agent_policies/delete`)
-          .set('kbn-xsrf', 'xxxx')
-          .send({ agentPolicyId: fleetServerAgentPolicyId });
-        await esArchiver.unload(
-          'x-pack/platform/test/fixtures/es_archives/fleet/empty_fleet_server'
-        );
-      });
-
-      it('should create package policy with cloud connector when conditions are met', async () => {
-        const {
-          body: { item: packagePolicy },
-        } = await supertest
-          .post(`/api/fleet/package_policies`)
-          .set('kbn-xsrf', 'xxxx')
-          .send({
-            name: 'test-cspm-package-policy-cloud-connector',
-            description: 'Test CSPM package policy with cloud connector',
-            namespace: 'default',
-            policy_id: agentPolicyWithCloudConnectorsId,
-            supports_agentless: true,
-            supports_cloud_connector: true,
-            enabled: true,
-            inputs: [
-              {
-                type: 'cloudbeat/cis_aws',
-                enabled: true,
-                streams: [
-                  {
-                    enabled: true,
-                    data_stream: {
-                      type: 'logs',
-                      dataset: 'cspm.findings',
-                    },
-                    vars: {
-                      paths: {
-                        value: ['/tmp/test.log'],
-                        type: 'text',
-                      },
-                      'data_stream.dataset': {
-                        value: 'hello',
-                        type: 'text',
-                      },
-                      role_arn: {
-                        value: 'arn:aws:iam::123456789012:role/CloudSecurityPostureRole',
-                        type: 'text',
-                      },
-                    },
-                  },
-                ],
-              },
-            ],
-            package: {
-              name: 'cspm',
-              title: 'Cloud Security Posture Management',
-              version: '1.0.0',
-            },
-          })
-          .expect(200);
-
-        expect(packagePolicy).to.have.property('id');
-        expect(packagePolicy.name).to.equal('test-cspm-package-policy-cloud-connector');
-        expect(packagePolicy.supports_cloud_connector).to.equal(true);
-        expect(packagePolicy).to.have.property('cloud_connector_id');
-      });
-
-      it('should not create cloud connector when agent policy has cloud connectors disabled', async () => {
-        const {
-          body: { item: packagePolicy },
-        } = await supertest
-          .post(`/api/fleet/package_policies`)
-          .set('kbn-xsrf', 'xxxx')
-          .send({
-            name: 'test-cspm-package-policy-no-connector',
-            description: 'Test CSPM package policy without cloud connector',
-            namespace: 'default',
-            policy_id: agentPolicyWithoutCloudConnectorsId,
-            enabled: true,
-            inputs: [
-              {
-                type: 'cloudbeat/cis_aws',
-                enabled: true,
-                streams: [
-                  {
-                    enabled: true,
-                    data_stream: {
-                      type: 'logs',
-                      dataset: 'cspm.findings',
-                    },
-                    vars: {
-                      paths: {
-                        value: ['/tmp/test.log'],
-                        type: 'text',
-                      },
-                      'data_stream.dataset': {
-                        value: 'hello',
-                        type: 'text',
-                      },
-                      external_id: {
-                        value: {
-                          id: 'aws-external-id-secret',
-                          isSecretRef: true,
-                        },
-                        type: 'password',
-                      },
-                      role_arn: {
-                        value: 'arn:aws:iam::123456789012:role/CloudSecurityPostureRole',
-                        type: 'text',
-                      },
-                    },
-                  },
-                ],
-              },
-            ],
-            package: {
-              name: 'cspm',
-              title: 'Cloud Security Posture Management',
-              version: '1.0.0',
-            },
-          })
-          .expect(200);
-
-        expect(packagePolicy).to.have.property('id');
-        expect(packagePolicy.name).to.equal('test-cspm-package-policy-no-connector');
-        expect(packagePolicy).to.not.have.property('cloud_connector_id');
       });
     });
   });
