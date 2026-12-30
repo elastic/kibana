@@ -17,6 +17,34 @@ You can use this connector in **Agent Builder** and **Workflows**.
 
 You can create connectors in **{{stack-manage-app}} > {{connectors-ui}}**.
 
+### Get API credentials [pagerduty-mcp-api-credentials]
+
+For the **API Key** field, you need a PagerDuty **API token**. An API token is not the same as an integration key.
+
+{applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` To connect with an integration key instead, refer to [Get an integration key](#pagerduty-mcp-integration-key).
+
+1. Log in to [PagerDuty](https://www.pagerduty.com/).
+2. Go to **Integrations** > **Developer Tools** > **API Access Keys** (or **User Settings** > **API Access** in some layouts).
+3. Select **Create API User Token** (user token) or **Create Key** (general access key; requires admin). User tokens are scoped to your permissions.
+4. Enter a description (for example, `Kibana data source`) and create the token.
+5. Copy the token and store it securely. You cannot see it again after this point. Enter the token in the format `Token token=<your_token>` when configuring the connector.
+
+For more details, refer to [PagerDuty API access keys](https://support.pagerduty.com/docs/api-access-keys) and [API authentication](https://developer.pagerduty.com/docs/rest-api-v2/authentication/).
+
+### Get an integration key [pagerduty-mcp-integration-key]
+
+```{applies_to}
+serverless: preview
+stack: preview 9.7+
+```
+
+Adding an integration usually needs a PagerDuty role such as Manager or Admin.
+
+1. In PagerDuty, go to **Services** → **Service Directory** and select a service.
+2. On the **Integrations** tab, add an **Events API v2** integration.
+3. Expand the integration and copy the **Integration Key**.
+4. In {{kib}}, enter the key in the **Integration key** field when you configure the connector.
+
 ### Connector configuration [pagerduty-mcp-connector-configuration]
 
 PagerDuty connectors have the following configuration properties:
@@ -24,25 +52,24 @@ PagerDuty connectors have the following configuration properties:
 MCP Server URL
 :   The URL of the PagerDuty MCP server. Defaults to `https://mcp.pagerduty.com/mcp`.
 
-Events API URL {applies_to}`stack: preview 9.7+` {applies_to}`serverless: preview`
-:   (Optional) The URL of the PagerDuty Events API. Only used with an integration key. Defaults to `https://events.pagerduty.com/v2/enqueue`.
+Events API URL {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+`
+:   (Optional) The PagerDuty Events API URL, used only with an integration key. Defaults to `https://events.pagerduty.com/v2/enqueue`. If your PagerDuty account is in the EU service region, enter `https://events.eu.pagerduty.com/v2/enqueue`.
 
 API Key
 :   Your PagerDuty API key. Enter it in the format `Token token=YOUR_API_KEY`. Refer to [Get API credentials](#pagerduty-mcp-api-credentials) for instructions.
 
-Integration key {applies_to}`stack: preview 9.7+` {applies_to}`serverless: preview`
-:   The integration key of an Events API v2 integration on a PagerDuty service, also called the routing key. Use it instead of an API key when you only need to send events. A connector with an integration key supports only the `sendEvent` action. Refer to [Get an integration key](#pagerduty-mcp-integration-key) for instructions.
+Integration key {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+`
+:   The integration key of an Events API v2 integration on a PagerDuty service, also called the routing key. If you only need to send events, select **Integration key** as the authentication method and use this key instead of an API key. A connector with an integration key supports only the `sendEvent` action. Refer to [Get an integration key](#pagerduty-mcp-integration-key) for instructions.
 
 ## Test connectors [pagerduty-mcp-action-configuration]
 
-You can test connectors when you create or edit the connector in {{kib}}. For an integration key, the test sends a `resolve` event that matches no alert.
+You can test connectors when you create or edit the connector in {{kib}}.
+
+{applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+` With an integration key, testing the connector doesn't page anyone. The test sends a `resolve` event that matches no open alert, and PagerDuty ignores it.
 
 ## Pagerduty connector actions [pagerduty-connector-actions]
 
-The PagerDuty connector exposes the following actions. The `browse*` and `manage*` actions call tools on the PagerDuty MCP server and take a single `request` object; set `request.action` to the operation to run. The remaining actions call PagerDuty APIs directly. All actions except `sendEvent` require an API key.
-
-`sendEvent` {applies_to}`stack: preview 9.7+` {applies_to}`serverless: preview`
-:   Send an event to the PagerDuty Events API v2. Requires an integration key. Set `event_action` to `trigger` (default), `acknowledge`, or `resolve`. A `trigger` event requires a `summary`, and also accepts `source`, `severity`, `timestamp`, `component`, `group`, `class`, `links`, and `custom_details`. To acknowledge or resolve an alert, pass the `dedup_key` that the `trigger` event returned.
+The PagerDuty connector exposes the following actions. The `browse*` and `manage*` actions call tools on the PagerDuty MCP server and take a single `request` object. Set `request.action` to the operation to run. The remaining actions call PagerDuty APIs directly. All actions except `sendEvent` require an API key.
 
 `browseUsers`
 :   Read users. Use `request.action: get` to return the current PagerDuty user — the account that owns the API key — with id, name, email, summary, role, and teams. Use this to confirm which user the connector is authenticated as and to obtain your user ID and email for write actions that require the `from` parameter. Use `list` to search users by name or team.
@@ -122,6 +149,11 @@ The PagerDuty connector exposes the following actions. The `browse*` and `manage
 `callTool`
 :   Call any tool on the PagerDuty MCP server directly by name. Use this as an escape hatch when a specific tool is not yet exposed as a named action.
 
+`sendEvent` {applies_to}`serverless: preview` {applies_to}`stack: preview 9.7+`
+:   Trigger, acknowledge, or resolve a PagerDuty alert through the Events API v2. Requires an integration key. Set `event_action` to `trigger` (default), `acknowledge`, or `resolve`.
+
+    A `trigger` event requires a `summary`. It also accepts `dedup_key`, `source` (defaults to `Kibana`), `severity` (`critical`, `error`, `warning`, or `info`, with `info` as the default), `timestamp`, `component`, `group`, `class`, `links`, and `custom_details`. To acknowledge or resolve the alert, pass its `dedup_key`. If the `trigger` event doesn't set one, PagerDuty creates it and returns it in the response.
+
 ## Built-in Agent Builder skill for PagerDuty [pagerduty-mcp-agent-builder-skill]
 
 ```{applies_to}
@@ -129,7 +161,7 @@ serverless: preview
 stack: preview 9.7+
 ```
 
-When you assign a PagerDuty (MCP) connector to an Agent Builder agent, the agent also gets the built-in `connector-pagerduty` skill. With it, the agent can look up who's on call for a named schedule and list incidents, escalation policies, and users. The skill returns compact results instead of the full API response.
+When you assign a PagerDuty (MCP) connector to an Agent Builder agent, the agent also gets the built-in `connector-pagerduty` skill. With it, the agent can look up who's on call for a named schedule and list incidents, escalation policies, and users. The skill returns compact results instead of the full API response. These lookups need a connector that uses an API key.
 
 For anything else, such as finding who's on call without naming a schedule, listing teams, or creating and updating incidents, the agent uses the [connector actions](#pagerduty-connector-actions).
 
@@ -138,26 +170,3 @@ The skill runs as a workflow. It needs Elastic Workflows and the **Execute** pri
 ## Connector networking configuration [pagerduty-mcp-connector-networking-configuration]
 
 Use the [Action configuration settings](/reference/configuration-reference/alerting-settings.md#action-settings) to customize connector networking, such as proxies, certificates, or TLS settings. You can set configurations that apply to all your connectors or use `xpack.actions.customHostSettings` to set per-host configurations.
-
-## Get API credentials [pagerduty-mcp-api-credentials]
-
-To use the PagerDuty data source, you need a PagerDuty **API token**. This is not the same as an integration key used for the alerting connector.
-
-1. Log in to [PagerDuty](https://www.pagerduty.com/).
-2. Go to **Integrations** > **Developer Tools** > **API Access Keys** (or **User Settings** > **API Access** in some layouts).
-3. Select **Create API User Token** (user token) or **Create Key** (general access key; requires admin). User tokens are scoped to your permissions.
-4. Enter a description (for example, `Kibana data source`) and create the token.
-5. Copy the token and store it securely. You cannot see it again after this point. Enter the token in the format `Token token=<your_token>` when configuring the connector.
-
-For more details, refer to [PagerDuty API access keys](https://support.pagerduty.com/docs/api-access-keys) and [API authentication](https://developer.pagerduty.com/docs/rest-api-v2/authentication/).
-
-## Get an integration key [pagerduty-mcp-integration-key]
-
-```{applies_to}
-serverless: preview
-stack: preview 9.7+
-```
-
-1. In PagerDuty, go to **Services** > **Service Directory** and select a service.
-2. On the **Integrations** tab, add an **Events API v2** integration.
-3. Copy the **Integration Key**.
