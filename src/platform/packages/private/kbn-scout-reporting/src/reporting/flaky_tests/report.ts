@@ -528,7 +528,11 @@ const buildReport = async (
     );
   }
 
-  const { thresholds, frameworks } = options;
+  const { frameworks } = options;
+  const thresholds = { ...options.thresholds };
+  if (thresholds.prLookbackDays !== undefined) {
+    thresholds.prLookbackDays = Math.min(thresholds.prLookbackDays, options.lookbackDays);
+  }
   const classifications = new Set<FlakyTestClassification>(options.classifications);
   const to = options.now ?? new Date();
   const from = new Date(to.getTime() - options.lookbackDays * 24 * 60 * 60 * 1000);
@@ -731,7 +735,7 @@ const buildReport = async (
     }
   }
 
-  const prScope = pullRequestScope(scope);
+  const prScope = pullRequestScope(scope, thresholds.prLookbackDays);
   if (classifications.has('flaky') && thresholds.minFailedPRs) {
     const signal = timeoutSignal(5 * 60 * 1000);
     try {

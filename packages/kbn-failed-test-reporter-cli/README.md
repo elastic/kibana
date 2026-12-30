@@ -96,28 +96,38 @@ fails is logged, the run goes on with the next suite and exits non-zero at the e
 
 ### Failures across pull requests
 
-The scheduled report files or updates a suite issue when the suite failed in **5 distinct PRs
-in 7 days**, including a qualifying failure in the last 24 hours. This rule works independently
-of the branch thresholds. A suite that qualifies both ways gets one issue. The same issue cap,
-skip checks, comment cooldown and reopen grace period apply.
+The scheduled report files or updates a suite issue when all three conditions hold:
+
+- The suite failed in **at least 5 distinct PRs in the last 5 days**.
+- In at least 2 of those PRs, the merge base was at most 24 hours old when the suite failed.
+- At least one qualifying failure occurred in the last 24 hours. It can be on any of those PRs.
+
+Scout compares `buildkite.merge_base_timestamp` with the failure time. A PR with a missing
+timestamp can count toward the total of 5 but cannot be one of the 2 required for the age check.
+This check helps avoid filing issues for failures already fixed on the target branch.
+
+Branch rules still use 7 days. A suite that qualifies both ways gets one issue. The same issue
+cap, skip checks, comment cooldown and reopen grace period apply.
 
 Scout counts distinct `buildkite.branch` values (usually `owner:branch`) on `kibana-pull-request`
 per framework, file and describe block. Commits, retries and different tests on the same branch
 count once. This can undercount PRs when a branch is reused, for example by Renovate.
 
 Each contributing test must pass or recover in the same setup and target branch. Scout excludes
-infrastructure-only failures and breakages before checking the count and recency again.
+infrastructure-only failures and breakages before rechecking all three conditions.
 Branch filters refer to PR targets.
 
-Run `node scripts/scout discover-flaky-tests --classifications flaky --minFailedPRs 5 --prRecentHours 24`
+Run `node scripts/scout discover-flaky-tests --classifications flaky --minFailedPRs 5 --prLookbackDays 5 --prRecentHours 24`
 to generate the report locally. The CLI defaults to branch rules only. Set
 `FLAKY_TESTS_MIN_FAILED_PRS=0` to turn off this rule in CI. The scheduled job uses
+`FLAKY_TESTS_PR_LOOKBACK_DAYS` for the PR window (capped at the report window) and
 `FLAKY_TESTS_RECENT_FAILURE_HOURS` for recency.
 
-In `flaky_tests.json`, each contributing test in `flaky` records its head refs, target branches
-and latest qualifying failure in `pullRequestFailures`. Tests that qualify only through PRs
-use PR build counts and have no qualifying branch. The reporter checks the distinct PR count
-and recency again after the report cap and skip checks.
+In `flaky_tests.json`, each contributing test in `flaky` records its head refs, the subset
+that passed the merge base age check (`freshHeadRefs`), target branches and latest qualifying
+failure in `pullRequestFailures`. Tests that qualify only through PRs use PR build counts and
+have no qualifying branch. The reporter rechecks all three conditions after the report cap
+and skip checks.
 
 If PR discovery fails, Scout logs a warning and continues with branch results.
 

@@ -849,9 +849,13 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
     jest.restoreAllMocks();
   });
 
-  it.each([true, false])(
-    'keeps the branch counts when PR discovery succeeds: %s',
-    async (success) => {
+  it.each([
+    { success: true, prDays: 5, expectedDays: 5, start: '2026-09-02' },
+    { success: true, prDays: 10, expectedDays: 7, start: '2026-08-31' },
+    { success: false, prDays: 5, expectedDays: 5, start: '2026-09-02' },
+  ])(
+    'keeps the branch window with a $prDays-day PR lookback and PR discovery success=$success',
+    async ({ success, prDays, expectedDays, start }) => {
       const row = statsRow({});
       const details = { testId: 't', filePath: 'a.test.ts', owners: [], areas: [] };
       jest
@@ -862,7 +866,7 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
       jest.spyOn(queries, 'fetchTestMetadata').mockResolvedValue(new Map([['t', details]]));
       jest.spyOn(queries, 'fetchBranchStats').mockResolvedValue(activeBranchStats(['t']));
       jest.spyOn(queries, 'fetchTargetStats').mockResolvedValue(new Map());
-      jest.spyOn(queries, 'fetchTestErrors').mockResolvedValue(new Map());
+      const errors = jest.spyOn(queries, 'fetchTestErrors').mockResolvedValue(new Map());
       jest.spyOn(queries, 'fetchSampleFailures').mockResolvedValue(new Map());
       jest.spyOn(queries, 'fetchFilePipelineStats').mockResolvedValue(new Map());
       const discovery = jest.spyOn(pullRequests, 'fetchPullRequestTests');
@@ -874,6 +878,7 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
           'owner:branch-4',
           'owner:branch-5',
         ],
+        freshHeadRefs: ['owner:branch-1', 'owner:branch-2'],
         targetBranches: ['main'],
         lastFailedAt: options.now,
         skipped: false,
@@ -889,10 +894,13 @@ describe('ScoutFlakyTests.fromElasticsearch', () => {
         es,
         {
           ...options,
-          thresholds: { ...options.thresholds, minFailedPRs: 5 },
+          thresholds: { ...options.thresholds, minFailedPRs: 5, prLookbackDays: prDays },
         },
         log
       );
+      expect(data.thresholds.prLookbackDays).toBe(expectedDays);
+      expect(discovery.mock.calls[0][1].from).toEqual(new Date(start));
+      expect(errors.mock.calls[0][1].from).toEqual(new Date('2026-08-31T00:00:00Z'));
       expect(data.flaky).toMatchObject([
         { testId: 't', failedBuilds: 10, flakiestBranch: qualifyingFlakiestBranch },
       ]);

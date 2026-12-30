@@ -270,6 +270,8 @@ export const FlakyTestEntrySchema = lazySchema(() =>
         /** Errors from attempts in the builds and setups counted toward the PR rule. */
         errors: z.optional(z.array(FlakyTestErrorSchema)),
         headRefs: z.array(z.string().min(1)).min(1),
+        /** Subset with a merge base at most 24 hours old at the time of a failure. */
+        freshHeadRefs: z.optional(z.array(z.string().min(1))),
         targetBranches: z.array(z.string()),
         lastFailedAt: z.coerce.date(),
         skipped: z.boolean(),
@@ -359,6 +361,8 @@ export const FlakyTestReportThresholdsSchema = lazySchema(() =>
     minRecentFailedBuilds: z.optional(z.int().min(0)),
     /** Distinct PRs that qualify a suite independently of the branch rules. Off if absent or zero. */
     minFailedPRs: z.optional(z.int().nonnegative()),
+    /** Limit PR evidence to the last N days of the report window. */
+    prLookbackDays: z.optional(z.int().positive()),
     prRecentHours: z.optional(z.int().nonnegative()),
     /** Maximum number of tests kept per list. */
     maxTests: z.int().min(1),

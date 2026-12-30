@@ -73,6 +73,7 @@ describe('PR build histories', () => {
         build_id: 'build',
         build_number: 27,
         head_ref: 'someone:feature',
+        fresh_failure: 1,
         failed: 1,
         passed: 1,
         ran_at: scope.from.toISOString(),
@@ -98,9 +99,15 @@ describe('PR build histories', () => {
     expect(byTest.get('a')?.[0].branch).toBe('main');
     expect(byTest.get('a')?.[0].builds[0]).toMatchObject({
       headRef: 'someone:feature',
+      freshFailure: true,
       outcome: 'recovered',
     });
-    expect(buildSetupBuildsQuery(scope, ['playwright'], ['a'])).not.toContain('head_ref');
+    expect(query).toContain(
+      'fresh_failure = MAX(CASE(failed == 1 AND buildkite.merge_base_timestamp >= @timestamp - 24 hours AND buildkite.merge_base_timestamp <= @timestamp, 1, 0))'
+    );
+    const branchQuery = buildSetupBuildsQuery(scope, ['playwright'], ['a']);
+    expect(branchQuery).not.toContain('head_ref');
+    expect(branchQuery).not.toContain('merge_base_timestamp');
   });
 });
 

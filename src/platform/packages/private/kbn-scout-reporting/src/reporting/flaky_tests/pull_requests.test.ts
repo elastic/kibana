@@ -39,6 +39,7 @@ const build = (
   outcome,
   ranAt: at,
   failedAt: outcome === 'passed' ? undefined : at,
+  freshFailure: outcome !== 'passed' && buildNumber <= 2,
 });
 const setup = (builds: SetupBuild[]): SetupBuilds => ({
   branch: 'main',
@@ -52,6 +53,7 @@ const options = {
   thresholds: {
     ...DEFAULT_FLAKY_TEST_REPORT_OPTIONS.thresholds,
     minFailedPRs: 5,
+    prLookbackDays: 5,
     prRecentHours: 24,
   },
 };
@@ -73,6 +75,24 @@ describe('PR suite rule', () => {
   it('counts the union across tests, including recoveries and the recency boundary', () => {
     expect(qualify([build(2), build(1), build(3)], [build(3), build(4), build(5)])).toBe(true);
   });
+
+  it('counts two fresh PRs across tests even if a different PR supplied the recent failure', () => {
+    expect(
+      qualify(
+        [build(1, 'recovered', old), build(3)],
+        [build(2, 'recovered', old), build(4), build(5)]
+      )
+    ).toBe(true);
+  });
+
+  it('requires two distinct fresh PRs after exclusions, even across retries and tests', () => {
+    const builds = [build(1), build(3), build(4), build(5), build(6)];
+    expect(qualify(builds, [{ ...build(1), buildId: 'another' }])).toBe(false);
+    expect(qualify(builds, [{ ...build(2), freshFailure: undefined }])).toBe(false);
+    expect(qualify(builds, [build(2)], new Map([['b', new Set(['2'])]]))).toBe(false);
+    expect(qualify(builds, [build(2)])).toBe(true);
+  });
+
   it('never counts a second build, another test or a missing head ref as a fifth PR', () => {
     expect(
       qualify(
@@ -202,6 +222,8 @@ describe('PR suite rule', () => {
     expect(query.mock.calls[0][1]).toContain('buildkite.target_branch IN ("main")');
     expect(query.mock.calls[0][1]).toContain('head_refs = VALUES(buildkite.branch)');
     expect(query.mock.calls[0][1]).toContain('MV_COUNT(head_refs) >= 5');
+    expect(query.mock.calls[0][1]).toContain('MV_COUNT(fresh_refs) >= 2');
+    expect(query.mock.calls[0][1]).toContain('@timestamp >= "2026-12-16T00:00:00.000Z"');
     expect(query.mock.calls[0][1]).toContain('BY reporter.type, test.file.path, suite_name');
     expect(history.mock.calls[0][1]).toMatchObject({
       byPullRequestTarget: true,
@@ -212,6 +234,7 @@ describe('PR suite rule', () => {
     ]);
     const parsed = FlakyTestReportSchema.parse(JSON.parse(JSON.stringify(data)));
     expect(parsed.summary.totalFlaky).toBe(1);
+    expect(parsed.thresholds.prLookbackDays).toBe(5);
     expect(parsed.flaky).toMatchObject([
       {
         testId: 'a',
@@ -221,6 +244,7 @@ describe('PR suite rule', () => {
         byBranch: [],
         pullRequestFailures: {
           errors: [{ key: 'timeout', branches: ['owner:branch-1'], lastFailedAt: since }],
+          freshHeadRefs: ['owner:branch-1', 'owner:branch-2'],
           headRefs: [
             'owner:branch-1',
             'owner:branch-2',

@@ -41,6 +41,8 @@ spec:
         FLAKY_TESTS_RECENT_FAILURE_HOURS: '24'
         # Distinct PRs with a qualifying failure in the same suite, independent of branch rates.
         FLAKY_TESTS_MIN_FAILED_PRS: '5'
+        # At least two of these PRs must have a merge base at most 24h old when the suite failed.
+        FLAKY_TESTS_PR_LOOKBACK_DAYS: '5'
         # Leave out flaky tests that were skipped since
         FLAKY_TESTS_OMIT_SKIPPED_TESTS: 'true'
         # Refresh the suite issues of suites flaky again: a comment with the new numbers on new

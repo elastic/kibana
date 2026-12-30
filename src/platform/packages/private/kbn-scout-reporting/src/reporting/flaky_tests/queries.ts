@@ -150,11 +150,16 @@ const anyFailureFilter = (frameworks: readonly TestFramework[]): string =>
     .map((model) => model.failureFilter)
     .join(' OR ')})`;
 
+// Compare each failure to its own merge base before grouping retries into builds.
+const FRESH_MERGE_BASE =
+  'buildkite.merge_base_timestamp >= @timestamp - 24 hours AND buildkite.merge_base_timestamp <= @timestamp';
+
 // Only fetch full histories for suites that can still qualify before exclusions.
 export const buildPullRequestCandidatesQuery = (
   scope: FlakyTestQueryScope,
   frameworks: readonly TestFramework[],
   minimum: number,
+  minimumFresh: number,
   since: Date
 ): string =>
   [
@@ -162,8 +167,11 @@ export const buildPullRequestCandidatesQuery = (
     `WHERE ${[...scopeClauses(scope), anyFailureFilter(frameworks), 'test.file.path IS NOT NULL', 'test.id IS NOT NULL'].join(' AND ')}`,
     'EVAL suite_name = TRIM(COALESCE(suite.title.keyword, ""))',
     `EVAL suite_name = CASE(suite_name == ${quoteEsqlString(UNKNOWN_SUITE_TITLE)}, "", suite_name)`,
-    'STATS head_refs = VALUES(buildkite.branch), test_ids = VALUES(test.id), last_failure = MAX(@timestamp) BY reporter.type, test.file.path, suite_name',
-    `WHERE MV_COUNT(head_refs) >= ${minimum} AND last_failure >= ${quoteEsqlString(since.toISOString())}`,
+    'STATS head_refs = VALUES(buildkite.branch),' +
+      ` fresh_refs = VALUES(CASE(${FRESH_MERGE_BASE}, buildkite.branch, NULL)),` +
+      ' test_ids = VALUES(test.id), last_failure = MAX(@timestamp) BY reporter.type, test.file.path, suite_name',
+    `WHERE MV_COUNT(head_refs) >= ${minimum} AND MV_COUNT(fresh_refs) >= ${minimumFresh}` +
+      ` AND last_failure >= ${quoteEsqlString(since.toISOString())}`,
     'KEEP reporter.type, test.file.path, suite_name, test_ids',
     'RENAME reporter.type AS framework, test.file.path AS file_path',
     `LIMIT ${ESQL_ROW_LIMIT}`,
@@ -762,6 +770,9 @@ export const buildSetupBuildsQuery = (
       ...judged.eval,
     ].join(', ')}`,
     'STATS failed = MAX(failed), passed = MAX(passed), ran_at = MIN(@timestamp),' +
+      (scope.byPullRequestTarget
+        ? ` fresh_failure = MAX(CASE(failed == 1 AND ${FRESH_MERGE_BASE}, 1, 0)),`
+        : '') +
       ' failed_at = MAX(CASE(failed == 1, @timestamp, NULL)),' +
       ' failed_days_ago = VALUES(CASE(failed == 1, days_ago, NULL))' +
       ` BY test.id, ${judged.by}, setup, buildkite.build.id, buildkite.build.number` +
@@ -829,6 +840,7 @@ export const fetchSetupBuilds = async (
           passed: number;
           ran_at: string;
           head_ref?: string;
+          fresh_failure?: number;
           failed_at: string | null;
           failed_days_ago?: number | number[] | null;
         }>(es, buildSetupBuildsQuery(scope, frameworks, batch), scope.signal),
@@ -864,7 +876,9 @@ export const fetchSetupBuilds = async (
       setupBuilds.builds.push({
         buildId: record.build_id,
         buildNumber: record.build_number,
-        ...(record.head_ref ? { headRef: record.head_ref } : {}),
+        ...(record.head_ref
+          ? { headRef: record.head_ref, freshFailure: record.fresh_failure === 1 }
+          : {}),
         outcome: buildOutcome(record),
         ranAt: new Date(record.ran_at),
         failedAt: record.failed_at === null ? undefined : new Date(record.failed_at),

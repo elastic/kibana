@@ -178,6 +178,7 @@ describe('reportFlakySuiteIssues', () => {
     ...flakyTest({ testId, title: testId, byBranch: [], flakiestBranch: undefined }),
     pullRequestFailures: {
       headRefs: branches.map((id) => `owner:branch-${id}`),
+      freshHeadRefs: branches.slice(0, 2).map((id) => `owner:branch-${id}`),
       targetBranches: ['main'],
       lastFailedAt,
       skipped,
@@ -186,6 +187,7 @@ describe('reportFlakySuiteIssues', () => {
   const prReport = (...tests: ReturnType<typeof flakyTest>[]) => {
     const report = flakyReport(tests);
     report.thresholds.minFailedPRs = 5;
+    report.thresholds.prLookbackDays = 5;
     return report;
   };
 
@@ -196,7 +198,8 @@ describe('reportFlakySuiteIssues', () => {
     expect(summary.counts.created).toBe(1);
     expect(github.createIssue).toHaveBeenCalledTimes(1);
     const body = github.createIssue.mock.calls[0][1];
-    expect(body).toContain('**5 distinct PRs**');
+    expect(body).toContain('**5 distinct PRs** over the last 5 days.');
+    expect(body).toContain('In 4 of those PRs, the merge base was at most 24 hours old');
     expect(body).toContain('No failure messages were recorded for this suite.');
     expect(readFlakySuiteIssueMetadata(body)).toMatchObject({
       'suite.testIds': ['a', 'b'],
@@ -276,7 +279,9 @@ describe('reportFlakySuiteIssues', () => {
       const summary = await run(github, { report });
       expect(summary.actions).toMatchObject([{ action: 'updated', reopened: state === 'closed' }]);
       expect(github.createIssue).not.toHaveBeenCalled();
-      expect(github.addIssueComment.mock.calls[0][1]).toContain('**5 distinct PRs**');
+      expect(github.addIssueComment.mock.calls[0][1]).toContain(
+        '**5 distinct PRs** over the last 5 days. In 2 of those PRs'
+      );
     }
     const github = createGithubApi([
       suiteIssue(42, { state: 'closed', closed_at: '2026-09-09T01:00:00Z' }),
@@ -295,6 +300,17 @@ describe('reportFlakySuiteIssues', () => {
     await run(github, { report });
     expect(github.createIssue).toHaveBeenCalledTimes(1);
     expect(github.createIssue.mock.calls[0][1]).not.toContain('distinct PRs');
+  });
+
+  it('rechecks distinct PRs with a recent merge base after excluding skipped tests', async () => {
+    const github = createGithubApi();
+    const test = prTest('a', [1, 2, 3, 4, 5]);
+    test.pullRequestFailures.freshHeadRefs = ['owner:branch-1'];
+    const report = prReport(test, prTest('b', [1, 2], true));
+    await run(github, { report });
+    expectNoWrites(github);
+    await run(github, { report, omitSkippedTests: false });
+    expect(github.createIssue.mock.calls[0][1]).toContain('In 2 of those PRs');
   });
 
   it('does not refresh an issue when the only recent PR failure was skipped', async () => {

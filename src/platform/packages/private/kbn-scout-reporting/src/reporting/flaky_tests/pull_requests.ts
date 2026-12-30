@@ -25,6 +25,8 @@ import {
 } from './queries';
 import type { FlakyTestEntry, FlakyTestReport, TestFramework } from './schema';
 
+const MIN_FRESH_PRS = 2;
+
 interface Candidate {
   framework: TestFramework;
   file_path: string;
@@ -51,6 +53,7 @@ export const pullRequestContribution = (
   if (breakages.some(({ ongoing }) => ongoing)) return;
   const excluded = new Set(breakages.flatMap(({ builds }) => builds.map(({ buildId }) => buildId)));
   const headRefs = new Set<string>();
+  const freshHeadRefs = new Set<string>();
   const targets = new Set<string>();
   const failed = new Set<string>();
   const buildsBySetup = new Map<string, string[]>();
@@ -58,9 +61,10 @@ export const pullRequestContribution = (
   let lastFailedAt: Date | undefined;
   for (const { branch, setup, builds } of setups) {
     if (!builds.some(({ outcome }) => outcome !== 'failed')) continue;
-    for (const { buildId, headRef, failedAt } of builds) {
+    for (const { buildId, headRef, failedAt, freshFailure } of builds) {
       if (!headRef || !failedAt || excluded.has(buildId) || infra.has(buildId)) continue;
       headRefs.add(headRef);
+      if (freshFailure) freshHeadRefs.add(headRef);
       targets.add(branch);
       failed.add(buildId);
       const ids = buildsBySetup.get(setup) ?? [];
@@ -74,6 +78,7 @@ export const pullRequestContribution = (
   return {
     failures: {
       headRefs: [...headRefs].sort(),
+      freshHeadRefs: [...freshHeadRefs].sort(),
       targetBranches: [...targets].sort(),
       lastFailedAt,
       skipped: false,
@@ -97,16 +102,16 @@ export const qualifiesOnPullRequests = (failures: readonly Failures[], rule: Rul
   return (
     minimum > 0 &&
     failures.some(({ lastFailedAt }) => lastFailedAt >= since) &&
-    new Set(failures.flatMap(({ headRefs }) => headRefs)).size >= minimum
+    new Set(failures.flatMap(({ headRefs }) => headRefs)).size >= minimum &&
+    new Set(failures.flatMap(({ freshHeadRefs }) => freshHeadRefs ?? [])).size >= MIN_FRESH_PRS
   );
 };
 
-export const pullRequestScope = ({
-  from,
-  to,
-  branches,
-}: FlakyTestQueryScope): FlakyTestQueryScope => ({
-  from,
+export const pullRequestScope = (
+  { from, to, branches }: FlakyTestQueryScope,
+  lookbackDays?: number
+): FlakyTestQueryScope => ({
+  from: lookbackDays ? new Date(to.getTime() - lookbackDays * 24 * 3600000) : from,
   to,
   branches,
   pipelines: ['kibana-pull-request'],
@@ -133,6 +138,7 @@ export const fetchPullRequestTests = async (
       scope,
       frameworks,
       rule.thresholds.minFailedPRs ?? 0,
+      MIN_FRESH_PRS,
       recentSince(rule)
     ),
     signal

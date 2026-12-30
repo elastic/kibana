@@ -894,10 +894,19 @@ const testsTable = (suite: FlakySuite, report: FlakyTestReport): string => {
   );
 };
 
-const pullRequestSummary = (suite: FlakySuite, report: FlakyTestReport): string | undefined =>
-  suite.tests.some((test) => test.pullRequestFailures)
-    ? `Failed in **${failedPullRequests(suite)} distinct PRs** over the last ${report.window.lookbackDays} days.`
-    : undefined;
+const pullRequestSummary = (suite: FlakySuite, report: FlakyTestReport): string | undefined => {
+  if (!suite.tests.some((test) => test.pullRequestFailures)) return;
+  const days = report.thresholds.prLookbackDays ?? report.window.lookbackDays;
+  const fresh = new Set(
+    suite.tests.flatMap((test) => test.pullRequestFailures?.freshHeadRefs ?? [])
+  );
+  return (
+    `Failed in **${failedPullRequests(suite)} distinct PRs** over the last ${plural(days, 'day')}.` +
+    (fresh.size
+      ? ` In ${fresh.size} of those PRs, the merge base was at most 24 hours old when the suite failed.`
+      : '')
+  );
+};
 
 /**
  * `1 flaky test in [\`Default status alert\`](…):`, then the table of the suite's tests, and a

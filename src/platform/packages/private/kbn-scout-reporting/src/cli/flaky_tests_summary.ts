@@ -287,6 +287,10 @@ export const displaySummary = (
   const flakyByFramework = formatCounts(summary.flakyByFramework);
   const flakyByBranch = formatCounts(summary.flakyByBranch);
 
+  const prRule =
+    thresholds.minFailedPRs && scope.classifications.includes('flaky')
+      ? `\n          PR rule per suite : ${thresholds.minFailedPRs} distinct PRs in ${thresholds.prLookbackDays ?? window.lookbackDays}d, at least 2 with a merge base at most 24h old at failure`
+      : '';
   const panel = new CliTable3();
   panel.push(
     [{ content: 'Flaky tests summary', hAlign: 'center' }],
@@ -315,7 +319,7 @@ export const displaySummary = (
           Min fail rate     : ${formatRate(
             thresholds.minFailRate
           )} (failed / all builds on the branch)
-          Recent builds     : ${recentBuildsLine(thresholds)}${thresholds.minFailedPRs && scope.classifications.includes('flaky') ? `\n          PR rule per suite : ${thresholds.minFailedPRs} distinct PRs` : ''}
+          Recent builds     : ${recentBuildsLine(thresholds)}${prRule}
           Max tests         : ${thresholds.maxTests} per list
           Flaky                = qualifying test with at least one pass or in-run retry recovery
           Consistently failing = qualifying test that never passed in the window
