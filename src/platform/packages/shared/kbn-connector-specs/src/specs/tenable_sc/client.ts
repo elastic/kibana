@@ -73,7 +73,7 @@ export const scRequest = async <T>(ctx: ActionContext, opts: ScRequestOptions): 
     })
     .catch(withVendorMessage(opts.action));
   if (body.error_code !== 0) {
-    throw new Error(`Tenable Security Center ${opts.action} failed: ${body.error_msg}`);
+    throw new Error(`${opts.action} failed: ${body.error_msg}`);
   }
   return body.response as T;
 };

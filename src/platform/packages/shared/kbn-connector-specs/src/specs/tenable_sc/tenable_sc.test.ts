@@ -126,7 +126,7 @@ describe('Tenable Security Center connector', () => {
       });
       await expect(
         scRequest(ctx, { action: 'getPlugin', method: 'GET', path: '/plugin/1' })
-      ).rejects.toThrow('Tenable Security Center getPlugin failed: Invalid filter.');
+      ).rejects.toThrow(/^getPlugin failed: Invalid filter\.$/);
     });
 
     it('rethrows a request that never got an answer as it is, once', async () => {
