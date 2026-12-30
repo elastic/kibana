@@ -12,12 +12,14 @@ import type {
   SavedObjectsClientContract,
 } from '@kbn/core/server';
 import { ApiKeyType } from '../config';
-import type { ConcreteTaskInstance, TaskInstance } from '../task';
+import type { TaskInstance } from '../task';
 import { getApiKeyAndUserScope } from '../lib/api_key_utils';
 import type {
+  ApiKeyFakeRequestSource,
   ApiKeyInvalidationSource,
   ApiKeySOFields,
   ApiKeyStrategy,
+  GetApiKeyForFakeRequestOpts,
   GrantApiKeysOpts,
   InvalidationTarget,
 } from './api_key_strategy';
@@ -36,14 +38,18 @@ export class EsApiKeyStrategy implements ApiKeyStrategy {
     return getApiKeyAndUserScope(taskInstances, request, security, opts);
   }
 
-  getApiKeyForFakeRequest(taskInstance: ConcreteTaskInstance): string | undefined {
-    const record = recordTaskRunCredentialUsage(taskInstance);
-    if (taskInstance.apiKey) {
+  getApiKeyForFakeRequest(
+    source: ApiKeyFakeRequestSource,
+    opts?: GetApiKeyForFakeRequestOpts
+  ): string | undefined {
+    const record =
+      opts?.recordTelemetry === false ? () => {} : recordTaskRunCredentialUsage(source);
+    if (source.apiKey) {
       record('es_api_key', 'config');
     } else {
       record('none', 'not_set');
     }
-    return taskInstance.apiKey;
+    return source.apiKey;
   }
 
   getApiKeyIdsForInvalidation(source: ApiKeyInvalidationSource): InvalidationTarget[] {

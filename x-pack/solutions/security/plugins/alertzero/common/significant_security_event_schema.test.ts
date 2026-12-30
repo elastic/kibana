@@ -531,6 +531,66 @@ describe('significantSecurityEventAttachmentDataSchema', () => {
         expect(write({ hosts: ['build-host'] })).toBe(true);
         expect(write(oversized)).toBe(false);
       });
+
+      describe('with a validation', () => {
+        const rows = {
+          hosts: ['build-host'],
+          users: ['svc-deploy'],
+          hits: [
+            {
+              id: 'evt-1',
+              index: 'logs-endpoint.events.process-default',
+              timestamp: '2026-01-01T00:30:00.000Z',
+            },
+          ],
+        };
+        const validation = {
+          outcome: 'suspected',
+          severity: 'high',
+          reason_code: 'attack',
+          verdict: 'needs_more_work',
+          reason: 'A service unit is written from a temporary path.',
+        };
+        const readMatch = (unlinkedMatch: unknown) =>
+          significantSecurityEventAttachmentReadSchema.parse(withUnlinkedMatch(unlinkedMatch))
+            .hunt_result?.tier2?.behaviors[0].unlinked_match;
+
+        it('reads it as stored, beside the rows', () => {
+          expect(readMatch({ ...rows, validation })).toEqual({ ...rows, validation });
+        });
+
+        it('reads a reason of 600 characters', () => {
+          const longest = { ...validation, reason: 'r'.repeat(600) };
+
+          expect(readMatch({ ...rows, validation: longest })).toEqual({
+            ...rows,
+            validation: longest,
+          });
+        });
+
+        it.each([
+          ['an outcome this build does not name', { ...validation, outcome: 'cleared' }],
+          ['a reason longer than 600 characters', { ...validation, reason: 'r'.repeat(601) }],
+          ['no reason code', { outcome: 'needs_review', severity: 'low' }],
+          ['a value that is not an object', 'suspected'],
+        ])('drops one with %s and keeps the hosts, users and rows', (_name, invalid) => {
+          expect(readMatch({ ...rows, validation: invalid })).toEqual(rows);
+        });
+
+        it('keeps it when the rows are invalid', () => {
+          expect(readMatch({ ...oversized, validation })).toEqual({ validation });
+        });
+
+        it('rejects an invalid one on write', () => {
+          const write = (value: unknown) =>
+            significantSecurityEventAttachmentDataSchema.safeParse(
+              withUnlinkedMatch({ ...rows, validation: value })
+            ).success;
+
+          expect(write(validation)).toBe(true);
+          expect(write({ ...validation, reason: 'r'.repeat(601) })).toBe(false);
+        });
+      });
     });
   });
 
