@@ -87,11 +87,12 @@ serverless: preview
 stack: preview 9.7+
 ```
 
-Use this method when {{sn}} verifies a JWT that {{kib}} signs with your private key.
+Use this method to connect as one {{sn}} user without a sign-in step. {{kib}} signs a JSON Web Token (JWT) with your private key and sends it to {{sn}}, with the client ID and client secret, to get an access token.
 
 1. [Create an RSA key pair and add its certificate to {{sn}}](/reference/connectors-kibana/servicenow-action-type.md#servicenow-itsm-connector-prerequisites-rsa-key).
 2. [Create an OAuth JWT API endpoint with a JWT Verifiers Map](/reference/connectors-kibana/servicenow-action-type.md#servicenow-itsm-connector-prerequisites-endpoint).
-3. Copy the client ID and client secret of the endpoint, and the key ID of the JWT Verifiers Map.
+3. Copy the **Client ID** and **Client Secret** of the endpoint, and the **Kid** value of the JWT Verifiers Map.
+4. Verify that the {{sn}} user you plan to connect as has the roles listed in [Prerequisites](#servicenow-search-prerequisites).
 
 ### Connector configuration [servicenow-search-connector-configuration]
 
@@ -145,16 +146,16 @@ Client secret
 :   The client secret of the OAuth JWT endpoint.
 
 JWT verifier key ID
-:   The key ID of the JWT Verifiers Map.
+:   The **Kid** value of the JWT Verifiers Map.
 
 User identifier
-:   The value of the user field that you selected for the endpoint. For example, if you selected **Email**, enter the email address of the {{sn}} user.
+:   The {{sn}} user that the connector acts as. Enter the value of the user field that you selected for the endpoint. For example, if you selected **Email**, enter that user's email address.
 
 Private key (PEM)
-:   The RSA private key that matches the certificate in {{sn}}.
+:   The RSA private key that matches the certificate in {{sn}}. Upload it as a `.pem` or `.key` file.
 
 Private key passphrase
-:   (Optional) The passphrase of the private key.
+:   (Optional) The passphrase of the private key. Enter it if the key is encrypted.
 
 #### Basic authentication
 ```{applies_to}
