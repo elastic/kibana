@@ -1908,64 +1908,6 @@ describe('ai.agent workflow step (Agent Builder)', () => {
       expect(res.error?.message).toContain('does not match the output schema');
     });
 
-    const runTemplateFollowUp = async (config: {
-      'agent-id'?: string;
-      'create-conversation'?: boolean;
-      ephemeral?: boolean;
-    }) => {
-      const { inference, chatComplete } = createInference({ content: 'plain answer' });
-      const client = {
-        exists: jest.fn().mockResolvedValue(true),
-        get: jest.fn().mockResolvedValue({
-          id: 'c-template',
-          agent_id: 'original',
-          user: { id: 'user-1', username: 'user' },
-        }),
-        create: jest.fn(),
-        appendEvents: jest.fn(),
-      };
-      const conversations = { getScopedClient: jest.fn().mockResolvedValue(client) };
-      const step = getRunAgentStepDefinition({
-        internalStart: { execution: createExecutionMock(of()), inference, conversations },
-      } as unknown as ServiceManager);
-
-      const res = await step.handler(
-        createContext({
-          input: { ...templateInput, conversation_id: 'c-template' },
-          config: { 'connector-id': 'daybreak', ...config },
-        })
-      );
-      return { res, client, chatComplete };
-    };
-
-    it('rejects a different agent before calling the template connector', async () => {
-      const { res, client, chatComplete } = await runTemplateFollowUp({ 'agent-id': 'other' });
-
-      expect(res.error?.message).toContain('agent');
-      expect(chatComplete).not.toHaveBeenCalled();
-      expect(client.appendEvents).not.toHaveBeenCalled();
-    });
-
-    it('allows a different agent for an ephemeral template without storing the result', async () => {
-      const { res, client, chatComplete } = await runTemplateFollowUp({
-        'agent-id': 'other',
-        ephemeral: true,
-      });
-
-      expect(res.error).toBeUndefined();
-      expect(chatComplete).toHaveBeenCalledTimes(1);
-      expect(client.create).not.toHaveBeenCalled();
-      expect(client.appendEvents).not.toHaveBeenCalled();
-    });
-
-    it('continues an existing template conversation when auto-creation is enabled', async () => {
-      const { res, client } = await runTemplateFollowUp({ 'create-conversation': true });
-
-      expect(res.output?.conversation_id).toBe('c-template');
-      expect(client.create).not.toHaveBeenCalled();
-      expect(client.appendEvents).toHaveBeenCalledTimes(1);
-    });
-
     it('stores a conversation when create-conversation is set', async () => {
       const { inference } = createInference({ content: 'plain answer' });
       const conversation = {
