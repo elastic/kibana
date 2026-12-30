@@ -69,7 +69,7 @@ import {
 } from './lib/telemetry/detection_snapshot_contributor';
 import { createMaintenanceStateStore } from './lib/maintenance/state_store';
 import { createMaintenanceSystemRequest } from './lib/maintenance/system_request';
-import { mayDiscoveryCreateRules } from './lib/maintenance/discovery_handover';
+import { mayDiscoveryCreateRules, normalizeHandover } from './lib/maintenance/discovery_handover';
 import { significantEventsRouteRepository } from './routes';
 import type {
   GetScopedClients,
@@ -284,7 +284,9 @@ export class SignificantEventsPlugin implements Plugin<
       this.logger,
       isDiscoveryEnabled,
       async (space) =>
-        mayDiscoveryCreateRules(await maintenanceStateStore.readState(asSpaceId(space)))
+        mayDiscoveryCreateRules(await maintenanceStateStore.readState(asSpaceId(space))),
+      async (space) =>
+        normalizeHandover((await maintenanceStateStore.readState(asSpaceId(space)))?.handover).state
     );
     this.knowledgeIndicatorService = knowledgeIndicatorService;
     this.getScopedClients = async ({
@@ -956,6 +958,7 @@ export class SignificantEventsPlugin implements Plugin<
     };
 
     return {
+      isDiscoveryEnabled: this.config.discovery.enabled,
       retireDiscovery: (params) => getMaintenanceService().retireDiscovery(params),
       purgeDiscovery: (params) => getMaintenanceService().purgeDiscovery(params),
       getKnowledgeIndicatorReader: ({ spaceId }) =>
