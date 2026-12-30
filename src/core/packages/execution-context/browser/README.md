@@ -1,12 +1,10 @@
 # @kbn/core-execution-context-browser
 
-Browser-side execution context helps Kibana associate **HTTP requests** with a meaningful “where did this come from?” context (app/page/entity). Core includes this context in the `x-kbn-context` header on `core.http.fetch(...)` requests so the server can propagate it (for example into Elasticsearch `x-opaque-id` for slow log tracing).
+Execution context identifies the app, page and saved object behind a request. It lets you trace a slow Elasticsearch query back to a dashboard and even the panel that issued it.
 
-This package contains the **public contract types** for `core.executionContext` in the browser. The common data shape is `KibanaExecutionContext` from [`@kbn/core-execution-context-common`](../common).
+## Set the page context
 
-## How to set it (recommended)
-
-Use the `useExecutionContext` hook from `@kbn/kibana-react-plugin/public` in your React components.
+Use [`useExecutionContext`](/src/platform/plugins/shared/kibana_react/public/use_execution_context/use_execution_context.ts) to set the page's [KibanaExecutionContext](/src/core/packages/execution-context/common/src/types.ts). Give `page` a stable name such as `sessionView` and put the Discover session ID in `id`.
 
 ```ts
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
@@ -22,52 +20,22 @@ const ctx: KibanaExecutionContext = {
 useExecutionContext(core.executionContext, ctx);
 ```
 
-Notes:
-- `page` should be a **stable logical unit** (don’t embed ids in `page`; use `id` for identifiers).
-- The hook clears on unmount; Core also clears the context when the current app changes.
+The hook clears the context on unmount. [Core](src/execution_context_service.ts) also resets it to the app defaults when the app changes. [Spaces](/x-pack/platform/plugins/shared/spaces/public/plugin.tsx) keeps `space` in sync with the active space.
 
-## Nested context with `child` (embeddables/components)
+## Identify a nested component
 
-If you already have a parent context (e.g. from an app), add a child context for a nested component:
-
-```ts
-import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
-
-const parent: KibanaExecutionContext = {
-  type: 'application',
-  name: 'dashboard',
-  page: 'view',
-  id: dashboardId,
-};
-
-const ctx: KibanaExecutionContext = {
-  ...parent,
-  child: { type: 'visualization', name: embeddableType, id: embeddableId },
-};
-```
-
-This pattern is used in e.g. ML embeddables: [`use_embeddable_execution_context.ts`](../../../../../x-pack/platform/plugins/shared/ml/public/embeddables/common/use_embeddable_execution_context.ts).
-
-## Per-request context (for a single `http.fetch`)
-
-You can attach a per-request context that will be merged with the current global context:
+Keep the parent context and put the component's `type`, `name` and `id` in `child`, as [ML embeddables](/x-pack/platform/plugins/shared/ml/public/embeddables/common/use_embeddable_execution_context.ts) do. If only one request needs that context, pass it in `HttpFetchOptions.context`:
 
 ```ts
 await core.http.fetch('/api/my_plugin/do_something', {
-  context: { type: 'myPlugin', name: 'doSomething', id: entityId },
+  context: {
+    child: { type: 'visualization', name: embeddableType, id: embeddableId },
+  },
 });
 ```
 
-## Space id (`space`)
+[HTTP](../../http/browser-internal/src/fetch.ts) calls `withGlobalContext` to merge those fields over the current context without changing it. The merge is shallow: a supplied `child` replaces the existing one.
 
-`KibanaExecutionContext.space` is the active space id. In the browser, the Spaces plugin keeps it in sync by calling `core.executionContext.set({ space })`, so most plugins shouldn’t need to set it themselves.
+Keep values short and omit sensitive data, especially in `description` and `meta`. Core [URI-encodes the JSON](src/execution_context_container.ts) for the `x-kbn-context` header and truncates it at 1,024 encoded characters. If the [server](../server/README.md) can't decode or parse the result, it loses the entire browser context.
 
-## Keep it small
-
-The `x-kbn-context` header is URI-encoded JSON and is size-limited. Keep context values small and avoid sensitive data (especially in `description` and `meta`).
-
-## Entry points
-
-- `@kbn/core-execution-context-browser`: public API.
-- `@kbn/core-execution-context-browser/internal`: Core implementation.
-- `@kbn/core-execution-context-browser/mocks`: test doubles.
+The [package root](index.ts) exports the public contract types. Core uses [`/internal`](internal.ts); tests can import `executionContextServiceMock` from [`@kbn/core-execution-context-browser/mocks`](mocks.ts).
