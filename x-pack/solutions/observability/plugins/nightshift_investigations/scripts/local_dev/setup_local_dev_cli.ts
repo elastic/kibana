@@ -282,20 +282,16 @@ const checkSandboxCredential = async (
   }
 };
 
-const setUpKibana = async ({
+const setUpSpace = async ({
   log,
   flags,
-  orca,
   redactor,
   configChangedAt,
-  freshRelay,
 }: {
   log: ToolingLog;
   flags: Flags;
-  orca: OrcaConnection;
   redactor: Redactor;
   configChangedAt?: number;
-  freshRelay: boolean;
 }) => {
   const kibanaUrl = await resolveKibanaBaseUrl(flags.kibanaUrl).catch(() => flags.kibanaUrl);
   const auths = getKibanaAuths(flags);
@@ -322,7 +318,25 @@ const setUpKibana = async ({
     redactor,
   });
   await enableNightshiftSpace({ kibana, elasticsearch, isServerlessProject, log });
+  return { kibana, kibanaUrl };
+};
 
+const setUpKibana = async ({
+  log,
+  flags,
+  orca,
+  redactor,
+  configChangedAt,
+  freshRelay,
+}: {
+  log: ToolingLog;
+  flags: Flags;
+  orca: OrcaConnection;
+  redactor: Redactor;
+  configChangedAt?: number;
+  freshRelay: boolean;
+}) => {
+  const { kibana, kibanaUrl } = await setUpSpace({ log, flags, redactor, configChangedAt });
   const saved = await saveOrcaConnector(kibana, orca);
   log.success(`ORCA connector ${ORCA_CONNECTOR_ID} ${saved}`);
   if (await updateInvestigatorConnectors(kibana, 'add')) {
@@ -459,6 +473,16 @@ run(
         await remove({ log, flags, redactor });
         return;
       }
+      if (rawFlags['space-only']) {
+        if (rawFlags['dry-run']) {
+          log.info(
+            `Would bind the default space to Nightshift service accounts on ${flags.kibanaUrl}`
+          );
+          return;
+        }
+        await setUpSpace({ log, flags, redactor });
+        return;
+      }
       const { sandbox, orca } = flags.river
         ? getRiverConnections(log, flags.orcaUrl)
         : await readSecrets(log, redactor);
@@ -508,7 +532,15 @@ run(
       and points Kibana at sandbox-api through River's proxy with credential placeholders.
     `,
     flags: {
-      boolean: ['dry-run', 'skip-connector', 'connector-only', 'remove', 'skip-relay', 'river'],
+      boolean: [
+        'dry-run',
+        'space-only',
+        'skip-connector',
+        'connector-only',
+        'remove',
+        'skip-relay',
+        'river',
+      ],
       string: ['kibana-url', 'kibana-auth', 'es-url', 'kibana-config', 'orca-url'],
       default: {
         'orca-url': ORCA_URL,
@@ -518,6 +550,7 @@ run(
       },
       help: `
         --dry-run         Print the config block, secrets redacted, and change nothing
+        --space-only      Only bind the default space to the Nightshift service accounts for demo data
         --skip-connector  Only write the config block, for when Kibana is not running yet
         --connector-only  Only set Kibana up (space, connector), for after --skip-connector
         --skip-relay      Do not run the Relay dev container or set xpack.actions.relay.url

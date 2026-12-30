@@ -9,7 +9,13 @@ import { delay, of } from 'rxjs';
 import { ChatEventType } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { PluginInitializerContext } from '@kbn/core/server';
-import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import { coreMock, httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
+import type { InferenceServerStart } from '@kbn/inference-plugin/server';
+import type { SearchInferenceEndpointsPluginStart } from '@kbn/search-inference-endpoints/server';
+import {
+  NIGHTSHIFT_DEFAULT_MODELS,
+  NIGHTSHIFT_DETECTION_TRIAGER_INFERENCE_FEATURE_ID,
+} from '@kbn/significant-events-schema';
 import type { TriagerMode } from '../../../common/detection_triage';
 import { configSchema } from '../../config';
 import type { AccountScope } from '../../lib/engine/account_scope';
@@ -55,11 +61,17 @@ const example = wrapReading({
 if (example.dropped) throw new Error(example.note);
 const signal = example.signal;
 
-const setup = (mode: TriagerMode, agentBuilder?: AgentBuilderPluginStart) => {
+const setup = (
+  mode: TriagerMode,
+  agentBuilder?: AgentBuilderPluginStart,
+  searchInferenceEndpoints?: SearchInferenceEndpointsPluginStart
+) => {
   const readNewest = jest.fn().mockResolvedValue([signal]);
   const response = httpServerMock.createResponseFactory();
   const request = httpServerMock.createKibanaRequest();
   const accountRequest = httpServerMock.createKibanaRequest();
+  const { savedObjects, uiSettings } = coreMock.createStart();
+  const getConnectorById = jest.fn().mockResolvedValue({ connectorId: 'default-connector' });
   const account: Pick<
     DetectionAccountService,
     'assertServiceAccountActsForSpace' | 'asDetectionEngineAccount'
@@ -86,9 +98,13 @@ const setup = (mode: TriagerMode, agentBuilder?: AgentBuilderPluginStart) => {
       get: () => configSchema.validate({ triager: { spaceModes: { [SPACE]: mode } } }),
     } as PluginInitializerContext['config'],
     agentBuilder,
-    loggingSystemMock.createLogger()
+    loggingSystemMock.createLogger(),
+    { getConnectorById } as unknown as InferenceServerStart,
+    savedObjects,
+    uiSettings,
+    searchInferenceEndpoints
   );
-  return { route, response, readNewest, request };
+  return { route, response, readNewest, request, accountRequest, getConnectorById };
 };
 
 describe('TriagerReplayRoute', () => {
@@ -147,7 +163,7 @@ describe('TriagerReplayRoute', () => {
       service_account_id: ACCOUNT_ID,
       configuration: { instructions: 'edited', tools: [] },
     });
-    const { route, response, request } = setup('judge', {
+    const { route, response, request, accountRequest, getConnectorById } = setup('judge', {
       agents: {
         getRegistry: async () => ({ get: getAgent }),
       },
@@ -166,11 +182,16 @@ describe('TriagerReplayRoute', () => {
       jest.useRealTimers();
     }
 
+    expect(getConnectorById).toHaveBeenCalledWith(
+      NIGHTSHIFT_DEFAULT_MODELS.detectionTriager,
+      accountRequest
+    );
     expect(executeAgent).toHaveBeenCalledWith(
       expect.objectContaining({
         request,
         params: expect.objectContaining({
           agentId: 'nightshift.detection-triager',
+          connectorId: 'default-connector',
           nextInput: expect.objectContaining({
             attachments: [
               expect.objectContaining({
@@ -231,6 +252,44 @@ describe('TriagerReplayRoute', () => {
         ],
       }),
     });
+  });
+
+  it('uses the endpoint configured for the detection triager feature', async () => {
+    const executeAgent = jest.fn().mockResolvedValue({ events$: of() });
+    const getForFeature = jest.fn().mockResolvedValue({
+      endpoints: [{ connectorId: 'configured-triager-connector' }],
+    });
+    const { route, accountRequest } = setup(
+      'judge',
+      {
+        agents: {
+          getRegistry: async () => ({
+            get: async () => ({ service_account_id: ACCOUNT_ID, configuration: {} }),
+          }),
+        },
+        execution: { executeAgent },
+      } as unknown as AgentBuilderPluginStart,
+      {
+        features: {
+          get: (id: string) =>
+            id === NIGHTSHIFT_DETECTION_TRIAGER_INFERENCE_FEATURE_ID ? {} : undefined,
+        },
+        endpoints: { getForFeature },
+      } as unknown as SearchInferenceEndpointsPluginStart
+    );
+
+    await route.handle();
+
+    expect(getForFeature).toHaveBeenCalledWith(
+      NIGHTSHIFT_DETECTION_TRIAGER_INFERENCE_FEATURE_ID,
+      accountRequest,
+      { onlyReturnConfigured: true }
+    );
+    expect(executeAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: expect.objectContaining({ connectorId: 'configured-triager-connector' }),
+      })
+    );
   });
 
   it.each([undefined, 'different-account'])(

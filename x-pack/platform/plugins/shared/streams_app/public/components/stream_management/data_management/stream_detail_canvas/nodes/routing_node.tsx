@@ -19,6 +19,7 @@ import {
   type UseEuiTheme,
   EuiBadge,
   EuiHorizontalRule,
+  EuiScreenReaderOnly,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { Position, type NodeProps } from '@xyflow/react';
@@ -37,13 +38,7 @@ const diagnosticsTitle = i18n.translate('xpack.streams.canvas.routingNode.diagno
   defaultMessage: 'The last save rejected this routing. Open it to fix the rules.',
 });
 
-function RoutingDiagnosticsIcon({
-  diagnostics,
-  dataTestSubj,
-}: {
-  diagnostics: string[];
-  dataTestSubj: string;
-}) {
+function RoutingDiagnosticsIcon({ dataTestSubj }: { dataTestSubj: string }) {
   return (
     <EuiIconTip
       type="error"
@@ -53,11 +48,6 @@ function RoutingDiagnosticsIcon({
       content={
         <>
           <p>{diagnosticsTitle}</p>
-          <ul>
-            {diagnostics.map((message, index) => (
-              <li key={index}>{message}</li>
-            ))}
-          </ul>
         </>
       }
     />
@@ -67,9 +57,16 @@ function RoutingDiagnosticsIcon({
 // Between EUI's thin (1px) and thick (2px) borders.
 const ROUTING_SEPARATOR_WIDTH = '1.5px';
 
-const getRoutingRowStyle = (euiTheme: UseEuiTheme['euiTheme']) => css`
+const getRoutingRowStyle = (euiTheme: UseEuiTheme['euiTheme'], rule: RoutingNodeRule) => css`
   padding-left: ${euiTheme.size.xs};
   border-top: ${ROUTING_SEPARATOR_WIDTH} solid ${euiTheme.border.color};
+  ${
+    rule.diagnostics
+      ? `
+  color: ${euiTheme.colors.textDanger};
+  border-left: ${euiTheme.border.width.thick} solid ${euiTheme.colors.borderStrongDanger};`
+      : ''
+  }
   &:first-child {
     border-top: 0;
   }
@@ -83,6 +80,10 @@ const DEFAULT_RULE_LABEL = i18n.translate('xpack.streams.canvas.routingNode.defa
   defaultMessage: 'default',
 });
 
+const INVALID_RULE_LABEL = i18n.translate('xpack.streams.canvas.routingNode.invalidRuleLabel', {
+  defaultMessage: 'Invalid rule',
+});
+
 const getRuleLabel = (rule: RoutingNodeRule, index: number) =>
   rule.isCatchAll ? DEFAULT_RULE_LABEL : `${RULE_PREFIX} ${index}`;
 
@@ -91,6 +92,11 @@ function RoutingRuleRow({ rule, id }: { rule: RoutingNodeRule; id: number }) {
 
   const tooltipContent = (
     <>
+      {rule.diagnostics ? (
+        <EuiText size="m" color="danger">
+          <code>{INVALID_RULE_LABEL}</code>
+        </EuiText>
+      ) : null}
       <EuiText size="m">
         <code>{rule.label}</code>
       </EuiText>
@@ -133,18 +139,17 @@ function RoutingRuleRow({ rule, id }: { rule: RoutingNodeRule; id: number }) {
         <EuiFlexItem grow={false}>
           <EuiToolTip content={tooltipContent}>
             <EuiText tabIndex={0}>
-              <strong>{getRuleLabel(rule, id)}</strong>
+              <span>
+                <strong>{getRuleLabel(rule, id)}</strong>
+                {rule.diagnostics ? (
+                  <EuiScreenReaderOnly>
+                    <span>{`(${INVALID_RULE_LABEL})`}</span>
+                  </EuiScreenReaderOnly>
+                ) : null}
+              </span>
             </EuiText>
           </EuiToolTip>
         </EuiFlexItem>
-        {rule.diagnostics ? (
-          <EuiFlexItem grow={false}>
-            <RoutingDiagnosticsIcon
-              diagnostics={rule.diagnostics}
-              dataTestSubj="streamsCanvasRoutingRuleDiagnostics"
-            />
-          </EuiFlexItem>
-        ) : null}
         {rule.action === 'copy' ? (
           <EuiFlexItem grow={false}>
             <EuiText color="subdued">
@@ -216,10 +221,7 @@ export function RoutingNode({ id, data, selected, dragging }: NodeProps<RoutingN
               </EuiFlexItem>
               {data.diagnostics ? (
                 <EuiFlexItem grow={false}>
-                  <RoutingDiagnosticsIcon
-                    diagnostics={data.diagnostics}
-                    dataTestSubj="streamsCanvasRoutingNodeDiagnostics"
-                  />
+                  <RoutingDiagnosticsIcon dataTestSubj="streamsCanvasRoutingNodeDiagnostics" />
                 </EuiFlexItem>
               ) : null}
             </EuiFlexGroup>
@@ -227,8 +229,8 @@ export function RoutingNode({ id, data, selected, dragging }: NodeProps<RoutingN
           <EuiFlexItem grow>
             <EuiFlexGroup gutterSize="none" direction="column">
               {data.rules.map((rule, index) => (
-                <EuiFlexItem css={getRoutingRowStyle(euiTheme)}>
-                  <RoutingRuleRow key={rule.handleId} rule={rule} id={index + 1} />
+                <EuiFlexItem key={rule.handleId} css={getRoutingRowStyle(euiTheme, rule)}>
+                  <RoutingRuleRow rule={rule} id={index + 1} />
                 </EuiFlexItem>
               ))}
             </EuiFlexGroup>
