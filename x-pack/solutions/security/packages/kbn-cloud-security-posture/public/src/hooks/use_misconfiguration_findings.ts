@@ -13,6 +13,7 @@ import {
   buildMisconfigurationsFindingsQuery,
   getMisconfigurationAggregationCount,
 } from '@kbn/cloud-security-posture-common/utils/findings_query_builders';
+import { normalizeFindingSource } from '@kbn/cloud-security-posture-common/utils/normalize_finding_source';
 import {
   type EntityStoreEuidApi,
   useEntityStoreEuidApi,
@@ -95,7 +96,7 @@ export const useMisconfigurationFindings = (options: UseCspOptions) => {
       return {
         count: getMisconfigurationAggregationCount(aggregations?.count.buckets),
         rows: hits.hits.map((finding) => {
-          const source = finding._source;
+          const source = finding._source && normalizeFindingSource(finding._source);
           return {
             rule: source?.rule,
             resource: source?.resource,
