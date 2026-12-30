@@ -43,6 +43,7 @@ import type {
 } from '@kbn/core/server';
 import { Frequency } from '@kbn/rrule';
 import type { ReportingStore } from '../store';
+import { IncompleteSearchError } from '../store/incomplete_search_error';
 import { SavedReport } from '../store';
 import type { ScheduledReportType } from '../../types';
 import { EmailNotificationService } from '../../services/notifications/email_notification_service';
@@ -1298,7 +1299,12 @@ describe('Run Scheduled Report Task', () => {
           })
         ).run();
 
-        expect(result).toEqual({ state: {}, runAt: new Date(occurrence.getTime() + 3_600_000) });
+        expect(result).toEqual({
+          state: {},
+          runAt: new Date(occurrence.getTime() + 3_600_000),
+          // The report is still processing, so the run must not count as a success.
+          taskRunError: expect.any(Error),
+        });
       });
 
       it('returns the occurrence after the new one when the schedule can not be read for 55 minutes', async () => {
@@ -1630,10 +1636,13 @@ describe('Run Scheduled Report Task', () => {
         expect(store.addReport).not.toHaveBeenCalled();
       });
 
-      it('looks again before creating a report when Elasticsearch is unavailable', async () => {
+      it.each([
+        ['Elasticsearch is unavailable', new EsErrors.ConnectionError('es')],
+        ['the search was incomplete', new IncompleteSearchError('shards')],
+      ])('looks again before creating a report when %s', async (_, error) => {
         store.findInterruptedScheduledReport = jest
           .fn()
-          .mockRejectedValueOnce(new EsErrors.ConnectionError('es'))
+          .mockRejectedValueOnce(error)
           .mockResolvedValue(thisSavedReport);
 
         const result = (await (await createRunner({ state: {} })).run()) as {

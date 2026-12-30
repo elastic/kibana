@@ -138,19 +138,19 @@ describe('Task Manager behavior that report render retries rely on', () => {
 
   describe('a recurring task that hands back or reschedules', () => {
     const schedule: RruleSchedule = { rrule: { freq: Frequency.HOURLY, interval: 1, tzid: 'UTC' } };
-    // Set per test, as starting Elasticsearch can take the suite into the next hour.
-    let topOfHour: Date;
+    // Set per test, a few minutes ago, so that the next occurrence is not due while the test runs.
+    let occurrence: Date;
     let nextOccurrence: Date;
 
     beforeEach(() => {
-      topOfHour = new Date(Math.floor(Date.now() / 3_600_000) * 3_600_000);
-      nextOccurrence = new Date(topOfHour.getTime() + 3_600_000);
+      occurrence = new Date(Math.floor(Date.now() / 60_000) * 60_000 - 5 * 60_000);
+      nextOccurrence = new Date(occurrence.getTime() + 3_600_000);
     });
 
     it('keeps its state between runs and takes the explicit runAt the finished run returns', async () => {
       mockRun.mockClear();
       mockRuns.length = 0;
-      const occurrenceRunAt = topOfHour.getTime();
+      const occurrenceRunAt = occurrence.getTime();
       mockRun
         // A reschedule moves the task's runAt away from the occurrence.
         .mockImplementationOnce(() => ({
@@ -174,7 +174,7 @@ describe('Task Manager behavior that report render retries rely on', () => {
         params: {},
         state: {},
         schedule,
-        runAt: topOfHour,
+        runAt: occurrence,
       });
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(2));
 
@@ -204,7 +204,7 @@ describe('Task Manager behavior that report render retries rely on', () => {
         params: {},
         state: {},
         schedule,
-        runAt: topOfHour,
+        runAt: occurrence,
       });
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(2));
 
@@ -214,7 +214,7 @@ describe('Task Manager behavior that report render retries rely on', () => {
 
     it('moves on to the next occurrence with its old state when a run throws', async () => {
       mockRun.mockClear();
-      const state = { reportId: 'report-1', resumeAt: topOfHour.getTime() };
+      const state = { reportId: 'report-1', resumeAt: occurrence.getTime() };
       mockRun.mockImplementationOnce(() => {
         throw new Error('boom');
       });
@@ -224,7 +224,7 @@ describe('Task Manager behavior that report render retries rely on', () => {
         params: {},
         state,
         schedule,
-        runAt: topOfHour,
+        runAt: occurrence,
       });
       await waitFor(() => expect(mockRun).toHaveBeenCalledTimes(1));
 

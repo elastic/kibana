@@ -33,6 +33,7 @@ import { errorLogger } from './error_logger';
 import { SCHEDULED_REPORT_SAVED_OBJECT_TYPE } from '../../saved_objects';
 import type { HandBackResult, PrepareJobResults } from './run_report';
 import { RunReportTask } from './run_report';
+import { IncompleteSearchError } from '../store/incomplete_search_error';
 import { ScheduledReport } from '../store/scheduled_report';
 import { InterruptedReportError } from './interrupted_report_error';
 import { NoAttemptsLeftError } from './no_attempts_left_error';
@@ -275,7 +276,10 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
       return { jobId, isAlreadyFinished: true, ...(isFailed ? { finalError: error } : {}) };
     } catch {
       const claimRetry = this.getUnsavedFailureRetry(error, pending, taskInstance);
-      return { jobId, ...(claimRetry ? { claimRetry } : { isAlreadyFinished: true }) };
+      return {
+        jobId,
+        ...(claimRetry ? { claimRetry } : { isAlreadyFinished: true, finalError: error }),
+      };
     }
   }
 
@@ -308,7 +312,10 @@ export class RunScheduledReportTask extends RunReportTask<ScheduledReportTaskPar
         pending = orphan && { ...orphan, nextRunAt };
       } catch (failedToFind) {
         // Without an answer, a new report could be the second one of the occurrence.
-        if (isRetryableEsClientError(failedToFind)) {
+        if (
+          failedToFind instanceof IncompleteSearchError ||
+          isRetryableEsClientError(failedToFind)
+        ) {
           return this.getSearchRetry(failedToFind, taskInstance, scheduledReport.id, {
             occurrenceRunAt,
             searchUntil,

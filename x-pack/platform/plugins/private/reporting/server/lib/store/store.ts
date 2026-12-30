@@ -24,6 +24,7 @@ import type { Report } from '.';
 import { SavedReport } from '.';
 import type { ReportingCore } from '../..';
 import type { ReportTaskParams } from '../tasks';
+import { IncompleteSearchError } from './incomplete_search_error';
 import { IlmPolicyManager } from './ilm_policy_manager';
 import { MIGRATION_VERSION } from './report';
 import { rollDataStreamIfRequired } from './rollover';
@@ -267,7 +268,11 @@ export class ReportingStore {
     runAt: Date;
   }): Promise<SavedReport | undefined> {
     const client = await this.getClient();
-    const { hits } = await client.search<ReportSource>({
+    const {
+      hits,
+      _shards: shards,
+      timed_out: isTimedOut,
+    } = await client.search<ReportSource>({
       index: REPORTING_DATA_STREAM_WILDCARD,
       size: 1,
       seq_no_primary_term: true,
@@ -285,6 +290,11 @@ export class ReportingStore {
 
     const [hit] = hits.hits;
     if (!hit?._source) {
+      if (isTimedOut || shards?.failed) {
+        throw new IncompleteSearchError(
+          `The search for an interrupted run of scheduled report ${scheduledReportId} was incomplete`
+        );
+      }
       return undefined;
     }
 
