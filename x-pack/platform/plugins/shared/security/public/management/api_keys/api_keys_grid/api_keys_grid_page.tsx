@@ -32,6 +32,7 @@ import { Route } from '@kbn/shared-ux-router';
 
 import { ApiKeysCpsCallout } from './api_keys_cps_callout';
 import { ApiKeysEmptyPrompt } from './api_keys_empty_prompt';
+import { getApiKeysEsQuery } from './api_keys_search_query';
 import { ApiKeysTable, categorizeAggregations } from './api_keys_table';
 import type { QueryFilters } from './api_keys_table';
 import { InvalidateProvider } from './invalidate_provider';
@@ -63,39 +64,6 @@ const DEFAULT_TABLE_STATE: ApiKeysTableState = {
 };
 
 const PLUS_SIGN_REGEX = /[+]/g;
-
-type SearchBarQueryContainer = ReturnType<typeof EuiSearchBar.Query.toESQuery>;
-
-/**
- * Turns an exact match on the creation date (e.g. `creation:'2024-01-01'`) into a range covering that whole day.
- */
-export const expandCreationDateMatch = (
-  clause: SearchBarQueryContainer
-): SearchBarQueryContainer => {
-  const { bool, match } = clause;
-
-  if (match && 'creation' in match) {
-    // EUI builds the value as date math rounded to the search granularity, e.g. `2024-01-01T00:00:00Z||/d`.
-    // In a range query `gte` rounds it down to the start of that day and `lte` rounds it up to its end.
-    const { creation } = match as { creation: string };
-    return { range: { creation: { gte: creation, lte: creation } } };
-  }
-
-  if (!bool) {
-    return clause;
-  }
-
-  const { must, must_not: mustNot, should } = bool;
-  return {
-    ...clause,
-    bool: {
-      ...bool,
-      ...(must && { must: must.map(expandCreationDateMatch) }),
-      ...(mustNot && { must_not: mustNot.map(expandCreationDateMatch) }),
-      ...(should && { should: should.map(expandCreationDateMatch) }),
-    },
-  };
-};
 
 const createApiKeyButtonLabel = i18n.translate(
   'xpack.security.management.apiKeys.table.createButton',
@@ -132,9 +100,7 @@ export const APIKeysGridPage: FunctionComponent<APIKeysGridPageProps> = ({ cpsMa
   >([]);
 
   const [state, queryApiKeysAndAggregations] = useAsyncFn((tableStateArgs: ApiKeysTableState) => {
-    const queryContainer = expandCreationDateMatch(
-      EuiSearchBar.Query.toESQuery(tableStateArgs.query)
-    );
+    const queryContainer = getApiKeysEsQuery(tableStateArgs.query);
 
     // Enhance the query to support partial matches for name and owner field
     if (queryContainer.bool?.must) {

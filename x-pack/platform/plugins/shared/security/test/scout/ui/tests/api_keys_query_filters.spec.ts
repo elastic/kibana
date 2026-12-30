@@ -22,8 +22,17 @@ const MANAGED_BY_METADATA_KEY = 'my api key';
 const MANAGED_BY_NAME_KEY = 'Alerting: Managed';
 const EXPIRED_KEY = 'test_api_key';
 const OWN_KEY = 'test_user_api_key';
+const EARLIER_KEY = 'test_created_earlier';
+const LATER_KEY = 'test_created_later';
 
-const SEEDED_KEYS = [CROSS_CLUSTER_KEY, MANAGED_BY_METADATA_KEY, MANAGED_BY_NAME_KEY, EXPIRED_KEY];
+const SEEDED_KEYS = [
+  CROSS_CLUSTER_KEY,
+  MANAGED_BY_METADATA_KEY,
+  MANAGED_BY_NAME_KEY,
+  EXPIRED_KEY,
+  EARLIER_KEY,
+  LATER_KEY,
+];
 
 test.describe('API keys grid filtering', { tag: tags.stateful.classic }, () => {
   test.beforeAll(async ({ esClient }) => {
@@ -161,5 +170,40 @@ test.describe('API keys grid filtering', { tag: tags.stateful.classic }, () => {
     await apiKeys.search('"api"');
     await expect(apiKeys.rowByName(OWN_KEY)).toBeVisible();
     await expect(apiKeys.rowByName(MANAGED_BY_METADATA_KEY)).toBeVisible();
+  });
+
+  test('narrows the grid by creation date from the search bar', async ({
+    pageObjects,
+    esClient,
+  }) => {
+    const apiKeys = pageObjects.apiKeys;
+    const getCreation = async (id: string) => {
+      const response = await esClient.security.getApiKey({ id });
+      return response.api_keys[0].creation;
+    };
+
+    const earlierKey = await esClient.security.createApiKey({ name: EARLIER_KEY });
+    const earlierCreation = await getCreation(earlierKey.id);
+
+    // Keys created within the same millisecond could not be told apart by the search.
+    await expect.poll(() => Date.now()).toBeGreaterThan(earlierCreation);
+
+    const laterKey = await esClient.security.createApiKey({ name: LATER_KEY });
+    const laterCreation = await getCreation(laterKey.id);
+    expect(laterCreation).toBeGreaterThan(earlierCreation);
+
+    const cutoff = new Date(laterCreation).toISOString();
+
+    await test.step('`>=` keeps the key created at the cutoff', async () => {
+      await apiKeys.search(`creation>='${cutoff}'`);
+      await expect(apiKeys.rowByName(EARLIER_KEY)).toBeHidden();
+      await expect(apiKeys.rowByName(LATER_KEY)).toBeVisible();
+    });
+
+    await test.step('`<` keeps the key created before the cutoff', async () => {
+      await apiKeys.search(`creation<'${cutoff}'`);
+      await expect(apiKeys.rowByName(LATER_KEY)).toBeHidden();
+      await expect(apiKeys.rowByName(EARLIER_KEY)).toBeVisible();
+    });
   });
 });

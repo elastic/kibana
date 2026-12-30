@@ -17,6 +17,7 @@ import {
   EuiBasicTable,
   EuiButton,
   EuiButtonEmpty,
+  EuiCode,
   EuiFilterButton,
   EuiFlexGroup,
   EuiFlexItem,
@@ -323,6 +324,17 @@ export const ApiKeysTable: FunctionComponent<ApiKeysTableProps> = ({
                 },
               },
             },
+          }}
+          hint={{
+            content: (
+              <EuiText size="s" data-test-subj="apiKeysSearchHint">
+                <FormattedMessage
+                  id="xpack.security.management.apiKeys.table.searchHint"
+                  defaultMessage="To search by creation date, use {example}. Dates are in UTC."
+                  values={{ example: <EuiCode>{"creation>='2024-01-01'"}</EuiCode> }}
+                />
+              </EuiText>
+            ),
           }}
           filters={filters}
           onChange={onSearchChange}
