@@ -6,6 +6,8 @@
  */
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+import { DAY_MS, HOUR_MS } from '../../../../common/time';
+import { shortenHistoryQueries } from '../../strategies/known_failures/compile_known_failure_query';
 import {
   readColumnNames,
   runEsqlQuery,
@@ -23,15 +25,20 @@ import {
 import { GROUNDING_BOUNDS } from '../grounding_limits';
 import { fitSummaryToBudget } from '../fit_grounding_result';
 import { createEvidenceRowReference } from '../evidence_row_reference';
-import { toSeriesDigest } from './series_digest';
+import { toHistoryDigest, toSeriesDigest } from './series_digest';
 import type {
   ColumnGroup,
+  GroundingError,
   GroundingOutcome,
+  HistoryRead,
   LogExample,
   LogPattern,
   LogSummary,
   PatternsState,
   ResolvedScope,
+  SeriesRead,
+  ShorterHistoryOutcome,
+  SummaryOutcome,
 } from '../types';
 
 type ReadRun = Extract<GroundingRun, { result: 'read' }>;
@@ -42,6 +49,8 @@ const EXAMPLE_FIELDS = ['service.name', 'trace.id', 'transaction.id', 'http.requ
 
 interface Aggregates {
   total: number;
+  /** Lines that meet the scope's `failing` pairs; only a totals read of such a scope has it. */
+  reach?: { failing: number; ref: string; query: string };
   withoutField?: number;
   firstSeen?: string;
   lastSeen?: string;
@@ -77,8 +86,20 @@ const spanOf = (firsts: string[], lasts: string[]): { firstSeen?: string; lastSe
 const toAggregates = (run: ReadRun, contextFields: string[] = []): Aggregates => {
   const records = toRecords(run.table);
   const counts = records.map(({ count }) => (typeof count === 'number' ? count : 0));
+  const failingCounts = records.flatMap(({ failing }) =>
+    typeof failing === 'number' ? failing : []
+  );
   return {
     total: counts.reduce((sum, count) => sum + count, 0),
+    ...(failingCounts.length > 0
+      ? {
+          reach: {
+            failing: failingCounts.reduce((sum, count) => sum + count, 0),
+            ref: createEvidenceRowReference({ query: run.query, index: 1 }),
+            query: run.query,
+          },
+        }
+      : {}),
     ...spanOf(
       records.flatMap(({ first_seen: seen }) => asText(seen) ?? []),
       records.flatMap(({ last_seen: seen }) => asText(seen) ?? [])
@@ -117,11 +138,12 @@ const toAggregates = (run: ReadRun, contextFields: string[] = []): Aggregates =>
  * cut at its limit, and counts a line once per value of a multi-value field.
  */
 const withExactCounts = (grouping: Aggregates, counted: ReadRun): Aggregates => {
-  const { total, firstSeen, lastSeen } = toAggregates(counted);
+  const { total, reach, firstSeen, lastSeen } = toAggregates(counted);
   const [{ without_field: withoutField } = {}] = toRecords(counted.table);
   return {
     ...grouping,
     total,
+    ...(reach === undefined ? {} : { reach }),
     firstSeen,
     lastSeen,
     ...(typeof withoutField === 'number' && withoutField > 0 ? { withoutField } : {}),
@@ -140,7 +162,7 @@ const groupColumns = (names: string[]): ColumnGroup[] => {
   return [...groups].map(([prefix, grouped]) => ({ prefix, names: grouped }));
 };
 
-const toError = ({ message }: GroundingFailure): GroundingOutcome<LogSummary> => ({
+const toError = ({ message }: GroundingFailure): GroundingError => ({
   status: 'error',
   reason: message,
 });
@@ -156,6 +178,7 @@ export const summarizeLogs = async ({
   esClient,
   logger,
   abortSignal,
+  historyAbortSignal,
 }: {
   scope: ResolvedScope;
   /** The text column to group; the scope's own text filter, `message` or `body.text` when left out. */
@@ -163,7 +186,15 @@ export const summarizeLogs = async ({
   esClient: ElasticsearchClient;
   logger: Logger;
   abortSignal?: AbortSignal;
-}): Promise<GroundingOutcome<LogSummary>> => {
+  historyAbortSignal?: AbortSignal;
+}): Promise<SummaryOutcome> => {
+  // Started with the first lines read and awaited on every path, so a failed read keeps the series
+  // and the history. Both run beside the lines, so the answer waits no longer than the slowest.
+  // A named field is a second look at the same item, whose first look returned both already.
+  const seriesReading: ReturnType<typeof readSeriesAndHistory> =
+    field === undefined
+      ? readSeriesAndHistory({ scope, esClient, logger, abortSignal, historyAbortSignal })
+      : Promise.resolve({ series: { partial: false }, history: undefined });
   const newest = await runGrounding({
     esClient,
     logger,
@@ -172,7 +203,9 @@ export const summarizeLogs = async ({
     label: 'summary newest lines',
     abortSignal,
   });
-  if (newest.result === 'error') return toError(newest);
+  if (newest.result === 'error') {
+    return { ...toError(newest), ...toPartialSeriesRead(await seriesReading) };
+  }
   const columnNames = (newest.table.columns ?? []).map(({ name }) => name);
   const hasTimestamp = columnNames.includes('@timestamp');
   const namedField =
@@ -185,7 +218,9 @@ export const summarizeLogs = async ({
   if (namedField === undefined) {
     // The newest lines may all lack a text column that older lines carry, so ask the mapping.
     const mapped = await readColumnNames({ scope, esClient, logger, abortSignal });
-    if ('result' in mapped) return toError(mapped);
+    if ('result' in mapped) {
+      return { ...toError(mapped), ...toPartialSeriesRead(await seriesReading) };
+    }
     mappedFields = TEXT_FIELD_FALLBACKS.filter((name) => mapped.names.includes(name));
     discoveryPartial = mapped.partial;
   }
@@ -239,17 +274,25 @@ export const summarizeLogs = async ({
     discoveryPartial ||= grouping.aggregates.partial;
     return fallback;
   };
-  const [{ textField, grouping }, series] = await Promise.all([
-    readText(),
-    readSeries({ scope, esClient, logger, abortSignal }),
-  ]);
-  if ('status' in grouping) return grouping;
+  const [{ textField, grouping }, sideReads] = await Promise.all([readText(), seriesReading]);
+  const { series } = sideReads;
+  // The series and history were read next to the lines: a failed lines read or an empty window keeps them.
+  const seriesRead = toSeriesRead(sideReads);
+  if ('status' in grouping) {
+    return grouping.status === 'error' || grouping.status === 'empty'
+      ? { ...grouping, ...toPartialSeriesRead(sideReads) }
+      : grouping;
+  }
 
   const { aggregates, state } = grouping;
   const partial = newest.partial || discoveryPartial || aggregates.partial || series.partial;
   // A projection with only null cells also has no populated columns. Use the count, not the names.
   if (aggregates.total === 0) {
-    return { status: 'empty', ...(partial ? { partial: true as const } : {}) };
+    return {
+      status: 'empty',
+      ...(partial ? { partial: true as const } : {}),
+      ...seriesRead,
+    };
   }
   // A summary of a field the agent names is another read of the item, so it gets its own refs.
   const evidenceId =
@@ -270,6 +313,16 @@ export const summarizeLogs = async ({
   }));
   const summary: LogSummary = {
     total: aggregates.total,
+    ...(aggregates.reach === undefined
+      ? {}
+      : {
+          failing: aggregates.reach.failing,
+          reach_ref: aggregates.reach.ref,
+          ...(scope.origin.type === 'source' && aggregates.reach.query !== aggregates.query
+            ? { reach_query: aggregates.reach.query }
+            : {}),
+          ...(scope.reachPopulation && { reach_population: scope.reachPopulation }),
+        }),
     ...(aggregates.withoutField !== undefined
       ? { lines_without_field: aggregates.withoutField }
       : {}),
@@ -282,8 +335,7 @@ export const summarizeLogs = async ({
     ...(state === 'unavailable' ? { examples } : {}),
     columns: groupColumns(suggestions),
     columns_omitted: columnNames.length - suggestions.length,
-    ...(series.digest ? { series: { ...series.digest, buckets_omitted: 0 } } : {}),
-    ...(series.error ? { series_error: series.error } : {}),
+    ...seriesRead,
     ...(scope.origin.type === 'source' ? { query: aggregates.query } : {}),
   };
   return {
@@ -409,24 +461,145 @@ const readAggregates = async ({
   return toError(examples);
 };
 
+interface SideReadParams {
+  scope: ResolvedScope;
+  esClient: ElasticsearchClient;
+  logger: Logger;
+  abortSignal?: AbortSignal;
+  historyAbortSignal?: AbortSignal;
+}
+
+interface SeriesReading {
+  digest?: NonNullable<ReturnType<typeof toSeriesDigest>>;
+  error?: string;
+  partial: boolean;
+}
+
+/** The series and the history of an item, read together beside its lines. */
+const readSeriesAndHistory = async (
+  params: SideReadParams
+): Promise<{ series: SeriesReading; history: HistoryRead['history'] }> => {
+  const [series, history] = await Promise.all([
+    readSeries(params),
+    readHistory({ ...params, abortSignal: params.historyAbortSignal ?? params.abortSignal }),
+  ]);
+  return { series, history };
+};
+
+/**
+ * The digest of the matches per whole hour before the change, from the hours the source had data.
+ * It is never a guess: a read that fails, is partial or has no hour left says so with a reason,
+ * and the lines and the series are kept. An item planned with a series but no history (an older
+ * case, or a query too long to store) says so too; an item with neither says nothing.
+ */
+const readHistory = async ({
+  scope,
+  esClient,
+  logger,
+  abortSignal,
+  historyAbortSignal,
+}: SideReadParams): Promise<HistoryRead['history']> => {
+  const { history } = scope;
+  if (history === undefined) {
+    return scope.origin.type === 'evidence' && scope.seriesQuery !== undefined
+      ? { not_measured: true, reason: 'no_plan' }
+      : undefined;
+  }
+  const [counts, dataStart] = await Promise.all(
+    [
+      { query: history.query, label: 'summary history' },
+      { query: history.dataStartQuery, label: 'summary data start' },
+    ].map(({ query, label }) =>
+      runEsqlQuery({
+        esClient,
+        logger,
+        toQuery: () => query,
+        label,
+        abortSignal,
+      })
+    )
+  );
+  const timedOut = [counts, dataStart].find(
+    (run) => run.result === 'error' && run.reason === 'timeout'
+  );
+  if (historyAbortSignal?.aborted) {
+    return { not_measured: true, reason: 'timed_out' };
+  }
+  if (timedOut?.result === 'error') {
+    return { not_measured: true, reason: 'timed_out', message: timedOut.message };
+  }
+  // Whole or not at all: a failed or partial data start moves it later and hides real hours, and a
+  // partial count lowers the normal, which would make an ordinary level read as a rise.
+  if (dataStart.result === 'error' || dataStart.partial) {
+    return {
+      not_measured: true,
+      reason: 'data_start_unavailable',
+      ...(dataStart.result === 'error' ? { message: dataStart.message } : {}),
+    };
+  }
+  // The read ends at the change's hour, so no line means the source began after it.
+  if ((dataStart.table.values ?? []).length === 0) {
+    return { not_measured: true, reason: 'not_enough_history' };
+  }
+  const [[first] = []] = dataStart.table.values ?? [];
+  const dataStartMs = typeof first === 'string' ? Date.parse(first) : Number.NaN;
+  if (!Number.isFinite(dataStartMs)) {
+    return { not_measured: true, reason: 'data_start_unavailable' };
+  }
+  if (counts.result === 'error') {
+    return { not_measured: true, reason: 'read_failed', message: counts.message };
+  }
+  if (counts.partial) {
+    return {
+      not_measured: true,
+      reason: 'read_failed',
+      message: 'a cluster or project was skipped',
+    };
+  }
+  const digest = toHistoryDigest(counts.table, dataStartMs);
+  return digest ? { digest } : { not_measured: true, reason: 'not_enough_history' };
+};
+
+/**
+ * The history of an item over its last `days` only, for a first read that timed out. It reads
+ * neither the lines nor the series, which the first summary returned.
+ */
+export const readShorterHistory = async ({
+  days,
+  scope,
+  ...params
+}: SideReadParams & { days: number }): Promise<ShorterHistoryOutcome> => {
+  const shorter =
+    scope.history &&
+    shortenHistoryQueries({
+      countsQuery: scope.history.query,
+      dataStartQuery: scope.history.dataStartQuery,
+      spanMs: days * DAY_MS,
+      dataStartLeadMs: HOUR_MS,
+    });
+  const history =
+    shorter &&
+    (await readHistory({
+      ...params,
+      scope: {
+        ...scope,
+        history: { query: shorter.countsQuery, dataStartQuery: shorter.dataStartQuery },
+      },
+    }));
+  return history
+    ? { status: 'found', history }
+    : { status: 'not_readable', reason: 'the item has no history to shorten' };
+};
+
 /** The digest of a series item's own query; its failure is a note, since the lines were read. */
 const readSeries = async ({
   scope,
   esClient,
   logger,
   abortSignal,
-}: {
-  scope: ResolvedScope;
-  esClient: ElasticsearchClient;
-  logger: Logger;
-  abortSignal?: AbortSignal;
-}): Promise<{
-  digest?: NonNullable<ReturnType<typeof toSeriesDigest>>;
-  error?: string;
-  partial: boolean;
-}> => {
-  const { seriesQuery } = scope;
-  if (scope.kind !== 'series' || seriesQuery === undefined) return { partial: false };
+}: SideReadParams): Promise<SeriesReading> => {
+  const { seriesQuery, seriesSplitAt } = scope;
+  if (seriesQuery === undefined) return { partial: false };
   const run = await runEsqlQuery({
     esClient,
     logger,
@@ -436,8 +609,26 @@ const readSeries = async ({
     abortSignal,
   });
   if (run.result === 'error') return { error: run.message, partial: false };
-  const digest = toSeriesDigest(run.table);
+  const digest = toSeriesDigest(run.table, seriesSplitAt);
   return digest
     ? { digest, partial: run.partial }
     : { error: 'the query returned no bucket and count columns', partial: run.partial };
 };
+
+const toSeriesRead = ({
+  series: { digest, error },
+  history,
+}: Awaited<ReturnType<typeof readSeriesAndHistory>>): SeriesRead => ({
+  ...(digest ? { series: digest } : {}),
+  ...(error ? { series_error: error } : {}),
+  ...(history ? { history } : {}),
+});
+
+/**
+ * The same read for a result that carries no summary: a series that skipped a cluster or project
+ * says so, so its digest is not read as a measured zero.
+ */
+const toPartialSeriesRead = (reads: Awaited<ReturnType<typeof readSeriesAndHistory>>) => ({
+  ...toSeriesRead(reads),
+  ...(reads.series.partial ? { partial: true as const } : {}),
+});

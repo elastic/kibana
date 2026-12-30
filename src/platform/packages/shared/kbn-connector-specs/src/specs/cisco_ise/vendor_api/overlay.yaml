@@ -1,0 +1,171 @@
+overlay: 1.0.0
+info:
+  title: Cisco ISE ERS API corrections
+  version: 1.0.0
+actions:
+  - target: $.servers[?(@.url == 'https://{server}:{port}/ers/config')]
+    description: >-
+      The spec's server is https://{server}:{port}/ers/config, with port 443 for every API but the CTS
+      one. The connector reaches ISE on port 443 through the gateway and sends no port, so the server
+      is the host alone.
+    update:
+      url: https://{server}/ers/config
+      variables:
+        server:
+          default: localhost
+  - target: $.components.schemas.ERSEndPoint.required
+    description: >-
+      The PATCH body of an endpoint is the schema of a whole endpoint, with its required attributes
+      (mac, groupId, ...), but the operation's own description says "Update any attribute subset. Only
+      attributes that sent will be affected." None is required, and every attribute keeps its type.
+      The connector only updates endpoints, so the schema is not needed whole for anything else.
+    remove: true
+  - target: $.paths['/ancendpoint/apply'].put.requestBody.content['application/json'].schema['$ref']
+    description: >-
+      The spec documents the body as ErsAncEndpoint (macAddress and policyName). The connector also
+      takes an IP address, which ISE resolves to the endpoint's MAC address itself, and so sends the
+      name/value list of OperationAdditionalData for both kinds of target, which ISE answered live
+      (see the comments of anc_actions.ts). Both bodies are allowed.
+    remove: true
+  - target: $.paths['/ancendpoint/apply'].put.requestBody.content['application/json'].schema
+    description: Either the documented ErsAncEndpoint body or the name/value list the connector sends.
+    update:
+      oneOf:
+        - $ref: '#/components/schemas/anc.ancendpoint'
+        - type: object
+          required:
+            - OperationAdditionalData
+          properties:
+            OperationAdditionalData:
+              type: object
+              required:
+                - additionalData
+              properties:
+                additionalData:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - name
+                      - value
+                    properties:
+                      name:
+                        type: string
+                      value:
+                        type: string
+  - target: $.paths['/ancendpoint/apply'].put.responses
+    description: >-
+      ISE answers 409 "mac address is already associated with this policy" to a repeat apply, which
+      the connector reads as success (alreadyApplied); the spec lists no 409.
+    update:
+      '409':
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ERSResponse'
+          application/xml:
+            schema:
+              $ref: '#/components/schemas/ERSResponse'
+  - target: $.paths['/ancendpoint/clear'].put.requestBody.content['application/json'].schema['$ref']
+    description: >-
+      The spec documents the body as ErsAncEndpoint (macAddress and policyName). The connector also
+      takes an IP address, which ISE resolves to the endpoint's MAC address itself, and so sends the
+      name/value list of OperationAdditionalData for both kinds of target, which ISE answered live
+      (see the comments of anc_actions.ts). Both bodies are allowed.
+    remove: true
+  - target: $.paths['/ancendpoint/clear'].put.requestBody.content['application/json'].schema
+    description: Either the documented ErsAncEndpoint body or the name/value list the connector sends.
+    update:
+      oneOf:
+        - $ref: '#/components/schemas/anc.ancendpoint'
+        - type: object
+          required:
+            - OperationAdditionalData
+          properties:
+            OperationAdditionalData:
+              type: object
+              required:
+                - additionalData
+              properties:
+                additionalData:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - name
+                      - value
+                    properties:
+                      name:
+                        type: string
+                      value:
+                        type: string
+  - target: $[?@['/Session/ActiveList']]
+    description: >-
+      The Monitoring spec has /CoA/Disconnect/{node}/{mac}/{option}, but the guide ("Using Change of
+      Authorization REST APIs") documents the call as /CoA/Disconnect/<serverhostname>/<macaddress>/
+      <portoptiontype>/<nasipaddress>/<destinationipaddress>, with an example of five segments, and the
+      connector sends that. The longer path is added, with the same answer, to the Monitoring spec only (the one with
+      /Session/ActiveList).
+    update:
+      /CoA/Disconnect/{node}/{mac}/{option}/{nasIp}/{destinationIp}:
+        get:
+          operationId: getCoADisconnectStatusWithNas
+          summary: Get CoA disconnect status for a session on a network access device
+          parameters:
+            - name: node
+              in: path
+              required: true
+              description: The policy service node of the session
+              schema:
+                type: string
+            - name: mac
+              in: path
+              required: true
+              description: The MAC address of the endpoint
+              schema:
+                type: string
+            - name: option
+              in: path
+              required: true
+              description: The port option, 0 (default), 1 (bounce) or 2 (shut down)
+              schema:
+                type: string
+            - name: nasIp
+              in: path
+              required: true
+              description: The address of the network access device
+              schema:
+                type: string
+            - name: destinationIp
+              in: path
+              required: true
+              description: The address of the endpoint
+              schema:
+                type: string
+          responses:
+            '200':
+              description: Successful response
+              content:
+                application/xml:
+                  schema:
+                    description: CoA result
+                    type: object
+                    xml:
+                      name: remoteCoA
+                    properties:
+                      requestType:
+                        type: string
+                        xml:
+                          attribute: true
+                      results:
+                        type: string
+            '401':
+              description: Unauthorized access
+            '404':
+              description: Resource not found
+            '500':
+              description: Error, as for /CoA/Reauth
+              content:
+                application/xml:
+                  schema:
+                    $ref: '#/components/schemas/mnt-rest-result'

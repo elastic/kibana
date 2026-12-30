@@ -27,7 +27,7 @@ Enterprise license.
 
 Server code is grouped by what it does, so a new feature adds a folder instead of growing a shared one:
 
-- `server/lib/<domain>/`: the logic. `engine/` runs a tick, `strategies/` holds what a tick runs, `signals/` and `state/` store what it finds and where it stopped, `service_account/` binds a space to its account, `workflows/` installs the managed workflows, `judge_case/` plans the case the judge reads, capping candidates, members per event and string length, and `grounding/` reads the data of a case's evidence for the tools. A case runs no query: an evidence item is its `id` and `query`, and never holds row values or column names.
+- `server/lib/<domain>/`: the logic. `engine/` runs a tick, `strategies/` holds what a tick runs, `signals/` and `state/` store what it finds and where it stopped, `service_account/` binds a space to its account, `workflows/` installs the managed workflows, `judge_case/` plans the case the judge reads, capping candidates, members per event and string length, and `grounding/` reads the evidence for the attachment and the tools. Only the plans are stored on the case.
 - `server/agents/<agent>/` and `server/tools/<tool>/`: the Agent Builder agents and the tools they call, laid out as in `nightshift_investigations`.
 - `server/utils/`: small helpers that more than one domain uses, one function per file, as in other Kibana plugins. A helper only one domain uses stays in that domain's folder.
 - `server/routes/<feature>/`: one folder of routes per feature, built on `BaseEngineRoute`.
@@ -41,7 +41,8 @@ event or another case of the batch, the severity, and the title, summary, hypoth
 impact. It is registered at setup and installed in the default space at start, only when the plugin
 is enabled (`xpack.nightshiftDetection.enabled`), so it never exists by default. Agent Builder is an
 optional dependency: without it the engine runs and the triager, its attachment type and its tools
-are not registered. An install does not overwrite a user's edits to the profile.
+are not registered. Setup binds the saved profile to the detection account. Editing a bound
+profile requires `manage_security`.
 
 It is a plain Agent Builder agent: its input is a `platform.nightshift_detection_case` attachment
 on the conversation, and its answer is one JSON object, `{ "answers": [...] }`, with one element per
@@ -50,7 +51,10 @@ nothing.
 
 ### The detection case attachment
 
-A caller attaches detections by reference: the attachment's `origin` is a JSON array of up to
+Inspector replay builds cases from stored signals in `.rule-events` and uses those signals to
+verify planned evidence.
+
+For callers replaying older Discovery detections, the attachment's `origin` is a JSON array of up to
 `TRIAGER_BATCH_MAX` (10) significant-events detections as stored in
 `.significant_events-detections`, the input Discovery reads, or one detection (a batch of one). The
 attachment type sorts them oldest first, rejects an empty batch, more than the cap or a repeated
@@ -65,14 +69,37 @@ attachment type sorts them oldest first, rejects an empty batch, more than the c
   its reason in the attachment's `unmapped` and the server log, and the rest of the batch is
   triaged; the message fails only when no detection maps. The triager and the reply never show
   `unmapped`, so a missing answer may be a skipped detection: sending it alone returns the reason.
+- The detection keeps no count, so E1 also plans two counts of the query's matches. The series is per
+  minute, from the hour before the change point to when the case is built, at most an hour past the
+  bucket, split at the bucket's start. The history is per whole hour over the 7 days before the hour
+  of the change; hours before the source had data are dropped. The first summary of E1 reads both and
+  returns their digests, never the hourly buckets; a summary of a named `field` reads neither again.
+  A rise is `since_change.per_hour` (the matches since the change, scaled to an hour) well above the
+  history's highest hour, and still running within 5 minutes of `window_end`. Under 60 minutes since
+  the change the raw `since_change.matches` is compared instead, against the history's highest hour
+  or, with no whole hour measured, `since_change.before_same_minutes` (the highest earlier minute
+  over the same minutes), since a rate scaled up from a few minutes overstates an ordinary hour.
+  Both come back even when the bucket has no lines (a drop to zero) or the
+  lines read failed, and a history that could not be read is `not_measured`, with a `reason`. When
+  the history `timed_out`, the agent retries it once over one day with `history_days`, which returns
+  the history alone. Every query the tools send must have a start and an end on `@timestamp`, or it
+  is not sent. A query that cannot be counted, or whose series is too long to store, plans no series, the signal still maps,
+  and the server log names it at debug level.
 - Knowledge indicators and the dependency map are read as the space's detection service account,
-  as the engine reads them. Building a case runs no evidence query: the data tools read evidence as
-  the caller, so the triager never sees rows the caller can't read.
+  as the engine reads them. The stored attachment contains plans only. Each attachment read
+  summarizes E1 and one member per candidate as the current caller, two summaries at a time.
+  Before reading logs, Nightshift checks current access and recompiles the planned evidence
+  from the space's rules, using the original planning time. Older attachments without plan
+  inputs skip precomputation. A 20-second deadline covers verification and log reads.
+  Failed verification withholds the batch. After verification, a timeout preserves completed
+  summaries, cancels remaining reads and marks unfinished items as unavailable.
+  The version 1 JSON representation keeps counts, digests and cited examples and omits column suggestions.
+  The triager can retry failed reads and investigate gaps with the same caller-scoped tools.
 - Outside the engine there are no stored events to join: a case can only join an earlier case of
   the same batch (see below), and a case with no candidates is a `new_event` case.
 - An evidence item whose query an earlier item of the batch already has carries `same_as`. When
   the triager reads that original, it skips the repeat and cites the original's refs under the
-  repeat's evidence id.
+  repeat's evidence id. An item with side reads shares only when its series, split and history agree.
 
 ```json
 POST /api/agent_builder/converse
@@ -89,13 +116,13 @@ the two are compared on the same detections.
 
 ### Tools and joins
 
-The three tools are read-only and read the conversation's cases. The topology tool takes the
-`detection_id` of the case and puts it in its result, and an evidence scope names it, because
-evidence ids (`E1`) repeat across cases:
+The three tools are read-only and read the conversation's cases. An evidence scope
+names the `detection_id` of its case, because evidence ids (`E1`) repeat across cases. A source scope
+and the topology tool name a `source_id` instead, so cases on one source share those reads:
 
-- `platform.nightshift.detection_summarize_logs`: the total, first and last seen, up to 10 message patterns (count, span, an example and a ref) and, for a series item, its digest. The `CATEGORIZE` grouping needs a platinum or trial license; without one the summary falls back to examples. Each example can carry `service.name`, `trace.id`, `transaction.id` and `http.request.id` from that same row. These values do not describe the whole pattern. Column discovery requests names, not values, from the newest 20 rows. The summary suggests up to 20 populated names and reports `columns_omitted`.
-- `platform.nightshift.detection_sample_logs`: up to 20 rows of the named columns, newest or oldest first, each with a ref the triager cites in `row_refs`. Omit `fields` to preview up to 10 populated fields per row after the indicator's projection. The preview favors fields that vary across rows and reports `fields_omitted` when it leaves out populated fields. Use explicit names to focus a follow-up.
-- `platform.nightshift.lookup_service_topology`: what the dependency map links to a name, and whether the name is in the topology. It runs as the detection service account, under the same privilege check as the case. Cases in a batch can reuse a lookup for the same name and source.
+- `platform.nightshift.detection_summarize_logs`: the total, first and last seen, up to 10 message patterns (count, span, an example and a ref) and, for a series item or an item planned with a series, its digest. The digest replaces the single buckets, which the model would pay for on every later call; a summary of a narrower window reads any part again. A source scope matches a column's whole value or, with `match: "phrase"`, words inside an analyzed text column. Use `match: "substring"` for literal character matching inside text or keyword values. Cite `reach_ref` for the measurement of `failing` over `total`. The `CATEGORIZE` grouping needs a platinum or trial license; without one the summary falls back to examples. Each example can carry `service.name`, `trace.id`, `transaction.id` and `http.request.id` from that same row. These values do not describe the whole pattern. Column discovery requests names, not values, from the newest 20 rows. The summary suggests up to 20 populated names and reports `columns_omitted`.
+- `platform.nightshift.detection_sample_logs`: up to 20 rows of the named columns, newest or oldest first, each with a ref the triager cites in `row_refs`. Omit `fields` to preview up to 10 populated fields per row after the indicator's projection. The preview favors fields that tell the rows apart (held by some rows only, or with values that repeat) over ids and constants, and reports `fields_omitted` when it leaves out populated fields. Use explicit names to focus a follow-up; names that do not exist come back in `unknown_fields` beside the rows. A `logs-` ref hashes the query, so one read serves every case on its source.
+- `platform.nightshift.lookup_service_topology`: what the dependency map of a source links to up to 10 names, each edge once, and whether each name is in the topology. It follows one hop unless `depth` asks for more. It runs as the detection service account, under the same privilege check as the case.
 
 When join scoring reads the dependency map, `case.topology` reuses those reads. It shows
 the signal's `roots`, direct callers and dependencies, then earlier signals in the same
@@ -125,7 +152,7 @@ another through services that have no signal. So candidates are a shortlist, not
 triager may name any earlier case of the batch in `join_event_id`, when rows it read for the case,
 such as a source read filtered by a trace or request id both cases carry, show the failures are
 connected. The time gap then comes from the two signals' windows, since `minutes_apart` exists
-only on a candidate. Nothing validates the id yet.
+only on a candidate.
 
 Both ends of a failing path can come before its middle, and then neither end relates to the other. A
 signal with no earlier `same_entity` or `ki_edge` candidate is also offered the earlier signals it
@@ -134,17 +161,38 @@ them; the rest take the places its weaker candidates leave.
 Every step must be a `same_entity` or `ki_edge` relation between two signals, so a service without a
 signal links nothing. The engine's own scoring does not do this.
 
-The engine does not call the triager. A `/converse` reply is chat text: Agent Builder's system
-prompt asks the model to write for a person, in Markdown with JSON in code blocks, while the
-triager's instructions ask for the JSON object alone, and `/converse` cannot bind a reply to a
-schema. A model may still put text or a code fence around the answer, so a caller takes the JSON
-object that holds `answers`; only a run through `executeAgent` with an output schema guarantees the
-shape. The answers are unvalidated: checking
-them against the case and the rows the run read, and storing them, are left to the caller. The cap
-of 10 cases per batch is provisional until a full batch is measured against the 120,000-character
-limit per case.
+#### The triager service
+
+**Triage newest signals** runs the judge on the current space's signals through
+`POST /internal/nightshift/detection/_triager_replay`. Replay waits under Agent Builder's limits
+and returns validated answers in `results` and diagnostics in `activity`. Scheduled ticks still
+generate signals. The inspector runs triage on demand.
+
+The service batches up to ten cases, keeps the newest case per series, and falls back to a
+medium-severity template when the judge cannot answer or exceeds its budget.
+
+Setup returns `triagerBindingWarning` if judge binding fails. The engine stays enabled and replay
+uses the template until the judge is bound. An Agent Builder admin with `manage_security` and
+profile write access can rerun setup to bind the judge.
+An unbound profile must be system-owned, unmodified and Shared without explicit grants.
+For an edited unbound profile, save any changes, delete it in Agent Builder, and rerun setup to
+reinstall and bind it. Deleting the profile removes its saved configuration.
+
+```yaml
+xpack.nightshiftDetection.triager:
+  mode: judge
+  spaceModes:
+    evals: template
+  maxCallsPerRun: 8
+  maxCallsPerDay: 500
+  timeoutMs: 60000
+```
 
 The instructions are `server/agents/detection_triager/instructions/detection_triager.md.text`.
+
+For a reach measurement, `reach_population` records the source, inclusive start, exclusive end
+and filters that define `total`. Report narrower populations at their measured scope.
+`queries_omitted` indicates that the response budget left out the query text. The `reach_query` stays unless the summary still exceeds the budget without the query, so an absent `reach_query` next to `queries_omitted` means it was not returned, not that none existed.
 
 ## Managed workflows
 

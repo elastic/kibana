@@ -6,6 +6,7 @@
  */
 
 import { CLASSIC_ALERT_SOURCE, UNIVERSAL_ALERT_SOURCE } from '../../common/automation_limits';
+import { hasClassicOnlyFilters } from '../lib/automations/generate_workflow_yaml';
 import type {
   NightshiftAutomationAttributes,
   NightshiftTriggerRow,
@@ -48,6 +49,8 @@ export const toRuleMatchers = (
     .flatMap(({ trigger }) => trigger?.rows ?? [])
     .filter((row): row is AlertRow => row.kind === 'alert')
     .filter(admitsRuleAlerts)
+    // These rows only match classic alerts, and the snapshot counts Alerting v2 rules.
+    .filter((row) => !hasClassicOnlyFilters(row))
     .map(({ ruleNamePattern, ruleNames, tags }) => ({
       ...(ruleNamePattern ? { namePattern: ruleNamePattern } : {}),
       names: ruleNames ?? [],

@@ -9,6 +9,7 @@ import { stringify } from 'yaml';
 import { IF_CONDITION_MAX_LENGTH } from '@kbn/workflows';
 import { SLACK_MESSAGE_EVENT_ID } from '@kbn/connector-specs';
 import { ELASTIC_APPS_SLACK_CONNECTOR_ID } from '@kbn/elastic-apps-common';
+import { SIGNIFICANT_EVENTS_ALERT_SOURCE } from '@kbn/significant-events-schema';
 import {
   CLASSIC_ALERT_SOURCE,
   EXTERNAL_ALERT_SOURCE,
@@ -20,13 +21,14 @@ import type { NightshiftAutomationAttributes, NightshiftTriggerRow, OverlapPolic
 import {
   getAlertSourceFiltersTooLongMessage,
   getNoAvailableAlertTriggerMessage,
+  getSignificantEventTriggerUnavailableMessage,
   getSlackFiltersTooLongMessage,
 } from '../../routes/error_messages';
 
 // Defaults to the Elastic Slack app when no connector is selected; the channel remains user-selected.
 export { ELASTIC_APPS_SLACK_CONNECTOR_ID };
 
-const ALERT_TRIGGER_TYPE = 'alerting.v1.alertStatusChanged';
+export const ALERT_TRIGGER_TYPE = 'alerting.v1.alertStatusChanged';
 const ALERT_V2_TRIGGER_TYPE = 'alerting.alertStatusChanged';
 const AUTOMATION_TIMEOUT_MARGIN_SECONDS = 60;
 
@@ -53,7 +55,7 @@ export const SLACK_MESSAGE_TEXT_LIMIT = 4000;
 
 const SLACK_MESSAGE_PROMPT = `Slack message from {{ event.botName | default: event.sender | default: event.botId }} in channel {{ event.channel }}:\n\n{{ event.text | truncate: ${SLACK_MESSAGE_TEXT_LIMIT} }}`;
 
-type AlertRow = Extract<NightshiftTriggerRow, { kind: 'alert' }>;
+export type AlertRow = Extract<NightshiftTriggerRow, { kind: 'alert' }>;
 export type SlackRow = Extract<NightshiftTriggerRow, { kind: 'slack' }>;
 
 // Maps our OverlapPolicy type to workflow engine concurrency strategy strings.
@@ -76,7 +78,20 @@ export function generateWorkflowYaml({
   /** The account the automation runs as (`settings.run_as`); unbound when omitted. */
   serviceAccountId?: string;
 }): string {
-  const alertRows = automation.trigger.rows.filter((row): row is AlertRow => row.kind === 'alert');
+  const alertRows = automation.trigger.rows.flatMap((row): AlertRow[] => {
+    if (row.kind === 'alert') return [row];
+    if (row.kind === 'significant_event') {
+      if (!universalAlerts) throw new Error(getSignificantEventTriggerUnavailableMessage());
+      return [
+        {
+          kind: 'alert',
+          alertSources: [SIGNIFICANT_EVENTS_ALERT_SOURCE],
+          severities: row.severities,
+        },
+      ];
+    }
+    return [];
+  });
   const slackRows = automation.trigger.rows.filter(isSlackRow);
   const schedule = automation.trigger.rows.find((row) => row.kind === 'schedule');
   const classicRows = alertRows.filter(passesClassic);
@@ -454,13 +469,17 @@ export function isSlackRow(row: NightshiftTriggerRow): row is SlackRow {
   return row.kind === 'slack';
 }
 
+export function isAlertRow(row: NightshiftTriggerRow): row is AlertRow {
+  return row.kind === 'alert';
+}
+
 /**
  * KQL over the `slack2.message` event payload: the fixed exclusions, then the row filters.
  *
  * `channels` and `users` are matched against `event.channel` and `event.sender`, which are Slack
  * ids, so a channel name never matches. `bots` are matched by app id, bot id or bot name. The
  * message filter is a case sensitive contains check, see `buildMessageFilterTerms`. KQL cannot
- * express a regex filter, so the trigger step checks it, see `matchesSlackMessageFilters`. A row
+ * express a regex filter, so the trigger step checks it, see `matchesSlackMessageFilters` in `message_filter.ts`. A row
  * with no filters matches every message the exclusions let through.
  */
 function buildSlackCondition(rows: SlackRow[]): string {
@@ -548,7 +567,7 @@ function kqlOneOf(field: string, values: string[]): string {
   return clauses.length === 1 ? clauses[0] : `(${clauses.join(' or ')})`;
 }
 
-function passesClassic({ alertSources, alertSourceMode }: AlertRow): boolean {
+export function passesClassic({ alertSources, alertSourceMode }: AlertRow): boolean {
   const sources = cleanValues(alertSources);
   if (sources.length === 0) return true;
   return sources.includes(CLASSIC_ALERT_SOURCE) === (alertSourceMode !== 'exclude');
@@ -558,7 +577,20 @@ function universalSources({ alertSources }: AlertRow): string[] {
   return cleanValues(alertSources).filter((source) => source !== CLASSIC_ALERT_SOURCE);
 }
 
+/**
+ * Rule type, action group and message filters need fields only classic alerts carry: the
+ * universal alert event has no rule type or action group, and its episode has no reason.
+ */
+export function hasClassicOnlyFilters(row: AlertRow): boolean {
+  return (
+    cleanValues(row.ruleTypeIds).length > 0 ||
+    cleanValues(row.actionGroups).length > 0 ||
+    Boolean(row.messageFilter?.trim())
+  );
+}
+
 function passesUniversal(row: AlertRow): boolean {
+  if (hasClassicOnlyFilters(row)) return false;
   if (cleanValues(row.alertSources).length === 0 || row.alertSourceMode === 'exclude') return true;
   return universalSources(row).length > 0;
 }
@@ -596,6 +628,11 @@ const ALERT_STATUS_CONDITION = '(event.alert.status: "active" OR event.alert.sta
 const ALERT_V2_STATUS_CONDITION =
   '((event.alert.status: "active" AND NOT event.alert.previousStatus: "recovering") OR event.alert.status: "inactive")';
 
+/** The trigger condition of one alert row for classic alerts, without the message filter. */
+export function buildClassicAlertRowCondition(row: AlertRow): string {
+  return buildRowCondition(row, ALERT_STATUS_CONDITION, false);
+}
+
 function buildRowCondition(row: AlertRow, statusCondition: string, withSources: boolean): string {
   const parts: string[] = [statusCondition];
 
@@ -613,6 +650,20 @@ function buildRowCondition(row: AlertRow, statusCondition: string, withSources: 
 
   if (row.ruleNamePattern) {
     parts.push(`event.rule.name: *${escapeKqlWildcardTerm(row.ruleNamePattern)}*`);
+  }
+
+  const ruleTypeIds = cleanValues(row.ruleTypeIds);
+  if (ruleTypeIds.length > 0) {
+    parts.push(kqlOneOf('event.rule.ruleTypeId', ruleTypeIds));
+  }
+
+  const actionGroups = cleanValues(row.actionGroups);
+  if (actionGroups.length > 0) {
+    // A recovery carries its last scheduled action group, often none, and must still reach the
+    // investigation's follow-up step.
+    parts.push(
+      `(NOT event.alert.status: "active" OR ${kqlOneOf('event.alert.actionGroup', actionGroups)})`
+    );
   }
 
   const ruleMatchers = [
