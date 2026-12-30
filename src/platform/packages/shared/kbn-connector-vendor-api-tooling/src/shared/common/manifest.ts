@@ -21,11 +21,19 @@ export const isMarkdownFormat = (
 /**
  * API references published as one static HTML page, by the vendor whose page it is: rendered by
  * Aglio (`threatq-html`), raml2html (`otx-html`) or Slate (`abuseipdb-html`), or written by hand
- * (`duo-html`); Qualys's (`qualys-reference-html`) is a page per operation, fetched from the `pages` the
- * source lists.
+ * (`duo-html`, `servicenow-markdown`); Tenable Security Center's (`tenable-sc-html`) and Qualys's
+ * (`qualys-reference-html`) are a page per operation, fetched from the `pages` the source lists.
  */
 export const htmlSourceFormatSchema = lazySchema(() =>
-  z.enum(['threatq-html', 'otx-html', 'abuseipdb-html', 'duo-html', 'qualys-reference-html'])
+  z.enum([
+    'threatq-html',
+    'otx-html',
+    'abuseipdb-html',
+    'duo-html',
+    'servicenow-markdown',
+    'tenable-sc-html',
+    'qualys-reference-html',
+  ])
 );
 
 export const isHtmlFormat = (
@@ -36,7 +44,8 @@ export const isHtmlFormat = (
 /** HTML references with a page per operation, which the source's `pages` name. */
 export const isMultiPageHtmlFormat = (
   format: string | undefined
-): format is 'qualys-reference-html' => format === 'qualys-reference-html';
+): format is 'tenable-sc-html' | 'qualys-reference-html' =>
+  format === 'tenable-sc-html' || format === 'qualys-reference-html';
 
 /**
  * JSON-RPC API references published as HTML, a page per method, converted to OpenRPC: Zabbix's
@@ -70,7 +79,7 @@ export type ProtocolSnapshotFormat = 'graphql' | 'mcp' | 'openrpc';
 export const protocolSnapshotFormat = (format: ProtocolFormat): ProtocolSnapshotFormat =>
   isJsonRpcReferenceFormat(format) ? 'openrpc' : format;
 
-/** Formats read from several pages, which `pages` selects: Markdown references and Qualys's. */
+/** Formats read from several pages, which `pages` selects: Markdown references, Tenable Security Center's and Qualys's. */
 export const isPagedReferenceFormat = (format: string | undefined): boolean =>
   markdownSourceFormatSchema.safeParse(format).success || isMultiPageHtmlFormat(format);
 
@@ -124,7 +133,7 @@ const sourceSchema = lazySchema(() =>
       /**
        * Markdown references: URL prefixes, absolute or relative to the index, of the pages to
        * fetch,
-       * such as the folders of the API groups the connector calls. Qualys: the reference pages of
+       * such as the folders of the API groups the connector calls. Tenable.sc and Qualys: the reference pages of
        * the operations the connector calls, relative to `url`, the folder of the reference. JSON-RPC references: the pages
        * of the methods the connector calls, relative to `url`, such as `host/get`.
        */
@@ -194,7 +203,7 @@ const sourceSchema = lazySchema(() =>
           : takesPages(format),
       {
         message:
-          '"pages" applies to Markdown, Qualys and JSON-RPC references, and JSON-RPC and Qualys references need it',
+          '"pages" applies to Markdown, Tenable.sc, Qualys and JSON-RPC references, and JSON-RPC, Tenable.sc and Qualys references need it',
         path: ['pages'],
       }
     )

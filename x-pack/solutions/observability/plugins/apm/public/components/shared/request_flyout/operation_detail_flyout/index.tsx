@@ -165,7 +165,7 @@ export function RequestFlyoutOperationDetailFlyout({
         data-test-subj="requestFlyoutOperationDetail"
         onClose={onClose}
         ownFocus={false}
-        size="fill"
+        size={session === 'start' ? 'm' : 'fill'}
         session={session}
         historyKey={historyKey}
       >

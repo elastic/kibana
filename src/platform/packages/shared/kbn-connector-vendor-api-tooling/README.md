@@ -111,10 +111,16 @@ node scripts/connector_vendor_api --connector databricks --source docs=https://d
 
 The pages are converted to OpenAPI with `convertMarkdownReference`, and recorded, projected and snapshotted like any other source. A prefix that selects no page fails the run, as the vendor may have moved the group. `--inspect` takes `--format` and `--pages` too, and adds them to the manifest with the source.
 
-Vendors that publish their reference as one static HTML page are recorded from that page. `--format` names the generator that rendered it and the vendor's layout (`threatq-html` for Aglio, `otx-html` for raml2html, `abuseipdb-html` for Slate, see [Converting vendor references](#converting-vendor-references)), or the vendor that writes its pages by hand (`duo-html`), and the source's URL is the page:
+Vendors that publish their reference as one static HTML page are recorded from that page. `--format` names the generator that rendered it and the vendor's layout (`threatq-html` for Aglio, `otx-html` for raml2html, `abuseipdb-html` for Slate, see [Converting vendor references](#converting-vendor-references)), or the vendor that writes its pages by hand (`duo-html`, `servicenow-markdown`), and the source's URL is the page:
 
 ```sh
 node scripts/connector_vendor_api --connector abuseipdb --source docs=https://docs.abuseipdb.com/ --format docs=abuseipdb-html
+```
+
+Tenable Security Center publishes a page per resource (`tenable-sc-html`, see [Converting vendor references](#converting-vendor-references)). The source's URL is the folder of the reference (`https://docs.tenable.com/security-center/api/`), and each `--pages` is the page of a resource the connector calls, such as `Scan.htm`. A page the converter doesn't list operations for fails the run, so add its operations to `TENABLE_SC_OPERATIONS` first.
+
+```sh
+node scripts/connector_vendor_api --connector tenable_sc --source docs=https://docs.tenable.com/security-center/api/ --format docs=tenable-sc-html --pages docs=Scan.htm --pages docs=Current-User.htm
 ```
 
 Qualys publishes a page per operation (`qualys-reference-html`, see [Converting vendor references](#converting-vendor-references)). The source's URL is the folder of the reference, and each `--pages` is the page of an operation the connector calls, relative to it. The pages of parameters they link to are fetched with them. A page the converter doesn't list operations for fails the run, so add its operations to `QUALYS_OPERATIONS` first:
@@ -386,7 +392,25 @@ The successful response is inferred from the examples, with the envelope the pag
 
 - `duo-html` ([duo.com/docs/adminapi](https://duo.com/docs/adminapi), [duo.com/docs/authapi](https://duo.com/docs/authapi)): served from any customer's API hostname, with the HMAC signature as Basic auth.
 
+ServiceNow publishes its [REST API reference](https://www.servicenow.com/docs/r/api-reference/rest-apis/api-rest.html) as a Fluid Topics portal, rendered in the browser, so a topic's own URL serves no content. The same topics are published as Markdown in ServiceNow's documentation repository ([`ServiceNow/ServiceNowDocs`](https://github.com/ServiceNow/ServiceNowDocs)), which is what the sources fetch. `convertServiceNowReference({ format, html })` (`shared/convert/html/servicenow`) converts one topic to OpenAPI 3.0, so a connector that calls several APIs has a source per topic. Each endpoint is an `article` whose heading gives its method and route (`Table - GET /now/table/{tableName}`) and whose "Default URL" gives its path:
+
+- its path, query and request body tables. A description that starts with `Required.` makes the field required, `Data type:` gives its type, `Default:` its default when that is a single value, and a `Valid values:` list of `value: what it does` its enum. `api_version` is left out, as the default URL has none, and a `name-value pairs` row stands for any field. A body of `<String>` is a file sent as it is, and a `multipart/form-data` request is the upload with its `table_name`, `table_sys_id` and `uploadFile`.
+- its status codes table. Every error status has the failure body ServiceNow documents for its REST errors.
+- the JSON example of its cURL request that has a `result`, which gives the successful response's schema as the other converters infer it. A binary download, such as an attachment's `/file`, is served as any content type.
+
+The release (`info.version`) is the one the topic names. The server is any instance's host, and requests take Basic or bearer authentication. The format (`SERVICENOW_REFERENCE_FORMATS`) is:
+
+- `servicenow-markdown`: the topic's page in the documentation repository (`markdown/api-reference/rest-apis/c_TableAPI.md`). It has a branch per release and its default branch is the latest, so a source of `https://raw.githubusercontent.com/ServiceNow/ServiceNowDocs/HEAD/markdown/api-reference/rest-apis/c_TableAPI.md` follows ServiceNow's releases and needs neither `pinned` nor `latest`. The page's Markdown keeps the layout of the HTML topic, with the parameter tables as raw HTML, and `info.version` is its `release`.
+
 `convertHtmlReference({ format, html })` (`shared/convert/html`) converts a page of any of these formats (`HTML_REFERENCE_FORMATS`) with its converter.
+
+Tenable Security Center's API reference ([docs.tenable.com/security-center/api](https://docs.tenable.com/security-center/api/), exported from Confluence) is a page per resource, so `convertTenableScReference({ pages })` (`shared/convert/html/tenable_sc`) converts the fetched pages together (`tenable-sc-html`). The pages have a heading per path (listed under `{id}` and `{uuid}`) and the methods under it in a panel, a table or a bare heading, so `TENABLE_SC_OPERATIONS` lists the operations a connector may call with their pages, and a page with none is an error. For each operation the converter reads:
+
+- Its query parameters: `fields`, `expand` and `filter` where a sub-heading introduces them, and any `?name=`, `name=<value>` or `name <number>` the text names. A GET operation also takes the properties of its request template as query parameters.
+- Its JSON request, from the templates the pages write instead of schemas (`"port" : <number> DEFAULT 1,`): a property is typed only where its template is clear (`<string> "a" | "b"` is an enum), a number is also accepted as text, and none is required.
+- Its answer, inferred from the examples under "Example Response". The examples are typed by hand, so a missing comma or colon and an elided \`...\` are repaired, and one with a bracket missing is read up to the mistake. An example that can't be read leaves the answer the envelope every call returns (\`type\`, \`response\`, \`error_code\`, \`error_msg\`, \`warnings\`, \`timestamp\`), which an overlay can fill in.
+
+The source serves from any installation (`https://{host}/rest`) with the key in the `x-apikey` header.
 
 Qualys's VM and PA API reference ([docs.qualys.com/en/vm/qweb-all-api](https://docs.qualys.com/en/vm/qweb-all-api/), written in Adobe RoboHelp) is a page per operation, of its own layout, so `convertQualysReference({ pages })` (`shared/convert/html/qualys`) converts the fetched pages together (`qualys-reference-html`). Which operations a page documents is listed in `QUALYS_OPERATIONS`: a page documents several actions at once or none by name, and every operation lists the path and API version it is documented for, so the converter reads that version's section, the part after the method line (`GET POST/api/3.0/fo/scan/?action=list`) up to the next one. A section gives:
 
