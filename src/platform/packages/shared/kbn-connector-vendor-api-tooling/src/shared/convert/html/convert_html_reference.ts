@@ -26,6 +26,12 @@ import {
   isRaml2HtmlReferenceFormat,
   RAML2HTML_REFERENCE_FORMATS,
 } from './raml2html/convert_raml2html_reference';
+import type { ServiceNowReferenceFormat } from './servicenow/convert_servicenow_reference';
+import {
+  convertServiceNowReference,
+  isServiceNowReferenceFormat,
+  SERVICENOW_REFERENCE_FORMATS,
+} from './servicenow/convert_servicenow_reference';
 import type { SlateReferenceFormat } from './slate/convert_slate_reference';
 import { convertSlateReference, SLATE_REFERENCE_FORMATS } from './slate/convert_slate_reference';
 
@@ -33,12 +39,14 @@ export type HtmlReferenceFormat =
   | AglioReferenceFormat
   | DuoReferenceFormat
   | Raml2HtmlReferenceFormat
+  | ServiceNowReferenceFormat
   | SlateReferenceFormat;
 
 export const HTML_REFERENCE_FORMATS: readonly HtmlReferenceFormat[] = [
   ...AGLIO_REFERENCE_FORMATS,
   ...DUO_REFERENCE_FORMATS,
   ...RAML2HTML_REFERENCE_FORMATS,
+  ...SERVICENOW_REFERENCE_FORMATS,
   ...SLATE_REFERENCE_FORMATS,
 ];
 
@@ -56,7 +64,7 @@ export interface HtmlReferenceOptions {
 /**
  * Converts an API reference published as one static HTML page to an OpenAPI document, with the
  * converter for the generator that rendered it (Aglio, raml2html or Slate) or for the vendor that
- * wrote it by hand (Duo).
+ * wrote it by hand (Duo, ServiceNow).
  */
 export const convertHtmlReference = ({
   format,
@@ -71,6 +79,9 @@ export const convertHtmlReference = ({
   }
   if (isRaml2HtmlReferenceFormat(format)) {
     return convertRaml2HtmlReference({ format, html });
+  }
+  if (isServiceNowReferenceFormat(format)) {
+    return convertServiceNowReference({ format, html, version });
   }
   return convertSlateReference({ format, html, version });
 };
