@@ -23,13 +23,22 @@ import { Metrics } from '.';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import type { APMIndices } from '@kbn/apm-sources-access-plugin/public';
 
+jest.mock('@kbn/observability-plugin/public', () => ({
+  ...jest.requireActual('@kbn/observability-plugin/public'),
+  ObservabilityMetricsTab: ({ legacyMetrics }: { legacyMetrics: React.ReactNode }) => legacyMetrics,
+}));
+
 const KibanaReactContext = createKibanaReactContext({
   settings: { client: { get: () => {} } },
 } as unknown as Partial<CoreStart>);
 
 function MetricsWithWrapper() {
   jest.spyOn(useApmDataViewHook, 'useAdHocApmDataView').mockReturnValue({
-    dataView: { id: 'id-1', name: 'apm-data-view' } as DataView,
+    dataView: {
+      id: 'id-1',
+      name: 'apm-data-view',
+      getFieldByName: jest.fn(),
+    } as unknown as DataView,
     apmIndices: { metric: 'metrics*' } as APMIndices,
   });
 

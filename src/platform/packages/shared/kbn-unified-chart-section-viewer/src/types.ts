@@ -17,6 +17,13 @@ import type { ExternalServices } from './context/external_services';
 import type { METRICS_SORT_BY, METRICS_SORT_DIRECTION } from './common/constants';
 
 interface ChartSectionActions {
+  exploreInDiscover?: (params: {
+    query?: Query | AggregateQuery;
+    tabLabel?: string;
+    timeRange?: TimeRange;
+    isApproximate?: boolean;
+  }) => void;
+  viewGridInDiscover?: () => void;
   openInNewTab?: (params: {
     query?: Query | AggregateQuery;
     tabLabel?: string;

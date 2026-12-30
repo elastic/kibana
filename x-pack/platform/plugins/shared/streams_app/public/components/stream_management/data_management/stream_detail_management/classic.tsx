@@ -12,6 +12,7 @@ import { useStreamsAppParams } from '../../../../hooks/use_streams_app_params';
 import { useStreamsAppRouter } from '../../../../hooks/use_streams_app_router';
 import { useStreamsHomeLink } from '../../../../hooks/use_streams_home_link';
 import { useTimeRange } from '../../../../hooks/use_time_range';
+import { useStreamHasMetrics } from '../../../../hooks/use_stream_has_metrics';
 import { useKibana } from '../../../../hooks/use_kibana';
 import { RedirectTo } from '../../../redirect_to';
 import type { ManagementTabs } from './wrapper';
@@ -26,6 +27,7 @@ import { StreamDetailDataQuality } from '../../../stream_data_quality';
 import { StreamDetailSchemaEditor } from '../stream_detail_schema_editor';
 import { StreamDetailAttachments } from '../../../stream_detail_attachments';
 import { buildLifecycleTabActions } from './lifecycle_tab_label_with_actions';
+import { StreamDetailMetrics } from '../stream_detail_metrics';
 import {
   ImportLifecycleFlyoutProvider,
   useImportLifecycleFlyoutContext,
@@ -39,6 +41,7 @@ const classicStreamManagementSubTabs = [
   'schemaEditor',
   'schema',
   'attachments',
+  'metrics',
 ] as const;
 
 type ClassicStreamManagementSubTab = (typeof classicStreamManagementSubTabs)[number];
@@ -90,6 +93,7 @@ function ClassicStreamDetailManagementContent({
   const router = useStreamsAppRouter();
   const streamsHomeLink = useStreamsHomeLink();
   const { rangeFrom, rangeTo } = useTimeRange();
+  const hasMetrics = useStreamHasMetrics(definition.stream.name, definition.index_mode);
   const importLifecycleFlyout = useImportLifecycleFlyoutContext();
 
   const isProcessingEnabled = !definition.replicated;
@@ -203,6 +207,15 @@ function ClassicStreamDetailManagementContent({
       defaultMessage: 'Attachments',
     }),
   };
+
+  if (hasMetrics) {
+    tabs.metrics = {
+      content: <StreamDetailMetrics streamName={definition.stream.name} />,
+      label: i18n.translate('xpack.streams.streamDetailView.metricsTab', {
+        defaultMessage: 'Metrics',
+      }),
+    };
+  }
 
   if (isValidManagementSubTab(tab) && tabs[tab]?.content) {
     return <Wrapper tabs={tabs} streamId={key} tab={tab} />;

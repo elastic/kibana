@@ -19,6 +19,7 @@ import {
 
 interface ActionEventHandler {
   onClick: () => void;
+  displayName?: string;
 }
 
 type LensActions = Pick<LensPublicStart['actions'], 'createSaveToDashboardAction'>;
@@ -41,11 +42,21 @@ export const useLensExtraActions = (config: UseLensExtraActions): Action[] => {
     }
 
     if (config.exploreInDiscoverTab?.onClick) {
-      actions.push(getExploreInDiscoverTabAction(config.exploreInDiscoverTab.onClick));
+      actions.push(
+        getExploreInDiscoverTabAction(
+          config.exploreInDiscoverTab.onClick,
+          config.exploreInDiscoverTab.displayName
+        )
+      );
     }
 
     return actions;
-  }, [config.copyToDashboard, config.viewDetails?.onClick, config.exploreInDiscoverTab?.onClick]);
+  }, [
+    config.copyToDashboard,
+    config.viewDetails?.onClick,
+    config.exploreInDiscoverTab?.onClick,
+    config.exploreInDiscoverTab?.displayName,
+  ]);
 
   return extraActions;
 };
@@ -74,13 +85,13 @@ const getViewDetailsAction = (onExecute: () => void): Action => {
 
 // This action is rendered in context menu
 // ACTION_EXPLORE_CHART_DISCOVER_TAB is included in QUICK_ACTIONS_IDS
-const getExploreInDiscoverTabAction = (onExecute: () => void): Action => {
+const getExploreInDiscoverTabAction = (onExecute: () => void, displayName?: string): Action => {
   return {
     id: ACTION_EXPLORE_IN_DISCOVER_TAB,
     order: 20, // same position as ACTION_OPEN_IN_DISCOVER action
     type: 'actionButton',
     getDisplayName() {
-      return OPEN_IN_DISCOVER_TAB_LABEL;
+      return displayName ?? OPEN_IN_DISCOVER_TAB_LABEL;
     },
     getIconType() {
       return 'productDiscover';

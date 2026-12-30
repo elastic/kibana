@@ -318,6 +318,9 @@ export const serviceDetailRoute = {
             defaultMessage: 'Metrics',
           }),
           element: <Outlet />,
+          searchBarOptions: {
+            showEnvironmentFilter: false,
+          },
         }),
         children: {
           '/services/{serviceName}/metrics': {

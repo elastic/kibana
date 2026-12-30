@@ -36,7 +36,7 @@ export function ServiceGroupTemplate({
   const {
     query,
     query: { serviceGroup: serviceGroupId },
-  } = useAnyOfApmParams('/services', '/service-map', '/service-groups');
+  } = useAnyOfApmParams('/services', '/service-groups/metrics', '/service-map', '/service-groups');
 
   const { data, status } = useFetcher(
     (callApmApi) => {
@@ -173,7 +173,11 @@ export function ServiceGroupTemplate({
   );
 }
 
-type ServiceGroupContextTabKey = 'service-inventory' | 'service-map' | 'service-groups';
+type ServiceGroupContextTabKey =
+  | 'service-inventory'
+  | 'service-group-metrics'
+  | 'service-map'
+  | 'service-groups';
 
 type ServiceGroupContextTab = AppHeaderTab & {
   id: ServiceGroupContextTabKey;
@@ -189,7 +193,7 @@ function useTabs(
   const {
     query,
     query: { serviceGroup: serviceGroupId },
-  } = useAnyOfApmParams('/services', '/service-map', '/service-groups');
+  } = useAnyOfApmParams('/services', '/service-groups/metrics', '/service-map', '/service-groups');
 
   const linkQuery = { ...query, serviceGroup: serviceGroupId ?? '' };
 
@@ -204,6 +208,15 @@ function useTabs(
         defaultMessage: 'Inventory',
       }),
       href: router.link('/services', { query: linkQuery }),
+    },
+    {
+      id: 'service-group-metrics',
+      'data-test-subj': 'serviceGroupMetricsTab',
+      label: i18n.translate('xpack.apm.serviceGroup.metrics', {
+        defaultMessage: 'Metrics',
+      }),
+      href: router.link('/service-groups/metrics', { query: linkQuery }),
+      hidden: isAllServices,
     },
     {
       id: 'service-map',

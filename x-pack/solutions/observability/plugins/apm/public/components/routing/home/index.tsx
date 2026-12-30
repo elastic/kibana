@@ -34,6 +34,9 @@ const ServiceInventory = dynamic(() =>
 const ServiceMapHome = dynamic(() =>
   import('../../app/service_map').then((mod) => ({ default: mod.ServiceMapHome }))
 );
+const ServiceGroupMetrics = dynamic(() =>
+  import('../../app/service_group_metrics').then((mod) => ({ default: mod.ServiceGroupMetrics }))
+);
 const TopTracesOverview = dynamic(() =>
   import('../../app/top_traces_overview').then((mod) => ({ default: mod.TopTracesOverview }))
 );
@@ -149,6 +152,13 @@ export const homeRoute = {
         element: <ServiceInventory />,
         searchBar: <SearchBar showTimeComparison showEnvironmentFilter />,
         serviceGroupContextTab: 'service-inventory',
+      }),
+      ...serviceGroupPage({
+        path: '/service-groups/metrics',
+        title: ServiceInventoryTitle,
+        element: <ServiceGroupMetrics />,
+        searchBar: <SearchBar showEnvironmentFilter />,
+        serviceGroupContextTab: 'service-group-metrics',
       }),
       ...serviceGroupPage({
         path: '/service-map',

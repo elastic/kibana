@@ -26,6 +26,7 @@ import { useFeatureFlag } from '../../../hooks';
 import { useSearchAction } from '../right_side_actions/use_search_action';
 
 interface UseToolbarActionsProps extends Pick<UnifiedMetricsGridProps, 'renderToggleActions'> {
+  actions?: UnifiedMetricsGridProps['actions'];
   allDimensions: Dimension[];
   onDimensionsChange?: (dimensions: Dimension[]) => void;
   hideDimensionsSelector?: boolean;
@@ -38,6 +39,7 @@ interface UseToolbarActionsProps extends Pick<UnifiedMetricsGridProps, 'renderTo
 
 export const useToolbarActions = ({
   allDimensions,
+  actions = {},
   renderToggleActions,
   onDimensionsChange: onDimensionsChangeProp,
   hideDimensionsSelector = false,
@@ -127,8 +129,22 @@ export const useToolbarActions = ({
       : i18n.translate('metricsExperience.fullScreenButton', {
           defaultMessage: 'Enter fullscreen',
         });
+    const viewGridInDiscoverLabel = i18n.translate('metricsExperience.viewInDiscover', {
+      defaultMessage: 'View in Discover',
+    });
 
     return [
+      ...(actions.viewGridInDiscover
+        ? [
+            {
+              iconType: 'productDiscover',
+              label: viewGridInDiscoverLabel,
+              toolTipContent: viewGridInDiscoverLabel,
+              onClick: actions.viewGridInDiscover,
+              'data-test-subj': 'metricsExperienceViewInDiscoverButton',
+            },
+          ]
+        : []),
       ...(searchButton ? [searchButton] : []),
       ...(isEditGridEnabled
         ? [
@@ -160,6 +176,7 @@ export const useToolbarActions = ({
     onOpenGridSettings,
     isEditGridEnabled,
     searchButton,
+    actions.viewGridInDiscover,
   ]);
 
   return {

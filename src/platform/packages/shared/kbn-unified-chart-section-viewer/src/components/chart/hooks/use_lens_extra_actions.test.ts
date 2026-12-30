@@ -10,6 +10,7 @@
 import { renderHook, act } from '@testing-library/react';
 import { useLensExtraActions } from './use_lens_extra_actions';
 import type { ActionExecutionContext } from '@kbn/ui-actions-plugin/public';
+import { OPEN_IN_DISCOVER_TAB_LABEL } from '@kbn/discover-utils';
 import {
   ACTION_COPY_TO_DASHBOARD,
   ACTION_VIEW_DETAILS,
@@ -87,6 +88,21 @@ describe('useLensExtraActions', () => {
 
       expect(onClick).toHaveBeenCalledTimes(1);
     });
+
+    it('uses a host-provided display name', () => {
+      const { result } = renderHook(() =>
+        useLensExtraActions({
+          exploreInDiscoverTab: {
+            onClick: jest.fn(),
+            displayName: 'Explore in Discover',
+          },
+        })
+      );
+
+      expect(result.current[0].getDisplayName({} as ActionExecutionContext)).toBe(
+        'Explore in Discover'
+      );
+    });
   });
 
   describe('exploreInDiscoverTab', () => {
@@ -108,6 +124,18 @@ describe('useLensExtraActions', () => {
       );
 
       expect(action.getIconType({} as ActionExecutionContext)).toBe('productDiscover');
+    });
+
+    it('should use the Discover tab display name', () => {
+      const { result } = renderHook(() =>
+        useLensExtraActions({
+          exploreInDiscoverTab: { onClick: jest.fn() },
+        })
+      );
+
+      expect(result.current[0].getDisplayName({} as ActionExecutionContext)).toBe(
+        OPEN_IN_DISCOVER_TAB_LABEL
+      );
     });
 
     it('should call onClick when execute is invoked', async () => {

@@ -7,8 +7,12 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { EuiSpacer } from '@elastic/eui';
+import type { DataView } from '@kbn/data-views-plugin/common';
+import type { APMIndices } from '@kbn/apm-sources-access-plugin/common/config_schema';
 import { isElasticAgentName, isJRubyAgentName } from '@kbn/elastic-agent-utils/src/agent_guards';
+import type { MetricsEsqlCondition } from '@kbn/observability-plugin/public';
 import { isAWSLambdaAgentName } from '../../../../common/agent_name';
+import { SERVICE_NAME } from '../../../../common/es_fields/apm';
 import type { IngestionTimeRanges } from '../../../../common/metrics_types';
 import { useApmServiceContext } from '../../../context/apm_service/use_apm_service_context';
 import { FETCH_STATUS } from '../../../hooks/use_fetcher';
@@ -21,6 +25,8 @@ import { ServiceMetrics } from './service_metrics';
 import { JsonMetricsDashboard } from './static_dashboard';
 import { hasDashboard } from './static_dashboard/helper';
 import { JvmMetricsOverview } from './jvm_metrics_overview';
+import { ApmEnvironmentFilter } from '../../shared/environment_filter';
+import { ApmMetricsExperience } from './apm_metrics_experience';
 import {
   MixedAgentCallout,
   NoDataForRangeCallout,
@@ -29,6 +35,36 @@ import {
 import type { IngestionType } from './metrics_callouts';
 
 export function Metrics() {
+  const { serviceName } = useApmServiceContext();
+  const {
+    query: { environment, rangeFrom, rangeTo, kuery },
+  } = useApmParams('/services/{serviceName}/metrics');
+  const { dataView, apmIndices } = useAdHocApmDataView();
+  const conditions = useMemo<MetricsEsqlCondition[]>(
+    () => [{ type: 'equals', fields: [SERVICE_NAME], value: serviceName }],
+    [serviceName]
+  );
+
+  return (
+    <ApmMetricsExperience
+      dataView={dataView}
+      apmIndices={apmIndices}
+      environment={environment}
+      kuery={kuery}
+      rangeFrom={rangeFrom}
+      rangeTo={rangeTo}
+      conditions={conditions}
+      legacyMetrics={<LegacyMetrics dataView={dataView} apmIndices={apmIndices} />}
+      profileId="apm-service-metrics"
+      preferenceKey={`service:${encodeURIComponent(serviceName)}`}
+      toolbarControls={
+        <ApmEnvironmentFilter compressed fullWidth cssOverride={{ width: 400, maxWidth: '100%' }} />
+      }
+    />
+  );
+}
+
+function LegacyMetrics({ dataView, apmIndices }: { dataView?: DataView; apmIndices?: APMIndices }) {
   const {
     serviceName,
     agentName,
@@ -58,7 +94,6 @@ export function Metrics() {
   const ingestionTimeRanges = mixedIngestionData?.ingestionTimeRanges;
 
   const isAWSLambda = isAWSLambdaAgentName(serverlessType);
-  const { dataView, apmIndices } = useAdHocApmDataView();
 
   const [forcedIngestionType, setForcedIngestionType] = useState<IngestionType | null>(null);
   const isInternalNavigationRef = useRef(false);

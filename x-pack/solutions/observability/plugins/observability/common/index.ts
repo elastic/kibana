@@ -31,6 +31,7 @@ export type { CoreWebVital, VitalRating, VitalThresholds } from './core_web_vita
 
 export {
   enableInspectEsQueries,
+  enableLegacyMetricsTabs,
   searchExcludedDataTiers,
   maxSuggestions,
   enableComparisonByDefault,

@@ -203,8 +203,8 @@ function TemplateWithContext({
             {BottomHeaderContent && <BottomHeaderContent />}
             {customSearchBar ?? (
               <SearchBar
-                {...searchBarOptions}
                 showEnvironmentFilter
+                {...searchBarOptions}
                 showAnomalyThresholdSelector={shouldShowAnomalyUi}
               />
             )}

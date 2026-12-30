@@ -5,9 +5,14 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { EuiTabs, EuiTab, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import {
+  buildMetricsEsqlQuery,
+  ObservabilityMetricsTab,
+  type MetricsEsqlCondition,
+} from '@kbn/observability-plugin/public';
 import { useLazyRef } from '../../../../../hooks/use_lazy_ref';
 import { MetricsGrid } from './metrics/metrics_grid';
 import { AlertsTabContent } from './alerts';
@@ -15,6 +20,12 @@ import { AlertsTabContent } from './alerts';
 import { AlertsTabBadge } from './alerts_tab_badge';
 import { TabIds, useTabId } from '../../hooks/use_tab_id';
 import { LogsTabContent } from './logs';
+import { useUnifiedSearchContext } from '../../hooks/use_unified_search';
+import { useHostsTableContext } from '../../hooks/use_hosts_table';
+import { useMetricsDataViewContext } from '../../../../../containers/metrics_source';
+import { useMetricsExperienceServices } from '../../../../../hooks/use_metrics_experience_services';
+import { useReloadRequestTimeContext } from '../../../../../hooks/use_reload_request_time';
+import { HOST_NAME_FIELD } from '../../../../../../common/constants';
 
 const tabs = [
   {
@@ -42,10 +53,37 @@ const tabs = [
 ];
 
 export const Tabs = () => {
+  const { searchCriteria, parsedDateRange } = useUnifiedSearchContext();
+  const { currentPage } = useHostsTableContext();
+  const { metricsView } = useMetricsDataViewContext();
+  const { metricsServices, storage, http, externalServices, discoverLocator } =
+    useMetricsExperienceServices();
+  const { reloadRequestTime } = useReloadRequestTimeContext();
   const [selectedTabId, setSelectedTabId] = useTabId(tabs[0].id);
   // This map allow to keep track of which tabs content have been rendered the first time.
   // We need it in order to load a tab content only if it gets clicked, and then keep it in the DOM for performance improvement.
   const renderedTabsSet = useLazyRef(() => new Set([selectedTabId]));
+  const metricsQuery = useMemo(() => {
+    const indexPattern = metricsView?.dataViewReference.getIndexPattern();
+    if (!indexPattern) {
+      return undefined;
+    }
+
+    const conditions: MetricsEsqlCondition[] =
+      currentPage.length > 0
+        ? [
+            {
+              type: 'in',
+              field: HOST_NAME_FIELD,
+              values: currentPage.map(({ name }) => name),
+            },
+          ]
+        : [];
+    const kql =
+      typeof searchCriteria.query.query === 'string' ? searchCriteria.query.query : undefined;
+
+    return buildMetricsEsqlQuery({ indexPattern, conditions, kql });
+  }, [currentPage, metricsView?.dataViewReference, searchCriteria.query.query]);
 
   const tabEntries = tabs.map((tab, index) => (
     <EuiTab
@@ -74,7 +112,22 @@ export const Tabs = () => {
       <EuiSpacer />
       {renderedTabsSet.current.has(TabIds.METRICS) && (
         <div hidden={selectedTabId !== TabIds.METRICS}>
-          <MetricsGrid />
+          <ObservabilityMetricsTab
+            legacyMetrics={<MetricsGrid />}
+            query={metricsQuery}
+            relativeTimeRange={searchCriteria.dateRange}
+            timeRange={parsedDateRange}
+            filters={[...searchCriteria.filters, ...searchCriteria.panelFilters]}
+            services={metricsServices}
+            storage={storage}
+            http={http}
+            profileId="infra-hosts-metrics"
+            preferenceKey="hosts"
+            discoverLocator={discoverLocator}
+            refreshKey={reloadRequestTime}
+            isVisible={selectedTabId === TabIds.METRICS}
+            externalServices={externalServices}
+          />
         </div>
       )}
       {selectedTabId === TabIds.LOGS && <LogsTabContent />}
