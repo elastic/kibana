@@ -229,6 +229,7 @@ network:
     - calendar-json.googleapis.com
     - cloudresourcemanager.googleapis.com
     - container.googleapis.com
+    - csrc.nist.gov
     - dac-static.atlassian.com
     - developer.atlassian.com
     - developer.services.mimecast.com
@@ -243,9 +244,13 @@ network:
     - docs.abuseipdb.com
     - docs.ansible.com
     - docs.apivoid.com
+    - docs.centreon.com
     - docs.databricks.com
     - docs.googleapis.com
+    - docs.qualys.com
     - docs.sublime.security
+    - docs.tenable.com
+    - docs.upwind.io
     - docs.urlscan.io
     - duo.com
     - github.com
@@ -257,6 +262,7 @@ network:
     - monitoring.googleapis.com
     - openapi.gitbook.com
     - otx.alienvault.com
+    - pubhub.devnetcloud.com
     - raw.githubusercontent.com
     - release-assets.githubusercontent.com
     - rootly-heroku.s3.amazonaws.com
