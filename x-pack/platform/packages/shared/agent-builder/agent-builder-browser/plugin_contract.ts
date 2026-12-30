@@ -195,6 +195,7 @@ export interface OpenConversationDetailsOptions {
   onConversationUpdated?: () => void;
   /** Icon buttons rendered in the flyout menu bar, before the close button (e.g. copy link). */
   trailingActions?: EuiFlyoutMenuAction[];
+  type?: 'push' | 'overlay';
 }
 
 /**

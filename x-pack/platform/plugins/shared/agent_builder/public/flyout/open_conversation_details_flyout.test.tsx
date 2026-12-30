@@ -33,9 +33,11 @@ describe('openConversationDetailsFlyout', () => {
     const open = ({
       onClose,
       trailingActions,
+      type,
     }: {
       onClose?: () => void;
       trailingActions?: EuiFlyoutMenuAction[];
+      type?: 'push' | 'overlay';
     } = {}) =>
       openConversationDetailsFlyout({
         core,
@@ -44,6 +46,7 @@ describe('openConversationDetailsFlyout', () => {
         conversationId: 'conversation',
         onClose,
         trailingActions,
+        type,
       });
 
     return {
@@ -66,7 +69,19 @@ describe('openConversationDetailsFlyout', () => {
         historyKey: CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY,
         flyoutMenuProps: expect.objectContaining({ title: 'Summary' }),
         type: 'push',
+        ownFocus: true,
       }),
+      expect.any(Function)
+    );
+  });
+
+  it('opens as an overlay without focus trap or mask when asked', async () => {
+    const { core, open } = setup();
+
+    await open({ type: 'overlay' });
+
+    expect(core.overlays.openFlyoutTemplate).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'overlay', ownFocus: false }),
       expect.any(Function)
     );
   });
