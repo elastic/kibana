@@ -129,6 +129,7 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
       mode: 'apply',
       conflict_resolution: 'auto',
       max_listed_changes: 1000,
+      first_run_since: '1970-01-01T00:00:00.000Z',
     });
     expect(
       render({ maintenanceMode: 'apply', maintenanceConflictResolution: 'review_all' }).consts
@@ -201,6 +202,31 @@ describe('CONTEXT_ENGINE_MAINTENANCE_WORKFLOW', () => {
     expect(
       renderWith(gather, withCursor({ consts, inputs: {}, steps: { last_run: lastRun } }))
     ).toEqual(expect.objectContaining({ since: '2026-11-01T00:00:00Z', after_id: '' }));
+  });
+
+  it('gathers from the beginning of history on a first run, and since the last run on a later one', () => {
+    const gather = findStep(steps(), 'gather').with;
+    const consts = render().consts;
+    const since = (scope: Record<string, unknown>, overrides: Record<string, unknown> = {}) =>
+      renderWith(gather, {
+        consts: { ...consts, ...overrides },
+        variables: { restart: false },
+        ...scope,
+      }).since;
+    const firstRun = { output: { first_run: true, since: '2026-12-15T00:00:00Z' } };
+    const laterRun = { output: { first_run: false, since: '2026-11-01T00:00:00Z' } };
+
+    expect(since({ inputs: {}, steps: { last_run: firstRun } })).toBe('1970-01-01T00:00:00.000Z');
+    expect(since({ inputs: {}, steps: { last_run: laterRun } })).toBe('2026-11-01T00:00:00Z');
+    expect(
+      since(
+        { inputs: {}, steps: { last_run: firstRun } },
+        { first_run_since: '2026-01-01T00:00:00Z' }
+      )
+    ).toBe('2026-01-01T00:00:00Z');
+    expect(
+      since({ inputs: { since: '2026-10-01T00:00:00Z' }, steps: { last_run: firstRun } })
+    ).toBe('2026-10-01T00:00:00Z');
   });
 
   it('starts over when the last successful run had another mode or conflict resolution', () => {

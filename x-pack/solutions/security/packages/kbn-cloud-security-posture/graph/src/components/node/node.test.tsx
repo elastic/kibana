@@ -19,6 +19,9 @@ import {
   GRAPH_ENTITY_NODE_RISK_BADGE_ID,
   GRAPH_ENTITY_NODE_LAYERS_PANEL_ID,
   GRAPH_STACKED_SHAPE_ID,
+  GRAPH_ENTITY_NODE_AI_SUMMARY_ID,
+  GRAPH_ENTITY_NODE_AI_SUMMARY_VIEW_DETAILS_ID,
+  GRAPH_NODE_POPOVER_SHOW_ENTITY_DETAILS_ITEM_ID,
 } from '../test_ids';
 
 // Turn off the optimization that hides elements that are not visible in the viewport
@@ -366,6 +369,108 @@ describe('Entity Nodes', () => {
       renderNodeInFlow({ documentsData: undefined });
       // metadata panel renders without crashing
       expect(screen.getByTestId(GRAPH_ENTITY_NODE_LAYERS_PANEL_ID)).toBeInTheDocument();
+    });
+  });
+
+  describe('AI summary', () => {
+    const AI_SUMMARY = { text: 'Critical risk, up 31.0.' };
+    const documentsData: EntityNodeViewModel['documentsData'] = [
+      { id: 'e1', type: 'entity', entity: { aiSummary: AI_SUMMARY } },
+    ];
+    const createDetailsItem = (overrides: Partial<NodeToolbarItem> = {}): NodeToolbarItem => ({
+      iconType: 'maximize',
+      label: 'Show entity details',
+      onClick: jest.fn(),
+      testSubject: GRAPH_NODE_POPOVER_SHOW_ENTITY_DETAILS_ITEM_ID,
+      ...overrides,
+    });
+
+    it('renders the box for an interactive single entity node with aiSummary', () => {
+      renderNodeInFlow({ documentsData });
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_AI_SUMMARY_ID)).toBeInTheDocument();
+      expect(screen.getByText('Critical risk, up 31.0.')).toBeInTheDocument();
+    });
+
+    it('renders the box between the header and the metadata panel', () => {
+      renderNodeInFlow({ documentsData, label: 'server-01' });
+      const box = screen.getByTestId(GRAPH_ENTITY_NODE_AI_SUMMARY_ID);
+      expect(box.previousElementSibling).toHaveTextContent('server-01');
+      expect(box.nextElementSibling).toBe(screen.getByTestId(GRAPH_ENTITY_NODE_LAYERS_PANEL_ID));
+    });
+
+    it('does not render the box when the node is not interactive', () => {
+      renderNodeInFlow({ documentsData, interactive: false });
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_AI_SUMMARY_ID)).not.toBeInTheDocument();
+    });
+
+    it('does not render the box for a grouped node', () => {
+      renderNodeInFlow({ documentsData, count: 3 });
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_AI_SUMMARY_ID)).not.toBeInTheDocument();
+    });
+
+    it('does not render the box when the node has no aiSummary', () => {
+      renderNodeInFlow({
+        documentsData: [{ id: 'e1', type: 'entity', entity: { sources: ['okta'] } }],
+      });
+      expect(screen.queryByTestId(GRAPH_ENTITY_NODE_AI_SUMMARY_ID)).not.toBeInTheDocument();
+    });
+
+    it('calls the show entity details toolbar item when the link is clicked', () => {
+      const detailsItem = createDetailsItem();
+      const otherItem: NodeToolbarItem = {
+        iconType: 'eye',
+        label: 'Other',
+        onClick: jest.fn(),
+        testSubject: 'other-item',
+      };
+      renderNodeInFlow({ documentsData, toolbarItemsFn: () => [otherItem, detailsItem] });
+
+      fireEvent.click(screen.getByTestId(GRAPH_ENTITY_NODE_AI_SUMMARY_VIEW_DETAILS_ID));
+      expect(detailsItem.onClick).toHaveBeenCalledTimes(1);
+      expect(otherItem.onClick).not.toHaveBeenCalled();
+    });
+
+    it('does not trigger nodeClick when the box or its link is clicked', () => {
+      const nodeClick = jest.fn();
+      renderNodeInFlow({
+        documentsData,
+        nodeClick,
+        toolbarItemsFn: () => [createDetailsItem()],
+      });
+
+      fireEvent.click(screen.getByTestId(GRAPH_ENTITY_NODE_AI_SUMMARY_ID));
+      fireEvent.click(screen.getByTestId(GRAPH_ENTITY_NODE_AI_SUMMARY_VIEW_DETAILS_ID));
+      expect(nodeClick).not.toHaveBeenCalled();
+    });
+
+    it('hides the link when the show entity details item is disabled', () => {
+      renderNodeInFlow({
+        documentsData,
+        toolbarItemsFn: () => [createDetailsItem({ disabled: true })],
+      });
+      expect(screen.getByTestId(GRAPH_ENTITY_NODE_AI_SUMMARY_ID)).toBeInTheDocument();
+      expect(
+        screen.queryByTestId(GRAPH_ENTITY_NODE_AI_SUMMARY_VIEW_DETAILS_ID)
+      ).not.toBeInTheDocument();
+    });
+
+    it('hides the link when there is no show entity details item', () => {
+      renderNodeInFlow({
+        documentsData,
+        toolbarItemsFn: () => [
+          { iconType: 'eye', label: 'Other', onClick: jest.fn(), testSubject: 'other-item' },
+        ],
+      });
+      expect(
+        screen.queryByTestId(GRAPH_ENTITY_NODE_AI_SUMMARY_VIEW_DETAILS_ID)
+      ).not.toBeInTheDocument();
+    });
+
+    it('hides the link when the node has no toolbarItemsFn', () => {
+      renderNodeInFlow({ documentsData });
+      expect(
+        screen.queryByTestId(GRAPH_ENTITY_NODE_AI_SUMMARY_VIEW_DETAILS_ID)
+      ).not.toBeInTheDocument();
     });
   });
 

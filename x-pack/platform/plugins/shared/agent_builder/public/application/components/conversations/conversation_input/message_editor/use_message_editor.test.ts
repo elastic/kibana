@@ -80,6 +80,65 @@ describe('useMessageEditor handleCommandSelect', () => {
   });
 });
 
+describe('useMessageEditor handleCommandSelect with words after the name', () => {
+  let div: HTMLDivElement;
+
+  beforeEach(() => {
+    div = document.createElement('div');
+    div.contentEditable = 'true';
+    document.body.appendChild(div);
+  });
+
+  afterEach(() => {
+    document.body.removeChild(div);
+  });
+
+  const pickMention = (typed: string, label: string) => {
+    const { result } = renderHook(() => useMessageEditor());
+    attachRef(result.current.messageEditor, div);
+    div.textContent = typed;
+    setCursorAtEnd(div);
+    act(() => {
+      result.current.messageEditor.onChange();
+    });
+    act(() => {
+      result.current.messageEditor.handleCommandSelect({
+        commandId: CommandId.Mention,
+        label,
+        id: 'user-1',
+        metadata: { kind: 'user' },
+      });
+    });
+  };
+
+  it('keeps the words typed after the picked name', () => {
+    pickMention('@one test', 'one');
+
+    expect(div.querySelector('[data-command-badge]')?.textContent).toBe('@one');
+    expect(stripZeroWidthSpaces(div.textContent ?? '')).toBe(`@one${NBSP}test`);
+  });
+
+  it('keeps the text after a name that has spaces', () => {
+    pickMention('hi @Elastic AI Agent, can you', 'Elastic AI Agent');
+
+    expect(stripZeroWidthSpaces(div.textContent ?? '')).toBe(
+      `hi @Elastic AI Agent${NBSP}, can you`
+    );
+  });
+
+  it('replaces the whole query when it only starts like the picked name', () => {
+    pickMention('@logs-prod', 'logs');
+
+    expect(stripZeroWidthSpaces(div.textContent ?? '')).toBe(`@logs${NBSP}`);
+  });
+
+  it('replaces the whole query when it is only the start of the name', () => {
+    pickMention('@Test Us', 'Test User999');
+
+    expect(stripZeroWidthSpaces(div.textContent ?? '')).toBe(`@Test User999${NBSP}`);
+  });
+});
+
 describe('useMessageEditor handleCommandReplaceText', () => {
   let div: HTMLDivElement;
 

@@ -349,6 +349,18 @@ describe('runDiscoverPlaywrightConfigs', () => {
       expect(runValidate).toThrow(/Invalid limit tag\(s\): @limit\/onlyfips/);
     });
 
+    it('reports a malformed subset tag, which would otherwise skip the subset run silently', () => {
+      firstTest().tags = ['@local-stateful-classic', '@subset/stagingGat'];
+
+      expect(runValidate).toThrow(/Invalid subset tag\(s\): @subset\/stagingGat/);
+    });
+
+    it('accepts a well-formed subset tag', () => {
+      firstTest().tags = ['@local-stateful-classic', '@subset/stagingGate'];
+
+      expect(runValidate).not.toThrow();
+    });
+
     it('names the offending file and test', () => {
       const test = firstTest();
       test.tags = ['@limit/only-fips'];

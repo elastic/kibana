@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import React from 'react';
+
 /**
  * The part of `@kbn/workflows-ui` the step config panel uses, without loading the package: the
  * real one reads Monaco enums at import time, which jsdom has none of.
@@ -16,6 +18,13 @@
  * Tests that need the real `WorkflowsUiServicesProvider` (and so `TestProvider`) cannot use it.
  */
 export const createWorkflowsUiModuleMock = () => ({
+  // The form itself is covered where it lives; a panel test sees what it hands the form.
+  WorkflowForm: ({ schema, ui }: { schema: unknown; ui: unknown }) =>
+    React.createElement(
+      'pre',
+      { 'data-test-subj': 'workflowFormPreviewStub' },
+      JSON.stringify({ schema, ui })
+    ),
   workflowsEditorChromeOverrides: {},
   getWorkflowsEditorSelectionColor: () => '#0b64dd1a',
   ensureWorkflowGraphEuiIcons: jest.fn(),

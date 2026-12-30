@@ -1719,6 +1719,14 @@ steps:
           or steps.propose_exception.output.status == 'failed'
           or steps.propose_threshold.output.status == 'failed'
           or steps.propose_schedule.output.status == 'failed' }}
+      # Only one of these steps runs, so this is the proposal id from that step.
+      proposal_id: >-
+        {{ steps.propose_query.output.proposalId
+          | default: steps.propose_risk_score.output.proposalId
+          | default: steps.propose_exception.output.proposalId
+          | default: steps.propose_threshold.output.proposalId
+          | default: steps.propose_schedule.output.proposalId
+          | default: steps.propose_manual.output.proposalId }}
 
   # The action says only that the rule changed or is gone, so read it again: a 404 means
   # it was deleted.
@@ -1984,6 +1992,7 @@ steps:
         custom
         {%- endif -%}
       investigation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
+      proposal_id: "{{ steps.record_proposal_action_decision.output.proposal_id }}"
 
   - name: emit_result
     type: workflow.output

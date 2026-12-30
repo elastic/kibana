@@ -15,7 +15,6 @@ import { DataSourceService } from '@kbn/data-source';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { uiActionsPluginMock } from '@kbn/ui-actions-plugin/public/mocks';
 import { searchSessionsManagementMock } from '@kbn/search-sessions-management-plugin/public/mocks';
-import { savedSearchPluginMock } from '@kbn/saved-search-plugin/public/mocks';
 import { alertingV2PluginMock } from '@kbn/alerting-v2-plugin/public/mocks';
 import type { SaveDiscoverSessionParams } from '@kbn/saved-search-plugin/public';
 import {
@@ -188,7 +187,6 @@ export function createDiscoverServicesMock(): DiscoverServices {
   history.push('/');
 
   const { profilesManagerMock } = createContextAwarenessMocks();
-  const savedSearch = savedSearchPluginMock.createStartContract();
   const discoverSessionClient: jest.Mocked<DiscoverSessionClient> = {
     search: jest.fn(),
     create: jest.fn(),
@@ -197,10 +195,8 @@ export function createDiscoverServicesMock(): DiscoverServices {
     delete: jest.fn(),
   };
   const discoverSessionService: DiscoverSessionService = {
-    get: jest.fn(async (id: string) => ({
-      session: await savedSearch.getDiscoverSession(id),
-      warnings: [],
-    })),
+    hasLibraryItemWithTitle: jest.fn().mockResolvedValue(false),
+    get: jest.fn(),
     save: jest.fn(async (session: SaveDiscoverSessionParams) => ({
       ...session,
       id: session.id ?? 'new-session',
@@ -306,7 +302,6 @@ export function createDiscoverServicesMock(): DiscoverServices {
         updateTagsReferences: jest.fn(),
       },
     },
-    savedSearch,
     discoverSessionClient,
     discoverSessionService,
     searchSessionsManagement: searchSessionsManagementMock.createStartContract(),

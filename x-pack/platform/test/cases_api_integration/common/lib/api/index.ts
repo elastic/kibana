@@ -347,7 +347,10 @@ export interface ObservableToSeed {
   id: string;
   typeKey: string;
   value: string;
+  description?: string;
   createdAt: string;
+  /** The case the object references, when not the case of the call. */
+  caseId?: string;
 }
 
 /** Writes `cases-observables` objects of a case straight to the index; no API writes them yet. */
@@ -364,12 +367,13 @@ export const seedObservables = async ({
   owner?: string;
   space?: string;
 }): Promise<void> => {
-  const operations = observables.flatMap(({ id, typeKey, value, createdAt }) => {
+  const operations = observables.flatMap((observable) => {
+    const { id, typeKey, value, description, createdAt, caseId: ownCaseId } = observable;
     const attributes: ObservablePersistedAttributes = {
       owner,
       type_key: typeKey,
       value,
-      description: null,
+      description: description ?? null,
       source_attachment_ids: [],
       created_at: createdAt,
       created_by: { username: 'elastic', full_name: null, email: null },
@@ -388,7 +392,11 @@ export const seedObservables = async ({
         type: CASE_OBSERVABLE_SAVED_OBJECT,
         [CASE_OBSERVABLE_SAVED_OBJECT]: attributes,
         references: [
-          { type: CASE_SAVED_OBJECT, id: caseId, name: `associated-${CASE_SAVED_OBJECT}` },
+          {
+            type: CASE_SAVED_OBJECT,
+            id: ownCaseId ?? caseId,
+            name: `associated-${CASE_SAVED_OBJECT}`,
+          },
         ],
         namespaces: [space],
         created_at: createdAt,

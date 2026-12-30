@@ -15,7 +15,6 @@
 
 import type { Logger } from '@kbn/logging';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
-import { HEALTH_CHECK_REQUEST_TIMEOUT } from './constants';
 import {
   realClock,
   run,
@@ -25,7 +24,8 @@ import {
   type Clock,
   type InitialEvent,
   type StateActionMachine,
-} from './state_action_machine';
+} from '@kbn/core-base-server-internal';
+import { HEALTH_CHECK_REQUEST_TIMEOUT } from './constants';
 
 const MAX_CLOCK_SKEW_MS = 60_000;
 const CLOCK_SKEW_CHECK_INTERVAL_MS = 10 * 60 * 1000;

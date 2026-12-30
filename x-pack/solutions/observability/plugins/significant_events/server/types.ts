@@ -114,6 +114,8 @@ export interface SignificantEventsPluginStartDependencies {
 export interface SignificantEventsServer {
   core: CoreStart;
   logger: Logger;
+  /** `xpack.significantEvents.discovery.enabled`: whether scheduled discovery may be turned on. */
+  isDiscoveryEnabled: boolean;
   security: SecurityPluginStart;
   actions: ActionsPluginStart;
   encryptedSavedObjects: EncryptedSavedObjectsPluginStart;

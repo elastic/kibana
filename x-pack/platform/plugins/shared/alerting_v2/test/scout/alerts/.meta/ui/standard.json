@@ -1,5 +1,5 @@
 {
-  "sha1": "c9460244c78c61f24eadbdee19c3230cbfcbd203",
+  "sha1": "7d5c245f940f44f2052642e7b69ffa72d5ab8834",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -306,6 +306,54 @@
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/ui/tests/episode_action_policy_history.spec.ts",
         "line": 36,
         "column": 23
+      }
+    },
+    {
+      "id": "520aaaf1565b57f-4cc7a68dadfc9a9",
+      "title": "Alerts page - full runbook flyout changing the shown alert closes the full runbook and keeps the details open",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/ui/tests/episode_full_runbook_flyout.spec.ts",
+        "line": 89,
+        "column": 24
+      }
+    },
+    {
+      "id": "520aaaf1565b57f-60b3e750af03835",
+      "title": "Alerts page - full runbook flyout Back returns from the full runbook to the same alert details",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/ui/tests/episode_full_runbook_flyout.spec.ts",
+        "line": 98,
+        "column": 66
+      }
+    },
+    {
+      "id": "520aaaf1565b57f-c2958c63c6dd5ce",
+      "title": "Alerts page - full runbook flyout close on the full runbook closes its whole history group",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/ui/tests/episode_full_runbook_flyout.spec.ts",
+        "line": 105,
+        "column": 9
       }
     },
     {

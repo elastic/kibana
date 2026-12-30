@@ -8,6 +8,7 @@
 import type { CoreSetup, Logger, Plugin, PluginInitializerContext } from '@kbn/core/server';
 import { CAN_MONITOR_ALL_INDICES_CAPABILITY, PLUGIN_ID } from '../common/constants';
 import { registerDeploymentStatsRoute } from './routes/deployment_stats';
+import { registerGuidedApiIngestRoute } from './routes/guided_api_ingest';
 import { registerStarredDashboardsCountRoute } from './routes/starred_dashboards_count';
 import { registerSearchSkills } from './skills/register_search_skills';
 import type { ElasticsearchHomeServerSetupDependencies } from './types';
@@ -50,6 +51,7 @@ export class ElasticsearchHomePlugin implements Plugin<
     const router = core.http.createRouter();
     registerDeploymentStatsRoute(router, this.logger, { isServerless: this.isServerless });
     registerStarredDashboardsCountRoute(router, this.logger);
+    registerGuidedApiIngestRoute(router, this.logger);
   }
 
   public start() {}

@@ -15,6 +15,7 @@ import { EntityCardNode } from '.';
 
 import '@xyflow/react/dist/style.css';
 import { GlobalGraphStyles } from '../graph/styles';
+import { GRAPH_NODE_POPOVER_SHOW_ENTITY_DETAILS_ITEM_ID } from '../test_ids';
 
 /** Static toolbar items used in Storybook to preview the node toolbar. */
 const storybookToolbarItems = () => [
@@ -22,7 +23,13 @@ const storybookToolbarItems = () => [
   { iconType: 'sortRight', label: "Show this entity's actions", onClick: () => {} },
   { iconType: 'sortLeft', label: 'Show actions done to this entity', onClick: () => {} },
   { iconType: 'analyzeEvent', label: 'Show related events', onClick: () => {} },
-  { iconType: 'maximize', label: 'Show entity details', onClick: () => {} },
+  {
+    iconType: 'maximize',
+    label: 'Show entity details',
+    onClick: () => {},
+    // The AI summary's "View full summary" link reuses this action.
+    testSubject: GRAPH_NODE_POPOVER_SHOW_ENTITY_DETAILS_ITEM_ID,
+  },
 ];
 
 const meta: Meta<NodeViewModel> = {
@@ -115,6 +122,31 @@ export const OriginHighlight: StoryObj<NodeViewModel> = {
   args: {
     isOrigin: true,
     count: 1,
+  },
+};
+
+/** Origin entity card with a long AI summary: the text is clamped to 5 lines. */
+export const OriginWithAiSummary: StoryObj<NodeViewModel> = {
+  render: Template,
+  args: {
+    isOrigin: true,
+    count: 1,
+    label: 'CORP\\jdoe_admin',
+    tag: 'User',
+    icon: 'user',
+    documentsData: [
+      {
+        id: 'siem-windows',
+        type: 'entity',
+        entity: {
+          sub_type: 'Administrator',
+          sources: ['active_directory'],
+          aiSummary: {
+            text: 'CORP\\jdoe_admin is critical risk, up 31.0 in the last 24 hours. Most of it comes from 8 open alerts, led by "Mass file download from SharePoint". It is on the Privileged users watchlist, which raises the stakes. Start with the critical-severity alerts, then look at what it connects to. This extra sentence makes the summary long enough to be truncated with an ellipsis.',
+          },
+        },
+      },
+    ],
   },
 };
 

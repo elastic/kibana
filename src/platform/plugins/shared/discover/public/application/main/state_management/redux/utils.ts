@@ -8,7 +8,6 @@
  */
 
 import { isObject, mapValues } from 'lodash';
-import { v4 as uuid } from 'uuid';
 import type { ControlPanelState, ControlPanelsState } from '@kbn/control-group-renderer';
 import { ESQL_CONTROL } from '@kbn/controls-constants';
 import { toAsCodeEsqlControl, transformControlType } from '@kbn/controls-transforms';
@@ -16,17 +15,16 @@ import { convertCamelCasedKeysToSnakeCase } from '@kbn/presentation-publishing';
 import type { DataViewListItem, SerializedSearchSourceFields } from '@kbn/data-plugin/public';
 import type { DataView } from '@kbn/data-views-plugin/common';
 import type { ESQLControlVariable, ESQLVariableType } from '@kbn/esql-types';
-import { i18n } from '@kbn/i18n';
 import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
-import { getNextTabNumber, type TabItem } from '@kbn/unified-tabs';
 import { createAsyncThunk, miniSerializeError } from '@reduxjs/toolkit';
 import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
+import { getResponseErrorMessage } from '../../../../session/api_client';
 import type {
   InternalStateDependencies,
   InternalStateDispatch,
   TabActionPayload,
 } from './internal_state';
-import type { DiscoverInternalState, TabState } from './types';
+import type { DiscoverInternalState } from './types';
 import type { RuntimeStateManager } from './runtime_state';
 
 // For some reason if this is not explicitly typed, TypeScript fails with the following error:
@@ -52,6 +50,12 @@ export const createInternalStateAsyncThunk: CreateInternalStateAsyncThunk = ((
   });
 }) as CreateInternalStateAsyncThunk;
 
+/** Preserves the server message alongside the standard Redux error fields. */
+export const serializeSessionError = (error: unknown) => ({
+  ...miniSerializeError(error),
+  responseMessage: getResponseErrorMessage(error),
+});
+
 type WithoutTabId<TPayload extends TabActionPayload> = Omit<TPayload, 'tabId'>;
 type VoidIfEmpty<T> = keyof T extends never ? void : T;
 
@@ -63,20 +67,6 @@ export const createTabActionInjector =
   };
 
 export type TabActionInjector = ReturnType<typeof createTabActionInjector>;
-
-const DEFAULT_TAB_LABEL = i18n.translate('discover.defaultTabLabel', {
-  defaultMessage: 'Untitled',
-});
-
-export const createTabItem = (allTabs: TabState[]): TabItem => {
-  const id = uuid();
-  const baseLabel = DEFAULT_TAB_LABEL;
-
-  const nextNumber = getNextTabNumber(allTabs, baseLabel);
-  const label = nextNumber ? `${baseLabel} ${nextNumber}` : baseLabel;
-
-  return { id, label };
-};
 
 /**
  * Gets a minimal representation of the data view in a serialized

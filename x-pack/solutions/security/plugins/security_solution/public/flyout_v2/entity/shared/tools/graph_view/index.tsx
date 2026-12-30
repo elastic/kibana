@@ -13,6 +13,7 @@ import {
   type GraphGroupedNodePreviewPanelProps,
 } from '@kbn/cloud-security-posture-graph';
 import { FlowTargetSourceDest } from '../../../../../../common/search_strategy';
+import type { EntityViewMode } from '../../../../../../common/entity_analytics/entity_store/resolution_group';
 import { useDefaultDocumentFlyoutProperties } from '../../../../shared/hooks/use_default_flyout_properties';
 import { useOpenFlyout } from '../../../../shared/hooks/use_open_flyout';
 import { useGraphTelemetry } from '../../../../shared/hooks/use_graph_telemetry';
@@ -44,14 +45,24 @@ export interface GraphViewProps {
   scopeId: string;
   /** Display name of the originating entity (shown in the tool header). */
   entityName: string;
-  /** Opens an entity flyout when an entity node is clicked. */
+  /**
+   * Opens an entity flyout when an entity node is clicked. `mode` is only set for the origin entity
+   * of a resolved-mode graph, so its flyout shows the same resolution group as the graph's summary.
+   */
   onShowEntity: (params: {
     engineType: string | undefined;
     entityId: string;
     entityName: string | undefined;
+    mode?: EntityViewMode;
   }) => void;
   /** Opens the originating entity flyout as a child (via the header title button). */
   onShowOriginatingEntity?: () => void;
+  /**
+   * Lookup mode of the entity flyout the graph was opened from. The graph follows it: `resolved`
+   * shows the resolution group's AI summary on the origin entity, anything else (including no
+   * mode, when opened from somewhere without an entity flyout) shows the single entity's.
+   */
+  mode?: EntityViewMode;
   /**
    * Where the user opened the graph from, for telemetry. `undefined` is for a view that was not
    * opened by a user action in this session (restored from the URL): no telemetry is reported.
@@ -69,8 +80,9 @@ export const GraphView = memo(
     entityId,
     scopeId,
     entityName,
-    onShowEntity,
+    onShowEntity: onShowEntityProp,
     onShowOriginatingEntity,
+    mode,
     entryPoint,
   }: GraphViewProps) => {
     const open = useOpenFlyout();
@@ -78,6 +90,14 @@ export const GraphView = memo(
     const defaultFlyoutProperties = useDefaultDocumentFlyoutProperties();
     const { openDocumentFlyoutFromIndexAsChild, openNetworkFlyoutAsChild } = useFlyoutApi();
     const { onTelemetryEvent } = useGraphTelemetry(entryPoint);
+
+    const onShowEntity = useCallback<GraphViewProps['onShowEntity']>(
+      (params) =>
+        onShowEntityProp(
+          mode === 'resolved' && params.entityId === entityId ? { ...params, mode } : params
+        ),
+      [onShowEntityProp, mode, entityId]
+    );
 
     const onShowDocument = useCallback(
       (documentId: string, indexName?: string, isEvent?: boolean) =>
@@ -151,6 +171,7 @@ export const GraphView = memo(
             scopeId={scopeId}
             entityId={entityId}
             entryPoint={entryPoint}
+            aiSummaryMode={mode === 'resolved' ? 'resolved' : 'single'}
             onShowDocument={onShowDocument}
             onShowEntity={onShowEntity}
             onShowNetwork={onShowNetwork}

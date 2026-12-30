@@ -1147,4 +1147,45 @@ describe('automation budget enforcement before dispatch', () => {
     await expect(definition.handler(createContext(input))).rejects.toBe(error);
     expect(start).not.toHaveBeenCalled();
   });
+
+  it('skips a Slack message the regex filter rejects before reading the budget', async () => {
+    const { definition, start, soClient } = setup(2, 0);
+    soClient.get.mockResolvedValueOnce({
+      id: 'a1',
+      type: 'nightshift-automation',
+      references: [],
+      attributes: {
+        workflowId: 'wf-1',
+        trigger: {
+          rows: [
+            {
+              kind: 'slack',
+              event: 'message',
+              messageFilter: '^FIRING',
+              messageFilterMatchMode: 'regex',
+            },
+          ],
+        },
+        runtime: { dailyDispatchLimit: 2 },
+      },
+    });
+    const slackInput = {
+      automation_id: 'a1',
+      subject_type: 'slack_thread',
+      message: 'RESOLVED: Elevated 5xx',
+      slack_thread: { workspace: 'T1', channel: 'C1', thread_ts: '1.1' },
+    };
+    expect(
+      await definition.handler(
+        createContext(
+          slackInput,
+          'slack2.message',
+          {},
+          { workspace: 'T1', channel: 'C1', text: 'RESOLVED: Elevated 5xx' }
+        )
+      )
+    ).toEqual({ output: { skip_reason: 'message_filter' } });
+    expect(start).not.toHaveBeenCalled();
+    expect(soClient.get).toHaveBeenCalledTimes(1);
+  });
 });

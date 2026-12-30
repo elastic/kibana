@@ -175,6 +175,7 @@ describe('useEffectiveSpaceDefaultAgent', () => {
     await waitFor(() => expect(result.current.isReady).toBe(true));
     expect(result.current.effectiveDefaultAgentId).toBe('siemens-agent');
     expect(result.current.isRestricted).toBe(true);
+    expect(result.current.pinnedAgentId).toBe('siemens-agent');
   });
 
   it('resolves but does not restrict an admin', async () => {
@@ -189,6 +190,7 @@ describe('useEffectiveSpaceDefaultAgent', () => {
     await waitFor(() => expect(result.current.isReady).toBe(true));
     expect(result.current.effectiveDefaultAgentId).toBe('siemens-agent');
     expect(result.current.isRestricted).toBe(false);
+    expect(result.current.pinnedAgentId).toBe(null);
   });
 
   it('treats the space as unconfigured when the assigned agent is not in the visible list', async () => {

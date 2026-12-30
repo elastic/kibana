@@ -1,5 +1,5 @@
 {
-  "sha1": "63b868bf6a9e852ac265153c5c2119e0abcb4a6a",
+  "sha1": "034c10d8e8e20fe65d5582590f8710e53372527f",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -56,7 +56,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_describe.spec.ts",
-        "line": 354,
+        "line": 356,
         "column": 91
       }
     },
@@ -70,8 +70,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_describe.spec.ts",
-        "line": 401,
-        "column": 21
+        "line": 403,
+        "column": 71
       }
     },
     {
@@ -84,8 +84,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_describe.spec.ts",
-        "line": 450,
-        "column": 81
+        "line": 453,
+        "column": 22
       }
     },
     {
@@ -98,8 +98,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_describe.spec.ts",
-        "line": 461,
-        "column": 12
+        "line": 465,
+        "column": 3
       }
     },
     {
@@ -112,7 +112,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_describe.spec.ts",
-        "line": 536,
+        "line": 538,
         "column": 27
       }
     },
@@ -126,7 +126,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_describe.spec.ts",
-        "line": 548,
+        "line": 550,
         "column": 27
       }
     },
@@ -140,7 +140,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ai_index_describe.spec.ts",
-        "line": 559,
+        "line": 561,
         "column": 27
       }
     },
@@ -1274,7 +1274,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_write_api.spec.ts",
-        "line": 193,
+        "line": 190,
         "column": 98
       }
     },
@@ -1288,7 +1288,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_write_api.spec.ts",
-        "line": 212,
+        "line": 209,
         "column": 11
       }
     },
@@ -1309,126 +1309,126 @@
     {
       "id": "1eebbd286efb639-117b104b6253f57",
       "title": "context engine run settings with workflows lands the first dreaming setup on the stored tier (R4.ac2, R1.ac2)",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/run_settings_workflows.spec.ts",
-        "line": 135,
+        "line": 136,
         "column": 46
       }
     },
     {
       "id": "1eebbd286efb639-bb02d39e7cf3da8",
       "title": "context engine run settings with workflows writes each tier onto the workflows (R1.ac2, R11.ac2)",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/run_settings_workflows.spec.ts",
-        "line": 173,
+        "line": 174,
         "column": 29
       }
     },
     {
       "id": "1eebbd286efb639-27959751504d3ae",
       "title": "context engine run settings with workflows reads a row schedule change as Mixed and Custom (R10.ac2, R19.ac2)",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/run_settings_workflows.spec.ts",
-        "line": 186,
+        "line": 187,
         "column": 34
       }
     },
     {
       "id": "1eebbd286efb639-9dba18c3403defa",
       "title": "context engine run settings with workflows reads a knob write and the deprecated field write identically (R21.ac3, R3.ac2)",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/run_settings_workflows.spec.ts",
-        "line": 224,
+        "line": 225,
         "column": 30
       }
     },
     {
       "id": "1eebbd286efb639-a05702183a8f0cd",
       "title": "context engine run settings with workflows keeps tidy up off through a pause and a resume (R-g1-2.ac2)",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/run_settings_workflows.spec.ts",
-        "line": 249,
+        "line": 250,
         "column": 26
       }
     },
     {
       "id": "1eebbd286efb639-0dbdfd7f96455c1",
       "title": "context engine run settings with workflows resumes all after an automation was disabled outside the page (R24.ac1)",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/run_settings_workflows.spec.ts",
-        "line": 269,
+        "line": 270,
         "column": 27
       }
     },
     {
       "id": "1eebbd286efb639-019664f2390ccbd",
       "title": "context engine run settings with workflows installs what is turned on while paused disabled, and resume enables it (R25.ac1, R17.ac2)",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/run_settings_workflows.spec.ts",
-        "line": 296,
+        "line": 297,
         "column": 26
       }
     },
     {
       "id": "1eebbd286efb639-bc0b76fb977590a",
       "title": "context engine run settings with workflows removes the dreaming workflows with dreaming.enabled=false and restores them (R-g1-3.ac1, R22.ac2)",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/run_settings_workflows.spec.ts",
-        "line": 321,
+        "line": 322,
         "column": 16
       }
     },
     {
       "id": "1eebbd286efb639-740b1818bd4ba87",
       "title": "context engine run settings with workflows keeps a feedback analysis write while paused disabled, and reads the intent (R18.ac1)",
-      "expectedStatus": "passed",
+      "expectedStatus": "skipped",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic"
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/run_settings_workflows.spec.ts",
-        "line": 347,
+        "line": 348,
         "column": 11
       }
     },

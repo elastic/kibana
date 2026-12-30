@@ -13,15 +13,13 @@ import {
 } from '../../common/dreaming';
 import type { DreamRelationshipChangeSet } from '../../common/step_types/apply_dream_relationships';
 import { citedMemoryIds, kindOf, type DreamedKi } from './dreamed_ki';
-import { relationshipId, relationshipKey } from './ids';
+import { relationshipId } from './ids';
 import { samePermissions, type KiPermissions } from './permissions';
 import type { DeleteOperation, ResolvedChangeSet } from './resolve_change_set';
 
 export interface UpsertRelationshipOperation {
   op: 'upsert_relationship';
   id: string;
-  /** `<from id>|<relationship type>|<to id>`. */
-  key: string;
   relation: string;
   from: Pick<DreamedKi, 'id' | 'title'>;
   to: Pick<DreamedKi, 'id' | 'title'>;
@@ -68,7 +66,7 @@ export const relationshipTypesOf = (
   );
 
 const idOf = ({ from, relation, to }: DreamRelationshipChangeSet['relationships'][number]) =>
-  relationshipId(relationshipKey(from, relation, to));
+  relationshipId(from, relation, to);
 
 /** The ids of the facts and entities a change set links, and of the relationships it names. */
 export const relationshipRefsOf = ({
@@ -180,7 +178,6 @@ export const resolveRelationships = (
       operations.push({
         op: 'upsert_relationship',
         id,
-        key: relationshipKey(fromRef, relation, toRef),
         relation,
         from: { id: from.id, title: from.title },
         to: { id: to.id, title: to.title },

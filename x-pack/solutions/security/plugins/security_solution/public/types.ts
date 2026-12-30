@@ -70,7 +70,10 @@ import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { MitreAttackPublicStart } from '@kbn/mitre-attack-plugin/public';
 import type { Logger } from '@kbn/logging';
 import type { CPSPluginStart } from '@kbn/cps/public';
-import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
+import type {
+  WorkflowsExtensionsPublicPluginSetup,
+  WorkflowsExtensionsPublicPluginStart,
+} from '@kbn/workflows-extensions/public';
 import type {
   AgenticInvestigationsPublicPluginSetup,
   AgenticInvestigationsPublicPluginStart,
@@ -160,6 +163,7 @@ export interface StartPlugins {
   licensing: LicensingPluginStart;
   newsfeed?: NewsfeedPublicPluginStart;
   triggersActionsUi: TriggersActionsStart;
+  workflowsExtensions: WorkflowsExtensionsPublicPluginStart;
   sessionView: SessionViewStart;
   uiActions: UiActionsStart;
   maps: MapsStartApi;

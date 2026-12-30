@@ -200,3 +200,34 @@ export const getDetectionUnavailableMessage = () =>
   i18n.translate('xpack.nightshiftDetection.detectionUnavailable', {
     defaultMessage: 'Nightshift detection is not available.',
   });
+
+export const getDetectionCaseForbiddenMessage = () =>
+  i18n.translate('xpack.nightshiftDetection.detectionCaseForbidden', {
+    defaultMessage: 'Building a detection case requires the {privilege} privilege in this space.',
+    values: { privilege: 'Nightshift manage' },
+  });
+
+export const getInvalidCaseOriginMessage = ({ reason }: { reason: string }) =>
+  i18n.translate('xpack.nightshiftDetection.invalidCaseOrigin', {
+    defaultMessage:
+      'The origin of a detection case must be a significant-events detection as JSON: {reason}',
+    values: { reason },
+  });
+
+export const getInvalidBatchMessage = ({ reason }: { reason: string }) =>
+  i18n.translate('xpack.nightshiftDetection.invalidBatch', {
+    defaultMessage: 'A batch of detection cases is rejected before any model call: {reason}',
+    values: { reason },
+  });
+
+export const getDetectionNotMappedMessage = ({
+  detectionId,
+  reason,
+}: {
+  detectionId: string;
+  reason: string;
+}) =>
+  i18n.translate('xpack.nightshiftDetection.detectionNotMapped', {
+    defaultMessage: 'Detection [{detectionId}] gives no signal to triage: {reason}.',
+    values: { detectionId, reason },
+  });

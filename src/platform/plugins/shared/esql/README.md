@@ -31,7 +31,7 @@ All props are documented on `ESQLEditorProps` in [`@kbn/esql-editor`](../../../p
 
 `EsqlPluginSetup` lets plugins enrich autocomplete results. Enrichers from several plugins are chained in registration order.
 
-- `registerSourceEnricher(enricher)` enriches source suggestions (`ESQLSourceResult[]`).
+- `registerSourceEnricher(enricher)` enriches source suggestions (`ESQLSourceResult[]`). The editor does not pass it the sources of remote clusters, except with a project routing (cross-project search), where all sources come in one list.
 - `registerViewEnricher(enricher)` enriches view suggestions (`EsqlView[]`).
 
 A source result can be augmented with:

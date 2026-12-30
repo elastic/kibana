@@ -22,7 +22,7 @@ import { handleQueuedWorkflowRunAtTaskStart } from '../concurrency/handle_queued
 import type { WorkflowsExecutionEngineConfig } from '../config';
 import { emitWorkflowExecutionFailedEventIfFailed } from '../lib/emit_workflow_execution_failed_event';
 import { emitWorkflowStartFailureEvent } from '../lib/emit_workflow_start_failure_event';
-import { hasWorkflowAccess } from '../lib/has_workflow_access';
+import { hasExecutionAccess } from '../lib/has_workflow_access';
 import { toWorkflowIdentityTaskError } from '../lib/workflow_identity_task_error';
 import type { WorkflowsMeteringService } from '../metering';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
@@ -46,6 +46,7 @@ export interface RunWorkflowResult {
 }
 
 async function runWorkflowWithRequest({
+  inlineExecution,
   workflowRunId,
   spaceId,
   signal,
@@ -59,6 +60,7 @@ async function runWorkflowWithRequest({
   workflowExecutionRepository,
   stepExecutionRepository,
 }: {
+  inlineExecution?: boolean;
   workflowRunId: string;
   spaceId: string;
   signal: AbortSignal;
@@ -135,11 +137,14 @@ async function runWorkflowWithRequest({
     logger,
   }).getWorkflow(execution.workflowId, spaceId, { includeGlobal: true, includeDeleted: true });
   // Older test executions have no isEphemeral flag and still require edit access.
+  // Saved debug runs also require edit access, even when isEphemeral is false.
+  const isDebugRun =
+    (execution.context?.debug as { enabled?: boolean } | undefined)?.enabled === true;
   const requiredPermission =
-    execution.isTestRun && execution.isEphemeral !== false ? 'edit' : 'execute';
+    execution.isTestRun && (execution.isEphemeral !== false || isDebugRun) ? 'edit' : 'execute';
   if (
     currentWorkflow &&
-    !(await hasWorkflowAccess(currentWorkflow, fakeRequest, dependencies.coreStart, {
+    !(await hasExecutionAccess(currentWorkflow, execution, fakeRequest, dependencies.coreStart, {
       id: execution.workflowId,
       spaceId,
       operation: requiredPermission,
@@ -250,6 +255,12 @@ async function runWorkflowWithRequest({
   // Span for runtime initialization (graph building, topsort, etc.)
   const startSpan = apm.startSpan('workflow runtime start', 'workflow', 'initialization');
   try {
+    // Legacy inline runs have no workflow task for another node to check (#293717).
+    if (inlineExecution) {
+      workflowExecutionState.updateWorkflowExecution({
+        context: { ...execution.context, inlineExecution: true },
+      });
+    }
     await workflowRuntime.start();
   } catch (error) {
     const errorMessage = error instanceof Error ? error.message : String(error);
@@ -345,9 +356,15 @@ export const runWorkflow = async (
       }
     );
   } catch (error) {
-    if (!enteredExecution && getExecutionServiceAccountId(execution)) {
+    const isUnsupportedUserIdentity = execution.effectiveIdentity?.type === 'user';
+    if (
+      !enteredExecution &&
+      (getExecutionServiceAccountId(execution) || isUnsupportedUserIdentity)
+    ) {
       const executionError = {
-        type: 'ServiceAccountExecutionError',
+        type: isUnsupportedUserIdentity
+          ? 'UnsupportedRunAsModeError'
+          : 'ServiceAccountExecutionError',
         message: error instanceof Error ? error.message : String(error),
       };
       const failedExecution = await finalizeWorkflowStartFailure({

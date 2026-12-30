@@ -644,22 +644,28 @@ describe('AlertsClient', () => {
         expect(esClientMock.updateByQuery).toHaveBeenCalledTimes(1);
       });
 
-      it('should scope the updateByQuery to the current space', async () => {
+      it('should scope the updateByQuery to the authorized alerts of the current space', async () => {
         await alertsClient.bulkUpdateTags({
           alertIds: ['alert-1', 'alert-2'],
           index: '.alerts-security.alerts-default',
           add: ['urgent'],
         });
 
+        const { filter: authzFilter } =
+          await alertingAuthMock.getAuthorizationFilter.mock.results[0].value;
         const query = esClientMock.updateByQuery.mock.calls[0][0].query;
         expect(query).toEqual({
           bool: {
             filter: [
               { ids: { values: ['alert-1', 'alert-2'] } },
+              authzFilter,
               { terms: { 'kibana.space_ids': ['space-1', '*'] } },
             ],
           },
         });
+        expect(alertingAuthMock.getAuthorizationFilter).toHaveBeenCalledWith(
+          expect.objectContaining({ operation: 'update' })
+        );
       });
 
       it('should construct the query and aggs correctly when getting the rule type ids and consumers', async () => {
@@ -992,6 +998,52 @@ describe('AlertsClient', () => {
           expect(esClientMock.fieldCaps).not.toHaveBeenCalled();
         });
       });
+    });
+  });
+
+  describe('ensureAllAlertsAuthorizedRead', () => {
+    const index = '.alerts-security.alerts-default';
+
+    const mockAlert = (spaceIds: string[]) => {
+      esClientMock.mget.mockResponseOnce({
+        docs: [
+          {
+            found: true,
+            _id: 'alert-1',
+            _index: index,
+            _source: {
+              'kibana.alert.rule.rule_type_id': 'test-rule-type-1',
+              'kibana.alert.rule.consumer': 'foo',
+              'kibana.space_ids': spaceIds,
+            },
+          },
+        ],
+      });
+    };
+
+    it('authorizes an alert of the current space', async () => {
+      mockAlert(['space-1']);
+
+      await alertsClient.ensureAllAlertsAuthorizedRead({ alerts: [{ id: 'alert-1', index }] });
+
+      expect(alertingAuthMock.ensureAuthorized).toHaveBeenCalledWith({
+        ruleTypeId: 'test-rule-type-1',
+        consumer: 'foo',
+        operation: 'get',
+        entity: 'alert',
+      });
+    });
+
+    it('rejects an alert of another space', async () => {
+      mockAlert(['space-2']);
+
+      await expect(
+        alertsClient.ensureAllAlertsAuthorizedRead({ alerts: [{ id: 'alert-1', index }] })
+      ).rejects.toMatchInlineSnapshot(
+        `[Error: Unable to find alerts with id of "alert-1" in the current space and operation get]`
+      );
+
+      expect(alertingAuthMock.ensureAuthorized).not.toHaveBeenCalled();
     });
   });
 });

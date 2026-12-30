@@ -27,6 +27,7 @@ import { getTextBeforeCursor } from './command_menu/utils/get_text_before_cursor
 import { isAtWordBoundary } from './command_menu/command_matcher';
 import {
   createCommandRange,
+  getQueryReplacedByLabel,
   createTextFragment,
   ensureCaretTargetBeforeFirstBadge,
   insertNodeAtCursor,
@@ -160,7 +161,11 @@ const useMessageEditorInstance = ({
           return;
         }
 
-        const commandRange = createCommandRange(ref.current, commandMatch.activeCommand);
+        const { activeCommand } = commandMatch;
+        const commandRange = createCommandRange(ref.current, {
+          ...activeCommand,
+          query: getQueryReplacedByLabel(activeCommand.query, selection.label),
+        });
         commandRange.deleteContents();
 
         const badge = createCommandBadgeElement(selection);

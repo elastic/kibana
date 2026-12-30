@@ -75,6 +75,21 @@ describe('getGraph', () => {
     expect(result).toEqual(parsedResult);
   });
 
+  it('should pass the AI summary reader through to fetchGraph', async () => {
+    (fetchGraph as jest.Mock).mockResolvedValue({ events: [], relationships: [], entities: [] });
+    (parseRecords as jest.Mock).mockReturnValue({ nodes: [], edges: [], messages: [] });
+    const aiSummaryReader = jest.fn();
+
+    await getGraph({
+      services: { esClient, logger: mockLogger },
+      query: { start: 0, end: 100 },
+      showUnknownTarget: false,
+      aiSummaryReader,
+    });
+
+    expect(fetchGraph).toHaveBeenCalledWith(expect.objectContaining({ aiSummaryReader }));
+  });
+
   it('should use default indexPatterns if not provided', async () => {
     const fakeFetchResult = { events: [], relationships: [] };
     (fetchGraph as jest.Mock).mockResolvedValue(fakeFetchResult);

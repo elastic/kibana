@@ -12,7 +12,7 @@ import type { FieldFormatsStartCommon } from '@kbn/field-formats-plugin/common';
 import { castEsToKbnFieldTypeName } from '@kbn/field-types';
 import { CharacterNotAllowedInField } from '@kbn/kibana-utils-common';
 import type { DataViewBase } from '@kbn/es-query';
-import { each, mapValues, pick, pickBy, reject } from 'lodash';
+import { mapValues, pick, pickBy, reject } from 'lodash';
 import type { DataViewField, IIndexPatternFieldList } from '../fields';
 import { fieldList } from '../fields';
 import type {
@@ -104,15 +104,6 @@ export class DataView extends AbstractDataView implements DataViewBase {
    */
 
   getComputedFields() {
-    const scriptFields: Record<string, estypes.ScriptField> = {};
-    if (!this.fields) {
-      return {
-        scriptFields,
-        docvalueFields: [] as Array<{ field: string; format: string }>,
-        runtimeFields: {},
-      };
-    }
-
     // Date value returned in "_source" could be in a number of formats
     // Use a docvalue for each date field to ensure standardized formats when working with date fields
     // dataView.flattenHit will override "_source" values when the same field is also defined in "fields"
@@ -123,15 +114,6 @@ export class DataView extends AbstractDataView implements DataViewBase {
           dateField.esTypes && dateField.esTypes.indexOf('date_nanos') !== -1
             ? 'strict_date_time'
             : 'date_time',
-      };
-    });
-
-    each(this.getScriptedFields(), function (field) {
-      scriptFields[field.name] = {
-        script: {
-          source: field.script as string,
-          lang: field.lang,
-        },
       };
     });
 
@@ -149,10 +131,9 @@ export class DataView extends AbstractDataView implements DataViewBase {
    */
   public toSpec(includeFields = true): DataViewSpec {
     const spec = this.toSpecShared(includeFields);
-    const fields =
-      includeFields && this.fields
-        ? this.fields.toSpec({ getFormatterForField: this.getFormatterForField.bind(this) })
-        : undefined;
+    const fields = includeFields
+      ? this.fields.toSpec({ getFormatterForField: this.getFormatterForField.bind(this) })
+      : undefined;
 
     if (fields) {
       spec.fields = fields;
@@ -234,7 +215,7 @@ export class DataView extends AbstractDataView implements DataViewBase {
    */
 
   isTimeBased(): this is TimeBasedDataView {
-    return !!this.timeFieldName && (!this.fields || !!this.getTimeField());
+    return !!this.timeFieldName && !!this.getTimeField();
   }
 
   /**
@@ -250,7 +231,7 @@ export class DataView extends AbstractDataView implements DataViewBase {
    * Get timestamp field as DataViewField or return undefined
    */
   getTimeField() {
-    if (!this.timeFieldName || !this.fields || !this.fields.getByName) return undefined;
+    if (!this.timeFieldName) return undefined;
     return this.fields.getByName(this.timeFieldName);
   }
 
@@ -260,7 +241,6 @@ export class DataView extends AbstractDataView implements DataViewBase {
    */
 
   getFieldByName(name: string): DataViewField | undefined {
-    if (!this.fields || !this.fields.getByName) return undefined;
     return this.fields.getByName(name);
   }
 

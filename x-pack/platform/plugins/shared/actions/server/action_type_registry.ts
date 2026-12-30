@@ -302,10 +302,20 @@ export class ActionTypeRegistry {
             `Spec version "${version}" of connector type "${id}" must match the other versions: all have an executor and params validator, or none do.`
           );
         }
+        if (existing.minimumLicenseRequired !== actionType.minimumLicenseRequired) {
+          throw new Error(
+            `Spec version "${version}" of connector type "${id}" requires "${actionType.minimumLicenseRequired}" license, which does not match the registered "${existing.minimumLicenseRequired}" license.`
+          );
+        }
       }
     }
 
-    const typedActionType = actionType as unknown as ActionType;
+    // Stamp the exact version so the executor can record which spec version ran.
+    const stampedSpec: ConnectorSpec = {
+      ...actionType.spec,
+      metadata: { ...actionType.spec.metadata, specVersion: version },
+    };
+    const typedActionType = { ...actionType, spec: stampedSpec } as unknown as ActionType;
     this.validateActionType(typedActionType);
 
     if (!existingVersions) {
@@ -317,7 +327,7 @@ export class ActionTypeRegistry {
       // Runs before any state change, so a throw here leaves the type unregistered.
       this.registerLicenseUsage(typedActionType);
 
-      const specs = new Map<string, ConnectorSpec>([[version, actionType.spec]]);
+      const specs = new Map<string, ConnectorSpec>([[version, stampedSpec]]);
       const versionEntry = { ...typedActionType, specs };
       this.actionTypeVersions.set(id, new Map([[version, versionEntry]]));
       this.actionTypes.set(id, versionEntry);
@@ -327,7 +337,7 @@ export class ActionTypeRegistry {
 
     const existingSummary = this.actionTypes.get(id)!;
     const specs = existingSummary.specs!;
-    specs.set(version, actionType.spec);
+    specs.set(version, stampedSpec);
     existingVersions.set(version, { ...typedActionType, specs });
 
     const defaultVersion = findDefaultSpecVersion(specs) ?? version;
@@ -342,6 +352,20 @@ export class ActionTypeRegistry {
       source: existingSummary.source,
       specs,
     });
+  }
+
+  /**
+   * Returns true when the id was registered through `registerNewVersion`.
+   */
+  public isVersioned(id: string): boolean {
+    return this.actionTypeVersions.has(id);
+  }
+
+  /**
+   * Returns true when the given spec version of a versioned type is loaded.
+   */
+  public hasVersion(id: string, version: string): boolean {
+    return this.actionTypeVersions.get(id)?.has(version) ?? false;
   }
 
   /**

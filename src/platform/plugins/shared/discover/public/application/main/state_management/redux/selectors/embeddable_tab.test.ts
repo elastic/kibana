@@ -20,7 +20,7 @@ import { createDiscoverServicesMock } from '../../../../../__mocks__/services';
 import { getDiscoverInternalStateMock } from '../../../../../__mocks__/discover_state.mock';
 import { dataViewWithTimefieldMock } from '../../../../../__mocks__/data_view_with_timefield';
 import { DataSourceType } from '../../../../../../common/data_sources';
-import { fromStoredSearchEmbeddableByValue } from '../../../../../../common/embeddable';
+import { fromLegacyByValuePanel } from '../../../../../../common/embeddable/legacy_transform_utils';
 import { getPersistedTabMock, getTabStateMock } from '../__mocks__/internal_state.mocks';
 import { selectTabEmbeddableTab } from './embeddable_tab';
 import { selectTabSavedSearch } from './saved_search';
@@ -84,7 +84,7 @@ const getPanelTabFromSavedSearchPayload = async (
   const attributes = toSavedSearchAttributes(savedSearch, searchSourceJSON);
   const {
     tabs: [tab],
-  } = fromStoredSearchEmbeddableByValue({ attributes: { ...attributes, references } }, references);
+  } = fromLegacyByValuePanel({ attributes: { ...attributes, references } });
 
   return tab;
 };

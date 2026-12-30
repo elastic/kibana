@@ -20,8 +20,10 @@ jest.mock('./resume_sync_parent_if_needed', () => ({
 }));
 
 const mockDrainConcurrencyQueueSlots = jest.fn();
+const mockRequestConcurrencyQueueDrain = jest.fn();
 jest.mock('../concurrency/concurrency_queue_drainer', () => ({
   drainConcurrencyQueueSlots: (...args: unknown[]) => mockDrainConcurrencyQueueSlots(...args),
+  requestConcurrencyQueueDrain: (...args: unknown[]) => mockRequestConcurrencyQueueDrain(...args),
 }));
 
 describe('handlePostExecutionLoop', () => {
@@ -55,6 +57,7 @@ describe('handlePostExecutionLoop', () => {
     jest.clearAllMocks();
     mockResumeSyncParentIfNeeded.mockResolvedValue(undefined);
     mockDrainConcurrencyQueueSlots.mockResolvedValue(undefined);
+    mockRequestConcurrencyQueueDrain.mockResolvedValue(undefined);
     workflowExecutionRepository = {
       getWorkflowExecutionById: jest.fn(),
       updateWorkflowExecution: jest.fn().mockResolvedValue(undefined),
@@ -122,5 +125,33 @@ describe('handlePostExecutionLoop', () => {
     await expect(run()).resolves.toBeUndefined();
 
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('TM unavailable'));
+  });
+
+  describe('with queue concurrency', () => {
+    const mockQueueExecution = (context: Record<string, unknown> = {}) =>
+      mockExecution({
+        status: ExecutionStatus.COMPLETED,
+        concurrencyGroupKey: 'g1',
+        workflowDefinition: {
+          name: 'wf',
+          enabled: true,
+          version: '1',
+          triggers: [],
+          steps: [],
+          settings: { concurrency: { key: 'g1', strategy: 'queue', max: 1 } },
+        },
+        context,
+      });
+
+    it('waits for the queue drain while identity-failure cleanup is pending', async () => {
+      mockQueueExecution({ serviceAccountFailureCleanupPending: true });
+      mockDrainConcurrencyQueueSlots.mockRejectedValue(new Error('Lock not acquired'));
+
+      await expect(run()).rejects.toThrow(
+        `Concurrency queue cleanup is still pending for workflow execution ${workflowRunId}.`
+      );
+
+      expect(mockRequestConcurrencyQueueDrain).not.toHaveBeenCalled();
+    });
   });
 });

@@ -5,21 +5,9 @@
  * 2.0.
  */
 
-import type { EvaluatorDefinition, EvaluatorResult, TraceAccessor } from '../types';
+import type { EvaluatorDefinition, EvaluatorResult } from '../types';
 import { createTraceAccessor } from '../trace_accessor';
-
-/**
- * Throws, rather than reporting the metric unavailable, because a missing trace is a caller
- * error that no amount of waiting fixes.
- */
-const requireTrace = (trace: TraceAccessor | undefined, evaluatorName: string): TraceAccessor => {
-  if (!trace) {
-    throw new Error(
-      `Evaluator "${evaluatorName}" reads its metric from the trace, so it cannot grade in-memory evidence`
-    );
-  }
-  return trace;
-};
+import { requireTrace } from './require_trace';
 
 const getTraceMetricResult = async ({
   evaluatorName,
@@ -209,3 +197,5 @@ export const toolCallsEvaluatorDef: EvaluatorDefinition = {
     });
   },
 };
+
+export { estimatedCostEvaluatorDef } from './estimated_cost';

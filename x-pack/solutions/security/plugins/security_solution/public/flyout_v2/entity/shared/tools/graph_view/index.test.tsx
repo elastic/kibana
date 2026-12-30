@@ -25,15 +25,21 @@ jest.mock('../../../../document/tools/graph/components/graph_visualization', () 
 const mockOnTelemetryEvent = jest.fn();
 const mockOpen = jest.fn();
 
-const renderGraphView = (scopeId: string, entryPoint: GraphViewProps['entryPoint']) =>
+const renderGraphView = (
+  scopeId: string,
+  entryPoint: GraphViewProps['entryPoint'],
+  mode?: GraphViewProps['mode'],
+  onShowEntity: GraphViewProps['onShowEntity'] = jest.fn()
+) =>
   render(
     <TestProviders>
       <GraphView
         entityId="entity-id"
         scopeId={scopeId}
         entityName="entity-name"
-        onShowEntity={jest.fn()}
+        onShowEntity={onShowEntity}
         entryPoint={entryPoint}
+        mode={mode}
       />
     </TestProviders>
   );
@@ -103,5 +109,69 @@ describe('<GraphView />', () => {
     expect(useGraphTelemetry).not.toHaveBeenCalledWith('entity_data_grid');
     const props = jest.mocked(GraphVisualization).mock.calls[0][0];
     expect(props).toHaveProperty('entryPoint', undefined);
+  });
+
+  it.each([
+    ['resolved', 'resolved'],
+    ['single', 'single'],
+    [undefined, 'single'],
+  ] as const)(
+    'asks the graph for the %s flyout mode as the %s AI summary',
+    (mode, expectedAiSummaryMode) => {
+      renderGraphView('some-flyout-scope', 'entity_flyout', mode);
+
+      expect(jest.mocked(GraphVisualization).mock.calls[0][0]).toEqual(
+        expect.objectContaining({ aiSummaryMode: expectedAiSummaryMode })
+      );
+    }
+  );
+
+  describe('opening an entity from the graph', () => {
+    const origin = { engineType: 'host', entityId: 'entity-id', entityName: 'entity-name' };
+    const related = { engineType: 'user', entityId: 'other-id', entityName: 'other' };
+
+    const clickEntity = (params: typeof origin) =>
+      jest.mocked(GraphVisualization).mock.calls[0][0].onShowEntity(params);
+
+    it('opens the origin entity in the resolved flyout mode', () => {
+      const onShowEntity = jest.fn();
+      renderGraphView('some-flyout-scope', 'entity_flyout', 'resolved', onShowEntity);
+
+      clickEntity(origin);
+
+      expect(onShowEntity).toHaveBeenCalledWith({ ...origin, mode: 'resolved' });
+    });
+
+    it('opens a related entity without a mode in a resolved flyout', () => {
+      const onShowEntity = jest.fn();
+      renderGraphView('some-flyout-scope', 'entity_flyout', 'resolved', onShowEntity);
+
+      clickEntity(related);
+
+      expect(onShowEntity).toHaveBeenCalledWith(related);
+      expect(onShowEntity.mock.calls[0][0]).not.toHaveProperty('mode');
+    });
+
+    it.each(['single', undefined] as const)(
+      'opens the origin entity without a mode when the flyout mode is %s',
+      (mode) => {
+        const onShowEntity = jest.fn();
+        renderGraphView('some-flyout-scope', 'entity_flyout', mode, onShowEntity);
+
+        clickEntity(origin);
+
+        expect(onShowEntity).toHaveBeenCalledWith(origin);
+        expect(onShowEntity.mock.calls[0][0]).not.toHaveProperty('mode');
+      }
+    );
+
+    it('opens the origin entity in the resolved flyout mode from the grouped nodes panel', () => {
+      const onShowEntity = jest.fn();
+      renderGraphView('some-flyout-scope', 'entity_flyout', 'resolved', onShowEntity);
+
+      openGroupedPanel().props.onShowEntity(origin);
+
+      expect(onShowEntity).toHaveBeenCalledWith({ ...origin, mode: 'resolved' });
+    });
   });
 });

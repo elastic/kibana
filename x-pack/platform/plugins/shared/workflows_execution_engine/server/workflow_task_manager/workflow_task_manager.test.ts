@@ -129,6 +129,46 @@ describe('WorkflowTaskManager', () => {
     jest.clearAllMocks();
   });
 
+  describe('hasActiveInitialRunner', () => {
+    it('defers for inline runs and when Task Manager is unavailable', async () => {
+      const inline = createMockWorkflowExecution({ context: { inlineExecution: true } });
+      expect(await workflowTaskManager.hasActiveInitialRunner(inline)).toBe(true);
+      mockTaskManager.get.mockRejectedValue(new Error('unavailable'));
+      expect(await workflowTaskManager.hasActiveInitialRunner(createMockWorkflowExecution())).toBe(
+        true
+      );
+    });
+
+    it.each([
+      [TaskStatus.Running, 0, true],
+      [TaskStatus.Claiming, 0, true],
+      [TaskStatus.Running, 1000, false],
+      [TaskStatus.Idle, 0, false],
+    ] as const)(
+      'checks the recurring task for this scheduled tick (%s, offset %i)',
+      async (status, offset, active) => {
+        const execution = createMockWorkflowExecution({
+          triggeredBy: 'scheduled',
+          taskRunAt: new Date(0).toISOString(),
+        });
+        mockTaskManager.get
+          .mockRejectedValueOnce(
+            SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'missing')
+          )
+          .mockResolvedValueOnce({
+            ...taskManagerMock.createTask(),
+            status,
+            runAt: new Date(offset),
+          });
+        expect(await workflowTaskManager.hasActiveInitialRunner(execution)).toBe(active);
+        expect(mockTaskManager.get.mock.calls).toEqual([
+          ['workflow:test-execution-id:scheduled'],
+          ['workflow:test-workflow-id:scheduled'],
+        ]);
+      }
+    );
+  });
+
   it.each(['delay', 'idle timeout', 'immediate', 'wake', 'queued'] as const)(
     'schedules %s tasks with the original credentials during service-account execution',
     async (kind) => {
@@ -1532,9 +1572,7 @@ describe('WorkflowTaskManager', () => {
         .mockRejectedValueOnce(new TaskAlreadyRunningError('claimed-task'))
         .mockResolvedValueOnce({ id: 'idle-task' } as any);
 
-      await expect(
-        workflowTaskManager.forceRunIdleTasks(workflowExecutionId)
-      ).resolves.toBeUndefined();
+      await expect(workflowTaskManager.forceRunIdleTasks(workflowExecutionId)).resolves.toBe(false);
 
       expect(mockTaskManager.runSoon).toHaveBeenCalledWith('idle-task');
     });
@@ -1563,10 +1601,12 @@ describe('WorkflowTaskManager', () => {
         .mockResolvedValueOnce({ docs: [] } as any)
         .mockResolvedValueOnce({ docs: [{ id: 'running-1', status: TaskStatus.Running }] } as any);
 
-      await workflowTaskManager.forceRunIdleTasks(workflowExecutionId, {
-        spaceId: 'default',
-        fakeRequest,
-      });
+      await expect(
+        workflowTaskManager.forceRunIdleTasks(workflowExecutionId, {
+          spaceId: 'default',
+          fakeRequest,
+        })
+      ).resolves.toBe(false);
 
       expect(mockTaskManager.fetch).toHaveBeenCalledTimes(2);
       expect(mockTaskManager.schedule).not.toHaveBeenCalled();
@@ -1611,7 +1651,7 @@ describe('WorkflowTaskManager', () => {
 
       mockTaskManager.fetch.mockResolvedValue({ docs: mockIdleTasks } as any);
 
-      await workflowTaskManager.forceRunIdleTasks(workflowExecutionId);
+      await expect(workflowTaskManager.forceRunIdleTasks(workflowExecutionId)).resolves.toBe(true);
 
       ['task-1', 'task-2'].forEach((taskId) => {
         expect(mockTaskManager.runSoon).toHaveBeenCalledWith(taskId);

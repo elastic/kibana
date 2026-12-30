@@ -175,7 +175,6 @@ const ebtAction = {
     OPEN_CONNECTOR_SELECTOR: 'open_connector_selector',
     MANAGE_CONNECTORS: 'manage_connectors',
     COPY_RESPONSE: 'copy_response',
-    CREATE_THREAD: 'create_thread',
     REGENERATE: 'regenerate',
     THINKING_TOGGLE: 'thinking_toggle',
     VIEW_JSON: 'view_json',
@@ -219,6 +218,13 @@ const ebtAction = {
     LOAD_TRACE_FROM_FILE: 'load_trace_from_file',
     OPEN_ACTIVITY_LOG: 'open_activity_log',
   },
+  threads: {
+    THREAD_OPEN_FROM_MESSAGE: 'thread_open_from_message',
+    THREAD_OPEN_FROM_COMMAND: 'thread_open_from_command',
+    THREAD_GO_TO_PARENT: 'thread_go_to_parent',
+    THREAD_GO_TO_THREAD: 'thread_go_to_thread',
+    THREAD_SIDEBAR_OPEN: 'thread_sidebar_open',
+  },
   libraryPanel: {
     MANAGE_ALL: 'manage_all',
     VIEW_IN_LIBRARY: 'view_in_library',
@@ -249,6 +255,13 @@ const ebtDetail = {
   sidebarToggle: {
     EXPAND: 'expand',
     CONDENSE: 'condense',
+  },
+  threadOpenFromMessage: {
+    AGENT_MESSAGE: 'agent_message',
+  },
+  threadOpenFromCommand: {
+    WITH_TEXT: 'with_text',
+    WITHOUT_TEXT: 'without_text',
   },
 } as const;
 

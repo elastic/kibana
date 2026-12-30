@@ -129,7 +129,6 @@ export class DetectionSetupService {
 
       isInstallStarted = true;
       await this.workflows.install({ request, spaceId, serviceAccountId });
-
       // The setup lock keeps another `_enable` out, so this only catches a binding changed by
       // something else, which a workflow bound to this account must not outlive.
       const currentAccountId = await this.account.getDetectionEngineAccountId({ spaceId });

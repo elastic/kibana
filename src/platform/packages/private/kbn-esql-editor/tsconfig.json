@@ -46,7 +46,8 @@
     "@kbn/es-types",
     "@kbn/ui-ai-components",
     "@kbn/ui-callout",
-    "@kbn/kibana-utils-browser"
+    "@kbn/kibana-utils-browser",
+    "@kbn/shared-ux-markdown"
   ],
   "exclude": [
     "target/**/*",

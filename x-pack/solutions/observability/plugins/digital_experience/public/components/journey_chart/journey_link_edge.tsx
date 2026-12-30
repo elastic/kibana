@@ -15,6 +15,9 @@ export interface JourneyLinkData extends Record<string, unknown> {
   thickness: number;
   /** The color of the kind of place the sessions came from. */
   color: string;
+  /** What the link is in words, read by screen readers from the node of this id. */
+  label: string;
+  labelId: string;
   /** On the node or the link under the pointer. */
   isHighlighted: boolean;
   /** Not on it, while the pointer is on something. */
@@ -41,7 +44,7 @@ export const JourneyLinkEdge = memo(
     if (!data) {
       return null;
     }
-    const { thickness, color, isHighlighted, isDimmed } = data;
+    const { thickness, color, label, labelId, isHighlighted, isDimmed } = data;
     const [path] = getBezierPath({
       sourceX,
       sourceY,
@@ -52,22 +55,25 @@ export const JourneyLinkEdge = memo(
     });
 
     return (
-      <g
-        data-test-subj={`journeyChartLink-${id}`}
-        aria-hidden="true"
-        style={{ opacity: isDimmed ? JOURNEY_DIMMED_OPACITY : 1 }}
-      >
-        <BaseEdge
-          id={id}
-          path={path}
-          interactionWidth={thickness + 8}
-          style={{
-            stroke: color,
-            strokeOpacity: isHighlighted ? 0.7 : 0.3,
-            strokeWidth: thickness,
-          }}
-        />
-      </g>
+      <>
+        <desc id={labelId}>{label}</desc>
+        <g
+          data-test-subj={`journeyChartLink-${id}`}
+          aria-hidden="true"
+          style={{ opacity: isDimmed ? JOURNEY_DIMMED_OPACITY : 1 }}
+        >
+          <BaseEdge
+            id={id}
+            path={path}
+            interactionWidth={thickness + 8}
+            style={{
+              stroke: color,
+              strokeOpacity: isHighlighted ? 0.7 : 0.3,
+              strokeWidth: thickness,
+            }}
+          />
+        </g>
+      </>
     );
   }
 );
