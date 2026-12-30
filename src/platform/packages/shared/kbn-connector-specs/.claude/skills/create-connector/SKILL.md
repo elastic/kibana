@@ -66,6 +66,44 @@ A connector that only calls the vendor gets no `events`; say that explicitly in 
 Declare `events` in the same PR as the actions. An inbound-only connector uses
 `supportedFeatureIds: ['workflows']` (see `.inboundWebhook`).
 
+### Find the vendor's specification
+
+Look for the vendor's API description in this order, and stop at the first that works. Look in a
+browser, not only with a page fetch: many docs sites are rendered by JavaScript, and a spec download
+link, an `llms.txt` or a `.yaml` file often appears only in the page's network requests or its
+"Open API" or "Download" menu. Vendors with more than one API (a configuration API and a monitoring one)
+can publish a spec for each on separate pages, so look for every API the actions will call.
+
+1. **A machine-readable spec**: OpenAPI or Swagger (YAML or JSON), a Google Discovery document, an
+   AWS Smithy model, a GraphQL schema, an MCP server or an OpenRPC document. Check the docs site's
+   download links and its network requests, the vendor's GitHub organization, and a Postman collection's
+   source. Pass its URL to `--source`.
+2. **An `llms.txt`**: try `/llms.txt` and `/llms-full.txt` on the docs host and at the API
+   reference's path. It indexes the reference as Markdown pages, which the `*-markdown` formats convert
+   (`brave-markdown`, `databricks-markdown`).
+3. **API documentation in HTML**: a reference page, or a page per resource or operation.
+4. **Check the existing HTML converters before writing anything.** The formats in the
+   [`@kbn/connector-vendor-api-tooling` README](../../../../kbn-connector-vendor-api-tooling/README.md)
+   ("Converting vendor references" and its list of formats) read the output of a documentation generator (Aglio,
+   raml2html, Slate) as well as one vendor's layout. Run
+   `--inspect --source v1=<url> --format v1=<format>` with each format that matches the page's
+   generator and layout, and use one if it lists the operations the actions need. Listing the
+   operations is not enough: some formats write one vendor's server and authentication into the
+   result (`otx-html` always emits AlienVault's server and `X-OTX-API-KEY`). Run
+   `--inspect --operation '<METHOD> <path>'` and check that the `servers` and security schemes are
+   the vendor's. If they are not, the format is not reusable as it is: use one that takes the vendor's
+   configuration, or offer a converter (next step).
+5. **None fits: offer the user a dedicated converter** for the vendor's HTML (or Markdown) reference,
+   and wait for the answer, as it is a larger piece of work. If the user agrees, build the converter in the same PR
+   as the connector's recording, not in a PR of its own. Describe what the pages look
+   like and what the converter would read. Follow an existing converter in
+   `kbn-connector-vendor-api-tooling/src/shared/convert/` (for example `zabbix-html` or `bitdefender-html`,
+   which read a page per method). Do not exempt the connector instead without
+   that offer.
+
+Only a vendor with none of these (a binary protocol, a spec behind credentials, no public reference) is
+exempted; see "No usable spec?" in Step 4, and name in the reason what you looked at.
+
 ### Research the vendor API before writing schemas or handlers
 
 For a custom (non-MCP) connector, do this before Step 2. Start from the vendor's own machine-readable
@@ -313,6 +351,11 @@ the contract test fails otherwise. The folder records the vendor operations each
 snapshot of the vendor's spec, so the connector is checked offline against it on every CI run. See
 "Vendor API artifacts" in the [`@kbn/connector-vendor-api-tooling` README](../../../../kbn-connector-vendor-api-tooling/README.md) for the file formats.
 
+A new or moved spec URL in `manifest.json` changes the firewall allowlist of the `update-connector-fixer`
+workflow. When the `Validate agentic workflow locks` check fails on it, run
+`node .github/scripts/connector_spec_hosts.js --write .github/workflows/update-connector-fixer.md`, then
+`node scripts/ensure_gh_aw_version.js && gh aw compile update-connector-fixer --no-check-update`, and commit both files and the lock file.
+
 1. **Record.** The sources you inspected in Step 1 are already in `manifest.json`, so run:
 
    ```bash
@@ -358,7 +401,8 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
      cursor isn't an identifier, even when it filters on one. If the input is looser on purpose, such
      as a refinement that checks the value another way, list it under `looseInputs` in
      `fixtures.json` with that reason. For every input you give a format or pattern, add a row to
-     `src/connector_spec_input_formats.test.ts` with values the vendor takes and values it doesn't.
+     `src/specs/<connector>/input_formats.test.ts` (using `describeInputFormats` from
+     `src/test/input_formats.ts`) with values the vendor takes and values it doesn't.
    - *failed on a response at the schema's bounds*, *crashed on HTTP …* or *returned a result for
      HTTP …*: the handler throws on a response the vendor can send, or turns a vendor error into a
      result. Fix the handler. *Stopped paging*, *didn't stop* or *returned a result missing … items*:
@@ -390,7 +434,7 @@ snapshot of the vendor's spec, so the connector is checked offline against it on
        update:
          maximum: 100
    ```
-5. **No usable spec?** Add the connector to `vendor_api_exemptions.json` with a `category`, an `apiType`
+5. **No usable spec?** Only after the search in "Find the vendor's specification" (a spec, `llms.txt`, HTML with an existing converter, and the offer of a new one) came up empty, add the connector to `vendor_api_exemptions.json` with a `category`, an `apiType`
    and a `reason` that names what is missing (no public spec, a database protocol rather than HTTP). Use
    `permanent` when no tooling could record it, or `temporary` with the issue it waits on in `blockedBy`
    (a spec behind credentials). [Vendor API artifacts](../../../../kbn-connector-vendor-api-tooling/README.md#vendor-api-artifacts) in the vendor API

@@ -77,7 +77,7 @@ dependsOn:
   - '@kbn/core-http-browser-mocks'
   - '@kbn/core-http-browser'
   - '@kbn/response-ops-recurring-schedule-form'
-  - '@kbn/core-mount-utils-browser-internal'
+  - '@kbn/core-mount-utils-browser'
   - '@kbn/core-user-profile-browser'
   - '@kbn/core-ui-settings-common'
   - '@kbn/licensing-types'

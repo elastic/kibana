@@ -82,6 +82,9 @@ describe('ServiceMapEdge', () => {
     const { container } = renderServiceMapEdge();
     const path = container.querySelector('path');
     expect(path).toHaveAttribute('data-test-subj', 'serviceMapEdge-edge-1');
+    expect(
+      container.querySelector('[data-test-subj="serviceMapEdgeInteraction-edge-1-hit"]')
+    ).toBeInTheDocument();
   });
 
   it('renders with default stroke color when not selected', () => {

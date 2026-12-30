@@ -9,7 +9,9 @@ import type { Logger } from '@kbn/core/server';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
 import type { WorkflowsService } from '../../workflows_management_service';
 
-type ExecutionWithExecutor = Pick<WorkflowExecutionDto, 'executedBy' | 'executedByProfile'>;
+type ExecutionWithExecutor = Pick<WorkflowExecutionDto, 'executedBy' | 'executedByProfile'> & {
+  executedByName?: string;
+};
 
 /**
  * Attaches the profile of each execution's `executedBy` as `executedByProfile`. The lookup runs as
@@ -19,9 +21,16 @@ type ExecutionWithExecutor = Pick<WorkflowExecutionDto, 'executedBy' | 'executed
  */
 export const resolveExecutedByProfiles = async <T extends ExecutionWithExecutor>(
   { workflowsService, logger }: { workflowsService: WorkflowsService; logger: Logger },
-  executions: T[]
+  executions: T[],
+  options?: { onlyMissingName?: boolean }
 ): Promise<T[]> => {
-  const uids = new Set(executions.flatMap(({ executedBy }) => (executedBy ? [executedBy] : [])));
+  const shouldResolve = (execution: T) =>
+    Boolean(execution.executedBy) && (!options?.onlyMissingName || !execution.executedByName);
+  const uids = new Set(
+    executions.flatMap((execution) =>
+      shouldResolve(execution) && execution.executedBy ? [execution.executedBy] : []
+    )
+  );
   if (uids.size === 0) {
     return executions;
   }
@@ -34,9 +43,10 @@ export const resolveExecutedByProfiles = async <T extends ExecutionWithExecutor>
     });
     const profilesByUid = new Map(profiles.map((profile) => [profile.uid, profile]));
     return executions.map((execution) => {
-      const executedByProfile = execution.executedBy
-        ? profilesByUid.get(execution.executedBy)
-        : undefined;
+      const executedByProfile =
+        shouldResolve(execution) && execution.executedBy
+          ? profilesByUid.get(execution.executedBy)
+          : undefined;
       return executedByProfile ? { ...execution, executedByProfile } : execution;
     });
   } catch (error) {

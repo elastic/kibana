@@ -95,6 +95,8 @@ import {
   scheduleInvalidateApiKeyTask,
 } from './invalidate_api_keys/invalidate_api_keys_task';
 import { createApiKeyStrategy } from './api_key_strategy';
+import type { ExecutionCredentialClientContract } from './execution_credentials';
+import { createExecutionCredentialClient, ExecutionCredentialStore } from './execution_credentials';
 
 export interface TaskManagerSetupContract {
   /**
@@ -107,6 +109,13 @@ export interface TaskManagerSetupContract {
    * @param taskDefinitions - The Kibana task definitions dictionary
    */
   registerTaskDefinitions: (taskDefinitions: TaskDefinitionRegistry) => void;
+  /**
+   * Registers an `ownerType` and returns a client scoped exclusively to that owner's
+   * `execution-credential` saved objects. The returned client is usable after Task Manager starts.
+   *
+   * @internal
+   */
+  registerCredentialOwner: (ownerType: string) => ExecutionCredentialClientContract;
   registerCanEncryptedSavedObjects: (canEncrypt: boolean) => void;
   registerTaskEventLogger: (logger: TaskEventLogger) => void;
 }
@@ -178,6 +187,8 @@ export class TaskManagerPlugin implements Plugin<
   private taskEventLogger?: TaskEventLogger;
   private invalidateUiamApiKeyFn?: UiamApiKeyInvalidationFn;
   private taskStore?: TaskStore;
+  private credentialStore?: ExecutionCredentialStore;
+  private registeredCredentialOwners = new Set<string>();
   private startContract?: TaskManagerStartContract;
   private enrichFakeRequest?: FakeRequestEnricher;
   private claimNudgeService?: TaskManagerClaimNudgeService;
@@ -379,6 +390,25 @@ export class TaskManagerPlugin implements Plugin<
       registerTaskDefinitions: (taskDefinition: TaskDefinitionRegistry) => {
         this.definitions.registerTaskDefinitions(taskDefinition);
       },
+      registerCredentialOwner: (ownerType: string): ExecutionCredentialClientContract => {
+        const normalized = ownerType.trim();
+        if (!normalized) {
+          throw new Error('Credential owner type must be a non-empty string.');
+        }
+        if (this.registeredCredentialOwners.has(normalized)) {
+          throw new Error(`Credential owner type "${normalized}" is already registered.`);
+        }
+        this.registeredCredentialOwners.add(normalized);
+
+        const getStore = (): ExecutionCredentialStore => {
+          if (!this.credentialStore) {
+            throw new Error('TaskManager must be started before accessing execution credentials.');
+          }
+          return this.credentialStore;
+        };
+
+        return createExecutionCredentialClient(normalized, getStore);
+      },
       registerCanEncryptedSavedObjects: (canEncrypt: boolean) => {
         this.canEncryptSavedObjects = canEncrypt;
       },
@@ -460,6 +490,17 @@ export class TaskManagerPlugin implements Plugin<
       apiKeyStrategy,
     });
     this.taskStore = taskStore;
+
+    const credentialStore = new ExecutionCredentialStore({
+      savedObjectsService: savedObjects,
+      security,
+      apiKeyStrategy,
+      logger: this.logger,
+      registeredOwners: this.registeredCredentialOwners,
+      canEncryptSavedObjects: () => this.canEncryptSavedObjects,
+      enrichFakeRequest,
+    });
+    this.credentialStore = credentialStore;
 
     const defaultCapacity = getDefaultCapacity({
       autoCalculateDefaultEchCapacity: this.config.auto_calculate_default_ech_capacity,
@@ -585,6 +626,7 @@ export class TaskManagerPlugin implements Plugin<
         isEncryptionError?: (error: Error) => boolean
       ) => {
         taskStore.registerEncryptedSavedObjectsClient(client, isEncryptionError);
+        credentialStore.registerEncryptedSavedObjectsClient(client, isEncryptionError);
       },
       registerApiKeyInvalidateFn: (fn?: ApiKeyInvalidationFn) => {
         this.invalidateApiKeyFn = fn;

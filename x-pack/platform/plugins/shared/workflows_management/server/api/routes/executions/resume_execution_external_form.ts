@@ -20,6 +20,7 @@ import {
   MAX_HITL_EXTERNAL_RESUME_TOKEN_LENGTH,
 } from '@kbn/workflows';
 import type { WorkflowFormSubmitErrorAttributes } from '@kbn/workflows/common/forms';
+import { WORKFLOW_FORM_BODY_MAX_BYTES } from '@kbn/workflows/common/forms';
 import { EXTERNAL_RESUME_FORM_API_PATH } from '@kbn/workflows/server';
 import {
   EXTERNAL_RESUME_HTML_HEADERS,
@@ -38,7 +39,6 @@ import { API_VERSION } from '../utils/route_constants';
 import { withAvailabilityCheck } from '../utils/with_availability_check';
 
 const EXTERNAL_RESUME_ID_PARAM_MAX_LENGTH = 128;
-const EXTERNAL_RESUME_FORM_BODY_MAX_BYTES = 64 * 1024;
 const EXTERNAL_RESUME_FORM_FIELD_NAME_MAX_LENGTH = 256;
 
 const externalResumeFormParamsSchema = schema.object({
@@ -238,7 +238,7 @@ export function registerExternalResumeFormAppRoutes(deps: RouteDependencies) {
       options: {
         access: 'internal',
         excludeFromOAS: true,
-        body: { maxBytes: EXTERNAL_RESUME_FORM_BODY_MAX_BYTES, accepts: ['application/json'] },
+        body: { maxBytes: WORKFLOW_FORM_BODY_MAX_BYTES, accepts: ['application/json'] },
       },
       validate: {
         params: externalResumeFormParamsSchema,

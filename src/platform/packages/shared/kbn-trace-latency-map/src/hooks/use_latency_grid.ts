@@ -8,8 +8,8 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { DurationStats, RunEsql, TraceSource } from '../types';
-import { parseDurationStats } from '../query/duration_rows';
+import type { DurationStats, LatencyMapLoader, RunEsql, TraceSource } from '../types';
+import { getRowEdges, parseDurationStats } from '../query/duration_rows';
 import {
   buildDurationStatsQuery,
   buildLatencyGridQuery,
@@ -18,7 +18,7 @@ import {
   getMapSampling,
 } from '../query/latency_map_query';
 import type { MapSampling } from '../query/latency_map_query';
-import { addTableToGrid, createEmptyGrid } from '../query/parse';
+import { addCellsToGrid, addTableToGrid, createEmptyGrid } from '../query/parse';
 import type { LatencyGrid } from '../query/parse';
 import { getTimeGrid } from '../query/time_grid';
 import type { TimeGrid } from '../query/time_grid';
@@ -27,6 +27,7 @@ import type { OperationHistogram } from '../operations/operation_bands';
 import {
   getGridCacheKey,
   getOperationsCacheKey,
+  getSourceCacheKey,
   gridCache,
   operationsCache,
   statsCache,
@@ -75,27 +76,45 @@ const fromCache = (
  * slowest spans exactly and the rest sampled. A new source cancels the load before it. What
  * was loaded is kept for a while, by content: a map shown again (another tab of the host,
  * the view switched away and back, a resize returning to its columns) costs no query.
+ *
+ * With a `loader` the host loads the same two steps itself, in place of the queries: every
+ * span it returns is counted as given, nothing is sampled, and there are no per-operation
+ * histograms.
  */
 export function useLatencyGrid({
   source,
   runEsql,
+  loader,
   targetBins,
+  timeResolutionMs = 1,
   enabled = true,
   loadOperations = false,
 }: {
   source: TraceSource;
-  runEsql: RunEsql;
+  /** Runs the map's own queries. Not read when there is a `loader`. */
+  runEsql?: RunEsql;
+  /** Loads the statistics and the cells in place of the map's own queries. */
+  loader?: LatencyMapLoader;
   targetBins: number;
+  /** How finely the data tells time apart: columns are a whole number of it wide. */
+  timeResolutionMs?: number;
   /** Loads nothing until true: a map that has not been measured has no columns to ask for. */
   enabled?: boolean;
   /** Also loads the per-operation duration histograms, for the duration bands. */
   loadOperations?: boolean;
 }): LatencyGridState {
   // Keyed by content, so a host passing an equal source in a new object does not reload.
-  const sourceKey = JSON.stringify(source);
-  const stableSource = useMemo(() => JSON.parse(sourceKey) as TraceSource, [sourceKey]);
+  const sourceContent = JSON.stringify(source);
+  const stableSource = useMemo(() => JSON.parse(sourceContent) as TraceSource, [sourceContent]);
+  const sourceKey = getSourceCacheKey(sourceContent, {
+    hostLoaded: Boolean(loader),
+    timeResolutionMs,
+  });
   const runEsqlRef = useRef(runEsql);
   runEsqlRef.current = runEsql;
+  // Read through a ref, as the runner is: what a loader loads is named by the source.
+  const loaderRef = useRef(loader);
+  loaderRef.current = loader;
   const [state, setState] = useState<LatencyGridState>(
     () => (enabled && fromCache(sourceKey, targetBins, loadOperations)) || LOADING
   );
@@ -103,7 +122,12 @@ export function useLatencyGrid({
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    const run = (query: string) => runEsqlRef.current(query, { signal: controller.signal });
+    const { signal } = controller;
+    const run = (query: string) =>
+      runEsqlRef.current
+        ? runEsqlRef.current(query, { signal })
+        : Promise.reject(new Error('The latency map was given neither `runEsql` nor `loader`'));
+    const hostLoader = loaderRef.current;
     const cached = fromCache(sourceKey, targetBins, loadOperations);
     // A map loaded before shows at once, and has nothing to load unless its histograms are
     // wanted and missing. Otherwise the map is loading - not the previous isEmpty: while a
@@ -122,7 +146,10 @@ export function useLatencyGrid({
       // reloads the grid with the stats it already has, not the percentiles again.
       const knownStats = cached?.stats ?? statsCache.get(sourceKey);
       const stats =
-        knownStats ?? parseDurationStats(await run(buildDurationStatsQuery(stableSource)));
+        knownStats ??
+        (hostLoader
+          ? await hostLoader.loadStats(stableSource, { signal })
+          : parseDurationStats(await run(buildDurationStatsQuery(stableSource))));
       // Nothing of a cancelled load reaches the cache: an older answer resolving after a
       // newer load of the same source must not overwrite it. Statistics known before keep
       // their age: written again, they would outlive the spans that arrived since.
@@ -132,7 +159,8 @@ export function useLatencyGrid({
       const timeGrid = getTimeGrid(
         stableSource.timeRange.from,
         stableSource.timeRange.to,
-        targetBins
+        targetBins,
+        timeResolutionMs
       );
       if (!stats.spans) {
         const empty = { isEmpty: true, stats, timeGrid, loadedSource: stableSource };
@@ -142,14 +170,15 @@ export function useLatencyGrid({
         }
         return { isLoading: false, ...empty };
       }
-      const sampling = getMapSampling(stats);
+      // A host that loads the data itself decides what it reads: the map samples nothing.
+      const sampling = hostLoader ? undefined : getMapSampling(stats);
       // Started beside the grid queries - the histograms need only the statistics. On a
       // failure the map just loses its bands, and nothing is cached, so the next load
       // retries after a transient error; an aborted run is discarded with the rest.
       // Neither the histograms depend on the columns, which they have none of.
       const operationsKey = getOperationsCacheKey(sourceKey, stats);
       const operationsPromise =
-        loadOperations && !operationsCache.get(operationsKey)
+        loadOperations && !hostLoader && !operationsCache.get(operationsKey)
           ? run(buildOperationHistogramQuery(stableSource, stats, sampling)).then(
               (table) => {
                 const operations = parseOperationHistograms(
@@ -167,7 +196,17 @@ export function useLatencyGrid({
         gridState = cached;
       } else {
         let grid = createEmptyGrid(timeGrid.bins);
-        if (sampling) {
+        if (hostLoader) {
+          const { fromMs, binMs, bins } = timeGrid;
+          grid = addCellsToGrid(
+            grid,
+            await hostLoader.loadCells(
+              stableSource,
+              { timeGrid: { fromMs, binMs, bins }, rowEdges: getRowEdges(stats) },
+              { signal }
+            )
+          );
+        } else if (sampling) {
           const [exact, sampled] = getMapQueryParts(sampling);
           const tables = await Promise.all(
             [exact, sampled].map((part) =>
@@ -215,7 +254,7 @@ export function useLatencyGrid({
     );
 
     return () => controller.abort();
-  }, [sourceKey, stableSource, targetBins, enabled, loadOperations]);
+  }, [sourceKey, stableSource, targetBins, timeResolutionMs, enabled, loadOperations]);
 
   return state;
 }
