@@ -17,7 +17,8 @@ const PHASES = 3;
 /**
  * The C1 wait (up to one rule interval, so the detection-engine alerts the
  * corpus count needs have landed) plus 3 phases x 19 reports x PER_HUNT_MS
- * (60s per hunt, incl. Tier 2 model calls).
+ * (60s per hunt, a planning average: one hunt may take longer, as the Worker
+ * runs up to 10 at once).
  */
 export const HUNT_WATCH_MIN_TIMEOUT_MS =
   MAX_RULE_INTERVAL_MS + PER_HUNT_MS * HUNT_REPORTS_PER_PHASE * PHASES;
