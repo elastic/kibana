@@ -127,12 +127,13 @@ components:
 
     Status:
       type: string
-      description: The status of a response action.
+      description: The status of a response action. The `partial` status indicates that the response actions received mixed responses from the agents the action was sent to.
       enum:
         - failed
         - pending
         - successful
         - canceled
+        - partial
 
     Statuses:
       type: array
@@ -140,7 +141,7 @@ components:
       items:
         $ref: '#/components/schemas/Status'
       minLength: 1
-      maxLength: 4
+      maxLength: 5
 
     UserIds:
       oneOf:
@@ -284,7 +285,7 @@ components:
            $ref: '#/components/schemas/AgentTypes'
          isExpired:
            type: boolean
-           description: Whether the response action is expired
+           description: Whether the response action is expired. Only `true` if the action expired for all of the agents it was sent to
          isComplete:
            type: boolean
            description: Whether the response action is complete
@@ -296,7 +297,7 @@ components:
            description: Whether the response action was canceled
          status:
            type: string
-           description: The response action status
+           description: The response action status. `partial` means all agents are done (completed or expired) but the outcome was not the same for all of them
          startedAt:
            type: string
            format: date-time
@@ -343,6 +344,9 @@ components:
                wasCanceled:
                  type: boolean
                  description: Whether the response action was canceled for the agent ID
+               isExpired:
+                 type: boolean
+                 description: Whether the response action expired for the agent ID (not completed and past its expiration)
                completedAt:
                  type: string
                  description: The date and time the response action was completed for the agent ID
