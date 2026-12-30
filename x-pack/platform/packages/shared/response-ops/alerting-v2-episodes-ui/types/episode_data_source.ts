@@ -72,8 +72,8 @@ export interface FetchSourceHistogramParams extends EpisodeDataSourceBaseParams 
 export interface FetchSourceTagOptionsParams extends EpisodeDataSourceBaseParams {
   timeRange?: TimeRange | null;
   /**
-   * Text the user typed in the tags filter. When set, the source returns the tags starting with
-   * it, including the tags of the rules its alerts were written from.
+   * Text the user typed in the tags filter. When set, the source returns the tags containing it,
+   * ignoring case, including the tags of the rules its alerts were written from.
    */
   search?: string;
 }

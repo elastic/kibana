@@ -14,7 +14,7 @@ import { executeEsqlQuery } from '../utils/execute_esql_query';
 
 export interface FetchEpisodeTagOptionsParams {
   spaceId: string;
-  /** Lists only tags starting with this text. */
+  /** Lists only tags containing this text, ignoring case. */
   search?: string;
   abortSignal?: AbortSignal;
   services: { expressions: ExpressionsStart };
