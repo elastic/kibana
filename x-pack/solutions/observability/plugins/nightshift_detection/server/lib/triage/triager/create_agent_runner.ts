@@ -114,8 +114,7 @@ export interface CreateTriagerAgentRunnerParams {
   request: KibanaRequest;
   expectedServiceAccountId: string;
   abortSignal?: AbortSignal;
-  /** The connector the run uses; absent lets Agent Builder choose its default. */
-  connectorId?: string;
+  resolveConnectorId: () => Promise<string>;
   getBatchData: (cases: TriageCase[]) => DetectionBatchData;
   logger: Logger;
 }
@@ -133,7 +132,7 @@ export const createTriagerAgentRunner = ({
   request,
   expectedServiceAccountId,
   abortSignal,
-  connectorId,
+  resolveConnectorId,
   getBatchData,
   logger,
 }: CreateTriagerAgentRunnerParams): TriagerAgentRunner => ({
@@ -167,6 +166,8 @@ export const createTriagerAgentRunner = ({
         effective: hashInstructions(effective.instructions ?? ''),
         shipped: shippedInstructionsVersion,
       };
+      const connectorId = await resolveConnectorId();
+      if (signal.aborted) return stoppedResult();
       const { events$ } = await agentBuilder.execution.executeAgent({
         mode: AgentExecutionMode.standalone,
         request,

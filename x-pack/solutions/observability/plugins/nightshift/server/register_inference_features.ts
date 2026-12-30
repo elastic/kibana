@@ -10,13 +10,13 @@ import { i18n } from '@kbn/i18n';
 import type { InferenceFeatureRegistryContract } from '@kbn/search-inference-endpoints/server';
 import {
   NIGHTSHIFT_DEFAULT_MODELS,
+  NIGHTSHIFT_DETECTION_TRIAGER_INFERENCE_FEATURE_ID,
   NIGHTSHIFT_INFERENCE_PARENT_FEATURE_ID,
   NIGHTSHIFT_INVESTIGATION_INFERENCE_FEATURE_ID,
 } from '@kbn/significant-events-schema';
 
 /**
- * Registers a Nightshift parent inference feature and an investigation child, so admins can pick
- * the investigation model on the Feature settings page.
+ * Registers the configurable Nightshift models under one group on the Feature settings page.
  */
 export const registerNightshiftInferenceFeatures = (
   { register }: InferenceFeatureRegistryContract,
@@ -65,6 +65,29 @@ export const registerNightshiftInferenceFeatures = (
   if (!result.ok) {
     logger.warn(
       `Failed to register inference feature "${NIGHTSHIFT_INVESTIGATION_INFERENCE_FEATURE_ID}": ${result.error}`
+    );
+  }
+
+  const triagerResult = register({
+    featureId: NIGHTSHIFT_DETECTION_TRIAGER_INFERENCE_FEATURE_ID,
+    parentFeatureId: NIGHTSHIFT_INFERENCE_PARENT_FEATURE_ID,
+    featureName: i18n.translate('xpack.nightshift.inferenceFeature.detectionTriagerName', {
+      defaultMessage: 'Detection triager',
+    }),
+    featureDescription: i18n.translate(
+      'xpack.nightshift.inferenceFeature.detectionTriagerDescription',
+      {
+        defaultMessage:
+          'Model that reviews detection signals, proposes joins, and assesses severity.',
+      }
+    ),
+    taskType: 'chat_completion',
+    recommendedEndpoints: [NIGHTSHIFT_DEFAULT_MODELS.detectionTriager],
+    ignoreGlobalDefault: true,
+  });
+  if (!triagerResult.ok) {
+    logger.warn(
+      `Failed to register inference feature "${NIGHTSHIFT_DETECTION_TRIAGER_INFERENCE_FEATURE_ID}": ${triagerResult.error}`
     );
   }
 };

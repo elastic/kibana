@@ -66,6 +66,7 @@ function createContainer({ withAgentBuilder = true }: { withAgentBuilder?: boole
   container.bind(CoreSetup('pricing')).toConstantValue(coreSetup.pricing);
   container.bind(CoreSetup('savedObjects')).toConstantValue(coreSetup.savedObjects);
   container.bind(CoreStart('savedObjects')).toConstantValue(core.savedObjects);
+  container.bind(CoreStart('uiSettings')).toConstantValue(core.uiSettings);
   container.bind(CoreStart('elasticsearch')).toConstantValue(core.elasticsearch);
   container.bind(CoreStart('dataStreams')).toConstantValue(core.dataStreams);
   container.bind(CoreSetup('dataStreams')).toConstantValue(coreSetup.dataStreams);
@@ -94,6 +95,7 @@ function createContainer({ withAgentBuilder = true }: { withAgentBuilder?: boole
   container.bind(PluginStart('alertingVTwo')).toConstantValue(alerting);
   container.bind(PluginStart('spaces')).toConstantValue(spaces);
   container.bind(PluginStart('licensing')).toConstantValue(licensingMock.createStart());
+  container.bind(PluginStart('inference')).toConstantValue({});
   // What the plugin reads from other plugins and from Core's DI.
   core.injection.fork.mockImplementation(() => new Container({ parent: container }));
   container.bind(CoreStart('injection')).toConstantValue(core.injection);

@@ -166,7 +166,8 @@ signal links nothing. The engine's own scoring does not do this.
 **Triage newest signals** runs the judge on the current space's signals through
 `POST /internal/nightshift/detection/_triager_replay`. Replay waits under Agent Builder's limits
 and returns validated answers in `results` and diagnostics in `activity`. Scheduled ticks still
-generate signals. The inspector runs triage on demand.
+generate signals. Replay uses GPT-6 Luna by default, like Discovery. To select a different endpoint
+for replay, use **Model management > Feature settings > Nightshift > Detection triager**.
 
 The service batches up to ten cases, keeps the newest case per series, and falls back to a
 medium-severity template when the judge cannot answer or exceeds its budget.
