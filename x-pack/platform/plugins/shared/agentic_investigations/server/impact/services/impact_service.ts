@@ -16,6 +16,7 @@ import type { AttachImpactRequest, Impact, ImpactEntity } from '../../../common/
 import { unionEntities } from '../../../common/impact/union_entities';
 import {
   InvestigationAttachmentConflictError,
+  retryWhileShardUnavailable,
   type InvestigationAttachmentDocService,
   type WrittenInvestigationAttachment,
 } from '../../investigation_attachments';
@@ -108,6 +109,53 @@ export class ImpactService {
         },
       ])
     );
+  }
+
+  /**
+   * The `size` entity names listed by the most of the given conversations, with the number of
+   * conversations that list each one. Entities without a name are not counted.
+   */
+  async countEntityNames(
+    conversationIds: string[],
+    spaceId: string,
+    size: number
+  ): Promise<Array<{ name: string; count: number }>> {
+    if (conversationIds.length === 0) {
+      return [];
+    }
+    assertBoundedId(spaceId, 'spaceId');
+    // The first impact write creates the index, so a search right after it can see unassigned shards.
+    const response = await retryWhileShardUnavailable(() =>
+      this.deps.storage.search({
+        size: 0,
+        track_total_hits: false,
+        query: {
+          bool: {
+            filter: [{ term: { spaceId } }, { terms: { conversationId: conversationIds } }],
+          },
+        },
+        aggs: {
+          entities: {
+            nested: { path: 'entities' },
+            aggs: {
+              by_name: {
+                terms: {
+                  field: 'entities.name',
+                  size,
+                  order: [{ investigations: 'desc' }, { _key: 'asc' }],
+                },
+                aggs: { investigations: { reverse_nested: {} } },
+              },
+            },
+          },
+        },
+      })
+    );
+    const buckets = response.aggregations?.entities.by_name.buckets ?? [];
+    return buckets.map(({ key, investigations }) => ({
+      name: String(key),
+      count: investigations.doc_count,
+    }));
   }
 
   /** The generic store, for the Agent Builder attachment type's resolve and staleness checks. */

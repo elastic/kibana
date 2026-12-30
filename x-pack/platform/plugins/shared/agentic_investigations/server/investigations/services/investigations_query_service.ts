@@ -23,9 +23,11 @@ import type { InvestigationHypotheses } from '../../../common/hypotheses/hypothe
 import type { Impact } from '../../../common/impact/impact';
 import {
   INVESTIGATION_ASSIGNEE_NONE,
+  INVESTIGATION_SEVERITIES,
   INVESTIGATION_SEVERITY_NONE,
   MAX_INVESTIGATION_CANDIDATES,
   MAX_INVESTIGATIONS_PAGE_SIZE,
+  MAX_IMPACTED_ENTITIES,
 } from '../../../common/investigations/constants';
 import type {
   Investigation,
@@ -34,11 +36,15 @@ import type {
   InvestigationMetadata,
   InvestigationProposalSummary,
   InvestigationSeverity,
+  InvestigationSeverityBucketsResponse,
   InvestigationSeverityCounts,
+  ImpactedEntitiesQuery,
+  InvestigationImpactedEntitiesResponse,
   InvestigationSubjectResponse,
   InvestigationSummary,
   ListInvestigationsQuery,
   ListInvestigationsResponse,
+  SeverityBucketsQuery,
 } from '../../../common/investigations/investigation';
 import { countPendingProposals } from './count_pending_proposals';
 import { isInvestigationSeverity } from '../../../common/investigations/severity';
@@ -76,6 +82,11 @@ const SEVERITY_RANK: Record<InvestigationSeverity, number> = {
 };
 
 type ConversationSummary = ConversationWithoutRoundsWithPermissions;
+
+interface CandidatePage {
+  candidates: ConversationSummary[];
+  truncated: boolean;
+}
 
 export interface InvestigationsQueryServiceDeps {
   getConversationClient: (request: KibanaRequest) => Promise<ConversationPublicClient>;
@@ -194,7 +205,7 @@ export class InvestigationsQueryService {
       compare: compareConversations('updated_at', 'desc'),
     });
 
-    const counts: InvestigationSeverityCounts = { low: 0, medium: 0, high: 0, critical: 0 };
+    const counts = emptySeverityCounts();
     for (const conversation of candidates) {
       const { severity } = toMetadata(conversation.metadata);
       if (severity) {
@@ -202,6 +213,81 @@ export class InvestigationsQueryService {
       }
     }
     return counts;
+  }
+
+  /**
+   * Counts per `bucket_size_seconds` bucket from `created_after`, by `created_at`. The last bucket
+   * ends at `created_before`. Counts read at most {@link MAX_INVESTIGATION_CANDIDATES} rated
+   * investigations, the newest by `created_at` (by `updated_at` when `in_progress` is true), so a
+   * wider range undercounts its oldest buckets and `truncated` is true.
+   */
+  async severityBuckets(
+    request: KibanaRequest,
+    query: SeverityBucketsQuery
+  ): Promise<InvestigationSeverityBucketsResponse> {
+    const start = Date.parse(query.created_after);
+    const sizeMs = query.bucket_size_seconds * 1000;
+    const count = Math.ceil((Date.parse(query.created_before) - start) / sizeMs);
+    const buckets = Array.from({ length: count }, (_, index) => ({
+      start: new Date(start + index * sizeMs).toISOString(),
+      counts: emptySeverityCounts(),
+    }));
+
+    // Unrated investigations are not counted, so they must not take candidate slots.
+    const ratedSeverities = (query.severity ?? INVESTIGATION_SEVERITIES).filter(
+      isInvestigationSeverity
+    );
+    if (ratedSeverities.length === 0) {
+      return { buckets, truncated: false };
+    }
+
+    const spaceId = this.deps.getSpaceId(request);
+    const client = await this.deps.getConversationClient(request);
+    const sortField = query.in_progress === true ? 'updated_at' : 'created_at';
+    const { candidates, truncated } = await this.findCandidates({
+      request,
+      client,
+      spaceId,
+      filters: { ...query, severity: ratedSeverities },
+      searchSort: { field: sortField, order: 'desc' },
+      compare: compareConversations(sortField, 'desc'),
+    });
+
+    for (const conversation of candidates) {
+      const { severity } = toMetadata(conversation.metadata);
+      if (severity) {
+        const index = Math.floor((Date.parse(conversation.created_at) - start) / sizeMs);
+        buckets[Math.min(index, count - 1)].counts[severity] += 1;
+      }
+    }
+    return { buckets, truncated };
+  }
+
+  /**
+   * The impacted entities of the investigations created in the range that match the filters,
+   * with the number of investigations that list each one. Reads at most
+   * {@link MAX_INVESTIGATION_CANDIDATES} investigations, the newest by `created_at`.
+   */
+  async impactedEntities(
+    request: KibanaRequest,
+    query: ImpactedEntitiesQuery
+  ): Promise<InvestigationImpactedEntitiesResponse> {
+    const spaceId = this.deps.getSpaceId(request);
+    const client = await this.deps.getConversationClient(request);
+    const { candidates, truncated } = await this.findCandidates({
+      request,
+      client,
+      spaceId,
+      filters: query,
+      searchSort: { field: 'created_at', order: 'desc' },
+      compare: compareConversations('created_at', 'desc'),
+    });
+    const entities = await this.deps.getImpactService().countEntityNames(
+      candidates.map(({ id }) => id),
+      spaceId,
+      MAX_IMPACTED_ENTITIES
+    );
+    return { entities, truncated };
   }
 
   /**
@@ -267,10 +353,14 @@ export class InvestigationsQueryService {
     filters: InvestigationFilters;
     searchSort: ConversationSearchSort;
     compare: (a: ConversationSummary, b: ConversationSummary) => number;
-  }): Promise<{ candidates: ConversationSummary[]; inProgressIds?: Set<string> }> {
-    const candidates = await this.readCandidates({ spaceId, filters, ...rest });
+  }): Promise<{
+    candidates: ConversationSummary[];
+    inProgressIds?: Set<string>;
+    truncated: boolean;
+  }> {
+    const { candidates, truncated } = await this.readCandidates({ spaceId, filters, ...rest });
     if (filters.in_progress === undefined) {
-      return { candidates };
+      return { candidates, truncated };
     }
     const inProgressIds = await this.deps.inProgress.findInProgressIds(
       request,
@@ -280,6 +370,7 @@ export class InvestigationsQueryService {
     return {
       candidates: candidates.filter(({ id }) => inProgressIds.has(id) === filters.in_progress),
       inProgressIds,
+      truncated,
     };
   }
 
@@ -288,6 +379,7 @@ export class InvestigationsQueryService {
    * capped at {@link MAX_INVESTIGATION_CANDIDATES}, the first ones in `compare` order. The cap
    * applies only after the access check and those filters, so investigations the caller cannot
    * read, or that a filter Agent Builder cannot apply drops, never take a candidate slot.
+   * `truncated` is true when more investigations may match.
    */
   private async readCandidates({
     client,
@@ -301,7 +393,7 @@ export class InvestigationsQueryService {
     filters: InvestigationFilters;
     searchSort: ConversationSearchSort;
     compare: (a: ConversationSummary, b: ConversationSummary) => number;
-  }): Promise<ConversationSummary[]> {
+  }): Promise<CandidatePage> {
     const matches = (conversation: ConversationSummary) => matchesFilters(conversation, filters);
 
     const ids = await this.findCandidateIds(spaceId, filters);
@@ -309,21 +401,23 @@ export class InvestigationsQueryService {
       return this.searchCandidates({ client, filters, searchSort, matches });
     }
     if (ids.length === 0) {
-      return [];
+      return { candidates: [], truncated: false };
     }
 
     const readable = await bulkGetReadableConversations(client, ids);
-    return [...readable.values()]
-      .filter(matches)
-      .sort(compare)
-      .slice(0, MAX_INVESTIGATION_CANDIDATES);
+    const matching = [...readable.values()].filter(matches).sort(compare);
+    // ponytail: exactly MAX_INVESTIGATION_CANDIDATES matches also reads as truncated; read one extra candidate if that matters
+    return {
+      candidates: matching.slice(0, MAX_INVESTIGATION_CANDIDATES),
+      truncated: matching.length >= MAX_INVESTIGATION_CANDIDATES,
+    };
   }
 
   /**
    * Candidates from an access-checked conversation search, read page by page in `searchSort`
    * order until {@link MAX_INVESTIGATION_CANDIDATES} of them pass the in-memory filters (the ones
    * the search filter cannot express, such as the free-text query) or the search runs out, within
-   * Elasticsearch's result window.
+   * Elasticsearch's result window. `truncated` is true when the cap or the window stops the read.
    */
   private async searchCandidates({
     client,
@@ -335,7 +429,7 @@ export class InvestigationsQueryService {
     filters: InvestigationFilters;
     searchSort: ConversationSearchSort;
     matches: (conversation: ConversationSummary) => boolean;
-  }): Promise<ConversationSummary[]> {
+  }): Promise<CandidatePage> {
     const filter = buildSearchFilter(filters);
     const candidates: ConversationSummary[] = [];
     for (let page = 1; page <= MAX_CANDIDATE_SEARCH_PAGES; page++) {
@@ -343,14 +437,14 @@ export class InvestigationsQueryService {
         client.search({ filter, sort: searchSort, page, perPage: MAX_INVESTIGATION_CANDIDATES })
       );
       candidates.push(...results.filter(matches));
-      if (
-        candidates.length >= MAX_INVESTIGATION_CANDIDATES ||
-        results.length < MAX_INVESTIGATION_CANDIDATES
-      ) {
-        break;
+      if (candidates.length >= MAX_INVESTIGATION_CANDIDATES) {
+        return { candidates: candidates.slice(0, MAX_INVESTIGATION_CANDIDATES), truncated: true };
+      }
+      if (results.length < MAX_INVESTIGATION_CANDIDATES) {
+        return { candidates, truncated: false };
       }
     }
-    return candidates.slice(0, MAX_INVESTIGATION_CANDIDATES);
+    return { candidates, truncated: true };
   }
 
   /**
@@ -702,6 +796,13 @@ const matchesFilters = (
   }
   return true;
 };
+
+const emptySeverityCounts = (): InvestigationSeverityCounts => ({
+  low: 0,
+  medium: 0,
+  high: 0,
+  critical: 0,
+});
 
 const compareConversations =
   (field: ListInvestigationsQuery['sort_field'], order: ListInvestigationsQuery['sort_order']) =>

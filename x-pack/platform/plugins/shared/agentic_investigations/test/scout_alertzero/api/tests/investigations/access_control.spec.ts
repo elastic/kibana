@@ -15,7 +15,9 @@ import {
   INVESTIGATIONS_PATH,
   INVESTIGATIONS_PRIVILEGES_PATH,
   INVESTIGATIONS_READ_ROLE,
+  INVESTIGATIONS_SEVERITY_BUCKETS_PATH,
   INVESTIGATIONS_SEVERITY_COUNTS_PATH,
+  INVESTIGATIONS_IMPACTED_ENTITIES_PATH,
   NO_INVESTIGATIONS_ROLE,
   deleteConversations,
   seedInvestigation,
@@ -27,6 +29,22 @@ interface InvestigationsPrivilegesResponse {
 }
 
 const RUN = `scout-access-${Date.now()}`;
+
+const bucketsPath = () => {
+  const now = Date.now();
+  return `${INVESTIGATIONS_SEVERITY_BUCKETS_PATH}?created_after=${new Date(
+    now - 3600 * 1000
+  ).toISOString()}&created_before=${new Date(
+    now + 3600 * 1000
+  ).toISOString()}&bucket_size_seconds=7200`;
+};
+
+const impactedEntitiesPath = () => {
+  const now = Date.now();
+  return `${INVESTIGATIONS_IMPACTED_ENTITIES_PATH}?created_after=${new Date(
+    now - 3600 * 1000
+  ).toISOString()}&created_before=${new Date(now + 3600 * 1000).toISOString()}`;
+};
 
 apiTest.describe(
   'Investigation query API access control',
@@ -41,12 +59,12 @@ apiTest.describe(
       investigationId = await seedInvestigation(apiClient, adminCookieHeader, {
         title: `${RUN} investigation`,
         metadata: { status: 'open', severity: 'medium', summary: `${RUN} summary` },
-        impactEntities: [{ id: `${RUN}-entity` }],
+        impactEntities: [{ id: `${RUN}-entity`, name: `${RUN}-public-name` }],
       });
       privateInvestigationId = await seedInvestigation(apiClient, adminCookieHeader, {
         title: `${RUN} private investigation`,
         metadata: { status: 'open', severity: 'high', summary: `${RUN} private summary` },
-        impactEntities: [{ id: `${RUN}-private-entity` }],
+        impactEntities: [{ id: `${RUN}-private-entity`, name: `${RUN}-private-name` }],
         accessMode: 'private',
       });
     });
@@ -69,6 +87,8 @@ apiTest.describe(
           INVESTIGATION_BY_ID_PATH(investigationId),
           INVESTIGATIONS_PATH,
           INVESTIGATIONS_SEVERITY_COUNTS_PATH,
+          bucketsPath(),
+          impactedEntitiesPath(),
         ]) {
           const response = await apiClient.get(path, { headers, responseType: 'json' });
           expect(response).toHaveStatusCode(403);
@@ -107,11 +127,20 @@ apiTest.describe(
         });
         expect(counts).toHaveStatusCode(200);
         expect(counts.body).toStrictEqual({ low: 0, medium: 1, high: 0, critical: 0 });
+
+        const buckets = await apiClient.get(`${bucketsPath()}&query=${RUN}`, {
+          headers,
+          responseType: 'json',
+        });
+        expect(buckets).toHaveStatusCode(200);
+        expect(buckets.body.buckets).toMatchObject([
+          { counts: { low: 0, medium: 1, high: 0, critical: 0 } },
+        ]);
       }
     );
 
     apiTest(
-      "hides another user's private investigation from list, counts, and get",
+      "hides another user's private investigation from list, counts, impacted entities, and get",
       async ({ samlAuth, apiClient }) => {
         const { cookieHeader } = await samlAuth.asInteractiveUser(INVESTIGATIONS_READ_ROLE);
         const headers = { ...INTERNAL_HEADERS, ...cookieHeader };
@@ -139,6 +168,13 @@ apiTest.describe(
           responseType: 'json',
         });
         expect(counts.body).toStrictEqual({ low: 0, medium: 1, high: 0, critical: 0 });
+
+        const entities = await apiClient.get(`${impactedEntitiesPath()}&query=${RUN}`, {
+          headers,
+          responseType: 'json',
+        });
+        expect(entities).toHaveStatusCode(200);
+        expect(entities.body.entities).toStrictEqual([{ name: `${RUN}-public-name`, count: 1 }]);
 
         const get = await apiClient.get(INVESTIGATION_BY_ID_PATH(privateInvestigationId), {
           headers,

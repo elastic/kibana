@@ -17,7 +17,13 @@ import type { ProposalsPluginStart } from '@kbn/proposals-plugin/server';
 import type { Impact } from '../../../common/impact/impact';
 import type { InvestigationHypotheses } from '../../../common/hypotheses/hypotheses';
 import {
+  MAX_INVESTIGATION_CANDIDATES,
+  MAX_IMPACTED_ENTITIES,
+} from '../../../common/investigations/constants';
+import {
+  impactedEntitiesQuerySchema,
   listInvestigationsQuerySchema,
+  severityBucketsQuerySchema,
   type ListInvestigationsQueryInput,
 } from '../../../common/investigations/investigation';
 import type { InvestigationSubject } from '../../../common/subjects/subject';
@@ -130,6 +136,7 @@ const setup = ({
       impacts.find(({ conversationId }) => conversationId === id)
     ),
     getDocumentService: () => ({ searchConversationIds: impactSearch }),
+    countEntityNames: jest.fn().mockResolvedValue([{ name: 'checkout', count: 2 }]),
   };
   const hypothesesService = {
     findByConversationId: jest.fn().mockResolvedValue(hypotheses),
@@ -153,7 +160,15 @@ const setup = ({
     inProgress: inProgress as unknown as InProgressResolver,
     logger: loggerMock.create(),
   });
-  return { service, client, subjectsService, subjectSearch, impactSearch, inProgress };
+  return {
+    service,
+    client,
+    subjectsService,
+    subjectSearch,
+    impactService,
+    impactSearch,
+    inProgress,
+  };
 };
 
 const isAttachmentLookup = (filter: KueryNode): boolean =>
@@ -959,6 +974,188 @@ describe('InvestigationsQueryService', () => {
         high: 1,
         critical: 0,
       });
+    });
+  });
+
+  describe('impactedEntities', () => {
+    const impactedEntitiesQuery = (overrides: Record<string, unknown> = {}) =>
+      impactedEntitiesQuerySchema.parse({
+        created_after: '2026-01-01T00:00:00.000Z',
+        created_before: '2026-01-02T00:00:00.000Z',
+        ...overrides,
+      });
+
+    it('counts the impacted entities of the matching investigations, rated or not', async () => {
+      const { service, client, impactService } = setup({
+        searchResults: [
+          conversation('rated', { metadata: { status: 'open', severity: 'high' } }),
+          conversation('unrated'),
+          conversation('closed', { metadata: { status: 'closed' } }),
+        ],
+      });
+
+      await expect(
+        service.impactedEntities(request, impactedEntitiesQuery({ status: 'open' }))
+      ).resolves.toEqual({
+        entities: [{ name: 'checkout', count: 2 }],
+        truncated: false,
+      });
+      expect(impactService.countEntityNames).toHaveBeenCalledWith(
+        ['rated', 'unrated'],
+        SPACE_ID,
+        MAX_IMPACTED_ENTITIES
+      );
+      expect(client.search).toHaveBeenCalledWith(
+        expect.objectContaining({ sort: { field: 'created_at', order: 'desc' } })
+      );
+    });
+
+    it('reports truncated when the candidates reach the cap', async () => {
+      const { service } = setup({
+        searchResults: Array.from({ length: MAX_INVESTIGATION_CANDIDATES }, (_, i) =>
+          conversation(`conv-${i}`)
+        ),
+      });
+
+      const { truncated } = await service.impactedEntities(request, impactedEntitiesQuery());
+
+      expect(truncated).toBe(true);
+    });
+
+    it('reports truncated when the search reaches its result window with fewer matches', async () => {
+      const { service, client } = setup({
+        searchResults: Array.from({ length: MAX_INVESTIGATION_CANDIDATES }, (_, i) =>
+          conversation(`conv-${i}`, { title: i === 0 ? 'needle' : `Investigation ${i}` })
+        ),
+      });
+
+      const { truncated } = await service.impactedEntities(
+        request,
+        impactedEntitiesQuery({ query: 'needle' })
+      );
+
+      expect(truncated).toBe(true);
+      expect(client.search).toHaveBeenCalledTimes(10_000 / MAX_INVESTIGATION_CANDIDATES);
+    });
+  });
+
+  describe('severityBuckets', () => {
+    const at = (hours: number) => new Date(Date.UTC(2026, 0, 1, 0, hours * 60)).toISOString();
+    const bucketsQuery = (overrides: Record<string, unknown> = {}) =>
+      severityBucketsQuerySchema.parse({
+        created_after: at(0),
+        created_before: at(3),
+        bucket_size_seconds: 3600,
+        ...overrides,
+      });
+    const zero = { low: 0, medium: 0, high: 0, critical: 0 };
+
+    it('counts each rated investigation in the bucket that holds its created_at', async () => {
+      const { service } = setup({
+        searchResults: [
+          conversation('start', { created_at: at(0), metadata: { severity: 'high' } }),
+          conversation('unrated', { created_at: at(0.5) }),
+          conversation('boundary', { created_at: at(1), metadata: { severity: 'low' } }),
+          conversation('mid', { created_at: at(2.5), metadata: { severity: 'critical' } }),
+          conversation('end', { created_at: at(3), metadata: { severity: 'medium' } }),
+        ],
+      });
+
+      await expect(service.severityBuckets(request, bucketsQuery())).resolves.toEqual({
+        buckets: [
+          { start: at(0), counts: { ...zero, high: 1 } },
+          { start: at(1), counts: { ...zero, low: 1 } },
+          { start: at(2), counts: { ...zero, critical: 1, medium: 1 } },
+        ],
+        truncated: false,
+      });
+    });
+
+    it('reports truncated when the counts reach the candidate cap', async () => {
+      const { service } = setup({
+        searchResults: Array.from({ length: MAX_INVESTIGATION_CANDIDATES }, (_, i) =>
+          conversation(`conv-${i}`, { created_at: at(0), metadata: { severity: 'low' } })
+        ),
+      });
+
+      const { buckets, truncated } = await service.severityBuckets(request, bucketsQuery());
+
+      expect(truncated).toBe(true);
+      expect(buckets[0].counts.low).toBe(MAX_INVESTIGATION_CANDIDATES);
+    });
+
+    it('returns zero-filled buckets up to a partial last bucket', async () => {
+      const { service } = setup({ searchResults: [] });
+
+      const { buckets } = await service.severityBuckets(
+        request,
+        bucketsQuery({ created_before: at(2.5) })
+      );
+
+      expect(buckets).toEqual([0, 1, 2].map((hour) => ({ start: at(hour), counts: zero })));
+    });
+
+    it('searches only rated investigations when no severity filter is set', async () => {
+      const { service, client } = setup({ searchResults: [] });
+
+      await service.severityBuckets(request, bucketsQuery());
+
+      const filter = searchFilter(client);
+      for (const severity of ['low', 'medium', 'high', 'critical']) {
+        expect(filter).toContain(`metadata.severity: ${severity}`);
+      }
+      expect(client.search).toHaveBeenCalledWith(
+        expect.objectContaining({ sort: { field: 'created_at', order: 'desc' } })
+      );
+    });
+
+    it('keeps the severity search filter when severity includes none', async () => {
+      const { service, client } = setup({ searchResults: [] });
+
+      await service.severityBuckets(request, bucketsQuery({ severity: ['none', 'high'] }));
+
+      expect(searchFilter(client)).toContain('metadata.severity: high');
+    });
+
+    it('returns zero-filled buckets without searching for severity=none', async () => {
+      const { service, client } = setup({ searchResults: [] });
+
+      const { buckets } = await service.severityBuckets(
+        request,
+        bucketsQuery({ severity: 'none' })
+      );
+
+      expect(buckets).toEqual([0, 1, 2].map((hour) => ({ start: at(hour), counts: zero })));
+      expect(client.search).not.toHaveBeenCalled();
+    });
+
+    it('counts only the investigations that match the list filters', async () => {
+      const { service } = setup({
+        searchResults: [
+          conversation('open', { created_at: at(0), metadata: { severity: 'high' } }),
+          conversation('closed', {
+            created_at: at(0),
+            metadata: { status: 'closed', severity: 'high' },
+          }),
+        ],
+      });
+
+      const { buckets } = await service.severityBuckets(
+        request,
+        bucketsQuery({ status: 'closed' })
+      );
+
+      expect(buckets[0].counts).toEqual({ ...zero, high: 1 });
+    });
+
+    it('reads the most recently updated investigations first for in_progress=true', async () => {
+      const { service, client } = setup({ searchResults: [] });
+
+      await service.severityBuckets(request, bucketsQuery({ in_progress: 'true' }));
+
+      expect(client.search).toHaveBeenCalledWith(
+        expect.objectContaining({ sort: { field: 'updated_at', order: 'desc' } })
+      );
     });
   });
 

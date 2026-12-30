@@ -10,6 +10,7 @@ import type { ProposalConfidence, ProposalImpact, ProposalStatus } from '@kbn/pr
 import type { InvestigationEvidence } from '../evidence/evidence';
 import type { Hypothesis } from '../hypotheses/hypotheses';
 import { assigneeIdSchema } from '../assignments/assignment';
+import { MAX_ENTITY_NAME_LENGTH } from '../impact/constants';
 import { INVESTIGATION_SUBJECT_TYPES, MAX_SUBJECT_ID_LENGTH } from '../subjects/constants';
 import type {
   AlertSubjectSnapshot,
@@ -28,6 +29,7 @@ import {
   MAX_INVESTIGATION_FILTER_VALUES,
   MAX_INVESTIGATION_ID_FILTER_VALUES,
   MAX_INVESTIGATIONS_PAGE_SIZE,
+  MAX_SEVERITY_BUCKETS,
 } from './constants';
 
 const MAX_ID_LENGTH = 256;
@@ -78,7 +80,7 @@ export const investigationFiltersSchema = lazySchema(() =>
     subject_type: multiValued(z.enum(INVESTIGATION_SUBJECT_TYPES)),
     subject_id: multiValued(z.string().min(1).max(MAX_SUBJECT_ID_LENGTH)),
     /** Impacted entity ids or names, matched exactly; matches investigations impacting any of them. */
-    entity: multiValued(z.string().min(1).max(MAX_FILTER_TEXT_LENGTH)),
+    entity: multiValued(z.string().min(1).max(MAX_ENTITY_NAME_LENGTH)),
     /** Case-insensitive text matched against the title, summary, and verdict. */
     query: z.string().trim().min(1).max(MAX_FILTER_TEXT_LENGTH).optional(),
     created_after: isoDateTime({ offset: true }).optional(),
@@ -109,6 +111,51 @@ export const listInvestigationsQuerySchema = investigationFiltersSchema
   });
 export type ListInvestigationsQueryInput = z.input<typeof listInvestigationsQuerySchema>;
 export type ListInvestigationsQuery = z.output<typeof listInvestigationsQuerySchema>;
+
+const MIN_SEVERITY_BUCKET_SECONDS = 60;
+
+const createdRangeOrdered = [
+  ({
+    created_after: start,
+    created_before: end,
+  }: {
+    created_after: string;
+    created_before: string;
+  }) => Date.parse(end) > Date.parse(start),
+  { message: 'created_before must be after created_after' },
+] as const;
+
+/** The list filters plus a required time range split into buckets of `bucket_size_seconds`. */
+export const severityBucketsQuerySchema = lazySchema(() =>
+  investigationFiltersSchema
+    .extend({
+      created_after: isoDateTime({ offset: true }),
+      created_before: isoDateTime({ offset: true }),
+      bucket_size_seconds: z.coerce.number().int().min(MIN_SEVERITY_BUCKET_SECONDS),
+    })
+    .refine(...createdRangeOrdered)
+    .refine(
+      ({ created_after: start, created_before: end, bucket_size_seconds: size }) =>
+        Math.ceil((Date.parse(end) - Date.parse(start)) / (size * 1000)) <= MAX_SEVERITY_BUCKETS,
+      { message: `the range must not span more than ${MAX_SEVERITY_BUCKETS} buckets` }
+    )
+);
+export type SeverityBucketsQueryInput = z.input<typeof severityBucketsQuerySchema>;
+export type SeverityBucketsQuery = z.output<typeof severityBucketsQuerySchema>;
+
+/** Some list filters plus a required creation range. Other keys, such as `entity`, are rejected. */
+export const impactedEntitiesQuerySchema = lazySchema(() =>
+  investigationFiltersSchema
+    .pick({ status: true, severity: true, assignee: true, query: true })
+    .extend({
+      created_after: isoDateTime({ offset: true }),
+      created_before: isoDateTime({ offset: true }),
+    })
+    .strict()
+    .refine(...createdRangeOrdered)
+);
+export type ImpactedEntitiesQueryInput = z.input<typeof impactedEntitiesQuerySchema>;
+export type ImpactedEntitiesQuery = z.output<typeof impactedEntitiesQuerySchema>;
 
 /** The investigation template fields this API reads. A missing status reads as open. */
 export interface InvestigationMetadata {
@@ -215,3 +262,27 @@ export interface ListInvestigationsResponse {
 
 /** Filtered investigations per severity. Investigations without a severity are not counted. */
 export type InvestigationSeverityCounts = Record<InvestigationSeverity, number>;
+
+/** Filtered investigations created in `[start, start + bucket size)`, per severity. */
+export interface InvestigationSeverityBucket {
+  start: string;
+  counts: InvestigationSeverityCounts;
+}
+
+/** One bucket per step of the range, in ascending time order. Empty buckets are present. */
+export interface InvestigationSeverityBucketsResponse {
+  buckets: InvestigationSeverityBucket[];
+  truncated: boolean;
+}
+
+/** An impacted entity name and the number of investigations that list it. */
+export interface InvestigationImpactedEntity {
+  name: string;
+  count: number;
+}
+
+/** `truncated` is true when the counts read only the newest matching investigations. */
+export interface InvestigationImpactedEntitiesResponse {
+  entities: InvestigationImpactedEntity[];
+  truncated: boolean;
+}
