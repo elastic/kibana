@@ -7,6 +7,7 @@
 
 import type { CoreSetup, HttpServiceSetup, KibanaRequest, Logger } from '@kbn/core/server';
 import { brandSpaceId, type SpaceId } from '@kbn/core-spaces-common';
+import type { UiamTokenExchange } from '@kbn/security-plugin-types-server';
 
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import type { InMemoryConnector } from '../types';
@@ -28,6 +29,7 @@ export interface SetupInboundEventsParams {
   logger: Logger;
   inMemoryConnectors: InMemoryConnector[];
   getConnectorEventEmitter: () => ConnectorEventEmitter | undefined;
+  getUiamTokenExchange: () => UiamTokenExchange | undefined;
 }
 
 /** Route deps for the inbound events hub. Absent when the feature is disabled. */
@@ -45,6 +47,7 @@ export function setupInboundEvents({
   logger,
   inMemoryConnectors,
   getConnectorEventEmitter,
+  getUiamTokenExchange,
 }: SetupInboundEventsParams): InboundEventsSetup | undefined {
   if (!actionsConfigUtils.isInboundEventsEnabled()) {
     return undefined;
@@ -75,6 +78,7 @@ export function setupInboundEvents({
       maxEmitted: actionsConfigUtils.getInboundEventsMaxEmitted(),
       maxBodyBytes: actionsConfigUtils.getInboundEventsMaxBodyBytes(),
       getStartServices,
+      getUiamTokenExchange,
       inMemoryConnectors,
       rateLimiter: new InboundEventRateLimiter(actionsConfigUtils.getInboundEventsRateLimit()),
       emitConnectorEvents: (params) =>

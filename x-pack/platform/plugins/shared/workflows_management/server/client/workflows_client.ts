@@ -34,7 +34,7 @@ export const createWorkflowsClientProvider = (
 
     return {
       isWorkflowsAvailable,
-      emitEvent: async (triggerId, payload, options) => {
+      emitEvent: async (triggerId, payload) => {
         if (!isWorkflowsAvailable) {
           logger.debug('Workflows is not available in this environment. Trigger event ignored.');
           return;
@@ -43,7 +43,6 @@ export const createWorkflowsClientProvider = (
           triggerId,
           payload,
           request,
-          ...(options?.authenticatedUser ? { authenticatedUser: options.authenticatedUser } : {}),
         });
       },
       resumeExternalHitl: async (params) => {

@@ -76,7 +76,6 @@ import {
   MISSING_EXECUTION_IDENTITY_MESSAGE,
   UNKNOWN_EXECUTION_IDENTITY,
 } from './lib/execution_identity';
-import type { ResolvedExecutionIdentity } from './lib/get_user';
 import { getAuthenticatedUser } from './lib/get_user';
 import { getWorkflowExecutionName } from './lib/get_workflow_execution_name';
 import { checkWorkflowAccess, hasWorkflowAccess } from './lib/has_workflow_access';
@@ -1800,7 +1799,6 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       originalRequest: KibanaRequest,
       options: {
         refresh: boolean | 'wait_for';
-        authenticatedUser?: string;
         validateInputs?: boolean;
       } = { refresh: false },
       afterPersist?: (
@@ -1847,19 +1845,11 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         inheritedIdentity,
       });
 
-      // `options.authenticatedUser` is a pre-resolved principal (e.g. a cloud service
-      // account username from the actions plugin); use it verbatim as the identity snapshot.
-      const authenticatedUser: ResolvedExecutionIdentity | undefined =
-        options.authenticatedUser != null
-          ? {
-              executedBy: options.authenticatedUser,
-              user: { name: options.authenticatedUser, username: options.authenticatedUser },
-            }
-          : await getAuthenticatedUser(
-              starterRequest,
-              coreStart.security,
-              coreStart.elasticsearch.client
-            );
+      const authenticatedUser = await getAuthenticatedUser(
+        starterRequest,
+        coreStart.security,
+        coreStart.elasticsearch.client
+      );
 
       const workflowExecution = await buildExecutionDocument({
         workflow: workflowForExecution,
@@ -2107,12 +2097,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       );
     };
 
-    const scheduleWorkflow: ScheduleWorkflow = async (
-      workflow,
-      context,
-      originalRequest,
-      options
-    ) => {
+    const scheduleWorkflow: ScheduleWorkflow = async (workflow, context, originalRequest) => {
       const request = getWorkflowOriginalRequest(originalRequest);
       await checkLicense(plugins.licensing);
 
@@ -2121,7 +2106,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
         context,
         'alert',
         request,
-        { refresh: 'wait_for', authenticatedUser: options?.authenticatedUser },
+        { refresh: 'wait_for' },
         async (execution) => {
           if (execution.status === ExecutionStatus.FAILED) {
             return 'stop';

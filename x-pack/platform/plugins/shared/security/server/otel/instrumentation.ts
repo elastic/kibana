@@ -37,11 +37,17 @@ interface OAuthTokenExchangeAttributes extends BasicAttributes {
   oauthErrorCode?: string;
 }
 
+interface TokenExchangeAttributes extends BasicAttributes {
+  errorStatusCode?: number;
+  errorCode?: string;
+}
+
 export type SecurityTelemetryAttributes = Partial<BasicAttributes> &
   Partial<PrivilegeRegistrationAttributes> &
   Partial<UserAuthenticationAttributes> &
   Partial<GetCurrentProfileAttributes> &
-  Partial<OAuthTokenExchangeAttributes>;
+  Partial<OAuthTokenExchangeAttributes> &
+  Partial<TokenExchangeAttributes>;
 
 class SecurityTelemetry {
   private readonly meter = metrics.getMeter('kibana.security');
@@ -55,6 +61,8 @@ class SecurityTelemetry {
   private readonly getCurrentProfileIdCounter: Counter<Attributes>;
   private readonly oauthTokenExchangeAttempts: Counter<Attributes>;
   private readonly oauthTokenExchangeDuration: Histogram<Attributes>;
+  private readonly tokenExchangeAttempts: Counter<Attributes>;
+  private readonly tokenExchangeDuration: Histogram<Attributes>;
 
   // Adds more boundaries in 50-500ms range where most operations typically fall
   private readonly DEFAULT_BUCKET_BOUNDARIES = [
@@ -159,6 +167,23 @@ class SecurityTelemetry {
         },
       }
     );
+
+    this.tokenExchangeAttempts = this.meter.createCounter('auth.uiam.token_exchange.attempts', {
+      description:
+        'Number of attempts to exchange a UIAM token presented by another service for an ephemeral token',
+      unit: '1',
+      valueType: ValueType.INT,
+    });
+
+    this.tokenExchangeDuration = this.meter.createHistogram('auth.uiam.token_exchange.duration', {
+      description:
+        'Duration of attempts to exchange a UIAM token presented by another service for an ephemeral token',
+      unit: 'ms',
+      valueType: ValueType.DOUBLE,
+      advice: {
+        explicitBucketBoundaries: this.DEFAULT_BUCKET_BOUNDARIES,
+      },
+    });
   }
 
   private transformAttributes<T extends SecurityTelemetryAttributes>(attributes: T): Attributes {
@@ -172,6 +197,8 @@ class SecurityTelemetry {
       fakeRequestProfileResolution,
       oauthErrorType,
       oauthErrorCode,
+      errorStatusCode,
+      errorCode,
       ...rest
     } = attributes;
 
@@ -191,6 +218,8 @@ class SecurityTelemetry {
         : {}),
       ...(oauthErrorType ? { 'oauth.error.type': oauthErrorType } : {}),
       ...(oauthErrorCode ? { 'oauth.error.code': oauthErrorCode } : {}),
+      ...(errorStatusCode ? { 'http.response.status_code': errorStatusCode } : {}),
+      ...(errorCode ? { 'uiam.error.code': errorCode } : {}),
       ...rest,
     };
 
@@ -249,6 +278,12 @@ class SecurityTelemetry {
       this.transformAttributes<OAuthTokenExchangeAttributes>(attributes);
     this.oauthTokenExchangeAttempts.add(1, transformedAttributes);
     this.oauthTokenExchangeDuration.record(duration, transformedAttributes);
+  };
+
+  recordTokenExchangeAttempt = (duration: number, attributes: TokenExchangeAttributes) => {
+    const transformedAttributes = this.transformAttributes<TokenExchangeAttributes>(attributes);
+    this.tokenExchangeAttempts.add(1, transformedAttributes);
+    this.tokenExchangeDuration.record(duration, transformedAttributes);
   };
 }
 

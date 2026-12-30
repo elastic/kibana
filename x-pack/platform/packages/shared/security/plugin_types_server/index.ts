@@ -31,6 +31,7 @@ export type {
   UiamAPIKeysType,
   ClientAuthentication,
   SystemIdentity,
+  UiamTokenExchange,
 } from './src/authentication';
 export type {
   PrivilegeDeprecationsService,

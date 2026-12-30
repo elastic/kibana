@@ -218,6 +218,7 @@ describe('Security Plugin', () => {
             },
             "getCurrentUser": [Function],
             "systemIdentity": undefined,
+            "uiamTokenExchange": undefined,
           },
           "authz": Object {
             "actions": Actions {

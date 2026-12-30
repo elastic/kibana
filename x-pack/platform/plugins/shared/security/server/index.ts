@@ -36,6 +36,7 @@ export type {
   NativeAPIKeysType,
   AuthenticationServiceStart,
   SystemIdentity,
+  UiamTokenExchange,
   InvalidateAPIKeyResult,
   GrantAPIKeyOptions,
   GrantAPIKeyResult,

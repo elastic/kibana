@@ -183,7 +183,6 @@ export function registerWorkflowsConnectorEventEmitter({
       connectorTypeId,
       correlationKey,
       request,
-      authenticatedUser,
     }) => {
       const workflowsExtensions = await getWorkflowsExtensionsStart();
       if (!workflowsExtensions) {
@@ -214,11 +213,7 @@ export function registerWorkflowsConnectorEventEmitter({
           await resumeHitlFromSlackAction(client, enriched, { configurationUtilities, logger });
           return;
         }
-        if (authenticatedUser) {
-          await client.emitEvent(eventId, enriched, { authenticatedUser });
-        } else {
-          await client.emitEvent(eventId, enriched);
-        }
+        await client.emitEvent(eventId, enriched);
       } catch (error) {
         emitFailureCount += 1;
         throw error;

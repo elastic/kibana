@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { timingSafeEqual } from 'crypto';
 import type { Client } from '@elastic/elasticsearch';
 import type { Logger } from '@kbn/logging';
 import type { Headers, IAuthHeadersStorage } from '@kbn/core-http-server';
@@ -48,6 +49,60 @@ import type { AgentFactoryProvider } from './agent_manager';
 export type { OnRequestHandler };
 
 const noop = () => undefined;
+
+const toComparable = (value: string | string[] | undefined): string | undefined =>
+  Array.isArray(value) ? value.join(',') : value;
+
+const isSameClientAuthentication = (
+  presented: string | string[] | undefined,
+  own: string | string[] | undefined
+): boolean => {
+  const a = toComparable(presented);
+  const b = toComparable(own);
+  if (a === undefined || b === undefined) {
+    return false;
+  }
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+};
+
+/**
+ * Refuses a fake request that carries a UIAM bearer token together with an
+ * `x-client-authentication` header that is not Kibana's own. Kibana classifies every fake request
+ * as an internal credential and attaches its own client authentication. A header from another
+ * client means the token was copied from a caller that vouched for it itself, and Kibana must not
+ * vouch for a token another client presented. Kibana's own client authentication next to the
+ * token is allowed: the authentication providers build fake requests that way for the session
+ * tokens Kibana holds. Build the fake request from a token Kibana holds instead: the security
+ * plugin's `authc.uiamTokenExchange` exchanges a presented token for one.
+ *
+ * @param ownClientAuthentication Kibana's own client authentication for the credential.
+ */
+const assertNotRelayedUiamBearer = (
+  headers: Headers,
+  ownClientAuthentication: (credential: HTTPAuthorizationHeader) => string | string[] | undefined
+) => {
+  const credential = HTTPAuthorizationHeader.parseFromRequest({ headers });
+  if (!credential || !isUiamBearerCredential(credential)) {
+    return;
+  }
+
+  const headerName = Object.keys(headers).find(
+    (name) => name.toLowerCase() === ES_CLIENT_AUTHENTICATION_HEADER
+  );
+  if (headerName === undefined) {
+    return;
+  }
+
+  if (!isSameClientAuthentication(headers[headerName], ownClientAuthentication(credential))) {
+    throw new Error(
+      `A fake request must not carry a UIAM bearer token together with another client's '${ES_CLIENT_AUTHENTICATION_HEADER}' header: ` +
+        `Kibana would vouch for a token that another client presented. ` +
+        `Exchange the token for one that Kibana holds before building the fake request.`
+    );
+  }
+};
 
 interface CommonFactoryRoutingOpts {
   logger: Logger;
@@ -229,6 +284,11 @@ export class ClusterClient implements ICustomClusterClient {
       // secret must not be attached to them. The marker is bound to the request object rather than
       // its headers, so it cannot reach Elasticsearch or be supplied by an inbound request.
       isExternalCredential = isKibanaRequest(request) && isExternalUiamCredential(request);
+      if (this.security?.uiam) {
+        // Checked on the unfiltered headers: the whitelist may drop the header, and the shared
+        // secret would then replace it without a trace.
+        assertNotRelayedUiamBearer(request?.headers ?? {}, this.ownUiamClientAuthentication);
+      }
       scopedHeaders = filterHeaders(request?.headers ?? {}, this.config.requestHeadersWhitelist);
     }
 
@@ -266,10 +326,20 @@ export class ClusterClient implements ICustomClusterClient {
     };
   }
 
+  /** Kibana's own client authentication for a UIAM credential it holds. */
+  private readonly ownUiamClientAuthentication = (credential: HTTPAuthorizationHeader) =>
+    this.security?.uiam?.getElasticsearchClientAuthentication({
+      credentialSource: 'internal',
+      credential,
+    });
+
   private getSecondaryAuthHeaders(request: ScopeableRequest): Headers {
     const authHeaders = isRealRequest(request)
       ? (this.authHeaders?.get(request) ?? {})
       : request.headers;
+    if (!isRealRequest(request) && this.security?.uiam) {
+      assertNotRelayedUiamBearer(authHeaders, this.ownUiamClientAuthentication);
+    }
     const authorizationHeader = HTTPAuthorizationHeader.parseFromRequest({
       headers: authHeaders,
     });

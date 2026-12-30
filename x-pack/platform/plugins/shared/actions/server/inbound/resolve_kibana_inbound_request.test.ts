@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import type { DiagnosticResult, TransportResult } from '@elastic/elasticsearch';
 import { errors } from '@elastic/elasticsearch';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
@@ -15,6 +16,7 @@ import {
   ES_CLIENT_AUTHENTICATION_HEADER,
   isExternalUiamCredential,
 } from '@kbn/core-security-server';
+import type { UiamTokenExchange } from '@kbn/security-plugin-types-server';
 
 import { resolveKibanaInboundRequest } from './resolve_kibana_inbound_request';
 
@@ -48,6 +50,7 @@ const resolve = (
     spaceId: 'default',
     elasticsearchClient: client,
     getKibanaRequestAccess,
+    getUiamTokenExchange: () => undefined,
   });
 
 describe('resolveKibanaInboundRequest', () => {
@@ -149,6 +152,12 @@ describe('resolveKibanaInboundRequest', () => {
   describe('UIAM service-account bearer', () => {
     const clientAuthentication = 'gateway-secret';
     const authorization = 'Bearer essu_exchange';
+    const exchangedToken = 'essu_held_by_kibana';
+    let exchangeInboundToken: jest.Mock;
+
+    beforeEach(() => {
+      exchangeInboundToken = jest.fn().mockResolvedValue(exchangedToken);
+    });
 
     const serviceAccount = () =>
       ({
@@ -174,16 +183,20 @@ describe('resolveKibanaInboundRequest', () => {
         [ES_CLIENT_AUTHENTICATION_HEADER]: clientAuthentication,
       },
       getKibanaRequestAccess: (request: KibanaRequest) => Promise<boolean> = async () => true,
-      inboundRequest: KibanaRequest = inboundRequestFor(extraHeaders)
+      inboundRequest: KibanaRequest = inboundRequestFor(extraHeaders),
+      getUiamTokenExchange: () => UiamTokenExchange | undefined = () => ({
+        exchangeInboundToken,
+      })
     ) =>
       resolveKibanaInboundRequest({
         inboundRequest,
         spaceId: 'default',
         elasticsearchClient: client,
         getKibanaRequestAccess,
+        getUiamTokenExchange,
       });
 
-    it('authenticates the route request and returns a schedule request with both headers', async () => {
+    it('authenticates the route request and returns a schedule request with only the exchanged token', async () => {
       const client = createClient();
       authenticate(client).mockResolvedValue(serviceAccount());
       const getKibanaRequestAccess = jest.fn().mockResolvedValue(true);
@@ -199,14 +212,64 @@ describe('resolveKibanaInboundRequest', () => {
       expect(inboundRequest.isFakeRequest).toBe(false);
       expect(client.asScoped).toHaveBeenCalledWith(inboundRequest);
       expect(getKibanaRequestAccess).toHaveBeenCalledWith(inboundRequest);
+      expect(exchangeInboundToken).toHaveBeenCalledWith(inboundRequest);
       expect(request?.request).not.toBe(inboundRequest);
-      expect(request?.request.headers.authorization).toBe(authorization);
-      expect(request?.request.headers[ES_CLIENT_AUTHENTICATION_HEADER]).toBe(clientAuthentication);
+      expect(request?.request.headers).toEqual({ authorization: `Bearer ${exchangedToken}` });
       expect(request?.request.isFakeRequest).toBe(true);
       expect(request?.request.spaceId).toBe('default');
       expect(request && isExternalUiamCredential(request.request)).toBe(false);
-      expect(request?.authenticatedUser).toBe('sa-id');
+      expect(request).toEqual({ request: expect.anything() });
       expect(authenticate(client)).toHaveBeenCalledTimes(1);
+    });
+
+    it("never puts the caller's token or client authentication on the schedule request", async () => {
+      const client = createClient();
+      authenticate(client).mockResolvedValue(serviceAccount());
+
+      const request = await resolveBearer(client);
+
+      const headerValues = Object.values(request?.request.headers ?? {});
+      expect(headerValues).not.toContain(authorization);
+      expect(headerValues).not.toContain(clientAuthentication);
+      expect(request?.request.headers).not.toHaveProperty(ES_CLIENT_AUTHENTICATION_HEADER);
+    });
+
+    it('returns undefined when this Kibana cannot exchange UIAM tokens', async () => {
+      const client = createClient();
+      authenticate(client).mockResolvedValue(serviceAccount());
+
+      await expect(
+        resolveBearer(
+          client,
+          undefined,
+          async () => true,
+          undefined,
+          () => undefined
+        )
+      ).resolves.toBeUndefined();
+    });
+
+    it.each([401, 403])(
+      'returns undefined when UIAM refuses the exchange with %i',
+      async (status) => {
+        const client = createClient();
+        authenticate(client).mockResolvedValue(serviceAccount());
+        exchangeInboundToken.mockRejectedValue(new Boom.Boom('refused', { statusCode: status }));
+
+        await expect(resolveBearer(client)).resolves.toBeUndefined();
+      }
+    );
+
+    it.each([
+      ['a UIAM 503', new Boom.Boom('unavailable', { statusCode: 503 })],
+      ['a UIAM 500', new Boom.Boom('failed', { statusCode: 500 })],
+      ['a network failure', new Error('connect ECONNREFUSED')],
+    ])('rethrows %s, so the route answers 500 rather than 404', async (_, failure) => {
+      const client = createClient();
+      authenticate(client).mockResolvedValue(serviceAccount());
+      exchangeInboundToken.mockRejectedValue(failure);
+
+      await expect(resolveBearer(client)).rejects.toBe(failure);
     });
 
     it('returns undefined when the caller sent no client authentication', async () => {
@@ -245,6 +308,7 @@ describe('resolveKibanaInboundRequest', () => {
         resolveBearer(client, undefined, getKibanaRequestAccess)
       ).resolves.toBeUndefined();
       expect(getKibanaRequestAccess).not.toHaveBeenCalled();
+      expect(exchangeInboundToken).not.toHaveBeenCalled();
     });
 
     it('returns undefined when Elasticsearch rejects the bearer', async () => {
@@ -269,6 +333,7 @@ describe('resolveKibanaInboundRequest', () => {
 
       await expect(resolveBearer(client, undefined, async () => false)).resolves.toBeUndefined();
       expect(authenticate(client)).toHaveBeenCalledTimes(1);
+      expect(exchangeInboundToken).not.toHaveBeenCalled();
     });
 
     it('does not call Elasticsearch for a bearer longer than 8192 characters', async () => {
@@ -288,6 +353,7 @@ describe('resolveKibanaInboundRequest', () => {
           spaceId: 'default',
           elasticsearchClient: client,
           getKibanaRequestAccess: async () => true,
+          getUiamTokenExchange: () => ({ exchangeInboundToken }),
         })
       ).resolves.toBeUndefined();
       expect(client.asScoped).not.toHaveBeenCalled();
