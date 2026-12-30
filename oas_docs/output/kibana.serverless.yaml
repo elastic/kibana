@@ -147452,22 +147452,15 @@ paths:
             schema:
               additionalProperties: false
               type: object
-              required:
-                - workflows
               properties:
                 workflows:
                   description: List of workflows to create in this batch.
                   items:
                     type: object
-                    required:
-                      - yaml
                     properties:
                       access_control:
                         description: Sharing and access control settings for the workflow. When omitted, defaults to `public`, or `private` (owner-only) when `settings.run_as` is `owner`.
                         type: object
-                        x-state: Technical Preview
-                        required:
-                          - access_mode
                         properties:
                           access_mode:
                             description: Visibility mode for the workflow. `public` allows any user in the space to access the workflow according to their Workflows privileges. `private` restricts access to the workflow owner, users listed in `entries`, and administrators with read/manage override.
@@ -147481,10 +147474,6 @@ paths:
                             items:
                               description: Per-user access grant for a private workflow.
                               type: object
-                              required:
-                                - type
-                                - id
-                                - role
                               properties:
                                 id:
                                   description: Kibana user profile UID of the user granted access.
@@ -147492,7 +147481,7 @@ paths:
                                   minLength: 1
                                   type: string
                                 role:
-                                  description: 'Access role granted within the user''s space Workflows privileges: `viewer` (read), `executor` (read and run), or `editor` (read, run, and edit).'
+                                  description: "Access role granted within the user's space Workflows privileges: `viewer` (read), `executor` (read and run), or `editor` (read, run, and edit)."
                                   enum:
                                     - viewer
                                     - executor
@@ -147503,8 +147492,15 @@ paths:
                                   enum:
                                     - user
                                   type: string
+                              required:
+                                - type
+                                - id
+                                - role
                             maxItems: 100
                             type: array
+                        required:
+                          - access_mode
+                        x-state: Technical Preview
                       id:
                         description: Optional custom workflow ID. When omitted, Kibana generates a unique ID.
                         maxLength: 255
@@ -147515,8 +147511,12 @@ paths:
                         description: Workflow definition in YAML format.
                         maxLength: 1048576
                         type: string
+                    required:
+                      - yaml
                   maxItems: 500
                   type: array
+              required:
+                - workflows
       responses:
         '200':
           content:
@@ -149225,16 +149225,11 @@ paths:
             schema:
               additionalProperties: false
               type: object
-              required:
-                - yaml
               properties:
                 access_control:
                   additionalProperties: false
                   description: Sharing and access control settings for the workflow. When omitted, defaults to `public`, or `private` (owner-only) when `settings.run_as` is `owner`.
                   type: object
-                  x-state: Technical Preview
-                  required:
-                    - access_mode
                   properties:
                     access_mode:
                       description: Visibility mode for the workflow. `public` allows any user in the space to access the workflow according to their Workflows privileges. `private` restricts access to the workflow owner, users listed in `entries`, and administrators with read/manage override.
@@ -149248,10 +149243,6 @@ paths:
                       items:
                         description: Per-user access grant for a private workflow.
                         type: object
-                        required:
-                          - type
-                          - id
-                          - role
                         properties:
                           id:
                             description: Kibana user profile UID of the user granted access.
@@ -149259,7 +149250,7 @@ paths:
                             minLength: 1
                             type: string
                           role:
-                            description: 'Access role granted within the user''s space Workflows privileges: `viewer` (read), `executor` (read and run), or `editor` (read, run, and edit).'
+                            description: "Access role granted within the user's space Workflows privileges: `viewer` (read), `executor` (read and run), or `editor` (read, run, and edit)."
                             enum:
                               - viewer
                               - executor
@@ -149270,8 +149261,15 @@ paths:
                             enum:
                               - user
                             type: string
+                        required:
+                          - type
+                          - id
+                          - role
                       maxItems: 100
                       type: array
+                  required:
+                    - access_mode
+                  x-state: Technical Preview
                 id:
                   description: Optional custom workflow ID. When omitted, Kibana generates a unique ID.
                   maxLength: 255
@@ -149282,6 +149280,8 @@ paths:
                   description: Workflow definition in YAML format.
                   maxLength: 1048576
                   type: string
+              required:
+                - yaml
       responses:
         '200':
           content:
@@ -149562,9 +149562,6 @@ paths:
                   additionalProperties: false
                   description: Updated sharing and access control settings. When omitted, existing sharing settings are kept, except when entering `owner` Run as mode, which resets access to `private` (owner-only).
                   type: object
-                  x-state: Technical Preview
-                  required:
-                    - access_mode
                   properties:
                     access_mode:
                       description: Visibility mode for the workflow. `public` allows any user in the space to access the workflow according to their Workflows privileges. `private` restricts access to the workflow owner, users listed in `entries`, and administrators with read/manage override.
@@ -149578,10 +149575,6 @@ paths:
                       items:
                         description: Per-user access grant for a private workflow.
                         type: object
-                        required:
-                          - type
-                          - id
-                          - role
                         properties:
                           id:
                             description: Kibana user profile UID of the user granted access.
@@ -149589,7 +149582,7 @@ paths:
                             minLength: 1
                             type: string
                           role:
-                            description: 'Access role granted within the user''s space Workflows privileges: `viewer` (read), `executor` (read and run), or `editor` (read, run, and edit).'
+                            description: "Access role granted within the user's space Workflows privileges: `viewer` (read), `executor` (read and run), or `editor` (read, run, and edit)."
                             enum:
                               - viewer
                               - executor
@@ -149600,8 +149593,15 @@ paths:
                             enum:
                               - user
                             type: string
+                        required:
+                          - type
+                          - id
+                          - role
                       maxItems: 100
                       type: array
+                  required:
+                    - access_mode
+                  x-state: Technical Preview
                 description:
                   description: Human-readable description of the workflow.
                   type: string
