@@ -12,6 +12,8 @@ export const LENS_ESQL_CONVERSION_EVENT_TYPE = 'lens_esql_conversion';
 
 /**
  * Steps of the DSL -> ES|QL conversion funnel in the Lens editor:
+ * - `opened`: the editor flyout was opened with the "Convert to ES|QL" button shown
+ * - `not_clicked`: the flyout was closed without the convert button ever being clicked
  * - `initiated`: the user opened the "Convert to ES|QL" modal
  * - `cancelled`: the user dismissed the modal without converting
  * - `completed`: the user confirmed the conversion
@@ -19,6 +21,8 @@ export const LENS_ESQL_CONVERSION_EVENT_TYPE = 'lens_esql_conversion';
  * - `unavailable`: the convert button is shown but disabled, see `failure_reason`
  */
 export type LensEsqlConversionEventName =
+  | 'opened'
+  | 'not_clicked'
   | 'initiated'
   | 'cancelled'
   | 'completed'
@@ -37,7 +41,9 @@ export interface LensEsqlConversionEventParams {
   partial_rows?: boolean;
   /** Whether the chart was created in the same flyout session */
   is_new_panel?: boolean;
-  /** Why the conversion is not available, only set for `unavailable` */
+  /** Whether the convert button was enabled when the flyout closed, only set for `not_clicked` */
+  is_available?: boolean;
+  /** Why the conversion is not available, set for `unavailable` and for `not_clicked` when not available */
   failure_reason?: EsqlConversionFailureReason;
 }
 
@@ -48,7 +54,7 @@ export const lensEsqlConversionEventType: EventTypeOpts<LensEsqlConversionEventP
       type: 'keyword',
       _meta: {
         description:
-          'Step of the DSL to ES|QL conversion funnel: initiated, cancelled, completed, saved or unavailable',
+          'Step of the DSL to ES|QL conversion funnel: opened, not_clicked, initiated, cancelled, completed, saved or unavailable',
       },
     },
     visualization_type: {
@@ -83,11 +89,19 @@ export const lensEsqlConversionEventType: EventTypeOpts<LensEsqlConversionEventP
         optional: true,
       },
     },
+    is_available: {
+      type: 'boolean',
+      _meta: {
+        description:
+          'Whether the convert button was enabled when the editor closed. Only set when event_name is not_clicked',
+        optional: true,
+      },
+    },
     failure_reason: {
       type: 'keyword',
       _meta: {
         description:
-          'Reason why the conversion to ES|QL is not available. Only set when event_name is unavailable',
+          'Reason why the conversion to ES|QL is not available. Only set when event_name is unavailable, or not_clicked while the button was disabled',
         optional: true,
       },
     },

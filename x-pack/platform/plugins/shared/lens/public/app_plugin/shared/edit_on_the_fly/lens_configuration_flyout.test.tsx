@@ -545,30 +545,34 @@ describe('LensEditConfigurationFlyout', () => {
       jest.mocked(getLensFeatureFlags).mockReturnValue({ enableEsqlConversion: false } as never);
     });
 
-    it('reports the funnel steps: initiated, completed and saved', async () => {
+    const funnelSteps = (reportEvent: jest.Mock) =>
+      conversionEvents(reportEvent).map(({ event_name: name }) => name);
+
+    it('reports the funnel steps: opened, initiated, completed and saved', async () => {
       const reportEvent = await renderWithAnalytics({
         onApply: jest.fn().mockResolvedValue(esqlLensAttributes),
       });
+      expect(conversionEvents(reportEvent)).toEqual([
+        { event_name: 'opened', visualization_type: 'testVis', is_new_panel: false },
+      ]);
 
       await userEvent.click(screen.getByLabelText('Convert to ES|QL'));
-      expect(conversionEvents(reportEvent)).toEqual([
-        { ...baseEventProps, event_name: 'initiated' },
-      ]);
+      expect(conversionEvents(reportEvent)[1]).toEqual({
+        ...baseEventProps,
+        event_name: 'initiated',
+      });
 
       await userEvent.click(screen.getByTestId('confirmModalConfirmButton'));
-      expect(conversionEvents(reportEvent)).toEqual([
-        { ...baseEventProps, event_name: 'initiated' },
-        { ...baseEventProps, event_name: 'completed' },
-      ]);
+      expect(conversionEvents(reportEvent)[2]).toEqual({
+        ...baseEventProps,
+        event_name: 'completed',
+      });
 
       await userEvent.click(screen.getByTestId('applyFlyoutButton'));
       await waitFor(() =>
-        expect(conversionEvents(reportEvent)).toEqual([
-          { ...baseEventProps, event_name: 'initiated' },
-          { ...baseEventProps, event_name: 'completed' },
-          { ...baseEventProps, event_name: 'saved' },
-        ])
+        expect(funnelSteps(reportEvent)).toEqual(['opened', 'initiated', 'completed', 'saved'])
       );
+      expect(conversionEvents(reportEvent)[3]).toEqual({ ...baseEventProps, event_name: 'saved' });
     });
 
     it('reports a cancelled step when the modal is dismissed', async () => {
@@ -577,18 +581,41 @@ describe('LensEditConfigurationFlyout', () => {
       await userEvent.click(screen.getByLabelText('Convert to ES|QL'));
       await userEvent.click(screen.getByTestId('confirmModalCancelButton'));
 
-      expect(conversionEvents(reportEvent)).toEqual([
-        { ...baseEventProps, event_name: 'initiated' },
-        { ...baseEventProps, event_name: 'cancelled' },
-      ]);
+      expect(funnelSteps(reportEvent)).toEqual(['opened', 'initiated', 'cancelled']);
     });
 
-    it('does not report a saved step when the chart was not converted', async () => {
+    it('reports not_clicked with the button availability when the flyout is applied without a click', async () => {
       const reportEvent = await renderWithAnalytics({ isNewPanel: true });
 
       await userEvent.click(screen.getByTestId('applyFlyoutButton'));
 
-      expect(conversionEvents(reportEvent)).toEqual([]);
+      expect(conversionEvents(reportEvent)).toEqual([
+        { event_name: 'opened', visualization_type: 'testVis', is_new_panel: true },
+        {
+          event_name: 'not_clicked',
+          visualization_type: 'testVis',
+          is_new_panel: true,
+          is_available: true,
+        },
+      ]);
+    });
+
+    it('reports not_clicked when the flyout is cancelled without a click', async () => {
+      const reportEvent = await renderWithAnalytics();
+
+      await userEvent.click(screen.getByTestId('cancelFlyoutButton'));
+
+      expect(funnelSteps(reportEvent)).toEqual(['opened', 'not_clicked']);
+    });
+
+    it('does not report not_clicked once the convert button was clicked', async () => {
+      const reportEvent = await renderWithAnalytics();
+
+      await userEvent.click(screen.getByLabelText('Convert to ES|QL'));
+      await userEvent.click(screen.getByTestId('confirmModalCancelButton'));
+      await userEvent.click(screen.getByTestId('cancelFlyoutButton'));
+
+      expect(funnelSteps(reportEvent)).not.toContain('not_clicked');
     });
 
     it('does not report a saved step for an ES|QL chart that was not converted in this session', async () => {
@@ -598,7 +625,7 @@ describe('LensEditConfigurationFlyout', () => {
 
       await userEvent.click(screen.getByTestId('applyFlyoutButton'));
 
-      expect(conversionEvents(reportEvent)).toEqual([]);
+      expect(funnelSteps(reportEvent)).toEqual(['opened', 'not_clicked']);
     });
 
     it('does not report a saved step when the converted chart is discarded', async () => {
@@ -608,13 +635,10 @@ describe('LensEditConfigurationFlyout', () => {
       await userEvent.click(screen.getByTestId('confirmModalConfirmButton'));
       await userEvent.click(screen.getByTestId('cancelFlyoutButton'));
 
-      expect(conversionEvents(reportEvent).map(({ event_name: name }) => name)).toEqual([
-        'initiated',
-        'completed',
-      ]);
+      expect(funnelSteps(reportEvent)).toEqual(['opened', 'initiated', 'completed']);
     });
 
-    it('reports why the conversion is unavailable once per reason', async () => {
+    it('reports why the conversion is unavailable once per reason, and again when closing without a click', async () => {
       jest.mocked(useEsqlConversionCheck).mockReturnValue({
         isConvertToEsqlButtonDisabled: true,
         convertToEsqlButtonTooltip: 'Formula operations will be supported in an upcoming update.',
@@ -625,6 +649,7 @@ describe('LensEditConfigurationFlyout', () => {
 
       await waitFor(() =>
         expect(conversionEvents(reportEvent)).toEqual([
+          { event_name: 'opened', visualization_type: 'testVis', is_new_panel: false },
           {
             event_name: 'unavailable',
             visualization_type: 'testVis',
@@ -634,9 +659,17 @@ describe('LensEditConfigurationFlyout', () => {
         ])
       );
 
-      // interacting with the flyout re-renders it but must not report the same reason again
+      // re-rendering the flyout must not report the same reason again
       await userEvent.click(screen.getByTestId('applyFlyoutButton'));
-      expect(conversionEvents(reportEvent)).toHaveLength(1);
+      expect(conversionEvents(reportEvent).slice(2)).toEqual([
+        {
+          event_name: 'not_clicked',
+          visualization_type: 'testVis',
+          is_new_panel: false,
+          is_available: false,
+          failure_reason: 'formula_not_supported',
+        },
+      ]);
     });
 
     it('does not report anything when the conversion feature is off', async () => {
@@ -648,6 +681,7 @@ describe('LensEditConfigurationFlyout', () => {
         failureReason: 'unknown',
       });
       const reportEvent = await renderWithAnalytics();
+      await userEvent.click(screen.getByTestId('cancelFlyoutButton'));
 
       expect(conversionEvents(reportEvent)).toEqual([]);
     });

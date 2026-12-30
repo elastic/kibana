@@ -11,6 +11,8 @@ Tracks the DSL → ES|QL conversion funnel of the "Convert to ES|QL" button in t
 
 | `event_name` | When it is reported |
 | ------------ | ------------------- |
+| `opened` | The editor flyout was opened with the convert button shown. Once per flyout session, after loading. |
+| `not_clicked` | The flyout was closed (applied or cancelled) without the convert button ever being clicked. `is_available` tells whether the button was enabled at that point, `failure_reason` why not. |
 | `initiated` | The user clicked the convert button and the confirmation modal opened. |
 | `cancelled` | The user dismissed the modal without converting. |
 | `completed` | The user confirmed the conversion. |
@@ -21,11 +23,12 @@ Tracks the DSL → ES|QL conversion funnel of the "Convert to ES|QL" button in t
 | ----- | ---- | ----------- |
 | `event_name` | `keyword` | Funnel step, see above. |
 | `visualization_type` | `keyword` (optional) | Lens visualization type id, for example `lnsXY`. |
-| `layer_count` | `short` (optional) | Number of data layers. Not set for `unavailable`. |
-| `has_query_annotations` | `boolean` (optional) | Whether query annotations are converted too. Not set for `unavailable`. |
-| `partial_rows` | `boolean` (optional) | Whether any converted layer can return partial rows. Not set for `unavailable`. |
+| `layer_count` | `short` (optional) | Number of data layers. Not set for `opened`, `not_clicked` and `unavailable`. |
+| `has_query_annotations` | `boolean` (optional) | Whether query annotations are converted too. Not set for `opened`, `not_clicked` and `unavailable`. |
+| `partial_rows` | `boolean` (optional) | Whether any converted layer can return partial rows. Not set for `opened`, `not_clicked` and `unavailable`. |
 | `is_new_panel` | `boolean` (optional) | Whether the chart was created in the same flyout session. |
-| `failure_reason` | `keyword` (optional) | `EsqlConversionFailureReason`. Only set for `unavailable`. |
+| `is_available` | `boolean` (optional) | Whether the convert button was enabled when the flyout closed. Only set for `not_clicked`. |
+| `failure_reason` | `keyword` (optional) | `EsqlConversionFailureReason`. Set for `unavailable`, and for `not_clicked` when the button was disabled. |
 
 No query text, field or index names are sent.
 

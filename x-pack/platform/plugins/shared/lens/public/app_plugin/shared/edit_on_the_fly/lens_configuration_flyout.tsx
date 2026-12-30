@@ -23,6 +23,7 @@ import {
 } from '@elastic/eui';
 import type {
   DatasourceStates,
+  EsqlConversionFailureReason,
   TypedLensSerializedState,
   LensDatasourceId,
 } from '@kbn/lens-common';
@@ -96,6 +97,14 @@ export function LensEditConfigurationFlyout({
   // `saved` step of the conversion funnel
   const conversionTelemetryProps = useRef<Omit<LensEsqlConversionEventParams, 'event_name'>>();
   const reportedUnavailableReasons = useRef(new Set<string>());
+  // Funnel state of this flyout session: `opened` -> clicked the convert button or `not_clicked`
+  const conversionFunnelSession = useRef<{
+    opened: boolean;
+    clicked: boolean;
+    closed: boolean;
+    isAvailable: boolean;
+    failureReason?: EsqlConversionFailureReason;
+  }>({ opened: false, clicked: false, closed: false, isAvailable: false });
 
   const { datasourceMap, visualizationMap } = useEditorFrameService();
 
@@ -206,7 +215,24 @@ export function LensEditConfigurationFlyout({
     annotationGroups,
   ]);
 
+  // Reports that the flyout is closing without the convert button having been clicked
+  const reportClosedWithoutConversionClick = useCallback(() => {
+    const session = conversionFunnelSession.current;
+    if (!session.opened || session.clicked || session.closed) return;
+    session.closed = true;
+    reportEsqlConversionEvent(coreStart.analytics, {
+      event_name: 'not_clicked',
+      visualization_type: visualization.activeId ?? undefined,
+      is_new_panel: Boolean(isNewPanel),
+      is_available: session.isAvailable,
+      ...(session.isAvailable || !session.failureReason
+        ? {}
+        : { failure_reason: session.failureReason }),
+    });
+  }, [coreStart.analytics, visualization.activeId, isNewPanel]);
+
   const onCancel = useCallback(() => {
+    reportClosedWithoutConversionClick();
     setIsInlineFlyoutVisible(false);
     const previousAttrs = previousAttributes.current;
     if (attributesChanged) {
@@ -263,6 +289,7 @@ export function LensEditConfigurationFlyout({
     updateSuggestion,
     updateByRefInput,
     onCancelCallback,
+    reportClosedWithoutConversionClick,
   ]);
 
   const textBasedMode = isTextBasedAttributes(attributes);
@@ -324,9 +351,12 @@ export function LensEditConfigurationFlyout({
       });
     }
 
+    reportClosedWithoutConversionClick();
+
     deleteUserChartTypeFromSessionStorage();
     closeFlyout?.();
   }, [
+    reportClosedWithoutConversionClick,
     visualization.activeId,
     savedObjectId,
     isNewPanel,
@@ -488,6 +518,28 @@ export function LensEditConfigurationFlyout({
     };
   }, [convertibleLayers, visualization.activeId, isNewPanel]);
 
+  // Start of the conversion funnel: the editor was opened with the convert button shown
+  useEffect(() => {
+    const session = conversionFunnelSession.current;
+    session.isAvailable = !isConvertToEsqlButtonDisabled;
+    session.failureReason = esqlConversionFailureReason;
+    if (!showConvertToEsqlButton || isLoading || session.opened) return;
+    session.opened = true;
+    reportEsqlConversionEvent(coreStart.analytics, {
+      event_name: 'opened',
+      visualization_type: visualization.activeId ?? undefined,
+      is_new_panel: Boolean(isNewPanel),
+    });
+  }, [
+    showConvertToEsqlButton,
+    isLoading,
+    isConvertToEsqlButtonDisabled,
+    esqlConversionFailureReason,
+    coreStart.analytics,
+    visualization.activeId,
+    isNewPanel,
+  ]);
+
   // Report why the conversion is unavailable, once per reason in this flyout session
   useEffect(() => {
     if (
@@ -518,6 +570,7 @@ export function LensEditConfigurationFlyout({
 
   const closeModal = useCallback(() => setIsModalVisible(false), []);
   const showModal = useCallback(() => {
+    conversionFunnelSession.current.clicked = true;
     reportEsqlConversionEvent(coreStart.analytics, {
       ...esqlConversionTelemetryProps,
       event_name: 'initiated',
