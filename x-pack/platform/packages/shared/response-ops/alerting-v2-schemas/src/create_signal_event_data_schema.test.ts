@@ -73,6 +73,15 @@ describe('createSignalEventDataSchema', () => {
     ).toBe(false);
   });
 
+  it('rejects config, so only server code can set it', () => {
+    expect(
+      createSignalEventDataSchema.safeParse({
+        source: 'datadog',
+        config: { type: 'alerting_external_source', id: 'source-1', version: 3 },
+      }).success
+    ).toBe(false);
+  });
+
   it('rejects an invalid severity and unknown keys', () => {
     expect(
       createSignalEventDataSchema.safeParse({ source: 'datadog', severity: 'urgent' }).success
@@ -120,6 +129,41 @@ describe('createSignalEventInternalDataSchema', () => {
     ).toBe(false);
     expect(
       createSignalEventInternalDataSchema.safeParse({ source: 'datadog', extra: 1 }).success
+    ).toBe(false);
+  });
+
+  it('accepts an optional external_source config, with or without a version', () => {
+    const config = { type: 'alerting_external_source', id: 'source-1', version: 3 };
+
+    expect(
+      createSignalEventInternalDataSchema.safeParse({ source: 'datadog', config }).data?.config
+    ).toEqual(config);
+    expect(
+      createSignalEventInternalDataSchema.safeParse({
+        source: 'datadog',
+        config: { type: 'alerting_external_source', id: 'source-1' },
+      }).success
+    ).toBe(true);
+  });
+
+  it('rejects a config with an unknown type, a missing id or extra keys', () => {
+    expect(
+      createSignalEventInternalDataSchema.safeParse({
+        source: 'datadog',
+        config: { type: 'datadog', id: 'source-1' },
+      }).success
+    ).toBe(false);
+    expect(
+      createSignalEventInternalDataSchema.safeParse({
+        source: 'datadog',
+        config: { type: 'alerting_external_source' },
+      }).success
+    ).toBe(false);
+    expect(
+      createSignalEventInternalDataSchema.safeParse({
+        source: 'datadog',
+        config: { type: 'alerting_external_source', id: 'source-1', extra: true },
+      }).success
     ).toBe(false);
   });
 

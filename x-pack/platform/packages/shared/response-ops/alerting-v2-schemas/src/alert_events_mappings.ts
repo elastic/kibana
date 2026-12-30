@@ -25,6 +25,17 @@ export const ALERT_EVENTS_MAPPINGS: MappingsDefinition = {
         version: { type: 'long' },
       },
     },
+    // The config that produced an event that has no rule, e.g. an external source.
+    // `type` is the saved object type of the config (`alerting_external_source`), not the vendor;
+    // the vendor stays on `source`. `id` is the saved object id.
+    config: {
+      type: 'object',
+      properties: {
+        type: { type: 'keyword' },
+        id: { type: 'keyword' },
+        version: { type: 'long' },
+      },
+    },
     group_hash: { type: 'keyword' },
     data: { type: 'flattened' },
     status: { type: 'keyword' }, // breached | recovered | no_data
