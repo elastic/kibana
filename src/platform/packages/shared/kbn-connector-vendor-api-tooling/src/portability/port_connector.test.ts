@@ -12,9 +12,12 @@ import { z } from '@kbn/zod/v4';
 import { pickAuth, portConnector } from './port_connector';
 import type { AuthRewrite } from './secret_auth';
 
-const native = { authRewrite: undefined };
-const rewriteTo = (headerField: string): { authRewrite: AuthRewrite } => ({
+const native = { authRewrite: undefined, handlerDefaults: [] };
+const rewriteTo = (
+  headerField: string
+): { authRewrite: AuthRewrite; handlerDefaults: string[] } => ({
   authRewrite: { type: 'api_key_header', defaults: { headerField } },
+  handlerDefaults: [],
 });
 
 describe('pickAuth', () => {
@@ -30,6 +33,18 @@ describe('pickAuth', () => {
     expect(pickAuth({ ...actions, last: native })).toEqual({
       rewrite: rewriteTo('x-b').authRewrite,
       otherAuth: expect.arrayContaining(['first', 'last']),
+    });
+  });
+
+  it('lets actions with a fallback of their own decide only when there are no others', () => {
+    const withFallback = { ...rewriteTo('x-a'), handlerDefaults: ['input.limit falls back to 50'] };
+    expect(pickAuth({ one: withFallback, two: withFallback, portable: native })).toEqual({
+      rewrite: undefined,
+      otherAuth: ['one', 'two'],
+    });
+    expect(pickAuth({ one: withFallback, two: withFallback })).toEqual({
+      rewrite: withFallback.authRewrite,
+      otherAuth: [],
     });
   });
 
@@ -75,6 +90,23 @@ describe('portConnector', () => {
       },
       two: { code: 'handler_default' },
       elsewhere: { code: 'multiple_urls' },
+    });
+
+    // A portable action isn't left out for the base URL of actions that aren't.
+    const plain = {
+      input: z.object({}),
+      handler: async ({ client, config }: Context) =>
+        (await client.get(`${config.otherUrl}/items`)).data,
+    };
+    const { one, two } = spec.actions;
+    const other = await portConnector({
+      ...spec,
+      actions: { one, two, plain },
+    } as unknown as ConnectorSpec);
+    expect(Object.keys(other.actions)).toEqual(['plain']);
+    expect(other.skippedActions).toMatchObject({
+      one: { code: 'multiple_urls' },
+      two: { code: 'multiple_urls' },
     });
   });
 });

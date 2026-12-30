@@ -212,26 +212,41 @@ export const specYaml = (document: object): string =>
   stringify(document, { lineWidth: 0 }).replace(/^version: "1.0"$/m, 'version: 1.0');
 
 /**
+ * The actions that decide what a connector's actions share: those that are portable as they are. The
+ * ones with a handler's own fallback only decide when there are no others.
+ */
+const decidingActions = <T extends Pick<PortedAction, 'handlerDefaults'>>(
+  actions: Readonly<Record<string, T>>
+): T[] => {
+  const all = Object.values(actions);
+  const portable = all.filter(({ handlerDefaults }) => handlerDefaults.length === 0);
+  return portable.length > 0 ? portable : all;
+};
+
+const authKeyOf = ({ authRewrite }: Pick<PortedAction, 'authRewrite'>): string =>
+  authRewrite ? JSON.stringify(authRewrite) : '';
+
+/**
  * The auth most actions use: a rewrite, or none when they leave auth to the auth type, which also
  * wins a tie as it keeps the connector's own auth types. `otherAuth` names the other actions.
  */
 export const pickAuth = (
-  actions: Readonly<Record<string, Pick<PortedAction, 'authRewrite'>>>
+  actions: Readonly<Record<string, Pick<PortedAction, 'authRewrite' | 'handlerDefaults'>>>
 ): { rewrite: AuthRewrite | undefined; otherAuth: string[] } => {
-  const byAuth = new Map<string, { rewrite: AuthRewrite | undefined; names: string[] }>([
-    ['', { rewrite: undefined, names: [] }],
+  const byAuth = new Map<string, { rewrite: AuthRewrite | undefined; count: number }>([
+    ['', { rewrite: undefined, count: 0 }],
   ]);
-  for (const [name, { authRewrite }] of Object.entries(actions)) {
-    const key = authRewrite ? JSON.stringify(authRewrite) : '';
-    const group = byAuth.get(key) ?? { rewrite: authRewrite, names: [] };
-    group.names.push(name);
-    byAuth.set(key, group);
+  for (const action of decidingActions(actions)) {
+    const key = authKeyOf(action);
+    const { count } = byAuth.get(key) ?? { count: 0 };
+    byAuth.set(key, { rewrite: action.authRewrite, count: count + 1 });
   }
   // The sort is stable, so the first of equally common ones wins.
-  const [{ rewrite }, ...others] = [...byAuth.values()].sort(
-    (a, b) => b.names.length - a.names.length
-  );
-  return { rewrite, otherAuth: others.flatMap(({ names }) => names) };
+  const [[kept, { rewrite }]] = [...byAuth].sort(([, a], [, b]) => b.count - a.count);
+  return {
+    rewrite,
+    otherAuth: Object.keys(actions).filter((name) => authKeyOf(actions[name]) !== kept),
+  };
 };
 
 /**
@@ -326,7 +341,7 @@ export const portConnector = async (spec: ConnectorSpec): Promise<ConnectorPort>
   }
   // One base URL: the config URL most actions start from; the others' actions are left out.
   const byField = new Map<string, number>();
-  for (const { baseUrlField: field } of Object.values(actions)) {
+  for (const { baseUrlField: field } of decidingActions(actions)) {
     if (field) {
       byField.set(field, (byField.get(field) ?? 0) + 1);
     }
