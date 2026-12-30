@@ -27,6 +27,7 @@ export const getSampleDocs = async ({
   _source = false,
   fields = [{ field: '*', include_unmapped: true }],
   includeFrozen = false,
+  projectRouting,
   esClient,
 }: {
   index: string | string[];
@@ -34,10 +35,13 @@ export const getSampleDocs = async ({
   _source?: boolean;
   fields?: QueryDslFieldAndFormat[];
   includeFrozen?: boolean;
+  /** CPS project routing, e.g. the `SET project_routing` of the query the samples are for. */
+  projectRouting?: string;
   esClient: ElasticsearchClient;
 }): Promise<{ samples: SampleDoc[] }> => {
   const { hits } = await esClient.search<Record<string, any>>({
     index,
+    ...(projectRouting ? { project_routing: projectRouting } : {}),
     size,
     query: {
       bool: {

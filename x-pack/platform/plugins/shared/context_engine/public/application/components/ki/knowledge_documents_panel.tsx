@@ -9,7 +9,7 @@ import { EuiPanel } from '@elastic/eui';
 import React from 'react';
 import type { GetAiIndexResponse } from '../../../../common/http_api/ai_indices';
 import { useKiViewMode } from '../../hooks/use_ki_view_mode';
-import { DiscoveryGraphPanelLazy } from '../discovery_graph/panel/discovery_graph_panel_lazy';
+import { DiscoveryGraphLazy } from '../discovery_graph/discovery_graph_lazy';
 import { useListKiPanelStyles } from './list/list_ki_panel_styles';
 import { KiTreeView } from './tree/ki_tree_view';
 
@@ -29,11 +29,7 @@ export const KnowledgeDocumentsPanel = ({
   return (
     <EuiPanel hasBorder paddingSize="l" css={styles.panel} data-test-subj="contextListKiPanel">
       {viewMode === 'graph' ? (
-        <DiscoveryGraphPanelLazy
-          aiIndex={aiIndex}
-          viewMode={viewMode}
-          onViewModeChange={setViewMode}
-        />
+        <DiscoveryGraphLazy aiIndex={aiIndex} viewMode={viewMode} onViewModeChange={setViewMode} />
       ) : (
         <KiTreeView
           aiIndex={aiIndex}

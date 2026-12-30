@@ -5,12 +5,16 @@
  * 2.0.
  */
 
-import type { ActionCatalogEntry, ActionSubjectKind } from '@kbn/alertzero-common';
+import type {
+  ActionCatalogEntry,
+  ActionSubjectKind,
+  HuntUnlinkedMatchValidation,
+} from '@kbn/alertzero-common';
 import type {
   PackageReportBehavior,
   PackageReportCoverageGap,
   PackageReportMintPayload,
-} from '../../../../../common/step_types/package_report';
+} from '../../../../../common/workers/continuous_threat_hunt/package_report';
 import type { CapabilitiesSource } from '../../../fleet/resolve_host_enrollment';
 
 /** One host observed on the current-run SSE, with enrollment resolution applied. */
@@ -131,6 +135,15 @@ export interface CoordinatorInputs {
   coverageGaps?: PackageReportCoverageGap[];
 }
 
+/** What packaging reads from one unconfirmed finding. Never the model's reason. */
+export interface UnconfirmedFinding {
+  hosts: string[];
+  /** The model's severity, set only on a Suspected hit. */
+  suspectedSeverity?: HuntUnlinkedMatchValidation['severity'];
+  /** Set only when the model check of the match returned no answer in time. */
+  checkFailed?: true;
+}
+
 /** A Behavior Hunt query whose rows nothing ties to the report, which the review recommendation lists. */
 export interface UnconfirmedMatch {
   techniqueId: string;
@@ -138,8 +151,12 @@ export interface UnconfirmedMatch {
   rowCount: number;
   /** The query stopped at its row limit, so `rowCount` is a floor. */
   rowLimitReached: boolean;
-  /** Hosts its "Needs review" finding names; absent when that finding was not read. */
+  /** Hosts its unconfirmed finding names; absent when that finding was not read. */
   hosts?: string[];
+  /** Set when its finding is a Suspected hit; absent when it needs review or was not read. */
+  suspectedSeverity?: HuntUnlinkedMatchValidation['severity'];
+  /** Set only when the model check of the match returned no answer in time. */
+  checkFailed?: true;
 }
 
 /** What one current-run SSE contributes to a coverage subject. */

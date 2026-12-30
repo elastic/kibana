@@ -23,6 +23,7 @@ import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
 import { lastValueFrom } from 'rxjs';
 import { runV2Migration } from './run_v2_migration';
 import { runZeroDowntimeMigration } from './zdt';
+import { cleanupOutdatedIndices } from './cleanup_outdated_indices';
 
 const V2_SUCCESSFUL_MIGRATION_RESULT: MigrationResult[] = [
   {
@@ -64,6 +65,10 @@ jest.mock('./zdt', () => {
   };
 });
 
+jest.mock('./cleanup_outdated_indices', () => ({
+  cleanupOutdatedIndices: jest.fn(() => Promise.resolve({ outdated: [], failed: [], kept: [] })),
+}));
+
 const createRegistry = (types: Array<Partial<SavedObjectsType>>) => {
   const registry = new SavedObjectTypeRegistry();
   types.forEach((type) =>
@@ -83,11 +88,15 @@ const mockRunV2Migration = runV2Migration as jest.MockedFunction<typeof runV2Mig
 const mockRunZeroDowntimeMigration = runZeroDowntimeMigration as jest.MockedFunction<
   typeof runZeroDowntimeMigration
 >;
+const mockCleanupOutdatedIndices = cleanupOutdatedIndices as jest.MockedFunction<
+  typeof cleanupOutdatedIndices
+>;
 
 describe('KibanaMigrator', () => {
   beforeEach(() => {
     mockRunV2Migration.mockClear();
     mockRunZeroDowntimeMigration.mockClear();
+    mockCleanupOutdatedIndices.mockClear();
   });
   describe('getActiveMappings', () => {
     it('returns full index mappings w/ core properties', () => {
@@ -259,6 +268,122 @@ describe('KibanaMigrator', () => {
       expect(options.logger.error).toHaveBeenCalledTimes(0);
       expect(options.logger.info).toHaveBeenNthCalledWith(1, 'Running v2 migrations');
     });
+
+    describe('outdated indices cleanup', () => {
+      const flushPromises = () => new Promise((resolve) => setImmediate(resolve));
+
+      const createMigrator = ({
+        mode = 'warn',
+        algorithm = 'v2',
+        waitForMigrationCompletion = false,
+      }: {
+        mode?: boolean | 'warn';
+        algorithm?: 'v2' | 'zdt';
+        waitForMigrationCompletion?: boolean;
+      } = {}) => {
+        const options = mockOptions(algorithm);
+        const migrator = new KibanaMigrator({
+          ...options,
+          waitForMigrationCompletion,
+          soMigrationsConfig: { ...options.soMigrationsConfig, cleanupOutdatedIndices: mode },
+        });
+        migrator.prepareMigrations();
+        return { options, migrator };
+      };
+
+      it('starts the cleanup once the migrations complete, with a short timeout client', async () => {
+        const { options, migrator } = createMigrator();
+        await migrator.runMigrations();
+
+        expect(mockCleanupOutdatedIndices).toHaveBeenCalledTimes(1);
+        expect(mockCleanupOutdatedIndices).toHaveBeenCalledWith({
+          client: options.client,
+          logger: options.logger,
+          mode: 'warn',
+          indexPrefixes: [
+            '.kibana',
+            '.kibana_task_manager',
+            '.kibana_alerting_cases',
+            '.kibana_ingest',
+            '.kibana_security_solution',
+            '.kibana_analytics',
+            '.kibana_usage_counters',
+            '.kibana_search_solution',
+          ],
+          kibanaVersion: '8.2.3',
+          minAgeDays: 30,
+        });
+        expect(options.client.child).toHaveBeenCalledWith({
+          requestTimeout: 30_000,
+          maxRetries: 1,
+        });
+      });
+
+      it('does not wait for the cleanup to finish', async () => {
+        mockCleanupOutdatedIndices.mockReturnValueOnce(new Promise(() => {}));
+        const { migrator } = createMigrator();
+
+        await expect(migrator.runMigrations()).resolves.toEqual(V2_SUCCESSFUL_MIGRATION_RESULT);
+      });
+
+      it('logs a warning, without an unhandled rejection, when the cleanup rejects', async () => {
+        const unhandledRejection = jest.fn();
+        process.on('unhandledRejection', unhandledRejection);
+        try {
+          mockCleanupOutdatedIndices.mockRejectedValueOnce(new Error('boom'));
+          const { options, migrator } = createMigrator();
+
+          await expect(migrator.runMigrations()).resolves.toEqual(V2_SUCCESSFUL_MIGRATION_RESULT);
+          await flushPromises();
+
+          expect(options.logger.warn).toHaveBeenCalledWith(
+            'Failed to clean up outdated saved object indices: boom'
+          );
+          expect(unhandledRejection).not.toHaveBeenCalled();
+        } finally {
+          process.removeListener('unhandledRejection', unhandledRejection);
+        }
+      });
+
+      it('runs once per process and skips reruns', async () => {
+        const { migrator } = createMigrator();
+        await migrator.runMigrations({ rerun: true });
+        expect(mockCleanupOutdatedIndices).not.toHaveBeenCalled();
+
+        await migrator.runMigrations({ rerun: true });
+        await migrator.runMigrations();
+        await migrator.runMigrations({ rerun: true });
+        expect(mockCleanupOutdatedIndices).not.toHaveBeenCalled();
+      });
+
+      it('runs only once when migrations are run several times', async () => {
+        const { migrator } = createMigrator();
+        await migrator.runMigrations();
+        await migrator.runMigrations();
+        await migrator.runMigrations({ rerun: true });
+
+        expect(mockCleanupOutdatedIndices).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        ['the setting is false', { mode: false }],
+        ['the algorithm is zdt', { algorithm: 'zdt' as const }],
+        ['the node waits for another instance to migrate', { waitForMigrationCompletion: true }],
+      ])('does not clean up when %s', async (_, params) => {
+        const { migrator } = createMigrator(params);
+        await migrator.runMigrations();
+
+        expect(mockCleanupOutdatedIndices).not.toHaveBeenCalled();
+      });
+
+      it('does not clean up when the migration fails', async () => {
+        mockRunV2Migration.mockRejectedValueOnce(new Error('migration failed'));
+        const { migrator } = createMigrator();
+
+        await expect(migrator.runMigrations()).rejects.toThrow('migration failed');
+        expect(mockCleanupOutdatedIndices).not.toHaveBeenCalled();
+      });
+    });
   });
 });
 
@@ -340,6 +465,8 @@ const mockOptions = (algorithm: 'v2' | 'zdt' = 'v2'): KibanaMigratorOptions => {
         runOnRoles: ['migrator'],
       },
       useCumulativeLogger: true,
+      cleanupOutdatedIndices: false,
+      cleanupOutdatedIndicesMinAgeDays: 30,
     },
     client: mockedClient,
     docLinks: docLinksServiceMock.createSetupContract(),

@@ -8,8 +8,8 @@
 import type { UnitPreviewRecord, UnitPreviewSignal } from '@kbn/streams-plugin/common';
 import type { SampleDocument } from '@kbn/streams-schema';
 
-// Turns a sampled record into one table row. A record is one OTLP JSON item in its own resource
-// and scope. Each column is named by the canonical OTTL path of its field, by the rules of the
+// Turns a sampled record, or what `simulate` returns for it, into one table row. Either is one
+// OTLP JSON item in its own resource and scope. Each column is named by the canonical OTTL path of its field, by the rules of the
 // pipeline preview decision (section 4), so the columns are the paths `simulate` reports:
 //
 // - the underlying OTLP field, not an alias: `log.time_unix_nano`, not `log.time`;
@@ -220,11 +220,23 @@ const flattenSpan = (otlp: Record<string, unknown>): FlatRecord => {
   return row;
 };
 
-/** The row of one sampled record. The record is not changed, and the row shares nothing with it. */
+/**
+ * The row of one OTLP item: the `otlp` of a sampled record, or an item of the `output` of a
+ * simulated one. The item is not changed, and the row shares nothing with it. The answers of the
+ * service are not checked on the way, so an item that is not an object gives an empty row.
+ */
+export const flattenOtlpItem = (otlp: unknown, signal: FlattenableSignal): FlatRecord => {
+  if (!isObject(otlp)) {
+    return {};
+  }
+  return signal === 'traces' ? flattenSpan(otlp) : flattenLog(otlp);
+};
+
+/** The row of one sampled record. A record that is not an object gives an empty row. */
 export const flattenSampledRecord = (
   record: UnitPreviewRecord,
   signal: FlattenableSignal
-): FlatRecord => (signal === 'traces' ? flattenSpan(record.otlp) : flattenLog(record.otlp));
+): FlatRecord => flattenOtlpItem(isObject(record) ? record.otlp : undefined, signal);
 
 const LEADING_COLUMNS: Record<FlattenableSignal, readonly string[]> = {
   logs: ['log.time_unix_nano', 'log.severity_text', 'log.body'],

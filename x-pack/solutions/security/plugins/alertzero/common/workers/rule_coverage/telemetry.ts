@@ -19,6 +19,7 @@ import {
   oneOfInput,
   optionalInvestigationIdInput,
   optionalOneOfInput,
+  optionalProposalIdInput,
 } from '../../telemetry/report_step_input_fields';
 
 /** The coverage check's verdict on a detection gap, or `none` when the check produced none. */
@@ -61,6 +62,9 @@ const ruleCoverageReviewCompletedInputSchema = lazySchema(() =>
       'Investigation the review opened; absent only when check_failed'
     ),
     ki_processed: flagInput('Whether the indicator was marked processed'),
+    proposal_id: optionalProposalIdInput(
+      'Coverage proposal that the gate returned; absent when none was made'
+    ),
     proposal_kind: oneOfInput(RULE_COVERAGE_PROPOSAL_KINDS, 'What the review proposed'),
     rule_created: flagInput('Whether a new rule was created'),
     rule_source: optionalOneOfInput(

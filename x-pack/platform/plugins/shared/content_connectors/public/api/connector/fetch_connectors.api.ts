@@ -16,7 +16,7 @@ export interface FetchConnectorsApiLogicArgs {
   from: number;
   searchQuery?: string;
   size: number;
-  http?: HttpSetup;
+  http: HttpSetup;
 }
 export interface FetchConnectorsApiLogicResponse {
   connectors: Connector[];
@@ -32,10 +32,7 @@ export const fetchConnectors = async ({
   size,
   searchQuery,
   http,
-}: FetchConnectorsApiLogicArgs): Promise<FetchConnectorsApiLogicResponse | undefined> => {
-  if (!http) {
-    return;
-  }
+}: FetchConnectorsApiLogicArgs): Promise<FetchConnectorsApiLogicResponse> => {
   const isInitialRequest = from === 0 && !searchQuery;
   const route = '/internal/content_connectors/connectors';
   const query = { fetchCrawlersOnly, from, searchQuery, size };

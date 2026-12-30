@@ -22,9 +22,12 @@ const actions = {
   getConnectorJwtSigner: jest.fn(),
 } as unknown as PluginSetupContract;
 
-const createDefinition = (yaml: string): StoredCatalogDefinition => ({
-  connectorId: '.declarative-test',
-  version: '1.1',
+const createDefinition = (
+  yaml: string,
+  { connectorId = '.abuseipdb', version = '1.1' } = {}
+): StoredCatalogDefinition => ({
+  connectorId,
+  version,
   yaml,
   contentHash: 'sha256:test',
   catalogVersion: '2026.11.1',
@@ -96,6 +99,28 @@ describe('buildTypeFromStoredSpec', () => {
   it('throws for a YAML that does not match the contract', () => {
     expect(() => buildTypeFromStoredSpec(createDefinition('id: .only-an-id'), actions)).toThrow(
       DeclarativeConnectorSpecError
+    );
+  });
+
+  it('throws when the stored version differs from the version in the YAML', () => {
+    expect(() =>
+      buildTypeFromStoredSpec(
+        createDefinition(loadFixture('abuseipdb-1.1.yaml'), { version: '1.0' }),
+        actions
+      )
+    ).toThrow(
+      'Stored catalog row ".abuseipdb" version 1.0 holds a spec for ".abuseipdb" version 1.1.'
+    );
+  });
+
+  it('throws when the stored connector id differs from the id in the YAML', () => {
+    expect(() =>
+      buildTypeFromStoredSpec(
+        createDefinition(loadFixture('abuseipdb-1.1.yaml'), { connectorId: '.declarative-other' }),
+        actions
+      )
+    ).toThrow(
+      'Stored catalog row ".declarative-other" version 1.1 holds a spec for ".abuseipdb" version 1.1.'
     );
   });
 });

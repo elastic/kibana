@@ -29,6 +29,7 @@ import {
 } from './connectors/workflows';
 import { ExecutionDataViewsBootstrap } from './execution_data_views_bootstrap';
 import { getWorkflowsManagementFeatureConfig } from './features';
+import { registerFormEventTypes } from './forms/form_events';
 import { WorkflowFormsService } from './forms/workflow_forms_service';
 import { registerLibraryEventTypes, registerLibraryUsageCollector } from './library';
 import { registerConnectorEventTriggers } from './triggers/register_connector_event_triggers';
@@ -40,6 +41,7 @@ import type {
   WorkflowsServerPluginStartDeps,
 } from './types';
 import { registerUISettings } from './ui_settings';
+import { SECRETS_CAPABILITIES_ID } from '../common';
 import { stepSchemas } from '../common/step_schemas';
 
 export class WorkflowsPlugin implements Plugin<
@@ -73,6 +75,7 @@ export class WorkflowsPlugin implements Plugin<
 
     registerUISettings(core, plugins, { formsEnabled: this.config.forms.enabled });
     registerLibraryEventTypes(core.analytics);
+    const usageCounter = plugins.usageCollection?.createUsageCounter('workflowsManagement');
     if (plugins.usageCollection) {
       registerLibraryUsageCollector({
         usageCollection: plugins.usageCollection,
@@ -87,6 +90,10 @@ export class WorkflowsPlugin implements Plugin<
         secrets: plugins.secrets !== undefined,
       })
     );
+    // Not a privilege: tells the editor of every user whether secrets are enabled, to suggest and check them.
+    core.capabilities.registerProvider(() => ({
+      [SECRETS_CAPABILITIES_ID]: { enabled: plugins.secrets !== undefined },
+    }));
 
     // `workflow-form` is a work-in-progress saved object type: it is registered only with
     // `workflowsManagement.forms.enabled`, so its shape can change until forms graduate.
@@ -97,7 +104,9 @@ export class WorkflowsPlugin implements Plugin<
       this.formsService.setup({
         savedObjects: core.savedObjects,
         encryptedSavedObjects: plugins.encryptedSavedObjects,
+        usageCounter,
       });
+      registerFormEventTypes(core.analytics);
     }
 
     this.logger.debug('Workflows Management: Creating workflows service');
@@ -107,7 +116,8 @@ export class WorkflowsPlugin implements Plugin<
       plugins,
       this.logger,
       this.kibanaVersion,
-      this.formsService
+      this.formsService,
+      this.config.runAsModes.enabled
     );
     this.workflowsService = workflowsService;
 
@@ -151,6 +161,7 @@ export class WorkflowsPlugin implements Plugin<
       workflowsService,
       audit,
       analytics: core.analytics,
+      usageCounter,
       getSecretsClient: plugins.secrets
         ? async (request) => {
             const [, { secrets, spaces: spacesStart }] = await core.getStartServices();

@@ -156,6 +156,7 @@ export const createAgentHandlerContext = async <TParams = Record<string, unknown
     executionMode: manager.deps.executionMode,
     interactivity: manager.deps.interactivity,
     parentExecutionId: manager.deps.parentExecutionId,
+    parentConversation: manager.deps.parentConversation,
     conversationAccess: manager.deps.conversationAccess,
     subAgentExecutor: manager.deps.subAgentExecutor,
     agentRegistry,

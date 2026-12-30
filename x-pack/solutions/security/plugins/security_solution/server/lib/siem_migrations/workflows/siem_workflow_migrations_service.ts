@@ -68,6 +68,7 @@ export class SiemWorkflowMigrationsService {
       currentUser,
       dataClient,
       dependencies,
+      spaceId,
     });
 
     return { data: dataClient, task: taskClient };

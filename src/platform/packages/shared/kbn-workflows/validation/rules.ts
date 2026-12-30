@@ -26,9 +26,12 @@ export interface WorkflowValidationRules {
     defaultSeverity: 'error';
     values: { reason: string };
   };
-  /** The document parses but violates the workflow JSON Schema. */
+  /**
+   * The document parses but violates the workflow schema. `schema-refinement-validation`
+   * emits it for the refinements JSON Schema can't express.
+   */
   schemaViolation: {
-    owner: 'yaml';
+    owner: 'yaml' | 'schema-refinement-validation';
     defaultSeverity: 'error';
     values: { reason: string };
   };
@@ -102,6 +105,21 @@ export interface WorkflowValidationRules {
     defaultSeverity: 'error';
     values: { displayName: string; id: string };
   };
+  unsupportedConnectorAction: {
+    owner: 'connector-capability-validation';
+    defaultSeverity: 'warning';
+    values: { action: string; connectorName: string };
+  };
+  missingSlackChannel: {
+    owner: 'connector-capability-validation';
+    defaultSeverity: 'warning';
+    values: { connectorName: string };
+  };
+  unsupportedSlackChannel: {
+    owner: 'connector-capability-validation';
+    defaultSeverity: 'warning';
+    values: { connectorName: string };
+  };
   // -- service accounts ---------------------------------------------------------
   /** `settings.run_as` names a service account that does not exist. */
   serviceAccountNotFound: {
@@ -114,6 +132,12 @@ export interface WorkflowValidationRules {
     owner: 'service-account-validation';
     defaultSeverity: 'warning';
     values: { name: string };
+  };
+  /** The service account directory failed unexpectedly while verifying `settings.run_as`. */
+  serviceAccountLookupFailed: {
+    owner: 'service-account-validation';
+    defaultSeverity: 'warning';
+    values: { id: string };
   };
   /** `settings.run_as` names a Run as mode (`owner`, `initiator`) that saving refuses. */
   runAsModeUnavailable: {
@@ -212,13 +236,6 @@ export interface WorkflowValidationRules {
     defaultSeverity: 'warning';
     values: { stepId: string; itemCount: number; maxFanOut: number };
   };
-  /** An unsupported combination of parallel mode options. */
-  invalidParallelMode: {
-    owner: 'parallel-mode-validation';
-    defaultSeverity: 'error';
-    values: Record<string, never>;
-  };
-
   // -- await executions ---------------------------------------------------------
   /** A `from-steps` entry naming a step that does not exist. */
   unknownAwaitedStep: {
@@ -269,6 +286,44 @@ export interface WorkflowValidationRules {
     owner: 'step-exposure-validation';
     defaultSeverity: 'error';
     values: { stepType: string };
+  };
+
+  // -- secrets ------------------------------------------------------------------
+  /** A secret used outside the `with` of a step that can use secrets. */
+  secretMisplaced: {
+    owner: 'secret-validation';
+    defaultSeverity: 'error';
+    values: { stepTypes: string; place: string };
+  };
+  /** A secret used in a value marked with a YAML anchor, which an alias can repeat anywhere. */
+  secretInAnchor: {
+    owner: 'secret-validation';
+    defaultSeverity: 'error';
+    values: { place: string };
+  };
+  /** A secret transformed instead of written out as it is: a filter, an expression, a tag. */
+  secretTransformed: {
+    owner: 'secret-validation';
+    defaultSeverity: 'error';
+    values: { place: string };
+  };
+  /** A name that cannot be a secret's, as in `secrets.MyKey`. */
+  invalidSecretName: {
+    owner: 'secret-validation';
+    defaultSeverity: 'error';
+    values: { name: string; maxLength: number };
+  };
+  /** More secrets than a run can read. */
+  tooManySecrets: {
+    owner: 'secret-validation';
+    defaultSeverity: 'error';
+    values: { count: number; max: number };
+  };
+  /** A name that matches no secret of the space, checked only in the editor. */
+  unknownSecret: {
+    owner: 'secret-validation';
+    defaultSeverity: 'warning';
+    values: { name: string };
   };
 
   // -- es|ql --------------------------------------------------------------------
@@ -330,9 +385,16 @@ export const WORKFLOW_VALIDATION_RULES: {
   liquidSyntaxError: { owner: 'liquid-template-validation', defaultSeverity: 'error' },
 
   connectorNotFound: { owner: 'connector-id-validation', defaultSeverity: 'error' },
+  unsupportedConnectorAction: {
+    owner: 'connector-capability-validation',
+    defaultSeverity: 'warning',
+  },
+  missingSlackChannel: { owner: 'connector-capability-validation', defaultSeverity: 'warning' },
+  unsupportedSlackChannel: { owner: 'connector-capability-validation', defaultSeverity: 'warning' },
 
   serviceAccountNotFound: { owner: 'service-account-validation', defaultSeverity: 'error' },
   serviceAccountUnavailable: { owner: 'service-account-validation', defaultSeverity: 'warning' },
+  serviceAccountLookupFailed: { owner: 'service-account-validation', defaultSeverity: 'warning' },
   runAsModeUnavailable: { owner: 'service-account-validation', defaultSeverity: 'error' },
 
   invalidStepProperty: { owner: 'step-property-validation', defaultSeverity: 'error' },
@@ -358,8 +420,6 @@ export const WORKFLOW_VALIDATION_RULES: {
     owner: 'parallel-fan-out-validation',
     defaultSeverity: 'warning',
   },
-  invalidParallelMode: { owner: 'parallel-mode-validation', defaultSeverity: 'error' },
-
   unknownAwaitedStep: { owner: 'await-executions-validation', defaultSeverity: 'error' },
   awaitedStepNotFinished: { owner: 'await-executions-validation', defaultSeverity: 'error' },
   awaitedStepStartsNoExecutions: {
@@ -373,6 +433,13 @@ export const WORKFLOW_VALIDATION_RULES: {
 
   internalStepType: { owner: 'step-exposure-validation', defaultSeverity: 'warning' },
   managedOnlyStepType: { owner: 'step-exposure-validation', defaultSeverity: 'error' },
+
+  secretMisplaced: { owner: 'secret-validation', defaultSeverity: 'error' },
+  secretInAnchor: { owner: 'secret-validation', defaultSeverity: 'error' },
+  secretTransformed: { owner: 'secret-validation', defaultSeverity: 'error' },
+  invalidSecretName: { owner: 'secret-validation', defaultSeverity: 'error' },
+  tooManySecrets: { owner: 'secret-validation', defaultSeverity: 'error' },
+  unknownSecret: { owner: 'secret-validation', defaultSeverity: 'warning' },
 
   esqlDiagnostic: { owner: 'esql-validation', defaultSeverity: 'error' },
   esqlUnknownSource: { owner: 'esql-validation', defaultSeverity: 'error' },

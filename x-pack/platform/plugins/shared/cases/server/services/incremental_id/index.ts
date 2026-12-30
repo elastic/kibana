@@ -202,10 +202,10 @@ export class CasesIncrementalIdService {
   }
 
   /**
-   * The id is written with a raw SO update that does not bump the case's
-   * `attributes.updated_at`, so analytics-v2 reconciliation (keyed on that
-   * field) never re-emits the case. Without this push, a case whose analytics
-   * doc was written before the id existed would never get it in `.cases`.
+   * Mirrors newly numbered cases to `.cases` without waiting for reconciliation.
+   * The id is written with a raw SO update that bumps only the SO-framework
+   * `updated_at`, which incremental reconciliation on older releases did not
+   * track.
    *
    * Re-reads the cases rather than reusing the task's snapshot so a concurrent
    * user edit isn't overwritten with stale attributes, and a case deleted

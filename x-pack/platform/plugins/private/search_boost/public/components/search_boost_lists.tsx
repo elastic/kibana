@@ -71,6 +71,7 @@ const TabContent = ({ tab, profiles, rules, canEdit }: TabContentProps) => {
           initialProfileName={new URLSearchParams(search).get(PROFILE_PARAM) ?? undefined}
           onCreate={() => setSaveTarget({ kind: 'rule' })}
           onEdit={(rule) => setSaveTarget(getRuleEditTarget(rule))}
+          onDuplicate={(rule) => setSaveTarget({ kind: 'rule', duplicateOf: rule })}
           onDelete={(rule) => setDeleteTarget({ kind: 'rule', rule })}
         />
       ) : (
@@ -84,6 +85,7 @@ const TabContent = ({ tab, profiles, rules, canEdit }: TabContentProps) => {
           }
           onCreate={() => setSaveTarget({ kind: 'profile' })}
           onEdit={(profile) => setSaveTarget({ kind: 'profile', profile })}
+          onDuplicate={(profile) => setSaveTarget({ kind: 'profile', duplicateOf: profile })}
           onDelete={(profile) => setDeleteTarget({ kind: 'profile', profile })}
         />
       )}

@@ -14,7 +14,8 @@ import {
   type IndexManagementLocatorParams,
 } from '@kbn/index-management-shared-types';
 import { FileUploader } from '../components/upload_file/file_uploader';
-import { UploadFileSearch } from '../components/upload_file/search/upload_file_search';
+import { IndexSearch } from '../components/index_search/index_search';
+import { ApiKeySplitButton } from '../components/api_key_split_button';
 import { useHomeServices, useTelemetryId } from '../context';
 import { WizardPage } from './wizard_page';
 import type { WizardDocumentationEntry, WizardStep } from './wizard_page';
@@ -68,7 +69,14 @@ export const UploadFileWizard = () => {
       }),
       status: isUploaded ? 'current' : 'incomplete',
       children: uploadedResults ? (
-        <UploadFileSearch uploadResults={uploadedResults} />
+        <IndexSearch
+          index={uploadedResults.index}
+          mappings={uploadedResults.mappings}
+          pipelines={uploadedResults.pipelines}
+          requestFooter={<ApiKeySplitButton fill={false} />}
+          testSubjPrefix="elasticsearchHomeUploadFileSearch"
+          telemetryPrefix="uploadFile-search"
+        />
       ) : (
         <EuiPanel
           color="subdued"

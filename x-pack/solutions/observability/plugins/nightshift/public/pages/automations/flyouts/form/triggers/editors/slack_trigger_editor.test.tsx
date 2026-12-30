@@ -190,6 +190,7 @@ describe('SlackTriggerEditor', () => {
             users: [],
             bots: [],
             messageFilter: '',
+            messageFilterRegex: false,
           }}
           onChange={onChange}
         />
@@ -207,7 +208,14 @@ describe('SlackTriggerEditor', () => {
       <I18nProvider>
         <SlackTriggerEditor
           readOnly
-          trigger={{ kind: 'slack_message', channels, users: [], bots: [], messageFilter: '' }}
+          trigger={{
+            kind: 'slack_message',
+            channels,
+            users: [],
+            bots: [],
+            messageFilter: '',
+            messageFilterRegex: false,
+          }}
           onChange={onChange}
         />
       </I18nProvider>

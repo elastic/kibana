@@ -7,12 +7,17 @@
 
 import React, { useMemo } from 'react';
 import {
+  EuiBadge,
   EuiToolTip,
   getDefaultEuiMarkdownParsingPlugins,
   getDefaultEuiMarkdownProcessingPlugins,
 } from '@elastic/eui';
 import type { PluggableList } from 'unified';
-import { sortedCommandDefinitions } from '../../conversation_input/message_editor/command_menu';
+import {
+  getCommandDefinition,
+  sortedCommandDefinitions,
+} from '../../conversation_input/message_editor/command_menu';
+import { CommandId } from '../../conversation_input/message_editor/command_menu/types';
 import { unescapeLinkText } from '../../conversation_input/message_editor/command_badge/command_badge_serializer';
 import {
   ATTACHMENT_KINDS,
@@ -33,6 +38,8 @@ import {
 export const COMMAND_SCHEMES = new Set(
   sortedCommandDefinitions.map((definition) => definition.scheme)
 );
+
+const MENTION_SCHEME = getCommandDefinition(CommandId.Mention)?.scheme;
 
 export const ALLOWED_LINK_PROTOCOLS = [
   'https:',
@@ -56,7 +63,7 @@ export const decodeBadgeName = (path: string): string => {
   }
 };
 
-const BADGE_LINK_PATTERN = /\[((?:\\.|[^\]\\])+)\]\((\w+):\/\/([^)]*)\)/g;
+export const BADGE_LINK_PATTERN = /\[((?:\\.|[^\]\\])+)\]\((\w+):\/\/([^)]*)\)/g;
 // Characters EUI's markdown parser (GFM mode) can backslash-escape.
 const ESCAPABLE_MARKDOWN_CHARACTERS = /[\\`*{}[\]()#+\-.!_>~|]/g;
 
@@ -69,6 +76,12 @@ export const escapeCommandBadgeLabels = (text: string): string =>
           '\\$&'
         )}](${scheme}://${rest})`
       : link
+  );
+
+/** The editor links an attachment right after the typed text; adds the space that keeps its badge apart. */
+export const separateAttachmentBadges = (text: string): string =>
+  text.replace(BADGE_LINK_PATTERN, (link, _label, scheme: string, _path, offset: number) =>
+    isPlaceholderKind(scheme) && /\S/.test(text.charAt(offset - 1)) ? ` ${link}` : link
   );
 
 interface UseUserMessageMarkdownPluginsArgs {
@@ -118,6 +131,14 @@ export const useUserMessageMarkdownPlugins = ({
               styles={styles}
               onHoverAttachment={onHoverAttachment}
             />
+          );
+        }
+
+        if (parsed && MENTION_SCHEME === parsed.scheme) {
+          return (
+            <EuiBadge color="hollow" css={styles.hollowBadge}>
+              {children}
+            </EuiBadge>
           );
         }
 

@@ -172,3 +172,26 @@ Filters are applied during rendering and can be chained:
 name: "{{ user.name | upcase }}"
 data: "{{ jsonString | json_parse | json }}"
 ```
+
+#### `flatten_keys`
+
+Flattens a nested object into one whose keys are the dotted paths to its leaves. Use it when a
+name that contains dots was split into nested objects, such as the ES|QL columns of an alert
+(`Esql.session.user_agents`), so each name reads as one entry again. Arrays, `null`, empty objects
+and values that are not plain objects (such as a `Date`) are leaves, and a value that is not a plain
+object is returned unchanged. A cyclic reference is kept as a leaf instead of being followed.
+
+```yaml
+# alert.Esql is { session: { user_agents: ['curl/8'], source_ips: ['10.0.0.1'] } }
+columns: "${{ alert.Esql | flatten_keys }}"
+# => { 'session.user_agents': ['curl/8'], 'session.source_ips': ['10.0.0.1'] }
+```
+
+The filter cannot always undo the split. A key that already contains a dot and a nested path that
+spell the same name both become one key, and only the last one is kept: `{ 'a.b': 1, a: { b: 2 } }`
+becomes `{ 'a.b': 2 }`. The split itself also loses information: `Esql.a.b` and an `Esql.a` that
+holds `{ b }` look the same once nested, so the filter returns `a.b` for both.
+
+Every key repeats the whole path to its leaf, so the result can be much larger than the input. The
+keys count toward the template memory limit, and an object too large to flatten fails the step
+with the template limit error.

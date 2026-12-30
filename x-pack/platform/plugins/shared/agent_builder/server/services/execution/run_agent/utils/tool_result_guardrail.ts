@@ -6,8 +6,10 @@
  */
 
 import { isExcludedFromFilestore } from '@kbn/agent-builder-common/tools';
-import { createOtherResult } from '@kbn/agent-builder-server';
-import type { BuildToolContentParams } from '@kbn/agent-builder-genai-utils/langchain';
+import {
+  serializeToolResults,
+  type BuildToolContentParams,
+} from '@kbn/agent-builder-genai-utils/langchain';
 import {
   estimateTokens,
   truncateTokens,
@@ -26,9 +28,8 @@ export const DEFAULT_MAX_TOOL_RESULT_TOKENS = 20_000;
 
 /**
  * Builds the LLM-facing `content` string for a tool call's results, applying a hard
- * token-count safeguard. When the combined, stringified results exceed `maxTokens`,
- * they are merged into a single `other` result containing a truncated preview and a
- * pointer to the full, untruncated data (already stored separately by `resultStore`).
+ * token-count safeguard. When the rendered content exceeds `maxTokens`, return a
+ * preview and a pointer to the original data if it is available in `resultStore`.
  *
  * `maxTokens` is a required param, not read from a module-level constant — this
  * function is budget-agnostic on purpose so a future context-window-derived value
@@ -40,37 +41,33 @@ export const buildGuardedToolContent = ({
   toolCallId,
   maxTokens,
 }: BuildToolContentParams & { maxTokens: number }): string => {
-  const stringified = JSON.stringify({ results });
+  const content = serializeToolResults(results);
 
-  const totalTokens = estimateTokens(stringified);
+  const totalTokens = estimateTokens(content);
   if (totalTokens <= maxTokens) {
-    return stringified;
+    return content;
   }
 
-  const preview = truncateTokens(stringified, maxTokens);
-  const recovery = getRecoveryInstructions({ toolId, toolCallId, resultCount: results.length });
+  const preview = truncateTokens(content, maxTokens);
+  const recovery = getRecoveryInstructions({ toolId, toolCallId, results });
   const message = `Output too large (~${totalTokens} tokens). ${recovery}\nPreview (first ${maxTokens} tokens):\n${preview}`;
 
-  return JSON.stringify({ results: [createOtherResult({ content: message })] });
+  return JSON.stringify({ content: message });
 };
 
 const getRecoveryInstructions = ({
   toolId,
   toolCallId,
-  resultCount,
-}: {
-  toolId: string;
-  toolCallId: string;
-  resultCount: number;
-}): string => {
+  results,
+}: BuildToolContentParams): string => {
   if (isExcludedFromFilestore(toolId)) {
     return 'The full result is not recoverable.';
   }
 
   const dirPath = getToolCallDirPath({ toolId, toolCallId });
 
-  if (resultCount === 1) {
-    const filePath = getToolCallEntryAbsolutePath(`${dirPath}/${getResultFileName(0, 1)}`);
+  if (results.length === 1) {
+    const filePath = getToolCallEntryAbsolutePath(`${dirPath}/${getResultFileName(results[0])}`);
     return `The full, untruncated result was saved to the virtual filesystem at ${filePath} — use the \`read_file\` tool on that path to access it.`;
   }
 

@@ -33,6 +33,7 @@ import {
   createUserMessage,
   INTENT_PARAM,
   sanitizeToolId,
+  serializeToolResults,
   wrapToolResultContent,
 } from '@kbn/agent-builder-genai-utils/langchain';
 import { generateXmlTree } from '@kbn/agent-builder-genai-utils/tools/utils/formatting';
@@ -181,7 +182,7 @@ const joinReasoning = (steps: ReasoningStep[]): string =>
   steps.map((step) => step.reasoning).join('\n');
 
 const rawToolContent = (call: ToolCallStep, { run }: CurrentRenderContext): string =>
-  run.renderState[call.tool_call_id]?.content ?? JSON.stringify({ results: call.results });
+  run.renderState[call.tool_call_id]?.content ?? serializeToolResults(call.results);
 
 const isSubstituted = (call: ToolCallStep, context: RenderContext): boolean =>
   context.type === 'current' &&
@@ -212,14 +213,14 @@ const renderToolResult = async (
       : call.results;
     return new ToolMessage({
       tool_call_id: call.tool_call_id,
-      content: wrapToolResultContent(JSON.stringify({ results })),
+      content: wrapToolResultContent(serializeToolResults(results)),
     });
   }
 
   if (context.substitution && isSubstituted(call, context)) {
     const results = await context.substitution.substitute(call);
     return createToolResultMessage({
-      content: JSON.stringify({ results }),
+      content: serializeToolResults(results),
       toolCallId: call.tool_call_id,
     });
   }

@@ -5,14 +5,9 @@
  * 2.0.
  */
 
-import { forbidden } from '@hapi/boom';
+import { assertSloLicense } from '../../client/assert_slo_license';
 import type { SLORoutesDependencies } from './types';
 
 export const assertPlatinumLicense = async (plugins: SLORoutesDependencies['plugins']) => {
-  const licensing = await plugins.licensing.start();
-  const hasCorrectLicense = (await licensing.getLicense()).hasAtLeast('platinum');
-
-  if (!hasCorrectLicense) {
-    throw forbidden('Platinum license or higher is needed to make use of this feature.');
-  }
+  await assertSloLicense(await plugins.licensing.start());
 };
