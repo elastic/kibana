@@ -18,10 +18,12 @@ The items are the selected threat reports: `candidates_found` is the reports sel
 
 - `blocked_precondition`: the index scope is blocked (`degraded_reason: missing_data` when nothing is visible, `dependency_unavailable` when the scope check failed).
 - `failed_source_unavailable`: the candidate selection failed.
-- `empty_nothing_pending`: nothing was selected.
-- `produced`: every report completed.
-- `failed_all_items`: no report completed or was partial.
+- `empty_nothing_pending`: nothing was selected, or every selected report was skipped by the technology gate.
+- `produced`: every report that was not skipped completed.
+- `failed_all_items`: no report that was not skipped completed or was partial.
 - `degraded_partial`: otherwise (`dependency_unavailable` with a failed report, `other` with only partial ones).
+
+A report the technology gate skips ends its branch with outcome `not_applicable`: it has no Investigation, no hunt and no packaging, and sends no `hunt_report_completed`. The sweep counts it as dispatched and as finished (it never raises `degraded_reason`), but `run_outcome` is computed over the reports that were not skipped. `items_failed` is unchanged. The branch result also carries `report_id` and `not_applicable_reason`, and the gate child's own execution carries the technology and what it checked.
 
 ## Tier 2
 
@@ -47,7 +49,7 @@ Each event takes this input on the `alertzero.reportWorkerOutcome` step (see the
 
 | `event` | Reports | Fields |
 |---|---|---|
-| `hunt_report_completed` | `alertzero_hunt_report_completed` | `hunt_status`, `package_status` (required), `mint_suppression` (default `none`), `has_confirmed_hit`, `closed_clean` (flags), `tier2_invoked` (optional), `proposals_prepared`, `proposals_dispatch_failed`, `coverage_kis_written`, `coverage_kis_skipped`, `unlinked_matches` (counts), `investigation_id` (UUID, required unless `package_status` is `run_incomplete`) |
+| `hunt_report_completed` | `alertzero_hunt_report_completed` | `hunt_status`, `package_status` (required), `mint_suppression` (default `none`), `has_confirmed_hit`, `closed_clean` (flags), `tier2_invoked` (optional), `proposals_prepared`, `proposals_dispatch_failed`, `coverage_kis_written`, `coverage_kis_skipped`, `unlinked_matches`, `unlinked_matches_check_failed`, `unlinked_matches_suspected` (counts), `investigation_id` (UUID, required unless `package_status` is `run_incomplete`) |
 
 
 ### `alertzero_hunt_report_completed`
@@ -68,6 +70,8 @@ Emitted by Hunt packaging for one threat report, once packaging has run.
 | `coverage_kis_written` | long | yes | Coverage knowledge items written for Detection Watch |
 | `coverage_kis_skipped` | long | yes | Coverage knowledge items not written |
 | `unlinked_matches` | long | yes | Behavior Hunt matches that nothing ties to the report. A packaged run counts only the matches packaging flagged for review (zero when a confirmed finding corroborates the technique), and the fallback when packaging fails counts the `unlinked_to_report` coverage gaps, one per technique, read from the first 100 gaps |
+| `unlinked_matches_check_failed` | long | yes | Those of `unlinked_matches` whose model check returned no answer: its call failed or timed out, or the hunt ran out of time first. Zero when the core flag `alertzero.hunt.matchValidation.enabled` switches the check off, so read it with that flag |
+| `unlinked_matches_suspected` | long | yes | Those of `unlinked_matches` that a model read as a Suspected hit. Zero when the core flag `alertzero.hunt.matchValidation.enabled` switches the check off, so read it with that flag |
 | `investigation_id` | keyword | no | The report's Investigation. It joins to the close and the reopen. Absent only when `package_status` is `run_incomplete`, because the Worker could not find or create the Investigation |
 
 The epic's sweep counts (reports swept, Tier 2 invoked, findings reviewable or clean, coverage written) are sums of these events by `run_id`.

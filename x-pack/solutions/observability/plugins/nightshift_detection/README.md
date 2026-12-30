@@ -41,7 +41,8 @@ event or another case of the batch, the severity, and the title, summary, hypoth
 impact. It is registered at setup and installed in the default space at start, only when the plugin
 is enabled (`xpack.nightshiftDetection.enabled`), so it never exists by default. Agent Builder is an
 optional dependency: without it the engine runs and the triager, its attachment type and its tools
-are not registered. An install does not overwrite a user's edits to the profile.
+are not registered. Setup binds the saved profile to the detection account. Editing a bound
+profile requires `manage_security`.
 
 It is a plain Agent Builder agent: its input is a `platform.nightshift_detection_case` attachment
 on the conversation, and its answer is one JSON object, `{ "answers": [...] }`, with one element per
@@ -50,7 +51,10 @@ nothing.
 
 ### The detection case attachment
 
-A caller attaches detections by reference: the attachment's `origin` is a JSON array of up to
+Inspector replay builds cases from stored signals in `.rule-events` and uses those signals to
+verify planned evidence.
+
+For callers replaying older Discovery detections, the attachment's `origin` is a JSON array of up to
 `TRIAGER_BATCH_MAX` (10) significant-events detections as stored in
 `.significant_events-detections`, the input Discovery reads, or one detection (a batch of one). The
 attachment type sorts them oldest first, rejects an empty batch, more than the cap or a repeated
@@ -148,7 +152,7 @@ another through services that have no signal. So candidates are a shortlist, not
 triager may name any earlier case of the batch in `join_event_id`, when rows it read for the case,
 such as a source read filtered by a trace or request id both cases carry, show the failures are
 connected. The time gap then comes from the two signals' windows, since `minutes_apart` exists
-only on a candidate. Nothing validates the id yet.
+only on a candidate.
 
 Both ends of a failing path can come before its middle, and then neither end relates to the other. A
 signal with no earlier `same_entity` or `ki_edge` candidate is also offered the earlier signals it
@@ -157,15 +161,32 @@ them; the rest take the places its weaker candidates leave.
 Every step must be a `same_entity` or `ki_edge` relation between two signals, so a service without a
 signal links nothing. The engine's own scoring does not do this.
 
-The engine does not call the triager. A `/converse` reply is chat text: Agent Builder's system
-prompt asks the model to write for a person, in Markdown with JSON in code blocks, while the
-triager's instructions ask for the JSON object alone, and `/converse` cannot bind a reply to a
-schema. A model may still put text or a code fence around the answer, so a caller takes the JSON
-object that holds `answers`; only a run through `executeAgent` with an output schema guarantees the
-shape. The answers are unvalidated: checking
-them against the case and the rows the run read, and storing them, are left to the caller. The cap
-of 10 cases per batch is provisional until a full batch is measured against the 120,000-character
-limit per case.
+#### The triager service
+
+**Triage newest signals** runs the judge on the current space's signals through
+`POST /internal/nightshift/detection/_triager_replay`. Replay waits under Agent Builder's limits
+and returns validated answers in `results` and diagnostics in `activity`. Scheduled ticks still
+generate signals. The inspector runs triage on demand.
+
+The service batches up to ten cases, keeps the newest case per series, and falls back to a
+medium-severity template when the judge cannot answer or exceeds its budget.
+
+Setup returns `triagerBindingWarning` if judge binding fails. The engine stays enabled and replay
+uses the template until the judge is bound. An Agent Builder admin with `manage_security` and
+profile write access can rerun setup to bind the judge.
+An unbound profile must be system-owned, unmodified and Shared without explicit grants.
+For an edited unbound profile, save any changes, delete it in Agent Builder, and rerun setup to
+reinstall and bind it. Deleting the profile removes its saved configuration.
+
+```yaml
+xpack.nightshiftDetection.triager:
+  mode: judge
+  spaceModes:
+    evals: template
+  maxCallsPerRun: 8
+  maxCallsPerDay: 500
+  timeoutMs: 60000
+```
 
 The instructions are `server/agents/detection_triager/instructions/detection_triager.md.text`.
 
