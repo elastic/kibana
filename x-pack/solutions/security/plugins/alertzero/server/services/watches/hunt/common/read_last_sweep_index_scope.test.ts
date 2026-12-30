@@ -128,6 +128,31 @@ describe('readLastSweepIndexScope', () => {
     await readLastSweepIndexScope(params);
     expect(params.logger.warn).not.toHaveBeenCalled();
   });
+
+  it('keeps actionable_indices_note on a stored sweep and does not warn', async () => {
+    const note =
+      'Not the hunt scope: IOC Hunt searches index_patterns. actionable_indices lists only the indices whose mapping has process.entity_id or process.pid.';
+    const { params } = setup({
+      stepId: 'check_index_scope',
+      startedAt: 's',
+      finishedAt: 'f',
+      output: {
+        ...scope,
+        status: 'ok',
+        resolution: 'universe',
+        index_patterns: ['logs-*'],
+        missing: [],
+        actionable_indices_note: note,
+        actionable_indices: ['logs-endpoint.events.process-default*'],
+      },
+    });
+
+    const result = await readLastSweepIndexScope(params);
+
+    expect(result?.scope?.actionable_indices_note).toBe(note);
+    expect(result?.scope?.actionable_indices).toEqual(['logs-endpoint.events.process-default*']);
+    expect(params.logger.warn).not.toHaveBeenCalled();
+  });
 });
 
 describe('readLatestFinishedSweepIndexScope', () => {

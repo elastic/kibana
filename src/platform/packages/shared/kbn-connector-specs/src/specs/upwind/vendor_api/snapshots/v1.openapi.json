@@ -1,0 +1,1403 @@
+{
+  "components": {
+    "parameters": {
+      "organization-id": {
+        "in": "path",
+        "name": "organization-id",
+        "required": true,
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "schemas": {
+      "ApiExploitableFunctionInUse": {
+        "properties": {
+          "container_id": {
+            "type": "string"
+          },
+          "container_name": {
+            "type": "string"
+          },
+          "file_path": {
+            "type": "string"
+          },
+          "function_name": {
+            "type": "string"
+          },
+          "last_detection_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "origin_library_id": {
+            "type": "string"
+          },
+          "process_id": {
+            "type": "string"
+          },
+          "process_name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ApiLayerInfo": {
+        "properties": {
+          "layer_index": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "layer_sha": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AuditLogData": {
+        "properties": {
+          "initiator": {
+            "$ref": "#/components/schemas/Initiator"
+          }
+        },
+        "type": "object"
+      },
+      "AuditLogSummary": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventSummary"
+          },
+          {
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/AuditLogData"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "AwsCloudtrailSummary": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventSummary"
+          },
+          {
+            "properties": {
+              "endpointId": {
+                "type": "string"
+              },
+              "initiator": {
+                "$ref": "#/components/schemas/DetectionAwsCloudtrailInitiatorDetails"
+              },
+              "rawLog": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "BadReputationIpsData": {
+        "properties": {
+          "abuse_rate": {
+            "type": "string"
+          },
+          "city": {
+            "type": "string"
+          },
+          "country": {
+            "type": "string"
+          },
+          "direction": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "BadReputationIpsDataList": {
+        "properties": {
+          "bad_reputation_ips": {
+            "items": {
+              "$ref": "#/components/schemas/BadReputationIpsData"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "DetectionAwsCloudtrailInitiatorDetails": {
+        "properties": {
+          "accessKeyId": {
+            "type": "string"
+          },
+          "accountId": {
+            "type": "string"
+          },
+          "arn": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "principalId": {
+            "type": "string"
+          },
+          "sessionContext": {
+            "$ref": "#/components/schemas/DetectionAwsCloudtrailInitiatorSessionContextDetails"
+          },
+          "type": {
+            "type": "string"
+          },
+          "userName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DetectionAwsCloudtrailInitiatorSessionAttributes": {
+        "properties": {
+          "creationDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "mfaAuthenticated": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DetectionAwsCloudtrailInitiatorSessionContextDetails": {
+        "properties": {
+          "attributes": {
+            "$ref": "#/components/schemas/DetectionAwsCloudtrailInitiatorSessionAttributes"
+          },
+          "sessionIssuer": {
+            "$ref": "#/components/schemas/DetectionAwsCloudtrailInitiatorSessionIssuer"
+          }
+        },
+        "type": "object"
+      },
+      "DetectionAwsCloudtrailInitiatorSessionIssuer": {
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "arn": {
+            "type": "string"
+          },
+          "principalId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "userName": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DetectionResource": {
+        "properties": {
+          "cloud_account_id": {
+            "type": "string"
+          },
+          "cloud_account_name": {
+            "type": "string"
+          },
+          "cloud_account_tags": {
+            "items": {
+              "$ref": "#/components/schemas/Tag"
+            },
+            "type": "array"
+          },
+          "cloud_provider": {
+            "enum": [
+              "AWS",
+              "GCP",
+              "AZURE",
+              "ORACLE"
+            ],
+            "type": "string"
+          },
+          "cluster_id": {
+            "type": "string"
+          },
+          "external_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "internet_exposure": {
+            "$ref": "#/components/schemas/InternetExposure"
+          },
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "risk_categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "type": {
+            "type": "string"
+          },
+          "upwind_asset_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EventResource": {
+        "properties": {
+          "cloud_account_id": {
+            "type": "string"
+          },
+          "cloud_provider": {
+            "enum": [
+              "AWS",
+              "GCP",
+              "AZURE",
+              "ORACLE"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "risk_categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "upwind_asset_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "EventSummary": {
+        "discriminator": {
+          "mapping": {
+            "AUDIT_LOG_EVENT": "#/components/schemas/AuditLogSummary",
+            "AWS_CLOUDTRAIL_EVENT": "#/components/schemas/AwsCloudtrailSummary",
+            "MALICIOUS_FILE_ACTIVITY": "#/components/schemas/FileSummary",
+            "NETWORK_ACTIVITY": "#/components/schemas/NetworkActivitySummary",
+            "PROCESS_EXECUTION": "#/components/schemas/ProcessExecutionSummary",
+            "THREAT_VIOLATION_EVIDENCE": "#/components/schemas/ThreatViolationSummary"
+          },
+          "propertyName": "type"
+        },
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "event_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "event_type": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "resource": {
+            "$ref": "#/components/schemas/EventResource"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "EventSummaryList": {
+        "properties": {
+          "events": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/AuditLogSummary"
+                },
+                {
+                  "$ref": "#/components/schemas/AwsCloudtrailSummary"
+                },
+                {
+                  "$ref": "#/components/schemas/FileSummary"
+                },
+                {
+                  "$ref": "#/components/schemas/NetworkActivitySummary"
+                },
+                {
+                  "$ref": "#/components/schemas/ProcessExecutionSummary"
+                },
+                {
+                  "$ref": "#/components/schemas/ThreatViolationSummary"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "policy_id": {
+            "type": "string"
+          },
+          "policy_name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "FileSummary": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventSummary"
+          },
+          {
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/FileSummaryData"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "FileSummaryData": {
+        "properties": {
+          "file_hash": {
+            "type": "string"
+          },
+          "file_hash_type": {
+            "type": "string"
+          },
+          "file_name": {
+            "type": "string"
+          },
+          "file_path": {
+            "type": "string"
+          },
+          "image_name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Image": {
+        "properties": {
+          "digest": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "os_name": {
+            "type": "string"
+          },
+          "os_version": {
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          },
+          "uri": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Initiator": {
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/InitiatorData"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "InitiatorData": {
+        "properties": {
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "source_ips": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "uid": {
+            "type": "string"
+          },
+          "user_agent": {
+            "type": "string"
+          },
+          "user_name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "InternetExposure": {
+        "properties": {
+          "ingress": {
+            "$ref": "#/components/schemas/InternetExposureDetails"
+          }
+        },
+        "type": "object"
+      },
+      "InternetExposureDetails": {
+        "properties": {
+          "active_communication": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "MitreAttackDetails": {
+        "properties": {
+          "tactic_id": {
+            "type": "string"
+          },
+          "tactic_name": {
+            "type": "string"
+          },
+          "technique_id": {
+            "type": "string"
+          },
+          "technique_name": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "NetworkActivitySummary": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventSummary"
+          },
+          {
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/BadReputationIpsDataList"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "OfficialFix": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/RemediationItem"
+          },
+          {
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/OfficialFixData"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "OfficialFixData": {
+        "properties": {
+          "fixed_in_version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Package": {
+        "properties": {
+          "framework": {
+            "type": "string"
+          },
+          "in_use": {
+            "type": "boolean"
+          },
+          "introduced_by_layers": {
+            "items": {
+              "$ref": "#/components/schemas/ApiLayerInfo"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ProcessExecutionData": {
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "execution_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "last_process_tree": {
+            "items": {
+              "$ref": "#/components/schemas/ProcessTreeData"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pattern": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "user_name": {
+            "type": "string"
+          },
+          "validation": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "ProcessExecutionSummary": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventSummary"
+          },
+          {
+            "properties": {
+              "data": {
+                "$ref": "#/components/schemas/ProcessExecutionData"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "ProcessTreeData": {
+        "properties": {
+          "command": {
+            "type": "string"
+          },
+          "end_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "host_parent_process_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "host_process_id": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "start_time": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RemediationItem": {
+        "discriminator": {
+          "mapping": {
+            "OFFICIAL_FIX": "#/components/schemas/OfficialFix"
+          },
+          "propertyName": "type"
+        },
+        "properties": {
+          "type": {
+            "enum": [
+              "OFFICIAL_FIX"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Tag": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ThreatDetection": {
+        "properties": {
+          "category": {
+            "enum": [
+              "NETWORK",
+              "PROCESS",
+              "CLOUD_LOGS"
+            ],
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "evidences": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "first_seen_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_seen_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "mitre_attacks": {
+            "items": {
+              "$ref": "#/components/schemas/MitreAttackDetails"
+            },
+            "type": "array"
+          },
+          "occurrence_count": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "resource": {
+            "$ref": "#/components/schemas/DetectionResource"
+          },
+          "severity": {
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "CRITICAL"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDING",
+              "OPEN",
+              "ARCHIVED"
+            ],
+            "type": "string"
+          },
+          "status_comment": {
+            "maxLength": 250,
+            "type": "string"
+          },
+          "status_reason": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "triggers": {
+            "items": {
+              "$ref": "#/components/schemas/EventSummaryList"
+            },
+            "type": "array"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ThreatEvent": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "first_seen_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last_seen_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "resource": {
+            "$ref": "#/components/schemas/ThreatEventResource"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ThreatEventResource": {
+        "properties": {
+          "cloud_account_id": {
+            "type": "string"
+          },
+          "cloud_provider": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "risk_categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "upwind_asset_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ThreatViolationSummary": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EventSummary"
+          },
+          {
+            "properties": {
+              "rawLog": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        ]
+      },
+      "UpdateDetectionRequest": {
+        "properties": {
+          "status": {
+            "enum": [
+              "ARCHIVED"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "Vulnerability": {
+        "properties": {
+          "cve_first_seen_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "epss_score": {
+            "type": "string"
+          },
+          "epss_severity": {
+            "type": "string"
+          },
+          "exploitable": {
+            "type": "boolean"
+          },
+          "exploitable_functions_in_use": {
+            "items": {
+              "$ref": "#/components/schemas/ApiExploitableFunctionInUse"
+            },
+            "type": "array"
+          },
+          "known_exploit_sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "nvd_cve_id": {
+            "type": "string"
+          },
+          "nvd_cvss_v2_score": {
+            "type": "string"
+          },
+          "nvd_cvss_v2_severity": {
+            "type": "string"
+          },
+          "nvd_cvss_v3_score": {
+            "type": "string"
+          },
+          "nvd_cvss_v3_severity": {
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "CRITICAL"
+            ],
+            "type": "string"
+          },
+          "nvd_cvss_v4_score": {
+            "type": "string"
+          },
+          "nvd_cvss_v4_severity": {
+            "type": "string"
+          },
+          "nvd_description": {
+            "type": "string"
+          },
+          "nvd_publish_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sbom_artifact_locations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "VulnerabilityFinding": {
+        "properties": {
+          "first_seen_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "$ref": "#/components/schemas/Image"
+          },
+          "last_scan_time": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "package": {
+            "$ref": "#/components/schemas/Package"
+          },
+          "remediation": {
+            "items": {
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/OfficialFix"
+                }
+              ]
+            },
+            "type": "array"
+          },
+          "resource": {
+            "$ref": "#/components/schemas/VulnerabilityResource"
+          },
+          "source": {
+            "enum": [
+              "SENSOR",
+              "CLOUD_SCANNER"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "OPEN",
+              "ARCHIVED"
+            ],
+            "type": "string"
+          },
+          "vulnerability": {
+            "$ref": "#/components/schemas/Vulnerability"
+          }
+        },
+        "type": "object"
+      },
+      "VulnerabilityResource": {
+        "properties": {
+          "cloud_account_id": {
+            "type": "string"
+          },
+          "cloud_account_name": {
+            "type": "string"
+          },
+          "cloud_account_tags": {
+            "items": {
+              "$ref": "#/components/schemas/Tag"
+            },
+            "type": "array"
+          },
+          "cloud_organization_id": {
+            "type": "string"
+          },
+          "cloud_organization_unit_id": {
+            "type": "string"
+          },
+          "cloud_provider": {
+            "enum": [
+              "AWS",
+              "GCP",
+              "AZURE"
+            ],
+            "type": "string"
+          },
+          "cluster_id": {
+            "type": "string"
+          },
+          "cluster_name": {
+            "type": "string"
+          },
+          "external_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "internet_exposure": {
+            "$ref": "#/components/schemas/InternetExposure"
+          },
+          "name": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "resource_tags": {
+            "items": {
+              "$ref": "#/components/schemas/Tag"
+            },
+            "type": "array"
+          },
+          "risk_categories": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "type": {
+            "type": "string"
+          },
+          "upwind_asset_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "Introduction"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/v1/organizations/{organization-id}/threat-detections": {
+      "get": {
+        "operationId": "list-threat-detections",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          },
+          {
+            "in": "query",
+            "name": "severity",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "upwind-asset-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cloud-provider",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min-first-seen-time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max-first-seen-time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max-last-seen-time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min-last-seen-time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "items": {
+                "default": "OPEN",
+                "enum": [
+                  "OPEN",
+                  "ARCHIVED"
+                ],
+                "type": "string"
+              },
+              "type": "array"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ThreatDetection"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "429": {}
+        }
+      }
+    },
+    "/v1/organizations/{organization-id}/threat-detections/{detection-id}": {
+      "get": {
+        "operationId": "get-threat-detection",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          },
+          {
+            "in": "path",
+            "name": "detection-id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreatDetection"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "429": {}
+        }
+      },
+      "patch": {
+        "operationId": "update-threat-detection",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          },
+          {
+            "in": "path",
+            "name": "detection-id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDetectionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreatDetection"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "429": {}
+        }
+      }
+    },
+    "/v1/organizations/{organization-id}/threat-events": {
+      "get": {
+        "operationId": "getEventsList",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "per-page",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cloud-account-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min-first-seen-time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max-first-seen-time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "max-last-seen-time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "min-last-seen-time",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "severity",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "upwind-asset-id",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ThreatEvent"
+                  },
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "429": {}
+        }
+      }
+    },
+    "/v1/organizations/{organization-id}/vulnerability-findings/{finding-id}": {
+      "get": {
+        "operationId": "get-vulnerability-finding-by-id",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/organization-id"
+          },
+          {
+            "in": "path",
+            "name": "finding-id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VulnerabilityFinding"
+                }
+              }
+            }
+          },
+          "401": {},
+          "403": {},
+          "404": {},
+          "429": {}
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.upwind.io"
+    },
+    {
+      "url": "https://api.eu.upwind.io"
+    },
+    {
+      "url": "https://api.me.upwind.io"
+    },
+    {
+      "url": "https://api.au.upwind.io"
+    }
+  ]
+}

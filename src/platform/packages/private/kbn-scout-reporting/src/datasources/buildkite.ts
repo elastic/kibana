@@ -13,6 +13,7 @@
 export interface BuildkiteMetadata {
   branch?: string;
   target_branch?: string;
+  merge_base_timestamp?: string;
   commit?: string;
   job_id?: string;
   retry_count?: number;
@@ -53,6 +54,11 @@ const parseRetryCount = (value: string | undefined): number => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 };
 
+const parseMergeBaseTimestamp = (value: string | undefined): string | undefined => {
+  const timestamp = Date.parse(value ?? '');
+  return Number.isFinite(timestamp) ? new Date(timestamp).toISOString() : undefined;
+};
+
 /**
  * Buildkite information extracted from environment variables
  *
@@ -67,6 +73,7 @@ export const buildkite: BuildkiteMetadata =
           process.env.MERGE_QUEUE_TARGET_BRANCH ||
           process.env.BUILDKITE_PULL_REQUEST_BASE_BRANCH ||
           process.env.BUILDKITE_BRANCH,
+        merge_base_timestamp: parseMergeBaseTimestamp(process.env.GITHUB_PR_MERGE_BASE_TIMESTAMP),
         commit: process.env.BUILDKITE_COMMIT,
         job_id: process.env.BUILDKITE_JOB_ID,
         retry_count: parseRetryCount(process.env.BUILDKITE_RETRY_COUNT),

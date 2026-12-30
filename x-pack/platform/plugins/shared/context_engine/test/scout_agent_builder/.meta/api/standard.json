@@ -1,5 +1,5 @@
 {
-  "sha1": "034c10d8e8e20fe65d5582590f8710e53372527f",
+  "sha1": "da9a111130ea495403aefce67cffa97f3eca3925",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -868,8 +868,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_lifecycle.spec.ts",
-        "line": 169,
-        "column": 11
+        "line": 192,
+        "column": 15
       }
     },
     {
@@ -882,8 +882,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_lifecycle.spec.ts",
-        "line": 176,
-        "column": 27
+        "line": 203,
+        "column": 76
       }
     },
     {
@@ -896,8 +896,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_lifecycle.spec.ts",
-        "line": 203,
-        "column": 4
+        "line": 233,
+        "column": 14
       }
     },
     {
@@ -910,8 +910,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_lifecycle.spec.ts",
-        "line": 221,
-        "column": 72
+        "line": 253,
+        "column": 11
       }
     },
     {
@@ -924,8 +924,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_lifecycle.spec.ts",
-        "line": 234,
-        "column": 11
+        "line": 264,
+        "column": 5
       }
     },
     {
@@ -938,7 +938,21 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_lifecycle.spec.ts",
-        "line": 338,
+        "line": 374,
+        "column": 27
+      }
+    },
+    {
+      "id": "01ef9b7d0fce753-323bf85f703b3d4",
+      "title": "context engine KI lifecycle filter returns the latest revision per data stream, across its backing indices",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_lifecycle.spec.ts",
+        "line": 391,
         "column": 27
       }
     },
@@ -952,7 +966,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_lifecycle.spec.ts",
-        "line": 355,
+        "line": 398,
         "column": 27
       }
     },
@@ -966,7 +980,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_lifecycle.spec.ts",
-        "line": 364,
+        "line": 407,
         "column": 27
       }
     },
@@ -980,7 +994,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/context_engine/test/scout_agent_builder/api/tests/ki_lifecycle.spec.ts",
-        "line": 375,
+        "line": 418,
         "column": 27
       }
     },
