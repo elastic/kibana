@@ -4509,8 +4509,8 @@ importers:
         specifier: 4.5.2
         version: 4.5.2
       '@spotify-confidence/openfeature-server-provider-local':
-        specifier: 0.25.0
-        version: 0.25.0(@openfeature/core@1.12.0)(debug@4.4.3(supports-color@10.2.2))(react@18.2.0)
+        specifier: 0.25.1
+        version: 0.25.1(@openfeature/core@1.12.0)(debug@4.4.3(supports-color@10.2.2))(react@18.2.0)
       '@swc/helpers':
         specifier: 0.5.19
         version: 0.5.19
@@ -4905,8 +4905,8 @@ importers:
         specifier: 2.7.0
         version: 2.7.0
       node-forge:
-        specifier: 1.4.4
-        version: 1.4.4
+        specifier: 1.5.0
+        version: 1.5.0
       nodemailer:
         specifier: 11.4.1
         version: 11.4.1
@@ -9690,7 +9690,6 @@ importers:
   x-pack/platform/plugins/shared/cloud: {}
 
   x-pack/platform/plugins/shared/cloud_connect: {}
-
 
   x-pack/platform/plugins/shared/connector_events_bridge: {}
 
@@ -14513,8 +14512,8 @@ packages:
   '@socket.io/component-emitter@3.1.2':
     resolution: {integrity: sha512-9BCxFwvbGg/RsZK9tjXd8s4UcwR0MWeFQ1XEKIQVVvAGJyINdrqKMcTRyLoK8Rse1GjzLV9cwjWV1olXRWEXVA==}
 
-  '@spotify-confidence/openfeature-server-provider-local@0.25.0':
-    resolution: {integrity: sha512-RDi2/HiBx3Vgi7ZaXlGXauO+gl+bEmK8Kw2pfDBRLGIHdlm+V35DsZVvkFdjWYLFmTUZEHuCPDZHdP8AjFHQcg==}
+  '@spotify-confidence/openfeature-server-provider-local@0.25.1':
+    resolution: {integrity: sha512-kVu0U4U2sNbDjZl7YtAVhrvDfkt4/cgP+s4k+FMh8kq5pjzANJmtbv/hBfBsprA2Ff+eaH/UaLCfgYNaOgq49w==}
     peerDependencies:
       '@openfeature/core': ^1.0.0
       debug: ^4.4.3
@@ -21456,8 +21455,8 @@ packages:
       encoding:
         optional: true
 
-  node-forge@1.4.4:
-    resolution: {integrity: sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==}
+  node-forge@1.5.0:
+    resolution: {integrity: sha512-tgu4P1sZf7VLoFb6MYApMTG1R2wEItBN7GFtY180fgwO7ePGH7yIzRK97YsRiRJJZZTwEFOHnz+naCvz8DJgMQ==}
     engines: {node: '>= 6.13.0'}
 
   node-gyp-build@4.8.4:
@@ -30446,7 +30445,7 @@ snapshots:
 
   '@socket.io/component-emitter@3.1.2': {}
 
-  '@spotify-confidence/openfeature-server-provider-local@0.25.0(@openfeature/core@1.12.0)(debug@4.4.3(supports-color@10.2.2))(react@18.2.0)':
+  '@spotify-confidence/openfeature-server-provider-local@0.25.1(@openfeature/core@1.12.0)(debug@4.4.3(supports-color@10.2.2))(react@18.2.0)':
     dependencies:
       '@bufbuild/protobuf': 2.5.2
     optionalDependencies:
@@ -38740,7 +38739,7 @@ snapshots:
     dependencies:
       whatwg-url: 5.0.0
 
-  node-forge@1.4.4: {}
+  node-forge@1.5.0: {}
 
   node-gyp-build@4.8.4:
     optional: true
@@ -38754,7 +38753,7 @@ snapshots:
       es6-promise: 4.2.8
       lodash: 4.18.1
       long: 5.3.2
-      node-forge: 1.4.4
+      node-forge: 1.5.0
       pako: 2.2.0
       process: 0.11.10
       uuid: 11.1.1

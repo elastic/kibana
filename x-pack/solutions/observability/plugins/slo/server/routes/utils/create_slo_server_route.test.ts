@@ -13,6 +13,7 @@ import type {
 import {
   SLOError,
   SLOIdConflict,
+  SLIIndexRoundingScheduleFull,
   SLONotFound,
   SLOOperationTimeout,
   SLOResourcesNotInstalled,
@@ -166,6 +167,7 @@ describe('handleSLOError', () => {
     [new SLONotFound('not found'), 404],
     [new SLOTemplateNotFound('template not found'), 404],
     [new SLOIdConflict('conflict'), 409],
+    [new SLIIndexRoundingScheduleFull('schedule full'), 409],
     [new SecurityException('forbidden'), 403],
     [new SLOOperationTimeout('timeout'), 503],
     [new SLOResourcesNotInstalled('resources not installed'), 503],

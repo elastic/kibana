@@ -88,10 +88,28 @@ export function PaletteSelector({ palettes }: { palettes: KbnPalettes }) {
       </EuiConfirmModal>
     ) : null;
 
-  const currentPaletteId = useMemo(
-    () => palettes.get(model.paletteId).id, // need to resolve aliased id
+  const currentPalette = useMemo(
+    () => palettes.get(model.paletteId), // need to resolve aliased id
     [model.paletteId, palettes]
   );
+
+  // standalone palettes are only listed when already in use
+  const paletteOptions = useMemo(() => {
+    const categoricalPalettes = palettes.getAll().filter((d) => d.type === 'categorical');
+    const selectablePalettes = currentPalette.standalone
+      ? [...categoricalPalettes, currentPalette]
+      : categoricalPalettes;
+    return selectablePalettes.map((palette) => ({
+      'data-test-subj': `kbnColoring_ColorMapping_Palette-${palette.id}`,
+      value: palette.id,
+      title: palette.name,
+      append: getAppendedTag(palette.tag),
+      palette: Array.from({ length: palette.colorCount }, (_, i) => {
+        return palette.getColor(i);
+      }),
+      type: 'fixed' as const,
+    }));
+  }, [currentPalette, palettes]);
 
   return (
     <>
@@ -105,19 +123,7 @@ export function PaletteSelector({ palettes }: { palettes: KbnPalettes }) {
         <EuiColorPalettePicker
           data-test-subj="kbnColoring_ColorMapping_PalettePicker"
           fullWidth
-          palettes={palettes
-            .getAll()
-            .filter((d) => d.type === 'categorical')
-            .map((palette) => ({
-              'data-test-subj': `kbnColoring_ColorMapping_Palette-${palette.id}`,
-              value: palette.id,
-              title: palette.name,
-              append: getAppendedTag(palette.tag),
-              palette: Array.from({ length: palette.colorCount }, (_, i) => {
-                return palette.getColor(i);
-              }),
-              type: 'fixed',
-            }))}
+          palettes={paletteOptions}
           onChange={(selectedPaletteId) => {
             const paletteId = selectedPaletteId as KbnPaletteId;
             if (hasCustomColors(model, palettes)) {
@@ -126,7 +132,7 @@ export function PaletteSelector({ palettes }: { palettes: KbnPalettes }) {
               switchPaletteFn(paletteId, false);
             }
           }}
-          valueOfSelected={currentPaletteId}
+          valueOfSelected={currentPalette.id}
           selectionDisplay={'palette'}
           compressed={true}
         />
