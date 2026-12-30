@@ -7,7 +7,7 @@
 
 import React, { memo } from 'react';
 import { css } from '@emotion/react';
-import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiText, useEuiTheme } from '@elastic/eui';
+import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiTextColor, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { RiskLevel } from '@kbn/cloud-security-posture-common/schema/graph/v1';
 import {
@@ -100,15 +100,14 @@ const RiskLevelBadge = memo<{ level: RiskLevel }>(({ level }) => {
   const { background, text } = getRiskScoreColors(euiTheme, level);
   return (
     <EuiBadge data-test-subj={GRAPH_ENTITY_NODE_RISK_LEVEL_BADGE_ID} color={background}>
-      <EuiText
-        size="xs"
+      <EuiTextColor
         color={text}
         css={css`
           font-weight: ${euiTheme.font.weight.semiBold};
         `}
       >
         {getRiskBadgeLabel(level)}
-      </EuiText>
+      </EuiTextColor>
     </EuiBadge>
   );
 });

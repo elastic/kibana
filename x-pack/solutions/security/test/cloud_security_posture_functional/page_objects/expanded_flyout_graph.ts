@@ -518,57 +518,33 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
   }
 
   /**
-   * Asserts the non-interactive graph preview of the entity flyout rendered entity cards, none of
-   * which shows an AI summary.
+   * Asserts the non-interactive graph preview rendered entity cards (so an absent element means
+   * something), none of which contains an element with the given test subject.
    */
+  private async assertPreviewEntityCardsLack(testSubject: string): Promise<void> {
+    await this.retry.try(async () => {
+      const preview = await this.testSubjects.find(GRAPH_PREVIEW_CONTENT_TEST_ID);
+      const entityCards = await preview.findAllByTestSubject(GRAPH_ENTITY_NODE_TEST_ID);
+      expect(entityCards.length).to.be.greaterThan(0);
+    });
+    const preview = await this.testSubjects.find(GRAPH_PREVIEW_CONTENT_TEST_ID);
+    const matches = await preview.findAllByTestSubject(testSubject, TOOLBAR_FIND_TIMEOUT);
+    expect(matches.length).to.be(0);
+  }
+
+  /** Asserts none of the entity cards of the graph preview shows an AI summary. */
   async assertPreviewHasNoAiSummary(): Promise<void> {
-    await this.retry.try(async () => {
-      const preview = await this.testSubjects.find(GRAPH_PREVIEW_CONTENT_TEST_ID);
-      const entityCards = await preview.findAllByTestSubject(GRAPH_ENTITY_NODE_TEST_ID);
-      expect(entityCards.length).to.be.greaterThan(0);
-    });
-    const preview = await this.testSubjects.find(GRAPH_PREVIEW_CONTENT_TEST_ID);
-    const aiSummaries = await preview.findAllByTestSubject(
-      GRAPH_NODE_ENTITY_AI_SUMMARY_ID,
-      TOOLBAR_FIND_TIMEOUT
-    );
-    expect(aiSummaries.length).to.be(0);
+    await this.assertPreviewEntityCardsLack(GRAPH_NODE_ENTITY_AI_SUMMARY_ID);
   }
 
-  /**
-   * Asserts the non-interactive graph preview of the entity flyout rendered entity cards, none of
-   * which shows the flyout header badge row.
-   */
+  /** Asserts none of the entity cards of the graph preview shows the flyout header badge row. */
   async assertPreviewHasNoHeaderBadges(): Promise<void> {
-    await this.retry.try(async () => {
-      const preview = await this.testSubjects.find(GRAPH_PREVIEW_CONTENT_TEST_ID);
-      const entityCards = await preview.findAllByTestSubject(GRAPH_ENTITY_NODE_TEST_ID);
-      expect(entityCards.length).to.be.greaterThan(0);
-    });
-    const preview = await this.testSubjects.find(GRAPH_PREVIEW_CONTENT_TEST_ID);
-    const rows = await preview.findAllByTestSubject(
-      GRAPH_ENTITY_NODE_BADGES_ROW_ID,
-      TOOLBAR_FIND_TIMEOUT
-    );
-    expect(rows.length).to.be(0);
+    await this.assertPreviewEntityCardsLack(GRAPH_ENTITY_NODE_BADGES_ROW_ID);
   }
 
-  /**
-   * Asserts the non-interactive graph preview of the entity flyout rendered entity cards, none of
-   * which shows the "Risk score" section.
-   */
+  /** Asserts none of the entity cards of the graph preview shows the "Risk score" section. */
   async assertPreviewHasNoRiskScoreSection(): Promise<void> {
-    await this.retry.try(async () => {
-      const preview = await this.testSubjects.find(GRAPH_PREVIEW_CONTENT_TEST_ID);
-      const entityCards = await preview.findAllByTestSubject(GRAPH_ENTITY_NODE_TEST_ID);
-      expect(entityCards.length).to.be.greaterThan(0);
-    });
-    const preview = await this.testSubjects.find(GRAPH_PREVIEW_CONTENT_TEST_ID);
-    const sections = await preview.findAllByTestSubject(
-      GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID,
-      TOOLBAR_FIND_TIMEOUT
-    );
-    expect(sections.length).to.be(0);
+    await this.assertPreviewEntityCardsLack(GRAPH_ENTITY_NODE_RISK_SCORE_SECTION_ID);
   }
 
   async assertPreviewPanelGroupedItemTitleTextNumber(expected: number): Promise<void> {

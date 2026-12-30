@@ -1016,7 +1016,10 @@ export const EntityCardNode = memo<NodeProps>((props: NodeProps) => {
   const riskNode = { interactive, count, riskScore, documentsData, isOrigin };
   const singleEntityRisk = getDisplayedEntityRisk(riskNode);
   const cardWidth = getEntityNodeWidth(riskNode);
-  const entityBadges = getDisplayedEntityBadges({ interactive, count, documentsData, isOrigin });
+  const entityBadges = useMemo(
+    () => getDisplayedEntityBadges({ interactive, count, documentsData, isOrigin }),
+    [interactive, count, documentsData, isOrigin]
+  );
 
   // Sub type: taken from the first document's entity (only meaningful for single nodes).
   const subType = documentsData?.[0]?.entity?.sub_type ?? undefined;

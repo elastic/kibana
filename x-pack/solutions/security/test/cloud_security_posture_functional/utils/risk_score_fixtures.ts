@@ -91,7 +91,7 @@ export const createRiskScoreFixtures = ({
   }: SeedReferenceScoreOptions): Promise<void> => {
     const { _id: documentId } = await es.index({
       index: RISK_SCORE_INDEX,
-      // Data streams only accept `create` operations.
+      // `create` also works when the risk engine made this a data stream, which only accepts it.
       op_type: 'create',
       document: {
         '@timestamp': timestamp.toISOString(),
