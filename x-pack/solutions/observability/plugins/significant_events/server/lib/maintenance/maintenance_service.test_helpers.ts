@@ -285,6 +285,8 @@ export function makeService(params?: {
   knowledgeIndicatorCounts?: Partial<Record<KnowledgeIndicatorType, number>>;
   ownedRuleIdsBySource?: Record<string, string[]>;
   dataStreams?: Record<string, number>;
+  /** `xpack.significantEvents.discovery.enabled` (default: true). */
+  isDiscoveryEnabled?: boolean;
 }) {
   const soClient = makeSoClient();
   // `null` models the alerting v2 plugin being unavailable.
@@ -457,6 +459,7 @@ export function makeService(params?: {
   // No `globalAsScopedToClient`: continuous onboarding is a space setting, so a
   // leftover global read or write fails the test.
   const server = {
+    isDiscoveryEnabled: params?.isDiscoveryEnabled ?? true,
     core: {
       savedObjects,
       dataStreams: { initializeClient },

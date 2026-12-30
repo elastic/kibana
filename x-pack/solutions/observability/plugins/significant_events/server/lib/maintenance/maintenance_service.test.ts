@@ -42,6 +42,14 @@ describe('SignificantEventsMaintenanceService', () => {
           continuousOnboardingEnabled: false,
           scheduledDiscoveryEnabled: false,
         },
+        discoveryCreatesRules: true,
+      });
+    });
+
+    it('reports that Discovery creates no rules with the key off', async () => {
+      const { service } = makeService({ isDiscoveryEnabled: false });
+      await expect(service.getStatus({ request: REQUEST })).resolves.toMatchObject({
+        discoveryCreatesRules: false,
       });
     });
 

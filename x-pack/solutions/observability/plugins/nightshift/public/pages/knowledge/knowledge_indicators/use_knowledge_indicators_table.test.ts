@@ -81,6 +81,10 @@ jest.mock('../../../data/knowledge_indicators/use_invalidate_promote_queries', (
   useInvalidatePromoteRelatedQueries: () => mockInvalidatePromoteRelatedQueries,
 }));
 
+jest.mock('../../../data/maintenance/use_significant_events_maintenance', () => ({
+  useDiscoveryCreatesRules: () => true,
+}));
+
 const mockDeleteKnowledgeIndicatorsInBulk = jest.fn();
 let mockIsDeleting = false;
 

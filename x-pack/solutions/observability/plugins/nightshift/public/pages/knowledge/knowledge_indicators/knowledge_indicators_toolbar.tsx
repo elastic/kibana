@@ -36,8 +36,8 @@ import {
   RESTORE_SELECTED_LABEL,
   TABLE_LABEL,
   CANNOT_EXCLUDE_SELECTION_TOOLTIP,
-  PROMOTE_SELECTED_LABEL,
 } from './translations';
+import { useQueryLinkCopy } from './query_link_copy';
 
 const searchBarStyle = css`
   width: 100%;
@@ -118,6 +118,7 @@ export function KnowledgeIndicatorsToolbar({
   canManage,
 }: KnowledgeIndicatorsToolbarProps) {
   const isMobile = useIsMobile();
+  const copy = useQueryLinkCopy();
 
   return (
     <>
@@ -265,7 +266,7 @@ export function KnowledgeIndicatorsToolbar({
                     isLoading={isBulkPromoteInProgress}
                     onClick={onBulkPromote}
                   >
-                    {PROMOTE_SELECTED_LABEL}
+                    {copy.bulkAction}
                   </EuiButtonEmpty>
                 </EuiToolTip>
               </EuiFlexItem>

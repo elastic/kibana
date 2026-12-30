@@ -10,7 +10,10 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, useQuery } from '@kbn/react-query';
 import type { SignificantEventsMaintenanceSummary } from '@kbn/significant-events-plugin/common';
 import { useKibana } from '../../hooks/use_kibana';
-import { useSignificantEventsMaintenanceActions } from './use_significant_events_maintenance';
+import {
+  useDiscoveryCreatesRules,
+  useSignificantEventsMaintenanceActions,
+} from './use_significant_events_maintenance';
 
 jest.mock('../../hooks/use_kibana');
 
@@ -204,4 +207,39 @@ describe('Significant Events maintenance actions', () => {
       }
     }
   );
+});
+
+describe('useDiscoveryCreatesRules', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(useKibana).mockReturnValue({
+      services: { significantEvents: { significantEventsRepositoryClient: { fetch } } },
+    } as never);
+  });
+
+  const render = () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return renderHook(() => useDiscoveryCreatesRules(), {
+      wrapper: ({ children }: { children: React.ReactNode }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      ),
+    });
+  };
+
+  it('keeps the promote copy while the status loads and from a node that predates the field', async () => {
+    fetch.mockResolvedValueOnce({ state: 'enabled' });
+    const { result } = render();
+
+    expect(result.current).toBe(true);
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    await act(async () => {});
+    expect(result.current).toBe(true);
+  });
+
+  it('reports a space where Discovery creates no rules', async () => {
+    fetch.mockResolvedValueOnce({ state: 'enabled', discoveryCreatesRules: false });
+    const { result } = render();
+
+    await waitFor(() => expect(result.current).toBe(false));
+  });
 });

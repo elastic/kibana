@@ -56,8 +56,8 @@ import {
   DELETE_LABEL,
   EXCLUDE_LABEL,
   RESTORE_LABEL,
-  PROMOTE_LABEL,
 } from '../../hooks/use_knowledge_indicator_actions';
+import { useQueryLinkCopy } from '../../query_link_copy';
 import { durabilityMenuItem } from '../durability_menu_item';
 import { useBlocksNewActivity } from '../../../../../data/maintenance/use_significant_events_maintenance';
 import { DeleteTableItemsModal } from '../delete_table_items_modal';
@@ -144,11 +144,15 @@ export function KnowledgeIndicatorDetailsFlyout({
     isMutating: isActionMutating,
   } = useKnowledgeIndicatorActions({ onSuccess: onClose });
   const { blocksActivity, activityBlockTooltip } = useBlocksNewActivity();
+  const copy = useQueryLinkCopy();
 
   const { deleteKnowledgeIndicatorsInBulk, isDeleting: isKIDeleting } =
     useKnowledgeIndicatorsBulkDelete({ onSuccess: onClose });
 
-  const { demoteRules, isPending: isDemoting } = useRulesDemote({ onSuccess: onClose });
+  const { demoteRules, isPending: isDemoting } = useRulesDemote({
+    onSuccess: onClose,
+    toastTitles: copy.unlink,
+  });
 
   const isDeleting = isKIDeleting || isDemoting;
   const isMutating = isActionMutating || isDeleting;
@@ -295,7 +299,7 @@ export function KnowledgeIndicatorDetailsFlyout({
                 promoteQuery(knowledgeIndicator.query.id);
               }}
             >
-              {PROMOTE_LABEL}
+              {copy.action}
             </EuiContextMenuItem>,
           ]
         : []),
@@ -313,21 +317,23 @@ export function KnowledgeIndicatorDetailsFlyout({
           action: NIGHTSHIFT_EBT_ACTIONS.DELETE_KNOWLEDGE_INDICATOR,
           element: NIGHTSHIFT_EBT_ELEMENTS.KNOWLEDGE_INDICATOR_FLYOUT,
         })}
-        icon="trash"
-        color="danger"
+        {...(knowledgeIndicator.rule.backed && copy.unlink
+          ? { icon: 'eyeSlash' }
+          : { icon: 'trash', color: 'danger' as const })}
         disabled={isMutating}
         onClick={() => {
           setIsActionsMenuOpen(false);
           setShowDeleteModal(true);
         }}
       >
-        {DELETE_LABEL}
+        {(knowledgeIndicator.rule.backed && copy.unlink?.action) || DELETE_LABEL}
       </EuiContextMenuItem>,
     ];
   }, [
     activityBlockTooltip,
     blocksActivity,
     canManage,
+    copy,
     isMutating,
     knowledgeIndicator,
     promoteQuery,
@@ -487,7 +493,16 @@ export function KnowledgeIndicatorDetailsFlyout({
       </EuiFlyout>
       {showDeleteModal ? (
         <DeleteTableItemsModal
-          title={isRule ? DELETE_RULE_MODAL_TITLE : DELETE_KI_MODAL_TITLE}
+          title={
+            isRule ? (copy.unlink?.modalTitle ?? DELETE_RULE_MODAL_TITLE) : DELETE_KI_MODAL_TITLE
+          }
+          {...(isRule &&
+            copy.unlink && {
+              reversibleAction: {
+                confirmLabel: copy.unlink.confirm,
+                consequence: copy.unlink.consequence,
+              },
+            })}
           items={[knowledgeIndicator]}
           onCancel={() => setShowDeleteModal(false)}
           onConfirm={handleDeleteConfirm}

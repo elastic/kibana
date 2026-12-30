@@ -22,8 +22,8 @@ import {
   DELETE_LABEL,
   EXCLUDE_LABEL,
   RESTORE_LABEL,
-  PROMOTE_LABEL,
 } from '../../hooks/use_knowledge_indicator_actions';
+import { useQueryLinkCopy } from '../../query_link_copy';
 import { durabilityMenuItem } from '../durability_menu_item';
 import { useBlocksNewActivity } from '../../../../../data/maintenance/use_significant_events_maintenance';
 import {
@@ -41,6 +41,7 @@ export function KnowledgeIndicatorActionsCell({ knowledgeIndicator, onDeleteRequ
   const { blocksActivity, activityBlockTooltip } = useBlocksNewActivity();
   const { excludeFeature, restoreFeature, promoteQuery, setDurability, isMutating } =
     useKnowledgeIndicatorActions();
+  const copy = useQueryLinkCopy();
 
   const featureActionItems = useMemo(() => {
     if (knowledgeIndicator.kind !== 'feature') {
@@ -150,7 +151,7 @@ export function KnowledgeIndicatorActionsCell({ knowledgeIndicator, onDeleteRequ
           promoteQuery(knowledgeIndicator.query.id);
         }}
       >
-        {PROMOTE_LABEL}
+        {copy.action}
       </EuiContextMenuItem>,
       durabilityMenuItem({
         knowledgeIndicator,
@@ -179,6 +180,7 @@ export function KnowledgeIndicatorActionsCell({ knowledgeIndicator, onDeleteRequ
   }, [
     activityBlockTooltip,
     blocksActivity,
+    copy,
     isMutating,
     knowledgeIndicator,
     onDeleteRequest,

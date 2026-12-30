@@ -17,9 +17,11 @@ import { useQueriesApi } from './use_queries_api';
 
 interface UseRulesDemoteParams {
   onSuccess?: () => void;
+  /** Toast titles; default to the rule deletion ones. */
+  toastTitles?: { successToast: string; errorToast: string };
 }
 
-export function useRulesDemote({ onSuccess }: UseRulesDemoteParams) {
+export function useRulesDemote({ onSuccess, toastTitles }: UseRulesDemoteParams) {
   const {
     services: {
       notifications: { toasts },
@@ -36,12 +38,12 @@ export function useRulesDemote({ onSuccess }: UseRulesDemoteParams) {
       onSuccess?.();
 
       toasts.addSuccess({
-        title: BULK_DELETE_SUCCESS_TOAST_TITLE,
+        title: toastTitles?.successToast ?? BULK_DELETE_SUCCESS_TOAST_TITLE,
       });
     },
     onError: (error) => {
       toasts.addError(error, {
-        title: BULK_DELETE_ERROR_TOAST_TITLE,
+        title: toastTitles?.errorToast ?? BULK_DELETE_ERROR_TOAST_TITLE,
       });
     },
     onSettled: async () => {

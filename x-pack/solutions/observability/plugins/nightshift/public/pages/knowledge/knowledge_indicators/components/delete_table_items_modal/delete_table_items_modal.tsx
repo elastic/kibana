@@ -41,6 +41,8 @@ interface DeleteTableItemsModalProps {
   onCancel: () => void;
   isLoading?: boolean;
   confirmEbtAction?: string;
+  /** An action that can be taken back, such as unlinking a query: no permanent-delete warning. */
+  reversibleAction?: { confirmLabel: string; consequence: string };
 }
 
 export function DeleteTableItemsModal({
@@ -50,6 +52,7 @@ export function DeleteTableItemsModal({
   onCancel,
   isLoading = false,
   confirmEbtAction = NIGHTSHIFT_EBT_ACTIONS.CONFIRM_DELETE_KNOWLEDGE_INDICATORS,
+  reversibleAction,
 }: DeleteTableItemsModalProps) {
   const listItems = useMemo(
     () =>
@@ -85,10 +88,14 @@ export function DeleteTableItemsModal({
         <EuiModalHeaderTitle>{title}</EuiModalHeaderTitle>
       </EuiModalHeader>
       <EuiModalBody>
-        <EuiText>{CONSEQUENCE_MESSAGE}</EuiText>
+        <EuiText>{reversibleAction?.consequence ?? CONSEQUENCE_MESSAGE}</EuiText>
         <EuiSpacer size="m" />
-        <KbnWarningCallout announceOnMount title={WARNING_MESSAGE} />
-        <EuiSpacer size="m" />
+        {reversibleAction ? null : (
+          <>
+            <KbnWarningCallout announceOnMount title={WARNING_MESSAGE} />
+            <EuiSpacer size="m" />
+          </>
+        )}
         <div css={MODAL_TABLE_CSS} aria-label={TABLE_CONTENT_ARIA_LABEL}>
           <EuiDescriptionList type="column" listItems={listItems} compressed />
         </div>
@@ -103,7 +110,7 @@ export function DeleteTableItemsModal({
         </EuiButtonEmpty>
         <EuiButton
           data-test-subj="significantEventsAppDeleteTableItemsModalDeleteButton"
-          color="danger"
+          color={reversibleAction ? 'primary' : 'danger'}
           onClick={onConfirm}
           {...getEbtProps({
             action: confirmEbtAction,
@@ -112,14 +119,17 @@ export function DeleteTableItemsModal({
           isLoading={isLoading}
           fill
         >
-          {i18n.translate('xpack.nightshift.knowledge.deleteTableItemsModal.confirmButtonLabel', {
-            defaultMessage: 'Delete',
-          })}
+          {reversibleAction?.confirmLabel ?? DELETE_BUTTON_LABEL}
         </EuiButton>
       </EuiModalFooter>
     </EuiModal>
   );
 }
+
+const DELETE_BUTTON_LABEL = i18n.translate(
+  'xpack.nightshift.knowledge.deleteTableItemsModal.confirmButtonLabel',
+  { defaultMessage: 'Delete' }
+);
 
 const MODAL_ARIA_LABEL = i18n.translate(
   'xpack.nightshift.knowledge.deleteTableItemsModal.euiModal.deleteTableItemsModalLabel',

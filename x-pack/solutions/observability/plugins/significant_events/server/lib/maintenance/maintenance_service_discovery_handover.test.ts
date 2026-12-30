@@ -93,6 +93,10 @@ describe('SignificantEventsMaintenanceService Discovery handover', () => {
         state: 'enabled',
         handover: { state: 'retired', ruleIds: ['rule-1', 'rule-2'] },
       });
+      // Promoting a query only marks it as watched from now on.
+      await expect(service.getStatus({ request: REQUEST })).resolves.toMatchObject({
+        discoveryCreatesRules: false,
+      });
     });
 
     it('retires a space without workflows management, where no per-space workflow can exist', async () => {

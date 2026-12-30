@@ -117,6 +117,14 @@ export const useBlocksNewActivity = (): {
   return { blocksActivity, isBlocked, isLoading, isError, status, activityBlockTooltip };
 };
 
+/**
+ * Whether this space promotes knowledge indicator queries into Discovery rules, not only watches
+ * them. Reads true until the status is known, so the page reads as it always did. Temporary: goes away
+ * with the legacy Significant Events cleanup.
+ */
+export const useDiscoveryCreatesRules = (): boolean =>
+  useMaintenanceStatus().data?.discoveryCreatesRules ?? true;
+
 /** Maintenance actions share mutation status and invalidate the persisted status query. */
 export const useSignificantEventsMaintenanceActions = () => {
   const {

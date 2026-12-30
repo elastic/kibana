@@ -28,10 +28,8 @@ import {
   BULK_RESTORE_SUCCESS_TOAST_TITLE,
   BULK_RESTORE_PARTIAL_TOAST_TITLE,
   BULK_RESTORE_ERROR_TOAST_TITLE,
-  BULK_PROMOTE_SUCCESS_TOAST_TITLE,
-  BULK_PROMOTE_PARTIAL_TOAST_TITLE,
-  BULK_PROMOTE_ERROR_TITLE,
 } from './translations';
+import { useQueryLinkCopy } from './query_link_copy';
 import { getPromoteSkipReason } from './utils/promote_skip_reason';
 import { useKnowledgeIndicatorsUrlState } from './use_knowledge_indicators_url_state';
 
@@ -48,6 +46,7 @@ export function useKnowledgeIndicatorsTable() {
     useFetchKnowledgeIndicators();
   const { excludeFeaturesInBulk, restoreFeaturesInBulk } = useDiscoveryFeaturesApi();
   const { promote } = useQueriesApi();
+  const copy = useQueryLinkCopy();
   const invalidatePromoteRelatedQueries = useInvalidatePromoteRelatedQueries();
 
   const [selectedKnowledgeIndicators, setSelectedKnowledgeIndicators] = useState<
@@ -217,11 +216,11 @@ export function useKnowledgeIndicatorsTable() {
   const bulkPromoteMutation = useMutation<PromoteResult, Error, string[]>({
     mutationFn: (queryIds) => promote({ queryIds }),
     onSuccess: async (result) => {
-      const skipReason = getPromoteSkipReason(result);
+      const skipReason = getPromoteSkipReason(result, copy);
       if (!skipReason) {
-        toasts.addSuccess({ title: BULK_PROMOTE_SUCCESS_TOAST_TITLE });
+        toasts.addSuccess({ title: copy.bulkSuccessToast });
       } else if (result.promoted > 0) {
-        toasts.addWarning({ title: BULK_PROMOTE_PARTIAL_TOAST_TITLE, text: skipReason });
+        toasts.addWarning({ title: copy.bulkPartialToast, text: skipReason });
       } else {
         toasts.addInfo({ title: skipReason });
       }
@@ -230,7 +229,7 @@ export function useKnowledgeIndicatorsTable() {
       await invalidatePromoteRelatedQueries();
     },
     onError: async (error) => {
-      toasts.addError(getFormattedError(error), { title: BULK_PROMOTE_ERROR_TITLE });
+      toasts.addError(getFormattedError(error), { title: copy.bulkErrorToast });
       // Other sources may have been promoted before this one failed.
       await invalidatePromoteRelatedQueries();
     },

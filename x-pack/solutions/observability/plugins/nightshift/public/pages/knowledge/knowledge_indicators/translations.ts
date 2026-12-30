@@ -170,36 +170,3 @@ export const DELETE_MODAL_TITLE = (count: number) =>
       'Are you sure you want to delete {count, plural, one {this knowledge indicator} other {these knowledge indicators}}?',
     values: { count },
   });
-
-export const PROMOTE_SELECTED_LABEL = i18n.translate(
-  'xpack.nightshift.knowledge.knowledgeIndicators.promoteSelectedLabel',
-  { defaultMessage: 'Promote selected' }
-);
-
-export const BULK_PROMOTE_SUCCESS_TOAST_TITLE = i18n.translate(
-  'xpack.nightshift.knowledge.knowledgeIndicators.bulkPromoteSuccessToastTitle',
-  { defaultMessage: 'Queries promoted' }
-);
-
-export const BULK_PROMOTE_PARTIAL_TOAST_TITLE = i18n.translate(
-  'xpack.nightshift.knowledge.knowledgeIndicators.bulkPromotePartialToastTitle',
-  { defaultMessage: 'Some queries could not be promoted' }
-);
-
-export const BULK_PROMOTE_ERROR_TITLE = i18n.translate(
-  'xpack.nightshift.knowledge.knowledgeIndicators.bulkPromoteErrorTitle',
-  { defaultMessage: 'Failed to promote selected queries' }
-);
-
-export const PROMOTE_QUERY_ALREADY_PROMOTED = i18n.translate(
-  'xpack.nightshift.knowledge.queriesTable.promoteQueryAlreadyPromoted',
-  { defaultMessage: 'Query is already promoted' }
-);
-
-export const NOT_FILTER_ONLY_PROMOTE_DISABLED = i18n.translate(
-  'xpack.nightshift.knowledge.queriesTable.notFilterOnlyPromoteDisabled',
-  {
-    defaultMessage:
-      'Only filter-only queries can be promoted. Rewrite the query as FROM … | WHERE … without other commands.',
-  }
-);

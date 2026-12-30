@@ -75,4 +75,13 @@ export interface SignificantEventsMaintenanceStatus {
    * treat a missing `featureSettings` as "still enabled".
    */
   featureSettingsUnavailable?: boolean;
+  /**
+   * Whether this space promotes knowledge indicator queries into Discovery rules: false once
+   * `xpack.significantEvents.discovery.enabled` is off or the space is handed over to the detection
+   * engine, where promoting a query only marks it as watched. A pause doesn't change it: promoting
+   * is blocked while paused. Absent from a node
+   * that predates it, which reads as true. Temporary: goes away with the legacy Significant Events
+   * cleanup.
+   */
+  discoveryCreatesRules?: boolean;
 }

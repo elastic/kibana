@@ -23,7 +23,7 @@ import {
   useDiscoveryFeaturesApi,
 } from '../../../../data/knowledge_indicators/use_discovery_features_api';
 import { BULK_WRITE_CONFLICT_MESSAGE, getFormattedError } from '../../../../common/errors';
-import { PROMOTE_QUERY_ALREADY_PROMOTED } from '../translations';
+import { useQueryLinkCopy } from '../query_link_copy';
 import { getPromoteSkipReason } from '../utils/promote_skip_reason';
 
 export const KI_ROW_ACTION_MUTATION_KEY = ['ki-row-action'];
@@ -77,6 +77,7 @@ export function useKnowledgeIndicatorActions({
   const { excludeFeaturesInBulk, restoreFeaturesInBulk, setFeaturesDurabilityInBulk } =
     useDiscoveryFeaturesApi();
   const { promote, setQueryDurability } = useQueriesApi();
+  const copy = useQueryLinkCopy();
 
   const invalidateData = useCallback(async () => {
     await Promise.all([
@@ -125,16 +126,16 @@ export function useKnowledgeIndicatorActions({
     onSuccess: async (result) => {
       await invalidateData();
       if (result.promoted > 0) {
-        toasts.addSuccess({ title: PROMOTE_SUCCESS_TOAST });
+        toasts.addSuccess({ title: copy.successToast });
       } else {
         toasts.addInfo({
-          title: getPromoteSkipReason(result) ?? PROMOTE_QUERY_ALREADY_PROMOTED,
+          title: getPromoteSkipReason(result, copy) ?? copy.alreadyLinked,
         });
       }
       onSuccess?.();
     },
     onError: (error) => {
-      toasts.addError(getFormattedError(error), { title: PROMOTE_ERROR_TOAST });
+      toasts.addError(getFormattedError(error), { title: copy.errorToast });
     },
   });
 
@@ -193,11 +194,6 @@ export const RESTORE_LABEL = i18n.translate(
   { defaultMessage: 'Restore' }
 );
 
-export const PROMOTE_LABEL = i18n.translate(
-  'xpack.nightshift.knowledge.knowledgeIndicatorActions.promoteLabel',
-  { defaultMessage: 'Promote' }
-);
-
 export const DELETE_LABEL = i18n.translate(
   'xpack.nightshift.knowledge.knowledgeIndicatorActions.deleteLabel',
   {
@@ -233,16 +229,6 @@ const RESTORE_SUCCESS_TOAST = i18n.translate(
 const RESTORE_ERROR_TOAST = i18n.translate(
   'xpack.nightshift.knowledge.knowledgeIndicatorActions.restoreErrorToast',
   { defaultMessage: 'Failed to restore knowledge indicator' }
-);
-
-const PROMOTE_SUCCESS_TOAST = i18n.translate(
-  'xpack.nightshift.knowledge.knowledgeIndicatorActions.promoteSuccessToast',
-  { defaultMessage: 'Knowledge indicator promoted' }
-);
-
-const PROMOTE_ERROR_TOAST = i18n.translate(
-  'xpack.nightshift.knowledge.knowledgeIndicatorActions.promoteErrorToast',
-  { defaultMessage: 'Failed to promote knowledge indicator' }
 );
 
 const MAKE_DURABLE_SUCCESS_TOAST = i18n.translate(

@@ -6,11 +6,12 @@
  */
 
 import type { PromoteResult } from '../../../../data/rules/use_queries_api';
-import { NOT_FILTER_ONLY_PROMOTE_DISABLED } from '../translations';
+import type { QueryLinkCopy } from '../query_link_copy';
 
 /** Why a promotion left queries behind, or `undefined` when it left none. */
-export function getPromoteSkipReason({
-  skipped_ineligible: skippedIneligible,
-}: PromoteResult): string | undefined {
-  return skippedIneligible > 0 ? NOT_FILTER_ONLY_PROMOTE_DISABLED : undefined;
+export function getPromoteSkipReason(
+  { skipped_ineligible: skippedIneligible }: PromoteResult,
+  { ineligible }: Pick<QueryLinkCopy, 'ineligible'>
+): string | undefined {
+  return skippedIneligible > 0 ? ineligible : undefined;
 }

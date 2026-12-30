@@ -931,6 +931,8 @@ export const createSignificantEventsMaintenanceService = ({
       const liveSettings = {
         ...(featureSettingsStatus ? { featureSettings: featureSettingsStatus } : {}),
         ...(featureSettingsUnavailable ? { featureSettingsUnavailable: true } : {}),
+        discoveryCreatesRules:
+          server.isDiscoveryEnabled && normalizeHandover(existing?.handover).state === 'active',
       };
       if (!existing) {
         return { state: DEFAULT_MAINTENANCE_STATE, ...liveSettings };
