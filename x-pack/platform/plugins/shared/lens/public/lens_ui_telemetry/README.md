@@ -31,20 +31,28 @@ No query text, field or index names are sent.
 
 ### Funnel analysis
 
-In `ebt-kibana-browser`, `properties` is mapped as `flattened`, so every value is a keyword. Steps can be correlated per `context.sessionId`.
+In `ebt-kibana-browser`, `properties` is mapped as `flattened`, so every value is a keyword and ES|QL can't read `properties.event_name` directly. ES|QL can read `properties` as a JSON string, so extract the field with `DISSECT`. Discover (KQL) and Query DSL read the flattened sub-fields natively. Steps can be correlated per `context.session_id`.
 
 ```esql
 FROM ebt-kibana-browser
 | WHERE event_type == "lens_esql_conversion"
-| STATS events = COUNT(*) BY properties.event_name
+| EVAL p = TO_STRING(properties)
+| DISSECT p "%{}\"event_name\":\"%{step}\"%{}"
+| STATS events = COUNT(*) BY step
+| SORT events DESC
 ```
 
 ```esql
 FROM ebt-kibana-browser
-| WHERE event_type == "lens_esql_conversion" AND properties.event_name == "unavailable"
-| STATS events = COUNT(*) BY properties.failure_reason
+| WHERE event_type == "lens_esql_conversion"
+| EVAL p = TO_STRING(properties)
+| DISSECT p "%{}\"event_name\":\"unavailable\"%{}\"failure_reason\":\"%{reason}\"%{}"
+| WHERE reason IS NOT NULL
+| STATS events = COUNT(*) BY reason
 | SORT events DESC
 ```
+
+The second query relies on the keys being sorted alphabetically in the serialized object (`event_name` before `failure_reason`), which is how the flattened field is returned.
 
 ### Checking the events locally
 
