@@ -154,7 +154,7 @@ The **Global** tab of the SLO settings page, or `PUT /api/observability/slo_sett
 
 The default rounding is measured once, when the rounding schedule is created, stored in the global settings saved object as `internal.defaultRounding`, and not measured again: the documents written per day over the latest 7 complete UTC days, summed across the dated SLI indices of every `v3.x` version. Below 6M documents per day it is monthly, below 27M weekly, and daily above. When the volume cannot be measured, it is monthly.
 
-A rounding change applies from the next UTC day, or from the start of the pending segment when there is one (see [Rounding schedule](#rounding-schedule)): the PUT runs the `slo:resources-reconcile-task` task soon, and its hourly run is the fallback. `GET /api/observability/slo_settings/global` returns the rounding schedule in `sliIndexRounding.schedule`.
+A rounding change applies from the first UTC midnight at least 5 minutes away, or from the start of the pending segment when it is at least 5 minutes away (see [Rounding schedule](#rounding-schedule)). The PUT waits for the resource installer lock (up to 30 seconds, like the startup install), saves the settings and converges the rounding schedule and the routing pipeline under it, and answers with the converged schedule. It answers 503 and saves nothing when the lock stays held, and 409 and saves nothing when the schedule is full (100 segments) and the rounding needs a new segment. When the convergence fails after the save, the PUT answers 503, asks `slo:resources-reconcile-task` to run soon, and the hourly run stays the fallback. `GET /api/observability/slo_settings/global` returns the rounding schedule in `sliIndexRounding.schedule`.
 
 ### Sizing guidance
 
@@ -164,9 +164,12 @@ An SLI document is about 130 bytes. A shard of ~50 GB holds ~390M documents, so 
 
 The rounding schedule is an ordered list of segments: `{ from, rounding }`. A document goes to the dated index of the last segment whose `from` is at or before its `@timestamp`. A segment in effect never changes, so a rollup bucket rewritten by a transform lands in the index of the original document, and reads across `.slo-observability.sli-v3*` never count it twice:
 
-- a rounding change adds a segment starting at the next UTC day;
-- a pending segment (starting in the future) is changed in place, keeping its start;
-- a pending segment is dropped when the rounding returns to the rounding in effect.
+- a rounding change adds a segment starting at the first UTC midnight at least 5 minutes away, which leaves the routing pipeline time to follow;
+- a pending segment starting at least 5 minutes away is changed in place, keeping its start;
+- such a pending segment is dropped when the rounding returns to the rounding in effect;
+- a pending segment starting within 5 minutes counts as in effect.
+
+When the routing pipeline update fails after a schedule write, the installer restores the previous schedule with a version-checked write and renders the pipeline from it again, so both keep the previous rounding until the next run.
 
 The resource installer is the only writer of the schedule, kept in the global SLO settings saved object. It is created once:
 
@@ -186,7 +189,7 @@ The `slo:resources-reconcile-task` task migrates the existing per-SLO SLI pipeli
 
 ### Release note
 
-SLI rollup data is now written to monthly indices by default instead of daily ones (since 9.3.0), which cuts the number of SLO shards. Existing daily indices keep being used until the first UTC month start at least 7 days after the upgrade. SLO global admins can choose a monthly, weekly or daily rounding on the Global tab of the SLO settings page or with the global SLO settings API; a change applies from the next UTC day to every SLO, without a reset.
+SLI rollup data is now written to monthly indices by default instead of daily ones (since 9.3.0), which cuts the number of SLO shards. Existing daily indices keep being used until the first UTC month start at least 7 days after the upgrade. SLO global admins can choose a monthly, weekly or daily rounding on the Global tab of the SLO settings page or with the global SLO settings API; a change applies from the first UTC midnight at least 5 minutes away to every SLO, without a reset.
 
 ## SLI retention
 

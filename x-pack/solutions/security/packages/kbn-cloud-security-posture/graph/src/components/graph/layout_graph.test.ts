@@ -6,9 +6,13 @@
  */
 
 import type { Node, Edge } from '@xyflow/react';
-import type { NodeViewModel, EdgeViewModel } from '../types';
+import type { NodeViewModel, EdgeViewModel, EntityNodeViewModel } from '../types';
 import { layoutGraph } from './layout_graph';
-import { ENTITY_NODE_TOTAL_HEIGHT, ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT } from '../constants';
+import {
+  ENTITY_NODE_TOTAL_HEIGHT,
+  ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT,
+  ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT,
+} from '../constants';
 
 describe('layoutGraph', () => {
   describe('fan-out scenario (one label → multiple targets)', () => {
@@ -426,11 +430,12 @@ describe('layoutGraph', () => {
 
     /**
      * actor -> label -> two targets; returns the vertical gap between the two targets.
-     * `nodeOverrides` are applied to the targets that carry a summary.
+     * `nodeOverrides` are applied to the targets that carry a summary, `targetData` to each target.
      */
     const getTargetsGap = (
       aiSummaryByTarget: Record<'target1' | 'target2', boolean>,
-      nodeOverrides: { interactive?: boolean; count?: number } = { interactive: true }
+      nodeOverrides: { interactive?: boolean; count?: number } = { interactive: true },
+      targetData: Partial<Record<'target1' | 'target2', Partial<EntityNodeViewModel>>> = {}
     ): number => {
       const entity = (id: 'target1' | 'target2'): Node<NodeViewModel> => ({
         id,
@@ -448,6 +453,7 @@ describe('layoutGraph', () => {
                 documentsData: [{ id, type: 'entity', entity: { aiSummary: AI_SUMMARY } }],
               }
             : {}),
+          ...targetData[id],
         },
       });
       const nodes: Array<Node<NodeViewModel>> = [
@@ -497,6 +503,51 @@ describe('layoutGraph', () => {
       const baseline = getTargetsGap({ target1: false, target2: false });
 
       expect(getTargetsGap({ target1: true, target2: true }, overrides)).toBe(baseline);
+    });
+
+    const ORIGIN_WITH_RISK: Partial<EntityNodeViewModel> = {
+      interactive: true,
+      isOrigin: true,
+      riskScore: { min: 72, max: 72 },
+    };
+
+    it('reserves ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT more for an origin node with a risk score', () => {
+      const baseline = getTargetsGap({ target1: false, target2: false });
+
+      expect(
+        getTargetsGap({ target1: false, target2: false }, undefined, { target1: ORIGIN_WITH_RISK })
+      ).toBe(baseline + ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT / 2);
+    });
+
+    it('reserves both the risk score section and the AI summary panel when the card shows both', () => {
+      const baseline = getTargetsGap({ target1: false, target2: false });
+
+      expect(
+        getTargetsGap({ target1: true, target2: true }, undefined, {
+          target1: ORIGIN_WITH_RISK,
+          target2: ORIGIN_WITH_RISK,
+        })
+      ).toBe(
+        baseline +
+          ENTITY_NODE_WITH_AI_SUMMARY_TOTAL_HEIGHT -
+          ENTITY_NODE_TOTAL_HEIGHT +
+          ENTITY_NODE_RISK_SCORE_SECTION_HEIGHT
+      );
+    });
+
+    it.each([
+      ['not interactive', { ...ORIGIN_WITH_RISK, interactive: false }],
+      ['neither the origin nor carrying risk details', { ...ORIGIN_WITH_RISK, isOrigin: false }],
+      ['without a risk score', { ...ORIGIN_WITH_RISK, riskScore: undefined }],
+    ])('keeps the regular reservation for a node %s', (_label, data) => {
+      const baseline = getTargetsGap({ target1: false, target2: false });
+
+      expect(
+        getTargetsGap({ target1: false, target2: false }, undefined, {
+          target1: data,
+          target2: data,
+        })
+      ).toBe(baseline);
     });
   });
 

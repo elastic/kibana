@@ -7,6 +7,7 @@
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { AuditLogger } from '@kbn/core-security-server';
+import { MAX_SEARCHABLE_AI_INDICES } from '../../common/constants';
 import type {
   AiIndexItem,
   AiIndexReadScope,
@@ -68,16 +69,24 @@ export class AiIndexDataReadService implements AiIndexDataReadServiceApi {
       esClient: ElasticsearchClient;
       spaceId: string;
       auditLogger: AuditLogger;
-      aiIndexService: Pick<AiIndexService, 'get' | 'list' | 'listByIds'>;
+      aiIndexService: Pick<AiIndexService, 'get' | 'list' | 'listByIds' | 'listSearchTargets'>;
       logger: Logger;
       isMemoryEnabled: () => Promise<boolean>;
     }
   ) {}
 
   async query(request: QueryAiIndicesRequest): Promise<QueryAiIndicesResponse> {
-    const { esClient, spaceId, auditLogger, aiIndexService } = this.deps;
+    const { esClient, spaceId, auditLogger, aiIndexService, logger } = this.deps;
     try {
-      const aiIndexDests = (await aiIndexService.list(spaceId)).map(({ dest }) => dest);
+      const aiIndices = await aiIndexService.listSearchTargets(spaceId, {
+        size: MAX_SEARCHABLE_AI_INDICES,
+      });
+      if (aiIndices.length >= MAX_SEARCHABLE_AI_INDICES) {
+        logger.warn(
+          `Space '${spaceId}' reached the limit of ${MAX_SEARCHABLE_AI_INDICES} searchable AI indices. Queries on any beyond the limit can return inactive, expired or superseded Knowledge Indicators.`
+        );
+      }
+      const aiIndexDests = aiIndices.map(({ dest }) => dest);
       const response = await queryAiIndices({ esClient, spaceId, aiIndexDests, ...request });
       auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.QUERY }));
       return response;

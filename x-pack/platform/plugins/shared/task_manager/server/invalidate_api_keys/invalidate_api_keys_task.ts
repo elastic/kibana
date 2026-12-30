@@ -16,7 +16,11 @@ import type { KibanaRequest } from '@kbn/core/server';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-shared';
 import type { TaskScheduling } from '../task_scheduling';
 import type { TaskTypeDictionary } from '../task_type_dictionary';
-import { INVALIDATE_API_KEY_SO_NAME, TASK_SO_NAME } from '../saved_objects';
+import {
+  EXECUTION_CREDENTIAL_SO_NAME,
+  INVALIDATE_API_KEY_SO_NAME,
+  TASK_SO_NAME,
+} from '../saved_objects';
 import type { TaskManagerStartContract } from '..';
 import type { TaskManagerPluginsStart } from '../plugin';
 import { runInvalidate } from './lib';
@@ -123,6 +127,7 @@ export function taskRunner(opts: InvalidateApiKeysTaskRunnerOpts) {
           const savedObjectsClient = savedObjects.createInternalRepository([
             INVALIDATE_API_KEY_SO_NAME,
             TASK_SO_NAME,
+            EXECUTION_CREDENTIAL_SO_NAME,
           ]);
 
           const result = await runInvalidate({
@@ -146,6 +151,14 @@ export function taskRunner(opts: InvalidateApiKeysTaskRunnerOpts) {
               {
                 type: TASK_SO_NAME,
                 apiKeyAttributePath: `${TASK_SO_NAME}.attributes.userScope.uiamApiKeyId`,
+              },
+              {
+                type: EXECUTION_CREDENTIAL_SO_NAME,
+                apiKeyAttributePath: `${EXECUTION_CREDENTIAL_SO_NAME}.attributes.apiKeys.esKeyId`,
+              },
+              {
+                type: EXECUTION_CREDENTIAL_SO_NAME,
+                apiKeyAttributePath: `${EXECUTION_CREDENTIAL_SO_NAME}.attributes.apiKeys.uiamKeyId`,
               },
             ],
           });

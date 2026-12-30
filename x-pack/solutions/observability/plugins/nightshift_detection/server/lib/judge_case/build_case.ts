@@ -187,12 +187,24 @@ const toSignalView = (signal: CaseSignal): CaseSignalView => {
 export const buildCase = (params: BuildCaseParams): BuiltCase => {
   const { kind, signal } = params;
 
-  const { ki_id: kiId } = signal.data.details;
+  const {
+    details: { ki_id: kiId },
+    evidence_series_esql: seriesQuery,
+    evidence_history_esql: historyQuery,
+    evidence_history_start_esql: dataStartQuery,
+    bucket_start: bucketStart,
+  } = signal.data;
   const planned: CaseEvidence[] = [
     {
       id: SIGNAL_EVIDENCE_ID,
       ...(typeof kiId === 'string' ? { ki_id: kiId } : {}),
       query: signal.data.evidence_esql,
+      ...(seriesQuery === undefined
+        ? {}
+        : { series: { query: seriesQuery, split_at: new Date(bucketStart).toISOString() } }),
+      ...(historyQuery === undefined || dataStartQuery === undefined
+        ? {}
+        : { history: { query: historyQuery, data_start_query: dataStartQuery } }),
     },
   ];
   const plannedQueries = new Map([[signal.data.evidence_esql, SIGNAL_EVIDENCE_ID]]);

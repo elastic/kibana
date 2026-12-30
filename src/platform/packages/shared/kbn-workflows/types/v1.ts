@@ -395,6 +395,8 @@ export type WorkflowExecutionListItemDto = Omit<
 > & {
   tags?: string[];
   managed?: boolean;
+  /** Display name of `executedBy` captured at trigger time from `executedByUser.name`. */
+  executedByName?: string;
 };
 
 export interface WorkflowExecutionListDto {
@@ -693,6 +695,8 @@ export interface ConnectorInstance {
   name: string;
   isPreconfigured: boolean;
   isDeprecated: boolean;
+  /** Undefined when not known; empty when no actions are available. */
+  supportedSubActions?: string[];
   config?: ConnectorInstanceConfig;
   connectorType?: string;
   isInferenceEndpoint?: boolean;

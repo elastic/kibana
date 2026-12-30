@@ -2711,6 +2711,7 @@ src/platform/packages/shared/kbn-connector-specs/src/auth_types/duo_hmac* @elast
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/gcp_jwt_helpers* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/gcp_service_account* @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/auth_types/oauth_password* @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/auth_types/webhook.* @elastic/workflows-eng
 
 ## EARS
 x-pack/platform/plugins/shared/actions/server/lib/ears @elastic/workchat-eng
@@ -2781,6 +2782,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/brave_search/** @elas
 src/platform/packages/shared/kbn-connector-specs/src/specs/buildkite/** @elastic/nightshift
 src/platform/packages/shared/kbn-connector-specs/src/specs/cato/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/censys/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/check_point_firewall/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisa_kev/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_duo/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/cisco_fmc/** @elastic/workflows-eng
@@ -2835,6 +2837,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/mongodb/** @elastic/w
 src/platform/packages/shared/kbn-connector-specs/src/specs/mysql/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/netskope/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/notion/** @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/nvd/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/okta/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/one_drive/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/argocd/** @elastic/nightshift
@@ -2845,9 +2848,11 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/oracle/** @elastic/wo
 src/platform/packages/shared/kbn-connector-specs/src/specs/outlook/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/pagerduty/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/palo_alto_ngfw/** @elastic/sec-data-signals
+src/platform/packages/shared/kbn-connector-specs/src/specs/palo_alto_scm/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/pingone/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/postgresql/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/prometheus/** @elastic/nightshift
+src/platform/packages/shared/kbn-connector-specs/src/specs/qualys/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/redis/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/salesforce/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/sentinelone/** @elastic/workflows-eng
@@ -2869,6 +2874,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/threatq/** @elastic/w
 src/platform/packages/shared/kbn-connector-specs/src/specs/trello/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/trend_vision_one/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/unifi/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/upwind/** @elastic/sec-data-signals
 src/platform/packages/shared/kbn-connector-specs/src/specs/urlscan_io/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/urlvoid/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/virustotal/** @elastic/workflows-eng
@@ -3381,12 +3387,14 @@ x-pack/solutions/security/plugins/security_solution/common/workflows/alert_analy
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/schemas/hunt @elastic/security-investigations
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/schemas/components/hunt.* @elastic/security-investigations
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/workers/continuous_threat_hunt @elastic/security-investigations
-/x-pack/solutions/security/plugins/alertzero/common/hunt_coordinator_result_attachment_schema.ts @elastic/security-investigations
-/x-pack/solutions/security/plugins/alertzero/common/step_types/package_report.* @elastic/security-investigations
+/x-pack/solutions/security/plugins/alertzero/common/significant_security_event_schema.* @elastic/security-investigations
+/x-pack/solutions/security/plugins/alertzero/common/sse_view/is_executable_hunt_query.* @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/common/workers/continuous_threat_hunt @elastic/security-investigations
+/x-pack/solutions/security/plugins/alertzero/public/agent_builder/attachment_types/significant_security_event @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/public/hooks/hunt @elastic/security-investigations
-/x-pack/solutions/security/plugins/alertzero/public/pages/watches/components/threat_intel_supply_section.* @elastic/security-investigations
+/x-pack/solutions/security/plugins/alertzero/public/workers/continuous_threat_hunt @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/server/agent_builder/attachments/hunt_coordinator_result.* @elastic/security-investigations
+/x-pack/solutions/security/plugins/alertzero/server/agent_builder/attachments/significant_security_event.* @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/server/managed_workflows/hunt @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/server/routes/hunt @elastic/security-investigations
 /x-pack/solutions/security/plugins/alertzero/server/services/threat_intel_supply @elastic/security-investigations
@@ -3404,8 +3412,8 @@ x-pack/solutions/security/plugins/security_solution/server/workflows/alert_analy
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/workers/rule_coverage @elastic/security-detection-engineering
 /x-pack/solutions/security/packages/kbn-alertzero-common/impl/workers/rule_tuning @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/alertzero/common/telemetry/to_detection_rule_type.* @elastic/security-detection-engineering
-/x-pack/solutions/security/plugins/alertzero/public/pages/watches/custom_settings/rule_coverage @elastic/security-detection-engineering
-/x-pack/solutions/security/plugins/alertzero/public/pages/watches/custom_settings/rule_tuning @elastic/security-detection-engineering
+/x-pack/solutions/security/plugins/alertzero/public/workers/rule_coverage @elastic/security-detection-engineering
+/x-pack/solutions/security/plugins/alertzero/public/workers/rule_tuning @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/alertzero/server/managed_workflows/detection_rule_workflows.test.ts @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/alertzero/common/workers/rule_coverage @elastic/security-detection-engineering
 /x-pack/solutions/security/plugins/alertzero/common/workers/rule_tuning @elastic/security-detection-engineering

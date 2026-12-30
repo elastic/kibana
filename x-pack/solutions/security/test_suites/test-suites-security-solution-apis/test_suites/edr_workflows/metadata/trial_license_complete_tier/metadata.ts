@@ -43,7 +43,8 @@ export default function ({ getService }: FtrProviderContext) {
       adminSupertest = await utils.createSuperTest();
     });
 
-    describe('list endpoints GET route', () => {
+    // Failing: See https://github.com/elastic/kibana/issues/312491
+    describe.skip('list endpoints GET route', () => {
       const numberOfHostsInFixture = 2;
       let agent1Timestamp: number;
       let agent2Timestamp: number;

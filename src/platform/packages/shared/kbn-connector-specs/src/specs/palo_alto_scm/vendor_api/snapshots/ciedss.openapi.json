@@ -1,0 +1,322 @@
+{
+  "components": {
+    "responses": {
+      "400_bad_request": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "error": {
+                  "type": "string"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "statusCode": {
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      },
+      "500_internal_error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "properties": {
+                "result": {
+                  "properties": {
+                    "error": {
+                      "properties": {
+                        "error-message": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                },
+                "success": {
+                  "type": "boolean"
+                }
+              },
+              "type": "object"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "attr_based_filter": {
+        "properties": {
+          "attrName": {
+            "enum": [
+              "User Principal Name",
+              "Common-Name",
+              "Name",
+              "Distinguished Name",
+              "SAM Account Name",
+              "Unique Identifier"
+            ],
+            "type": "string"
+          },
+          "attrValue": {
+            "type": "string"
+          },
+          "match": {
+            "enum": [
+              "equal",
+              "textSearch"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "attrName",
+          "attrValue",
+          "match"
+        ],
+        "type": "object"
+      },
+      "check_group_membership": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/list_users_in_particular_group"
+          }
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/attr_based_filter"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "domain_param": {
+        "properties": {
+          "domain": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain"
+        ],
+        "type": "object"
+      },
+      "fetch_all_users_attrs": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/domain_param"
+          },
+          {
+            "$ref": "#/components/schemas/pagination_params"
+          }
+        ],
+        "properties": {
+          "attrs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "useNormalizedAttrs": {
+            "enum": [
+              "True",
+              "False"
+            ],
+            "type": "string"
+          }
+        }
+      },
+      "group_filter": {
+        "properties": {
+          "level": {
+            "enum": [
+              "immediate",
+              "recursive"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "$ref": "#/components/schemas/attr_based_filter"
+          },
+          "type": {
+            "enum": [
+              "group"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "name",
+          "level"
+        ],
+        "type": "object"
+      },
+      "list_all_users_in_domain": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/domain_param"
+          },
+          {
+            "$ref": "#/components/schemas/pagination_params"
+          }
+        ],
+        "properties": {
+          "attrs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "useNormalizedAttrs": {
+            "enum": [
+              "True",
+              "False"
+            ],
+            "type": "string"
+          }
+        }
+      },
+      "list_specific_users": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/fetch_all_users_attrs"
+          }
+        ],
+        "properties": {
+          "name": {
+            "$ref": "#/components/schemas/attr_based_filter"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "list_users_in_particular_group": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/domain_param"
+          },
+          {
+            "$ref": "#/components/schemas/pagination_params"
+          }
+        ],
+        "properties": {
+          "attrs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "filter": {
+            "$ref": "#/components/schemas/group_filter"
+          }
+        },
+        "required": [
+          "filter"
+        ]
+      },
+      "pagination_params": {
+        "properties": {
+          "pageNum": {
+            "type": "integer"
+          },
+          "pageSz": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "title": "CIE Directory Sync Service APIs Mounted on Strata Cloud Manager"
+  },
+  "openapi": "3.0.2",
+  "paths": {
+    "/cie/directory-sync/v1/cache-users": {
+      "post": {
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/list_all_users_in_domain"
+                  },
+                  {
+                    "$ref": "#/components/schemas/list_specific_users"
+                  },
+                  {
+                    "$ref": "#/components/schemas/list_users_in_particular_group"
+                  },
+                  {
+                    "$ref": "#/components/schemas/check_group_membership"
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "result": {
+                      "properties": {
+                        "count": {
+                          "type": "integer"
+                        },
+                        "data": {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "pageNum": {
+                          "type": "integer"
+                        },
+                        "pageSz": {
+                          "type": "integer"
+                        },
+                        "remains": {
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "success": {
+                      "type": "boolean"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/400_bad_request"
+          },
+          "500": {
+            "$ref": "#/components/responses/500_internal_error"
+          }
+        }
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "https://api.sase.paloaltonetworks.com"
+    }
+  ]
+}

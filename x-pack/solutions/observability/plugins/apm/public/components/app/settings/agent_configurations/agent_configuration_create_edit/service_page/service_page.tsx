@@ -5,7 +5,14 @@
  * 2.0.
  */
 
-import { EuiSpacer, EuiFlexGroup, EuiFlexItem, EuiButton, EuiCallOut } from '@elastic/eui';
+import {
+  EuiSpacer,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiButton,
+  EuiIcon,
+  EuiLiveAnnouncer,
+} from '@elastic/eui';
 import React from 'react';
 import { i18n } from '@kbn/i18n';
 import { isString } from 'lodash';
@@ -100,6 +107,14 @@ export function ServicePage({ newConfig, setNewConfig, onClickNext }: Props) {
     }
   );
 
+  const ALL_SERVICES_IMPACT_TRANSLATED = i18n.translate(
+    'xpack.apm.settings.agentConfiguration.all.option.calloutTitle',
+    {
+      defaultMessage:
+        'This configuration change will impact all services, except those that use an OpenTelemetry agent. ',
+    }
+  );
+
   const isAllOptionSelected = newConfig.service.name === ALL_OPTION_VALUE;
   const isSaveButtonDisabled =
     !newConfig.service.name ||
@@ -131,18 +146,22 @@ export function ServicePage({ newConfig, setNewConfig, onClickNext }: Props) {
         dataTestSubj="serviceNameComboBox"
         isInvalid={!isAgentConfigurationSupported}
         error={INCORRECT_SERVICE_NAME_TRANSLATED}
+        helpText={
+          isAllOptionSelected && (
+            <>
+              <EuiLiveAnnouncer>{ALL_SERVICES_IMPACT_TRANSLATED}</EuiLiveAnnouncer>
+              <EuiFlexGroup gutterSize="xs" alignItems="flexStart" responsive={false}>
+                <EuiFlexItem grow={false}>
+                  <EuiIcon type="warning" color="warning" aria-hidden={true} />
+                </EuiFlexItem>
+                <EuiFlexItem data-test-subj="apmServicePageAllServicesHelpText">
+                  {ALL_SERVICES_IMPACT_TRANSLATED}
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            </>
+          )
+        }
       />
-      {isAllOptionSelected && (
-        <EuiCallOut
-          announceOnMount
-          color="warning"
-          iconType="warning"
-          title={i18n.translate('xpack.apm.settings.agentConfiguration.all.option.calloutTitle', {
-            defaultMessage:
-              'This configuration change will impact all services, except those that use an OpenTelemetry agent. ',
-          })}
-        />
-      )}
       {/* Environment options */}
       <FormRowSelect
         title={i18n.translate('xpack.apm.agentConfig.servicePage.environment.title', {
