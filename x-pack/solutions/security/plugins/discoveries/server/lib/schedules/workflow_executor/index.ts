@@ -18,6 +18,7 @@ import {
   buildAlertIdToAttackIdsMap,
   generateAttackDiscoveryAlertHash,
   normalizeAttackDiscovery,
+  getScheduledIndexPattern,
   transformToBaseAlertDocument,
 } from '@kbn/attack-discovery-schedules-common';
 import type { Replacements } from '@kbn/elastic-assistant-common';
@@ -81,7 +82,7 @@ export const workflowExecutor = async ({
   deps: WorkflowExecutorDeps;
   options: AttackDiscoveryExecutorOptions;
 }): Promise<{ state: Record<string, never> }> => {
-  const { params, rule, services, spaceId } = options;
+  const { params, rule, services, spaceId, startedAt } = options;
   const { alertsClient, scopedClusterClient } = services;
 
   if (alertsClient == null) {
@@ -298,8 +299,10 @@ export const workflowExecutor = async ({
             alertInstanceId,
             alertsParams,
             attackDiscovery,
+            index: getScheduledIndexPattern(spaceId),
             publicBaseUrl: deps.publicBaseUrl,
             spaceId,
+            timestamp: startedAt.toISOString(),
           });
 
           const { alertIds, mitreAttackTactics, timestamp } = attackDiscovery;

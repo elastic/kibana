@@ -14,6 +14,7 @@ import type { SecurityTelemetryFtrProviderContext } from '../config.base';
 import { testSubjectIds } from '../constants/test_subject_ids';
 
 const {
+  GRAPH_PREVIEW_CONTENT_TEST_ID,
   GRAPH_PREVIEW_TITLE_LINK_TEST_ID,
   GRAPH_INVESTIGATION_TEST_ID,
   GRAPH_NODE_POPOVER_EXPLORE_RELATED_TEST_ID,
@@ -33,7 +34,10 @@ const {
   GRAPH_IPS_POPOVER_IP_ID,
   GRAPH_IPS_POPOVER_IP_LINK_ID,
   GRAPH_GROUPED_NODE_TEST_ID,
+  GRAPH_ENTITY_NODE_TEST_ID,
   GRAPH_NODE_ENTITY_DETAILS_ID,
+  GRAPH_NODE_ENTITY_AI_SUMMARY_ID,
+  GRAPH_NODE_ENTITY_AI_SUMMARY_VIEW_DETAILS_ID,
   GRAPH_NODE_ENTITY_TAG_TEXT_ID,
   GRAPH_NODE_ENTITY_TAG_COUNT_ID,
   GROUPED_ITEM_TITLE_TEST_ID_TEXT,
@@ -41,6 +45,8 @@ const {
   GROUPED_ITEM_TEST_ID,
   GROUPED_ITEM_ACTOR_TEST_ID,
   GROUPED_ITEM_TARGET_TEST_ID,
+  GROUPED_ITEM_IP_TEST_ID,
+  GROUPED_ITEM_GEO_TEST_ID,
   GROUPED_NODE_PREVIEW_PANEL_CONTENT_BODY_TEST_ID,
   NETWORK_FLYOUT_HEADER_TEXT_TEST_ID,
   FLYOUT_CLOSE_BUTTON_TEST_ID,
@@ -383,6 +389,56 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
     });
   }
 
+  /** Asserts the entity card of the node shows an AI summary containing the expected text. */
+  async assertNodeAiSummary(nodeId: string, expectedText: string): Promise<void> {
+    await this.retry.try(async () => {
+      const node = await this.selectNode(nodeId);
+      const aiSummary = await node.findByTestSubject(GRAPH_NODE_ENTITY_AI_SUMMARY_ID);
+      expect(await aiSummary.getVisibleText()).to.contain(expectedText);
+    });
+  }
+
+  /** Asserts the entity card of the node renders without an AI summary. */
+  async assertNodeHasNoAiSummary(nodeId: string): Promise<void> {
+    // The card has to be rendered before its missing summary means anything.
+    const node = await this.retry.try(async () => await this.selectNode(nodeId));
+    const aiSummaries = await node.findAllByTestSubject(
+      GRAPH_NODE_ENTITY_AI_SUMMARY_ID,
+      TOOLBAR_FIND_TIMEOUT
+    );
+    expect(aiSummaries.length).to.be(0);
+  }
+
+  /** Clicks the "View full summary" link of the AI summary on the entity card of the node. */
+  async clickNodeAiSummaryViewDetails(nodeId: string): Promise<void> {
+    await this.retry.try(async () => {
+      const node = await this.selectNode(nodeId);
+      const viewDetails = await node.findByTestSubject(
+        GRAPH_NODE_ENTITY_AI_SUMMARY_VIEW_DETAILS_ID
+      );
+      await viewDetails.click();
+    });
+    await this.pageObjects.header.waitUntilLoadingHasFinished();
+  }
+
+  /**
+   * Asserts the non-interactive graph preview of the entity flyout rendered entity cards, none of
+   * which shows an AI summary.
+   */
+  async assertPreviewHasNoAiSummary(): Promise<void> {
+    await this.retry.try(async () => {
+      const preview = await this.testSubjects.find(GRAPH_PREVIEW_CONTENT_TEST_ID);
+      const entityCards = await preview.findAllByTestSubject(GRAPH_ENTITY_NODE_TEST_ID);
+      expect(entityCards.length).to.be.greaterThan(0);
+    });
+    const preview = await this.testSubjects.find(GRAPH_PREVIEW_CONTENT_TEST_ID);
+    const aiSummaries = await preview.findAllByTestSubject(
+      GRAPH_NODE_ENTITY_AI_SUMMARY_ID,
+      TOOLBAR_FIND_TIMEOUT
+    );
+    expect(aiSummaries.length).to.be(0);
+  }
+
   async assertPreviewPanelGroupedItemTitleTextNumber(expected: number): Promise<void> {
     await this.retry.try(async () => {
       await this.assertGroupedNodePanelIsOpen();
@@ -435,6 +491,56 @@ export class ExpandedFlyoutGraph extends GenericFtrService<SecurityTelemetryFtrP
     });
     await this.testSubjects.missingOrFail(GROUPED_NODE_PREVIEW_PANEL_CONTENT_BODY_TEST_ID);
     await this.waitGraphIsLoaded();
+  }
+
+  /**
+   * Asserts the grouped items show exactly the expected event or alert rows: the action as the
+   * title, the first source IP and, when given, the country name.
+   */
+  async assertGroupedItemsMetadata(
+    expected: Array<{ title: string; ip: string; country?: string }>
+  ): Promise<void> {
+    await this.retry.try(async () => {
+      await this.assertGroupedNodePanelIsOpen();
+      const groupedItems = await this.testSubjects.findAll(GROUPED_ITEM_TEST_ID);
+
+      const readText = async (item: WebElementWrapper, testSubject: string) => {
+        const elements = await item.findAllByTestSubject(testSubject);
+        return elements.length > 0 ? (await elements[0].getVisibleText()).trim() : '';
+      };
+
+      const actual = [];
+      for (const groupedItem of groupedItems) {
+        actual.push({
+          title:
+            (await readText(groupedItem, GROUPED_ITEM_TITLE_TEST_ID_LINK)) ||
+            (await readText(groupedItem, GROUPED_ITEM_TITLE_TEST_ID_TEXT)),
+          ip: (await readText(groupedItem, GROUPED_ITEM_IP_TEST_ID)).replace(/^IP:\s*/, ''),
+          country: await readText(groupedItem, GROUPED_ITEM_GEO_TEST_ID),
+        });
+      }
+
+      expect(actual.length).to.be(expected.length);
+      // Each expected row consumes a distinct actual row, so one correct row cannot satisfy two
+      // expectations while another row renders without its metadata.
+      const remaining = [...actual];
+      for (const { title, ip, country } of expected) {
+        const index = remaining.findIndex(
+          (item) =>
+            item.title === title &&
+            item.ip === ip &&
+            (country === undefined || item.country.includes(country))
+        );
+        if (index === -1) {
+          throw new Error(
+            `No unmatched grouped item with title "${title}", ip "${ip}"${
+              country ? `, country "${country}"` : ''
+            } in ${JSON.stringify(actual)}`
+          );
+        }
+        remaining.splice(index, 1);
+      }
+    });
   }
 
   async assertGroupedItemActorAndTargetValues(

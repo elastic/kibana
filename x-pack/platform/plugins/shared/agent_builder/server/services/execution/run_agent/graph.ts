@@ -60,7 +60,7 @@ import { stepUpdates, type RunStepUpdate } from './step_state';
 import type { CycleHookRuntime } from './cycle_hooks/cycle_hook_runtime';
 import type { ToolExecutionBuffer } from './run_tracker';
 import type { SubagentTracker } from './subagent_tracker';
-import type { RunAttachmentEvents } from './run_attachment_events';
+import type { RunNoticeEvents } from './run_notice_events';
 import type { ProcessedConversation } from './utils/prepare_conversation';
 import type { IncomingMessages } from './incoming_messages';
 
@@ -84,7 +84,7 @@ export const createAgentGraph = ({
   backgroundExecutionService,
   subagentTracker,
   toolExecutionBuffer,
-  runAttachmentEvents,
+  runNoticeEvents,
   roundId,
   sessionId,
   cacheControl,
@@ -105,7 +105,7 @@ export const createAgentGraph = ({
   subagentTracker?: SubagentTracker;
   /** Buffer of out-of-band tool progress events observed by the runner. */
   toolExecutionBuffer?: ToolExecutionBuffer;
-  runAttachmentEvents?: RunAttachmentEvents;
+  runNoticeEvents?: RunNoticeEvents;
   roundId: string;
   /** Optional session ID forwarded to EIS for prompt-cache scoping. Non-EIS endpoints ignore it. */
   sessionId?: string;
@@ -330,8 +330,6 @@ export const createAgentGraph = ({
       );
     }
 
-    outcome.toolCalls.forEach((toolCall) => toolManager.recordToolUse(toolCall.toolName));
-
     // Snapshot the tracker's creation counter before executing the batch.
     const creationsBefore = subagentTracker?.creationCount() ?? 0;
 
@@ -369,9 +367,10 @@ export const createAgentGraph = ({
     }
 
     const completed = new Set(processed.completedToolCallIds);
-    const attachmentEvents =
-      runAttachmentEvents?.drainToolCalls(outcome.toolCalls.map(({ toolCallId }) => toolCallId)) ??
-      [];
+    const noticeEvents =
+      (await runNoticeEvents?.drainToolCalls(
+        outcome.toolCalls.map(({ toolCallId }) => toolCallId)
+      )) ?? [];
     return {
       steps: updates,
       toolRenderState: processed.renderState,
@@ -380,7 +379,7 @@ export const createAgentGraph = ({
         processed.prompts.length > 0
           ? { type: 'interrupted', prompts: processed.prompts }
           : { type: 'completed' },
-      attachmentEvents,
+      noticeEvents,
     };
   };
 

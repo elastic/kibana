@@ -25,8 +25,11 @@ jest.mock('@grpc/grpc-js', () => {
 const CONVERSATION_ID = 'space__conv-1';
 const REQUEST_ID_HEADER = 'x-cloud-request-id';
 const MKDIRS_PATH = '/sandbox.SandboxService/Mkdirs';
+const FINISH_SESSION_PATH = '/sandbox.SandboxService/FinishSession';
 /** `MkdirsResponse { success: [true] }` */
 const MKDIRS_OK = Buffer.from([0x0a, 0x01, 0x01]);
+/** `FinishSessionResponse { released: true }` */
+const FINISH_SESSION_RELEASED = Buffer.from([0x08, 0x01]);
 /** The deadline of a file RPC in the client, which a test cannot wait for. */
 const FILE_RPC_DEADLINE_MS = 30_000;
 
@@ -59,9 +62,22 @@ describe('SandboxApiClient over a real grpc-js channel', () => {
           responseSerialize: identity,
           responseDeserialize: identity,
         },
+        finishSession: {
+          path: FINISH_SESSION_PATH,
+          requestStream: false,
+          responseStream: false,
+          requestSerialize: identity,
+          requestDeserialize: identity,
+          responseSerialize: identity,
+          responseDeserialize: identity,
+        },
       },
       {
         mkdirs: (
+          call: grpc.ServerUnaryCall<Buffer, Buffer>,
+          callback: grpc.sendUnaryData<Buffer>
+        ) => handler(call, callback),
+        finishSession: (
           call: grpc.ServerUnaryCall<Buffer, Buffer>,
           callback: grpc.sendUnaryData<Buffer>
         ) => handler(call, callback),
@@ -156,5 +172,25 @@ describe('SandboxApiClient over a real grpc-js channel', () => {
       rpc: { statusCode: 'DEADLINE_EXCEEDED' },
     });
     expect(error.rpc.requestId).toBeUndefined();
+  });
+
+  it('sends FinishSessionRequest and decodes FinishSessionResponse over gRPC', async () => {
+    handler.mockImplementation((call, callback) => {
+      call.sendMetadata(metadataWith('req-finish'));
+      callback(null, FINISH_SESSION_RELEASED);
+    });
+
+    await expect(client.finishSession(CONVERSATION_ID, 'eval')).resolves.toMatchObject({
+      value: { released: true },
+      rpc: {
+        requestId: 'req-finish',
+        conversationId: CONVERSATION_ID,
+        method: 'sandbox.SandboxService/FinishSession',
+        statusCode: 'OK',
+      },
+    });
+    const [call] = handler.mock.calls[0];
+    expect(call.request).toEqual(Buffer.from('0a046576616c', 'hex'));
+    expect(call.metadata.get('x-conversation-id')).toEqual([CONVERSATION_ID]);
   });
 });

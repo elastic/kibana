@@ -50,6 +50,7 @@ export async function getSandboxCredentials(
   if (
     !hasSandboxCapableAuth({
       actionTypeId,
+      actionType,
       config,
       secrets: validatedSecrets,
       actionTypeRegistry: context.actionTypeRegistry,

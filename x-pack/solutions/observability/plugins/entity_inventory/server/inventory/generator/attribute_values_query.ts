@@ -13,6 +13,7 @@ import { LAST_SEEN_COLUMN, buildColumns, fieldOfColumn } from './columns';
 import { quoteIdentifier } from './esql_syntax';
 import type { IdentityPlan } from './identity';
 import { resolveIdentityPlan } from './identity';
+import { buildMetricPresenceWherePredicate } from './metrics/metrics';
 import { assertParses } from './parse_guard';
 import { CONTINUATION, INDEX_MODE, TIMESTAMP } from './constants';
 import { assertValidLimit, sourceCommandOf } from './utils';
@@ -34,6 +35,7 @@ export interface AttributeValuesQueryInput {
   selections: AttributeSelections;
   window: TimeWindow;
   limit: number;
+  search?: string;
 }
 
 const VALUE = quoteIdentifier(ATTRIBUTE_VALUE_COLUMN);
@@ -78,6 +80,7 @@ export const buildAttributeValuesQuery = ({
   selections,
   window,
   limit,
+  search,
 }: AttributeValuesQueryInput): GeneratedQuery | undefined => {
   assertValidLimit(limit, 'attribute values query');
   const field = fieldOfColumn(columns, attribute, plan);
@@ -86,15 +89,20 @@ export const buildAttributeValuesQuery = ({
     return undefined;
   }
 
-  const { engine, filter } = plan;
+  const { engine, filter, metrics } = plan;
+  const metricPresencePredicate = buildMetricPresenceWherePredicate(metrics);
   const labelled = labelSteps(plan.attributes.find(({ name }) => name === attribute)?.valueLabels);
   const predicates = [
     ...(engine === 'FROM' ? [`${INDEX_MODE} != "time_series"`] : []),
     `${TIMESTAMP} >= ?from AND ${TIMESTAMP} < ?to`,
     ...(filter !== undefined ? [`(${filter})`] : []),
     identity.presenceFilter,
+    ...(metricPresencePredicate !== undefined ? [metricPresencePredicate] : []),
     ...(attributePredicate.predicate !== undefined ? [attributePredicate.predicate] : []),
   ];
+
+  const searchText = search?.trim().toLowerCase();
+  const searchPredicate = searchText ? ` AND CONTAINS(TO_LOWER(${VALUE}), ?search)` : '';
 
   // The aggregation keeps the query valid under `TS`, which needs one beside `BY`.
   const esql = [
@@ -103,7 +111,7 @@ export const buildAttributeValuesQuery = ({
     `| WHERE ${predicates.join(`${CONTINUATION}AND `)}`,
     `| STATS ${LAST_SEEN} = MAX(${TIMESTAMP}) BY ${VALUE} = TO_STRING(${quoteIdentifier(field)})`,
     ...labelled.steps,
-    `| WHERE ${VALUE} IS NOT NULL AND LENGTH(${VALUE}) > 0 AND LENGTH(${VALUE}) <= ${MAX_FILTER_VALUE_LENGTH}`,
+    `| WHERE ${VALUE} IS NOT NULL AND LENGTH(${VALUE}) > 0 AND LENGTH(${VALUE}) <= ${MAX_FILTER_VALUE_LENGTH}${searchPredicate}`,
     `| KEEP ${VALUE}, ${LAST_SEEN}`,
     `| SORT ${VALUE} ASC`,
     `| LIMIT ${limit}`,
@@ -117,6 +125,7 @@ export const buildAttributeValuesQuery = ({
       { to: window.to },
       ...attributePredicate.params,
       ...labelled.params,
+      ...(searchText ? [{ search: searchText }] : []),
     ],
   };
 };
@@ -127,6 +136,7 @@ export interface AttributeValuesRequest {
   selections: AttributeSelections;
   window: TimeWindow;
   limit: number;
+  search?: string;
 }
 
 /**
@@ -136,12 +146,21 @@ export interface AttributeValuesRequest {
 export const generateAttributeValuesQueries = (
   definition: EntityDefinitionWithoutId,
   plans: QueryPlan[],
-  { attribute, selections, window, limit }: AttributeValuesRequest
+  { attribute, selections, window, limit, search }: AttributeValuesRequest
 ): Array<GeneratedQuery | undefined> => {
   assertValidLimit(limit, 'attribute values query');
   const identity = resolveIdentityPlan(definition);
   const columns = buildColumns(definition, plans, identity);
   return plans.map((plan) =>
-    buildAttributeValuesQuery({ plan, identity, columns, attribute, selections, window, limit })
+    buildAttributeValuesQuery({
+      plan,
+      identity,
+      columns,
+      attribute,
+      selections,
+      window,
+      limit,
+      search,
+    })
   );
 };

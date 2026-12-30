@@ -6,7 +6,6 @@
  */
 
 import type { IRouter, KibanaRequest, Logger } from '@kbn/core/server';
-import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import type {
@@ -44,7 +43,6 @@ export interface ProposalsStartDependencies {
    * can run without it; the privilege checks fail closed when it is absent.
    */
   security?: SecurityPluginStart;
-  spaces?: SpacesPluginStart;
   workflowsExtensions: WorkflowsExtensionsServerPluginStart;
   /** Writes the conversation attachment that surfaces a new proposal in the chat. */
   agentBuilder: AgentBuilderPluginStart;

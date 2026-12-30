@@ -17,9 +17,11 @@ import {
   EuiFlyoutFooter,
   EuiFlyoutHeader,
   EuiForm,
+  EuiFieldNumber,
   EuiFormRow,
   EuiHorizontalRule,
   EuiSelect,
+  EuiSwitch,
   EuiSkeletonText,
   EuiSpacer,
   EuiText,
@@ -33,7 +35,11 @@ import { useAbortableAsync } from '@kbn/react-hooks';
 import { KbnDangerCallout, KbnInfoCallout } from '@kbn/ui-callout';
 import {
   SESSIONS_MAX_CONCURRENCY,
+  SESSIONS_MAX_RETENTION_DAYS,
+  SESSIONS_MIN_RETENTION_DAYS,
+  sameSessionsRetention,
   timeValueSeconds,
+  validateSessionsRetentionDays,
   type SessionsSettings,
   type SessionsSettingsResponse,
 } from '../../../../common/sessions';
@@ -118,13 +124,13 @@ const concurrencyOptions = ({ defaults }: SessionsSettingsResponse) =>
     };
   });
 
-/** What to save: kibana.yml's settings are left out, so they keep following kibana.yml. */
 const toSavedSettings = (
-  { frequency, concurrency }: SessionsSettings,
+  { frequency, concurrency, retention }: SessionsSettings,
   defaults: SessionsSettings
 ): Partial<SessionsSettings> => ({
   ...(sameFrequency(frequency, defaults.frequency) ? {} : { frequency }),
   ...(concurrency === defaults.concurrency ? {} : { concurrency }),
+  ...(sameSessionsRetention(retention, defaults.retention) ? {} : { retention }),
 });
 
 const CancelButton = ({ onClose }: { onClose: () => void }) => (
@@ -182,19 +188,26 @@ function SessionsSettingsForm({
   const { settings, defaults } = loaded;
   const options = frequencyOptions(loaded);
   // The option of a frequency, which may be written another way, e.g. 60s for 1m.
-  const asOption = ({ frequency, concurrency }: SessionsSettings): SessionsSettings => ({
+  const asOption = ({ frequency, concurrency, retention }: SessionsSettings): SessionsSettings => ({
     frequency: options.find(({ value }) => sameFrequency(value, frequency))?.value ?? frequency,
     concurrency,
+    retention,
   });
   const [draft, setDraft] = useState<SessionsSettings>(() => asOption(settings));
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<Error>();
   const isDirty =
     !sameFrequency(draft.frequency, settings.frequency) ||
-    draft.concurrency !== settings.concurrency;
+    draft.concurrency !== settings.concurrency ||
+    !sameSessionsRetention(draft.retention, settings.retention);
+  // Empty reads as NaN rather than 0, so the field can be cleared to type another number.
+  const retentionDaysInvalid =
+    draft.retention.enabled &&
+    validateSessionsRetentionDays(draft.retention.periodDays) !== undefined;
   const isDefault =
     sameFrequency(draft.frequency, defaults.frequency) &&
-    draft.concurrency === defaults.concurrency;
+    draft.concurrency === defaults.concurrency &&
+    sameSessionsRetention(draft.retention, defaults.retention);
 
   const save = async () => {
     setSaving(true);
@@ -269,7 +282,7 @@ function SessionsSettingsForm({
             })}
             helpText={i18n.translate('xpack.digitalExperience.sessions.settings.concurrencyHelp', {
               defaultMessage:
-                'Each query summarizes up to 5,000 sessions. More at once finish busy runs sooner, for more Elasticsearch CPU and memory and about 50 MB more Kibana memory each. With about 300,000 changed sessions a minute, 4 instead of 2 cut a run from about 106 to 77 seconds.',
+                'Each query summarizes up to 5,000 sessions. More at once finish busy runs sooner, for more Elasticsearch CPU and memory and up to about 20 MB more Kibana memory each. With about 300,000 changed sessions a minute, 4 instead of 2 cut a run from about 106 to 77 seconds.',
             })}
           >
             <EuiSelect
@@ -283,6 +296,84 @@ function SessionsSettingsForm({
               onChange={(event) => setDraft({ ...draft, concurrency: Number(event.target.value) })}
             />
           </EuiFormRow>
+          <EuiHorizontalRule margin="m" />
+          <EuiFormRow
+            label={i18n.translate('xpack.digitalExperience.sessions.settings.retentionLabel', {
+              defaultMessage: 'Delete old sessions',
+            })}
+            helpText={i18n.translate('xpack.digitalExperience.sessions.settings.retentionHelp', {
+              defaultMessage:
+                'Off by default, so sessions are kept until you turn this on. Turn it on to delete the sessions that ended longest ago.',
+            })}
+          >
+            <EuiSwitch
+              data-test-subj="digitalExperienceSessionsSettingsRetentionEnabled"
+              label={i18n.translate('xpack.digitalExperience.sessions.settings.retentionSwitch', {
+                defaultMessage: 'Delete sessions older than a set period',
+              })}
+              checked={draft.retention.enabled}
+              onChange={(event) =>
+                setDraft({
+                  ...draft,
+                  retention: {
+                    enabled: event.target.checked,
+                    // A period that is empty or out of range is not shown once this is off, and
+                    // the route turns one down whether or not it deletes, so it goes back to the
+                    // one in force rather than leaving a save that can only fail.
+                    periodDays:
+                      validateSessionsRetentionDays(draft.retention.periodDays) === undefined
+                        ? draft.retention.periodDays
+                        : settings.retention.periodDays,
+                  },
+                })
+              }
+            />
+          </EuiFormRow>
+          {draft.retention.enabled && (
+            <EuiFormRow
+              label={i18n.translate(
+                'xpack.digitalExperience.sessions.settings.retentionDaysLabel',
+                {
+                  defaultMessage: 'Keep sessions for',
+                }
+              )}
+              helpText={i18n.translate(
+                'xpack.digitalExperience.sessions.settings.retentionDaysHelp',
+                {
+                  defaultMessage:
+                    'Sessions are deleted a week at a time, so a session may be kept a few days longer than this.',
+                }
+              )}
+              isInvalid={retentionDaysInvalid}
+              error={i18n.translate(
+                'xpack.digitalExperience.sessions.settings.retentionDaysError',
+                {
+                  defaultMessage: 'Enter a whole number of days between {min} and {max}.',
+                  values: { min: SESSIONS_MIN_RETENTION_DAYS, max: SESSIONS_MAX_RETENTION_DAYS },
+                }
+              )}
+            >
+              <EuiFieldNumber
+                data-test-subj="digitalExperienceSessionsSettingsRetentionDays"
+                min={SESSIONS_MIN_RETENTION_DAYS}
+                max={SESSIONS_MAX_RETENTION_DAYS}
+                isInvalid={retentionDaysInvalid}
+                value={Number.isNaN(draft.retention.periodDays) ? '' : draft.retention.periodDays}
+                append={i18n.translate('xpack.digitalExperience.sessions.settings.retentionDays', {
+                  defaultMessage: 'days',
+                })}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    retention: {
+                      ...draft.retention,
+                      periodDays: event.target.value === '' ? NaN : Number(event.target.value),
+                    },
+                  })
+                }
+              />
+            </EuiFormRow>
+          )}
         </EuiForm>
         <EuiSpacer size="m" />
         <EuiButtonEmpty
@@ -311,7 +402,7 @@ function SessionsSettingsForm({
           <EuiFlexItem grow={false}>
             <EuiButton
               fill
-              isDisabled={!isDirty}
+              isDisabled={!isDirty || retentionDaysInvalid}
               isLoading={saving}
               onClick={save}
               data-test-subj="digitalExperienceSessionsSettingsSave"

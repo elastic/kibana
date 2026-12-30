@@ -8,7 +8,9 @@
       "query": "",
       "start": "",
       "end": "",
-      "timeout": ""
+      "timeout": [
+        "2m"
+      ]
     },
     "methods": [
       "GET",

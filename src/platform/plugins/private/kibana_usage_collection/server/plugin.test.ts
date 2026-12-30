@@ -87,10 +87,6 @@ describe('kibana_usage_collection', () => {
         },
         Object {
           "isReady": false,
-          "type": "ui_metric",
-        },
-        Object {
-          "isReady": false,
           "type": "application_usage",
         },
         Object {

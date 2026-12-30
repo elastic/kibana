@@ -496,6 +496,31 @@ describe('createUpdateCustomContentTool handler', () => {
       );
     });
 
+    it('lets the builder sample the queries over the range the panel was sent with', async () => {
+      await callHandler(
+        { embeddable_id: 'panel-1', prompt: 'show the top 10 hosts' },
+        {
+          panel_template: '<div>old</div>',
+          esql_query: 'FROM logs',
+          embeddable_id: 'panel-1',
+          time_range: { from: 'now-7d', to: 'now' },
+        }
+      );
+
+      expect(mockBuild).toHaveBeenCalledWith(
+        expect.objectContaining({ timeRange: { from: 'now-7d', to: 'now' } })
+      );
+    });
+
+    it('gives the builder no range when the panel was sent with none', async () => {
+      await callHandler(
+        { embeddable_id: 'panel-1', prompt: 'show the top 10 hosts' },
+        { panel_template: '<div>old</div>', esql_query: 'FROM logs', embeddable_id: 'panel-1' }
+      );
+
+      expect(mockBuild.mock.calls[0][0].timeRange).toBeUndefined();
+    });
+
     // Asserted as a whole rather than field by field: the failure this guards against is
     // adding a snapshot field and forgetting the carry-through, so a refined version would
     // silently lose it.

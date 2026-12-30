@@ -6,7 +6,7 @@
  */
 
 import { isEqual } from 'lodash';
-import type { DeploymentMethod } from '../../..';
+import type { DeploymentMethod } from '../../../../common/types/models/cloud_onboarding_deployment';
 
 /**
  * Package policy fields from the Service settings step that every package policy of the onboarding

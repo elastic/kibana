@@ -6,6 +6,7 @@
  */
 
 import {
+  DEFINITION_CATEGORIES,
   MAX_ATTRIBUTE_NAME_LENGTH,
   MAX_ATTRIBUTES_PER_SOURCE,
   MAX_DEFAULT_COLUMNS,
@@ -338,6 +339,23 @@ describe('dynamicBlockSchema', () => {
     it(`accepts ${MAX_DEFAULT_COLUMNS} names and rejects one more`, () => {
       expect(withNames(names(MAX_DEFAULT_COLUMNS)).success).toBe(true);
       expect(withNames(names(MAX_DEFAULT_COLUMNS + 1)).success).toBe(false);
+    });
+  });
+
+  describe('category', () => {
+    const withCategory = (category: unknown) =>
+      dynamicBlockSchema.safeParse({ sources: [source()], category });
+
+    it('is optional', () => {
+      expect(dynamicBlockSchema.safeParse({ sources: [source()] }).data?.category).toBeUndefined();
+    });
+
+    it.each(DEFINITION_CATEGORIES)('accepts "%s"', (category) => {
+      expect(withCategory(category).data?.category).toBe(category);
+    });
+
+    it('rejects a category that is not listed', () => {
+      expect(issuePaths(withCategory('database'))).toEqual([['category']]);
     });
   });
 

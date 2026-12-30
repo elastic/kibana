@@ -62,7 +62,18 @@ const NEEDS_ATTACK_HIT = new Set(['attackCorrelations', 'attackEntities']);
 export const useLegacyFlyoutUrlInterop = (legacyParamKey: string, v2ParamKey: string): void => {
   const history = useHistory();
   const flyoutApi = useFlyoutApi();
+  // The open below runs in a later macrotask: read the API from a ref so it is the latest one.
+  // On the first render `useIsInSecurityApp` is still `false` (`currentAppId$` has not emitted
+  // through `useObservable` yet), so that render's API resolves Discover's doc viewer history key:
+  // its writer keeps the chain in memory instead of the URL, and its flyouts join the wrong
+  // history group. A right-panel-only link needs no fetch, so it opens from the mount effect and
+  // would otherwise capture exactly that first API.
+  const flyoutApiRef = useRef(flyoutApi);
   const hasOpenedRef = useRef(false);
+
+  useEffect(() => {
+    flyoutApiRef.current = flyoutApi;
+  }, [flyoutApi]);
 
   // Decode the legacy param exactly once (synchronous useState initializer).
   const [legacyState] = useState<LegacyFlyoutState | null>(() => {
@@ -187,9 +198,10 @@ export const useLegacyFlyoutUrlInterop = (legacyParamKey: string, v2ParamKey: st
 
     // Open in the next macrotask to avoid z-index ordering races (same guard as restore hook).
     setTimeout(() => {
-      openDescriptorAsStart(first, ctx, flyoutApi);
+      const { current: api } = flyoutApiRef;
+      openDescriptorAsStart(first, ctx, api);
       if (second) {
-        openDescriptorAsChild(second, ctx, flyoutApi);
+        openDescriptorAsChild(second, ctx, api);
       }
     }, 0);
   }, [
@@ -202,7 +214,6 @@ export const useLegacyFlyoutUrlInterop = (legacyParamKey: string, v2ParamKey: st
     docHitRecord,
     attackRequestState,
     attackHitRecord,
-    flyoutApi,
     history,
     legacyParamKey,
   ]);

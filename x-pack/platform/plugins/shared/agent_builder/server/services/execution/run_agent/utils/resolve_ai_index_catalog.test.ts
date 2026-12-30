@@ -9,7 +9,11 @@ import type { Logger } from '@kbn/logging';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import { agentBuilderDefaultAiIndexId } from '@kbn/agent-builder-common';
 import { smlIndexName } from '@kbn/agent-builder-sml-plugin/server';
-import { getResolvedAiIndices, resolveAiIndexCatalog } from './resolve_ai_index_catalog';
+import {
+  getMemoryWritableAiIndexIds,
+  getResolvedAiIndices,
+  resolveAiIndexCatalog,
+} from './resolve_ai_index_catalog';
 
 const request = {} as KibanaRequest;
 
@@ -38,7 +42,7 @@ describe('resolveAiIndexCatalog', () => {
         id: 'my-custom',
         esqlTarget: 'ai-index-idx-custom',
         description: 'Support tickets.',
-        memoryEnabled: true,
+        canWriteMemories: true,
       },
     ]);
 
@@ -49,7 +53,7 @@ describe('resolveAiIndexCatalog', () => {
         id: 'my-custom',
         esqlTarget: 'ai-index-idx-custom',
         description: 'Support tickets.',
-        memoryEnabled: true,
+        canWriteMemories: true,
       },
     ]);
   });
@@ -209,5 +213,22 @@ describe('getResolvedAiIndices', () => {
 
   it('returns nothing when no entry resolved', () => {
     expect(getResolvedAiIndices([{ id: 'deleted' }])).toEqual([]);
+  });
+});
+
+describe('getMemoryWritableAiIndexIds', () => {
+  it('keeps the ids of the resolved entries the caller can write memories to, in order', () => {
+    expect(
+      getMemoryWritableAiIndexIds([
+        { id: 'runbooks', esqlTarget: 'ai-index-idx-runbooks', canWriteMemories: true },
+        { id: 'elastic', esqlTarget: 'sml-main', canWriteMemories: false },
+        { id: 'unknown', esqlTarget: 'ai-index-idx-unknown' },
+        { id: 'notes', esqlTarget: 'ai-index-idx-notes', canWriteMemories: true },
+      ])
+    ).toEqual(['runbooks', 'notes']);
+  });
+
+  it('leaves out an entry that did not resolve, whatever it says', () => {
+    expect(getMemoryWritableAiIndexIds([{ id: 'deleted', canWriteMemories: true }])).toEqual([]);
   });
 });

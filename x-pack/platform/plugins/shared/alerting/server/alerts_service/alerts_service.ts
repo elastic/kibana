@@ -10,7 +10,12 @@ import type { Logger, ElasticsearchClient } from '@kbn/core/server';
 import type { Observable } from 'rxjs';
 import { filter, firstValueFrom } from 'rxjs';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
-import { alertFieldMap, ecsFieldMap, legacyAlertFieldMap } from '@kbn/alerts-as-data-utils';
+import {
+  DataViewFieldCache,
+  alertFieldMap,
+  ecsFieldMap,
+  legacyAlertFieldMap,
+} from '@kbn/alerts-as-data-utils';
 import { DEFAULT_NAMESPACE_STRING } from '@kbn/core-saved-objects-utils-server';
 import {
   ALERT_MUTED,
@@ -197,6 +202,8 @@ export class AlertsService implements IAlertsService {
   // Rules whose orphaned alert documents were already untracked by this Kibana process. Kept
   // in memory on purpose: the cleanup is temporary and repeating it after a restart is harmless.
   private readonly rulesWithoutOrphanedAlerts = new Set<string>();
+  // Shared by every alerts client, so the field types of an alert index are not looked up again for each rule run.
+  private readonly dataViewFieldCache = new DataViewFieldCache();
 
   constructor(private readonly options: AlertsServiceParams) {
     this.initialized = false;
@@ -321,6 +328,7 @@ export class AlertsService implements IAlertsService {
       dataStreamAdapter: this.dataStreamAdapter,
       isServerless: this.isServerless,
       rulesWithoutOrphanedAlerts: this.rulesWithoutOrphanedAlerts,
+      dataViewFieldCache: this.dataViewFieldCache,
     });
   }
 

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { omit } from 'lodash';
 import {
   isSection,
   type AttachmentPanel,
@@ -21,7 +22,14 @@ import {
   updatePanelInDashboard,
 } from '../dashboard_state';
 import { applyControls } from '../controls';
-import type { DashboardMetadata, NewSection, PlannedRemovals, UpsertPlan } from './plan';
+import { pickPanelSettings } from '../panel_settings';
+import type {
+  DashboardMetadata,
+  NewSection,
+  PanelSettingsChange,
+  PlannedRemovals,
+  UpsertPlan,
+} from './plan';
 import type { ResolvedChanges, ResolvedPanel } from './resolve';
 import type { UpsertSectionItem } from './schema';
 
@@ -88,27 +96,40 @@ const addSections = (
     return { ...nextDashboardData, panels: [...nextDashboardData.panels, section] };
   }, dashboardData);
 
-/** Adds a new panel to its target, or updates an existing one and moves it when it has a target. */
+const applyPanelSettings = (
+  config: AttachmentPanel['config'],
+  settings: PanelSettingsChange = {}
+): AttachmentPanel['config'] => {
+  const nextConfig = { ...config, ...settings };
+  return settings.time_range === null ? omit(nextConfig, 'time_range') : nextConfig;
+};
+
+/**
+ * Adds a new panel to its target, or updates an existing one and moves it when it has a target.
+ * An update keeps the panel settings its new config doesn't set, then applies the requested ones.
+ */
 const applyPanel = (
   dashboardData: DashboardAttachmentData,
   panel: ResolvedPanel
 ): DashboardAttachmentData => {
   if (!panel.existingPanel) {
-    const { id, target, content } = panel;
+    const { id, target, content, settings } = panel;
     const sectionId = target ?? undefined;
     const grid = getPlaceholderGrid(getContainerWidgets(dashboardData, sectionId));
     return appendPanelsToDashboard({
       dashboardData,
-      panelsToAdd: [{ id, ...content, grid }],
+      panelsToAdd: [{ id, ...content, config: applyPanelSettings(content.config, settings), grid }],
       sectionId,
     });
   }
 
-  const { id, target, content } = panel;
-  const transformPanel = (existingPanel: AttachmentPanel): AttachmentPanel => ({
-    ...existingPanel,
-    ...content,
-  });
+  const { id, target, content, settings } = panel;
+  const transformPanel = (existingPanel: AttachmentPanel): AttachmentPanel => {
+    const config = content
+      ? { ...pickPanelSettings(existingPanel.config), ...content.config }
+      : existingPanel.config;
+    return { ...existingPanel, ...content, config: applyPanelSettings(config, settings) };
+  };
 
   if (target === undefined) {
     return updatePanelInDashboard({ dashboardData, panelId: id, transformPanel });

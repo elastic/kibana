@@ -16,18 +16,19 @@ export interface DataGridLayoutMockOptions {
   readonly width?: number;
 }
 
-const createRectList = (rectWidth: number, rectHeight: number): DOMRectList => {
-  const rect: DOMRect = {
-    x: 0,
-    y: 0,
-    width: rectWidth,
-    height: rectHeight,
-    top: 0,
-    right: rectWidth,
-    bottom: rectHeight,
-    left: 0,
-    toJSON: () => ({}),
-  };
+const createRect = (rectWidth: number, rectHeight: number): DOMRect => ({
+  x: 0,
+  y: 0,
+  width: rectWidth,
+  height: rectHeight,
+  top: 0,
+  right: rectWidth,
+  bottom: rectHeight,
+  left: 0,
+  toJSON: () => ({}),
+});
+
+const createRectList = (rect: DOMRect): DOMRectList => {
   const rects = [rect];
   return {
     0: rect,
@@ -39,8 +40,8 @@ const createRectList = (rectWidth: number, rectHeight: number): DOMRectList => {
 
 /**
  * Gives every `DataGrid` rendered in JSDOM, which has no layout, a viewport, fixed row heights, and
- * displayed cell content, so that its rows virtualize and the focusable content of its cells is found
- * as they would be in a browser. Returns a function that restores JSDOM's layout. Which DOM
+ * displayed cell content, so that its rows virtualize, its columns share the viewport's width, and
+ * the focusable content of its cells is found as they would be in a browser. Returns a function that restores JSDOM's layout. Which DOM
  * measurements the grid reads is a private detail that this mock keeps up to date.
  */
 export const mockDataGridLayout = ({
@@ -63,14 +64,24 @@ export const mockDataGridLayout = ({
       return getSize(this)[dimension];
     };
   const nativeGetClientRects = Element.prototype.getClientRects;
-  const displayedRects = createRectList(width, rowHeight);
-  // The virtualizer reads the viewport from the client size and rows from the offset size. Focusable
-  // content counts as displayed only when it has client rects, which JSDOM never gives.
+  const displayedRects = createRectList(createRect(width, rowHeight));
+  // The virtualizer reads the viewport from the client size, whose width also sizes the columns,
+  // and rows from the offset size. The grid scrolls when its rows' container, which the virtualizer
+  // gives the rows' height, is taller than the viewport.
+  // Focusable content counts as displayed only when it has client rects, which JSDOM never gives.
   const spies = [
     jest.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(sizeOf('height')),
     jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(sizeOf('width')),
     jest.spyOn(Element.prototype, 'clientHeight', 'get').mockImplementation(sizeOf('height')),
     jest.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(sizeOf('width')),
+    jest
+      .spyOn(Element.prototype, 'scrollHeight', 'get')
+      .mockImplementation(function getScrollHeight(this: Element) {
+        const { lastElementChild: rowsContainer } = this;
+        return this.getAttribute('role') === 'grid' && rowsContainer instanceof HTMLElement
+          ? Math.max(viewportHeight, parseFloat(rowsContainer.style.height) || 0)
+          : 0;
+      }),
     jest
       .spyOn(Element.prototype, 'getClientRects')
       .mockImplementation(function getClientRects(this: Element) {

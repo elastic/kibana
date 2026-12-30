@@ -7,7 +7,7 @@
 
 import { expect } from '@kbn/scout/ui';
 import { test } from '@kbn/scout';
-import { UnifiedFieldList } from '../fixtures/unified_field_list';
+import { UnifiedFieldList } from '@kbn/unified-field-list/test/scout/ui/fixtures/page_objects';
 
 const KBN_ARCHIVE = 'x-pack/platform/test/functional/fixtures/kbn_archives/maps.json';
 const ES_ARCHIVE_LOGSTASH = 'x-pack/platform/test/fixtures/es_archives/logstash_functional';

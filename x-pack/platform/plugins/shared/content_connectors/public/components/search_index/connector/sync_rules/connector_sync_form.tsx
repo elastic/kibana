@@ -14,14 +14,14 @@ import { EuiButton, EuiButtonEmpty, EuiFlexGroup, EuiFlexItem, EuiForm } from '@
 
 import { i18n } from '@kbn/i18n';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../../../utils/use_kibana';
 import { ConnectorFilteringLogic } from './connector_filtering_logic';
 import { UnsavedChangesPrompt } from '../../../shared/unsaved_changes_prompt';
 
 export const ConnectorSyncRulesForm: FC<PropsWithChildren<unknown>> = ({ children }) => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { saveDraftFilteringRules, setIsEditing } = useActions(ConnectorFilteringLogic({ http }));
   const { hasJsonValidationError, isEditing, isLoading } = useValues(
     ConnectorFilteringLogic({ http })

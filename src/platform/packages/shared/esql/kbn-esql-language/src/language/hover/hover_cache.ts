@@ -7,7 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-const hoverCache = new Map<string, Array<{ value: string }>>();
+import { BoundedCache } from '../shared/bounded_cache';
+
+// Policies can change while the editor is open, so entries expire.
+const hoverCache = new BoundedCache<Array<{ value: string }>>({
+  maxSize: 200,
+  ttlMs: 1000 * 60 * 5,
+});
 
 export function fromCache(key: string): Array<{ value: string }> | undefined {
   return hoverCache.get(key);

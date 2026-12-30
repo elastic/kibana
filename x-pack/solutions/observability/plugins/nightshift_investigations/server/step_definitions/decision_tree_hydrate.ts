@@ -5,8 +5,6 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
-import { StepCategory } from '@kbn/workflows';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import type { AnalyticsServiceSetup, CoreStart, Logger } from '@kbn/core/server';
 import type { NightshiftSandboxStart } from '../sandbox_audit';
@@ -19,6 +17,7 @@ import { unscopeConversationId } from '../tools/sandbox_bash/tool_utils';
 import { usesDecisionTrees } from '../agents/agent_policy';
 import { getSandboxStepCaller } from './sandbox_caller';
 import { withTimeout } from './with_timeout';
+import { decisionTreeHydrateStepCommonDefinition } from '../../common/workflows/steps/decision_tree_hydrate';
 
 /** Caps beforeAgent so a stuck sandbox write cannot stall the reinforcement round. */
 const HYDRATE_TIMEOUT_MS = 20_000;
@@ -39,54 +38,7 @@ export const decisionTreeHydrateStepDefinition = ({
   isEnabled?: () => boolean;
 }) =>
   createServerStepDefinition({
-    id: 'nightshift.decisionTreeHydrate',
-    label: 'Hydrate Decision Trees into Sandbox',
-    category: StepCategory.Ai,
-    description:
-      'Writes the stored decision trees into /workspace/decision-trees for the sandbox obtained ' +
-      'earlier in this workflow. Does not allocate; writes to the sandbox_id it is given so every ' +
-      'writer addresses the same workspace.',
-    inputSchema: z.object({
-      sandbox_id: z
-        .string()
-        .min(1)
-        .max(1024)
-        .describe('Workspace key from nightshift.obtainSandbox. Already space-scoped.'),
-      prompt: z
-        .string()
-        .max(500_000)
-        .optional()
-        .describe(
-          'The round message. Reinforcement messages carry an accessed-trees marker; without it every tree is written (investigator hydrate).'
-        ),
-      agent_id: z
-        .string()
-        .max(1024)
-        .optional()
-        .describe(
-          'Agent the round belongs to. When set, only the investigator gets trees; the ' +
-            'reinforcement hydrate workflow omits it.'
-        ),
-    }),
-    outputSchema: z.object({
-      sandbox_id: z.string().describe('Sandbox that was hydrated.'),
-      conversation_id: z
-        .string()
-        .describe('Unscoped conversation id derived from the sandbox key.'),
-      tree_count: z.number().describe('Number of decision trees written into the sandbox.'),
-      hydrated_ids: z
-        .array(z.string())
-        .optional()
-        .describe('Canonical symptom:<slug> tree ids materialized into the sandbox.'),
-      skipped: z.boolean().optional(),
-      failed: z.boolean().optional().describe('The write failed; its contents may be incomplete.'),
-      notification: z
-        .string()
-        .describe(
-          'Always empty on success. On failure, the incomplete-materialization notice for ' +
-            '/workspace/decision-trees.'
-        ),
-    }),
+    ...decisionTreeHydrateStepCommonDefinition,
     handler: async (context) => {
       const { sandbox_id: sandboxId, prompt, agent_id: agentId } = context.input;
       const workflowContext = context.contextManager.getContext();

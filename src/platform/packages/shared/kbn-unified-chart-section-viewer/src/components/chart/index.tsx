@@ -36,6 +36,7 @@ export type ChartProps = Pick<UnifiedMetricsGridProps, 'fetchParams'> &
     userMessages?: EmbeddableComponentProps['userMessages'];
     profileId: string;
     id: string;
+    embeddableId?: string;
     isSelected: boolean;
   };
 
@@ -56,11 +57,13 @@ export const Chart = ({
   syncTooltips,
   extraDisabledActions,
   quickActionIds,
+  xyOverlayProviders,
   isLoading = false,
   error,
   userMessages,
   profileId,
   id,
+  embeddableId,
   isSelected,
 }: ChartProps) => {
   const chartRef = useRef<HTMLDivElement>(null);
@@ -68,6 +71,7 @@ export const Chart = ({
 
   const lensProps = useLensProps({
     chartId: id,
+    embeddableId,
     lensConfig,
     services,
     fetchParams,
@@ -116,6 +120,7 @@ export const Chart = ({
           syncTooltips={syncTooltips}
           extraDisabledActions={extraDisabledActions}
           quickActionIds={quickActionIds}
+          xyOverlayProviders={xyOverlayProviders}
         />
       ) : (
         <EuiFlexGroup

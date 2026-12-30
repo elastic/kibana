@@ -43,6 +43,13 @@ triggers:
               type: integer
               minimum: 1
               description: Package version of the prebuilt rule to install.
+            type:
+              type: string
+              maxLength: 64
+              description: >-
+                Rule type of the prebuilt rule, when the proposal knows it. It lets the
+                action tell a rule that is hidden from the approver (machine learning
+                rules need machine learning privileges) from one that is gone.
           required:
             - rule_id
             - version
@@ -76,9 +83,10 @@ steps:
     type: workflow.fail
     if: "${{ steps.find_installed_rule.error == nil and steps.find_installed_rule.output.id != nil }}"
     with:
+      type: NonRetryableError
       message: >-
         The rule "{{ steps.find_installed_rule.output.name }}" was installed after this
-        proposal was created. Approving again won't work, so decline it.
+        proposal was created.
 
   - name: fail_rule_lookup
     type: workflow.fail
@@ -108,16 +116,34 @@ steps:
           term: 'security-rule.rule_id: "{{ inputs.actionInput.rule_id }}"'
         fields: [rule_id, version, name]
 
-  # Not installed and not installable: dropped from the package, deprecated, or hidden
-  # from this user, such as an ML rule without ML privileges.
+  # Not installed and not installable. The review also hides machine learning rules from an
+  # approver without ML privileges, and an empty answer looks the same either way. Only a
+  # rule of a type that is never hidden is known to be gone for everyone, so only that case
+  # fails for good. An ML rule, or a proposal that does not know the type, stays retryable so
+  # someone with the right privileges can still install it.
   - name: fail_not_available
     type: workflow.fail
-    if: "${{ steps.review_rule.output.rules[0].rule_id != inputs.actionInput.rule_id }}"
+    if: >-
+      ${{ steps.review_rule.output.rules[0].rule_id != inputs.actionInput.rule_id
+        and inputs.actionInput.type != blank
+        and inputs.actionInput.type != 'machine_learning' }}
     with:
+      type: NonRetryableError
       message: >-
         The prebuilt rule {{ inputs.actionInput.rule_id }} is no longer available to
-        install. It may have been removed from the prebuilt rules package. Approving
-        again won't work, so decline it.
+        install. It may have been removed from the prebuilt rules package.
+
+  - name: fail_not_visible
+    type: workflow.fail
+    if: >-
+      ${{ steps.review_rule.output.rules[0].rule_id != inputs.actionInput.rule_id
+        and not (inputs.actionInput.type != blank
+          and inputs.actionInput.type != 'machine_learning') }}
+    with:
+      message: >-
+        The prebuilt rule {{ inputs.actionInput.rule_id }} could not be found to install.
+        It may have been removed from the prebuilt rules package, or you may not have the
+        privileges to see it. Machine learning rules need machine learning admin privileges.
 
   - name: fail_version_changed
     type: workflow.fail
@@ -125,11 +151,11 @@ steps:
       ${{ steps.review_rule.output.rules[0].rule_id == inputs.actionInput.rule_id
         and steps.review_rule.output.rules[0].version != inputs.actionInput.version }}
     with:
+      type: NonRetryableError
       message: >-
         The rule "{{ steps.review_rule.output.rules[0].name }}" is now at version
         {{ steps.review_rule.output.rules[0].version }}, but this proposal was for
-        version {{ inputs.actionInput.version }}. Approving again won't work, so
-        decline it.
+        version {{ inputs.actionInput.version }}.
 
   - name: install_rule
     type: kibana.request
@@ -152,10 +178,10 @@ steps:
     type: workflow.fail
     if: "${{ steps.install_rule.output.summary.skipped > 0 }}"
     with:
+      type: NonRetryableError
       message: >-
         The rule "{{ steps.review_rule.output.rules[0].name | default: inputs.actionInput.rule_id }}"
-        was installed after this proposal was created. Approving again won't work, so
-        decline it.
+        was installed after this proposal was created.
 
   # A fresh install answers with the new saved object, so enable it by uuid.
   - name: enable_installed_rule

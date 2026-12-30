@@ -8,6 +8,7 @@
 import { createServer, type Server } from 'http';
 import type { ApiClientFixture, ApiClientResponse, KbnClient } from '@kbn/scout-oblt';
 import { COMMON_HEADERS } from './constants';
+import { spacePath, type InvestigationRequestOptions } from './helpers';
 
 /**
  * Helpers for the investigation write path. Investigations are Agent Builder conversations read
@@ -73,9 +74,10 @@ export interface SharedInvestigation {
 export const startInvestigation = (
   apiClient: ApiClientFixture,
   cookieHeader: Record<string, string>,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  { spaceId }: InvestigationRequestOptions = {}
 ): Promise<ApiClientResponse> =>
-  apiClient.post(START_PATH, {
+  apiClient.post(spacePath(START_PATH, spaceId), {
     headers: { ...COMMON_HEADERS, ...cookieHeader },
     body,
     responseType: 'json',
@@ -84,9 +86,10 @@ export const startInvestigation = (
 export const getSharedInvestigation = (
   apiClient: ApiClientFixture,
   cookieHeader: Record<string, string>,
-  id: string
+  id: string,
+  { spaceId }: InvestigationRequestOptions = {}
 ): Promise<ApiClientResponse> =>
-  apiClient.get(`${SHARED_INVESTIGATIONS_PATH}/${id}`, {
+  apiClient.get(spacePath(`${SHARED_INVESTIGATIONS_PATH}/${id}`, spaceId), {
     headers: { ...SHARED_API_HEADERS, ...cookieHeader },
     responseType: 'json',
   });
@@ -124,11 +127,12 @@ export const waitForInvestigation = async (
 export const waitForInvestigationInProgress = async (
   apiClient: ApiClientFixture,
   cookieHeader: Record<string, string>,
-  id: string
+  id: string,
+  options: InvestigationRequestOptions = {}
 ): Promise<SharedInvestigation> => {
   const response = await pollUntil(
     `investigation ${id} in progress`,
-    () => getSharedInvestigation(apiClient, cookieHeader, id),
+    () => getSharedInvestigation(apiClient, cookieHeader, id, options),
     ({ statusCode, body }) =>
       statusCode === 200 &&
       (body as SharedInvestigation).subjects.length >= 1 &&
@@ -211,11 +215,12 @@ export const startUnresponsiveLlm = async (): Promise<{ close: () => void }> => 
 /** Cancels every run of a workflow, by default the investigation workflow. */
 export const cancelWorkflowRuns = async (
   kbnClient: KbnClient,
-  workflowId = INVESTIGATION_WORKFLOW_ID
+  workflowId = INVESTIGATION_WORKFLOW_ID,
+  { spaceId }: InvestigationRequestOptions = {}
 ): Promise<void> => {
   await kbnClient.request({
     method: 'POST',
-    path: `${WORKFLOWS_PATH}/workflow/${workflowId}/executions/cancel`,
+    path: `${spaceId ? `/s/${spaceId}` : ''}${WORKFLOWS_PATH}/workflow/${workflowId}/executions/cancel`,
     headers: WORKFLOWS_HEADERS,
     ignoreErrors: [404],
   });

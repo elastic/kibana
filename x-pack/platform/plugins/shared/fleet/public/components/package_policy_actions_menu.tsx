@@ -15,7 +15,6 @@ import { MANAGEMENT_APP_ID } from '@kbn/deeplinks-management/constants';
 import {
   EXCLUDED_FROM_PACKAGE_POLICY_COPY_PACKAGES,
   FLEET_CONNECTORS_PACKAGE,
-  IS_AGENTLESS_QUERY_PARAM,
 } from '../../common/constants';
 import type { Agent, AgentPolicy, InMemoryPackagePolicy } from '../types';
 import {
@@ -28,6 +27,10 @@ import {
   useUpgradeReviewActions,
 } from '../hooks';
 import { isAgentlessPoliciesUIEnabled, policyHasFleetServer } from '../services';
+import {
+  getPackagePolicyFormHref,
+  type PackagePolicyReturnTarget,
+} from '../services/package_policy_return_target';
 import { ONBOARDING_DISABLED_MANAGED_POLICY_MESSAGE } from '../services/aws_onboarding_override';
 
 import { scheduleAutoOpenModal } from '../applications/integrations/sections/epm/screens/installed_integrations/components/pending_upgrade_review_status';
@@ -47,7 +50,8 @@ export const PackagePolicyActionsMenu: React.FunctionComponent<{
   showAddAgent?: boolean;
   defaultIsOpen?: boolean;
   upgradePackagePolicyHref?: string;
-  from?: 'fleet-policy-list' | 'installed-integrations' | undefined;
+  /** The page the edit and copy pages return to. */
+  returnTarget: PackagePolicyReturnTarget;
   // Called after a successful agentless upgrade so the caller can refetch its list. Only relevant
   // when the agentless upgrade action is used (agentless row + `disableAgentlessLegacyAPI`).
   onUpgraded?: () => void;
@@ -64,7 +68,7 @@ export const PackagePolicyActionsMenu: React.FunctionComponent<{
   showAddAgent,
   upgradePackagePolicyHref,
   defaultIsOpen = false,
-  from,
+  returnTarget,
   onUpgraded,
   agent,
 }) => {
@@ -81,7 +85,7 @@ export const PackagePolicyActionsMenu: React.FunctionComponent<{
   const [isActionsMenuOpen, setIsActionsMenuOpen] = useState(defaultIsOpen);
   const [isDetailsFlyoutOpen, setIsDetailsFlyoutOpen] = useState(false);
 
-  const { cloud, application } = useStartServices();
+  const { cloud, application, notifications } = useStartServices();
 
   const isManaged = Boolean(packagePolicy.is_managed);
   const agentPolicyIsManaged = Boolean(agentPolicy?.is_managed);
@@ -156,53 +160,20 @@ export const PackagePolicyActionsMenu: React.FunctionComponent<{
     .map((input) => input?.vars?.connector_id?.value)
     .find(Boolean);
 
-  // Build the edit link query string once. For agentless policies we append an
-  // isAgentless hint so the edit page reads/writes through the agentless API
-  // instead of the package-policy API (detect-before-read). Orphaned (non-agentless)
-  // policies keep editing a package policy, so the hint is only added when agentless.
-  // The hint is suppressed when the agentless policies UI kill switch is off, so links
-  // route through the legacy APIs (the pages also ignore the hint when the switch is off).
-  const emitAgentlessHint = isAgentlessPolicy && isAgentlessPoliciesUIEnabled();
-  const editQueryParams = new URLSearchParams();
-  if (from) {
-    editQueryParams.set('from', from);
-  }
-  if (emitAgentlessHint) {
-    editQueryParams.set(IS_AGENTLESS_QUERY_PARAM, 'true');
-  }
-  const editQueryString = editQueryParams.toString();
-  const editHref = `${
-    isOrphanedPolicy || isAgentlessPolicy
-      ? getHref('integration_policy_edit', {
-          packagePolicyId: packagePolicy.id,
-        })
-      : getHref('edit_integration', {
-          policyId: agentPolicy?.id ?? '',
-          packagePolicyId: packagePolicy.id,
-        })
-  }${editQueryString ? `?${editQueryString}` : ''}`;
-
-  // The copy flow reuses the create page. Agentless copies must read/hydrate through the
-  // agentless API (detect-before-read), so carry the same isAgentless hint on the copy link.
-  const copyQueryParams = new URLSearchParams();
-  if (from) {
-    copyQueryParams.set('from', from);
-  }
-  if (emitAgentlessHint) {
-    copyQueryParams.set(IS_AGENTLESS_QUERY_PARAM, 'true');
-  }
-  const copyQueryString = copyQueryParams.toString();
-  const copyHref = `${
-    isOrphanedPolicy || isAgentlessPolicy
-      ? getHref('integration_policy_copy', {
-          policyId: agentPolicy?.id || '',
-          packagePolicyId: packagePolicy.id,
-        })
-      : getHref('copy_integration', {
-          policyId: agentPolicy?.id || '',
-          packagePolicyId: packagePolicy.id,
-        })
-  }${copyQueryString ? `?${copyQueryString}` : ''}`;
+  // Agentless policies carry an isAgentless hint so the edit and copy pages read and write through
+  // the agentless API instead of the package-policy API (detect-before-read). The hint is
+  // suppressed when the agentless policies UI kill switch is off, so links route through the
+  // legacy APIs (the pages also ignore the hint when the switch is off).
+  const formHrefParams = {
+    getHref,
+    packagePolicyId: packagePolicy.id,
+    agentPolicyId: agentPolicy?.id,
+    returnTarget,
+    isAgentless: Boolean(isAgentlessPolicy) && isAgentlessPoliciesUIEnabled(),
+    useIntegrationsRoute: Boolean(isOrphanedPolicy || isAgentlessPolicy),
+  };
+  const editHref = getPackagePolicyFormHref({ ...formHrefParams, action: 'edit' });
+  const copyHref = getPackagePolicyFormHref({ ...formHrefParams, action: 'copy' });
 
   const menuItems = [
     // FIXME: implement View package policy action
@@ -390,6 +361,14 @@ export const PackagePolicyActionsMenu: React.FunctionComponent<{
             icon="copy"
             onClick={() => {
               copy();
+              notifications.toasts.addSuccess(
+                i18n.translate(
+                  'xpack.fleet.policyDetails.packagePoliciesTable.copySupportInfoSuccess',
+                  {
+                    defaultMessage: 'Support info copied to clipboard',
+                  }
+                )
+              );
               setIsActionsMenuOpen(false);
             }}
           >
@@ -412,7 +391,6 @@ export const PackagePolicyActionsMenu: React.FunctionComponent<{
       : EuiContextMenuItem;
     menuItems.push(
       <PackagePolicyDeleteProvider
-        from={from}
         agentPolicies={agentPolicies}
         key="packagePolicyDelete"
         packagePolicyPackage={packagePolicy.package}

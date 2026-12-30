@@ -19,7 +19,9 @@
     "@kbn/core-user-settings-types",
     "@kbn/picomatcher",
     "@kbn/repo-packages",
-    "@kbn/oxfmt"
+    "@kbn/crypto",
+    "@kbn/oxfmt",
+    "@kbn/liquid-engine"
   ],
   "exclude": ["target/**/*"]
 }

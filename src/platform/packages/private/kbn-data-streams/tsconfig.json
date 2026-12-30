@@ -18,6 +18,7 @@
     "@kbn/test",
     "@kbn/es-mappings",
     "@kbn/core-logging-server-mocks",
+    "@kbn/core-elasticsearch-server-utils",
     "@kbn/tooling-log",
     "@kbn/core-elasticsearch-server",
     "@kbn/core-elasticsearch-client-server-mocks",

@@ -20,7 +20,7 @@ import type { EncryptedSavedObjectsService } from '../../server/crypto';
 import * as EncryptedSavedObjectsModule from '../../server/saved_objects';
 
 // This will only change if new ESOs are introduced. This number should never get smaller.
-export const ESO_TYPES_COUNT = 29 as const;
+export const ESO_TYPES_COUNT = 31 as const;
 
 describe('checking changes on all registered encrypted SO types', () => {
   let esServer: TestElasticsearchUtils;
@@ -77,6 +77,7 @@ describe('checking changes on all registered encrypted SO types', () => {
         "cloud-connect-api-key": "8c0ae7a780c411145ae4aaf7a70235672c9ccfb56d011c322da3c4eeb258f32d",
         "connector_signing_key": "8e057274baed93aeb5f595f55856a8a1b225000c8d9be5cea78831b93ef9a374",
         "connector_token": "e446f5ff0fbf516f63398e474f126332b4c31e316daa613c6cb8c863400110c5",
+        "execution-credential": "a7a75f59eec5718079b5b4b27ce1a1391db7559bf6c11bfa82153c46f00e25eb",
         "fleet-fleet-server-host": "3b8d0809aaf8a133596307bc29328207c7ceee1dc72233da75141ec47ad8d327",
         "fleet-message-signing-keys": "5cdcf6bf85247267f8876bda4226e871dbfefe01f050e898db7cbc267d57a275",
         "fleet-uninstall-tokens": "6e7d75921dcce46e566f175eab1b0e3825fe565f20cdb3c984e7037934d61e23",
@@ -85,6 +86,7 @@ describe('checking changes on all registered encrypted SO types', () => {
         "oauth_state": "b01289e5c133db9d4d802a2b838e43cce4a8399566dedb21de551da57c88894a",
         "privmon-api-key": "7d7b76b3bc5287a784518731ba66d4f761052177fc04b1a85e5605846ab9de42",
         "secret": "19968be7613bec09fe516cc675842fe699878bbee9415c399a2831abb2ea987d",
+        "security:endpoint-export-provider-key": "3ea9f6e7a9850d39a64d0f4e6fb55998123bda740236054d1a78c6c38721c77a",
         "service-account-credential": "5d9f328d92718249b324fbd5d01332bcef80be980003d510a3bd24af230244ff",
         "service-account-workload-binding": "bdac5e0e6513a9644fcd9e2195d0fe3a105629dd798f2b23fe7d8b33d2d41d2b",
         "synthetics-monitor": "de18413761b36881d871e677c248336a70c90f0508e58f4162ee4cd579be2148",
@@ -144,6 +146,8 @@ describe('checking changes on all registered encrypted SO types', () => {
         "alert|4",
         "alert|3",
         "alert|2",
+        "alert|19",
+        "alert|18",
         "alert|17",
         "alert|16",
         "alert|15",
@@ -169,6 +173,7 @@ describe('checking changes on all registered encrypted SO types', () => {
         "connector_signing_key|1",
         "connector_token|2",
         "connector_token|1",
+        "execution-credential|1",
         "fleet-fleet-server-host|2",
         "fleet-fleet-server-host|1",
         "fleet-uninstall-tokens|1",
@@ -190,6 +195,7 @@ describe('checking changes on all registered encrypted SO types', () => {
         "ingest-outputs|1",
         "oauth_state|1",
         "secret|1",
+        "security:endpoint-export-provider-key|1",
         "service-account-credential|1",
         "service-account-workload-binding|2",
         "service-account-workload-binding|1",

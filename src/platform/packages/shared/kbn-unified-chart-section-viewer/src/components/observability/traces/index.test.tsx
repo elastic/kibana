@@ -50,6 +50,7 @@ jest.mock('@kbn/unified-histogram', () => ({
 const latencyMapFeatureFlags = createFeatureFlagsMock({
   [FEATURE_FLAGS.IS_TRACES_LATENCY_MAP_ENABLED]: true,
 });
+const onChartLoaded = jest.fn();
 
 const renderGrid = async ({
   query = 'FROM traces-apm*',
@@ -76,6 +77,7 @@ const renderGrid = async ({
         services: {},
         renderToggleActions: () => null,
         actions: { updateESQLQuery: jest.fn() },
+        onChartLoaded,
         externalServices: latencyMapEnabled ? { featureFlags: latencyMapFeatureFlags } : undefined,
       } as unknown as UnifiedMetricsGridProps)}
     />
@@ -128,7 +130,7 @@ describe('TraceMetricsGrid', () => {
     expect(screen.getByTestId('unifiedBreakdownSelector')).toBeInTheDocument();
   });
 
-  it('hands the search context of the fetch params and the open document to the map view', async () => {
+  it('hands the search context of the fetch params, the open document and the chart-loaded callback to the map view', async () => {
     await renderGrid({ latencyMapEnabled: true });
     const props = jest.mocked(TracesLatencyMapView).mock.lastCall?.[0];
     expect(props?.searchContext).toEqual({
@@ -139,6 +141,7 @@ describe('TraceMetricsGrid', () => {
     });
     expect(props?.relativeTimeRange).toEqual({ from: 'now-1h', to: 'now' });
     expect(props?.expandedDocId).toBe('doc-1');
+    expect(props?.onChartLoaded).toBe(onChartLoaded);
   });
 
   it('starts on the latency map when the query arrives with a selection', async () => {

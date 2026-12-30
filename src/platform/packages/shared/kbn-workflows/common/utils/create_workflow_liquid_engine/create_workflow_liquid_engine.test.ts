@@ -7,14 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { Liquid } from 'liquidjs';
 import { createWorkflowLiquidEngine, LIQUID_ALLOWED_TAGS } from './create_workflow_liquid_engine';
 
 describe('createWorkflowLiquidEngine', () => {
   describe('basic functionality', () => {
     it('returns a Liquid engine that renders templates', () => {
       const engine = createWorkflowLiquidEngine();
-      expect(engine).toBeInstanceOf(Liquid);
       expect(engine.parseAndRenderSync('{{ name }}', { name: 'test' })).toBe('test');
     });
   });
@@ -95,7 +93,7 @@ describe('createWorkflowLiquidEngine', () => {
     it('accepts additional Liquid options', () => {
       // strictFilters causes an error for unknown filters
       const engine = createWorkflowLiquidEngine({ strictFilters: true });
-      expect(engine).toBeInstanceOf(Liquid);
+      expect(() => engine.parse('{{ a | not_a_filter }}')).toThrow(/undefined filter/);
     });
 
     it('accepts custom Liquid limits', () => {
@@ -153,6 +151,37 @@ describe('createWorkflowLiquidEngine', () => {
           c: false,
         })
       ).toBe('');
+    });
+  });
+
+  // The workflow-wide `settings.timezone` is deprecated and has no effect; the `date` filter's
+  // timezone argument is the documented replacement, so pin that behavior.
+  describe('date filter timezone argument', () => {
+    const engine = createWorkflowLiquidEngine();
+    const context = { instant: '2024-01-15T12:00:00Z' };
+
+    it.each([
+      ['Europe/Rome', '2024-01-15 13:00'],
+      ['America/New_York', '2024-01-15 07:00'],
+      ['Asia/Tokyo', '2024-01-15 21:00'],
+    ])('formats the same instant in %s', (timezone, expected) => {
+      expect(
+        engine.parseAndRenderSync(`{{ instant | date: "%Y-%m-%d %H:%M", "${timezone}" }}`, context)
+      ).toBe(expected);
+    });
+
+    it('applies the timezone to a relative "now" value', () => {
+      const rome = engine.parseAndRenderSync('{{ "now" | date: "%z", "Europe/Rome" }}');
+      expect(rome).toMatch(/^\+0[12]00$/);
+    });
+
+    it('accepts the timezone from a variable, so it can be defined once in `consts`', () => {
+      expect(
+        engine.parseAndRenderSync('{{ instant | date: "%H:%M", consts.timezone }}', {
+          ...context,
+          consts: { timezone: 'Asia/Tokyo' },
+        })
+      ).toBe('21:00');
     });
   });
 

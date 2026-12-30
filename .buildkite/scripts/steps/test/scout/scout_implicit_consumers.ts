@@ -86,6 +86,11 @@ const IMPLICIT_REGISTRY_CONSUMERS: readonly ImplicitConsumerRule[] = [
       '**/public/workflow/triggers/**/*.{ts,tsx}',
       '**/workflow_extensions/**/*.{ts,tsx}',
       '**/register_trigger_definitions.ts',
+      // workflows_management publishes every connector spec event as a trigger, and the event
+      // payload schemas it hashes come from connector topics. Neither package follows the path
+      // conventions above, and neither is upstream of workflows_extensions in the static graph.
+      '**/kbn-connector-specs/**/*.ts',
+      '**/kbn-connector-topics/**/*.ts',
     ],
     consumers: ['@kbn/workflows-extensions'],
   },
@@ -100,6 +105,27 @@ const IMPLICIT_REGISTRY_CONSUMERS: readonly ImplicitConsumerRule[] = [
     contentPattern:
       'registerStepDefinition|createServerStepDefinition|createPollServerStepDefinition|createPublicStepDefinition|CommonStepDefinition',
     consumers: ['@kbn/workflows-extensions'],
+  },
+  {
+    reason:
+      'Saved object types are registered into core at runtime. Changes to their mappings would not select the saved objects field count capture in the core Scout API tests by default.',
+    // Mappings often live in their own files next to the type definition, without naming the
+    // saved objects API.
+    patterns: ['**/server/**/*saved_object*/**/*.ts', '**/server/**/*saved_object*.ts'],
+    consumers: ['@kbn/core'],
+  },
+  {
+    reason:
+      'Saved object types are registered into core at runtime, from files without a common path convention. Changes to these files would not select the saved objects field count capture in the core Scout API tests by default.',
+    patterns: ['**/*.ts'],
+    // `registerType` on its own is not specific to saved objects: alerting registers rule types,
+    // actions registers connector types, and agent_builder registers attachment types with the
+    // same method name. Those are high-churn plugins, so the receiver is matched too. It is
+    // spelled loosely because the setup contract is bound under several names, `savedObjects`,
+    // `savedObjectsSetup` and `encryptedSavedObjects`.
+    contentPattern:
+      'SavedObjectsType|[sS]avedObjects[A-Za-z]*\\.registerType|addedMappings|mappings_addition',
+    consumers: ['@kbn/core'],
   },
 ];
 

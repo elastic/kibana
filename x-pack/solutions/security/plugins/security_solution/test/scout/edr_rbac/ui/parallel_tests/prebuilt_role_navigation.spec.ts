@@ -37,7 +37,7 @@ spaceTest.describe(
       async ({ browserAuth, pageObjects }) => {
         const nav = pageObjects.endpointManagementNav;
 
-        await browserAuth.loginAsSecurityRole('detections_admin');
+        await browserAuth.loginAsDetectionsAdmin();
         await nav.gotoSecurityRoot();
 
         await nav.revealManagementAreas();
@@ -59,7 +59,7 @@ spaceTest.describe(
       async ({ browserAuth, pageObjects }) => {
         const nav = pageObjects.endpointManagementNav;
 
-        await browserAuth.loginAsSecurityRole('soc_manager');
+        await browserAuth.loginAsSocManager();
         await nav.gotoSecurityRoot();
 
         await nav.revealManagementAreas();

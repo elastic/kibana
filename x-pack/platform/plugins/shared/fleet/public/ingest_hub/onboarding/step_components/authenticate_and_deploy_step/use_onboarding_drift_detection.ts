@@ -6,8 +6,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { sendGetCloudOnboardingDeployment } from '../../../..';
-import type { DeploymentMethod } from '../../../..';
+import { sendGetCloudOnboardingDeployment } from '../../../../hooks/use_request/cloud_onboarding_deployment';
+import type { DeploymentMethod } from '../../../../../common/types/models/cloud_onboarding_deployment';
 
 import {
   toSOAuthMethod,

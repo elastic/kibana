@@ -7,12 +7,19 @@
 
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { LazyPackagePolicyInputVarField } from '../../../..';
+import { LazyPackagePolicyInputVarField } from '../../../../components/lazy_package_policy_input_var_field';
 import { I18nProvider } from '@kbn/i18n-react';
 
-jest.mock('../../../..', () => ({
+jest.mock('../../../../components/lazy_package_policy_input_var_field', () => ({
+  ...jest.requireActual('../../../../components/lazy_package_policy_input_var_field'),
   LazyPackagePolicyInputVarField: jest.fn(() => null),
+}));
+jest.mock('../../../../components/data_stream_type_selector', () => ({
+  ...jest.requireActual('../../../../components/data_stream_type_selector'),
   DataStreamTypeSelector: jest.fn(() => null),
+}));
+jest.mock('../../../../hooks/use_request/data_stream', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/data_stream'),
   useGetDataStreams: jest.fn(() => ({ data: undefined })),
 }));
 

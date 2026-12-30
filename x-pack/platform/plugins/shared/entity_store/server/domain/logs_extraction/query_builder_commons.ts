@@ -144,24 +144,19 @@ export function aggregationStats(fields: EntityField[], renameToRecent: boolean 
     .join(',\n ');
 }
 
-export function fieldsToKeep(definitionFields: EntityField[], defaultFields: string[]): string {
-  const allFieldPatterns = definitionFields
+/**
+ * Final KEEP list: only columns the extraction owns, named explicitly.
+ * First-segment wildcards (`entity*`) would also match managed columns (risk, watchlists, ...)
+ * that LOOKUP JOIN adds from the latest index, and the bulk update would write stale values back.
+ */
+export const fieldsToKeep = (definitionFields: EntityField[], defaultFields: string[]): string => {
+  const extractionOwned = definitionFields
     .filter((field) => field.retention.operation !== 'managed')
     .map(({ destination }) => destination)
-    .concat(defaultFields)
-    .map((field) => {
-      const dotIndex = field.indexOf('.');
-      // not a pattern
-      if (dotIndex === -1) {
-        return field;
-      }
+    .concat(defaultFields);
 
-      const firstPart = field.substring(0, dotIndex);
-      return `${firstPart}*`;
-    });
-
-  return [...new Set(allFieldPatterns)].join(',\n');
-}
+  return [...new Set(extractionOwned)].join(',\n');
+};
 
 export function extractPaginationParams(
   esqlResponse: ESQLSearchResponse,

@@ -24,7 +24,6 @@ import { withAvailabilityCheck } from '../utils/with_availability_check';
 export function registerGetExecutionRoute({
   router,
   api,
-  spaces,
   workflowsService,
   logger,
 }: RouteDependencies) {
@@ -72,7 +71,7 @@ export function registerGetExecutionRoute({
         try {
           const { executionId } = request.params;
           const { includeInput, includeOutput, omitStepExecutions } = request.query;
-          const spaceId = spaces.getSpaceId(request);
+          const spaceId = request.spaceId;
           const workflowExecution = await api.getWorkflowExecution(executionId, spaceId, {
             request,
             includeInput,

@@ -34,7 +34,11 @@ export interface UseInstalledSecurityJobsReturn {
  * {@link useSecurityJobs} hook.
  *
  */
-export const useInstalledSecurityJobs = (): UseInstalledSecurityJobsReturn => {
+export const useInstalledSecurityJobs = ({
+  enabled = true,
+}: {
+  enabled?: boolean;
+} = {}): UseInstalledSecurityJobsReturn => {
   const { addError } = useAppToasts();
   const mlCapabilities = useMlCapabilities();
   const isMlUser = hasMlUserPermissions(mlCapabilities);
@@ -47,7 +51,7 @@ export const useInstalledSecurityJobs = (): UseInstalledSecurityJobsReturn => {
   } = useFetchJobsSummaryQuery(
     {},
     {
-      enabled: isMlUser && isLicensed,
+      enabled: enabled && isMlUser && isLicensed,
       onError: (error) => {
         addError(error, { title: i18n.SIEM_JOB_FETCH_FAILURE });
       },
@@ -59,8 +63,8 @@ export const useInstalledSecurityJobs = (): UseInstalledSecurityJobsReturn => {
   return { isLicensed, isMlUser, isError, jobs: securityJobs, loading: isFetching };
 };
 
-export const useInstalledSecurityJobsIds = () => {
-  const { jobs, loading, isMlUser, isLicensed, isError } = useInstalledSecurityJobs();
+export const useInstalledSecurityJobsIds = ({ enabled = true }: { enabled?: boolean } = {}) => {
+  const { jobs, loading, isMlUser, isLicensed, isError } = useInstalledSecurityJobs({ enabled });
   const jobIds = useMemo(() => jobs.map((job) => job.id), [jobs]);
 
   return { jobIds, loading, isMlUser, isLicensed, isError };

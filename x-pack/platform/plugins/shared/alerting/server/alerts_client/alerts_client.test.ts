@@ -70,7 +70,8 @@ import type {
   LogAlertsOpts,
 } from './types';
 import { legacyAlertsClientMock } from './legacy_alerts_client.mock';
-import { keys, omit } from 'lodash';
+import { get, keys, omit } from 'lodash';
+import { DataViewFieldCache } from '@kbn/alerts-as-data-utils';
 import { alertingEventLoggerMock } from '../lib/alerting_event_logger/alerting_event_logger.mock';
 import { ruleRunMetricsStoreMock } from '../lib/rule_run_metrics_store.mock';
 import { expandFlattenedAlert } from './lib';
@@ -4139,6 +4140,118 @@ describe('Alerts Client', () => {
                 expect(clusterClient.search).toHaveBeenNthCalledWith(3, call3);
               }
             });
+          });
+        });
+
+        describe('alerts filter converted without field types', () => {
+          const alertsIndex = useDataStreamForAlerts
+            ? '.alerts-test.alerts-default'
+            : '.internal.alerts-test.alerts-default-*';
+          // What is stored on the rule for `kibana.alert.rule.name: foo bar*`.
+          const untypedAlertsFilter: AlertsFilter = {
+            query: {
+              kql: 'kibana.alert.rule.name: foo bar*',
+              dsl: '{"bool":{"must":[],"filter":[{"bool":{"should":[{"query_string":{"fields":["kibana.alert.rule.name"],"query":"foo bar*"}}],"minimum_should_match":1}}],"should":[],"must_not":[]}}',
+              filters: [],
+            },
+          };
+          const untypedQuery = JSON.parse(untypedAlertsFilter.query?.dsl ?? '');
+          const typedQuery = {
+            bool: {
+              must: [],
+              filter: [
+                {
+                  bool: {
+                    should: [{ wildcard: { 'kibana.alert.rule.name': { value: 'foo bar*' } } }],
+                    minimum_should_match: 1,
+                  },
+                },
+              ],
+              should: [],
+              must_not: [],
+            },
+          };
+          const params = { ...getParamsByExecutionUuid, alertsFilter: untypedAlertsFilter };
+
+          const mockKeywordFieldCaps = () =>
+            clusterClient.fieldCaps.mockResolvedValue({
+              indices: [alertsIndex],
+              fields: {
+                'kibana.alert.rule.name': {
+                  keyword: { type: 'keyword', searchable: true, aggregatable: true },
+                },
+              },
+            });
+
+          const getSearchFilters = () =>
+            clusterClient.search.mock.calls.map(([request]) => get(request, 'query.bool.filter'));
+
+          afterEach(() => {
+            clusterClient.fieldCaps.mockReset();
+          });
+
+          test('searches with a wildcard query for a wildcard value on a keyword field', async () => {
+            mockKeywordFieldCaps();
+            const alertsClient = new AlertsClient(alertsClientParams);
+
+            await alertsClient.getSummarizedAlerts(params);
+
+            expect(clusterClient.fieldCaps).toHaveBeenCalledTimes(1);
+            expect(clusterClient.fieldCaps).toHaveBeenCalledWith(
+              expect.objectContaining({ index: alertsIndex, fields: ['kibana.alert.rule.name'] })
+            );
+            expect(clusterClient.search).toHaveBeenCalledTimes(3);
+            for (const searchFilter of getSearchFilters()) {
+              expect(searchFilter).toContainEqual(typedQuery);
+              expect(searchFilter).not.toContainEqual(untypedQuery);
+            }
+          });
+
+          test('does not look up the field types again for clients that share a cache', async () => {
+            mockKeywordFieldCaps();
+            const dataViewFieldCache = new DataViewFieldCache();
+
+            // one client per rule run
+            for (let run = 0; run < 2; run++) {
+              const alertsClient = new AlertsClient({ ...alertsClientParams, dataViewFieldCache });
+              await alertsClient.getSummarizedAlerts(params);
+            }
+
+            expect(clusterClient.fieldCaps).toHaveBeenCalledTimes(1);
+            expect(clusterClient.search).toHaveBeenCalledTimes(6);
+            for (const searchFilter of getSearchFilters()) {
+              expect(searchFilter).toContainEqual(typedQuery);
+            }
+          });
+
+          test('searches with the stored query when the field types cannot be read', async () => {
+            clusterClient.fieldCaps.mockRejectedValue(new Error('field caps failed'));
+            const alertsClient = new AlertsClient(alertsClientParams);
+
+            await alertsClient.getSummarizedAlerts(params);
+
+            expect(clusterClient.search).toHaveBeenCalledTimes(3);
+            for (const searchFilter of getSearchFilters()) {
+              expect(searchFilter).toContainEqual(untypedQuery);
+            }
+            expect(logger.warn).toHaveBeenCalledWith(
+              expect.stringContaining(
+                'Unable to convert the alerts filter with field types, using the stored query'
+              ),
+              expect.anything()
+            );
+          });
+
+          test('does not look up field types for a filter without a wildcard value', async () => {
+            const alertsClient = new AlertsClient(alertsClientParams);
+
+            await alertsClient.getSummarizedAlerts({ ...getParamsByExecutionUuid, alertsFilter });
+
+            expect(clusterClient.fieldCaps).not.toHaveBeenCalled();
+            expect(clusterClient.search).toHaveBeenCalledTimes(3);
+            for (const searchFilter of getSearchFilters()) {
+              expect(searchFilter).toContainEqual(JSON.parse(alertsFilter.query?.dsl ?? ''));
+            }
           });
         });
 

@@ -136,10 +136,6 @@ apiTest.describe(
       );
       expect([200, 201]).toContain(initResponse.statusCode);
 
-      // Score hosts only: entity types run in parallel and each prunes the lookup index when it
-      // finishes, so a faster type would otherwise clear the previous run's rows before host
-      // resolution scoring reads them. One target per page makes the old target and the new
-      // group compete for the same page.
       const configResponse = await apiClient.post(
         `${RISK_ENGINE_CONFIGURATION_URL}?overwrite=true`,
         {
@@ -211,7 +207,7 @@ apiTest.describe(
     });
 
     apiTest(
-      "ignores the previous run's lookup row for a target whose only alias has moved",
+      'does not score a target again after its only alias has moved to another target',
       async ({ apiClient, esClient }) => {
         await seedHostEntity(esClient, { entityId: OLD_TARGET_ID, hostName: OLD_TARGET_HOST });
         await seedHostEntity(esClient, { entityId: NEW_TARGET_ID, hostName: NEW_TARGET_HOST });
@@ -255,9 +251,6 @@ apiTest.describe(
         await seedAliasHostEntity(esClient, NEW_TARGET_ID);
         await triggerMaintainerRun(apiClient, internalHeaders, 'risk-score', { sync: true });
 
-        // The lookup is pruned after scoring, so the second run still finds the row the first
-        // run wrote for the old target. Scored from it, the old target would get a second
-        // positive score and, ranking above the new group, push it off their shared page.
         expect(await countPositiveResolutionScores(esClient, OLD_TARGET_ID)).toBe(1);
         expect(await countPositiveResolutionScores(esClient, NEW_TARGET_ID)).toBe(1);
       }

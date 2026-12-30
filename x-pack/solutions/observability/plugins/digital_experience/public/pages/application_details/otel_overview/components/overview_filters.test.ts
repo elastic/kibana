@@ -6,13 +6,17 @@
  */
 
 import type { FilterValue } from '../../../../../common/filter_values';
-import type { OverviewFilterOptions } from '../../../../../common/overview_filters';
 import {
-  countSelectedValues,
-  groupFilterPills,
-  limitFilters,
-  visibleFilters,
-} from './overview_filters';
+  OVERVIEW_FILTER_NAMES,
+  type OverviewFilterOptions,
+  type OverviewFilters,
+} from '../../../../../common/overview_filters';
+import { countSelectedValues, limitFilters } from '../../../../components/facet_controls';
+import { groupFilterPillsOf } from '../../../../components/filter_pills';
+import { visibleFilters } from './overview_filters';
+
+const groupFilterPills = (filters: OverviewFilters, isSplit = false) =>
+  groupFilterPillsOf(OVERVIEW_FILTER_NAMES, filters, isSplit);
 
 const include = (...values: string[]): FilterValue[] =>
   values.map((value) => ({ value, exclude: false }));
@@ -76,13 +80,22 @@ describe('visibleFilters', () => {
     ) as unknown as OverviewFilterOptions;
 
   it('shows every pinned filter until the first Overview has loaded', () => {
-    expect(visibleFilters(undefined, {})).toEqual([...NAMES]);
+    expect(visibleFilters(undefined, {})).toEqual([
+      'browser',
+      'country',
+      'device',
+      'appVersion',
+      'os',
+    ]);
   });
 
-  it('shows the pinned filters with values, and leaves device to the flyout', () => {
+  it('shows device when available and leaves exact pages in the flyout', () => {
     expect(
-      visibleFilters(options({ browser: ['Chrome'], os: ['macOS'], device: ['iPhone'] }), {})
-    ).toEqual(['browser', 'os']);
+      visibleFilters(
+        options({ browser: ['Chrome'], os: ['macOS'], device: ['iPhone'], pageUrl: ['/'] }),
+        {}
+      )
+    ).toEqual(['browser', 'device', 'os']);
   });
 
   it('shows a pinned filter with a selection although it has no values', () => {

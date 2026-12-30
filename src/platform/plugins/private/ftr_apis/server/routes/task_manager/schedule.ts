@@ -99,6 +99,11 @@ const scheduleBodySchema = schema.object({
    * that already exists. Requires `task.id`. FTR/Scout only (`ftrApis`).
    */
   ensureScheduled: schema.maybe(schema.boolean()),
+  /**
+   * When true, a request authenticated with an API key is copied into a key Task Manager owns,
+   * instead of being persisted as the caller's own. FTR/Scout only (`ftrApis`).
+   */
+  cloneApiKey: schema.maybe(schema.boolean()),
 });
 
 export const registerTaskManagerScheduleRoute = (
@@ -126,12 +131,14 @@ export const registerTaskManagerScheduleRoute = (
         });
       }
 
-      const { task, skipRequestForScheduling, onEsKey, ensureScheduled } = req.body as {
-        task: TaskToSchedule & { runAt?: string };
-        skipRequestForScheduling?: boolean;
-        onEsKey?: boolean;
-        ensureScheduled?: boolean;
-      };
+      const { task, skipRequestForScheduling, onEsKey, ensureScheduled, cloneApiKey } =
+        req.body as {
+          task: TaskToSchedule & { runAt?: string };
+          skipRequestForScheduling?: boolean;
+          onEsKey?: boolean;
+          ensureScheduled?: boolean;
+          cloneApiKey?: boolean;
+        };
 
       const { runAt, ...taskFields } = task;
       const taskInstance = {
@@ -142,6 +149,7 @@ export const registerTaskManagerScheduleRoute = (
       const options = {
         ...(skipRequestForScheduling === true ? {} : { request: req }),
         ...(onEsKey === true ? { onEsKey: true } : {}),
+        ...(cloneApiKey === true ? { cloneApiKey: true } : {}),
       };
 
       if (ensureScheduled === true) {

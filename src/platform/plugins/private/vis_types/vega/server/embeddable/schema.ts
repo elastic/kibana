@@ -18,36 +18,22 @@ import {
   serializedTimeRangeSchema,
   serializedTitlesSchema,
 } from '@kbn/presentation-publishing-schemas';
-import { vegaFiltersSchema, vegaQuerySchema, vegaSpecSchema } from '@kbn/vega-schemas';
+import { vegaByValuePanelSchema } from '@kbn/vega-schemas';
 import { VEGA_SUPPORTED_TRIGGERS } from '../../common/constants';
 
-const getPanelSchema = (getDrilldownsSchema: GetDrilldownsSchemaFnType) =>
-  z.object({
-    ...serializedTitlesSchema.shape,
-    ...serializedTimeRangeSchema.shape,
-    ...getDrilldownsSchema(VEGA_SUPPORTED_TRIGGERS).shape,
-  });
-
 const getVegaByValueEmbeddableSchema = (getDrilldownsSchema: GetDrilldownsSchemaFnType) =>
-  getPanelSchema(getDrilldownsSchema)
-    .extend({
-      query: vegaQuerySchema.meta({
-        description:
-          'Panel-level KQL or Lucene query. Applied together with the dashboard query to Elasticsearch and ES|QL data sources that use `%context%: true`, and to Elasticsearch data sources that use `%dashboard_context-*%` placeholders.',
-      }),
-      filters: vegaFiltersSchema.meta({
-        description:
-          'Panel-level filters. Applied together with the dashboard filters to Elasticsearch and ES|QL data sources that use `%context%: true`, and to Elasticsearch data sources that use `%dashboard_context-*%` placeholders.',
-      }),
-      spec: vegaSpecSchema,
-    })
+  vegaByValuePanelSchema
+    .extend(getDrilldownsSchema(VEGA_SUPPORTED_TRIGGERS).shape)
     // Strip unknown keys for forward-compatible additive changes in this public contract.
     .strip();
 
 // The library item owns the query and filters, like the spec.
 const getVegaByReferenceEmbeddableSchema = (getDrilldownsSchema: GetDrilldownsSchemaFnType) =>
-  getPanelSchema(getDrilldownsSchema)
-    .extend({
+  z
+    .object({
+      ...serializedTitlesSchema.shape,
+      ...serializedTimeRangeSchema.shape,
+      ...getDrilldownsSchema(VEGA_SUPPORTED_TRIGGERS).shape,
       ref_id: z.string().meta({ description: 'The ID of the Vega library item.' }),
     })
     .strip()

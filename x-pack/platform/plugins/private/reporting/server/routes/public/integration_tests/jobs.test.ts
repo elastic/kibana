@@ -8,6 +8,7 @@
 jest.mock('../../../lib/content_stream', () => ({
   getContentStream: jest.fn(),
 }));
+jest.mock('../../../usage');
 
 import { BehaviorSubject } from 'rxjs';
 import { Readable } from 'stream';

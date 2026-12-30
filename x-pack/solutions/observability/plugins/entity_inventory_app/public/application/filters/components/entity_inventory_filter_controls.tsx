@@ -18,6 +18,7 @@ import {
   ENTITY_INVENTORY_EBT_ELEMENTS,
 } from '../../../ebt_constants';
 import { AttributeFilter } from './attribute_filter';
+import type { AttributeValuesParams } from '../hooks/use_attribute_values';
 import { FilterSelect } from './filter_select';
 import { getFilterControls, getTypesInScope } from '../utils/get_filter_controls';
 import { EMPTY_SELECTION, isSelectionEmpty, normalizeSelection } from '../utils/selection';
@@ -31,13 +32,15 @@ import {
   TYPE_FILTER_LABEL,
 } from '../translations';
 
+const NO_SELECTION: string[] = [];
+
 interface EntityInventoryFilterControlsProps {
   typeDefinitions: InventoryType[];
   isLoading?: boolean;
   error?: Error;
   pageCategory?: string;
   timeRange: TimeRange;
-  refreshToken?: number;
+  searchBar?: AttributeValuesParams['searchBar'];
   selection: FilterControlsSelection;
   onSelectionChange: (selection: FilterControlsSelection) => void;
 }
@@ -71,7 +74,7 @@ export function EntityInventoryFilterControls({
   error,
   pageCategory,
   timeRange,
-  refreshToken,
+  searchBar,
   selection: currentSelection,
   onSelectionChange,
 }: EntityInventoryFilterControlsProps) {
@@ -193,8 +196,8 @@ export function EntityInventoryFilterControls({
                 types={typeIds}
                 filters={omit(selection.attributes, name)}
                 timeRange={timeRange}
-                refreshToken={refreshToken}
-                selected={selection.attributes[name] ?? []}
+                searchBar={searchBar}
+                selected={selection.attributes[name] ?? NO_SELECTION}
                 onChange={(values) => updateAttribute(name, values)}
               />
             </EuiFlexItem>

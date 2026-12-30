@@ -21,11 +21,24 @@ import type {
   InternalSecurityServiceSetup,
   InternalSecurityServiceStart,
 } from './internal_contracts';
-import type { SecurityServiceConfigType, PKCS12ConfigType } from './utils';
-import { getDefaultSecurityImplementation, convertSecurityApi } from './utils';
+import type { AccessPolicyRegistry, SecurityServiceConfigType, PKCS12ConfigType } from './utils';
+import { getDefaultSecurityImplementation, convertSecurityApi, createFailClosedOls } from './utils';
 import { createCoreUiamService } from './uiam';
 import { WorkloadTypeRegistry } from './workload_type_registry';
 import { createBoundWorkloadResolver } from './resolve_bound_workloads';
+
+/**
+ * What the Core security service needs to start.
+ *
+ * @internal
+ */
+export interface SecurityServiceStartDeps {
+  /**
+   * The Saved Objects type registry from which Core's fail-closed object-level security (OLS)
+   * reads access policies.
+   */
+  typeRegistry: AccessPolicyRegistry;
+}
 
 export class SecurityService implements CoreService<
   InternalSecurityServiceSetup,
@@ -117,12 +130,12 @@ export class SecurityService implements CoreService<
     };
   }
 
-  public start(): InternalSecurityServiceStart {
+  public start({ typeRegistry }: SecurityServiceStartDeps): InternalSecurityServiceStart {
     if (!this.securityApi) {
       this.log.warn('Security API was not registered, using default implementation');
     }
-    const apiContract = this.securityApi ?? getDefaultSecurityImplementation();
-    return convertSecurityApi(apiContract, this.workloadTypes);
+    const apiContract = this.securityApi ?? getDefaultSecurityImplementation(typeRegistry);
+    return convertSecurityApi(apiContract, this.workloadTypes, createFailClosedOls(typeRegistry));
   }
 
   public stop() {

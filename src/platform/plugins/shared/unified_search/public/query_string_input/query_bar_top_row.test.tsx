@@ -74,6 +74,9 @@ const mockTimeHistory = {
 let useNewDateRangePickerFlag = true;
 let usePresetPersistenceFlag = true;
 
+const DEFAULT_DATE_FORMAT_SETTING = 'MMM D, YYYY @ HH:mm:ss.SSS';
+let dateFormatSetting = DEFAULT_DATE_FORMAT_SETTING;
+
 startMock.uiSettings.get.mockImplementation((key: string) => {
   switch (key) {
     case UI_SETTINGS.TIMEPICKER_QUICK_RANGES:
@@ -85,7 +88,7 @@ startMock.uiSettings.get.mockImplementation((key: string) => {
         },
       ];
     case 'dateFormat':
-      return 'MMM D, YYYY @ HH:mm:ss.SSS';
+      return dateFormatSetting;
     case 'dateFormat:tz':
       return 'UTC';
     case 'dateFormat:dow':
@@ -101,6 +104,10 @@ startMock.uiSettings.get.mockImplementation((key: string) => {
       throw new Error(`Unexpected config key: ${key}`);
   }
 });
+
+startMock.uiSettings.isDefault.mockImplementation(
+  (key: string) => key !== 'dateFormat' || dateFormatSetting === DEFAULT_DATE_FORMAT_SETTING
+);
 
 startMock.featureFlags.getBooleanValue$.mockImplementation((key: string, fallback: boolean) => {
   if (key === DATE_RANGE_PICKER_FEATURE_FLAG) {
@@ -180,6 +187,7 @@ describe('QueryBarTopRowTopRow', () => {
     jest.clearAllMocks();
     useNewDateRangePickerFlag = true;
     usePresetPersistenceFlag = true;
+    dateFormatSetting = DEFAULT_DATE_FORMAT_SETTING;
   });
 
   describe.each([
@@ -1536,6 +1544,73 @@ describe('QueryBarTopRowTopRow', () => {
         expect.anything()
       );
       expect(hoverPickerTooltipText()).toContain('12:05:00.000');
+    });
+
+    it('resolves the displayed bounds against the search session "now" while showing cached results', async () => {
+      const data = dataPluginMock.createStartContract();
+      jest.mocked(data.nowProvider.get).mockReturnValue(new Date('2026-06-04T11:42:00.000Z'));
+      render(
+        wrapQueryBarTopRowInContext(
+          {
+            isDirty: false,
+            timeHistory: mockTimeHistory,
+            showDatePicker: true,
+            dateRangeFrom: 'now-15m',
+            dateRangeTo: 'now',
+            cachedResultsLoadedAt: '2026-06-04T11:42:00.000Z',
+          },
+          { servicesOverride: { data } }
+        )
+      );
+      await waitFor(() => {
+        expect(screen.getByTestId('dateRangePickerControlButton')).toBeEnabled();
+      });
+
+      expect(hoverPickerTooltipText()).toContain('11:27:00.000 → Jun 4, 2026, 11:42:00.000');
+    });
+  });
+
+  describe('date format setting (new picker)', () => {
+    beforeEach(() => {
+      useNewDateRangePickerFlag = true;
+      // Pin to UTC so the asserted times are deterministic across machines.
+      moment.tz.setDefault('UTC');
+    });
+
+    afterEach(() => {
+      moment.tz.setDefault('Browser');
+    });
+
+    const renderWithAbsoluteRange = () =>
+      render(
+        wrapQueryBarTopRowInContext({
+          isDirty: false,
+          timeHistory: mockTimeHistory,
+          showDatePicker: true,
+          dateRangeFrom: '2020-10-19T12:30:15.123Z',
+          dateRangeTo: '2020-10-21T09:05:07.456Z',
+        })
+      );
+
+    it('shows absolute dates in a customized date format', async () => {
+      dateFormatSetting = 'YYYY-MM-DD HH:mm:ss.SSS';
+      renderWithAbsoluteRange();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('dateRangePickerControlButton')).toHaveTextContent(
+          '2020-10-19 12:30:15.123 → 2020-10-21 09:05:07.456'
+        );
+      });
+    });
+
+    it('keeps the picker format while the setting is at its default', async () => {
+      renderWithAbsoluteRange();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('dateRangePickerControlButton')).toHaveTextContent(
+          'Oct 19, 2020, 12:30 → Oct 21, 2020, 09:05'
+        );
+      });
     });
   });
 

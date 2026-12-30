@@ -46,6 +46,7 @@ import type {
 } from '../../../../../common/endpoint/types';
 import { ActivityLogItemTypes } from '../../../../../common/endpoint/types';
 import { getFileDownloadId } from '../../../../../common/endpoint/service/response_actions/get_file_download_id';
+import { RESPONSE_ACTION_REQUEST_EXPIRATION_DAYS } from '../../../../../common/endpoint/service/response_actions/constants';
 
 /**
  * Type guard to check if a given Action is in the shape of the Endpoint Action.
@@ -758,5 +759,5 @@ export const createActionDetailsRecord = <T extends ActionDetails = ActionDetail
 };
 
 export const getActionRequestExpiration = (): string => {
-  return moment().add(2, 'weeks').toISOString();
+  return moment().add(RESPONSE_ACTION_REQUEST_EXPIRATION_DAYS, 'days').toISOString();
 };

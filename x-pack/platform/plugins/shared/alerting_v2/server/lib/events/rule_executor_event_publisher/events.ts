@@ -25,6 +25,7 @@ export interface RuleExecutionSucceededPayload {
   readonly rule: {
     readonly ruleId: string;
     readonly spaceId: string;
+    readonly version: number;
     readonly kind: RuleKind;
     readonly tags: readonly string[];
   };
@@ -52,6 +53,7 @@ export interface RuleExecutionFailedPayload {
   readonly rule: {
     readonly id: string;
     readonly spaceId: string;
+    readonly version: number | null;
   };
   readonly error: string;
 }

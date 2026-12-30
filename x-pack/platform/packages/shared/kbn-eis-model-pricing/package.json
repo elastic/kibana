@@ -1,0 +1,10 @@
+{
+  "name": "@kbn/eis-model-pricing",
+  "private": true,
+  "version": "1.0.0",
+  "license": "Elastic License 2.0",
+  "sideEffects": false,
+  "scripts": {
+    "generate-snapshot": "node scripts/generate_snapshot"
+  }
+}

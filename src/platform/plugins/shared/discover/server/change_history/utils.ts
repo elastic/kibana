@@ -12,7 +12,7 @@ import { isEqual, omit } from 'lodash';
 import type { ObjectChange } from '@kbn/change-history';
 import type { AuthenticatedUser, SavedObject } from '@kbn/core/server';
 import type { DiscoverSessionAttributes } from '@kbn/saved-search-plugin/server';
-import { DISCOVER_SESSION_HISTORY_OBJECT_TYPE } from './constants';
+import { DISCOVER_SESSION_HISTORY_OBJECT_TYPE } from '../../common/constants';
 import { getChangeHistoryClient, getChangeHistoryLogger } from './change_history_service';
 
 export const INITIAL_HISTORY_SEQUENCE = 1;

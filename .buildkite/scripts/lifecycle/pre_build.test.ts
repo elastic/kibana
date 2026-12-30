@@ -264,6 +264,14 @@ describe('lifecycle pre_build.sh', () => {
     expect(hasCall(result.calls, 'meta-data set ES_SNAPSHOT_MANIFEST_DEFAULT')).toBe(false);
   });
 
+  it('skips the default manifest lookup for custom ES builds', () => {
+    const result = runPreBuildScript({ ES_SNAPSHOT_CUSTOM_BUILD: 'true', MOCK_BUCKET: 'null' });
+
+    expect(result.status).toBe(0);
+    expect(hasCall(result.calls, 'curl')).toBe(false);
+    expect(hasCall(result.calls, 'meta-data set ES_SNAPSHOT_MANIFEST_DEFAULT')).toBe(false);
+  });
+
   it('resolves the on-merge selection with the ES snapshot manifest when enabled', () => {
     const result = runPreBuildScript({
       BUILDKITE_PIPELINE_SLUG: 'kibana-on-merge',

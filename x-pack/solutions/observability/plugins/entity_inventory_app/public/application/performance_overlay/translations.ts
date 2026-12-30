@@ -62,6 +62,12 @@ export const LIST_REQUEST = (type: string): string =>
     values: { type },
   });
 
+export const VALUES_REQUEST = (attribute: string): string =>
+  i18n.translate('xpack.entityInventoryApp.performanceOverlay.valuesRequest', {
+    defaultMessage: 'filter values: {attribute}',
+    values: { attribute },
+  });
+
 export const ROUND_TRIP = (duration: string): string =>
   i18n.translate('xpack.entityInventoryApp.performanceOverlay.roundTrip', {
     defaultMessage: '{duration} round trip',
@@ -303,6 +309,9 @@ export const SECTION_TITLES = {
   }),
   probes: i18n.translate('xpack.entityInventoryApp.performanceOverlay.section.probes', {
     defaultMessage: 'Probes',
+  }),
+  alertCounts: i18n.translate('xpack.entityInventoryApp.performanceOverlay.section.alertCounts', {
+    defaultMessage: 'Alert counts',
   }),
 } as const;
 

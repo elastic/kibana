@@ -17,6 +17,9 @@ import { test } from '../fixtures';
 
 const testData = getBoostTestData('scout-ui-details');
 
+// Shard stats take a moment to count a new document, and the page loads the sizes once.
+const SIZE_TIMEOUT_MS = 30_000;
+
 test.describe('Search boost details pages', { tag: ['@local-serverless-vectordb'] }, () => {
   test.beforeAll(async ({ esClient }) => {
     await testData.setUp(esClient);
@@ -133,6 +136,22 @@ test.describe('Search boost details pages', { tag: ['@local-serverless-vectordb'
     await expect(searchBoost.dataStreamFlyout).toBeHidden();
     await expect(searchBoost.matchLink(deletableDataStream)).toBeHidden();
     await expect(searchBoost.matchLink(testData.dataStream)).toBeVisible();
+  });
+
+  test('shows the data in each period of a data streams rule', async ({ page, pageObjects }) => {
+    const { searchBoost } = pageObjects;
+    await expect(async () => {
+      await searchBoost.gotoDetails('rules', testData.dataStreamsRule);
+      await expect(page.testSubj.locator('searchBoostTimeline-period-recent-size')).toHaveText(
+        /^[1-9]\d*(\.\d)? (B|KB)$/
+      );
+    }).toPass({ timeout: SIZE_TIMEOUT_MS });
+    await expect(page.testSubj.locator('searchBoostTimeline-period-standard-size')).toHaveText(
+      '0 B'
+    );
+    await expect(page.testSubj.locator('searchBoostTimeline-period-background-size')).toHaveText(
+      '0 B'
+    );
   });
 
   test("opens a rule's profile and lists the rules using it", async ({ page, pageObjects }) => {

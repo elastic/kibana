@@ -8,10 +8,9 @@
 import assert from 'assert';
 import { createHash } from 'crypto';
 import { z, lazySchema } from '@kbn/zod/v4';
+import { readGcsObject, type ReadGcsObject } from '@kbn/evals';
 import type { InvestigationExample } from '../types';
 import type { OrcaExpected, OrcaRubric } from './check_prediction';
-import type { ReadGcsObject } from './read_gcs_object';
-import { readGcsObject } from './read_gcs_object';
 
 /** A stored file of ORCA rubrics, pinned by location, size and content. */
 export interface OrcaRubricsRelease {

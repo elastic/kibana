@@ -5,11 +5,8 @@
  * 2.0.
  */
 
-import { ExperimentalFeaturesService } from '../services';
-
 import { licenseService } from './use_license';
 
 export function useCanEnableAutomaticAgentUpgrades() {
-  const { enableAutomaticAgentUpgrades } = ExperimentalFeaturesService.get();
-  return enableAutomaticAgentUpgrades && licenseService.isEnterprise();
+  return licenseService.isEnterprise();
 }

@@ -16,8 +16,9 @@ import { DestinationNodeStats } from './destination_node_stats';
 import { DESTINATION_TYPES_WITH_STATS } from './destination_stats_status';
 import { NodeCardLayout } from './node_card_layout';
 import { getCompactCardPaddingStyles, getNodeCardStyles } from './node_card_styles';
+import { useIsUnsaved } from '../canvas_unsaved_marks';
 
-export function DestinationNode({ data, selected, dragging }: NodeProps<DestinationNodeType>) {
+export function DestinationNode({ id, data, selected, dragging }: NodeProps<DestinationNodeType>) {
   const { euiTheme } = useEuiTheme();
   const indexCountLabel =
     typeof data.indexCount === 'number' && data.indexCount > 0
@@ -26,6 +27,7 @@ export function DestinationNode({ data, selected, dragging }: NodeProps<Destinat
           values: { indexCount: data.indexCount },
         })
       : undefined;
+  const unsaved = useIsUnsaved(id, 'node');
 
   return (
     <>
@@ -39,11 +41,17 @@ export function DestinationNode({ data, selected, dragging }: NodeProps<Destinat
         // on the card, so Shift+click multi-select stays stable.
         className="nokey"
         hasShadow={false}
-        hasBorder
+        hasBorder={!unsaved}
         paddingSize="m"
         data-test-subj="streamsCanvasDestinationNode"
+        data-unsaved={unsaved || undefined}
         css={[
-          getNodeCardStyles(euiTheme, { width: DESTINATION_NODE_WIDTH, selected, dragging }),
+          getNodeCardStyles(euiTheme, {
+            width: DESTINATION_NODE_WIDTH,
+            selected,
+            dragging,
+            unsaved,
+          }),
           getCompactCardPaddingStyles(euiTheme),
         ]}
       >

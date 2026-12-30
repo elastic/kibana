@@ -71,8 +71,6 @@ export const useDashboardPreviewUnifiedSearch = ({
       return;
     }
 
-    setSources(dashboardApi.dataSources$.value ?? []);
-
     const querySubscription = dashboardApi.query$.subscribe((nextQuery) => {
       const resolvedQuery = normalizeQuery(
         nextQuery && isOfQueryType(nextQuery) ? nextQuery : undefined
@@ -226,7 +224,6 @@ export const useDashboardPreviewUnifiedSearch = ({
   );
 
   return {
-    sources,
     filters,
     query,
     searchBarProps,

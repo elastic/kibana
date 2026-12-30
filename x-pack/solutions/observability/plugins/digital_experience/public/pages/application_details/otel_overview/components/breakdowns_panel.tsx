@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import { EuiFlexGroup, EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { OverviewFilters } from '../../../../../common/overview_filters';
 import type { Breakdowns } from '../../../../../common/types/usage';
@@ -25,7 +25,7 @@ const TITLE = i18n.translate('xpack.digitalExperience.overview.breakdowns.title'
 
 const SUBTITLE = i18n.translate('xpack.digitalExperience.overview.breakdowns.subtitle', {
   defaultMessage:
-    'Share of the page loads. Select a row to filter the Overview by it; the arrow of a browser or system opens its sessions.',
+    'Share of the page loads. Select a row to filter the Overview by it; the arrow opens its sessions.',
 });
 
 const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.overview.breakdowns.empty', {
@@ -34,8 +34,7 @@ const EMPTY_MESSAGE = i18n.translate('xpack.digitalExperience.overview.breakdown
 
 /**
  * The page loads by browser, operating system and device. A click on a row filters the Overview by
- * it, or takes the filter off when it is already selected; the arrow of a browser or system opens
- * its sessions.
+ * it, or takes the filter off when it is already selected; the arrow opens its sessions.
  */
 export function BreakdownsPanel({
   breakdowns,
@@ -54,13 +53,20 @@ export function BreakdownsPanel({
   onSelectFilter: (filter: BreakdownFilterName, value: string) => void;
 }) {
   const { pageLoads: totalPageLoads, browsers, operatingSystems, devices } = breakdowns;
+  const { colorMode } = useEuiTheme();
+  const isDarkMode = colorMode === 'DARK';
 
   const toItems = (
     items: Breakdowns['browsers'],
     filter: BreakdownFilterName,
     sessionsLinkElement?: string
   ) =>
-    breakdownItems({ filters, sessionsHref, onSelectFilter }, items, filter, sessionsLinkElement);
+    breakdownItems(
+      { filters, sessionsHref, onSelectFilter, isDarkMode },
+      items,
+      filter,
+      sessionsLinkElement
+    );
 
   return (
     <DataPanel
@@ -101,7 +107,11 @@ export function BreakdownsPanel({
         <EuiFlexItem css={BREAKDOWN_CSS}>
           <Breakdown
             label={DEVICE_LABEL}
-            items={toItems(devices, 'device')}
+            items={toItems(
+              devices,
+              'device',
+              APPLICATION_OVERVIEW_EBT_ELEMENTS.DEVICE_SESSIONS_LINK
+            )}
             total={totalPageLoads}
             data-test-subj="digitalExperienceOverviewDevices"
           />

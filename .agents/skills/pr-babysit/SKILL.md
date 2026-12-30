@@ -17,7 +17,7 @@ The loop acts on these signals:
 
 Comments from humans are out of scope. Don't reply to them, resolve them, or change code because of them. List any new ones in the final report.
 
-This skill commits, pushes, replies to and resolves threads without asking. The user opted into this by invoking it. Every other GitHub rule in the `kbn-github` skill still applies.
+This skill commits, pushes, replies to and resolves threads without asking. The user opted into this by invoking it. Every other GitHub rule in the `kbn-pr` skill still applies.
 
 ## Helper script
 

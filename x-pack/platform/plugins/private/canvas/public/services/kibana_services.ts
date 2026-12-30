@@ -7,7 +7,6 @@
 
 import { BehaviorSubject } from 'rxjs';
 
-import type { ContentManagementPublicStart } from '@kbn/content-management-plugin/public';
 import type { CoreStart, PluginInitializerContext } from '@kbn/core/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
@@ -22,7 +21,6 @@ import type { CanvasStartDeps } from '../plugin';
 export let kibanaVersion: string;
 
 export let coreServices: CoreStart;
-export let contentManagementService: ContentManagementPublicStart;
 export let dataService: DataPublicPluginStart;
 export let dataViewsService: DataViewsPublicPluginStart;
 export let embeddableService: EmbeddableStart;
@@ -42,7 +40,6 @@ export const setKibanaServices = (
 
   coreServices = kibanaCore;
   const capabilities = kibanaCore.application.capabilities;
-  contentManagementService = deps.contentManagement;
   dataService = deps.data;
   dataViewsService = deps.dataViews;
   embeddableService = deps.embeddable;

@@ -7,12 +7,14 @@
 
 import type { Logger } from '@kbn/core/server';
 import { loggerMock } from '@kbn/logging-mocks';
+import { ExecutionError } from '@kbn/workflows/server';
 
 import type { WorkflowEventLoggerContext, WorkflowEventLoggerOptions } from './types';
 import { WorkflowEventLogger } from './workflow_event_logger';
 import { WorkflowEventQueue } from './workflow_event_queue';
 import { createCircuitBreakerError } from '../__fixtures__/circuit_breaker_error';
 import type { LogsRepository, WorkflowLogEvent } from '../repositories/logs_repository';
+import { createSecretScrubber } from '../secrets/secret_scrubber';
 import { WorkflowTaskManagerAbortError } from '../workflow_task_shutdown';
 
 const createLogsRepositoryMock = () =>
@@ -455,5 +457,132 @@ describe('WorkflowEventQueue.flush — circuit breaker resilience', () => {
     } finally {
       process.off('unhandledRejection', onUnhandled);
     }
+  });
+});
+
+describe('WorkflowEventLogger secrets', () => {
+  const KEY = 'sup3r-s3cret-api-key';
+  const PIN = 12345678901;
+  const scrubber = createSecretScrubber();
+  scrubber.add({ value: KEY, name: 'api_key' });
+  scrubber.add({ value: String(PIN), name: 'pin' });
+
+  const logAndFlush = async (
+    log: (workflowLogger: WorkflowEventLogger) => void,
+    options: WorkflowEventLoggerOptions = { secretScrubber: scrubber }
+  ) => {
+    const logsRepository = createLogsRepositoryMock();
+    const logger = loggerMock.create();
+    const { workflowLogger, eventQueue } = createLoggerUnderTest(
+      logsRepository,
+      logger,
+      {},
+      options
+    );
+    log(workflowLogger);
+    await eventQueue.flush();
+    return {
+      logger,
+      events: logsRepository.createLogs.mock.calls.flatMap(([batch]) => batch),
+    };
+  };
+
+  it('removes the values from the message, the error, the tags and the labels', async () => {
+    const { events } = await logAndFlush((workflowLogger) =>
+      workflowLogger.logError(
+        `failed ${KEY}`,
+        new ExecutionError({
+          type: `Error_${KEY}`,
+          message: `bad ${KEY}`,
+          details: { request: { key: KEY } },
+        }),
+        {
+          tags: ['workflow', `tag-${KEY}`],
+          labels: { [KEY]: KEY, pin: PIN, count: 3 },
+        }
+      )
+    );
+
+    expect(events).toEqual([
+      expect.objectContaining({
+        message: 'failed [secrets.api_key]',
+        error: expect.objectContaining({
+          type: 'Error_[secrets.api_key]',
+          message: 'bad [secrets.api_key]',
+          details: { request: { key: '[secrets.api_key]' } },
+        }),
+        tags: ['workflow', 'tag-[secrets.api_key]'],
+        labels: {
+          '[secrets.api_key]': '[secrets.api_key]',
+          pin: '[secrets.pin]',
+          count: 3,
+        },
+      }),
+    ]);
+  });
+
+  it('removes the values from what goes to the console', async () => {
+    const { logger } = await logAndFlush(
+      (workflowLogger) => workflowLogger.logError(`failed ${KEY}`, new Error(KEY)),
+      { secretScrubber: scrubber, enableConsoleLogging: true }
+    );
+
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain(KEY);
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('[secrets.api_key]'),
+      expect.anything()
+    );
+  });
+
+  it('logs the events of a step logger the same way', async () => {
+    const { events } = await logAndFlush((workflowLogger) =>
+      workflowLogger.createStepLogger('exec', 'step', 'name', 'http').logInfo(KEY)
+    );
+
+    expect(events[0].message).toBe('[secrets.api_key]');
+  });
+
+  it('drops an event that cannot be checked, and does not throw', async () => {
+    const { events, logger } = await logAndFlush((workflowLogger) =>
+      workflowLogger.logError(
+        'failed',
+        new ExecutionError({
+          type: 'T',
+          message: 'm',
+          details: { data: Buffer.from(KEY) },
+        })
+      )
+    );
+
+    expect(events).toEqual([]);
+    expect(logger.warn).toHaveBeenCalledWith(
+      'A workflow log event was dropped because it could not be checked.'
+    );
+    expect(JSON.stringify(logger.warn.mock.calls)).not.toContain(KEY);
+  });
+
+  it('drops an event when checking it fails unexpectedly, and names the error but not its message', async () => {
+    const failingScrubber = {
+      ...scrubber,
+      scrubText: () => {
+        throw new TypeError(`cannot read ${KEY}`);
+      },
+    };
+
+    const { events, logger } = await logAndFlush((workflowLogger) => workflowLogger.logInfo(KEY), {
+      secretScrubber: failingScrubber,
+    });
+
+    expect(events).toEqual([]);
+    expect(logger.error).toHaveBeenCalledWith(
+      'A workflow log event was dropped because checking it failed unexpectedly (TypeError).'
+    );
+    expect(JSON.stringify(logger.error.mock.calls)).not.toContain(KEY);
+  });
+
+  it('logs the event as it is when the run has no secrets', async () => {
+    const { events } = await logAndFlush((workflowLogger) => workflowLogger.logInfo(KEY), {});
+
+    expect(events[0].message).toBe(KEY);
   });
 });

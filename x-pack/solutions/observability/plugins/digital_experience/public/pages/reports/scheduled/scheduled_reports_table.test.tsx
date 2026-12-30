@@ -17,6 +17,7 @@ import {
 import type { ScheduledReport } from '../../../../common/types/scheduled_reports';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
+import { useQueryParam } from '../../../hooks/use_query_param';
 import { ScheduledReports } from './scheduled_reports_table';
 import { useScheduledReportActions } from './use_scheduled_report_actions';
 import { useScheduledReports } from './use_scheduled_reports';
@@ -25,6 +26,7 @@ jest.mock('./use_scheduled_reports');
 jest.mock('./use_scheduled_report_actions');
 jest.mock('../../../hooks/use_formatters');
 jest.mock('../../../hooks/use_kibana_services');
+jest.mock('../../../hooks/use_query_param');
 jest.mock('./schedule_report_flyout', () => ({
   ScheduleReportFlyout: ({
     serviceName,
@@ -64,8 +66,11 @@ const patchReport = jest.fn();
 const removeReport = jest.fn();
 const actions = { setEnabled: jest.fn(), run: jest.fn(), remove: jest.fn() };
 
+const addWarningToast = jest.fn();
+
 const setCapabilities = (canManage: boolean, canExecuteActions = canManage) => {
   jest.mocked(useKibanaServices).mockReturnValue({
+    notifications: { toasts: { addWarning: addWarningToast } },
     application: {
       capabilities: {
         [DIGITAL_EXPERIENCE_FEATURE_ID]: {
@@ -103,9 +108,15 @@ const renderTable = () =>
     </I18nProvider>
   );
 
+const setScheduleParam = jest.fn();
+
+const mockScheduleParam = (value?: string) =>
+  jest.mocked(useQueryParam).mockReturnValue({ value, setValue: setScheduleParam } as never);
+
 describe('ScheduledReports', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockScheduleParam();
     setCapabilities(true);
     jest.mocked(useFormatters).mockReturnValue({
       formatDate: (value: string | number) => `date(${value})`,
@@ -274,6 +285,124 @@ describe('ScheduledReports', () => {
     expect(screen.getByText('Not defined')).toBeInTheDocument();
     expect(screen.getByText('Waiting for input')).toBeInTheDocument();
     expect(screen.getByText('a@example.com (+2)')).toBeInTheDocument();
+  });
+
+  it('lists every channel of a report that is delivered to more than one', () => {
+    mockScheduledReports({
+      reports: [
+        {
+          ...REPORT,
+          slack: {
+            connectorId: 'slack2-1',
+            connectorTypeId: '.slack2',
+            channel: 'C0123456789',
+            connectorName: 'Slack workspace',
+          },
+          teams: { connectorId: 'teams-1', connectorName: 'Ops Teams' },
+        },
+      ],
+    });
+
+    renderTable();
+
+    const delivery = screen.getByTestId('scheduledReportDelivery');
+    expect(delivery).toHaveTextContent('Email team@example.com');
+    expect(delivery).toHaveTextContent('Slack C0123456789');
+    expect(delivery).toHaveTextContent('Microsoft Teams Ops Teams');
+  });
+
+  it('shows a report that only posts to Slack by its channel, with no recipients', () => {
+    mockScheduledReports({
+      reports: [
+        {
+          ...REPORT,
+          connectorId: undefined,
+          recipients: [],
+          slack: { connectorId: 'slack-1', connectorTypeId: '.slack', connectorName: 'Ops hook' },
+        },
+      ],
+    });
+
+    renderTable();
+
+    expect(screen.getByTestId('scheduledReportDelivery')).toHaveTextContent('Slack Ops hook');
+  });
+
+  it('says when a report is sent only when something got worse', () => {
+    mockScheduledReports({ reports: [{ ...REPORT, onlyOnRegression: true }] });
+
+    renderTable();
+
+    expect(screen.getByTestId('scheduledReportOnlyOnRegression')).toHaveTextContent(
+      'Only when something got worse'
+    );
+  });
+
+  it('does not add a note to a report that is sent every time', () => {
+    renderTable();
+
+    expect(screen.queryByTestId('scheduledReportOnlyOnRegression')).not.toBeInTheDocument();
+  });
+
+  describe('the link at the end of a report', () => {
+    it('opens the flyout of the scheduled report it names, and drops the param', async () => {
+      mockScheduleParam(REPORT.id);
+
+      renderTable();
+
+      expect(await screen.findByText(`edit:${REPORT.id}`)).toBeInTheDocument();
+      expect(setScheduleParam).toHaveBeenCalledWith(undefined);
+    });
+
+    it('waits for the reports to load before it looks for the report', () => {
+      mockScheduleParam(REPORT.id);
+      mockScheduledReports({ reports: [], isLoading: true });
+
+      renderTable();
+
+      expect(screen.queryByTestId('mockScheduleFlyout')).not.toBeInTheDocument();
+      expect(setScheduleParam).not.toHaveBeenCalled();
+    });
+
+    it('opens nothing for a report that is gone, says so, and still drops the param', () => {
+      mockScheduleParam('system-digital-experience-scorecard-report-deleted');
+
+      renderTable();
+
+      expect(screen.queryByTestId('mockScheduleFlyout')).not.toBeInTheDocument();
+      expect(addWarningToast).toHaveBeenCalledWith(expect.stringContaining('no longer exists'));
+      expect(setScheduleParam).toHaveBeenCalledWith(undefined);
+    });
+
+    it('does not open the flyout for someone who cannot schedule reports, and says why', () => {
+      setCapabilities(false);
+      mockScheduleParam(REPORT.id);
+
+      renderTable();
+
+      expect(screen.queryByTestId('mockScheduleFlyout')).not.toBeInTheDocument();
+      expect(addWarningToast).toHaveBeenCalledWith(
+        expect.stringContaining('do not have permission')
+      );
+      expect(setScheduleParam).toHaveBeenCalledWith(undefined);
+    });
+
+    it('does not warn when the report opens', async () => {
+      mockScheduleParam(REPORT.id);
+
+      renderTable();
+
+      expect(await screen.findByText(`edit:${REPORT.id}`)).toBeInTheDocument();
+      expect(addWarningToast).not.toHaveBeenCalled();
+    });
+
+    it('leaves the table alone without the param', () => {
+      renderTable();
+
+      expect(screen.queryByTestId('mockScheduleFlyout')).not.toBeInTheDocument();
+      expect(addWarningToast).not.toHaveBeenCalled();
+      expect(setScheduleParam).not.toHaveBeenCalled();
+    });
   });
 
   it('shows a read-only empty state without prompting to schedule a report', () => {

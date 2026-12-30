@@ -84,6 +84,20 @@ describe('getDiscoverSessionEmbeddableComparators', () => {
       expect(runComparator(cmp, undefined, undefined, [tabA], [tabB])).toBe(true);
     });
 
+    it('treats missing and empty table settings as equal', () => {
+      const cmp = getTabsComparator();
+      const { column_order: columnOrder, ...tabWithoutTableSettings } = baseTab;
+      expect(
+        runComparator(
+          cmp,
+          undefined,
+          undefined,
+          [tabWithoutTableSettings],
+          [{ ...baseTab, column_settings: {} }]
+        )
+      ).toBe(true);
+    });
+
     it('treats tab arrays as not equal when a tab differs', () => {
       const cmp = getTabsComparator();
       const tabA = { ...baseTab, query: { language, expression: 'a' } };

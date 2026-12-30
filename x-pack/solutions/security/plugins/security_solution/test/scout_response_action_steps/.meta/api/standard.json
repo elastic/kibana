@@ -1,0 +1,320 @@
+{
+  "sha1": "eb05fd0ba58611debdb0b7bf496b9a4dd509d087",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "111a1c4cbf0b09e-de93b43575c73ba",
+      "title": "response action step fixtures respondToAction: one host fails, the other is not answered",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/emulated_endpoint.spec.ts",
+        "line": 64,
+        "column": 2
+      }
+    },
+    {
+      "id": "111a1c4cbf0b09e-779bb4158507148",
+      "title": "response action step fixtures respondToAction: a host that is not in the action throws and writes nothing",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/emulated_endpoint.spec.ts",
+        "line": 98,
+        "column": 15
+      }
+    },
+    {
+      "id": "111a1c4cbf0b09e-dd64ee949ae3b69",
+      "title": "response action step fixtures findHostActionIds: follows search_after past one page",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/emulated_endpoint.spec.ts",
+        "line": 148,
+        "column": 13
+      }
+    },
+    {
+      "id": "111a1c4cbf0b09e-5088a3c300f1c54",
+      "title": "response action step fixtures findActionIdsSince: finds an action no case recorded, for the worker teardown",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/emulated_endpoint.spec.ts",
+        "line": 185,
+        "column": 22
+      }
+    },
+    {
+      "id": "cf36f9250fca7bc-0738918ad9822f0",
+      "title": "security.isolateHost success: every host confirms",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/isolate_host.spec.ts",
+        "line": 36,
+        "column": 8
+      }
+    },
+    {
+      "id": "cf36f9250fca7bc-29f72a128cf2a3b",
+      "title": "security.isolateHost partial: an unknown host is dropped",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/isolate_host.spec.ts",
+        "line": 36,
+        "column": 8
+      }
+    },
+    {
+      "id": "cf36f9250fca7bc-7b811f344db58e7",
+      "title": "security.isolateHost failed: the only host reports an error",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/isolate_host.spec.ts",
+        "line": 36,
+        "column": 8
+      }
+    },
+    {
+      "id": "cf36f9250fca7bc-5db40f15f60aa72",
+      "title": "security.isolateHost timed_out: no host answers by wait_timeout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/isolate_host.spec.ts",
+        "line": 36,
+        "column": 8
+      }
+    },
+    {
+      "id": "cf36f9250fca7bc-dfc0d4e0c5427a4",
+      "title": "security.isolateHost AGENTS_NOT_IN_SPACE: no requested host is in this space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/isolate_host.spec.ts",
+        "line": 36,
+        "column": 8
+      }
+    },
+    {
+      "id": "cf36f9250fca7bc-c19fb2dd8b00eb9",
+      "title": "security.isolateHost AGENTS_NOT_IN_SPACE: one host from another space rejects the request",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/isolate_host.spec.ts",
+        "line": 36,
+        "column": 8
+      }
+    },
+    {
+      "id": "cf36f9250fca7bc-48cbbf8e21fac0d",
+      "title": "security.isolateHost MISSING_PRIVILEGE without canIsolateHost",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/isolate_host.spec.ts",
+        "line": 36,
+        "column": 8
+      }
+    },
+    {
+      "id": "cf36f9250fca7bc-1ac95007111a4ec",
+      "title": "security.isolateHost MISSING_PRIVILEGE without canReadActionsLogManagement",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/isolate_host.spec.ts",
+        "line": 36,
+        "column": 8
+      }
+    },
+    {
+      "id": "cf36f9250fca7bc-464f39726402da7",
+      "title": "security.isolateHost approver without canIsolateHost: fails before any action, though the starter has it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/isolate_host.spec.ts",
+        "line": 36,
+        "column": 8
+      }
+    },
+    {
+      "id": "cf36f9250fca7bc-31d56efeaab9c47",
+      "title": "security.isolateHost approver with canIsolateHost: runs although the starter lacks it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/isolate_host.spec.ts",
+        "line": 36,
+        "column": 8
+      }
+    },
+    {
+      "id": "96b78dc2429b656-868424ea69286ef",
+      "title": "security.releaseHost success: every host confirms",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/release_host.spec.ts",
+        "line": 36,
+        "column": 21
+      }
+    },
+    {
+      "id": "96b78dc2429b656-d00ee2087b4ee18",
+      "title": "security.releaseHost partial: an unknown host is dropped",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/release_host.spec.ts",
+        "line": 36,
+        "column": 21
+      }
+    },
+    {
+      "id": "96b78dc2429b656-0dc5bd6c94d04f3",
+      "title": "security.releaseHost failed: the only host reports an error",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/release_host.spec.ts",
+        "line": 36,
+        "column": 21
+      }
+    },
+    {
+      "id": "96b78dc2429b656-ef7aa11fc38857e",
+      "title": "security.releaseHost timed_out: no host answers by wait_timeout",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/release_host.spec.ts",
+        "line": 36,
+        "column": 21
+      }
+    },
+    {
+      "id": "96b78dc2429b656-7a1e9463356da4b",
+      "title": "security.releaseHost AGENTS_NOT_IN_SPACE: no requested host is in this space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/release_host.spec.ts",
+        "line": 36,
+        "column": 21
+      }
+    },
+    {
+      "id": "96b78dc2429b656-f11f5fa74a23179",
+      "title": "security.releaseHost AGENTS_NOT_IN_SPACE: one host from another space rejects the request",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/release_host.spec.ts",
+        "line": 36,
+        "column": 21
+      }
+    },
+    {
+      "id": "96b78dc2429b656-8b8e807030907b4",
+      "title": "security.releaseHost MISSING_PRIVILEGE without canUnIsolateHost",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/release_host.spec.ts",
+        "line": 36,
+        "column": 21
+      }
+    },
+    {
+      "id": "96b78dc2429b656-08dd0eeb32dffd4",
+      "title": "security.releaseHost MISSING_PRIVILEGE without canReadActionsLogManagement",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/release_host.spec.ts",
+        "line": 36,
+        "column": 21
+      }
+    },
+    {
+      "id": "96b78dc2429b656-24461872a492bff",
+      "title": "security.releaseHost approver without canUnIsolateHost: fails before any action, though the starter has it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/release_host.spec.ts",
+        "line": 36,
+        "column": 21
+      }
+    },
+    {
+      "id": "96b78dc2429b656-efceb35702206da",
+      "title": "security.releaseHost approver with canUnIsolateHost: runs although the starter lacks it",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout_response_action_steps/api/tests/release_host.spec.ts",
+        "line": 36,
+        "column": 21
+      }
+    }
+  ]
+}

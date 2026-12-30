@@ -1,0 +1,568 @@
+{
+  "sha1": "8ee24b02d764ec9b6e36491ad419219722a67a4c",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "404f8a09398f651-3d6117a2bff2dc3",
+      "title": "Security Cases bulk get user profiles secAll can bulk get valid user profiles",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/bulk_get_user_profiles.spec.ts",
+        "line": 19,
+        "column": 17
+      }
+    },
+    {
+      "id": "1b0039e6ebd1fe2-48cd445e5917d4e",
+      "title": "Security Cases feature privileges - assignees secCasesV2NoCreateCommentWithReopen cannot change assignee",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_assignees.spec.ts",
+        "line": 48,
+        "column": 56
+      }
+    },
+    {
+      "id": "1b0039e6ebd1fe2-9afda7db698babd",
+      "title": "Security Cases feature privileges - assignees secReadCasesRead cannot change assignee",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_assignees.spec.ts",
+        "line": 48,
+        "column": 56
+      }
+    },
+    {
+      "id": "1b0039e6ebd1fe2-33de8225b3fb414",
+      "title": "Security Cases feature privileges - assignees secAll can change assignee",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_assignees.spec.ts",
+        "line": 62,
+        "column": 32
+      }
+    },
+    {
+      "id": "1b0039e6ebd1fe2-69ffd0b3ae8ace2",
+      "title": "Security Cases feature privileges - assignees secCasesV2All can change assignee",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_assignees.spec.ts",
+        "line": 62,
+        "column": 32
+      }
+    },
+    {
+      "id": "1b0039e6ebd1fe2-b938a7ad573be88",
+      "title": "Security Cases feature privileges - assignees secCasesV3All can change assignee",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_assignees.spec.ts",
+        "line": 62,
+        "column": 32
+      }
+    },
+    {
+      "id": "5a7f3714ae91e5d-f6a90dbcd6f0178",
+      "title": "Security Cases feature privileges - comments secAll can add comments",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_comments.spec.ts",
+        "line": 44,
+        "column": 50
+      }
+    },
+    {
+      "id": "5a7f3714ae91e5d-4fa894b3e24e1a1",
+      "title": "Security Cases feature privileges - comments secCasesV2All can add comments",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_comments.spec.ts",
+        "line": 44,
+        "column": 50
+      }
+    },
+    {
+      "id": "5a7f3714ae91e5d-5b2f0487f666a25",
+      "title": "Security Cases feature privileges - comments secCasesV2NoReopenWithCreateComment can add comments",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_comments.spec.ts",
+        "line": 44,
+        "column": 50
+      }
+    },
+    {
+      "id": "5a7f3714ae91e5d-c60e657637c0cf0",
+      "title": "Security Cases feature privileges - comments secCasesV3All can add comments",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_comments.spec.ts",
+        "line": 44,
+        "column": 50
+      }
+    },
+    {
+      "id": "5a7f3714ae91e5d-d2f8127b3a493b2",
+      "title": "Security Cases feature privileges - comments secCasesV2NoCreateCommentWithReopen cannot add comments",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_comments.spec.ts",
+        "line": 46,
+        "column": 63
+      }
+    },
+    {
+      "id": "2315d83f90ae2b5-cfd5a7a99f39a7a",
+      "title": "Security Cases feature privileges - create secAll can create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_create.spec.ts",
+        "line": 55,
+        "column": 64
+      }
+    },
+    {
+      "id": "2315d83f90ae2b5-f395e9b3e0e3a2d",
+      "title": "Security Cases feature privileges - create secCasesV2All can create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_create.spec.ts",
+        "line": 55,
+        "column": 64
+      }
+    },
+    {
+      "id": "2315d83f90ae2b5-b96437bdb8d7f50",
+      "title": "Security Cases feature privileges - create secReadCasesAll can create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_create.spec.ts",
+        "line": 55,
+        "column": 64
+      }
+    },
+    {
+      "id": "2315d83f90ae2b5-89e941ccf9864bc",
+      "title": "Security Cases feature privileges - create secCasesV3All can create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_create.spec.ts",
+        "line": 55,
+        "column": 64
+      }
+    },
+    {
+      "id": "2315d83f90ae2b5-c3fcf69aec03cd4",
+      "title": "Security Cases feature privileges - create secAllCasesRead cannot create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_create.spec.ts",
+        "line": 63,
+        "column": 9
+      }
+    },
+    {
+      "id": "2315d83f90ae2b5-bd8ac8c2c98c127",
+      "title": "Security Cases feature privileges - create secAllCasesNone cannot create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_create.spec.ts",
+        "line": 63,
+        "column": 9
+      }
+    },
+    {
+      "id": "2315d83f90ae2b5-a99db9b71339741",
+      "title": "Security Cases feature privileges - create secReadCasesRead cannot create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_create.spec.ts",
+        "line": 63,
+        "column": 9
+      }
+    },
+    {
+      "id": "2315d83f90ae2b5-20c2302eee153d1",
+      "title": "Security Cases feature privileges - create secReadCasesNone cannot create a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_create.spec.ts",
+        "line": 63,
+        "column": 9
+      }
+    },
+    {
+      "id": "c8adcfd3f663143-7ea44d2232e2d5b",
+      "title": "Security Cases feature privileges - delete secAll can delete a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_delete.spec.ts",
+        "line": 51,
+        "column": 18
+      }
+    },
+    {
+      "id": "c8adcfd3f663143-7ec8f5b202704c0",
+      "title": "Security Cases feature privileges - delete secCasesV2All can delete a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_delete.spec.ts",
+        "line": 51,
+        "column": 18
+      }
+    },
+    {
+      "id": "c8adcfd3f663143-32bf4844136d395",
+      "title": "Security Cases feature privileges - delete secAllCasesOnlyDelete can delete a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_delete.spec.ts",
+        "line": 51,
+        "column": 18
+      }
+    },
+    {
+      "id": "c8adcfd3f663143-48fb0c1ce460089",
+      "title": "Security Cases feature privileges - delete secCasesV3All can delete a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_delete.spec.ts",
+        "line": 51,
+        "column": 18
+      }
+    },
+    {
+      "id": "c8adcfd3f663143-fefa3c031c9c2fb",
+      "title": "Security Cases feature privileges - delete secAllCasesRead cannot delete a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_delete.spec.ts",
+        "line": 57,
+        "column": 61
+      }
+    },
+    {
+      "id": "c8adcfd3f663143-886e88e0ffe9d1a",
+      "title": "Security Cases feature privileges - delete secAllCasesNoDelete cannot delete a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_delete.spec.ts",
+        "line": 57,
+        "column": 61
+      }
+    },
+    {
+      "id": "c28629b1d121962-12ed52a085d58b5",
+      "title": "Security Cases feature privileges - get secAllCasesRead can get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_get.spec.ts",
+        "line": 50,
+        "column": 57
+      }
+    },
+    {
+      "id": "c28629b1d121962-0244279eb85e148",
+      "title": "Security Cases feature privileges - get secReadCasesAll can get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_get.spec.ts",
+        "line": 50,
+        "column": 57
+      }
+    },
+    {
+      "id": "c28629b1d121962-8b47b9ff56d2874",
+      "title": "Security Cases feature privileges - get secReadCasesRead can get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_get.spec.ts",
+        "line": 50,
+        "column": 57
+      }
+    },
+    {
+      "id": "c28629b1d121962-19c705e2b2791e8",
+      "title": "Security Cases feature privileges - get secCasesV3All can get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_get.spec.ts",
+        "line": 50,
+        "column": 57
+      }
+    },
+    {
+      "id": "c28629b1d121962-fe0ccefb900dedf",
+      "title": "Security Cases feature privileges - get secAllCasesNone cannot get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_get.spec.ts",
+        "line": 57,
+        "column": 23
+      }
+    },
+    {
+      "id": "c28629b1d121962-859cfda505c40f8",
+      "title": "Security Cases feature privileges - get secReadCasesNone cannot get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_get.spec.ts",
+        "line": 57,
+        "column": 23
+      }
+    },
+    {
+      "id": "c28629b1d121962-db14dde99894ae3",
+      "title": "Security Cases feature privileges - get secAllCasesOnlyDelete cannot get a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_get.spec.ts",
+        "line": 57,
+        "column": 23
+      }
+    },
+    {
+      "id": "58e8925357fb2c4-68a9ce32caef721",
+      "title": "Security Cases feature privileges - reopen secAll can reopen a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_reopen.spec.ts",
+        "line": 51,
+        "column": 18
+      }
+    },
+    {
+      "id": "58e8925357fb2c4-36daf5588a84618",
+      "title": "Security Cases feature privileges - reopen secCasesV2All can reopen a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_reopen.spec.ts",
+        "line": 51,
+        "column": 18
+      }
+    },
+    {
+      "id": "58e8925357fb2c4-405a837e751c4f6",
+      "title": "Security Cases feature privileges - reopen secCasesV3All can reopen a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_reopen.spec.ts",
+        "line": 51,
+        "column": 18
+      }
+    },
+    {
+      "id": "58e8925357fb2c4-940aeb5ba9e13c1",
+      "title": "Security Cases feature privileges - reopen secCasesV2NoCreateCommentWithReopen can reopen a case, if it's closed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_reopen.spec.ts",
+        "line": 65,
+        "column": 29
+      }
+    },
+    {
+      "id": "58e8925357fb2c4-4c88fd0672eb24b",
+      "title": "Security Cases feature privileges - reopen secCasesV2NoReopenWithCreateComment cannot reopen a case",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/case_privileges_reopen.spec.ts",
+        "line": 81,
+        "column": 56
+      }
+    },
+    {
+      "id": "47dbe4aa79cff16-ba716fa13c88a15",
+      "title": "Security Cases suggest user profiles secAll can retrieve user profile suggestions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/suggest_user_profiles.spec.ts",
+        "line": 30,
+        "column": 20
+      }
+    },
+    {
+      "id": "47dbe4aa79cff16-903c59d47337f2f",
+      "title": "Security Cases suggest user profiles secAllCasesRead can retrieve user profile suggestions",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/suggest_user_profiles.spec.ts",
+        "line": 30,
+        "column": 20
+      }
+    },
+    {
+      "id": "47dbe4aa79cff16-89314f899ce82af",
+      "title": "Security Cases suggest user profiles secAllCasesNone cannot retrieve user profile suggestions because they lack privileges",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/security/plugins/security_solution/test/scout/cases/api/tests/suggest_user_profiles.spec.ts",
+        "line": 40,
+        "column": 36
+      }
+    }
+  ]
+}

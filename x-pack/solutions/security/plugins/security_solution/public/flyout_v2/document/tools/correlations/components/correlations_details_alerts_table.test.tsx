@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render } from '@testing-library/react';
+import { fireEvent, render, within } from '@testing-library/react';
 import { TestProviders } from '../../../../../common/mock';
 import {
   type CorrelationsCustomTableColumn,
@@ -20,6 +20,14 @@ import { TableId } from '@kbn/securitysolution-data-table';
 import { useAlertsPrivileges } from '../../../../../detections/containers/detection_engine/alerts/use_alerts_privileges';
 
 jest.mock('../hooks/use_paginated_alerts');
+
+const mockInvestigateInTimelineButton = jest.fn();
+jest.mock('../../../../../common/components/event_details/investigate_in_timeline_button', () => ({
+  InvestigateInTimelineButton: (props: { children: React.ReactNode }) => {
+    mockInvestigateInTimelineButton(props);
+    return <div>{props.children}</div>;
+  },
+}));
 jest.mock('../../../../../detections/containers/detection_engine/alerts/use_alerts_privileges');
 jest.mock('../../../../../common/hooks/is_in_security_app');
 jest.mock('../../../../../common/components/user_privileges', () => ({
@@ -44,16 +52,28 @@ const mockOnShowAlert = jest.fn();
 const renderCorrelationsTable = ({
   scopeId = mockContextValue.scopeId,
   columns,
+  ids = alertIds,
+  withoutAlertIds = false,
+  loading = false,
+  indexName,
+  timelineDataViewId,
 }: {
   scopeId?: string;
   columns?: Array<CorrelationsCustomTableColumn>;
+  ids?: string[];
+  withoutAlertIds?: boolean;
+  loading?: boolean;
+  indexName?: string;
+  timelineDataViewId?: string;
 } = {}) =>
   render(
     <TestProviders>
       <CorrelationsDetailsAlertsTable
         title={<p>{'title'}</p>}
-        loading={false}
-        alertIds={alertIds}
+        loading={loading}
+        alertIds={withoutAlertIds ? undefined : ids}
+        indexName={indexName}
+        timelineDataViewId={timelineDataViewId}
         scopeId={scopeId}
         eventId={mockContextValue.eventId}
         data-test-subj={TEST_ID}
@@ -70,6 +90,7 @@ const renderCorrelationsTable = ({
 
 describe('CorrelationsDetailsAlertsTable', () => {
   beforeEach(() => {
+    jest.clearAllMocks();
     useAlertsPrivilegesMock.mockReturnValue({
       hasAlertsRead: true,
     });
@@ -201,5 +222,113 @@ describe('CorrelationsDetailsAlertsTable', () => {
     expect(getByText('Attack 1')).toBeInTheDocument();
     expect(getByText('open')).toBeInTheDocument();
     expect(getByText('2')).toBeInTheDocument();
+  });
+
+  it('fetches the alerts of the provided index', () => {
+    renderCorrelationsTable({ indexName: 'my-index' });
+    expect(usePaginatedAlerts).toHaveBeenCalledWith(alertIds, 'my-index');
+  });
+
+  it('fetches with an empty list and hides the timeline button when there are no alert ids', () => {
+    const { queryByTestId } = renderCorrelationsTable({ withoutAlertIds: true });
+
+    expect(usePaginatedAlerts).toHaveBeenCalledWith([], undefined);
+    expect(queryByTestId(`${TEST_ID}InvestigateInTimeline`)).not.toBeInTheDocument();
+  });
+
+  it('hides the timeline button for an empty list of alert ids', () => {
+    const { queryByTestId } = renderCorrelationsTable({ ids: [] });
+    expect(queryByTestId(`${TEST_ID}InvestigateInTimeline`)).not.toBeInTheDocument();
+  });
+
+  it('investigates fewer than 5 alerts in timeline with one data provider per alert', () => {
+    renderCorrelationsTable({ timelineDataViewId: 'data-view-id' });
+
+    const { dataProviders, filters, dataViewId } = mockInvestigateInTimelineButton.mock.calls[0][0];
+    expect(filters).toBeNull();
+    expect(dataViewId).toBe('data-view-id');
+    expect(dataProviders).toHaveLength(alertIds.length);
+    expect(dataProviders[0]).toEqual(
+      expect.objectContaining({
+        id: `${mockContextValue.scopeId}-${mockContextValue.eventId}-event_id-0-id1`,
+        queryMatch: expect.objectContaining({ field: '_id', value: 'id1' }),
+      })
+    );
+  });
+
+  it('investigates 5 or more alerts in timeline with a single _id filter', () => {
+    const manyIds = ['id1', 'id2', 'id3', 'id4', 'id5'];
+    renderCorrelationsTable({ ids: manyIds });
+
+    const { dataProviders, filters } = mockInvestigateInTimelineButton.mock.calls[0][0];
+    expect(dataProviders).toBeNull();
+    expect(filters).toHaveLength(1);
+    expect(filters[0].meta).toEqual(
+      expect.objectContaining({ key: '_id', params: manyIds, value: manyIds.join() })
+    );
+    expect(filters[0].query.bool.should).toEqual(
+      manyIds.map((id) => ({ match_phrase: { _id: id } }))
+    );
+  });
+
+  it('renders the missing privilege message instead of the table without alerts read privilege', () => {
+    useAlertsPrivilegesMock.mockReturnValue({ hasAlertsRead: false });
+    jest.mocked(usePaginatedAlerts).mockReturnValue({
+      ...jest.mocked(usePaginatedAlerts)(alertIds, undefined),
+      error: true,
+    });
+
+    const { getByTestId, queryByTestId } = renderCorrelationsTable();
+
+    // FlyoutMissingAlertsPrivilege's data-test-subj is dropped by NoPrivileges.
+    expect(getByTestId('noPrivilegesPage')).toBeInTheDocument();
+    expect(queryByTestId(`${TEST_ID}Table`)).not.toBeInTheDocument();
+    expect(queryByTestId(`${TEST_ID}InvestigateInTimeline`)).not.toBeInTheDocument();
+  });
+
+  it('hides the table content when the fetch errors out', () => {
+    jest.mocked(usePaginatedAlerts).mockReturnValue({
+      setPagination: jest.fn(),
+      setSorting: jest.fn(),
+      data: [],
+      loading: false,
+      paginationConfig: { pageIndex: 0, pageSize: 5, totalItemCount: 0, pageSizeOptions: [5] },
+      sorting: { sort: { field: '@timestamp', direction: 'asc' }, enableAllColumns: true },
+      error: true,
+    });
+
+    const { queryByTestId } = renderCorrelationsTable();
+    expect(queryByTestId(`${TEST_ID}Table`)).not.toBeInTheDocument();
+  });
+
+  it('updates the pagination when the page changes', () => {
+    const setPagination = jest.fn();
+    jest.mocked(usePaginatedAlerts).mockReturnValue({
+      ...jest.mocked(usePaginatedAlerts)(alertIds, undefined),
+      setPagination,
+    });
+
+    const { getByTestId } = renderCorrelationsTable();
+    fireEvent.click(within(getByTestId(`${TEST_ID}Table`)).getByTestId('pagination-button-next'));
+
+    expect(setPagination).toHaveBeenCalledWith({ pageIndex: 1, pageSize: 5 });
+  });
+
+  it('updates the sorting when a sortable column header is clicked', () => {
+    const setSorting = jest.fn();
+    jest.mocked(usePaginatedAlerts).mockReturnValue({
+      ...jest.mocked(usePaginatedAlerts)(alertIds, undefined),
+      setSorting,
+    });
+    const columns: Array<CorrelationsCustomTableColumn> = [
+      { field: 'kibana.alert.rule.name', name: 'Rule', sortable: true },
+    ];
+
+    const { getByText } = renderCorrelationsTable({ columns });
+    fireEvent.click(getByText('Rule'));
+
+    expect(setSorting).toHaveBeenCalledWith(
+      expect.objectContaining({ field: 'kibana.alert.rule.name' })
+    );
   });
 });

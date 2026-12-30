@@ -14,6 +14,9 @@ import { isObjectTypeGuard } from './is_objectlike_or_array_of_objectlikes';
 /**
  * Similar to lodash `get`, but instead of handling only pure dot or nested notation this function handles any mix of dot and nested notation
  *
+ * A document may hold several prefixes of the key at once (`{ threat: { feed: {} }, 'threat.indicator': { domain } }`),
+ * so when a shorter prefix exists but does not lead to the leaf, the longer prefixes are still tried.
+ *
  * Note: this function makes no attempt to handle arrays in the middle of the path because it's only used to fetch values based on paths from
  * the `fields` option on search requests, which can never have arrays in the middle of the path
  * @param key Path to field, in dot notation
@@ -38,11 +41,10 @@ export const robustGet = ({
       tempKey += `.${splitKey[i]}`;
     }
     const value = document[tempKey];
-    if (value != null) {
-      if (isObjectTypeGuard(value)) {
-        return robustGet({ key: splitKey.slice(i + 1).join('.'), document: value });
-      } else {
-        return undefined;
+    if (value != null && isObjectTypeGuard(value)) {
+      const nestedValue = robustGet({ key: splitKey.slice(i + 1).join('.'), document: value });
+      if (nestedValue != null) {
+        return nestedValue;
       }
     }
   }

@@ -12,9 +12,7 @@
   "include": [
     "**/*",
     "../../../typings/**/*",
-    "../../../src/platform/packages/shared/kbn-test/types/ftr_globals/**/*",
-    "api_integration/apis/telemetry/fixtures/*.json",
-    "api_integration/apis/telemetry/fixtures/*.json"
+    "../../../src/platform/packages/shared/kbn-test/types/ftr_globals/**/*"
     , "../../../x-pack/platform/test/serverless/functional/test_suites/saved_objects_management/export_transform copy.ts"  ],
   "exclude": ["target/**/*", "*/plugins/**/*", "plugins/**/*"],
   "kbn_references": [

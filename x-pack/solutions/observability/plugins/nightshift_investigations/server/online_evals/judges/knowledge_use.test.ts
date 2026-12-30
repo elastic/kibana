@@ -8,10 +8,19 @@
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { EvidenceRound } from '@kbn/evals-plugin/server';
 import type { BoundInferenceClient } from '@kbn/inference-common';
-import { decisionTreeInfluenceJudge } from './decision_tree_influence';
-import { memoryInfluenceJudge } from './memory_influence';
-import { wikiPageInfluenceJudge } from './wiki_page_influence';
-import { wikiPagesReadJudge } from './wiki_pages_read';
+import {
+  createDecisionTreeInfluenceJudge,
+  createMemoryInfluenceJudge,
+  createWikiPageInfluenceJudge,
+  createWikiPagesReadJudge,
+} from '@kbn/nightshift-investigation-evaluators';
+import { collectKnowledgeReads } from './knowledge_reads';
+
+const readers = { collectKnowledgeReads };
+const decisionTreeInfluenceJudge = createDecisionTreeInfluenceJudge(readers);
+const memoryInfluenceJudge = createMemoryInfluenceJudge(readers);
+const wikiPageInfluenceJudge = createWikiPageInfluenceJudge(readers);
+const wikiPagesReadJudge = createWikiPagesReadJudge(readers);
 
 const view = (path: string, text: string, extra: object = {}) => ({
   tool_id: 'nightshift_sandbox_view_file',

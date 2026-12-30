@@ -66,7 +66,7 @@ const renderDiagram = async () => {
 const progress: SetupWizardProgress = {
   aiIndex: testAiIndex,
   dreaming: undefined,
-  memoryCount: 0,
+  hasSessionMemory: false,
   isMemoryEnabled: true,
 };
 

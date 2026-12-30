@@ -16,6 +16,7 @@ export { InternalApiClientProvider, useInternalApiClient } from './context';
 export { useCheckIlmPolicyStatus } from './hooks';
 export { ReportingAPIClient } from './reporting_api_client';
 export { checkLicense } from './license_check';
+export { DEFAULT_USE_CSV_V2 } from './share/shared/get_search_csv_job_params';
 
 import type { CoreSetup, CoreStart, NotificationsStart } from '@kbn/core/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';

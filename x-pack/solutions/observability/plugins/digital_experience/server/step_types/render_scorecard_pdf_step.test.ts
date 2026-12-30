@@ -9,7 +9,7 @@ import { PDFDocument } from 'pdf-lib';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { ExecutionError } from '@kbn/workflows/server';
 import type { ScorecardReport } from '../../common/types/scorecard';
-import { asDrawn, contentOfPage } from '../lib/report/pdf/pdf_test_helpers';
+import { asDrawn, contentOfPage, linksOfPage } from '../lib/report/pdf/pdf_test_helpers';
 import { renderScorecardPdfStepDefinition } from './render_scorecard_pdf_step';
 
 const REPORT: ScorecardReport = {
@@ -60,6 +60,9 @@ const WORST_PAGE = {
   jsErrors: null,
 };
 
+const pdfOf = (result: unknown) =>
+  (result as { output: { attachments: Array<{ content: string }> } }).output.attachments[0];
+
 const run = (input: unknown) => {
   const definition = renderScorecardPdfStepDefinition();
   return definition.handler({
@@ -74,13 +77,19 @@ describe('digital-experience.renderScorecardPdf', () => {
 
     expect(result).toEqual({
       output: {
-        filename: 'digital-experience-scorecard-shop_web_app-2026-11-20.pdf',
-        content: expect.any(String),
-        contentType: 'application/pdf',
-        encoding: 'base64',
+        attachments: [
+          {
+            filename: 'digital-experience-scorecard-shop_web_app-2026-11-20.pdf',
+            content: expect.any(String),
+            contentType: 'application/pdf',
+            encoding: 'base64',
+          },
+        ],
+        detail: 'full',
+        size_bytes: expect.any(Number),
       },
     });
-    const { content } = (result as { output: { content: string } }).output;
+    const { content } = pdfOf(result);
     const document = await PDFDocument.load(Buffer.from(content, 'base64'));
     expect(document.getTitle()).toBe('shop/web app scorecard');
   });
@@ -144,8 +153,44 @@ describe('digital-experience.renderScorecardPdf', () => {
 
     const result = await run({ report: midnightInNewYork, time_zone: 'America/New_York' });
 
-    const { content } = (result as { output: { content: string } }).output;
+    const { content } = pdfOf(result);
     const text = await contentOfPage(Buffer.from(content, 'base64'), 0);
     expect(text).toContain(asDrawn('Period: 2026-11-13 - 2026-11-19 (America/New_York)'));
+  });
+
+  describe('links back to Kibana', () => {
+    const links = {
+      report: 'https://kibana.example.com/app/digital_experience?tab=reports',
+      pages: {
+        '/products/{slug}':
+          'https://kibana.example.com/app/digital_experience?tab=reports&filters=page',
+      },
+    };
+    const withWorstPage = { ...REPORT, worstPages: [WORST_PAGE] };
+
+    it('links the report and each worst page to their scorecards', async () => {
+      const result = await run({ report: withWorstPage, links });
+
+      const pdf = Buffer.from(pdfOf(result).content, 'base64');
+      expect(await linksOfPage(pdf, 0)).toEqual([links.report, links.pages['/products/{slug}']]);
+    });
+
+    it('draws no link without the links', async () => {
+      const result = await run({ report: withWorstPage });
+
+      const pdf = Buffer.from(pdfOf(result).content, 'base64');
+      expect(await linksOfPage(pdf, 0)).toEqual([]);
+    });
+
+    it.each([
+      ['a data URL', 'data:text/html,<b>x</b>'],
+      ['a file', 'file:///etc/passwd'],
+      ['a URL that is not plain ASCII', 'https://kibana.example.com/app?q=é'],
+      ['a relative URL', '/app/digital_experience'],
+    ])('rejects %s as a link, with a ValidationError', async (_name, url) => {
+      const result = await run({ report: withWorstPage, links: { report: url, pages: {} } });
+
+      expect(result).toEqual({ error: expect.objectContaining({ type: 'ValidationError' }) });
+    });
   });
 });

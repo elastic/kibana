@@ -99,6 +99,50 @@ describe('TokenUsageLogger', () => {
       );
     });
 
+    it('should write the bound endpoint feature next to the feature id, and map it as a keyword', async () => {
+      esClient.indices.exists.mockResolvedValue(true);
+      esClient.index.mockResolvedValue({} as any);
+
+      await tokenUsageLogger.log({
+        tokens: defaultTokens,
+        context: {
+          ...defaultContext,
+          featureId: 'alertzero_rule_creation',
+          parentFeatureId: 'alertzero_parent',
+          endpointFeatureId: 'alertzero_frontier',
+        },
+      });
+
+      expect(esClient.indices.putIndexTemplate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          template: expect.objectContaining({
+            mappings: expect.objectContaining({
+              properties: expect.objectContaining({
+                inference: {
+                  properties: expect.objectContaining({
+                    endpoint_feature_id: { type: 'keyword' },
+                  }),
+                },
+              }),
+            }),
+          }),
+        })
+      );
+      expect(esClient.index).toHaveBeenCalledWith(
+        expect.objectContaining({
+          document: expect.objectContaining({
+            inference: {
+              connector_id: 'my-connector',
+              space_id: 'my-space',
+              feature_id: 'alertzero_rule_creation',
+              parent_feature_id: 'alertzero_parent',
+              endpoint_feature_id: 'alertzero_frontier',
+            },
+          }),
+        })
+      );
+    });
+
     it('should update the index template and data stream mappings if the data stream already exists', async () => {
       esClient.indices.exists.mockResolvedValue(true);
       esClient.index.mockResolvedValue({} as any);

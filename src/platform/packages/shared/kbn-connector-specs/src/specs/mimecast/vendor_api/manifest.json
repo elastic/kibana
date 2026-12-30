@@ -1,0 +1,256 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "pageToken",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "policies",
+            "nextPath": "meta.nextPage"
+          },
+          "style": "cursor"
+        },
+        "path": "/policy-management/cloud-gateway/v1/blocked-senders/policies",
+        "source": "policymanagement"
+      }
+    ],
+    "addGroupMember": [
+      {
+        "method": "post",
+        "path": "/directory/cloud-gateway/v1/groups/{group_id}/members",
+        "source": "userandgroupmanagement"
+      }
+    ],
+    "createManagedUrl": [
+      {
+        "method": "post",
+        "path": "/api/ttp/url/create-managed-url",
+        "source": "policymanagement"
+      }
+    ],
+    "createRemediationIncident": [
+      {
+        "method": "post",
+        "path": "/api/ttp/remediation/v2/create",
+        "source": "threatmanagement"
+      }
+    ],
+    "decodeUrl": [
+      {
+        "method": "post",
+        "path": "/api/ttp/url/decode-url",
+        "source": "cloudgateway"
+      }
+    ],
+    "deleteManagedUrl": [
+      {
+        "method": "post",
+        "path": "/api/ttp/url/delete-managed-url",
+        "source": "policymanagement"
+      }
+    ],
+    "findGroups": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "pageToken",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "groups",
+            "nextPath": "meta.nextPage"
+          },
+          "style": "cursor"
+        },
+        "path": "/directory/cloud-gateway/v1/groups",
+        "source": "userandgroupmanagement"
+      }
+    ],
+    "findRemediationIncidents": [
+      {
+        "method": "post",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "meta.pagination.pageToken",
+            "in": "body",
+            "sizeParam": "meta.pagination.pageSize"
+          },
+          "response": {
+            "itemsPath": "data[0].incidents",
+            "nextPath": "meta.pagination.next"
+          },
+          "style": "cursor"
+        },
+        "path": "/api/ttp/remediation/find-incidents",
+        "source": "threatmanagement"
+      }
+    ],
+    "getMessageInfo": [
+      {
+        "method": "post",
+        "path": "/api/message-finder/get-message-info",
+        "source": "cloudgateway"
+      }
+    ],
+    "getRemediationIncident": [
+      {
+        "method": "post",
+        "path": "/api/ttp/remediation/get-incident",
+        "source": "threatmanagement"
+      }
+    ],
+    "getThreatFeed": [
+      {
+        "method": "post",
+        "path": "/api/ttp/threat-intel/get-feed",
+        "source": "threatmanagement"
+      }
+    ],
+    "listBlockedSenderPolicies": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "pageToken",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "policies",
+            "nextPath": "meta.nextPage"
+          },
+          "style": "cursor"
+        },
+        "path": "/policy-management/cloud-gateway/v1/blocked-senders/policies",
+        "source": "policymanagement"
+      }
+    ],
+    "listGroupMembers": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "pageToken",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "groupMembers",
+            "nextPath": "meta.nextPage"
+          },
+          "style": "cursor"
+        },
+        "path": "/directory/cloud-gateway/v1/groups/{group_id}/members",
+        "source": "userandgroupmanagement"
+      }
+    ],
+    "listHeldMessages": [
+      {
+        "method": "post",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "meta.pagination.pageToken",
+            "in": "body",
+            "sizeParam": "meta.pagination.pageSize"
+          },
+          "response": {
+            "itemsPath": "data[0].heldEmails",
+            "nextPath": "meta.pagination.next"
+          },
+          "style": "cursor"
+        },
+        "path": "/api/gateway/find-held-messages",
+        "source": "cloudgateway"
+      }
+    ],
+    "listManagedUrls": [
+      {
+        "method": "post",
+        "path": "/api/ttp/url/get-all-managed-urls",
+        "source": "policymanagement"
+      }
+    ],
+    "permitOrBlockSender": [
+      {
+        "method": "post",
+        "path": "/api/managedsender/permit-or-block-sender",
+        "source": "cloudgateway"
+      }
+    ],
+    "rejectHeldMessage": [
+      {
+        "method": "post",
+        "path": "/api/gateway/hold-reject",
+        "source": "cloudgateway"
+      }
+    ],
+    "releaseHeldMessage": [
+      {
+        "method": "post",
+        "path": "/api/gateway/hold-release",
+        "source": "cloudgateway"
+      }
+    ],
+    "removeGroupMember": [
+      {
+        "method": "post",
+        "path": "/directory/cloud-gateway/v1/groups/{group_id}/remove-members",
+        "source": "userandgroupmanagement"
+      }
+    ],
+    "removeManagedSender": [
+      {
+        "method": "post",
+        "path": "/email/cloud-gateway/v1/managed-senders/recipients/{recipient_email}/bulk-delete",
+        "source": "cloudgateway"
+      }
+    ],
+    "searchMessages": [
+      {
+        "method": "post",
+        "path": "/api/message-finder/search",
+        "source": "cloudgateway"
+      }
+    ]
+  },
+  "sources": {
+    "cloudgateway": {
+      "apiVersion": "1.0",
+      "fetchedAt": "2026-12-18T17:08:33.998Z",
+      "format": "openapi",
+      "note": "The spec lists only the global server api.services.mimecast.com. The connector region select also offers the UK, US and DE gateways (uk-api, us-api, de-api.services.mimecast.com) that the Mimecast API Overview page documents: https://developer.services.mimecast.com/api-overview",
+      "url": "https://developer.services.mimecast.com/portals/api/sites/mimecast-prod-apigee-developer/liveportal/apis/cloudgateway/download_spec"
+    },
+    "policymanagement": {
+      "apiVersion": "1.0",
+      "fetchedAt": "2026-12-11T13:37:31.052Z",
+      "format": "openapi",
+      "note": "The spec lists only the global server api.services.mimecast.com. The connector region select also offers the UK, US and DE gateways (uk-api, us-api, de-api.services.mimecast.com) that the Mimecast API Overview page documents: https://developer.services.mimecast.com/api-overview",
+      "url": "https://developer.services.mimecast.com/portals/api/sites/mimecast-prod-apigee-developer/liveportal/apis/policymanagement/download_spec"
+    },
+    "threatmanagement": {
+      "apiVersion": "1.0",
+      "fetchedAt": "2026-12-11T13:37:28.314Z",
+      "format": "openapi",
+      "note": "The spec lists only the global server api.services.mimecast.com. The connector region select also offers the UK, US and DE gateways (uk-api, us-api, de-api.services.mimecast.com) that the Mimecast API Overview page documents: https://developer.services.mimecast.com/api-overview",
+      "url": "https://developer.services.mimecast.com/portals/api/sites/mimecast-prod-apigee-developer/liveportal/apis/threatmanagement/download_spec"
+    },
+    "userandgroupmanagement": {
+      "apiVersion": "1.0",
+      "captured": true,
+      "fetchedAt": "2026-12-14T06:45:21.108Z",
+      "format": "openapi",
+      "note": "Mimecast serves this spec publicly at the url, but the document is not valid YAML: the multi-line single-quoted description of the x-mc-arg header of the user import route (line 7073) is not indented under its key, so it cannot be loaded. The snapshot is that download with only those 14 continuation lines indented by two spaces. To refresh: download the url, repeat the same fix if Mimecast has not corrected it, and record again with --capture.",
+      "url": "https://developer.services.mimecast.com/portals/api/sites/mimecast-prod-apigee-developer/liveportal/apis/userandgroupmanagement/download_spec"
+    }
+  }
+}

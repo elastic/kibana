@@ -267,6 +267,7 @@ import {
   hasAgentVersionConditionInInputTemplate,
 } from './utils/version_specific_policies';
 import { recompileInputsWithAgentVersion } from './agent_policies/package_policies_to_agent_inputs';
+import { getDataStreamAllowedIndexPrivileges } from './agent_policies/data_stream_index_privileges';
 import {
   findInputForMigration,
   applyInputLevelMigration,
@@ -384,9 +385,6 @@ export async function getCompiledVersionsForAgentPolicy(
   soClient: SavedObjectsClientContract,
   agentPolicyId: string
 ): Promise<string[]> {
-  if (!appContextService.getExperimentalFeatures().enableVersionSpecificPolicies) {
-    return [];
-  }
   const savedObjectType = await getPackagePolicySavedObjectType();
   const packagePolicySOs = await soClient.find<PackagePolicySOAttributes>({
     type: savedObjectType,
@@ -927,8 +925,7 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
     packagePolicy: PackagePolicy,
     agentVersions?: string[]
   ) {
-    // Covers both manifest level (`conditions.agent.version`) and template level conditions, and
-    // checks the `enableVersionSpecificPolicies` feature flag.
+    // Covers both manifest level (`conditions.agent.version`) and template level conditions.
     if (!hasAgentVersionCondition(packageInfo, assetsMap)) {
       return;
     }
@@ -1012,9 +1009,6 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       assetsMap: PackagePolicyAssetsMap;
     }>
   ): Promise<boolean> {
-    if (!appContextService.getExperimentalFeatures().enableVersionSpecificPolicies) {
-      return false;
-    }
     const withoutCondition = candidates.filter(
       ({ packageInfo, assetsMap }) => !hasAgentVersionCondition(packageInfo, assetsMap)
     );
@@ -4712,15 +4706,7 @@ export function _applyIndexPrivileges(
     return streamOut;
   }
 
-  const isServerless = appContextService.getCloud()?.isServerlessEnabled;
-  const DATA_STREAM_ALLOWED_INDEX_PRIVILEGES = new Set([
-    'auto_configure',
-    'create_doc',
-    'maintenance',
-    'monitor',
-    'read',
-    ...(isServerless ? [] : ['read_cross_cluster']),
-  ]);
+  const DATA_STREAM_ALLOWED_INDEX_PRIVILEGES = getDataStreamAllowedIndexPrivileges();
   const [valid, invalid] = partition(indexPrivileges, (permission) =>
     DATA_STREAM_ALLOWED_INDEX_PRIVILEGES.has(permission)
   );

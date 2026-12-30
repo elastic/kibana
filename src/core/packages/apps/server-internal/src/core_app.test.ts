@@ -42,7 +42,7 @@ describe('CoreApp', () => {
     coreContext = mockCoreContext.create();
 
     coreContext.configService.atPath.mockReturnValue(config$);
-    config$.next({ allowDynamicConfigOverrides: false, skipBundleRoutesIfCdnEnabled: false });
+    config$.next({ allowDynamicConfigOverrides: false });
 
     internalCorePreboot = coreInternalLifecycleMock.createInternalPreboot();
 
@@ -275,12 +275,11 @@ describe('CoreApp', () => {
       expect(registerBundleRoutesMock).not.toHaveBeenCalled();
     });
 
-    it('does not call `registerBundleRoutes` if the CDN is configured', async () => {
-      config$.next({ allowDynamicConfigOverrides: false, skipBundleRoutesIfCdnEnabled: true });
-      internalCorePreboot.http.staticAssets.isUsingCdn.mockReturnValueOnce(true);
+    it('calls `registerBundleRoutes` even if the CDN is in use', async () => {
+      internalCorePreboot.http.staticAssets.isUsingCdn.mockReturnValue(true);
       await coreApp.preboot(internalCorePreboot, prebootUIPlugins);
 
-      expect(registerBundleRoutesMock).not.toHaveBeenCalled();
+      expect(registerBundleRoutesMock).toHaveBeenCalledTimes(1);
     });
 
     it('main route handles core app rendering', async () => {
@@ -457,9 +456,8 @@ describe('CoreApp', () => {
     });
   });
 
-  it('`setup` calls `registerBundleRoutes` if the CDN is configured but skipBundleRoutesIfCdnEnabled is false', async () => {
-    config$.next({ allowDynamicConfigOverrides: false, skipBundleRoutesIfCdnEnabled: false });
-    internalCoreSetup.http.staticAssets.isUsingCdn.mockReturnValueOnce(true);
+  it('`setup` calls `registerBundleRoutes` even if the CDN is in use', async () => {
+    internalCoreSetup.http.staticAssets.isUsingCdn.mockReturnValue(true);
     const uiPlugins = emptyPlugins();
     await coreApp.setup(internalCoreSetup, uiPlugins);
 
@@ -470,15 +468,6 @@ describe('CoreApp', () => {
       packageInfo: coreContext.env.packageInfo,
       staticAssets: expect.any(Object),
     });
-  });
-
-  it('`setup` does not call `registerBundleRoutes` if the CDN is configured', async () => {
-    config$.next({ allowDynamicConfigOverrides: false, skipBundleRoutesIfCdnEnabled: true });
-    internalCoreSetup.http.staticAssets.isUsingCdn.mockReturnValueOnce(true);
-    const uiPlugins = emptyPlugins();
-    await coreApp.setup(internalCoreSetup, uiPlugins);
-
-    expect(registerBundleRoutesMock).toHaveBeenCalledTimes(0);
   });
 
   it('registers expected static dirs for all plugins with static dirs', async () => {

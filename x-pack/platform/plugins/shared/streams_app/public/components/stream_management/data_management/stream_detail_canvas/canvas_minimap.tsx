@@ -87,7 +87,7 @@ export function CanvasMinimap() {
              override it so the collapsed button stays a 32px square. */
           inline-size: 32px !important;
           block-size: 32px;
-          border-radius: ${euiTheme.border.radius.medium};
+          border-radius: ${euiTheme.border.radius.control};
           color: ${euiTheme.colors.textParagraph};
           &:hover {
             background-color: ${euiTheme.colors.backgroundBaseSubdued};
@@ -110,7 +110,7 @@ export function CanvasMinimap() {
         right: ${euiTheme.size.l};
         bottom: ${euiTheme.size.l};
         z-index: 5;
-        border-radius: ${euiTheme.border.radius.medium};
+        border-radius: ${euiTheme.border.radius.control};
       `}
     >
       <EuiFlexGroup justifyContent="flexEnd" gutterSize="none" responsive={false}>

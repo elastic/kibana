@@ -27,17 +27,28 @@ const launchDarklySchema = schema.object({
 
 const configSchema = schema.object({
   enabled: schema.boolean({ defaultValue: false }),
-  launch_darkly: schema.conditional(
-    schema.siblingRef('enabled'),
-    true,
-    schema.conditional(
-      schema.contextRef('dev'),
-      schema.literal(true), // this is still optional when running on dev because devs might use the `flag_overrides`
-      schema.maybe(launchDarklySchema),
-      launchDarklySchema
-    ),
-    schema.maybe(launchDarklySchema)
+  launch_darkly: schema.maybe(launchDarklySchema),
+  config_cat: schema.maybe(
+    schema.object({
+      sdk_key: schema.string({ minLength: 1 }),
+      poll_interval: schema.duration({ defaultValue: '5m', min: '10s' }),
+    })
   ),
+
+  confidence: schema.maybe(
+    schema.object({
+      sdk_key: schema.string({ minLength: 1 }),
+      // Confidence requires a hex-encoded AES-256 key.
+      encryption_key: schema.string({
+        validate: (value) =>
+          /^[0-9a-fA-F]{64}$/.test(value)
+            ? undefined
+            : 'must contain exactly 64 hexadecimal characters',
+      }),
+      poll_interval: schema.duration({ defaultValue: '10s', min: '10s' }),
+    })
+  ),
+
   metadata_refresh_interval: schema.duration({ defaultValue: '1h' }),
 });
 

@@ -23,17 +23,22 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React, { useState } from 'react';
-import { readKiDocumentLifecycleStatus } from '../../../../../common/ki_lifecycle_status';
+import { isDreamedKiType } from '../../../../../common/dreaming';
+import {
+  readKiDocumentLifecycleStatus,
+  resolveKiStatus,
+} from '../../../../../common/ki_lifecycle_status';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../../common/telemetry';
 import type { KiDocument } from '../../../../../common/http_api/knowledge_indicators';
 import { useCanWriteContextEngine } from '../../../hooks/use_can_write_context_engine';
 import { useKi } from '../../../hooks/use_ki';
 import type { SelectedKi } from '../../../hooks/use_selected_ki';
-import { resolveKiStatus } from '../../../utils/ki_expiry';
 import { getKiDisplayTitle } from '../list/list_ki_helpers';
 import { KiFormattedDate } from '../shared/ki_formatted_date';
 import { KiStatusBadge } from '../shared/ki_status_badge';
 import { KiTypeDisplay } from '../shared/ki_type_display';
+import { getKiTreeType, getKiTypePath } from '../shared/ki_type_groups';
+import { KiConnectionsSection } from './connections/ki_connections_section';
 import { KiContentPanel } from './content/ki_content_panel';
 import { ViewKiRawJsonPanel } from './content/view_ki_raw_json_panel';
 import { ViewKiMetadataPanel } from './metadata/view_ki_metadata_panel';
@@ -64,7 +69,10 @@ const KiViewerBadges = ({ document }: { document: KiDocument }) => {
       responsive={false}
       data-test-subj="contextKiViewerBadges"
     >
-      <KiTypeDisplay as="badge" type={document.type} data-test-subj="contextViewKiTypeBadge" />
+      {/* The breadcrumb above the title names the type; only a type without one gets a badge. */}
+      {getKiTypePath(document.type) === undefined ? (
+        <KiTypeDisplay as="badge" type={document.type} data-test-subj="contextViewKiTypeBadge" />
+      ) : null}
       {status !== 'active' ? (
         <KiStatusBadge status={status} data-test-subj="contextViewKiStatusBadge" />
       ) : null}
@@ -86,21 +94,36 @@ const KiViewerBadges = ({ document }: { document: KiDocument }) => {
   );
 };
 
+/** Where the document sits in the tree, such as `Entities / Service`. */
+const KiViewerBreadcrumb = ({ type }: { type?: string }) => {
+  const styles = useKiViewerStyles();
+  const path = getKiTypePath(type);
+  if (!path) {
+    return null;
+  }
+  return (
+    <EuiText size="xs" color="subdued" css={styles.breadcrumb}>
+      <p data-test-subj="contextKiViewerBreadcrumb">
+        <FormattedMessage
+          id="xpack.contextEngine.viewKi.breadcrumb"
+          defaultMessage="{group} / {type}"
+          values={{ group: path.groupLabel, type: path.typeLabel }}
+        />
+      </p>
+    </EuiText>
+  );
+};
+
 /**
- * The selected Knowledge document, next to the list. Render it with a `key` per document, so
+ * The selected Knowledge document, next to the tree. Render it with a `key` per document, so
  * each document opens on Content (old `/document` links too) with details closed.
  */
-export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerProps) => {
+export const KiViewer = ({ aiIndexId, selectedKi: { kiId } }: KiViewerProps) => {
   const styles = useKiViewerStyles();
   const detailsId = useGeneratedHtmlId({ prefix: 'contextKiViewerDetails' });
   const [mode, setMode] = useState<KiViewerMode>('content');
 
-  const { ki, isLoading, error } = useKi({
-    aiIndexId,
-    kiId,
-    index,
-    enabled: index.length > 0,
-  });
+  const { ki, isLoading, error } = useKi({ aiIndexId, kiId });
   const canWrite = useCanWriteContextEngine();
   const {
     isEditing,
@@ -112,7 +135,7 @@ export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerPro
     isDeleting,
     restoreKi,
     isRestoring,
-  } = useKiViewerActions({ aiIndexId, kiId: ki?.id ?? kiId, index });
+  } = useKiViewerActions({ aiIndexId, kiId: ki?.id ?? kiId });
 
   const modeOptions = [
     {
@@ -138,35 +161,6 @@ export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerPro
       }),
     },
   ];
-
-  if (index.length === 0) {
-    return (
-      <EuiPanel hasBorder paddingSize="l" css={styles.panel} data-test-subj="contextKiViewer">
-        <EuiEmptyPrompt
-          iconType="error"
-          color="danger"
-          titleSize="xs"
-          data-test-subj="contextViewKiMissingIndex"
-          title={
-            <h3>
-              <FormattedMessage
-                id="xpack.contextEngine.viewKi.missingIndex.title"
-                defaultMessage="Missing index parameter"
-              />
-            </h3>
-          }
-          body={
-            <p>
-              <FormattedMessage
-                id="xpack.contextEngine.viewKi.missingIndex.body"
-                defaultMessage="Open this document from the Knowledge documents list."
-              />
-            </p>
-          }
-        />
-      </EuiPanel>
-    );
-  }
 
   if (error) {
     return (
@@ -196,6 +190,10 @@ export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerPro
   const canEdit = canWrite && !isDeleted;
   const showActions = canWrite && document !== undefined && !isEditing;
   const shownMode: KiViewerMode = isEditing ? 'content' : mode;
+  const showConnections =
+    shownMode === 'content' &&
+    document !== undefined &&
+    isDreamedKiType(getKiTreeType(document.type));
 
   return (
     <EuiPanel hasBorder paddingSize="l" css={styles.panel} data-test-subj="contextKiViewer">
@@ -208,6 +206,7 @@ export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerPro
         data-test-subj="contextKiViewerTitleRow"
       >
         <EuiFlexItem css={styles.titleItem}>
+          {document ? <KiViewerBreadcrumb type={document.type} /> : null}
           {document ? (
             <EuiTitle size="xs">
               <h3 css={styles.title} data-test-subj="contextKiViewerTitle">
@@ -252,6 +251,10 @@ export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerPro
         />
       )}
 
+      {showConnections ? (
+        <KiConnectionsSection aiIndexId={aiIndexId} kiId={ki?.id ?? kiId} />
+      ) : null}
+
       <EuiAccordion
         id={detailsId}
         initialIsOpen={false}
@@ -267,7 +270,12 @@ export const KiViewer = ({ aiIndexId, selectedKi: { kiId, index } }: KiViewerPro
         data-test-subj="contextKiViewerDetails"
       >
         <EuiSpacer size="m" />
-        <ViewKiMetadataPanel kiId={ki?.id ?? kiId} document={document} isLoading={isLoading} />
+        <ViewKiMetadataPanel
+          kiId={ki?.id ?? kiId}
+          document={document}
+          references={ki?.resolved_references}
+          isLoading={isLoading}
+        />
       </EuiAccordion>
 
       {showActions ? (

@@ -15,10 +15,10 @@ import {
 } from '@kbn/significant-events-schema';
 import {
   isNightshiftSpaceGatedEndpoint,
-  isNightshiftSupportedSpace,
   NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE,
 } from '@kbn/nightshift-shared';
 import type { SignificantEventsRouteHandlerResources } from './types';
+import { nightshiftSpaceGate } from '../lib/assert_nightshift_space';
 import type { StatusError } from '../lib/errors/status_error';
 
 // Errors can come from other plugins with their own StatusError class, so match status
@@ -32,12 +32,14 @@ const isStatusErrorLike = (error: unknown): error is StatusError =>
 
 /**
  * The writes that stay reachable outside the default space, so a space set up on an earlier build
- * can be taken back down: pausing maintenance stops the work it was left with, and the reset
- * deletes what it was left with.
+ * can be taken back down: pausing maintenance stops the work it was left with, the reset deletes
+ * what it was left with, and the source reconcile retires a deleted or disabled source (it refuses
+ * an enabled one there itself).
  */
 const SPACE_GATE_EXEMPT_ENDPOINTS: ReadonlySet<string> = new Set([
   'POST /internal/significant_events/maintenance/_pause',
   'POST /internal/significant_events/maintenance/_reset',
+  'POST /internal/streams/{sourceId}/_reconcile_source',
 ]);
 
 const createPlainSignificantEventsServerRoute =
@@ -49,7 +51,7 @@ export const createServerRoute: CreateServerRouteFactory<
 > = ({ handler, ...config }) => {
   // Applied here rather than route by route, so a new write route is gated by default: these
   // routes install enabled workflows and write per-space state, and Nightshift only runs in the
-  // default space. Reads stay open everywhere.
+  // default space unless the multi-space flag is on. Reads stay open everywhere.
   const gated = isNightshiftSpaceGatedEndpoint(config.endpoint, SPACE_GATE_EXEMPT_ENDPOINTS);
 
   return createPlainSignificantEventsServerRoute({
@@ -60,7 +62,7 @@ export const createServerRoute: CreateServerRouteFactory<
     },
     // Async, so the refusal below surfaces as a rejected promise like any other route error.
     handler: async (options) => {
-      if (gated && !isNightshiftSupportedSpace(options.request.spaceId)) {
+      if (gated && !(await nightshiftSpaceGate.isSupportedSpace(options.request.spaceId))) {
         throw badRequest(NIGHTSHIFT_UNSUPPORTED_SPACE_MESSAGE);
       }
       return handler(options).catch((error) => {

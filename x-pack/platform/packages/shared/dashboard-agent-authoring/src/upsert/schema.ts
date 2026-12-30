@@ -6,7 +6,9 @@
  */
 
 import { z, lazySchema } from '@kbn/zod/v4';
+import { getDateRange } from '@kbn/timerange';
 import { optionsSchema, timeRangeSchema } from '@kbn/agent-builder-dashboards-common';
+import { serializedTitlesSchema } from '@kbn/presentation-publishing-schemas';
 import { controlInputSchema } from '../controls';
 import { upsertPanelContentSchema } from '../panels';
 
@@ -46,7 +48,24 @@ const upsertPanelSchema = lazySchema(() =>
     content: upsertPanelContentSchema
       .optional()
       .describe(
-        'Panel content. Required for new panels. For an existing panel, edits it (e.g. content with a `query` describing the change) and must match its kind; to change the kind, remove the panel and add a new one with a new id. Omit to only move the panel.'
+        'Panel content. Required for new panels. For an existing panel, edits it (e.g. content with a `query` describing the change) and must match its kind; to change the kind, remove the panel and add a new one with a new id. Omit to only move the panel or change its display settings.'
+      ),
+    hide_title: serializedTitlesSchema.shape.hide_title.describe(
+      'When true, the panel title is hidden.'
+    ),
+    hide_border: serializedTitlesSchema.shape.hide_border.describe(
+      'When true, the panel border is hidden.'
+    ),
+    time_range: z
+      .object({
+        from: z.string().max(100),
+        to: z.string().max(100),
+        mode: z.enum(['absolute', 'relative']).optional(),
+      })
+      .nullable()
+      .optional()
+      .describe(
+        "Panel time range, in the dashboard `time_range` format, overriding the dashboard's. null removes it."
       ),
   })
 );
@@ -67,6 +86,17 @@ export const upsertDashboardSchema = lazySchema(() =>
       ),
     description: z.string().max(2048).optional().describe('Dashboard description. "" clears it.'),
     time_range: timeRangeSchema
+      .check((ctx) => {
+        try {
+          getDateRange(ctx.value);
+        } catch (err) {
+          ctx.issues.push({
+            code: 'custom',
+            message: err instanceof Error ? err.message : 'Invalid time_range',
+            input: ctx.value,
+          });
+        }
+      })
       .optional()
       .describe(
         'Set ONLY when the user asks for a time window (e.g. "last 7 days"); otherwise omit it and a data-aware default is applied. The screen context time range is not a request unless the user refers to it. Use Kibana date math or ISO 8601, e.g. { from: "now-7d", to: "now" } or { from: "2024-05-20T00:00:00.000Z", to: "2024-05-24T23:59:59.999Z", mode: "absolute" }.'

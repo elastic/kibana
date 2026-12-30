@@ -24,7 +24,6 @@ import { configMock } from '../../../../config.mock';
 import { getRiskInputsIndex } from '../get_risk_inputs_index';
 import { riskScoreEntityCalculationRouteV2 } from './entity_calculation_v2';
 import { riskEnginePrivilegesMock } from './risk_engine_privileges.mock';
-import { getLookupIndexName } from '../maintainer/lookup/lookup_index';
 import { getConfiguration } from '../configuration/saved_object_configuration';
 import { scoreBaseEntities } from '../maintainer/steps/score_base_entities';
 import { runResolutionScoringStep } from '../maintainer/steps/run_resolution_scoring_step';
@@ -209,15 +208,12 @@ describe('entity risk score V2 calculation route', () => {
     expect(checkPrivileges).toHaveBeenCalledWith({
       elasticsearch: {
         cluster: [],
-        index: {
-          ...RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES,
-          [getLookupIndexName(context.securitySolution.getSpaceId())]: ['read'],
-        },
+        index: RISK_ENGINE_REQUIRED_ES_INDEX_PRIVILEGES,
       },
     });
   });
 
-  it('returns 403 and skips scoring when the user lacks the risk score or lookup index privileges', async () => {
+  it('returns 403 and skips scoring when the user lacks the risk score index privileges', async () => {
     getStartServicesMock.mockResolvedValue([
       {},
       { security: riskEnginePrivilegesMock.createMockSecurityStartWithNoRiskEngineAccess() },

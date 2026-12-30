@@ -86,6 +86,7 @@ describe('control order after saving a Discover session', () => {
     await toolkit.initializeSingleTab({ tabId: 'tab-id' });
 
     const apiClient: jest.Mocked<DiscoverSessionClient> = {
+      search: jest.fn(),
       get: jest.fn(),
       create: jest.fn(),
       upsert: jest.fn().mockResolvedValue(savedResponse),

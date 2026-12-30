@@ -172,6 +172,28 @@ describe('when on the policy response', () => {
     expect(timestamp).toBeNull();
   });
 
+  it('should show both the endpoint time and the ingest time in the timestamp tooltip', async () => {
+    const policyResponse = createPolicyResponse();
+    policyResponse['@timestamp'] = new Date('2026-10-22T15:37:08.822Z').getTime();
+    policyResponse.event.ingested = '2026-10-22T15:37:09.000Z';
+    runMock(policyResponse);
+
+    const component = render();
+    await userEvent.hover(component.getByTestId('endpointPolicyResponseTimestampTooltipIcon'));
+    const tooltip = await component.findByTestId('endpointPolicyResponseTimestampTooltip');
+
+    expect(tooltip.textContent).toContain("Endpoint's time: Oct 22, 2026 @ 15:37:08.822");
+    expect(tooltip.textContent).toContain('Time ingested: Oct 22, 2026 @ 15:37:09.000');
+  });
+
+  it('should not show the timestamp tooltip if the ingest time is missing', () => {
+    const policyResponse = createPolicyResponse();
+    delete policyResponse.event.ingested;
+    runMock(policyResponse);
+
+    expect(render().queryByTestId('endpointPolicyResponseTimestampTooltipIcon')).toBeNull();
+  });
+
   it('should show a configuration section for each protection', async () => {
     runMock();
     const component = await renderOpenedTree();

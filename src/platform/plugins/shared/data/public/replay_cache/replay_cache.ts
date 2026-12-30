@@ -31,6 +31,8 @@ export type ReplayCacheResult =
 
 interface ReplayCacheOptions {
   hasSession: (sessionId: string) => boolean;
+  /** Sessions sent to background are never replayed: continuing one would add searches to it. */
+  isSessionStored: (sessionId: string) => boolean;
   hasResponseCacheForSession: (sessionId: string) => boolean;
   evictResponseCacheForSession: (sessionId: string) => void;
 }
@@ -48,12 +50,13 @@ export class ReplayCache {
     const entry = this.entries.get(assetId);
     if (!entry) return { hit: false };
 
-    const { hasSession, hasResponseCacheForSession } = this.options;
+    const { hasSession, hasResponseCacheForSession, isSessionStored } = this.options;
     const { sessionId, timeRange, lastFetched, contextKey: cachedContextKey } = entry;
 
     if (
       cachedContextKey !== contextKey ||
       !hasSession(sessionId) ||
+      isSessionStored(sessionId) ||
       !hasResponseCacheForSession(sessionId)
     ) {
       return { hit: false };

@@ -33,6 +33,7 @@ import {
 import { NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID } from '@kbn/workflows/managed';
 import type { Hypothesis } from '@kbn/agentic-investigations-plugin/common';
 import { isTransientReadError, runInvestigation } from '../investigation/task';
+import { releaseEvalSandbox } from '../investigation/release_sandbox';
 import type { InvestigationExample } from '../investigation/types';
 import { parseSubmissions, treeIdsInSubmission } from './arguments';
 import type { ReinforcementExample, ReinforcementTaskOutput, SubmitArguments } from './types';
@@ -458,14 +459,18 @@ const replayTreesAfterRun = async (
   example: ReinforcementExample,
   submissions: readonly SubmitArguments[],
   snapshots: ReadonlyMap<string, readonly IndexedTreeDoc[]>,
-  conversationId: string
+  conversationId: string,
+  startedAtMs: number
 ): Promise<NonNullable<ReinforcementTaskOutput['trees']>> => {
   const { tree_id: seededId, markdown: seededMarkdown } = example.input.prior_tree;
+  const runWrites = async (treeId: string) =>
+    writesByRun(await readTreeDoc(esClient, headId(treeId)), conversationId, startedAtMs);
   const trees: NonNullable<ReinforcementTaskOutput['trees']> = [
     {
       tree_id: seededId,
       prior_mermaid: seededMarkdown,
       submitted_mermaid: (await readSubmittedMarkdown(esClient, seededId)) ?? seededMarkdown,
+      ...(await runWrites(seededId)),
     },
   ];
   const seededSlug = symptomSlugFromTreeId(seededId);
@@ -484,6 +489,7 @@ const replayTreesAfterRun = async (
       tree_id: treeId,
       prior_mermaid: headContent(treeId, snapshots.get(treeId)),
       submitted_mermaid: await readSubmittedMarkdown(esClient, treeId),
+      ...(await runWrites(treeId)),
     });
   }
   return trees;
@@ -528,6 +534,7 @@ export const runReinforcementExample = async ({
   try {
     snapshots = await snapshotDecisionTrees(esClient, [treeId]);
     await seedPriorTree(esClient, example);
+    const startedAtMs = Date.now();
     const started = (await fetch(
       `/api/workflows/workflow/${encodeURIComponent(NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID)}/run`,
       {
@@ -580,7 +587,8 @@ export const runReinforcementExample = async ({
       example,
       submissions,
       snapshots,
-      conversationId
+      conversationId,
+      startedAtMs
     );
     const finished = sawTerminal;
     const reinforced = reinforce?.status === ExecutionStatus.COMPLETED && output?.skipped !== true;
@@ -636,6 +644,9 @@ export const runReinforcementExample = async ({
       rollback_error: rollback,
     };
   }
+  // Note: replay runs do not create an Agent Builder conversation (conversationId is a synthetic
+  // replay-* provenance id), and the decision_tree_reinforce workflow step already releases its
+  // own single-shot UUID sandbox in its finally block.
   return result;
 };
 
@@ -676,12 +687,40 @@ interface StoredTree {
     conversation_id?: string;
     counts_conversation_id?: string;
   };
+  counts?: { edges?: Array<{ last_reinforced_at?: string }> };
 }
 
 /** True when `conversationId` committed the tree or wrote its counts. */
 const writtenByRun = (head: StoredTree | undefined, conversationId: string): boolean =>
   head?.attributes?.conversation_id === conversationId ||
   head?.attributes?.counts_conversation_id === conversationId;
+
+/**
+ * True when the run's writes reinforced an edge of the tree: the head is the run's, and an edge was
+ * reinforced at or after `sinceMs`. A rejected submit writes no counts, and a later submit without
+ * a causal path leaves the earlier reinforcement in place. This relies on the specs running one
+ * example at a time, so no other conversation reinforces the tree during the run.
+ */
+export const reinforcedByRun = (
+  head: StoredTree | undefined,
+  conversationId: string,
+  sinceMs: number
+): boolean =>
+  writtenByRun(head, conversationId) &&
+  (head?.counts?.edges ?? []).some(
+    ({ last_reinforced_at: reinforcedAt }) =>
+      reinforcedAt !== undefined && Date.parse(reinforcedAt) >= sinceMs
+  );
+
+/** What the run's writes left on the tree's head, for the grader. */
+const writesByRun = (
+  head: StoredTree | undefined,
+  conversationId: string,
+  sinceMs: number
+): { written: boolean; reinforced: boolean } => ({
+  written: writtenByRun(head, conversationId),
+  reinforced: reinforcedByRun(head, conversationId, sinceMs),
+});
 
 /** Undefined only when the document is missing; any other failure throws, so no tree is skipped on a transient error. */
 const readTreeDoc = async (esClient: Client, id: string): Promise<StoredTree | undefined> => {
@@ -719,7 +758,8 @@ const versionBeforeRun = async (
 export const treesAfterRun = async (
   esClient: Client,
   submissions: readonly SubmitArguments[],
-  conversationId: string
+  conversationId: string,
+  startedAtMs: number
 ): Promise<NonNullable<ReinforcementTaskOutput['trees']>> => {
   const lastSubmitted = new Set(submittedTreeIds(submissions.slice(-1)));
   const trees: NonNullable<ReinforcementTaskOutput['trees']> = [];
@@ -736,6 +776,7 @@ export const treesAfterRun = async (
       tree_id: treeId,
       prior_mermaid: committed ? previous?.content : head?.content,
       submitted_mermaid: head?.content,
+      ...writesByRun(head, conversationId, startedAtMs),
     });
   }
   return trees;
@@ -870,6 +911,7 @@ export const runCustomer0Reinforcement = async ({
   const startedAtMs = Date.now();
   const investigation = await runInvestigation(fetch, example, connector, {
     timeoutMs: CUSTOMER0_REINFORCEMENT_TIMEOUT_MS,
+    releaseSandbox: false,
   });
   const conversationId = investigation.conversation_id;
   const base: ReinforcementTaskOutput = {
@@ -886,67 +928,75 @@ export const runCustomer0Reinforcement = async ({
     };
   }
 
-  const response = withHypotheses(
-    await investigatorResponse(fetch, conversationId, investigation.structured_report?.conclusion),
-    investigation.structured_report?.hypotheses
-  );
-  let execution: WorkflowExecutionDto | undefined;
   try {
-    execution = await findOptimizeExecution(fetch, conversationId, startedAtMs);
-  } catch (error) {
+    const response = withHypotheses(
+      await investigatorResponse(
+        fetch,
+        conversationId,
+        investigation.structured_report?.conclusion
+      ),
+      investigation.structured_report?.hypotheses
+    );
+    let execution: WorkflowExecutionDto | undefined;
+    try {
+      execution = await findOptimizeExecution(fetch, conversationId, startedAtMs);
+    } catch (error) {
+      return {
+        ...base,
+        response,
+        execution_error: error instanceof Error ? error.message : String(error),
+      };
+    }
+    if (!execution) {
+      return {
+        ...base,
+        response,
+        execution_error:
+          investigation.execution_error ??
+          'No post-execution reinforcement run was found for this investigation.',
+      };
+    }
+
+    const reinforce = reinforceStep(execution);
+    const output = reinforce?.output as
+      | {
+          submissions_json?: string;
+          skipped?: boolean;
+          trace_id?: string;
+          submit_rejected?: boolean;
+        }
+      | undefined;
+    const submissions = parseSubmissions(output?.submissions_json);
+    const trees = await treesAfterRun(esClient, submissions, conversationId, startedAtMs);
+    const reinforced = reinforce?.status === ExecutionStatus.COMPLETED && output?.skipped !== true;
+    const submitRejected = output?.submit_rejected === true;
+    const failed = execution.status !== ExecutionStatus.COMPLETED || !reinforced || submitRejected;
+
     return {
       ...base,
       response,
-      execution_error: error instanceof Error ? error.message : String(error),
+      execution_id: execution.id,
+      ...(output?.trace_id ? { traceId: output.trace_id } : {}),
+      workflow_status: execution.status,
+      execution_error: failed
+        ? submitRejected
+          ? 'The reinforcement submit was rejected, so this round is not a successful reinforcement.'
+          : execution.error?.message ||
+            (output?.skipped || reinforce?.status === ExecutionStatus.SKIPPED
+              ? 'Decision-tree reinforcement was skipped. Select NIGHTSHIFT_DATASETS=reinforcement so decision trees and the sandbox are enabled.'
+              : `Workflow ${execution.status}; reinforce step ${reinforce?.status ?? 'missing'}`)
+        : undefined,
+      submissions,
+      tree_id: trees[0]?.tree_id ?? '',
+      prior_mermaid: trees
+        .map((tree) => `# ${tree.tree_id}\n${tree.prior_mermaid ?? '(no prior tree)'}`)
+        .join('\n\n'),
+      submitted_mermaid: trees
+        .map((tree) => `# ${tree.tree_id}\n${tree.submitted_mermaid ?? ''}`)
+        .join('\n\n'),
+      trees,
     };
+  } finally {
+    await releaseEvalSandbox(fetch, conversationId);
   }
-  if (!execution) {
-    return {
-      ...base,
-      response,
-      execution_error:
-        investigation.execution_error ??
-        'No post-execution reinforcement run was found for this investigation.',
-    };
-  }
-
-  const reinforce = reinforceStep(execution);
-  const output = reinforce?.output as
-    | {
-        submissions_json?: string;
-        skipped?: boolean;
-        trace_id?: string;
-        submit_rejected?: boolean;
-      }
-    | undefined;
-  const submissions = parseSubmissions(output?.submissions_json);
-  const trees = await treesAfterRun(esClient, submissions, conversationId);
-  const reinforced = reinforce?.status === ExecutionStatus.COMPLETED && output?.skipped !== true;
-  const submitRejected = output?.submit_rejected === true;
-  const failed = execution.status !== ExecutionStatus.COMPLETED || !reinforced || submitRejected;
-
-  return {
-    ...base,
-    response,
-    execution_id: execution.id,
-    ...(output?.trace_id ? { traceId: output.trace_id } : {}),
-    workflow_status: execution.status,
-    execution_error: failed
-      ? submitRejected
-        ? 'The reinforcement submit was rejected, so this round is not a successful reinforcement.'
-        : execution.error?.message ||
-          (output?.skipped || reinforce?.status === ExecutionStatus.SKIPPED
-            ? 'Decision-tree reinforcement was skipped. Select NIGHTSHIFT_DATASETS=reinforcement so decision trees and the sandbox are enabled.'
-            : `Workflow ${execution.status}; reinforce step ${reinforce?.status ?? 'missing'}`)
-      : undefined,
-    submissions,
-    tree_id: trees[0]?.tree_id ?? '',
-    prior_mermaid: trees
-      .map((tree) => `# ${tree.tree_id}\n${tree.prior_mermaid ?? '(no prior tree)'}`)
-      .join('\n\n'),
-    submitted_mermaid: trees
-      .map((tree) => `# ${tree.tree_id}\n${tree.submitted_mermaid ?? ''}`)
-      .join('\n\n'),
-    trees,
-  };
 };

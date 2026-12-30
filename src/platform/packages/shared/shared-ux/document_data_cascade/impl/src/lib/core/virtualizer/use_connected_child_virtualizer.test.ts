@@ -18,7 +18,6 @@ import {
   RESTORATION_SETTLE_MS,
   RESTORATION_TIMEOUT_MS,
 } from './use_connected_child_virtualizer';
-import type { CascadeVirtualizerReturnValue } from './types';
 import type { GroupNode } from '../../../store_provider';
 import type { CascadeTableRow } from '../table';
 
@@ -51,7 +50,7 @@ const createMockRows = (count: number): Array<CascadeTableRow<GroupNode>> =>
       )
   );
 
-const createMockRootVirtualizer = (): CascadeVirtualizerReturnValue => {
+const createMockRootVirtualizer = (): VirtualizerInstanceType => {
   const scrollElement = document.createElement('div');
   Object.defineProperty(scrollElement, 'clientHeight', { value: 600 });
   scrollElement.scrollTop = 500;
@@ -60,12 +59,15 @@ const createMockRootVirtualizer = (): CascadeVirtualizerReturnValue => {
     cancelScroll: jest.fn(),
     scrollOffset: 500,
     scrollElement,
+    elementsCache: new Map(),
+    options: { getItemKey: (index: number) => index, measureElement: jest.fn() },
+    resizeItem: jest.fn(),
     measurementsCache: [
       { start: 0, end: 40, size: 40, index: 0, key: 0, lane: 0 },
       { start: 40, end: 80, size: 40, index: 1, key: 1, lane: 0 },
       { start: 80, end: 320, size: 240, index: 2, key: 2, lane: 0 },
     ],
-  } as unknown as CascadeVirtualizerReturnValue;
+  } as unknown as VirtualizerInstanceType;
 };
 
 const flushRaf = () => jest.advanceTimersByTime(16);
@@ -73,7 +75,7 @@ const flushRaf = () => jest.advanceTimersByTime(16);
 describe('useConnectedChildVirtualizer', () => {
   let controller: ReturnType<typeof createChildVirtualizerController>;
   let rows: ReturnType<typeof createMockRows>;
-  let mockRoot: CascadeVirtualizerReturnValue;
+  let mockRoot: VirtualizerInstanceType;
 
   beforeEach(() => {
     jest.useFakeTimers();
@@ -152,6 +154,50 @@ describe('useConnectedChildVirtualizer', () => {
     );
 
     expect(spy).toHaveBeenCalledWith(2);
+  });
+
+  it('reports the item below the sticky header as the anchor, with the offset into it', () => {
+    // the cascade is scrolled 10px into the 15th row of this cell: its row starts at 80, the rows are 30px
+    mockRoot.scrollElement!.scrollTop = 510;
+    renderHook(() =>
+      useConnectedChildVirtualizer({
+        controller,
+        cellId: 'cell-a',
+        rowIndex: 2,
+        rows,
+        estimatedRowHeight: 30,
+      })
+    );
+    act(() => {
+      flushRaf();
+    });
+
+    const state = controller.getConnectedChildren().get('cell-a');
+    expect(state?.scrollAnchorItemIndex).toBe(14);
+    expect(state?.scrollAnchorItemOffset).toBe(10);
+  });
+
+  it('hands the cell over to a connection through another view of its content', () => {
+    const { rerender } = renderHook(
+      ({ connectionId }: { connectionId?: string }) =>
+        useConnectedChildVirtualizer({
+          controller,
+          cellId: 'cell-a',
+          connectionId,
+          rowIndex: 2,
+          rows,
+        }),
+      { initialProps: {} }
+    );
+    act(() => {
+      flushRaf();
+    });
+    expect(controller.shouldActivate('cell-a')).toBe(true);
+
+    rerender({ connectionId: 'comparison' });
+
+    expect(controller.shouldActivate('cell-a')).toBe(true);
+    expect(controller.getConnectedChildren().get('cell-a')?.connectionId).toBe('comparison');
   });
 
   describe('activation gating', () => {
@@ -274,12 +320,40 @@ describe('useConnectedChildVirtualizer', () => {
     expect(scrollIndex).toHaveBeenCalledWith(49, undefined);
   });
 
+  it('starts a view that connects while the cell is detached at the top of its private scroll element', () => {
+    const renderView = (connectionId?: string) =>
+      renderHook(() =>
+        useConnectedChildVirtualizer({
+          controller,
+          cellId: 'fullscreen',
+          connectionId,
+          rowIndex: 2,
+          rows,
+          privateScrollElement: { current: document.createElement('div') },
+        })
+      );
+    jest.mocked(useVirtualizer).mockClear();
+    const documents = renderView();
+    act(flushRaf);
+    const documentsInstance = getNativeVirtualizer();
+    // attached, the view takes the cascade's scroll element over where it is
+    expect(documentsInstance.scrollOffset).toBe(500);
+    act(() => documents.result.current.handle.detachScrollElement());
+
+    renderView('comparison');
+    const comparisonInstance = jest
+      .mocked(useVirtualizer)
+      .mock.results.map(({ value }) => value)
+      .find((instance) => instance !== documentsInstance);
+    expect(comparisonInstance?.scrollOffset).toBe(0);
+  });
+
   describe('restoring the saved document', () => {
     const renderRestoringChild = () => {
       controller.destroy();
       controller = createChildVirtualizerController({
         getRootVirtualizer: () => mockRoot,
-        initialPersistedAnchors: { target: 5 },
+        initialPersistedAnchors: { target: { default: { index: 5 } } },
         initialRestorationCellId: 'target',
       });
       const view = renderHook(() =>
@@ -344,7 +418,7 @@ describe('useConnectedChildVirtualizer', () => {
     controller.destroy();
     controller = createChildVirtualizerController({
       getRootVirtualizer: () => mockRoot,
-      initialPersistedAnchors: { target: anchor },
+      initialPersistedAnchors: { target: { default: { index: anchor } } },
       initialRestorationCellId: 'target',
     });
     controller.markRootStable();
@@ -358,7 +432,7 @@ describe('useConnectedChildVirtualizer', () => {
     controller.destroy();
     controller = createChildVirtualizerController({
       getRootVirtualizer: () => mockRoot,
-      initialPersistedAnchors: { target: 5 },
+      initialPersistedAnchors: { target: { default: { index: 5 } } },
       initialRestorationCellId: 'target',
     });
     controller.markRootStable();

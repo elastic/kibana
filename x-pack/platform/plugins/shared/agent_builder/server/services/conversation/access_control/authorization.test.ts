@@ -15,6 +15,7 @@ import {
 import {
   hasConversationConverseAccess,
   hasConversationDeleteAccess,
+  hasConversationFeedbackAccess,
   hasConversationOwnerAccess,
   hasConversationRenameAccess,
   isConversationMember,
@@ -360,6 +361,28 @@ describe('conversation access control', () => {
         isConversationOwner({
           owner: { userId: own.user.id, username: own.user.username },
           user: { id: 'user-profile-id', username: 'kibana/automation', isAdmin: false },
+        })
+      ).toBe(false);
+    });
+  });
+
+  describe('hasConversationFeedbackAccess', () => {
+    it('allows the conversation owner to give feedback', () => {
+      expect(
+        hasConversationFeedbackAccess({
+          conversation: { user: { id: user.id, username: user.username } },
+          user,
+        })
+      ).toBe(true);
+    });
+
+    it('denies feedback access to non-owners, including admins', () => {
+      expect(
+        hasConversationFeedbackAccess({
+          conversation: conversation({
+            access_control: { access_mode: ConversationAccessControlMode.Public, entries: [] },
+          }),
+          user: { ...user, isAdmin: true },
         })
       ).toBe(false);
     });

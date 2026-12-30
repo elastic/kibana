@@ -21,6 +21,7 @@ import type {
 } from '@kbn/core-http-server';
 import type { CoreKibanaRequest } from '@kbn/core-http-router-server-internal';
 import type { PostValidationMetadata } from '@kbn/core-http-server';
+import type { FeatureFlagsStart } from '@kbn/core-feature-flags-server';
 import type { GenerateOpenApiDocumentOptionsFilters } from '@kbn/router-to-openapispec';
 import type { HttpServerSetup } from './http_server';
 import type { ExternalUrlConfig } from './external_url';
@@ -100,6 +101,11 @@ export interface InternalHttpServiceStart extends Omit<HttpServiceStart, 'static
   setSelfClientOwnClientAuthenticationCheck: (
     check: SelfClientOwnClientAuthenticationCheck
   ) => void;
+  /**
+   * Lets the `core.http.cdn.enabled` feature flag decide whether the static assets
+   * are served from the configured CDN (`server.cdn.url`) or from the Kibana server.
+   */
+  observeCdnFeatureFlag: (featureFlags: Pick<FeatureFlagsStart, 'getBooleanValue$'>) => void;
 }
 
 /** @internal */

@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+jest.mock('../../../../usage');
+
 import rison from '@kbn/rison';
 import { BehaviorSubject } from 'rxjs';
 import supertest from 'supertest';

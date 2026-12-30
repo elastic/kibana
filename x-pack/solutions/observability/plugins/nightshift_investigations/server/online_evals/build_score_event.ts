@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { MAX_EXPLANATION_LENGTH } from '@kbn/nightshift-investigation-evaluators';
 import type { EvaluateFn } from '@kbn/evals-plugin/server';
 import { MAX_TAGS_PER_SCORE, readTags } from './score_tags';
 import type {
@@ -35,7 +36,7 @@ export type OnlineEvalScoreMetadata = Omit<
   | 'scores_dropped'
 >;
 
-export const MAX_EXPLANATION_LENGTH = 400;
+export { MAX_EXPLANATION_LENGTH };
 const MAX_LABEL_LENGTH = 256;
 
 /**

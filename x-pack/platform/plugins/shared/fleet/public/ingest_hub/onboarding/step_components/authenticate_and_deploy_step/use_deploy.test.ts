@@ -17,7 +17,7 @@ import {
 import { collectDeployResults, buildInstanceStatuses, buildDeployGroups } from './deploy_groups';
 import { buildIacIntegrations } from './package_inputs';
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';
-import type { RegistryVarsEntry } from '../../../../../common';
+import type { RegistryVarsEntry } from '../../../../../common/types/models/epm';
 
 function makeVarDef(
   name: string,
@@ -36,12 +36,22 @@ jest.mock('@kbn/kibana-react-plugin/public', () => ({
   useKibana: jest.fn(),
 }));
 
-jest.mock('../../../..', () => ({
+jest.mock('../../../../hooks/use_request/agentless_policy', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/agentless_policy'),
   sendCreateAgentlessPolicy: jest.fn(),
+  sendGetAgentlessPolicy: jest.fn(),
+}));
+jest.mock('../../../../hooks/use_request/epm', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/epm'),
   sendGetPackageInfoByKey: jest.fn(),
+}));
+jest.mock('../../../../hooks/use_request/cloud_onboarding_deployment', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/cloud_onboarding_deployment'),
   sendCreateCloudOnboardingDeployment: jest.fn(),
   sendUpdateCloudOnboardingDeployment: jest.fn(),
-  sendGetAgentlessPolicy: jest.fn(),
+}));
+jest.mock('../../../../hooks/use_request/cloud_connector', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/cloud_connector'),
   sendUpdateCloudConnector: jest.fn(),
   sendVerifyCloudConnectorIacKey: jest.fn(),
 }));
@@ -152,12 +162,16 @@ jest.mock('react-use/lib/useSessionStorage', () => jest.fn());
 import {
   sendCreateAgentlessPolicy,
   sendGetAgentlessPolicy,
-  sendGetPackageInfoByKey,
+} from '../../../../hooks/use_request/agentless_policy';
+import { sendGetPackageInfoByKey } from '../../../../hooks/use_request/epm';
+import {
   sendCreateCloudOnboardingDeployment,
   sendUpdateCloudOnboardingDeployment,
+} from '../../../../hooks/use_request/cloud_onboarding_deployment';
+import {
   sendUpdateCloudConnector,
   sendVerifyCloudConnectorIacKey,
-} from '../../../..';
+} from '../../../../hooks/use_request/cloud_connector';
 import { useOnboardingFlow } from '../../onboarding_flow_context';
 import type { PendingIacTemplate } from '../../onboarding_flow_context';
 import { useAwsServicesMap } from '../../use_aws_service_matrix';

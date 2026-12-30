@@ -33,18 +33,25 @@ export class PolicyWatcher {
     this.subscription = licenseService
       .getLicenseInformation$()
       ?.subscribe(async (license: ILicense) => {
-        await pRetry(this.watch.bind(this, license), {
-          retries: 3,
-          minTimeout: 1000,
-          maxTimeout: 5000,
-          onFailedAttempt: (error) => {
-            this.logger.warn(
-              `Failed to process agent policy license compliance (attempt ${error.attemptNumber}/${
-                error.retriesLeft + error.attemptNumber
-              }): ${error.message}`
-            );
-          },
-        });
+        try {
+          await pRetry(this.watch.bind(this, license), {
+            retries: 3,
+            minTimeout: 1000,
+            maxTimeout: 5000,
+            onFailedAttempt: (error) => {
+              this.logger.warn(
+                `Failed to process agent policy license compliance (attempt ${error.attemptNumber}/${
+                  error.retriesLeft + error.attemptNumber
+                }): ${error.message}`
+              );
+            },
+          });
+        } catch (error) {
+          // Retries are exhausted, log instead of leaving an unhandled rejection in the subscriber
+          this.logger.error(
+            `Unable to process agent policy license compliance after retries: ${error.message}`
+          );
+        }
       });
   }
 

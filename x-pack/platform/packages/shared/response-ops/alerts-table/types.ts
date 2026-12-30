@@ -622,7 +622,6 @@ export interface PublicAlertsDataGridProps extends Omit<
    * Cases-specific configuration options
    */
   casesConfiguration?: {
-    featureId: string;
     owner: CasesOwner[];
     appId?: string;
   };

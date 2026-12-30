@@ -36,7 +36,7 @@ import type { PublishesWritableTimeRange } from '@kbn/presentation-publishing/in
 import type { SavedSearch } from '@kbn/saved-search-plugin/public';
 import type { SearchResponseWarning } from '@kbn/search-response-warnings';
 import type { SearchResponseIncompleteWarning } from '@kbn/search-response-warnings/src/types';
-import { AbortReason } from '@kbn/kibana-utils-plugin/common';
+import { AbortReason } from '@kbn/kibana-utils-common';
 import type { EsqlSource } from '@kbn/data-source';
 import { fetchEsql } from '../application/main/data_fetching/fetch_esql';
 import { resolveEsqlSource } from '../application/main/data_fetching/resolve_esql_source';
@@ -170,6 +170,7 @@ export function initializeFetch({
   esqlSource$?: BehaviorSubject<EsqlSource | undefined>;
 }) {
   const inspectorAdapters = { requests: new RequestAdapter() };
+  stateManager.inspectorAdapters.next(inspectorAdapters);
   let abortController: AbortController | undefined;
   let cachedEsqlSource: { identity: string; source: EsqlSource } | undefined;
 
@@ -369,7 +370,6 @@ export function initializeFetch({
 
       stateManager.rows.next(next.rows ?? []);
       stateManager.totalHitCount.next(next.hitCount);
-      stateManager.inspectorAdapters.next(inspectorAdapters);
 
       api.fetchWarnings$.next(next.warnings ?? []);
       api.fetchContext$.next(next.fetchContext);

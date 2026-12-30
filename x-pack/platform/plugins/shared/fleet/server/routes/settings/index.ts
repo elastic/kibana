@@ -120,6 +120,7 @@ export const registerRoutes = (
   router.versioned
     .get({
       path: SETTINGS_API_ROUTES.INFO_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.READ],
@@ -160,6 +161,7 @@ export const registerRoutes = (
   router.versioned
     .put({
       path: SETTINGS_API_ROUTES.UPDATE_PATTERN,
+      spaceIsolated: false,
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],

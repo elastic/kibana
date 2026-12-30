@@ -15,6 +15,8 @@ export interface BoostLimits {
   minBoost: number;
   maxBoost: number;
   maxRatio?: number;
+  /** When true, a boost value taken for the API must be a whole number. */
+  integersOnly?: boolean;
 }
 
 export const MAX_AGE_MAX_DAYS = 3650;
@@ -30,7 +32,13 @@ export interface MaxAge {
   unit: MaxAgeUnit;
 }
 
-export type BoostErrorCode = 'required' | 'outOfRange' | 'notPositive' | 'belowMin' | 'aboveRatio';
+export type BoostErrorCode =
+  | 'required'
+  | 'outOfRange'
+  | 'notWholeNumber'
+  | 'notPositive'
+  | 'belowMin'
+  | 'aboveRatio';
 export type BoostError = ValidationError<BoostErrorCode>;
 
 export type MaxAgeErrorCode = 'required' | 'outOfRange' | 'belowRecent';
@@ -51,6 +59,10 @@ const MAX_BOOST_REQUIRED = i18n.translate('xpack.searchBoost.validation.maxBoost
   defaultMessage: 'Enter a maximum boost.',
 });
 
+const BOOST_NOT_WHOLE_NUMBER = i18n.translate('xpack.searchBoost.validation.boostNotWholeNumber', {
+  defaultMessage: 'Enter a whole number.',
+});
+
 const MAX_BOOST_NOT_POSITIVE = i18n.translate('xpack.searchBoost.validation.maxBoostNotPositive', {
   defaultMessage: 'Maximum boost must be greater than 0.',
 });
@@ -59,11 +71,19 @@ const MAX_BOOST_BELOW_MIN = i18n.translate('xpack.searchBoost.validation.maxBoos
   defaultMessage: 'Maximum boost must be at least the minimum boost.',
 });
 
-const getBoostOutOfRangeMessage = ({ minBoost, maxBoost }: BoostLimits): string =>
-  i18n.translate('xpack.searchBoost.validation.boostOutOfRange', {
-    defaultMessage: 'Enter a value from {min, number} to {max, number}.',
-    values: { min: minBoost, max: maxBoost },
-  });
+/** Whether the limits allow a single boost value. */
+export const isBoostFixed = ({ minBoost, maxBoost }: BoostLimits): boolean => minBoost === maxBoost;
+
+const getBoostOutOfRangeMessage = (limits: BoostLimits): string =>
+  isBoostFixed(limits)
+    ? i18n.translate('xpack.searchBoost.validation.boostNotFixedValue', {
+        defaultMessage: 'Boost must be {boost, number}.',
+        values: { boost: limits.minBoost },
+      })
+    : i18n.translate('xpack.searchBoost.validation.boostOutOfRange', {
+        defaultMessage: 'Enter a value from {min, number} to {max, number}.',
+        values: { min: limits.minBoost, max: limits.maxBoost },
+      });
 
 const getMaxBoostAboveRatioMessage = (maxRatio: number): string =>
   i18n.translate('xpack.searchBoost.validation.maxBoostAboveRatio', {
@@ -93,11 +113,19 @@ const getMaxAgeMessages = (unit?: MaxAgeUnit): Readonly<Record<MaxAgeErrorCode, 
 const isWithinLimits = (boost: number, { minBoost, maxBoost }: BoostLimits): boolean =>
   Number.isFinite(boost) && boost >= minBoost && boost <= maxBoost;
 
-const outOfRangeError = (limits: BoostLimits): BoostError => ({
-  code: 'outOfRange',
-  message: getBoostOutOfRangeMessage(limits),
-});
+const validateBoostValue = (boost: number, limits: BoostLimits): BoostError | undefined => {
+  if (!isWithinLimits(boost, limits)) {
+    return { code: 'outOfRange', message: getBoostOutOfRangeMessage(limits) };
+  }
+  return limits.integersOnly && !Number.isInteger(boost)
+    ? { code: 'notWholeNumber', message: BOOST_NOT_WHOLE_NUMBER }
+    : undefined;
+};
 
+/**
+ * Checks a min boost, `undefined` when it's missing: within the boost limits, and a whole number
+ * when the limits require one.
+ */
 export const validateMinBoost = (
   minBoost: number | undefined,
   limits: BoostLimits
@@ -105,12 +133,13 @@ export const validateMinBoost = (
   if (minBoost === undefined) {
     return { code: 'required', message: MIN_BOOST_REQUIRED };
   }
-  return isWithinLimits(minBoost, limits) ? undefined : outOfRangeError(limits);
+  return validateBoostValue(minBoost, limits);
 };
 
 /**
- * Checks a max boost, `undefined` when it's missing, against the boost limits and the min boost of
- * its period. The comparisons with the min boost wait until the min boost itself is valid.
+ * Checks a max boost, `undefined` when it's missing: within the boost limits, a whole number when
+ * the limits require one, then against the min boost of its period. The comparisons with the min
+ * boost wait until the min boost itself is valid.
  */
 export const validateMaxBoost = (
   maxBoost: number | undefined,
@@ -120,8 +149,9 @@ export const validateMaxBoost = (
   if (maxBoost === undefined) {
     return { code: 'required', message: MAX_BOOST_REQUIRED };
   }
-  if (!isWithinLimits(maxBoost, limits)) {
-    return outOfRangeError(limits);
+  const valueError = validateBoostValue(maxBoost, limits);
+  if (valueError) {
+    return valueError;
   }
   if (maxBoost <= 0) {
     return { code: 'notPositive', message: MAX_BOOST_NOT_POSITIVE };
@@ -150,6 +180,23 @@ export const getHighestAcceptableMaxBoost = (
   return maxRatio && profileMinBoost !== undefined && !validateMinBoost(profileMinBoost, limits)
     ? Math.min(maxBoost, profileMinBoost * maxRatio)
     : maxBoost;
+};
+
+/**
+ * Bounds for a boost number input. HTML counts `step` from `min`, so a fractional minimum must be
+ * ceiled or a step of 1 rejects whole numbers.
+ */
+export const getBoostInputBounds = (
+  integersOnly: boolean,
+  min: number,
+  max: number
+): { min: number; max: number; step?: number } => {
+  if (!integersOnly) {
+    return { min, max };
+  }
+  const wholeMin = Math.ceil(min);
+  const wholeMax = Math.floor(max);
+  return wholeMin > wholeMax ? { min, max } : { min: wholeMin, max: wholeMax, step: 1 };
 };
 
 const toHours = ({ value, unit }: MaxAge): number => value * HOURS_PER_UNIT[unit];

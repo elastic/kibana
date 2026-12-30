@@ -14,13 +14,22 @@ import type { RenderResult } from '@testing-library/react';
 import { createFleetTestRendererMock } from '../../mock';
 import type { AgentPolicy } from '../../../common';
 import { sendGetOneAgentPolicy } from '../../hooks/use_request';
-import { useAgentEnrollmentFlyoutData, useAuthz, useFleetServerStandalone } from '../../hooks';
+import {
+  FIPS_SUPPORTED_PLATFORMS,
+  useAgentEnrollmentFlyoutData,
+  useAuthz,
+  useFleetServerStandalone,
+  useFleetStatus,
+} from '../../hooks';
 
 import { useAdvancedForm } from '../../applications/fleet/components/fleet_server_instructions/hooks';
 import { useFleetServerUnhealthy } from '../../applications/fleet/sections/agents/hooks/use_fleet_server_unhealthy';
 
 import type { FlyOutProps } from './types';
-import { mockAgentPolicySelectionStep } from './agent_enrollment_flyout.test.mocks';
+import {
+  mockAgentPolicySelectionStep,
+  mockInstallManagedAgentStep,
+} from './agent_enrollment_flyout.test.mocks';
 import { AgentEnrollmentFlyout } from '.';
 
 const render = (props?: Partial<FlyOutProps>) => {
@@ -401,6 +410,61 @@ describe('<AgentEnrollmentFlyout />', () => {
         fireEvent.click(standaloneTab);
         expect(results.queryByTestId('configure-standalone-step')).toBeNull();
       });
+    });
+  });
+
+  describe('FIPS install commands', () => {
+    const getInstallStepProps = () => mockInstallManagedAgentStep.mock.calls.at(-1)?.[0];
+
+    const renderWithPolicy = async (agentPolicy: AgentPolicy) => {
+      (sendGetOneAgentPolicy as jest.Mock).mockResolvedValue({ data: { item: agentPolicy } });
+      results = render({ agentPolicy });
+      await waitFor(() => {
+        expect(mockInstallManagedAgentStep).toHaveBeenCalled();
+      });
+    };
+
+    afterEach(() => {
+      jest
+        .mocked(useFleetStatus)
+        .mockReturnValue({ isReady: true } as ReturnType<typeof useFleetStatus>);
+    });
+
+    it('enables FIPS by default when Kibana runs in FIPS mode', async () => {
+      jest.mocked(useFleetStatus).mockReturnValue({
+        isReady: true,
+        isFipsEnabled: true,
+      } as ReturnType<typeof useFleetStatus>);
+
+      await renderWithPolicy(testAgentPolicy);
+
+      expect(getInstallStepProps()).toEqual(
+        expect.objectContaining({
+          defaultFipsEnabled: true,
+          fipsSupportedPlatforms: FIPS_SUPPORTED_PLATFORMS,
+        })
+      );
+      expect(getInstallStepProps().fipsInstallCommand.linux_x86_64).toContain(
+        'elastic-agent-fips-8.1.0-linux-x86_64.tar.gz'
+      );
+    });
+
+    it('does not enable FIPS by default otherwise', async () => {
+      await renderWithPolicy(testAgentPolicy);
+
+      expect(getInstallStepProps().defaultFipsEnabled).toBe(false);
+    });
+
+    it('limits FIPS platforms to Linux for a policy with an APM input', async () => {
+      await renderWithPolicy({
+        ...testAgentPolicy,
+        package_policies: [{ id: 'apm-1', inputs: [{ type: 'apm' }] }] as any,
+      });
+
+      expect(getInstallStepProps().fipsSupportedPlatforms).toEqual([
+        'linux_aarch64',
+        'linux_x86_64',
+      ]);
     });
   });
 });

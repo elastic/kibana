@@ -140,7 +140,7 @@ export class DashboardPlugin implements Plugin<
       );
     }
 
-    plugins.embeddable.registerEmbeddableFactory(
+    plugins.embeddable.registerLegacyPersistableState(
       dashboardPersistableStateServiceFactory(plugins.embeddable)
     );
 
@@ -164,7 +164,6 @@ export class DashboardPlugin implements Plugin<
 
     void registerAccessControl({
       http: core.http,
-      isAccessControlEnabled: core.savedObjects.isAccessControlEnabled(),
       getStartServices: () =>
         core.getStartServices().then(([_, { security }]) => ({
           security,

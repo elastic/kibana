@@ -32,7 +32,7 @@ export class EnterRetryNodeImpl implements NodeImplementation, NodeWithErrorCatc
   }
 
   public async catchError(failedContext: StepExecutionRuntime): Promise<void> {
-    const error = await failedContext.getCurrentStepError();
+    const error = failedContext.getCurrentStepError();
     const { condition } = this.node.configuration;
 
     if (!condition && error?.retryable === false) {

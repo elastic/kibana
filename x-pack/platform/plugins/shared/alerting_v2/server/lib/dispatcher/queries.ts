@@ -44,11 +44,17 @@ export const ESQL_QUERY_ROW_LIMIT = 10_000;
  * schema-valid and reaches the index, but has no series identity. Deriving its subject in
  * TypeScript throws, which would fail the whole tick and drop every other alert in the batch.
  *
- * `gte`/`lte` cap **event** rows only. Action rows (`type IS NULL`) are not
- * window-capped: the records `DispatchStep` writes get `@timestamp` at ingest, which
+ * `gte`/`lte` in this query cap **event** rows only. Action rows (`type IS NULL`) have no
+ * upper bound: the records `DispatchStep` writes get `@timestamp` at ingest, which
  * is after `windowEnd` (`startedAt − SETTLE_BUFFER`). If those rows were dropped
  * before `INLINE STATS last_fired`, the overlap re-read would reprocess every
  * already-recorded alert on the next tick.
+ *
+ * Action rows are bounded below, but not here: `FetchAlertsStep` sends this query with a
+ * request-level `@timestamp >= gte` filter that applies to both data streams. Run without
+ * that filter, the query reads the whole `.alert-actions` history. Dropping the older rows
+ * does not change `last_fired`: a row stamped before `gte` records a
+ * `last_series_event_timestamp` earlier than every event row in the window.
  *
  * Only the action types that feed `last_fired` are read. The others (`notified`, episode
  * actions) carry an `alert_id` and are never window-capped, so each one would add a
@@ -56,6 +62,9 @@ export const ESQL_QUERY_ROW_LIMIT = 10_000;
  *
  * `limit` is `xpack.alerting_v2.dispatcher.run.alerts.max` (at most `ESQL_QUERY_ROW_LIMIT`),
  * inlined as a literal like every other dispatcher `LIMIT`.
+ *
+ * `routing.tags` is `LAST(routing.tags, @timestamp)` of the latest event row. The matcher
+ * uses that value when the event has it, and falls back to the rule when it is null.
  */
 export const getDispatchableAlertEventsQuery = ({
   gte,
@@ -82,12 +91,13 @@ export const getDispatchableAlertEventsQuery = ({
           last_event_timestamp = MAX(@timestamp) WHERE type IS NOT NULL,
           last_alert_status = LAST(alert_status, @timestamp) WHERE type IS NOT NULL,
           severity = LAST(severity, @timestamp) WHERE type IS NOT NULL,
+          \`routing.tags\` = LAST(routing.tags, @timestamp) WHERE type IS NOT NULL,
           source = LAST(source, @timestamp) WHERE type IS NOT NULL,
           space_id = LAST(space_id, @timestamp) WHERE type IS NOT NULL,
           rule_id = LAST(rule_id, @timestamp) WHERE type IS NOT NULL
           BY subject, group_hash, alert_id
       | WHERE last_event_timestamp IS NOT NULL
-      | KEEP last_event_timestamp, rule_id, source, space_id, group_hash, alert_id, last_alert_status, severity
+      | KEEP last_event_timestamp, rule_id, source, space_id, group_hash, alert_id, last_alert_status, severity, \`routing.tags\`
       | RENAME last_alert_status AS alert_status
       | SORT last_event_timestamp asc
       | LIMIT ${limit}`.toRequest();

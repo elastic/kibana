@@ -74,6 +74,16 @@ const cleanupScoresStorage = async (esClient: ElasticsearchClient) => {
     .catch(() => {});
 };
 
+const clearScores = async (esClient: ElasticsearchClient) => {
+  await esClient.deleteByQuery({
+    index: EvaluationIndices.SCORES,
+    query: { match_all: {} },
+    refresh: true,
+    conflicts: 'proceed',
+    ignore_unavailable: true,
+  });
+};
+
 describe('EvaluationScoreService integration', () => {
   jest.setTimeout(180000);
 
@@ -102,6 +112,10 @@ describe('EvaluationScoreService integration', () => {
     esClient = coreStart.elasticsearch.client.asInternalUser;
     coreDataStreams = coreStart.dataStreams;
     initializeDataStreamClient = () => coreDataStreams.initializeClient(EvaluationIndices.SCORES);
+    // The data streams client only creates the data stream on its first initialization, so it is
+    // created once here and each test clears documents rather than deleting the data stream.
+    await cleanupScoresStorage(esClient);
+    await initializeDataStreamClient();
   });
 
   afterAll(async () => {
@@ -114,19 +128,16 @@ describe('EvaluationScoreService integration', () => {
   beforeEach(async () => {
     jest.useRealTimers();
     if (esClient) {
-      await cleanupScoresStorage(esClient);
-      await initializeDataStreamClient();
-    }
-  });
-
-  afterEach(async () => {
-    if (esClient) {
-      await cleanupScoresStorage(esClient);
+      await clearScores(esClient);
     }
   });
 
   it('ingests scores with deterministic conflicts on rewrite', async () => {
-    const service = new EvaluationScoreService(loggingSystemMock.createLogger(), coreDataStreams);
+    const service = new EvaluationScoreService(
+      loggingSystemMock.createLogger(),
+      coreDataStreams,
+      esClient
+    );
     const experimentId = `service-integration-experiment-${Date.now()}`;
     const payload = getPayload(experimentId);
 
@@ -157,5 +168,41 @@ describe('EvaluationScoreService integration', () => {
 
     const secondWrite = await service.write(payload, ['default']);
     expect(secondWrite).toEqual({ ingested: 0, conflicted: payload.scores.length, failed: [] });
+  });
+
+  it('makes scores written without a refresh wait searchable once refreshed', async () => {
+    const service = new EvaluationScoreService(
+      loggingSystemMock.createLogger(),
+      coreDataStreams,
+      esClient
+    );
+    const experimentId = `service-integration-refresh-${Date.now()}`;
+    const payload = getPayload(experimentId);
+
+    const write = await service.write(payload, ['default'], { waitForRefresh: false });
+    expect(write).toEqual({ ingested: payload.scores.length, conflicted: 0, failed: [] });
+
+    await service.refresh();
+
+    const searchResult = await service.search({
+      query: { term: { experiment_id: experimentId } },
+    });
+    expect(searchResult.hits.hits).toHaveLength(payload.scores.length);
+  });
+
+  it('refreshes without error before any score has been written', async () => {
+    await esClient.indices.deleteDataStream({ name: EvaluationIndices.SCORES });
+    const service = new EvaluationScoreService(
+      loggingSystemMock.createLogger(),
+      coreDataStreams,
+      esClient
+    );
+
+    try {
+      await expect(service.refresh()).resolves.toBeUndefined();
+    } finally {
+      // The template is still in place, so this restores the data stream for later tests.
+      await esClient.indices.createDataStream({ name: EvaluationIndices.SCORES });
+    }
   });
 });

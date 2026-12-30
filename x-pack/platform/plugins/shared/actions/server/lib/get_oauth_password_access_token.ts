@@ -31,6 +31,7 @@ export const getOAuthPasswordAccessToken = async ({
   usernameField,
   requestBodyFormat,
   tokenType,
+  sslOverrides,
 }: GetOAuthPasswordAccessTokenOpts) => {
   if (!username || !password) {
     logger.warn(`Missing required fields for requesting OAuth Password Grant access token`);
@@ -45,6 +46,7 @@ export const getOAuthPasswordAccessToken = async ({
     // Check if there is a token stored for this connector
     const { connectorToken: token, hasErrors: errors } = await connectorTokenClient.get({
       connectorId,
+      tokenType: 'access_token',
     });
     connectorToken = token;
     hasErrors = errors;
@@ -60,7 +62,16 @@ export const getOAuthPasswordAccessToken = async ({
     const tokenResult = await requestOAuthPasswordToken(
       tokenUrl,
       logger,
-      { username, password, clientId, scope, usernameField, requestBodyFormat, tokenType },
+      {
+        username,
+        password,
+        clientId,
+        scope,
+        usernameField,
+        requestBodyFormat,
+        tokenType,
+        sslOverrides,
+      },
       configurationUtilities
     );
     accessToken = `${tokenResult.tokenType} ${tokenResult.accessToken}`;

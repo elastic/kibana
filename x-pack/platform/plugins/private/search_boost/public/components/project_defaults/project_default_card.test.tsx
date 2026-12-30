@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { LABELED_PROFILE_NAME } from '../../../common/profiles';
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -15,7 +16,7 @@ import { ProjectDefaultCard } from './project_default_card';
 const defaultProps: ProjectDefaultCardProps = {
   type: 'indices',
   ruleName: 'default_indices',
-  profile: { name: 'default_indices', is_builtin: true },
+  profile: { name: LABELED_PROFILE_NAME.defaultIndices, is_builtin: true },
   matches: [{ name: 'products' }, { name: 'users' }],
   canEdit: true,
   onEdit: jest.fn(),
@@ -31,7 +32,7 @@ describe('ProjectDefaultCard', () => {
     );
     expect(
       screen.getByText(
-        'Consistently low average latency, scaling to high query throughput as load grows.'
+        'Consistently low latency for steady query loads, at a predictable cost. Resources stay fixed when load spikes.'
       )
     ).toBeInTheDocument();
     expect(screen.getByTestId('searchBoostProjectDefaultCount-indices')).toHaveTextContent(
@@ -56,7 +57,7 @@ describe('ProjectDefaultCard', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows the name without a description for a built-in profile with no managed text', () => {
+  it('shows the name and the converted description for a converted profile', () => {
     render(
       <ProjectDefaultCard
         {...defaultProps}
@@ -67,6 +68,9 @@ describe('ProjectDefaultCard', () => {
     expect(screen.getByTestId('searchBoostProjectDefaultValue-indices')).toHaveTextContent(
       '_converted_indices'
     );
+    expect(
+      screen.getByText('This custom profile was converted from its previous Search Power settings.')
+    ).toBeInTheDocument();
     expect(screen.queryByText('Using a selected custom boost profile.')).not.toBeInTheDocument();
     expect(
       screen.queryByTestId('searchBoostProjectDefaultProfileLink-indices')

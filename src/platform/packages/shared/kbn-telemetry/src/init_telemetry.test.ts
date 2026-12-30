@@ -7,6 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+// initTelemetry starts tracing once its async resource attributes settle. Keep real global tracing
+// out of the unit tests, and let tests that enable tracing wait for that step before they end.
+jest.mock('@kbn/tracing', () => ({ initTracing: jest.fn() }));
+
 jest.mock('@opentelemetry/instrumentation', () => {
   const originalPkg = jest.requireActual('@opentelemetry/instrumentation');
 
@@ -34,7 +38,14 @@ jest.mock('@opentelemetry/resources', () => {
 import { REPO_ROOT, PKG_JSON } from '@kbn/repo-info';
 import { ApmConfiguration } from '@kbn/apm-config-loader/src/config';
 import { resourceFromAttributes } from '@opentelemetry/resources';
+import { initTracing } from '@kbn/tracing';
 import { initTelemetry } from '..';
+
+const waitForInitTracing = (): Promise<void> => {
+  const { promise, resolve } = Promise.withResolvers<void>();
+  jest.mocked(initTracing).mockImplementationOnce(() => resolve());
+  return promise;
+};
 
 describe('initTelemetry', () => {
   beforeEach(() => {
@@ -42,7 +53,7 @@ describe('initTelemetry', () => {
   });
 
   describe('APM and OTel conflict detection', () => {
-    test('does not throw when APM uses the OTel-derived default and OTel tracing is enabled', () => {
+    test('does not throw when APM uses the OTel-derived default and OTel tracing is enabled', async () => {
       const apmConfig = new ApmConfiguration(
         REPO_ROOT,
         { telemetry: { tracing: { enabled: true, sample_rate: 1, exporters: [] } } },
@@ -54,8 +65,10 @@ describe('initTelemetry', () => {
 
       const originalElasticApmActive = process.env.ELASTIC_APM_ACTIVE;
       delete process.env.ELASTIC_APM_ACTIVE;
+      const tracingInitialized = waitForInitTracing();
       try {
         expect(() => initTelemetry([], REPO_ROOT, false, 'test-service')).not.toThrow();
+        await tracingInitialized;
       } finally {
         if (originalElasticApmActive === undefined) {
           delete process.env.ELASTIC_APM_ACTIVE;
@@ -83,7 +96,7 @@ describe('initTelemetry', () => {
       );
     });
 
-    test('does not throw when APM is disabled and OTel tracing is enabled', () => {
+    test('does not throw when APM is disabled and OTel tracing is enabled', async () => {
       const apmConfig = new ApmConfiguration(
         REPO_ROOT,
         {
@@ -101,7 +114,9 @@ describe('initTelemetry', () => {
       const { loadConfiguration } = jest.requireMock('@kbn/apm-config-loader');
       loadConfiguration.mockImplementationOnce(() => apmConfig);
 
+      const tracingInitialized = waitForInitTracing();
       expect(() => initTelemetry([], REPO_ROOT, false, 'test-service')).not.toThrow();
+      await tracingInitialized;
     });
 
     test('does not throw when APM is active and OTel tracing is disabled (default)', () => {

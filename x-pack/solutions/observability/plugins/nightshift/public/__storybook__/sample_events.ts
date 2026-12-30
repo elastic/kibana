@@ -157,11 +157,10 @@ export const checkoutOccurrences: QueryOccurrencesResponse = {
   queries: [
     {
       id: 'checkout-api-p95-latency',
-      type: 'match',
-      title: 'Checkout API P95 latency',
-      description: 'Tracks checkout latency alerts.',
+      title: 'Checkout API slow requests',
+      description: 'Matches checkout requests slower than two seconds.',
       esql: {
-        query: 'FROM logs.checkout-api | STATS p95_latency = PERCENTILE(transaction.duration, 95)',
+        query: 'FROM logs.checkout-api | WHERE transaction.duration > 2000',
       },
       severity_score: 80,
       rule_uuid: checkoutDetection.rule_uuid ?? 'checkout-latency-rule',

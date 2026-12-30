@@ -22,8 +22,36 @@ export interface ShowMoreButtonProps extends Omit<
   'data-test-subj'?: string;
 }
 
+/** “Show N more of M”, with the total muted. */
+export function ShowMoreLabel({
+  count,
+  remaining,
+}: Pick<ShowMoreButtonProps, 'count' | 'remaining'>): React.ReactElement {
+  const { euiTheme } = useEuiTheme();
+  return (
+    <FormattedMessage
+      id="xpack.nightshift.showMoreButton.label"
+      defaultMessage="Show {count} more <muted>of {remaining}</muted>"
+      values={{
+        count: Math.min(count, remaining),
+        remaining,
+        muted: (chunks) => (
+          <span
+            css={css`
+              color: ${euiTheme.colors.textDisabled};
+              font-weight: ${euiTheme.font.weight.regular};
+            `}
+          >
+            {chunks}
+          </span>
+        ),
+      }}
+    />
+  );
+}
+
 /**
- * Full-width list footer: “Show N more of M” with a down chevron — shared by home and onboarding.
+ * Full-width list footer: “Show N more of M” with a down chevron.
  *
  * Native `<button>` on purpose: this is a list-footer strip (top border, flat fill), not button
  * chrome. Composing EUI for the icon/text keeps us on design tokens without `&&`-overriding
@@ -40,7 +68,6 @@ export function ShowMoreButton({
   ...rest
 }: ShowMoreButtonProps): React.ReactElement {
   const { euiTheme } = useEuiTheme();
-  const revealCount = Math.min(count, remaining);
 
   return (
     <button
@@ -83,27 +110,7 @@ export function ShowMoreButton({
           font-weight: ${euiTheme.font.weight.medium};
         `}
       >
-        <FormattedMessage
-          id="xpack.nightshift.showMoreButton.label"
-          defaultMessage="Show {count} more <muted>of {remaining}</muted>"
-          values={{
-            count: revealCount,
-            remaining,
-            muted: (chunks) => (
-              <EuiText
-                component="span"
-                size="xs"
-                color={euiTheme.colors.textDisabled}
-                css={css`
-                  display: inline;
-                  font-weight: ${euiTheme.font.weight.regular};
-                `}
-              >
-                {chunks}
-              </EuiText>
-            ),
-          }}
-        />
+        <ShowMoreLabel count={count} remaining={remaining} />
       </EuiText>
     </button>
   );

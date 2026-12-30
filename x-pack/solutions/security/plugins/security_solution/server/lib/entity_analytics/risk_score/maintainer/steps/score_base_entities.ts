@@ -12,6 +12,7 @@ import type { EntityType } from '../../../../../../common/entity_analytics/types
 import type { WatchlistObject } from '../../../../../../common/api/entity_analytics/watchlists/management/common.gen';
 import type { RiskEngineDataWriter } from '../../risk_engine_data_writer';
 import {
+  BASE_SCORE_ROW_COLUMNS,
   getEuidCompositeQuery,
   getBaseScoreWithStoreJoinESQL,
   type EuidCompositeAggregation,
@@ -24,7 +25,7 @@ import {
 import { RISK_SCORING_REQUEST_TIMEOUT } from '../../constants';
 import type { ParsedRiskScore } from './parse_esql_row';
 import { parseEsqlBaseScoreRow } from './parse_esql_row';
-import { readBaseStoreJoin } from './base_store_join';
+import { readStoreJoin } from './store_join';
 import type { AlertSourceCounts } from './tally_alert_sources';
 import { mergeAlertSourceCounts, buildSourceCountsResult } from './tally_alert_sources';
 import { applyScoreModifiersFromEntities } from '../../modifiers/apply_modifiers_from_entities';
@@ -467,7 +468,7 @@ const scorePageFromAlerts = async ({
   return {
     ...pageTimings.timeSync(['parse'], () => ({
       scores: rows.map(parseEsqlBaseScoreRow(alertsIndex, sampleSize)),
-      entities: readBaseStoreJoin(rows),
+      entities: readStoreJoin(rows, BASE_SCORE_ROW_COLUMNS),
     })),
     profileSummary: profile ? summarizeEsqlPage(esqlResponse, wallMs) : undefined,
   };

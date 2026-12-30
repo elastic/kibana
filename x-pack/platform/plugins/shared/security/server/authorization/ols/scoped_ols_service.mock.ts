@@ -9,6 +9,7 @@ import type { ScopedOlsServiceContract } from './scoped_ols_service';
 
 export const scopedOlsServiceMock = {
   create: (): jest.Mocked<ScopedOlsServiceContract> => ({
+    enabled: true,
     isEnabled: jest.fn().mockReturnValue(true),
     getPrincipal: jest.fn(),
     getPermissions: jest.fn(),

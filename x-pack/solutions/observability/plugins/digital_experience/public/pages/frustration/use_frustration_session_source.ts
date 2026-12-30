@@ -9,6 +9,7 @@ import { useRef } from 'react';
 import type { SessionsStatus } from '../../../common/sessions';
 import { isWithinSessionsRetention } from '../../../common/sessions';
 import { useSessionsStatus } from '../../application/sessions_status_provider';
+import { useIndices } from '../../hooks/use_indices';
 import type { FrustrationSessionSource } from './utils/frustration_esql';
 
 /**
@@ -32,15 +33,30 @@ export const sessionSourceOf = (
 /**
  * Where the per-session panels read sessions; `undefined` until the sessions status is known. It is
  * resolved once per `scope` (time range, environment, refresh), as another source remounts the
- * dashboard: a status that changes while the page is open waits for the next one.
+ * dashboard: a status that changes while the page is open waits for the next one. The status is of
+ * this cluster's summaries task alone, so it only authorizes the summaries while only this cluster
+ * is searched: each remote cluster or project has its own progress and retention, and the events
+ * of all of them are read.
  */
 export const useFrustrationSessionSource = (
   rangeStart: number,
   scope: string
 ): FrustrationSessionSource | undefined => {
   const { status, error } = useSessionsStatus();
+  const { indices, isLoading: isLoadingIndices } = useIndices();
+  const searchesBeyondThisCluster =
+    indices.remoteClusters.length > 0 || indices.isCrossProjectSearch === true;
   const resolved = useRef<{ scope: string; source: FrustrationSessionSource }>();
-  const current = status ? sessionSourceOf(status, rangeStart) : error ? 'events' : undefined;
+  const resolve = (): FrustrationSessionSource | undefined => {
+    if (isLoadingIndices) {
+      return undefined;
+    }
+    if (searchesBeyondThisCluster) {
+      return 'events';
+    }
+    return status ? sessionSourceOf(status, rangeStart) : error ? 'events' : undefined;
+  };
+  const current = resolve();
   if (current && resolved.current?.scope !== scope) {
     resolved.current = { scope, source: current };
   }

@@ -17,19 +17,14 @@ import React, {
 } from 'react';
 import {
   EuiButton,
-  EuiButtonEmpty,
   EuiButtonGroup,
   EuiCallOut,
   EuiFlyout,
   EuiFlyoutBody,
-  EuiFlyoutHeader,
-  EuiMarkdownFormat,
-  EuiTitle,
   EuiLoadingSpinner,
   EuiFlexGroup,
   EuiFlexItem,
   EuiSpacer,
-  useGeneratedHtmlId,
 } from '@elastic/eui';
 import type { IconType } from '@elastic/eui';
 import type { ConnectorFormHiddenSection } from '@kbn/alerts-ui-shared';
@@ -45,7 +40,7 @@ import {
   DEPRECATED_LLM_CONNECTOR_CALLOUT_TITLE,
   DEPRECATED_LLM_CONNECTOR_INFO,
 } from '@kbn/response-ops-rule-form/src/translations';
-import { connectorTypePublishesKeys, getConnectorSetupGuide } from '@kbn/connector-specs';
+import { connectorTypePublishesKeys } from '@kbn/connector-specs';
 import { isConnectorTypeTestable } from '../../../lib/is_connector_type_testable';
 import { SectionLoading } from '../../../components/section_loading';
 import { CreateConnectorFilter } from './create_connector_filter';
@@ -73,6 +68,7 @@ import {
   shouldRotateInboundAfterSave,
 } from '../../../lib/inbound_ingress';
 import { useRotateInboundIngress } from '../../../hooks/use_rotate_inbound_ingress';
+import { useConnectorSetupGuide } from '../connector_setup_guide';
 
 export interface CreateConnectorFlyoutProps {
   actionTypeRegistry: ActionTypeRegistryContract;
@@ -97,11 +93,19 @@ export interface CreateConnectorFlyoutProps {
   hiddenSections?: ConnectorFormHiddenSection[];
 }
 
-const managedFlyoutMenuProps = {
-  title: i18n.translate('xpack.triggersActionsUI.createConnectorFlyout.managedFlyoutTitle', {
+const managedCreateFlyoutTitle = i18n.translate(
+  'xpack.triggersActionsUI.createConnectorFlyout.managedFlyoutTitle',
+  {
     defaultMessage: 'Create connector',
-  }),
-};
+  }
+);
+
+const managedEditFlyoutTitle = i18n.translate(
+  'xpack.triggersActionsUI.editConnectorFlyout.managedFlyoutTitle',
+  {
+    defaultMessage: 'Edit connector',
+  }
+);
 
 const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
   actionTypeRegistry,
@@ -363,30 +367,48 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
   // `initialConnector` gives the type before the action types load, so a host-preselected type
   // starts as a managed flyout and is never remounted.
   const setupGuideTypeId = actionType?.id ?? initialConnector?.actionTypeId;
-  const setupGuide = setupGuideTypeId ? getConnectorSetupGuide(setupGuideTypeId) : undefined;
-  const [isSetupGuideOpen, setIsSetupGuideOpen] = useState(false);
-  const openSetupGuide = useCallback(() => setIsSetupGuideOpen(true), []);
-  const closeSetupGuide = useCallback(() => setIsSetupGuideOpen(false), []);
-  const flyoutHistoryKeyRef = useRef(Symbol('create-connector-flyout'));
-  const setupGuideTitleId = useGeneratedHtmlId({ prefix: 'createConnectorSetupGuideTitle' });
+  const {
+    hasSetupGuide,
+    closeSetupGuide: closeCreateSetupGuide,
+    managedFlyoutProps,
+    settingsTitleAction,
+    setupGuideFlyout,
+  } = useConnectorSetupGuide({
+    actionTypeId: setupGuideTypeId,
+    buttonTestSubj: 'create-connector-flyout-setup-guide-button',
+    flyoutTestSubj: 'create-connector-setup-guide-flyout',
+    managedFlyoutTitle: managedCreateFlyoutTitle,
+  });
+
+  const {
+    hasSetupGuide: hasEditSetupGuide,
+    closeSetupGuide: closeEditSetupGuide,
+    managedFlyoutProps: editManagedFlyoutProps,
+    settingsTitleAction: editSettingsTitleAction,
+    setupGuideFlyout: editSetupGuideFlyout,
+  } = useConnectorSetupGuide({
+    actionTypeId: connectorToTest?.actionTypeId,
+    enabled: Boolean(
+      connectorToTest && !connectorToTest.isPreconfigured && !connectorToTest.isSystemAction
+    ),
+    buttonTestSubj: 'edit-connector-flyout-setup-guide-button',
+    flyoutTestSubj: 'edit-connector-setup-guide-flyout',
+    managedFlyoutTitle: managedEditFlyoutTitle,
+  });
 
   useEffect(() => {
-    setIsSetupGuideOpen(false);
-  }, [setupGuide]);
+    if (connectorToTest) {
+      closeCreateSetupGuide();
+    }
+  }, [connectorToTest, closeCreateSetupGuide]);
 
-  const settingsTitleAction = useMemo(
-    () =>
-      setupGuide ? (
-        <EuiButtonEmpty
-          size="xs"
-          iconType="documentation"
-          onClick={openSetupGuide}
-          data-test-subj="create-connector-flyout-setup-guide-button"
-        >
-          {setupGuide.buttonLabel}
-        </EuiButtonEmpty>
-      ) : undefined,
-    [setupGuide, openSetupGuide]
+  const handleEmbeddedTabChange = useCallback(
+    (nextTab: EditConnectorTabs) => {
+      if (nextTab !== EditConnectorTabs.Configuration) {
+        closeEditSetupGuide();
+      }
+    },
+    [closeEditSetupGuide]
   );
 
   const beforeCloseRef = useRef<() => void>(() => undefined);
@@ -410,27 +432,35 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
 
   if (connectorToTest) {
     return (
-      <EuiFlyout
-        onClose={onFlyoutClose}
-        aria-labelledby="flyoutTitle"
-        size="m"
-        data-test-subj="edit-connector-flyout"
-      >
-        <EditConnectorFlyoutContent
-          actionTypeRegistry={actionTypeRegistry}
-          connector={connectorToTest}
-          onClose={onClose}
-          tab={editTab}
-          onConnectorUpdated={handleEmbeddedConnectorUpdated}
-          icon={icon}
-          isFormModified={isFormModified}
-          onFormModifiedChange={setIsFormModified}
-          onCloseAttempt={onFlyoutClose}
-          showConfirmModal={showConfirmModal}
-          onConfirmModalCancel={() => setShowConfirmModal(false)}
-          beforeCloseRef={beforeCloseRef}
-        />
-      </EuiFlyout>
+      <>
+        <EuiFlyout
+          key={hasEditSetupGuide ? 'edit-managed' : 'edit-standard'}
+          onClose={onFlyoutClose}
+          {...editManagedFlyoutProps}
+          aria-labelledby="flyoutTitle"
+          size="m"
+          data-test-subj="edit-connector-flyout"
+        >
+          <EditConnectorFlyoutContent
+            actionTypeRegistry={actionTypeRegistry}
+            connector={connectorToTest}
+            onClose={onClose}
+            tab={editTab}
+            onConnectorUpdated={handleEmbeddedConnectorUpdated}
+            icon={icon}
+            hiddenSections={hiddenSections}
+            settingsTitleAction={editSettingsTitleAction}
+            onTabChange={handleEmbeddedTabChange}
+            isFormModified={isFormModified}
+            onFormModifiedChange={setIsFormModified}
+            onCloseAttempt={onFlyoutClose}
+            showConfirmModal={showConfirmModal}
+            onConfirmModalCancel={() => setShowConfirmModal(false)}
+            beforeCloseRef={beforeCloseRef}
+          />
+        </EuiFlyout>
+        {editSetupGuideFlyout}
+      </>
     );
   }
 
@@ -439,14 +469,9 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
       <EuiFlyout
         // The setup guide opens as a managed child flyout, so the main flyout must then start a
         // session. EUI closes a flyout that switches from standard to managed, so remount instead.
-        key={setupGuide ? 'managed' : 'standard'}
+        key={hasSetupGuide ? 'managed' : 'standard'}
         onClose={onClose}
-        session={setupGuide ? 'start' : undefined}
-        historyKey={setupGuide ? flyoutHistoryKeyRef.current : undefined}
-        // EUI registers a managed flyout under its title (`flyoutMenuProps.title`, else the
-        // changing `aria-label`). A new title re-registers it, and it then loses its measured
-        // width, so the setup guide would open behind it instead of beside it.
-        flyoutMenuProps={setupGuide ? managedFlyoutMenuProps : undefined}
+        {...managedFlyoutProps}
         data-test-subj="create-connector-flyout"
         aria-label={i18n.translate('xpack.triggersActionsUI.createConnectorFlyout', {
           defaultMessage: '{headerName} flyout',
@@ -679,25 +704,7 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
           isTestable={isTestable}
         />
       </EuiFlyout>
-      {setupGuide && isSetupGuideOpen ? (
-        <EuiFlyout
-          session="inherit"
-          historyKey={flyoutHistoryKeyRef.current}
-          size="s"
-          onClose={closeSetupGuide}
-          aria-labelledby={setupGuideTitleId}
-          data-test-subj="create-connector-setup-guide-flyout"
-        >
-          <EuiFlyoutHeader hasBorder>
-            <EuiTitle size="m">
-              <h2 id={setupGuideTitleId}>{setupGuide.title}</h2>
-            </EuiTitle>
-          </EuiFlyoutHeader>
-          <EuiFlyoutBody>
-            <EuiMarkdownFormat textSize="s">{setupGuide.content}</EuiMarkdownFormat>
-          </EuiFlyoutBody>
-        </EuiFlyout>
-      ) : null}
+      {setupGuideFlyout}
     </>
   );
 };

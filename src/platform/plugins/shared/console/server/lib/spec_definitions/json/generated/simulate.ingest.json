@@ -232,16 +232,22 @@
                     "*": {}
                   },
                   "char_filter": {
-                    "*": ""
+                    "*": {
+                      "version": ""
+                    }
                   },
                   "filter": {
-                    "*": ""
+                    "*": {
+                      "version": ""
+                    }
                   },
                   "normalizer": {
                     "*": {}
                   },
                   "tokenizer": {
-                    "*": ""
+                    "*": {
+                      "version": ""
+                    }
                   }
                 },
                 "settings": {},
@@ -1319,16 +1325,22 @@
                   "*": {}
                 },
                 "char_filter": {
-                  "*": ""
+                  "*": {
+                    "version": ""
+                  }
                 },
                 "filter": {
-                  "*": ""
+                  "*": {
+                    "version": ""
+                  }
                 },
                 "normalizer": {
                   "*": {}
                 },
                 "tokenizer": {
-                  "*": ""
+                  "*": {
+                    "version": ""
+                  }
                 }
               },
               "settings": {},
@@ -3252,6 +3264,40 @@
                     false
                   ]
                 }
+              },
+              "normalize_for_stream": {
+                "description": "",
+                "if": {
+                  "__one_of": [
+                    {
+                      "source": "",
+                      "id": "",
+                      "params": {},
+                      "lang": {
+                        "__one_of": [
+                          "painless",
+                          "expression",
+                          "mustache",
+                          "java"
+                        ]
+                      },
+                      "options": {
+                        "*": ""
+                      }
+                    },
+                    ""
+                  ]
+                },
+                "ignore_failure": {
+                  "__one_of": [
+                    true,
+                    false
+                  ]
+                },
+                "on_failure": [
+                  {}
+                ],
+                "tag": ""
               },
               "pipeline": {
                 "description": "",
@@ -5456,6 +5502,40 @@
                     false
                   ]
                 }
+              },
+              "normalize_for_stream": {
+                "description": "",
+                "if": {
+                  "__one_of": [
+                    {
+                      "source": "",
+                      "id": "",
+                      "params": {},
+                      "lang": {
+                        "__one_of": [
+                          "painless",
+                          "expression",
+                          "mustache",
+                          "java"
+                        ]
+                      },
+                      "options": {
+                        "*": ""
+                      }
+                    },
+                    ""
+                  ]
+                },
+                "ignore_failure": {
+                  "__one_of": [
+                    true,
+                    false
+                  ]
+                },
+                "on_failure": [
+                  {}
+                ],
+                "tag": ""
               },
               "pipeline": {
                 "description": "",

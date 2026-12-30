@@ -34,12 +34,12 @@ describe('build_lookup_index', () => {
     (esClient.indices.refresh as jest.Mock).mockResolvedValue({});
     logger = buildLogger();
     crudClient = {
-      listEntities: jest.fn(),
+      listEntityRiskInputs: jest.fn(),
     } as unknown as EntityUpdateClient;
   });
 
-  it('filters listEntities to only entities with resolved_to and writes alias rows', async () => {
-    (crudClient.listEntities as jest.Mock).mockResolvedValueOnce({
+  it('reads only entities with resolved_to, sorted by entity.id, and writes alias rows', async () => {
+    (crudClient.listEntityRiskInputs as jest.Mock).mockResolvedValueOnce({
       entities: [
         {
           entity: {
@@ -68,12 +68,13 @@ describe('build_lookup_index', () => {
       bulkBatches: 1,
       lookupRowsFailed: 0,
     });
-    expect(crudClient.listEntities).toHaveBeenCalledWith(
+    expect(crudClient.listEntityRiskInputs).toHaveBeenCalledWith(
       expect.objectContaining({
         filter: [
           { terms: { 'entity.EngineMetadata.Type': [EntityType.host] } },
           { exists: { field: 'entity.relationships.resolution.resolved_to' } },
         ],
+        sort: [{ 'entity.id': 'asc' }],
       })
     );
     expect(esClient.bulk).toHaveBeenCalledWith({
@@ -102,7 +103,7 @@ describe('build_lookup_index', () => {
 
   it('writes one row per resolution target ahead of its alias rows', async () => {
     // Phase 2 keeps joined alerts that have a lookup row, so targets need one too.
-    (crudClient.listEntities as jest.Mock).mockResolvedValueOnce({
+    (crudClient.listEntityRiskInputs as jest.Mock).mockResolvedValueOnce({
       entities: [
         {
           entity: {
@@ -159,7 +160,7 @@ describe('build_lookup_index', () => {
 
   it('returns early when aborted between pages', async () => {
     const abortController = new AbortController();
-    (crudClient.listEntities as jest.Mock).mockImplementationOnce(() => {
+    (crudClient.listEntityRiskInputs as jest.Mock).mockImplementationOnce(() => {
       abortController.abort();
       return Promise.resolve({
         entities: [{ entity: { id: 'host:1' } }],
@@ -188,8 +189,33 @@ describe('build_lookup_index', () => {
     expect(esClient.indices.refresh).not.toHaveBeenCalled();
   });
 
+  it('keeps paging after a page whose hits were all dropped and ends on the missing cursor', async () => {
+    (crudClient.listEntityRiskInputs as jest.Mock)
+      .mockResolvedValueOnce({ entities: [], nextSearchAfter: ['host:0'] })
+      .mockResolvedValueOnce({
+        entities: [{ entity: { id: 'host:1' } }],
+        nextSearchAfter: undefined,
+      });
+
+    const result = await buildLookupIndex({
+      esClient,
+      crudClient,
+      logger,
+      lookupIndex: '.lookup-default',
+      entityTypes: [EntityType.host],
+      calculationRunId: RUN_ID,
+      now: NOW,
+    });
+
+    expect(crudClient.listEntityRiskInputs).toHaveBeenCalledTimes(2);
+    expect(crudClient.listEntityRiskInputs).toHaveBeenLastCalledWith(
+      expect.objectContaining({ searchAfter: ['host:0'] })
+    );
+    expect(result).toEqual(expect.objectContaining({ pagesProcessed: 2, lookupRowsWritten: 1 }));
+  });
+
   it('skips bulk and still refreshes once for an empty entity store', async () => {
-    (crudClient.listEntities as jest.Mock).mockResolvedValueOnce({
+    (crudClient.listEntityRiskInputs as jest.Mock).mockResolvedValueOnce({
       entities: [],
       nextSearchAfter: undefined,
     });
@@ -209,7 +235,7 @@ describe('build_lookup_index', () => {
   });
 
   it('accumulates mixed bulk failures across pages and throws once at the end', async () => {
-    (crudClient.listEntities as jest.Mock)
+    (crudClient.listEntityRiskInputs as jest.Mock)
       .mockResolvedValueOnce({
         entities: [{ entity: { id: 'host:1' } }, { entity: { id: 'host:2' } }],
         nextSearchAfter: ['cursor-1'],
@@ -254,7 +280,7 @@ describe('build_lookup_index', () => {
   // no `items`. We must charge the entire batch as failed under the catch-all
   // reason instead of silently treating the page as a no-op.
   it('charges all items as failed when bulk reports errors with no item details', async () => {
-    (crudClient.listEntities as jest.Mock).mockResolvedValueOnce({
+    (crudClient.listEntityRiskInputs as jest.Mock).mockResolvedValueOnce({
       entities: [{ entity: { id: 'host:1' } }, { entity: { id: 'host:2' } }],
       nextSearchAfter: undefined,
     });

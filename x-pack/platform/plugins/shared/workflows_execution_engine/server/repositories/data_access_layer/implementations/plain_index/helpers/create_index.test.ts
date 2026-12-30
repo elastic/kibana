@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
+import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { createIndexWithMappings, createOrUpdateIndex } from './create_index';
 
 const createEsClientMock = () => ({
@@ -65,9 +67,14 @@ describe('createIndexWithMappings', () => {
   it('handles resource_already_exists_exception gracefully', async () => {
     const esClient = createEsClientMock();
     esClient.indices.exists.mockResolvedValue(false);
-    esClient.indices.create.mockRejectedValue({
-      meta: { body: { error: { type: 'resource_already_exists_exception' } } },
-    });
+    esClient.indices.create.mockRejectedValue(
+      new errors.ResponseError(
+        elasticsearchClientMock.createApiResponse({
+          statusCode: 400,
+          body: { error: { type: 'resource_already_exists_exception' } },
+        })
+      )
+    );
     const logger = createLoggerMock();
 
     await expect(

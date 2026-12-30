@@ -20,6 +20,8 @@ import { MonitorBarSeries } from '../components/monitor_bar_series';
 import { useMonitorHistogram } from '../../../../hooks/use_monitor_histogram';
 import type { OverviewStatusMetaData } from '../../../../../../../../../common/runtime_types';
 import { MonitorTypeBadge } from '../../../../../common/components/monitor_type_badge';
+import { describeCronSchedule } from '../../../../../common/components/cron_schedule_summary';
+import { DEFAULT_CRON_TIMEZONE } from '../../../../../../../../../common/lib/cron_schedule';
 import { SyntheticsRemoteBadge } from '../../../../../common/components/synthetics_remote_badge';
 import { SyntheticsHeartbeatBadge } from '../../../../../common/components/synthetics_heartbeat_badge';
 import type { FlyoutParamProps } from '../../types';
@@ -191,10 +193,15 @@ export const useMonitorsTableColumns = ({
                 )}
                 <EuiFlexItem grow={false}>
                   <EuiText size="xs" color="subdued" css={{ whiteSpace: 'nowrap' }}>
-                    {i18n.translate('xpack.synthetics.overview.compactView.scheduleInline', {
-                      defaultMessage: 'Every {schedule}m',
-                      values: { schedule: monitor.schedule },
-                    })}
+                    {monitor.cron
+                      ? describeCronSchedule({
+                          cron: monitor.cron,
+                          timezone: monitor.timezone || DEFAULT_CRON_TIMEZONE,
+                        })
+                      : i18n.translate('xpack.synthetics.overview.compactView.scheduleInline', {
+                          defaultMessage: 'Every {schedule}m',
+                          values: { schedule: monitor.schedule },
+                        })}
                   </EuiText>
                 </EuiFlexItem>
               </EuiFlexGroup>

@@ -17,13 +17,13 @@ import { ConfigService } from '@kbn/config';
 import { DocLinksService } from '@kbn/core-doc-links-server-internal';
 import type { ILoggingSystem } from '@kbn/core-logging-server-internal';
 import { LoggingService } from '@kbn/core-logging-server-internal';
-import { ensureValidConfiguration } from '@kbn/core-config-server-internal';
-import { NodeService } from '@kbn/core-node-server-internal';
+import { ensureValidConfiguration } from '@kbn/core-config-server/internal';
+import { NodeService } from '@kbn/core-node-server/internal';
 import { AnalyticsService } from '@kbn/core-analytics-server-internal';
-import { EnvironmentService } from '@kbn/core-environment-server-internal';
+import { EnvironmentService } from '@kbn/core-environment-server/internal';
 import { ExecutionContextService } from '@kbn/core-execution-context-server-internal';
 import { FeatureFlagsService } from '@kbn/core-feature-flags-server-internal';
-import { PrebootService } from '@kbn/core-preboot-server-internal';
+import { PrebootService } from '@kbn/core-preboot-server/internal';
 import { ContextService } from '@kbn/core-http-context-server-internal';
 import { HttpService } from '@kbn/core-http-server-internal';
 import { ElasticsearchService } from '@kbn/core-elasticsearch-server-internal';
@@ -39,7 +39,7 @@ import { StatusService } from '@kbn/core-status-server-internal';
 import { UiSettingsService } from '@kbn/core-ui-settings-server-internal';
 import { CustomBrandingService } from '@kbn/core-custom-branding-server-internal';
 import { UserSettingsService } from '@kbn/core-user-settings-server-internal';
-import { DataStreamsService } from '@kbn/core-data-streams-server-internal';
+import { DataStreamsService } from '@kbn/core-data-streams-server/internal';
 import { PubSubService } from '@kbn/core-pubsub-server-internal';
 import {
   CoreRouteHandlerContext,
@@ -452,6 +452,7 @@ export class Server {
       status: statusSetup,
       nodeRoles: this.nodeRoleNames,
       serviceVersion: this.serviceVersion,
+      readExecutionContext: () => executionContextSetup.get()?.toJSON(),
     });
 
     const customBrandingSetup = this.customBranding.setup();
@@ -566,7 +567,6 @@ export class Server {
   async #start(startTransaction: apm.Transaction) {
     const injectionStart = this.injection.start();
     const analyticsStart = this.analytics.start();
-    const securityStart = this.security.start();
     const userProfileStart = this.userProfile.start();
     this.userSettingsService.start({ userProfile: userProfileStart });
     const executionContextStart = this.executionContext.start();
@@ -611,6 +611,10 @@ export class Server {
         }
       }
     );
+
+    const securityStart = this.security.start({
+      typeRegistry: savedObjectsStart.getTypeRegistry(),
+    });
 
     const userActivityStart = this.userActivity.start({
       typeRegistry: savedObjectsStart.getTypeRegistry(),
@@ -665,8 +669,12 @@ export class Server {
     });
 
     const featureFlagsStart = this.featureFlags.start({ savedObjects: savedObjectsStart });
+    httpStart.observeCdnFeatureFlag(featureFlagsStart);
     this.eventLoopWatchdog.start({ featureFlags: featureFlagsStart });
-    const pubsubStart = this.pubsub.start();
+    const pubsubStart = await this.pubsub.start({
+      elasticsearchClient: elasticsearchStart.client.asInternalUser,
+      esCapabilities: elasticsearchStart.getCapabilities(),
+    });
 
     const pricingStart = this.pricing.start();
 

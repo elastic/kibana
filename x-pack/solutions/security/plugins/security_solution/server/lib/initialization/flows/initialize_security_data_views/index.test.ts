@@ -6,6 +6,7 @@
  */
 
 import { loggerMock } from '@kbn/logging-mocks';
+import { uiSettingsServiceMock } from '@kbn/core/server/mocks';
 import type { DataView, DataViewListItem, DataViewsService } from '@kbn/data-views-plugin/common';
 import {
   INITIALIZATION_FLOW_SECURITY_DATA_VIEWS,
@@ -15,6 +16,7 @@ import {
   DEFAULT_ALERT_DATA_VIEW_ID,
   DEFAULT_ATTACK_DATA_VIEW_ID,
   DEFAULT_DATA_VIEW_ID,
+  DEFAULT_FIELD_FORMATS_VERSION_KEY,
   DEFAULT_INDEX_KEY,
 } from '../../../../../common/constants';
 import type { InitializationFlowContext } from '../../types';
@@ -385,10 +387,13 @@ describe('initializeSecurityDataViewsFlow', () => {
 
   describe('runFlow', () => {
     let dataViewsService: jest.Mocked<DataViewsService>;
+    let internalUiSettingsClient: ReturnType<typeof uiSettingsServiceMock.createClient>;
 
     beforeEach(() => {
       dataViewsService = createMockDataViewsService();
       dataViewsService.getIdsWithTitle.mockResolvedValue([]);
+      internalUiSettingsClient = uiSettingsServiceMock.createClient();
+      internalUiSettingsClient.get.mockResolvedValue(Number.MAX_SAFE_INTEGER);
     });
 
     const createMockFlowContext = (
@@ -401,6 +406,7 @@ describe('initializeSecurityDataViewsFlow', () => {
         requestHandlerContext: {
           securitySolution: Promise.resolve({
             getInternalDataViewsService: jest.fn().mockResolvedValue(dataViewsService),
+            getInternalUiSettingsClient: jest.fn().mockReturnValue(internalUiSettingsClient),
             getConfig: jest.fn().mockReturnValue({
               experimentalFeatures: {
                 enableAlertsAndAttacksAlignment: overrides?.enableAttackDataView ?? false,
@@ -491,6 +497,13 @@ describe('initializeSecurityDataViewsFlow', () => {
 
       const coreContext = await context.requestHandlerContext.core;
       expect(coreContext.uiSettings.client.get).toHaveBeenCalledWith(DEFAULT_INDEX_KEY);
+    });
+
+    it('checks the default field formats version with the internal ui settings client', async () => {
+      const context = createMockFlowContext();
+      await initializeSecurityDataViewsFlow.runFlow(context);
+
+      expect(internalUiSettingsClient.get).toHaveBeenCalledWith(DEFAULT_FIELD_FORMATS_VERSION_KEY);
     });
 
     it('refreshes data views list after creating/updating views', async () => {

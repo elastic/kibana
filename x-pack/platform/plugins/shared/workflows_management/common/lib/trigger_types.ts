@@ -6,7 +6,7 @@
  */
 
 export interface WorkflowTrigger {
-  type: 'alert' | 'scheduled' | 'manual' | 'page';
+  type: 'alert' | 'scheduled' | 'manual' | 'form';
   with?: Record<string, unknown>;
 }
 

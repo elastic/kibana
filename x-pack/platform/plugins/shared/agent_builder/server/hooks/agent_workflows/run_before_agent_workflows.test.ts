@@ -189,6 +189,41 @@ describe('runBeforeAgentWorkflows', () => {
     });
   });
 
+  it.each([
+    ExecutionStatus.SKIPPED,
+    ExecutionStatus.CANCELLED,
+    ExecutionStatus.TIMED_OUT,
+    ExecutionStatus.RUNNING,
+    ExecutionStatus.WAITING_FOR_INPUT,
+  ])('stops the agent when the workflow ends as %s', async (status) => {
+    const { workflowApi, getInternalServices, resolveAgentConfiguration } = createDeps();
+    resolveAgentConfiguration.mockResolvedValue({ workflow_ids: ['wf-1', 'wf-2'] });
+    executeWorkflowMock.mockResolvedValue({
+      success: true,
+      execution: {
+        execution_id: 'exec-1',
+        status,
+        workflow_id: 'wf-1',
+        workflow_name: 'Workflow One',
+        started_at: '2026-01-01T00:00:00.000Z',
+      },
+    });
+
+    await expect(
+      runBeforeAgentWorkflows({
+        context: createContext(),
+        workflowApi,
+        getInternalServices,
+        logger,
+      })
+    ).rejects.toMatchObject({
+      code: AgentBuilderErrorCode.workflowExecutionFailed,
+      message: `Workflow "Workflow One" did not complete (status: ${status})`,
+      meta: { workflow: 'Workflow One' },
+    });
+    expect(executeWorkflowMock).toHaveBeenCalledTimes(1);
+  });
+
   it.each([0, 1, 2])('returns new_prompt on execution index %i', async (roundExecutionIndex) => {
     const context = createContext({ roundExecutionIndex });
     const { workflowApi, getInternalServices } = createDeps();

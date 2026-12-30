@@ -8,11 +8,12 @@
 import {
   formatDashboard,
   getControlFields,
+  getGroupByColumns,
   getPanelQueryKey,
   normalizeQuery,
   withoutKeyword,
 } from './dashboard_panels';
-import { control, dashboard } from './test_helpers';
+import { control, dashboard, panel } from './test_helpers';
 
 describe('dashboard panels helpers', () => {
   it('reads every BY field of an ES|QL control query, without backticks', () => {
@@ -49,5 +50,78 @@ describe('dashboard panels helpers', () => {
       dashboard([], { pinned_panels: [control('response.keyword'), control('geo.src')] })
     );
     expect(rendered).toContain('controls: 2 (response.keyword, geo.src)');
+  });
+
+  describe('the columns a panel groups by', () => {
+    const groupedBy = (...queries: string[]) =>
+      Array.from(
+        getGroupByColumns(
+          panel(
+            'p',
+            { x: 0, y: 0, w: 24, h: 10 },
+            {
+              type: 'xy',
+              layers: queries.map((query) => ({ data_source: { type: 'esql', query } })),
+            }
+          )
+        )
+      );
+
+    it('names each by its assigned name, else its expression text', () => {
+      expect(
+        groupedBy(
+          'FROM logs | STATS c = COUNT(*) BY `Operating system` = machine.os.keyword, BUCKET(@timestamp, 1 hour), host.keyword'
+        )
+      ).toEqual(['Operating system', 'BUCKET(@timestamp, 1 hour)', 'host.keyword']);
+    });
+
+    it('drops what an earlier STATS groups by', () => {
+      expect(
+        groupedBy('FROM logs | STATS c = COUNT(*) BY url, response | STATS total = SUM(c) BY url')
+      ).toEqual(['url']);
+    });
+
+    it('drops a name an earlier STATS groups by once a later one computes it', () => {
+      expect(
+        groupedBy(
+          'FROM logs | STATS c = COUNT(*) BY url, code = response | STATS code = TOP(code, 1, "desc", c) BY url'
+        )
+      ).toEqual(['url']);
+    });
+
+    it('adds what an INLINE STATS after the last STATS groups by', () => {
+      expect(
+        groupedBy(
+          'FROM logs | STATS c = COUNT(*) BY url, share | INLINE STATS total = SUM(c) BY share'
+        )
+      ).toEqual(['url', 'share']);
+    });
+
+    it('drops what an INLINE STATS before the last STATS groups by', () => {
+      expect(
+        groupedBy(
+          'FROM logs | INLINE STATS c = COUNT(*) BY host.keyword | STATS total = SUM(c) BY url.keyword'
+        )
+      ).toEqual(['url.keyword']);
+    });
+
+    it('keeps what an INLINE STATS groups by when no STATS follows', () => {
+      expect(groupedBy('FROM logs | INLINE STATS c = COUNT(*) BY host.keyword')).toEqual([
+        'host.keyword',
+      ]);
+    });
+
+    it('is empty for a query without STATS', () => {
+      expect(groupedBy('FROM logs | KEEP host.keyword')).toEqual([]);
+    });
+
+    it('joins the groupings of every layer', () => {
+      expect(
+        groupedBy(
+          'FROM logs | STATS c = COUNT(*) BY host.keyword',
+          'FROM logs | STATS c = COUNT(*) BY url.keyword'
+        )
+      ).toEqual(['host.keyword', 'url.keyword']);
+    });
   });
 });

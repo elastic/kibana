@@ -12,6 +12,8 @@ import type { AttackDiscoveryAlert } from '@kbn/elastic-assistant-common';
 import { css } from '@emotion/react';
 import { useNavigateTo } from '@kbn/security-solution-navigation';
 import { i18n } from '@kbn/i18n';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { useSpaceId } from '../../../../../common/hooks/use_space_id';
 import { AttackDiscoveryDetails } from './attack_discovery_details';
 import { useIdsFromUrl } from '../../../../../attack_discovery/pages/results/history/use_ids_from_url';
 import { useAttackDiscoveryHistoryTimerange } from '../../../../../attack_discovery/pages/use_attack_discovery_history_timerange';
@@ -53,7 +55,8 @@ export const AttackDiscoveryPanel = memo(
     const { navigateTo } = useNavigateTo();
     const { pathname } = useLocation();
     const { setIdsUrl } = useIdsFromUrl();
-    const { setHistoryEnd, setHistoryStart } = useAttackDiscoveryHistoryTimerange();
+    const spaceId = useSpaceId() ?? DEFAULT_SPACE_ID;
+    const { setHistoryEnd, setHistoryStart } = useAttackDiscoveryHistoryTimerange(spaceId);
 
     const handleNavigateToAttackDiscovery = useCallback(() => {
       setHistoryStart(start);

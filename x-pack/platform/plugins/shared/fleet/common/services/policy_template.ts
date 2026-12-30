@@ -311,6 +311,18 @@ export const addUseAPMVarIfNotPresent = (vars?: RegistryVarsEntry[]): RegistryVa
 export const shouldIncludeDataStreamTypeVar = (isDynamicSignalTypes: boolean): boolean =>
   !isDynamicSignalTypes;
 
+/**
+ * Whether a (normalized) package data stream declares the data_stream.type var on one of its
+ * streams. Input packages get it from `getNormalizedDataStreams`; the var is only applied to a
+ * stream's type when its data stream declares it.
+ */
+export const dataStreamDeclaresTypeVar = (dataStream: {
+  streams?: Array<{ vars?: Array<{ name: string }> }>;
+}): boolean =>
+  !!dataStream.streams?.some((stream) =>
+    stream.vars?.some((varEntry) => varEntry.name === DATA_STREAM_TYPE_VAR_NAME)
+  );
+
 export const addDataStreamTypeVarIfNotPresent = (
   vars?: RegistryVarsEntry[],
   defaultType?: string

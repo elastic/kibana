@@ -18,6 +18,8 @@ jest.mock('../../../../hooks/use_kibana_services');
 
 const BREAKDOWNS: Breakdowns = {
   pageLoads: 40,
+  regions: [],
+  cities: [],
   browsers: [
     { name: 'Chrome', pageLoads: 30, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
     { name: 'Safari', pageLoads: 10, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
@@ -35,6 +37,8 @@ const BREAKDOWNS: Breakdowns = {
 
 const EMPTY: Breakdowns = {
   pageLoads: 0,
+  regions: [],
+  cities: [],
   browsers: [],
   operatingSystems: [],
   devices: [],
@@ -96,7 +100,7 @@ describe('BreakdownsPanel', () => {
     expect(browsers.getAllByRole('progressbar')[0]).toHaveAttribute('max', '60');
   });
 
-  it('links each browser and operating system to its sessions', () => {
+  it('links each browser, operating system and device to its sessions', () => {
     renderPanel();
 
     expect(screen.getByRole('link', { name: 'Sessions on Chrome' })).toHaveAttribute(
@@ -107,15 +111,14 @@ describe('BreakdownsPanel', () => {
       'href',
       '/sessions?os=macOS'
     );
-  });
-
-  it('lists the devices by name, without sessions to open', () => {
-    renderPanel();
-
-    const devices = within(screen.getByTestId('digitalExperienceOverviewDevices'));
-    expect(devices.getByText('iPhone')).toBeInTheDocument();
-    expect(devices.getByText('Pixel 8')).toBeInTheDocument();
-    expect(devices.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Sessions on iPhone' })).toHaveAttribute(
+      'href',
+      '/sessions?device=iPhone'
+    );
+    expect(screen.getByRole('link', { name: 'Sessions on Pixel 8' })).toHaveAttribute(
+      'href',
+      '/sessions?device=Pixel+8'
+    );
   });
 
   it('filters by a browser, an operating system or a device when its row is clicked', () => {
@@ -151,6 +154,32 @@ describe('BreakdownsPanel', () => {
       'aria-pressed',
       'false'
     );
+  });
+
+  it('shows the icon of a known browser, system or device, and none for another', () => {
+    renderPanel({
+      ...BREAKDOWNS,
+      browsers: [
+        { name: 'Chrome', pageLoads: 30, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+        { name: 'Opera', pageLoads: 10, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+      ],
+      operatingSystems: [
+        { name: 'Linux', pageLoads: 30, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+        { name: 'ChromeOS', pageLoads: 10, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+      ],
+      devices: [
+        { name: 'Mobile', pageLoads: 30, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+        { name: 'Pixel 8', pageLoads: 10, lcpP75Ms: null, inpP75Ms: null, jsErrors: null },
+      ],
+    });
+
+    expect(screen.getAllByTestId('digitalExperienceOverviewBreakdownIcon-browser')).toHaveLength(1);
+    expect(screen.getAllByTestId('digitalExperienceOverviewBreakdownIcon-os')).toHaveLength(1);
+    expect(screen.getAllByTestId('digitalExperienceOverviewBreakdownIcon-device')).toHaveLength(1);
+    // The name stays next to its icon, as the filter's label
+    expect(
+      screen.getByTestId('digitalExperienceOverviewBreakdownFilter-browser-Chrome')
+    ).toHaveTextContent('Chrome');
   });
 
   it('shows a spinner while loading', () => {

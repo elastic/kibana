@@ -46,6 +46,7 @@ import { isRuleLoaded } from '@kbn/alerting-v2-episodes-ui/types/rule_state';
 import { useInvalidateEpisodeQueries } from '@kbn/alerting-v2-episodes-ui/hooks/use_invalidate_episode_queries';
 import { createEpisodeActions, type EpisodeAction } from '@kbn/alerting-v2-episodes-ui/actions';
 import { AlertEpisodeOverviewListSection } from '@kbn/alerting-v2-episodes-ui/components/details/overview_list_section';
+import { AlertEpisodeDetailsExtensionsSection } from '@kbn/alerting-v2-episodes-ui/components/details/episode_details_extensions_section';
 import { AlertEpisodeRuleOverviewPanelSection } from '@kbn/alerting-v2-episodes-ui/components/details/rule_overview_panel_section';
 import { AlertEpisodeTrendChartSection } from '@kbn/alerting-v2-episodes-ui/components/details/trend_chart_section';
 import { AlertEpisodeTimelineHeatmapsSection } from '@kbn/alerting-v2-episodes-ui/components/details/timeline_heatmaps_section';
@@ -198,6 +199,7 @@ export function EpisodeDetailsPage({
     () => ({
       data: services.data,
       http: services.http,
+      notifications: services.notifications,
       expressions: services.expressions,
       userProfile: services.userProfile,
       spaces: services.spaces,
@@ -207,6 +209,7 @@ export function EpisodeDetailsPage({
     [
       services.data,
       services.http,
+      services.notifications,
       services.expressions,
       services.userProfile,
       services.spaces,
@@ -508,7 +511,7 @@ export function EpisodeDetailsPage({
                     episodeId={episodeId}
                     seriesId={episode ? (episode.series_id ?? null) : undefined}
                     groupHash={groupHash}
-                    services={{ data, spaces, userProfile: services.userProfile }}
+                    services={detailsServices}
                   />
                 </EuiPanel>
               ) : actualMainPanel === 'action_policy_history' ? (
@@ -535,6 +538,12 @@ export function EpisodeDetailsPage({
               ) : (
                 <EuiPanel hasBorder={false} hasShadow={false} paddingSize="l">
                   <EuiFlexGroup direction="column" gutterSize="l" responsive={false}>
+                    {episode && showRuleDependentUi && (
+                      <AlertEpisodeDetailsExtensionsSection
+                        episode={episode}
+                        rule={ruleState.rule}
+                      />
+                    )}
                     <AlertEpisodeTrendChartSection
                       episodeId={episodeId}
                       services={detailsServices}

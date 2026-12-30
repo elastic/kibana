@@ -15,7 +15,7 @@ import React, {
 } from 'react';
 import { omit } from 'lodash';
 
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { isDefined } from '@kbn/ml-is-defined';
 
 /**

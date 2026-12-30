@@ -15,6 +15,7 @@ import type {
   PackagePolicy,
   AgentlessPolicy,
 } from '../../../../../../common';
+import type { PackagePolicyReturnTarget } from '../../../../../services/package_policy_return_target';
 
 /**
  * Result of saving a policy from the create flow, tagged by the API that produced it.
@@ -24,20 +25,8 @@ export type SavedPolicyResult =
   | { type: 'packagePolicy'; policy: PackagePolicy }
   | { type: 'agentless'; policy: AgentlessPolicy };
 
-export type EditPackagePolicyFrom =
-  | 'package'
-  | 'package-edit'
-  | 'policy'
-  | 'edit'
-  | 'upgrade-from-fleet-policy-list'
-  | 'upgrade-from-integrations-policy-list'
-  | 'upgrade-from-installed-integrations'
-  | 'upgrade-from-extension'
-  | 'copy-from-fleet-policy-list'
-  | 'copy-from-integrations-policy-list'
-  | 'copy-from-installed-integrations'
-  | 'fleet-policy-list'
-  | 'installed-integrations';
+/** What an integration policy page does: add a new policy, edit, upgrade or copy an existing one. */
+export type PackagePolicyFormMode = 'add' | 'edit' | 'upgrade' | 'copy';
 
 export type PackagePolicyFormState =
   | 'VALID'
@@ -57,7 +46,9 @@ export interface AddToPolicyParams {
 }
 
 export type CreatePackagePolicyParams = React.FunctionComponent<{
-  from: EditPackagePolicyFrom;
+  mode?: Extract<PackagePolicyFormMode, 'add' | 'copy'>;
+  /** The page Cancel returns to. */
+  returnTarget: PackagePolicyReturnTarget;
   queryParamsPolicyId?: string;
   prerelease: boolean;
   pkgName: string;

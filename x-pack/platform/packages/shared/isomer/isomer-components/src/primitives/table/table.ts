@@ -6,8 +6,8 @@
  */
 
 import type { ReactNode } from 'react';
-import type { PrimitiveNode } from '@elastic/isomer-sdk';
-import { STRUCTURED_VALUE_FORMATS, z } from '@elastic/isomer-sdk';
+import type { PrimitiveNode, StructuredValueFormat } from '@elastic/isomer-sdk';
+import { z } from '@elastic/isomer-sdk';
 import { fromChildren } from '@elastic/isomer-sdk/author';
 import { md } from '@elastic/isomer-sdk/markdown';
 import { SLACK_LIMITS } from '@elastic/isomer-sdk/slack';
@@ -27,11 +27,22 @@ const MAX_ROWS = 1000;
  */
 export const MAX_TABLE_CELLS = 10000;
 
+const VALUE_FORMATS = [
+  'number',
+  'compact',
+  'percent',
+  'currency',
+  'bytes',
+  'duration',
+  'date',
+  'relativeTime',
+] as const satisfies readonly StructuredValueFormat[];
+
 const columnSchema = z
   .object({
     label: plainText(100).describe('The column heading, in plain text.'),
     format: z
-      .enum(STRUCTURED_VALUE_FORMATS)
+      .enum(VALUE_FORMATS)
       .optional()
       .describe('How to format the column’s values, such as "bytes" or "percent".'),
     precision: z.number().int().min(0).max(6).optional().describe('Fraction digits, 0 to 6.'),

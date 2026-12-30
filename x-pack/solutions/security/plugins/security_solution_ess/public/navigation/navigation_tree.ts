@@ -17,7 +17,8 @@ import { type Services } from '../common/services';
 export const createNavigationTree = (
   services: Services,
   chatExperience: AIChatExperience = AIChatExperience.Classic,
-  alertZeroEnabled: boolean = false
+  alertZeroEnabled: boolean = false,
+  isEntityAnalyticsNewNavigationEnabled: boolean = false
 ): NavigationTreeDefinition => {
   const showAgentBuilder = chatExperience === AIChatExperience.Agent;
 
@@ -43,10 +44,6 @@ export const createNavigationTree = (
             ...defaultNavigationTree.alertZeroSecondary(),
           ]
         : []),
-      {
-        link: 'inbox' as AppDeepLinkId,
-        icon: 'mail',
-      },
       {
         link: 'discover',
         icon: 'productDiscover',
@@ -74,7 +71,7 @@ export const createNavigationTree = (
         link: securityLink(SecurityPageName.cloudSecurityPostureFindings),
       },
       defaultNavigationTree.cases(),
-      defaultNavigationTree.entityAnalytics(),
+      defaultNavigationTree.entityAnalytics(isEntityAnalyticsNewNavigationEnabled),
       defaultNavigationTree.explore(),
       defaultNavigationTree.investigations(),
       {

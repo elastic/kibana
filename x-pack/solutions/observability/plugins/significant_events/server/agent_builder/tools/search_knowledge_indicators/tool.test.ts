@@ -65,7 +65,6 @@ describe('ki_search tool', () => {
       tool.schema.safeParse({
         kind: ['query'],
         slugs: ['logs.test'],
-        query_types: ['match'],
         query_ids: ['query-1'],
         rule_ids: ['rule-1'],
         rule_backed: true,

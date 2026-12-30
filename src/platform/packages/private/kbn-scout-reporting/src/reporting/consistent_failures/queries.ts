@@ -11,7 +11,13 @@ import type { Client as ESClient } from '@elastic/elasticsearch';
 import { SCOUT_TEST_EVENTS_INDEX_PATTERN } from '@kbn/scout-info';
 import { ESQL_ROW_LIMIT, inList, quoteEsqlString } from '../flaky_tests/esql';
 import { buildExecutionModels } from '../flaky_tests/execution_model';
-import { groupByExecutionModel, runEsql, UNKNOWN_SUITE_TITLE } from '../flaky_tests/queries';
+import {
+  ERROR_MESSAGE_CHARACTERS,
+  errorHeadExpression,
+  groupByExecutionModel,
+  runEsql,
+  UNKNOWN_SUITE_TITLE,
+} from '../flaky_tests/queries';
 import type { TestFramework } from '../flaky_tests/schema';
 import type { BuildRun } from './rule';
 
@@ -19,6 +25,8 @@ import type { BuildRun } from './rule';
 export interface RecentRunsScope {
   pipeline: string;
   branch: string;
+  /** Read only the builds of this `SCOUT_TEST_RUN_SCOPE`; absent, all of them. */
+  runScope?: string;
   since: Date;
   /** Times the pipeline's jobs retry a test failure, `DEFAULT_JOB_RETRIES` unless given. */
   jobRetries?: number;
@@ -73,6 +81,10 @@ export const buildRecentRunsQuery = (
       `@timestamp >= ${quoteEsqlString(scope.since.toISOString())}`,
       `buildkite.pipeline.slug == ${quoteEsqlString(scope.pipeline)}`,
       `buildkite.branch == ${quoteEsqlString(scope.branch)}`,
+      // runs that record no scope stay in: they cannot be told apart
+      ...(scope.runScope
+        ? [`(test_run.scope == ${quoteEsqlString(scope.runScope)} OR test_run.scope IS NULL)`]
+        : []),
       model.runFilter,
       `test.id IN (${inList(testIds)})`,
     ].join(' AND ')}`,
@@ -89,6 +101,7 @@ export const buildRecentRunsQuery = (
       ' attempts = COUNT_DISTINCT(TO_INTEGER(buildkite.retry_count)),' +
       ' last_at = MAX(@timestamp),' +
       ' build_url = MAX(buildkite.build.url),' +
+      ' failed_job_id = LAST(buildkite.job_id, @timestamp) WHERE failed + recovered > 0,' +
       ' commit = MAX(buildkite.commit),' +
       ' suite_title = MAX(suite.title.keyword),' +
       ' config_category = MAX(test_run.config.category)' +
@@ -116,6 +129,7 @@ interface RecentRunRow extends Record<string, unknown> {
   attempts: number | null;
   last_at: string;
   build_url: string | null;
+  failed_job_id: string | null;
   commit: string | null;
   suite_title: string | null;
   config_category: string | null;
@@ -173,6 +187,7 @@ export const fetchRecentRuns = async (
     entry.runs.push({
       build: row.build,
       buildUrl: row.build_url ?? undefined,
+      jobId: row.failed_job_id ?? undefined,
       commit: row.commit ?? undefined,
       lastAt: new Date(row.last_at),
       passed: row.passed,
@@ -184,4 +199,112 @@ export const fetchRecentRuns = async (
     bySetup.set(key, entry);
   }
   return [...bySetup.values()];
+};
+
+/** An error a test failed with in one build, on one Scout target. */
+export interface RunError {
+  testId: string;
+  targetMode?: string;
+  build: number;
+  /** The start of the message without its ids and numbers, which tells one error from another. */
+  key: string;
+  /** The message of the build's newest failure with the error, cut to a bounded length. */
+  message: string;
+  lastAt: Date;
+  buildUrl?: string;
+  /** The job that last failed with it. */
+  jobId?: string;
+}
+
+/**
+ * The distinct errors of the given tests per build and target, on the pipeline and branch since
+ * `scope.since`. Failures are attempt-level `test-end` documents with a message, for every
+ * framework, and messages that differ only in an id or a number count as one error, as in the
+ * flaky test report.
+ */
+export const buildRunErrorsQuery = (
+  scope: RecentRunsScope,
+  frameworks: readonly TestFramework[],
+  testIds: readonly string[]
+): string =>
+  [
+    `FROM ${SCOUT_TEST_EVENTS_INDEX_PATTERN}`,
+    `WHERE ${[
+      `@timestamp >= ${quoteEsqlString(scope.since.toISOString())}`,
+      `buildkite.pipeline.slug == ${quoteEsqlString(scope.pipeline)}`,
+      `buildkite.branch == ${quoteEsqlString(scope.branch)}`,
+      ...(scope.runScope
+        ? [`(test_run.scope == ${quoteEsqlString(scope.runScope)} OR test_run.scope IS NULL)`]
+        : []),
+      'event.action == "test-end"',
+      `reporter.type IN (${inList(frameworks)})`,
+      'test.status IN ("failed", "timedOut")',
+      'event.error.message IS NOT NULL',
+      'TRIM(event.error.message) != ""',
+      `test.id IN (${inList(testIds)})`,
+    ].join(' AND ')}`,
+    'EVAL lines = SPLIT(event.error.message, "\\n"),' +
+      ` head = ${errorHeadExpression()},` +
+      ` message = LEFT(event.error.message, ${ERROR_MESSAGE_CHARACTERS})`,
+    'STATS last_at = MAX(@timestamp),' +
+      ' build_url = MAX(buildkite.build.url),' +
+      ' job_id = LAST(buildkite.job_id, @timestamp),' +
+      ' message = LAST(message, @timestamp)' +
+      ' BY test.id, test_run.target.mode, head, buildkite.build.number',
+    'RENAME test.id AS test_id,' +
+      ' test_run.target.mode AS target_mode,' +
+      ' buildkite.build.number AS build',
+    `LIMIT ${ESQL_ROW_LIMIT}`,
+  ].join(' | ');
+
+interface RunErrorRow extends Record<string, unknown> {
+  test_id: string;
+  target_mode: string | null;
+  head: string | null;
+  build: number;
+  last_at: string;
+  build_url: string | null;
+  job_id: string | null;
+  message: string | null;
+}
+
+/**
+ * Reads from the Scout test events the errors each given test failed with, per build and target,
+ * on the pipeline and branch since `scope.since`: what tells whether a test that broke fails the
+ * same way everywhere. Oldest build first. Throws when a query hits the row limit.
+ */
+export const fetchRunErrors = async (
+  es: ESClient,
+  scope: RecentRunsScope,
+  tests: ReadonlyArray<{ testId: string; framework: TestFramework }>
+): Promise<RunError[]> => {
+  const frameworks = [...new Set(tests.map(({ framework }) => framework))];
+  const results = await Promise.all(
+    chunk(
+      tests.map(({ testId }) => testId),
+      TESTS_PER_QUERY
+    ).map((batch) => runEsql<RunErrorRow>(es, buildRunErrorsQuery(scope, frameworks, batch)))
+  );
+  if (results.some((records) => records.length >= ESQL_ROW_LIMIT)) {
+    throw new Error(`Run errors query hit the ${ESQL_ROW_LIMIT} row limit; use a later since`);
+  }
+  return results
+    .flat()
+    .flatMap((row) =>
+      row.head === null
+        ? []
+        : [
+            {
+              testId: row.test_id,
+              targetMode: row.target_mode ?? undefined,
+              build: row.build,
+              key: row.head,
+              message: row.message ?? '',
+              lastAt: new Date(row.last_at),
+              buildUrl: row.build_url ?? undefined,
+              jobId: row.job_id ?? undefined,
+            },
+          ]
+    )
+    .sort((a, b) => a.build - b.build || a.lastAt.getTime() - b.lastAt.getTime());
 };

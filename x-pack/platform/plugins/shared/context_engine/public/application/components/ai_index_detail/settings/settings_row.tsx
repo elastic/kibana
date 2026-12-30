@@ -10,7 +10,7 @@ import React, { type ReactNode } from 'react';
 
 interface SettingsRowProps {
   title: ReactNode;
-  description: ReactNode;
+  description?: ReactNode;
   children: ReactNode;
   'data-test-subj'?: string;
 }
@@ -26,9 +26,11 @@ export const SettingsRow = ({
       <EuiTitle size="xxs">
         <h3>{title}</h3>
       </EuiTitle>
-      <EuiText size="xs" color="subdued">
-        {typeof description === 'string' ? <p>{description}</p> : description}
-      </EuiText>
+      {description && (
+        <EuiText size="xs" color="subdued">
+          {typeof description === 'string' ? <p>{description}</p> : description}
+        </EuiText>
+      )}
     </EuiFlexItem>
     <EuiFlexItem grow={2}>{children}</EuiFlexItem>
   </EuiFlexGroup>

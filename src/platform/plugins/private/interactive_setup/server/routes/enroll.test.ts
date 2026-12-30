@@ -9,10 +9,10 @@
 
 import { errors } from '@elastic/elasticsearch';
 
-import type { ObjectType } from '@kbn/config-schema';
 import type { IRouter, RequestHandler, RequestHandlerContext, RouteConfig } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
+import type { z } from '@kbn/zod';
 
 import { defineEnrollRoutes } from './enroll';
 import { routeDefinitionParamsMock } from './index.mock';
@@ -61,85 +61,35 @@ describe('Enroll routes', () => {
         })
       );
 
-      const bodySchema = (routeConfig.validate as any).body as ObjectType;
-      expect(() => bodySchema.validate({})).toThrowErrorMatchingInlineSnapshot(
-        `"[hosts]: expected value of type [array] but got [undefined]"`
-      );
-
-      expect(() => bodySchema.validate({ hosts: [] })).toThrowErrorMatchingInlineSnapshot(
-        `"[hosts]: array size is [0], but cannot be smaller than [1]"`
-      );
-      expect(() =>
-        bodySchema.validate({ hosts: ['localhost:9200'] })
-      ).toThrowErrorMatchingInlineSnapshot(`"[hosts.0]: expected URI with scheme [https]."`);
-      expect(() =>
-        bodySchema.validate({ hosts: ['http://localhost:9200'] })
-      ).toThrowErrorMatchingInlineSnapshot(`"[hosts.0]: expected URI with scheme [https]."`);
-      expect(() =>
-        bodySchema.validate({
-          apiKey: 'some-key',
-          hosts: ['https://localhost:9200', 'http://localhost:9243'],
-        })
-      ).toThrowErrorMatchingInlineSnapshot(`"[hosts.1]: expected URI with scheme [https]."`);
-
-      expect(() =>
-        bodySchema.validate({ hosts: ['https://localhost:9200'] })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[apiKey]: expected value of type [string] but got [undefined]"`
-      );
-      expect(() =>
-        bodySchema.validate({ apiKey: '', hosts: ['https://localhost:9200'] })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[apiKey]: value has length [0] but it must have a minimum length of [1]."`
-      );
-
-      expect(() =>
-        bodySchema.validate({ apiKey: 'some-key', hosts: ['https://localhost:9200'] })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[caFingerprint]: expected value of type [string] but got [undefined]"`
-      );
-      expect(() =>
-        bodySchema.validate({
-          apiKey: 'some-key',
-          hosts: ['https://localhost:9200'],
-          caFingerprint: '12345',
-        })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[caFingerprint]: value has length [5] but it must have a minimum length of [64]."`
-      );
-
-      expect(
-        bodySchema.validate({
-          apiKey: 'some-key',
-          hosts: ['https://localhost:9200'],
-          caFingerprint: 'a'.repeat(64),
-        })
-      ).toMatchInlineSnapshot(`
-        Object {
-          "apiKey": "some-key",
-          "caFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "hosts": Array [
-            "https://localhost:9200",
-          ],
-        }
-      `);
-      expect(
-        bodySchema.validate({
-          apiKey: 'some-key',
-          hosts: ['https://localhost:9200'],
-          caFingerprint: 'a'.repeat(64),
-          code: '123456',
-        })
-      ).toMatchInlineSnapshot(`
-        Object {
-          "apiKey": "some-key",
-          "caFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-          "code": "123456",
-          "hosts": Array [
-            "https://localhost:9200",
-          ],
-        }
-      `);
+      const bodySchema = (routeConfig.validate as any).body as z.ZodType;
+      const validBody = {
+        apiKey: 'some-key',
+        hosts: ['https://localhost:9200'],
+        caFingerprint: 'a'.repeat(64),
+      };
+      for (const body of [
+        {},
+        { ...validBody, hosts: [] },
+        { ...validBody, hosts: ['localhost:9200'] },
+        { ...validBody, hosts: ['http://localhost:9200'] },
+        { ...validBody, hosts: ['https://localhost:9200', 'http://localhost:9243'] },
+        { ...validBody, hosts: ['https://localhost:9200', null] },
+        { ...validBody, hosts: Array(1001).fill('https://localhost:9200') },
+        { ...validBody, apiKey: undefined },
+        { ...validBody, apiKey: '' },
+        { ...validBody, caFingerprint: undefined },
+        { ...validBody, caFingerprint: 'a'.repeat(63) },
+        { ...validBody, caFingerprint: 'a'.repeat(65) },
+        { ...validBody, code: null },
+        { ...validBody, extra: true },
+      ]) {
+        expect(bodySchema.safeParse(body).success).toBe(false);
+      }
+      expect(bodySchema.parse(validBody)).toEqual(validBody);
+      expect(bodySchema.parse({ ...validBody, code: '123456' })).toEqual({
+        ...validBody,
+        code: '123456',
+      });
     });
 
     it('fails if verification code is invalid.', async () => {

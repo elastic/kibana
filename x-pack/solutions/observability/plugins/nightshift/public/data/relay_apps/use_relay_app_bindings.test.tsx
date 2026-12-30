@@ -48,21 +48,23 @@ describe('useAvailableChannels', () => {
     mockUseKibana.mockReturnValue({ services: { http: { get: httpGet } } } as any);
   });
 
-  it('fetches the available channels and exposes truncated', async () => {
-    httpGet.mockResolvedValue({
-      channels: [{ channel: 'C1', displayName: 'alerts' }],
-      truncated: true,
-    });
+  it('asks for joinable channels, and exposes truncated and the join grant', async () => {
+    const channels = [
+      { channel: 'C1', displayName: 'alerts' },
+      { channel: 'C2', displayName: 'open', requiresJoin: true },
+    ];
+    httpGet.mockResolvedValue({ channels, truncated: true, canAutojoin: true });
     const { wrapper } = createSetup();
     const { result } = renderHook(() => useAvailableChannels(), { wrapper });
 
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(httpGet).toHaveBeenCalledWith(
-      '/internal/significant_events/apps/slack/available_channels',
-      expect.any(Object)
+      '/internal/elastic_apps/slack/available_channels',
+      expect.objectContaining({ query: { autojoin: true } })
     );
     expect(result.current).toMatchObject({
-      channels: [{ channel: 'C1', displayName: 'alerts' }],
+      channels,
+      canAutojoin: true,
       isTruncated: true,
       isError: false,
     });
@@ -117,7 +119,7 @@ describe('useAllRelayAppBindings', () => {
     await flush();
     expect(httpGet).toHaveBeenNthCalledWith(
       2,
-      '/internal/significant_events/apps/slack/bindings',
+      '/internal/elastic_apps/slack/bindings',
       expect.objectContaining({ query: { perPage: 200, cursor: 'cursor-2' } })
     );
     expect(result.current.bindings).toEqual([
@@ -209,7 +211,8 @@ describe('useBindChannels', () => {
 
       expect(httpPost).toHaveBeenNthCalledWith(
         2,
-        '/internal/significant_events/apps/slack/bindings/G2/bind'
+        '/internal/elastic_apps/slack/bindings/G2/bind',
+        undefined
       );
       expect(failed).toEqual([
         {
@@ -225,6 +228,28 @@ describe('useBindChannels', () => {
       expect(addError).not.toHaveBeenCalled();
     }
   );
+
+  it('sends autojoin only for the channels that ask for it', async () => {
+    httpPost.mockResolvedValue({ status: 'bound' });
+    const { wrapper } = createSetup();
+    const { result } = renderHook(() => useBindChannels(), { wrapper });
+
+    await act(async () => {
+      await result.current.bindAll([
+        { channelId: 'C1', label: '#alerts' },
+        { channelId: 'C2', label: '#open', autojoin: true },
+      ]);
+    });
+
+    expect(httpPost).toHaveBeenNthCalledWith(
+      1,
+      '/internal/elastic_apps/slack/bindings/C1/bind',
+      undefined
+    );
+    expect(httpPost).toHaveBeenNthCalledWith(2, '/internal/elastic_apps/slack/bindings/C2/bind', {
+      query: { autojoin: true },
+    });
+  });
 
   it('toasts a single connected channel by its label', async () => {
     httpPost.mockResolvedValue({ status: 'bound' });
@@ -314,9 +339,7 @@ describe('useUnbindChannel', () => {
       await result.current.unbind('C123');
     });
 
-    expect(httpPost).toHaveBeenCalledWith(
-      '/internal/significant_events/apps/slack/bindings/C123/unbind'
-    );
+    expect(httpPost).toHaveBeenCalledWith('/internal/elastic_apps/slack/bindings/C123/unbind');
   });
 
   it('shows an error toast when unbind fails', async () => {

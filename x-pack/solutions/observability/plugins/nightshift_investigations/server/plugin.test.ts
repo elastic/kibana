@@ -94,10 +94,9 @@ describe('NightshiftInvestigationsPlugin setup', () => {
     const coreSetup = coreMock.createSetup();
     const coreStart = coreMock.createStart();
     const flag$ = new BehaviorSubject(true);
-    coreStart.featureFlags.getBooleanValue$.mockImplementation((name) => {
-      expect(name).toBe(NIGHTSHIFT_ENABLED_FLAG);
-      return flag$;
-    });
+    coreStart.featureFlags.getBooleanValue$.mockImplementation((name) =>
+      name === NIGHTSHIFT_ENABLED_FLAG ? flag$ : new BehaviorSubject(false)
+    );
     coreSetup.getStartServices.mockResolvedValue([coreStart, {}, {}]);
 
     createPlugin().setup(coreSetup, { ...createSetupDeps(), alerting });
@@ -105,6 +104,10 @@ describe('NightshiftInvestigationsPlugin setup', () => {
     expect(alerting.enableAlertStatusChanged).toHaveBeenCalledTimes(1);
     const [{ isEnabled }] = alerting.enableAlertStatusChanged.mock.calls[0];
     await new Promise(process.nextTick);
+    expect(coreStart.featureFlags.getBooleanValue$).toHaveBeenCalledWith(
+      NIGHTSHIFT_ENABLED_FLAG,
+      false
+    );
     expect(await isEnabled(request)).toBe(true);
 
     flag$.next(false);
@@ -209,27 +212,27 @@ describe('NightshiftInvestigationsPlugin start', () => {
     return installMany.mock.calls.flatMap(([items]) => items.map(({ id }) => id));
   };
 
-  const KNOWLEDGE_WORKFLOWS = [
-    NIGHTSHIFT_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW_ID,
-    NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID,
-  ];
+  const KNOWLEDGE_WORKFLOWS = [NIGHTSHIFT_SANDBOX_MATERIALIZE_WORKSPACE_WORKFLOW_ID];
 
   // Decision trees do not require Wiki or Memory, so they alone must install the combined
   // workflows that hydrate and reinforce them.
   it('installs the combined knowledge workflows with only decision trees on', async () => {
     const installed = await installedWorkflows({ decisionTrees: true });
     expect(installed).toEqual(expect.arrayContaining(KNOWLEDGE_WORKFLOWS));
+    expect(installed).toContain(NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID);
     expect(installed).toContain(NIGHTSHIFT_DECISION_TREE_HYDRATE_WORKFLOW_ID);
   });
 
   it('installs the combined knowledge workflows with only Wiki on', async () => {
     const installed = await installedWorkflows({ wiki: true });
     expect(installed).toEqual(expect.arrayContaining(KNOWLEDGE_WORKFLOWS));
+    expect(installed).toContain(NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID);
     expect(installed).not.toContain(NIGHTSHIFT_DECISION_TREE_HYDRATE_WORKFLOW_ID);
   });
 
-  it('installs no knowledge workflow with every knowledge system off', async () => {
+  it('installs no materialize workflow with every knowledge system off, but keeps agent optimize for alert outcomes', async () => {
     const installed = await installedWorkflows({});
+    expect(installed).toContain(NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID);
     for (const workflowId of [
       ...KNOWLEDGE_WORKFLOWS,
       NIGHTSHIFT_DECISION_TREE_HYDRATE_WORKFLOW_ID,

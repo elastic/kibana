@@ -9,9 +9,6 @@ import { esql } from '@elastic/esql';
 import type { ESQLAstExpression } from '@elastic/esql/types';
 import type { HistogramInterval } from '../types/applications';
 
-/** Above ES|QL's default of 1,000 rows, which a long range of daily buckets passes. */
-export const MAX_SERIES_ROWS = 10_000;
-
 const DURATION_UNITS: Readonly<Record<HistogramInterval['unit'], string>> = {
   s: 'second',
   d: 'day',

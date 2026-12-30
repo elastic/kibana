@@ -21,6 +21,7 @@ import {
   SCHEDULED_DISCOVERY_WORKFLOW_IDS,
   type MaintenanceWorkflowTarget,
 } from './managed_workflow_targets';
+import { createMaintenanceSystemRequest } from './system_request';
 import { toMessage } from './to_message';
 
 /**
@@ -524,9 +525,45 @@ export const createFeatureSettingsController = ({
     return notRestored;
   };
 
+  /**
+   * Turns one space's scheduled discovery toggle off as the system, leaving continuous
+   * onboarding alone. Used when Discovery is retired in the space; temporary like the handover.
+   */
+  const turnScheduledDiscoveryOff = async ({
+    spaceId,
+    failures,
+  }: {
+    spaceId: SpaceId;
+    failures: SignificantEventsMaintenanceFailure[];
+  }): Promise<void> => {
+    try {
+      const spaceClient = await getUiSettingsClients({
+        request: createMaintenanceSystemRequest(),
+        access: 'system',
+      }).space(spaceId);
+      if (
+        await spaceClient.get<boolean>(
+          OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_ENABLED
+        )
+      ) {
+        await spaceClient.set(
+          OBSERVABILITY_STREAMS_SIGNIFICANT_EVENTS_SCHEDULED_DISCOVERY_ENABLED,
+          false
+        );
+      }
+    } catch (error) {
+      failures.push({
+        target: scheduledSettingTarget(spaceId),
+        spaceId,
+        error: `Failed to turn scheduled discovery off: ${toMessage(error)}`,
+      });
+    }
+  };
+
   return {
     pauseFeatureSettings,
     resumeFeatureSettings,
+    turnScheduledDiscoveryOff,
     restoreContinuousOnboarding,
     readFeatureSettingsStatus,
     reassertFeatureSettingsOff,

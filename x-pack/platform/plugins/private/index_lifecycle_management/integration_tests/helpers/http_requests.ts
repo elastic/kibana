@@ -95,7 +95,13 @@ const registerHttpRequestMockHelpers = (
     nodeAttributes: string,
     response: NodesDetailsResponse,
     error?: ResponseError
-  ) => mockResponse('GET', `${API_BASE_PATH}/nodes/${nodeAttributes}/details`, response, error);
+  ) =>
+    mockResponse(
+      'GET',
+      `${API_BASE_PATH}/nodes/${encodeURIComponent(nodeAttributes)}/details`,
+      response,
+      error
+    );
 
   const setListSnapshotRepos = (response: ListSnapshotReposResponse, error?: ResponseError) =>
     mockResponse('GET', `${API_BASE_PATH}/snapshot_repositories`, response, error);

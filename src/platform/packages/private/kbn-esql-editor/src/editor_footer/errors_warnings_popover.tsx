@@ -24,9 +24,12 @@ import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import React, { useCallback, useMemo } from 'react';
 import type { MonacoMessage } from '@kbn/code-editor';
-import { filterDataErrors } from '../helpers';
 import type { DataErrorsControl } from '../types';
-import { NO_TIME_FIELD_EXAMPLE, NO_TIME_FIELD_WARNING_CODE } from '../no_time_field_warning';
+import {
+  filterDataErrors,
+  NO_TIME_FIELD_EXAMPLE,
+  NO_TIME_FIELD_WARNING_CODE,
+} from '../editor_messages';
 import { DataErrorsSwitch } from './data_errors_switch';
 
 interface TypeConsts {

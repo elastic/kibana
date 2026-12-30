@@ -100,6 +100,14 @@ steps:
           expect(finalStepExecutions[0].error).toBe(undefined);
         });
 
+        it('should record on the failed step that execution continued past it', async () => {
+          const failingStepExecutions = Array.from(
+            workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+          ).filter((se) => se.stepId === 'constantlyFailingStep');
+          expect(failingStepExecutions.length).toBe(1);
+          expect(failingStepExecutions[0].state).toMatchObject({ continued: true });
+        });
+
         it('should execute finalStep after constantlyFailingStep', async () => {
           const failingStepExecutions = Array.from(
             workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
@@ -160,6 +168,14 @@ steps:
             message: 'Error: Constantly failing connector',
             type: 'Error',
           });
+        });
+
+        it('should not mark the failed step as continued', async () => {
+          const failingStepExecutions = Array.from(
+            workflowRunFixture.stepExecutionRepositoryMock.stepExecutions.values()
+          ).filter((se) => se.stepId === 'constantlyFailingStep');
+          expect(failingStepExecutions.length).toBe(1);
+          expect(failingStepExecutions[0].state?.continued).toBeUndefined();
         });
 
         it('should not execute finalStep', async () => {

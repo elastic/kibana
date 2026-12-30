@@ -8,6 +8,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { ReactFlowProvider, type NodeProps } from '@xyflow/react';
+import { EMPTY_SOURCE_STATS } from '../../../../../services/unit_stats_client/map_stats_response';
 import type { SourceNodeData, SourceNode as SourceNodeType } from '../types';
 import { SourceNode } from './source_node';
 
@@ -41,7 +42,10 @@ beforeEach(() => {
 
 describe('SourceNode', () => {
   it('shows the stats footer of a source that reports metrics, with its stats', () => {
-    mockUseSourceStats.mockReturnValue({ status: 'ready', stats: { acceptedRate: 3700 } });
+    mockUseSourceStats.mockReturnValue({
+      status: 'ready',
+      stats: { ...EMPTY_SOURCE_STATS, acceptedRate: 3700 },
+    });
 
     renderNode(OTLP_NODE_DATA);
 
@@ -52,7 +56,10 @@ describe('SourceNode', () => {
   });
 
   it('shows Waiting for data... for a source with no data', () => {
-    mockUseSourceStats.mockReturnValue({ status: 'noData', stats: { acceptedRate: null } });
+    mockUseSourceStats.mockReturnValue({
+      status: 'noData',
+      stats: EMPTY_SOURCE_STATS,
+    });
 
     renderNode(OTLP_NODE_DATA);
 

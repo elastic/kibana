@@ -10,6 +10,7 @@
 import type { AxiosInstance } from 'axios';
 import type { AuthContext, AuthTypeSpec } from '../connector_spec';
 import {
+  AKS_TOKEN_URL,
   KubernetesAksAuth as KubernetesAksAuthDefinition,
   type KubernetesAksAuthSchema,
 } from './kubernetes_aks';
@@ -29,9 +30,7 @@ export const KubernetesAksAuth: AuthTypeSpec<KubernetesAksAuthSchema> = {
     try {
       token = await ctx.getToken({
         authType: 'oauth',
-        tokenUrl: `https://login.microsoftonline.com/${encodeURIComponent(
-          secret.tenantId
-        )}/oauth2/v2.0/token`,
+        tokenUrl: AKS_TOKEN_URL.replace('{tenantId}', encodeURIComponent(secret.tenantId)),
         scope: AKS_TOKEN_SCOPE,
         clientId: secret.clientId,
         clientSecret: secret.clientSecret,

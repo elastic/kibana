@@ -6,6 +6,7 @@
  */
 
 import type { Locator, ScoutPage } from '@kbn/scout-security';
+import { SecurityCasesPage } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
 import {
   SECURITY_ALERT_ATTACHMENT_TYPE,
@@ -115,10 +116,9 @@ const EUI_SORT_SELECTOR_BUTTON_TEST_ID = 'dataGridColumnSortingButton';
 const EUI_FULL_SCREEN_BUTTON_TEST_ID = 'dataGridFullScreenButton';
 
 /**
- * The Cases plugin's "select a case" modal, opened by the Attacks page's "Add to case" action.
- * The select button is suffixed with the case's saved object id.
+ * The select buttons of the Cases plugin's "select a case" modal are suffixed with the case's
+ * saved object id.
  */
-const SELECT_CASE_MODAL_TEST_ID = 'all-cases-modal';
 const SELECT_CASE_BUTTON_TEST_ID_PREFIX = 'cases-table-row-select-';
 /** The toast the Cases plugin raises once an attachment lands on an existing case. */
 const ATTACH_SUCCESS_TOAST_TEST_ID = 'cases-toast-success-attach';
@@ -209,21 +209,20 @@ export class AttackCasesPage {
   // Attack details flyout
   public readonly attackDetailsFlyoutBody: Locator;
 
+  private readonly cases: SecurityCasesPage;
+
   constructor(private readonly page: ScoutPage) {
+    this.cases = new SecurityCasesPage(page);
     this.takeActionButtons = page.testSubj.locator('take-action-button');
     this.addToCaseItem = page.testSubj.locator('attack-add-to-case');
 
-    // Scope to the Cases plugin's stable form rows, then the single control within each —
-    // avoids matching stray generic inputs elsewhere on the page.
-    this.createCaseNameInput = page.testSubj.locator('caseTitle').locator('input');
-    this.createCaseDescriptionInput = page.testSubj.locator('caseDescription').locator('textarea');
-    this.createCaseSubmitButton = page.testSubj.locator('create-case-submit');
-    this.caseToastLink = page.testSubj.locator('toaster-content-case-view-link');
+    this.createCaseNameInput = this.cases.createCaseNameInput;
+    this.createCaseDescriptionInput = this.cases.createCaseDescriptionInput;
+    this.createCaseSubmitButton = this.cases.createCaseSubmitButton;
+    this.caseToastLink = this.cases.caseToastLink;
 
-    this.selectCaseModal = page.testSubj.locator(SELECT_CASE_MODAL_TEST_ID);
-    this.createNewCaseFromModalButton = this.selectCaseModal.locator(
-      '[data-test-subj="cases-table-add-case-filter-bar"]'
-    );
+    this.selectCaseModal = this.cases.selectCaseModal;
+    this.createNewCaseFromModalButton = this.cases.createNewCaseFromModalButton;
     // Suffixed with the case's saved object id, generated server-side — match the prefix.
     this.selectCaseButtons = this.selectCaseModal.locator(
       `[data-test-subj^="${SELECT_CASE_BUTTON_TEST_ID_PREFIX}"]`
@@ -250,9 +249,9 @@ export class AttackCasesPage {
     // is the only one on that tab; the grid's copies are scoped to the grid below.
     this.showAttackButton = page.locator(`[data-test-subj^="${SHOW_ATTACK_BUTTON_TEST_ID}-"]`);
 
-    this.attachmentsTab = page.testSubj.locator('case-view-tab-title-attachments');
+    this.attachmentsTab = this.cases.attachmentsTab;
     this.activityTab = page.testSubj.locator('case-view-tab-title-activity');
-    this.attachmentsContainer = page.testSubj.locator('case-view-attachments');
+    this.attachmentsContainer = this.cases.attachmentsContainer;
     this.attackAccordion = page.testSubj.locator(
       `case-view-attachment-accordion-${SECURITY_ATTACK_ATTACHMENT_TYPE}`
     );
@@ -436,40 +435,21 @@ export class AttackCasesPage {
   }
 
   async navigateToCase(caseId: string) {
-    await this.page.gotoApp(`security/cases/${caseId}`);
-    await this.waitForCaseView();
+    await this.cases.navigateToCase(caseId);
   }
 
   /** The id of the case currently open, read back from the case-view URL. */
   async getOpenCaseId(): Promise<string> {
-    await this.waitForCaseView();
-
-    const url = this.page.url();
-    const caseId = /\/cases\/([^/?#]+)/.exec(url)?.[1];
-
-    if (caseId == null) {
-      throw new Error(`Not on a case view, so no case id to read: ${url}`);
-    }
-
-    return caseId;
+    return this.cases.getOpenCaseId();
   }
 
-  /**
-   * A cold navigation lands on the case-view spinner; `case-view-tabs` is the tab bar the
-   * cases framework renders only once the case fetch resolves, so waiting on it keeps
-   * downstream tab clicks from racing the fetch.
-   */
   async waitForCaseView() {
-    await this.page.testSubj
-      .locator('case-view-tabs')
-      .waitFor({ state: 'visible', timeout: 30_000 });
+    await this.cases.waitForCaseView();
   }
 
   /** The case view lands on Activity; the Attacks accordion lives in the Attachments tab. */
   async openAttachmentsTab() {
-    await this.attachmentsTab.waitFor({ state: 'visible', timeout: 30_000 });
-    await this.attachmentsTab.click();
-    await this.attachmentsContainer.waitFor({ state: 'visible', timeout: 30_000 });
+    await this.cases.openAttachmentsTab();
   }
 
   /** Returns to the Activity log, where an attack attachment carries its own removal action. */

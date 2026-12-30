@@ -92,6 +92,62 @@ describe('getSelectableOptions', () => {
   });
 });
 
+describe('getSelectableOptions with a limit of selected values', () => {
+  const options = toOptions(['aws', 'azure', 'gcp']);
+  const find = (result: ReturnType<typeof getOptions>, key: string) =>
+    result.find((option) => option.key === key);
+
+  it('leaves every option enabled below the limit', () => {
+    const result = getOptions({ options, selected: ['aws'], maxSelected: 2 });
+
+    result.forEach((option) => {
+      expect(option.disabled).toBeUndefined();
+      expect(option.toolTipContent).toBeUndefined();
+    });
+  });
+
+  it('disables the options that are not selected once the limit is reached, and says why', () => {
+    const result = getOptions({ options, selected: ['aws', 'azure'], maxSelected: 2 });
+
+    expect(find(result, 'gcp')).toMatchObject({
+      disabled: true,
+      hasAriaDisabled: true,
+      toolTipContent: 'You can select up to 2 values.',
+    });
+  });
+
+  it('keeps the selected options enabled at the limit, so they can be unselected', () => {
+    const result = getOptions({ options, selected: ['aws', 'azure'], maxSelected: 2 });
+
+    expect(find(result, 'aws')?.disabled).toBeUndefined();
+    expect(find(result, 'azure')?.disabled).toBeUndefined();
+  });
+
+  it('keeps a selected option that is not listed enabled at the limit', () => {
+    const result = getOptions({
+      options: toOptions(['aws']),
+      selected: ['gcp', 'azure'],
+      maxSelected: 2,
+    });
+
+    expect(find(result, 'gcp')?.disabled).toBeUndefined();
+    expect(find(result, 'aws')?.disabled).toBe(true);
+  });
+
+  it('disables the other options when the selection is already above the limit', () => {
+    const result = getOptions({ options, selected: ['aws', 'azure', 'x'], maxSelected: 2 });
+
+    expect(find(result, 'gcp')?.disabled).toBe(true);
+    expect(find(result, 'aws')?.disabled).toBeUndefined();
+  });
+
+  it('does not limit anything when there is no limit', () => {
+    const result = getOptions({ options, selected: ['aws', 'azure', 'gcp'] });
+
+    result.forEach((option) => expect(option.disabled).toBeUndefined());
+  });
+});
+
 describe('getOptionLabel', () => {
   it('returns the label of the option', () => {
     expect(getOptionLabel(toOptions(['aws']), 'aws')).toBe('AWS');

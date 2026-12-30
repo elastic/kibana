@@ -100,6 +100,7 @@ const baseConversation = {
     rename: false,
     delete: false,
     update_access_control: true,
+    feedback: true,
   },
 } as unknown as ConversationWithPermissions;
 
@@ -116,6 +117,7 @@ const renderShareFlyout = ({
     rename: false,
     delete: false,
     update_access_control: canUpdateAccessControl,
+    feedback: false,
   });
   mockUseSuggestUsers.mockReturnValue({ data: suggestedProfiles, isFetching: false } as never);
   mockUseUserProfiles.mockReturnValue({

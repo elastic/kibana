@@ -157,12 +157,14 @@ export class ToolsService {
     namespace,
     tags,
     skipExisting = true,
+    includeMetadata,
   }: {
     connectorId: string;
     tools: Array<{ name: string; description?: string }>;
     namespace?: string;
     tags?: string[];
     skipExisting?: boolean;
+    includeMetadata?: boolean;
   }) {
     return await this.http.post<BulkCreateMcpToolsResponse>(
       `${internalApiPath}/tools/_bulk_create_mcp`,
@@ -173,6 +175,7 @@ export class ToolsService {
           namespace,
           tags,
           skip_existing: skipExisting,
+          include_metadata: includeMetadata,
         }),
       }
     );

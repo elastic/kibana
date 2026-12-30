@@ -12,8 +12,10 @@ export {
   SavedObjectsClient,
   SavedObjectsClientProvider,
   PointInTimeFinder,
+  getUnsupportedFindAggsReason,
 } from './src';
 export type { ISavedObjectsClientProvider } from './src';
+export { createFailClosedOlsExtension } from './src/lib/fail_closed_ols_extension';
 export type {
   SavedObjectsFindResponseWithAcl,
   SavedObjectsRepositoryFindInternalOptions,

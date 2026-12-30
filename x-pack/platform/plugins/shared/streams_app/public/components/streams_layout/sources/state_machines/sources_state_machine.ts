@@ -122,6 +122,7 @@ export type SourcesStateEvent =
       persistedUnitDefinition?: Unit;
       reservedIds?: readonly string[];
     }
+  | { type: 'unit.staged' }
   | { type: 'unit.save.started' }
   | { type: 'unit.save.finished' }
   | {
@@ -706,6 +707,14 @@ export const sourcesStateMachine = setup({
           ({ id }) => id === context.selectedSourceId
         )
       ),
+    viewsUnsavedSource: ({ context, event }) =>
+      event.type === 'source.view' && !hasSource(context.persistedUnitDefinition, event.sourceId),
+    loadedUnitPersistedViewedSource: ({ context, event }) =>
+      (event.type === 'unit.loaded' || event.type === 'unit.persisted') &&
+      Boolean(
+        context.selectedSourceId &&
+        hasSource(event.persistedUnitDefinition ?? event.unitDefinition, context.selectedSourceId)
+      ),
     targetsViewedSource: ({ context, event }) =>
       (event.type === 'apiKey.generate' || event.type === 'apiKey.delete') &&
       event.sourceId === context.selectedSourceId,
@@ -813,6 +822,7 @@ export const sourcesStateMachine = setup({
         },
         persisting: {
           on: {
+            'unit.staged': { target: 'idle', actions: 'clearCreate' },
             'unit.persisted': [
               {
                 guard: 'isCreatedSourceWithEndpoint',
@@ -871,7 +881,10 @@ export const sourcesStateMachine = setup({
     flyout: {
       initial: 'closed',
       on: {
-        'source.view': { target: '.loading', actions: 'selectViewedSource' },
+        'source.view': [
+          { guard: 'viewsUnsavedSource', target: '.unsaved', actions: 'selectViewedSource' },
+          { target: '.loading', actions: 'selectViewedSource' },
+        ],
         'flyout.close': { target: '.closed', actions: 'closeFlyout' },
         'modal.openCreate': { target: '.closed', actions: 'closeFlyout' },
         'source.delete': {
@@ -887,6 +900,21 @@ export const sourcesStateMachine = setup({
       },
       states: {
         closed: {},
+        // A source that is only on the Map has no endpoint, API keys or privileges to load yet.
+        unsaved: {
+          on: {
+            'unit.loaded': {
+              guard: 'loadedUnitPersistedViewedSource',
+              target: 'loading',
+              actions: 'syncLoadedUnit',
+            },
+            'unit.persisted': {
+              guard: 'loadedUnitPersistedViewedSource',
+              target: 'loading',
+              actions: 'syncLoadedUnit',
+            },
+          },
+        },
         loading: {
           invoke: {
             id: 'loadSourceApiKeys',

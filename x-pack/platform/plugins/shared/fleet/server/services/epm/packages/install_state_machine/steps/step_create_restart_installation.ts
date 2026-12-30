@@ -7,6 +7,7 @@
 
 import semverGt from 'semver/functions/gt';
 import semverLt from 'semver/functions/lt';
+import type { SavedObject } from '@kbn/core/server';
 
 import { ConcurrentInstallOperationError } from '../../../../../errors';
 import { MAX_TIME_COMPLETE_INSTALL } from '../../../../../constants';
@@ -16,6 +17,7 @@ import { restartInstallation, createInstallation } from '../../install';
 import type { InstallContext } from '../_state_machine_package_install';
 import { withPackageSpan } from '../../utils';
 import { getPackageDependencies } from '../../dependencies';
+import type { Installation } from '../../../../../types';
 
 export async function stepCreateRestartInstallation(context: InstallContext) {
   const {
@@ -32,6 +34,10 @@ export async function stepCreateRestartInstallation(context: InstallContext) {
   const { packageInfo } = packageInstallContext;
   const { name: pkgName, version: pkgVersion } = packageInfo;
   const dependencies = getPackageDependencies(packageInfo);
+  // Recorded on the installation and kept in the context, so later steps can tell whether another
+  // installation of the same package was started while this one was running.
+  const installStartedAt = new Date().toISOString();
+  let restartedRunningInstall = false;
 
   // if some installation already exists
   if (installedPkg) {
@@ -41,20 +47,17 @@ export async function stepCreateRestartInstallation(context: InstallContext) {
     } else if (semverLt(pkgVersion, installedPkg.attributes.install_version)) {
       previousVersion = null;
     }
-    const isStatusInstalling = installedPkg.attributes.install_status === 'installing';
-    const hasExceededTimeout =
-      Date.now() - Date.parse(installedPkg.attributes.install_started_at) <
-      MAX_TIME_COMPLETE_INSTALL;
     logger.debug(`Package install - Install status ${installedPkg.attributes.install_status}`);
 
     // if the installation is currently running, don't try to install
     // instead, only return already installed assets
-    if (isStatusInstalling && hasExceededTimeout) {
+    if (isInstallationInProgress(installedPkg)) {
       // If this is a forced installation, ignore the timeout and restart the installation anyway
-      logger.debug(`Package install - Installation is running and has exceeded timeout`);
+      logger.debug(`Package install - Installation is running and has not exceeded timeout`);
 
       if (force) {
         logger.debug(`Package install - Forced installation, restarting`);
+        restartedRunningInstall = true;
         await withPackageSpan('Restarting installation with force flag', () =>
           restartInstallation({
             savedObjectsClient,
@@ -66,6 +69,7 @@ export async function stepCreateRestartInstallation(context: InstallContext) {
             installedAsDependencyOf,
             existingIsDependencyOf: installedPkg.attributes.is_dependency_of ?? [],
             dependencies,
+            installStartedAt,
           })
         );
       } else {
@@ -92,6 +96,7 @@ export async function stepCreateRestartInstallation(context: InstallContext) {
           installedAsDependencyOf,
           existingIsDependencyOf: installedPkg.attributes.is_dependency_of ?? [],
           dependencies,
+          installStartedAt,
         })
       );
     }
@@ -107,7 +112,22 @@ export async function stepCreateRestartInstallation(context: InstallContext) {
         verificationResult,
         installedAsDependencyOf,
         dependencies,
+        installStartedAt,
       })
     );
   }
+
+  return { installStartedAt, restartedRunningInstall };
+}
+
+/**
+ * Whether the installation saved object is `installing` and was started less than
+ * MAX_TIME_COMPLETE_INSTALL ago. The installation may still be running, or may have been
+ * interrupted (e.g. by a Kibana restart): the two can't be told apart.
+ */
+export function isInstallationInProgress(installedPkg: SavedObject<Installation>): boolean {
+  return (
+    installedPkg.attributes.install_status === 'installing' &&
+    Date.now() - Date.parse(installedPkg.attributes.install_started_at) < MAX_TIME_COMPLETE_INSTALL
+  );
 }

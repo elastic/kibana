@@ -26,6 +26,7 @@ let mockCore: ReportingCore;
 let mockSetupDeps: ReportingInternalSetup;
 let mockStartDeps: ReportingInternalStart;
 const mockJobsQueryFactory = jobsQueryFactory as jest.Mocked<any>;
+const mockRequest = httpServerMock.createKibanaRequest();
 const mockResponseFactory = httpServerMock.createResponseFactory();
 const mockCounters = {
   usageCounter: jest.fn(),
@@ -68,6 +69,7 @@ it(`should return 404 if the docId isn't resolve`, async function () {
 
   await jobManagementPreRouting(
     mockCore,
+    mockRequest,
     mockResponseFactory,
     'doc123',
     mockUser,
@@ -96,6 +98,7 @@ it(`should call callback when document is available`, async function () {
 
   await jobManagementPreRouting(
     mockCore,
+    mockRequest,
     mockResponseFactory,
     'doc123',
     mockUser,
@@ -127,6 +130,7 @@ describe('usage counters', () => {
 
     await jobManagementPreRouting(
       mockCore,
+      mockRequest,
       mockResponseFactory,
       'doc123',
       mockUser,
@@ -151,6 +155,7 @@ describe('usage counters', () => {
 
     await jobManagementPreRouting(
       mockCore,
+      mockRequest,
       mockResponseFactory,
       'doc123',
       mockUser,

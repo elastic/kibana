@@ -32,6 +32,9 @@ export const CUSTOM_CONTENT_MAX_HEIGHT = 1200;
 
 export const CUSTOM_CONTENT_UPDATE_PANEL_TOOL_ID = 'custom_content_update_panel';
 
+/** Type of the attachment "Refine with chat" sends with a panel, which the update tool edits. */
+export const CUSTOM_CONTENT_CONTEXT_ATTACHMENT_TYPE = 'platform.custom_content.panel_context';
+
 /**
  * Id of the dashboard generation tool, which custom content flows name or match on. Inlined rather
  * than imported from the `agent_builder_dashboards` plugin to avoid a plugin dependency for a

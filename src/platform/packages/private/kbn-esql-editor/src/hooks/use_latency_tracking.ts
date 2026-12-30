@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { useCallback, useRef, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useRef, type MutableRefObject } from 'react';
+import { v4 as uuidv4 } from 'uuid';
 import type { TelemetryLatencyProps } from '@kbn/esql-types';
 import type { ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
 
@@ -22,10 +23,7 @@ interface InitLatencyTrackingDeps {
   sessionIdRef: MutableRefObject<string>;
 }
 
-export const useInitLatencyTracking = ({
-  telemetryService,
-  sessionIdRef,
-}: InitLatencyTrackingDeps) => {
+const useInitLatencyTracking = ({ telemetryService, sessionIdRef }: InitLatencyTrackingDeps) => {
   const initTrackingRef = useRef({
     complete: false,
     startTime: performance.now(),
@@ -52,7 +50,7 @@ interface InputLatencyTrackingDeps {
   interactionIdRef: MutableRefObject<number>;
 }
 
-export const useInputLatencyTracking = ({
+const useInputLatencyTracking = ({
   telemetryService,
   sessionIdRef,
   interactionIdRef,
@@ -105,7 +103,7 @@ interface SuggestionsLatencyTrackingDeps {
   interactionIdRef: MutableRefObject<number>;
 }
 
-export const useSuggestionsLatencyTracking = ({
+const useSuggestionsLatencyTracking = ({
   telemetryService,
   sessionIdRef,
   interactionIdRef,
@@ -160,7 +158,7 @@ interface ValidationLatencyTrackingDeps {
   interactionIdRef: MutableRefObject<number>;
 }
 
-export const useValidationLatencyTracking = ({
+const useValidationLatencyTracking = ({
   telemetryService,
   sessionIdRef,
   interactionIdRef,
@@ -278,4 +276,53 @@ const resetTracking = (tracking: BaseTracking): void => {
   tracking.queryLength = 0;
   tracking.queryLines = 0;
   tracking.interactionId = 0;
+};
+
+/**
+ * Tracks init, input, suggestions and validation latency of one editor session, and reports the
+ * input latency once the keystroke has reached a React commit (when `code` changes).
+ */
+export const useEditorLatencyTracking = ({
+  telemetryService,
+  code,
+}: {
+  telemetryService: ESQLEditorTelemetryService;
+  code: string;
+}) => {
+  const sessionIdRef = useRef<string>(uuidv4());
+  const interactionIdRef = useRef(0);
+
+  const { onSuggestionsReady, resetSuggestionsTracking } = useSuggestionsLatencyTracking({
+    telemetryService,
+    sessionIdRef,
+    interactionIdRef,
+  });
+  const { trackInputLatencyOnKeystroke, reportInputLatency } = useInputLatencyTracking({
+    telemetryService,
+    sessionIdRef,
+    interactionIdRef,
+  });
+  const { trackValidationLatencyStart, trackValidationLatencyEnd, resetValidationTracking } =
+    useValidationLatencyTracking({ telemetryService, sessionIdRef, interactionIdRef });
+  const { reportInitLatency } = useInitLatencyTracking({ telemetryService, sessionIdRef });
+
+  const resetPendingTracking = useCallback(() => {
+    resetValidationTracking();
+    resetSuggestionsTracking();
+  }, [resetValidationTracking, resetSuggestionsTracking]);
+
+  // Measure keystroke to React commit by waiting for the code state update.
+  useEffect(() => {
+    reportInputLatency();
+  }, [code, reportInputLatency]);
+
+  return {
+    onSuggestionsReady,
+    trackInputLatencyOnKeystroke,
+    trackValidationLatencyStart,
+    trackValidationLatencyEnd,
+    resetValidationTracking,
+    reportInitLatency,
+    resetPendingTracking,
+  };
 };

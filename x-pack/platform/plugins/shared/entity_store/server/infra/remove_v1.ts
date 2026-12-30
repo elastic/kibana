@@ -46,6 +46,20 @@ interface StopAndRemoveV1SharedTasksParams {
 
 const RETRY_ON_FAILURE_TIMES = 3;
 
+const getV1DefinitionId = (type: EntityType, namespace: string): string =>
+  `security_${type}_${namespace}`;
+
+/**
+ * Pattern for dated v1 history snapshot indices:
+ * `.entities.v1.history.<YYYY-MM-DD>.security_<type>_<namespace>`.
+ */
+export const getV1HistorySnapshotIndexPattern = (type: EntityType, namespace: string): string =>
+  `.entities.v1.history.*.${getV1DefinitionId(type, namespace)}`;
+
+/** Matches the date in a v1 history snapshot index name. */
+export const V1_HISTORY_SNAPSHOT_DATE_RE =
+  /^\.entities\.v1\.history\.(\d{4}-\d{2}-\d{2})\.security_/;
+
 export async function stopAndRemoveV1({
   type,
   namespace,
@@ -86,7 +100,7 @@ async function stopAndRemoveV1Once({
   taskManager,
   savedObjectsClient,
 }: StopAndRemoveV1Params) {
-  const definitionId = `security_${type}_${namespace}`;
+  const definitionId = getV1DefinitionId(type, namespace);
   const scopedLogger = logger.get(type);
   const transformIds = [
     `entities-v1-latest-${definitionId}`,

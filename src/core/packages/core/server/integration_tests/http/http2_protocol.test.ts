@@ -154,6 +154,17 @@ describe('Http2 - Smoke tests', () => {
         expect(response.status).toBe(200);
         expect(response.body).toEqual({ protocol: 'http1', httpVersion: '1.1' });
       });
+
+      it('should apply the configured keepalive timeout to HTTP/1.x requests', async () => {
+        const response = await supertest(innerServerListener)
+          .get('/')
+          .set('connection', 'keep-alive');
+
+        expect(response.status).toBe(200);
+        expect(response.header['keep-alive']).toBe(
+          `timeout=${Math.floor(config.keepaliveTimeout / 1000)}`
+        );
+      });
     });
 
     describe('DELETE', () => {

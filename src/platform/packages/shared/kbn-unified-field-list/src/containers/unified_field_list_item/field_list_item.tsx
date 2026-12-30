@@ -43,7 +43,6 @@ import type {
   AddFieldFilterHandler,
   AddOtherFilterHandler,
 } from '../../types';
-import { canProvideStatsForEsqlField } from '../../utils/can_provide_stats';
 
 interface GetCommonFieldItemButtonPropsParams {
   stateService: UnifiedFieldListSidebarContainerStateService;
@@ -269,9 +268,9 @@ export interface UnifiedFieldListItemProps {
    */
   field: DataViewField;
   /**
-   * The currently selected data view
+   * The currently selected data view. Text-based queries don't need one.
    */
-  dataView: DataView;
+  dataView?: DataView;
   /**
    * Callback to update breakdown field
    */
@@ -450,40 +449,41 @@ function UnifiedFieldListItemComponent({
     };
   }, [field.name, stateService.creationOptions]);
 
-  const renderPopover = () => {
-    return (
-      <>
-        <UnifiedFieldListItemStats
-          stateService={stateService}
-          services={services}
-          field={field}
-          multiFields={multiFields}
-          dataView={dataView}
-          onAddFilter={addFilterAndClosePopover}
-          onAddOtherFilter={addOtherFilterAndClosePopover}
-          additionalFilters={additionalFilters}
-        />
-
-        {searchMode === 'documents' && multiFields && (
+  const renderPopover =
+    dataView && searchMode === 'documents'
+      ? () => (
           <>
-            <EuiSpacer size="m" />
-            <MultiFields
+            <UnifiedFieldListItemStats
               stateService={stateService}
+              services={services}
+              field={field}
               multiFields={multiFields}
-              alwaysShowActionButton={alwaysShowActionButton}
-              toggleDisplay={toggleDisplay}
-              size={size}
+              dataView={dataView}
+              onAddFilter={addFilterAndClosePopover}
+              onAddOtherFilter={addOtherFilterAndClosePopover}
+              additionalFilters={additionalFilters}
             />
+
+            {multiFields && (
+              <>
+                <EuiSpacer size="m" />
+                <MultiFields
+                  stateService={stateService}
+                  multiFields={multiFields}
+                  alwaysShowActionButton={alwaysShowActionButton}
+                  toggleDisplay={toggleDisplay}
+                  size={size}
+                />
+              </>
+            )}
           </>
-        )}
-      </>
-    );
-  };
+        )
+      : undefined;
 
   const renderFooter = useMemo(() => {
     const uiActions = services.uiActions;
 
-    if (searchMode !== 'documents' || !uiActions) {
+    if (searchMode !== 'documents' || !uiActions || !dataView) {
       return;
     }
 
@@ -605,12 +605,7 @@ function UnifiedFieldListItemComponent({
           {...customPopoverHeaderProps}
         />
       )}
-      renderContent={
-        (searchMode === 'text-based' && canProvideStatsForEsqlField(field)) ||
-        searchMode === 'documents'
-          ? renderPopover
-          : undefined
-      }
+      renderContent={renderPopover}
       renderFooter={renderFooter}
     />
   );

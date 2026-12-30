@@ -173,6 +173,12 @@ export class RepoSourceClassifier {
       return 'common package';
     }
 
+    // '@kbn/cache-cli' is a library used by scripts and CLIs, not a CLI itself, so the '-cli'
+    // suffix rule below must not classify it as tooling.
+    if (pkgId === '@kbn/cache-cli') {
+      return 'common package';
+    }
+
     const pkgIdWords = new Set(pkgId.split(/\W+/));
     // treat any package with "mocks" or "storybook" in the ID as a test-specific package
     if (pkgIdWords.has('mocks') || pkgIdWords.has('storybook') || pkgIdWords.has('test')) {
@@ -265,6 +271,24 @@ export class RepoSourceClassifier {
   private getVisibility(path: RepoPath): ModuleVisibility {
     const attrs = inferGroupAttrsFromPath(path.getRepoRel());
     const manifest = this.getManifest(path);
+
+    // Core entry points can have different visibility even when they share a package.
+    if (path.getRepoRel().startsWith('src/core/packages/')) {
+      const pkg = path.getPkgInfo();
+      const entry = pkg?.rel;
+      if (
+        entry === 'internal.ts' ||
+        entry === 'internal.mocks.ts' ||
+        (pkg &&
+          entry?.startsWith('src/') &&
+          this.resolver.resolve('./internal', pkg.pkgDir)?.type === 'file')
+      ) {
+        return 'private';
+      }
+      if (entry === 'mocks.ts') {
+        return 'shared';
+      }
+    }
 
     if (attrs.group !== 'common') {
       // this package has been moved to a 'group-specific' folder, the visibility is determined by its location

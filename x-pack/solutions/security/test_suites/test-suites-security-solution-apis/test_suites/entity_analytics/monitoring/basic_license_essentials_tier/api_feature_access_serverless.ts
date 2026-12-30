@@ -61,14 +61,6 @@ export default ({ getService }: FtrProviderContext) => {
       await privilegedUserMonitoringRoutes.deleteUser('test', 404);
     });
 
-    it('should not find privileged access detection install api', async () => {
-      await privilegedUserMonitoringRoutes.padInstall(404);
-    });
-
-    it('should not find privileged access detection status api', async () => {
-      await privilegedUserMonitoringRoutes.padStatus(404);
-    });
-
     it('should not find create source api', async () => {
       await privilegedUserMonitoringRoutes.createSource({ type: 'index', name: 'test' }, 404);
     });

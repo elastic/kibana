@@ -58,7 +58,7 @@ windowStart = eventWatermark − OVERLAP_WINDOW_MINUTES
 windowEnd   = min(windowStart + MAX_WINDOW_MINUTES, startedAt − SETTLE_BUFFER_SECONDS)
 ```
 
-The window caps **event** rows only. Action rows are not upper-bounded, so `last_fired` still sees records `DispatchStep` just wrote (ES sets their `@timestamp` at ingest, i.e. after the settle buffer). The scan reads only the action types that feed `last_fired` (`fire`, `suppress`, `unmatched`): `notified` and episode action rows carry an `alert_id`, so reading them would add an aggregation bucket per historical record.
+The window caps **event** rows on both sides. Action rows are bounded below by `windowStart`, through the `@timestamp` filter `FetchAlertsStep` sends with the scan query: an older record refers to an event before the window, so it cannot change `last_fired` for any event in it. Action rows are not upper-bounded, so `last_fired` still sees records `DispatchStep` just wrote (ES sets their `@timestamp` at ingest, i.e. after the settle buffer). The scan reads only the action types that feed `last_fired` (`fire`, `suppress`, `unmatched`): `notified` and episode action rows carry an `alert_id`, so reading them would add an aggregation bucket per historical record.
 
 `eventWatermark` is a **content-addressed** progress marker — it advances only after alerts in the window have received `.alert-actions` records, never based on wall-clock alone:
 
@@ -269,7 +269,7 @@ An aggregated group keeps the same id from tick to tick and gets one `notified` 
 | `commit_failed`          | `DispatchStep` could not write a commit's `.alert-actions` records (the bulk request threw, or ES rejected every record) and stopped scheduling. Logged once as `DISPATCH_COMMIT_FAILED`. Watermark held; tick counts toward stuck-tick limit (see below). |
 | `inline_stats_too_large` | ES rejected the INLINE STATS pre-fetch query with `illegal_argument_exception: sub-plan execution results too large`. Watermark held; tick counts toward stuck-tick limit (see below). |
 
-Every ES|QL query in the pipeline is sent with the tick signal, so it is cancelled when the TM signal or the soft deadline fires. `FetchRulesStep`, `FetchPoliciesStep` and `ApplyMaintenanceWindowStep` read saved objects through a point-in-time finder, and the saved objects client takes no abort signal; `WaitForResourcesStep` does not take the signal either: an in-flight lookup or wait runs to completion, then the pipeline sees the signal before the next step and halts `aborted`. In-flight `bulkScheduleWorkflow` chunks are not cancelled either (see `Dispatch chunk size` in [Operational parameters](#operational-parameters)).
+Every ES|QL query in the pipeline is sent with the tick signal, so it is cancelled when the TM signal or the soft deadline fires. `FetchRulesStep`, `FetchPoliciesStep` and `ApplyMaintenanceWindowStep` read saved objects through a point-in-time finder, and the saved objects client takes no abort signal: an in-flight lookup runs to completion, then the pipeline sees the signal before the next step and halts `aborted`. `WaitForResourcesStep` stops waiting when the tick signal fires, so a tick still waiting for resource initialization at the deadline halts `aborted` and the next tick waits again. In-flight `bulkScheduleWorkflow` chunks are not cancelled either (see `Dispatch chunk size` in [Operational parameters](#operational-parameters)).
 
 ## Watermark contract
 

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { PackageInfo, RegistryProviderPermissions } from '../../..';
+import type { PackageInfo, RegistryProviderPermissions } from '../../../types/models/epm';
 
 export interface ServiceManifestLookup {
   /** Fleet package name (e.g. 'aws', 'aws_bedrock'). */

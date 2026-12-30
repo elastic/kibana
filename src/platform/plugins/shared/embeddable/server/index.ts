@@ -12,7 +12,7 @@ import type { EmbeddableSetup, EmbeddableStart } from './plugin';
 
 export type { EmbeddableSetup, EmbeddableStart };
 
-export type { EmbeddableRegistryDefinition } from './types';
+export type { LegacyEmbeddablePersistableStateDefinition } from './types';
 
 export type {
   DrilldownState,

@@ -21,6 +21,7 @@ import {
   useUpdateAutomation,
 } from '../../../data/automations/use_automations';
 import { useKibana } from '../../../hooks/use_kibana';
+import { getNightshiftAutomationRunPath } from '../../../common/url_params';
 import type { Automation } from '../../../data/automations/use_automations';
 
 jest.mock('../../../data/automations/use_automations', () => ({
@@ -40,6 +41,7 @@ jest.mock('../../../hooks/use_kibana', () => ({ useKibana: jest.fn() }));
 jest.mock('../hooks/use_global_limit', () => ({
   useGlobalLimit: () => ({ isReached: false }),
 }));
+jest.mock('../../../data/rules/use_rule_types', () => ({ useRuleTypes: () => ({ data: [] }) }));
 jest.mock('../../../data/rules/use_rule_catalog', () => ({ useRuleCatalog: () => ({ data: [] }) }));
 jest.mock('../../../data/relay_apps/use_relay_app_bindings', () => ({
   ...jest.requireActual('../../../data/relay_apps/use_relay_app_bindings'),
@@ -88,7 +90,7 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
     mutate.mockReset();
     (useKibana as jest.Mock).mockReturnValue({
       services: {
-        application: { navigateToUrl },
+        application: { navigateToUrl, getUrlForApp: () => '/app/nightshift?investigationId=inv-1' },
         http: { basePath: { prepend: (path: string) => path } },
         charts: { theme: { useChartsBaseTheme: () => ({}), useSparklineOverrides: () => ({}) } },
       },
@@ -110,30 +112,33 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
     editDisabledReason,
     selectedAutomation = automation,
     isRunPending = false,
+    initialPath = '/automations/automation-1',
+    historyKey,
   }: {
     canManage?: boolean;
     usedToday?: number;
     editDisabledReason?: string;
     selectedAutomation?: Automation;
     isRunPending?: boolean;
+    initialPath?: string;
+    historyKey?: symbol;
   } = {}) => {
-    const history = createMemoryHistory({ initialEntries: ['/automations/automation-1'] });
+    const history = createMemoryHistory({ initialEntries: [initialPath] });
     const flyout = (currentAutomation: Automation) => (
       <I18nProvider>
         <Router history={history}>
           <AutomationDetailFlyout
             automations={[currentAutomation]}
             automation={currentAutomation}
-            canManage={canManage}
             editDisabledReason={editDisabledReason}
             usedToday={usedToday}
             runRange={runRange}
             rangeLabel="Last 24 hours"
             onClose={onClose}
             onClone={jest.fn()}
-            onDelete={jest.fn()}
-            onRun={onRun}
-            isRunPending={isRunPending}
+            {...(historyKey
+              ? { historyKey, canManage: false as const }
+              : { canManage, onDelete: jest.fn(), onRun, isRunPending })}
           />
         </Router>
       </I18nProvider>
@@ -145,6 +150,72 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
   const startEditing = () => fireEvent.click(screen.getByTestId('automationEditButton'));
   const renameTo = (name: string) =>
     fireEvent.change(screen.getByTestId('automationName'), { target: { value: name } });
+
+  it('opens the automation run matching the linked investigation execution outside the list range', () => {
+    const startedAt = '2025-12-01T10:00:00.000Z';
+    const run = { status: 'succeeded', startedAt, investigationId: 'inv-1' };
+    const runs = [
+      { ...run, id: 'other', title: 'Other run', investigationExecutionId: 'other-execution' },
+      { ...run, id: 'target', title: 'Target run', investigationExecutionId: 'investigation-run' },
+      {
+        ...run,
+        id: 'recent',
+        title: 'Recent run',
+        startedAt: '2026-01-01T10:00:00.000Z',
+        investigationExecutionId: 'recent-execution',
+      },
+    ];
+    (useAutomationRunsInRange as jest.Mock).mockImplementation(
+      (_id: string, startedAfter: string, startedBefore: string) => ({
+        runs: runs.filter(
+          (entry) => entry.startedAt >= startedAfter && entry.startedAt <= startedBefore
+        ),
+      })
+    );
+    const { history } = renderFlyout({
+      initialPath: getNightshiftAutomationRunPath({
+        automationId: automation.id,
+        investigationExecutionId: 'investigation-run',
+        startedAt,
+      }),
+    });
+
+    expect(screen.getByRole('heading', { name: 'Target run' })).toBeVisible();
+    fireEvent.click(screen.getByTestId('automationRunDetailBack'));
+    expect(history.location.search).toBe('');
+    expect(screen.getByTestId('automationRunRow')).toHaveTextContent('Recent run');
+  });
+
+  it('keeps a selected run open when the query returns its investigation IDs', () => {
+    const run = {
+      id: 'r1',
+      status: 'running',
+      startedAt: '2026-01-01T12:00:00.000Z',
+      triggeredBy: 'manual',
+    };
+    (useAutomationRunsInRange as jest.Mock).mockReturnValue({ runs: [run] });
+    const { rerenderAutomation } = renderFlyout();
+    fireEvent.click(screen.getByRole('tab', { name: 'Run history' }));
+    fireEvent.click(screen.getByTestId('automationRunRow'));
+    expect(screen.queryByTestId('automationRunOpenInvestigation')).not.toBeInTheDocument();
+
+    (useAutomationRunsInRange as jest.Mock).mockReturnValue({
+      runs: [
+        {
+          ...run,
+          status: 'succeeded',
+          investigationId: 'inv-1',
+          investigationExecutionId: 'exec-1',
+        },
+      ],
+    });
+    rerenderAutomation(automation);
+
+    expect(screen.getByTestId('automationRunOpenInvestigation')).toHaveAttribute(
+      'href',
+      '/app/nightshift?investigationId=inv-1'
+    );
+  });
 
   it.each(['missing', 'loading', 'error'] as const)(
     'keeps Pause and Delete available while blocking editing for a %s workflow',
@@ -401,6 +472,17 @@ describe('AutomationDetailFlyout edit lifecycle', () => {
     renderFlyout({ canManage: false });
 
     expect(screen.queryByTestId('automationEditButton')).not.toBeInTheDocument();
+  });
+
+  it('stacked in another flyout, offers only a link to the Automations page', () => {
+    renderFlyout({ historyKey: Symbol('host') });
+
+    expect(screen.getByTestId('automationOpenInAppButton')).toHaveAttribute(
+      'href',
+      '/app/nightshift/automations/automation-1'
+    );
+    expect(screen.queryByTestId('automationEditButton')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('automationCloseButton')).not.toBeInTheDocument();
   });
 
   it('saves the edited name and leaves edit mode after a successful save', () => {

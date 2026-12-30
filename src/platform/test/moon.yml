@@ -74,8 +74,6 @@ tags:
 fileGroups:
   src:
     - '**/*'
-    - api_integration/apis/telemetry/fixtures/*.json
-    - api_integration/apis/telemetry/fixtures/*.json
     - '!target/**/*'
     - '!*/plugins/**/*'
     - '!plugins/**/*'

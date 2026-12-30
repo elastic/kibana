@@ -352,17 +352,25 @@ export const MigrationRulesTable: React.FC<MigrationRulesTableProps> = React.mem
     const getRuleIntegrations = useCallback(
       (migrationRule: RuleMigrationRule) => {
         if (!isRulesLoading) {
+          const matchedPrebuiltRule = getMatchedPrebuiltRule(migrationRule);
+          if (isMigrationPrebuiltRule(migrationRule.elastic_rule) && matchedPrebuiltRule) {
+            return {
+              relatedIntegrations: matchedPrebuiltRule.related_integrations ?? [],
+              isIntegrationsLoading: false,
+            };
+          }
+
           let relatedIntegrations: RelatedIntegration[] = [];
           const integrationIds = migrationRule.elastic_rule?.integration_ids;
           if (integrations && integrationIds) {
             relatedIntegrations = integrationIds
               .map((integrationId) => integrations[integrationId])
-              .filter((integration) => integration != null);
+              .filter((integration): integration is RelatedIntegration => integration != null);
           }
           return { relatedIntegrations, isIntegrationsLoading };
         }
       },
-      [integrations, isIntegrationsLoading, isRulesLoading]
+      [getMatchedPrebuiltRule, integrations, isIntegrationsLoading, isRulesLoading]
     );
 
     const {

@@ -18,16 +18,6 @@ import {
 export const initialPolicyDetailsState: () => Immutable<PolicyDetailsState> = () => ({
   policyItem: undefined,
   isLoading: false,
-  agentStatusSummary: {
-    error: 0,
-    events: 0,
-    offline: 0,
-    online: 0,
-    total: 0,
-    other: 0,
-    all: 0,
-    active: 0,
-  },
   artifacts: {
     location: {
       page: MANAGEMENT_DEFAULT_PAGE,

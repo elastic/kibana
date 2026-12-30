@@ -10,7 +10,7 @@ import type { Document } from 'yaml';
 import { isPair, isScalar, visit } from 'yaml';
 import type { monaco } from '@kbn/monaco';
 import type { WorkflowYaml } from '@kbn/workflows';
-import { isPageTrigger } from '@kbn/workflows';
+import { isFormTrigger } from '@kbn/workflows';
 import { convertJsonSchemaToZod } from '@kbn/workflows/spec/lib/build_fields_zod_validator';
 import {
   extractNormalizedInputsFromYaml,
@@ -43,7 +43,7 @@ const getTriggers = (
 /**
  * Validates that default values in JSON Schema inputs match their property constraints.
  * Each trigger's defaults are checked against that trigger's own inputs: the manual
- * trigger's `inputs` and the page trigger's `inputs` are separate schemas.
+ * trigger's `inputs` and the form trigger's `inputs` are separate schemas.
  */
 export function validateJsonSchemaDefaults(
   yamlDocument: Document | null,
@@ -56,7 +56,7 @@ export function validateJsonSchemaDefaults(
 
   const triggers = getTriggers(workflowDefinition, yamlDocument);
   const manualTriggerIndex = triggers.findIndex(isManualTrigger);
-  const pageTriggerIndex = triggers.findIndex(isPageTrigger);
+  const formTriggerIndex = triggers.findIndex(isFormTrigger);
 
   return [
     ...validateTriggerInputDefaults(
@@ -65,12 +65,12 @@ export function validateJsonSchemaDefaults(
       manualTriggerIndex,
       model
     ),
-    ...(pageTriggerIndex === -1
+    ...(formTriggerIndex === -1
       ? []
       : validateTriggerInputDefaults(
           yamlDocument,
-          triggers[pageTriggerIndex].inputs as WorkflowInput | undefined,
-          pageTriggerIndex,
+          triggers[formTriggerIndex].inputs as WorkflowInput | undefined,
+          formTriggerIndex,
           model
         )),
   ];

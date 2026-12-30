@@ -25,6 +25,7 @@ import {
   formNoDataToApiNoData,
   formRecoveryToApiRecovery,
 } from '../../form/utils/lifecycle_mappers';
+import { formReasonToApiReason } from '../../form/utils/reason_mappers';
 import type { FormValues } from '../../form/types';
 
 export const composeFormToCreateRequest = (
@@ -34,6 +35,7 @@ export const composeFormToCreateRequest = (
   const artifacts = mapArtifacts(mergeArtifactsByType(formValues));
   const recovery = formRecoveryToApiRecovery(formValues);
   const noData = formNoDataToApiNoData(formValues);
+  const reason = formReasonToApiReason(formValues);
 
   return {
     kind: formValues.kind,
@@ -46,6 +48,7 @@ export const composeFormToCreateRequest = (
         : {}),
       ...(builderType ? { builder: { type: builderType } } : {}),
     },
+    ...(reason ? { reason } : {}),
     time_field: formValues.timeField,
     schedule: { every: formValues.schedule.every, lookback: formValues.schedule.lookback },
     query: ruleQueryToApiQuery(formValues.query),
@@ -82,7 +85,7 @@ export const mapYamlFormValuesToComposeFormValues = (parsed: FormValues): FormVa
   ...splitArtifactsByType(parsed.artifacts),
 });
 
-export const mapRuleToComposeFormValues = (rule: RuleResponse): FormValues => {
+export const mapRuleToComposeFormValues = (rule: RuleResponse | CreateRuleData): FormValues => {
   const stateTransition = rule.state_transition
     ? apiStateTransitionToFormStateTransition(rule.state_transition)
     : undefined;
@@ -92,14 +95,15 @@ export const mapRuleToComposeFormValues = (rule: RuleResponse): FormValues => {
     metadata: {
       name: rule.metadata.name,
       description: rule.metadata.description,
-      enabled: rule.enabled,
+      enabled: rule.enabled ?? true,
       tags: rule.metadata.tags,
       routingTags: rule.metadata.routing_tags,
     },
+    ...(rule.reason ? { reason: rule.reason } : {}),
     timeField: rule.time_field,
     schedule: {
       every: rule.schedule.every,
-      lookback: rule.schedule.lookback ?? '1m',
+      lookback: rule.schedule.lookback ?? rule.schedule.every,
     },
     query: apiQueryToFormQuery(rule.query),
     recovery: apiRecoveryToFormRecovery(rule.recovery),

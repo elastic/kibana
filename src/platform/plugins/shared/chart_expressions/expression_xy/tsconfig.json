@@ -23,7 +23,6 @@
     "@kbn/embeddable-plugin",
     "@kbn/i18n-react",
     "@kbn/test-jest-helpers",
-    "@kbn/datemath",
     "@kbn/chart-icons",
     "@kbn/ui-theme",
     "@kbn/analytics",
@@ -42,9 +41,7 @@
     "@kbn/field-formats-common",
     "@kbn/visualizations-common",
     "@kbn/ui-actions-plugin",
-    "@kbn/css-utils",
     "@kbn/palettes-components",
-    "@kbn/visualizations-components"
   ],
   "exclude": [
     "target/**/*",

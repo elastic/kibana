@@ -8,24 +8,11 @@ import type { ObservablePost } from '../types/api';
 import { DEFAULT_OBSERVABLE_TYPES } from './default_observable_types';
 import { getObservableDedupeKey } from './get_observable_dedupe_key';
 import {
-  getIPType,
   getObservablesFromEcs,
   MAX_VALUE_LENGTH_FOR_PATTERN,
   processObservable,
 } from './get_observables_from_ecs';
 import { resolveObservableTypes } from './resolve_observable_types';
-
-describe('getIPType', () => {
-  it('should return IPV4 for a valid IPv4 address', () => {
-    expect(getIPType('192.168.1.1')).toBe('IPV4');
-  });
-  it('should return IPV6 for a valid IPv6 address', () => {
-    expect(getIPType('2001:0db8:85a3:0000:0000:8a2e:0370:7334')).toBe('IPV6');
-  });
-  it('should return IPV6 for a valid IPv6 address with a port', () => {
-    expect(getIPType('2001:0db8:85a3:0000:0000:8a2e:0370:7334:80')).toBe('IPV6');
-  });
-});
 
 describe('processObservable', () => {
   it('should add an observable to the map', () => {

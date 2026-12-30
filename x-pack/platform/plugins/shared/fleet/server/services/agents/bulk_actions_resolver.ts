@@ -198,7 +198,8 @@ export class BulkActionsResolver {
 
   /**
    * `maxRetryAttempts` caps the backoff, for a caller with less time than the default budget takes
-   * — the default sleeps 2+4+8+16+32s, longer than a check task's 1m timeout.
+   * — the default is at least 2+4+8+16+32s, up to twice that with jitter, longer than a check
+   * task's 1m timeout.
    */
   public async removeIfExists(taskId: string, options: { maxRetryAttempts?: number } = {}) {
     const logger = appContextService.getLogger();

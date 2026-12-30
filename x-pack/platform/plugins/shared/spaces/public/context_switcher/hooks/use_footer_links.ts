@@ -4,7 +4,6 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import useMountedState from 'react-use/lib/useMountedState';
 
@@ -47,17 +46,19 @@ const SPACE_SOLUTION_TARGETS: Record<string, GetStartedTarget> = {
   classic: { appId: HOME_APP_ID },
 };
 
+interface UseFooterLinksProps {
+  activeSpaceSolution?: Space['solution'];
+  application: CoreStart['application'];
+  cloud?: CloudStart;
+  isServerless?: boolean;
+}
+
 export const useFooterLinks = ({
   application,
   cloud,
   isServerless,
   activeSpaceSolution,
-}: {
-  application: CoreStart['application'];
-  cloud?: CloudStart;
-  isServerless?: boolean;
-  activeSpaceSolution?: Space['solution'];
-}): LinksListItem[] => {
+}: UseFooterLinksProps): LinksListItem[] => {
   const [usersAndRolesUrl, setUsersAndRolesUrl] = useState<string | undefined>(undefined);
 
   const canAccessApp = useCallback(

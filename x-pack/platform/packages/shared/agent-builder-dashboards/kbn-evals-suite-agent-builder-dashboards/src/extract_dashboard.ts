@@ -217,10 +217,6 @@ const getStepFailures = ({ results }: Step, call: number): DashboardFailure[] =>
       call,
     }));
 
-/** Failures every `generate_dashboard` call reported. */
-export const getDashboardFailures = (steps: Step[]): DashboardFailure[] =>
-  getGenerateDashboardSteps(steps).flatMap(getStepFailures);
-
 const CONTROL_FAILURE_KIND = 'control';
 
 /** A control failure, with the field of the failed control when it has one. */

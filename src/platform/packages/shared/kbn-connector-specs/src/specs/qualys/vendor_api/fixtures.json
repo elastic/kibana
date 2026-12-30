@@ -1,0 +1,8 @@
+{
+  "launchScan": {
+    "input": { "ip": "10.0.0.1", "optionId": "123456" }
+  },
+  "listVulnerabilities": {
+    "queries": [{ "method": "POST", "path": "/api/4.0/fo/knowledge_base/vuln/?action=list" }]
+  }
+}

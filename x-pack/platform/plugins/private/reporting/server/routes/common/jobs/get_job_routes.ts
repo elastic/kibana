@@ -49,6 +49,7 @@ export const commonJobsRouteHandlerFactory = (
 
     return jobManagementPreRouting(
       reporting,
+      req,
       res,
       docId,
       user,
@@ -103,6 +104,7 @@ export const commonJobsRouteHandlerFactory = (
 
     return jobManagementPreRouting(
       reporting,
+      req,
       res,
       docId,
       user,

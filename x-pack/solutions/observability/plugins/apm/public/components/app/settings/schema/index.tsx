@@ -12,7 +12,8 @@ import moment from 'moment';
 import { useLocalStorage } from '../../../../hooks/use_local_storage';
 import { SchemaOverview } from './schema_overview';
 import { ConfirmSwitchModal } from './confirm_switch_modal';
-import { FETCH_STATUS, useFetcher } from '../../../../hooks/use_fetcher';
+import { FETCHER_OPERATION_IDS } from '../../../../hooks/fetcher_operation_ids';
+import { FETCH_STATUS, isFailure, isPending, useFetcher } from '../../../../hooks/use_fetcher';
 import { useApmPluginContext } from '../../../../context/apm_plugin/use_apm_plugin_context';
 import { getApmInternalServices } from '../../../../plugin';
 import {
@@ -44,11 +45,13 @@ export function Schema() {
     refetch,
     data = {} as FleetMigrationCheckResponse,
     status,
+    error,
   } = useFetcher((callApi) => callApi('GET /internal/apm/fleet/migration_check'), [], {
     preservePreviousData: false,
+    showToastOnError: false,
+    operationId: FETCHER_OPERATION_IDS.FETCH_SCHEMA_MIGRATION_CHECK,
     useLegacyCallApmApi: true,
   });
-  const isLoading = status !== FETCH_STATUS.SUCCESS;
   const cloudApmMigrationEnabled = !!data.cloud_apm_migration_enabled;
   const hasCloudAgentPolicy = !!data.has_cloud_agent_policy;
   const cloudApmPackagePolicy = data.cloud_apm_package_policy;
@@ -83,7 +86,10 @@ export function Schema() {
         }}
         isMigrating={isMigrating}
         isMigrated={hasCloudApmPackagePolicy}
-        isLoading={isLoading}
+        isLoading={isPending(status)}
+        hasError={isFailure(status)}
+        errorMessage={error?.body?.message ?? error?.message}
+        onRetry={refetch}
         isLoadingConfirmation={isLoadingConfirmation}
         cloudApmMigrationEnabled={cloudApmMigrationEnabled}
         hasCloudAgentPolicy={hasCloudAgentPolicy}

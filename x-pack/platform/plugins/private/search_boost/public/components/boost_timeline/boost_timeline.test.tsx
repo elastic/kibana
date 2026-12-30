@@ -50,4 +50,35 @@ describe('BoostTimeline', () => {
 
     expect(await screen.findByRole('tooltip')).toHaveTextContent('2–5,000 boost');
   });
+
+  it('shows no sizes unless they are passed in', () => {
+    render(<BoostTimeline profile={profile} />);
+
+    expect(screen.queryByTestId('searchBoostTimeline-period-recent-size')).not.toBeInTheDocument();
+  });
+
+  it('shows the data in each period below its name', () => {
+    render(
+      <BoostTimeline
+        profile={profile}
+        sizes={{ recent: 12_884_901_888, standard: 1_572_864, background: 0 }}
+      />
+    );
+
+    expect(screen.getByTestId('searchBoostTimeline-period-recent-size')).toHaveTextContent('12 GB');
+    expect(screen.getByTestId('searchBoostTimeline-period-standard-size')).toHaveTextContent(
+      '1.5 MB'
+    );
+    expect(screen.getByTestId('searchBoostTimeline-period-background-size')).toHaveTextContent(
+      '0 B'
+    );
+  });
+
+  it('shows a dash for each period that has no size', () => {
+    render(<BoostTimeline profile={profile} sizes={{ recent: 1_048_576 }} />);
+
+    expect(screen.getByTestId('searchBoostTimeline-period-recent-size')).toHaveTextContent('1 MB');
+    expect(screen.getByTestId('searchBoostTimeline-period-standard-size')).toHaveTextContent('—');
+    expect(screen.getByTestId('searchBoostTimeline-period-background-size')).toHaveTextContent('—');
+  });
 });

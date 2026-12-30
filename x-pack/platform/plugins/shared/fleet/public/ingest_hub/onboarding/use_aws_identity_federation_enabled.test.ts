@@ -6,7 +6,7 @@
  */
 
 import { renderHook } from '@testing-library/react';
-import { AWS_IDENTITY_FEDERATION_ENABLED_FLAG } from '../../../common';
+import { AWS_IDENTITY_FEDERATION_ENABLED_FLAG } from '../../../common/constants/cloud_connector';
 import { useAwsIdentityFederationEnabled } from './use_aws_identity_federation_enabled';
 
 const mockUseBooleanValue = jest.fn();

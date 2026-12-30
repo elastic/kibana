@@ -39,10 +39,6 @@ const FLEET_RESOLVE_DEPENDENCIES_LOCK_ID = 'fleet-resolve-package-dependencies';
 export async function stepResolveDependencies(context: InstallContext) {
   const { logger } = context;
 
-  if (appContextService.getExperimentalFeatures().enableResolveDependencies !== true) {
-    return;
-  }
-
   const stepBody = async () => {
     await withPackageSpan('Resolving dependencies', async () => {
       // Check installed packages are compatible with dependencies of package to be installed
@@ -150,6 +146,7 @@ export async function stepResolveDependencies(context: InstallContext) {
                 force: true,
                 prerelease: isPrerelease,
                 installedAsDependencyOf: parentRef,
+                skipAssetVerification: context.skipAssetVerification,
               });
               completed.push({ dependency });
             }
@@ -228,6 +225,8 @@ async function rollbackDependencyInstalls(
           spaceId: context.spaceId,
           force: true,
           prerelease: isPrerelease,
+          // Restoring the previous version must not fail on asset verification.
+          skipAssetVerification: true,
         });
         logger.info(
           `stepResolveDependencies: rolled back update of ${dependency.name} to ${dependency.previousVersion}`

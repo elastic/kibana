@@ -6,7 +6,7 @@
  */
 
 import { renderHook } from '@testing-library/react';
-import { useKibana as mockUseKibana } from '../../lib/kibana/__mocks__';
+import { useKibana } from '../../lib/kibana';
 import { kpiHostMetricLensAttributes } from './lens_attributes/hosts/kpi_host_metric';
 import { useAddToExistingCase } from './use_add_to_existing_case';
 import {
@@ -19,7 +19,7 @@ import { LENS_ATTACHMENT_TYPE } from '@kbn/cases-plugin/common';
 jest.mock('../../lib/kibana');
 
 describe('useAddToExistingCase', () => {
-  const mockedUseKibana = mockUseKibana();
+  const mockedUseKibana = (useKibana as jest.Mock)();
   const mockCanUseCases = jest.fn();
   const mockUseCasesAddToExistingCaseModal = jest.fn().mockReturnValue({
     open: jest.fn(),

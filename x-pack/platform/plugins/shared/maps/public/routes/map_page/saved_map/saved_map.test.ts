@@ -30,6 +30,7 @@ jest.mock('../../../licensed_features', () => ({
 
 import { SavedMap } from './saved_map';
 import { getMapCenter, getMapZoom } from '../../../selectors/map_selectors';
+import { setQuery } from '../../../actions';
 import type { MapByValueState } from '../../../../common/embeddable/types';
 
 describe('SavedMap.whenReady adhoc data views', () => {
@@ -106,6 +107,36 @@ describe('SavedMap.save', () => {
       expect.objectContaining({ text: 'Cannot save ad hoc data view without `id`' })
     );
     expect(savedMap.getAttributes().title).toBe('test map');
+  });
+});
+
+describe('SavedMap._serializeAttributes filters', () => {
+  const appFilter = {
+    meta: { key: 'host.name', type: 'phrase', params: { query: 'a' }, disabled: false },
+    query: { match_phrase: { 'host.name': 'a' } },
+    $state: { store: 'appState' },
+  };
+  const pinnedFilter = {
+    meta: { key: 'host.os', type: 'phrase', params: { query: 'b' }, disabled: false },
+    query: { match_phrase: { 'host.os': 'b' } },
+    $state: { store: 'globalState' },
+  };
+
+  test('should not pass pinned filters to the REST API', async () => {
+    const savedMap = new SavedMap({
+      mapEmbeddableState: {
+        attributes: { title: 'test map' } as MapByValueState['attributes'],
+      },
+    });
+    await savedMap.whenReady();
+    await savedMap
+      .getStore()
+      .dispatch<any>(setQuery({ filters: [appFilter, pinnedFilter] as any }));
+
+    const { filters } = await (savedMap as any)._serializeAttributes();
+
+    expect(filters).toHaveLength(1);
+    expect(filters[0].condition).toEqual({ field: 'host.name', operator: 'is', value: 'a' });
   });
 });
 

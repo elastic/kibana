@@ -31,7 +31,8 @@ export function OpenInDiscoverButton({
   return (
     <EuiToolTip content={tooltip} disableScreenReaderOutput>
       <EuiButtonIcon
-        iconType="discoverApp"
+        // The 16px glyph, which matches the tiles' info icon; `discoverApp` fills its whole box.
+        iconType="productDiscover"
         size="xs"
         color="text"
         href={href}

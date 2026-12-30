@@ -8,15 +8,18 @@
  */
 import { RunWithCommands } from '@kbn/dev-cli-runner';
 import { cli as reportingCLI } from '@kbn/scout-reporting';
+import { pickCmd } from './pick';
 import { updateTestConfigManifests } from './manifests';
 import { startServerCmd } from './start_server';
 import { runTestsCmd } from './run_tests';
+import { runUpgradeTestsCmd } from './run_upgrade_tests';
 import { runPlaywrightTestCheckCmd } from './run_playwright_test_check';
 import { discoverPlaywrightConfigsCmd } from './config_discovery';
 import { resolveTestingScopeCmd } from './resolve_testing_scope';
 import { createTestTracks } from './create_test_tracks';
 import { generateCmd } from './generate';
 import { auditCmd } from './audit';
+import { doctorCmd } from './doctor';
 
 export async function run() {
   await new RunWithCommands(
@@ -24,8 +27,10 @@ export async function run() {
       description: 'Scout CLI',
     },
     [
+      pickCmd,
       startServerCmd,
       runTestsCmd,
+      runUpgradeTestsCmd,
       runPlaywrightTestCheckCmd,
       discoverPlaywrightConfigsCmd,
       resolveTestingScopeCmd,
@@ -38,6 +43,7 @@ export async function run() {
       updateTestConfigManifests,
       generateCmd,
       auditCmd,
+      doctorCmd,
     ]
   ).execute();
 }

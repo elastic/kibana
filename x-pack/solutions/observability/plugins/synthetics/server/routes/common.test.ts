@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { fromKueryExpression } from '@kbn/es-query';
 import {
+  getProjectIdKqlFilter,
   getSavedObjectKqlFilter,
   getScheduleKqlFilter,
   parseArrayFilters,
@@ -114,6 +116,47 @@ describe('getSavedObjectKqlFilter', () => {
     expect(getSavedObjectKqlFilter({ field: 'tags', values: ['"apm', 'synthetics'] })).toBe(
       'synthetics-monitor-multi-space.attributes.tags:("\\"apm" OR "synthetics")'
     );
+  });
+
+  it('treats "All" as a literal when treatAllAsWildcard is false', () => {
+    expect(getSavedObjectKqlFilter({ field: 'journey_id', values: ['All'] })).toBeUndefined();
+    expect(
+      getSavedObjectKqlFilter({
+        field: 'journey_id',
+        values: ['All'],
+        treatAllAsWildcard: false,
+      })
+    ).toBe('synthetics-monitor-multi-space.attributes.journey_id:("All")');
+  });
+});
+
+describe('getProjectIdKqlFilter', () => {
+  it.each([
+    ['plain name', 'my-project'],
+    [
+      'quotes and KQL operators',
+      'a" or synthetics-monitor-multi-space.attributes.project_id: * or synthetics-monitor-multi-space.attributes.project_id: "b',
+    ],
+    ['backslash before quote', 'a\\" OR * OR "b'],
+    ['wildcards and special characters', "* ? (AND NOT) : \\ ` '"],
+    ['literal All', 'All'],
+    ['empty string', ''],
+  ])('parses %s as a single literal project_id equality node', (_label, projectId) => {
+    const filter = getProjectIdKqlFilter(projectId);
+    const ast = fromKueryExpression(filter);
+
+    expect(ast).toEqual({
+      type: 'function',
+      function: 'is',
+      arguments: [
+        {
+          type: 'literal',
+          value: 'synthetics-monitor-multi-space.attributes.project_id',
+          isQuoted: false,
+        },
+        { type: 'literal', value: projectId, isQuoted: true },
+      ],
+    });
   });
 });
 

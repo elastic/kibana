@@ -9,15 +9,15 @@ import { useMemo } from 'react';
 import { useQuery } from '@kbn/react-query';
 import type { CoreStart } from '@kbn/core/public';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { epmRouteService } from '../../../../../../common/services/routes';
+import type { GetBulkAssetsResponse } from '../../../../../../common/types/rest_spec/epm';
+import type { EsAssetReference } from '../../../../../../common/types/models/epm';
+import { ElasticsearchAssetType } from '../../../../../../common/types/models/epm';
 import {
-  epmRouteService,
-  type GetBulkAssetsResponse,
-  type EsAssetReference,
-  ElasticsearchAssetType,
   displayedAssetTypes,
   displayedAssetTypesLookup,
-} from '../../../../../../common';
-import { AssetTitleMap } from '../../../../..';
+} from '../../../../../../common/constants/epm';
+import { AssetTitleMap } from '../../../../../applications/integrations/sections/epm/constants';
 
 export interface InstalledAsset {
   id: string;

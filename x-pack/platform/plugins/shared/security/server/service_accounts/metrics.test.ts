@@ -13,16 +13,20 @@ import { UIAM_ERROR_CODES } from '@kbn/core-security-server';
 
 import { ServiceAccountExchangeRefusedError } from './exchange_refused_error';
 import {
+  getBindingCheckErrorType,
+  getBindingFailureType,
   getOperationErrorType,
   getTokenExchangeErrorType,
+  markBindingFailure,
   ServiceAccountsMetrics,
+  toRegisteredWorkload,
 } from './metrics';
 import { ServiceAccountTokenExchangeError } from './token_exchange_error';
 import { securityMock } from '../mocks';
 
 const createMeter = () => {
   const instruments = new Map<string, { add: jest.Mock; record: jest.Mock }>();
-  const create = jest.fn((name: string) => {
+  const create = jest.fn((name: string, _options?: unknown) => {
     const instrument = { add: jest.fn(), record: jest.fn() };
     instruments.set(name, instrument);
     return instrument;
@@ -35,7 +39,8 @@ const createMeter = () => {
     }
     return instrument;
   };
-  return { meter, get };
+  const options = (name: string) => create.mock.calls.find(([created]) => created === name)?.[1];
+  return { meter, get, options };
 };
 
 const exchangeError = (
@@ -59,9 +64,28 @@ describe('ServiceAccountsMetrics', () => {
       'kibana.security.service_accounts.token_exchange.duration',
       'kibana.security.service_accounts.assume.count',
       'kibana.security.service_accounts.assume.duration',
+      'kibana.security.service_accounts.credential_refresh.count',
+      'kibana.security.service_accounts.workload_bindings.integrity.failure.count',
+      'kibana.security.service_accounts.execution.exchange_attempts',
+      'kibana.security.service_accounts.workload_bindings.bulk.size',
     ]) {
       expect(meter.get(name)).toBeDefined();
     }
+  });
+
+  it('gives the integer histograms buckets that tell the counts that matter apart', () => {
+    const boundaries = (name: string): number[] =>
+      (meter.options(name) as { advice: { explicitBucketBoundaries: number[] } }).advice
+        .explicitBucketBoundaries;
+    // A boundary is the inclusive upper end of its bucket.
+    const bucketOf = (bounds: number[], value: number) => bounds.findIndex((b) => value <= b);
+
+    const attempts = boundaries('kibana.security.service_accounts.execution.exchange_attempts');
+    expect(bucketOf(attempts, 1)).not.toBe(bucketOf(attempts, 2));
+
+    const bulk = boundaries('kibana.security.service_accounts.workload_bindings.bulk.size');
+    expect(new Set([0, 1, 2, 999, 1000].map((size) => bucketOf(bulk, size))).size).toBe(5);
+    expect(bucketOf(bulk, 1000)).toBe(bulk.length - 1);
   });
 
   describe('#recordOperation', () => {
@@ -94,6 +118,124 @@ describe('ServiceAccountsMetrics', () => {
         'error.type': '403',
       });
     });
+
+    it.each([true, false])('says whether a successful unbind was a no-op: %s', (noop) => {
+      serviceAccountsMetrics.recordOperation({
+        operation: 'workload_unbind',
+        backend: 'uiam',
+        workload: { pluginId: 'alerting', workloadType: 'rule' },
+        noop,
+      });
+
+      expect(count()).toHaveBeenCalledWith(1, {
+        'kibana.service_account.operation': 'workload_unbind',
+        'kibana.service_account.backend': 'uiam',
+        'kibana.plugin.id': 'alerting',
+        'kibana.service_account.workload.type': 'rule',
+        'kibana.service_account.operation.noop': noop,
+        outcome: 'success',
+      });
+    });
+  });
+
+  describe('#recordCredentialRefresh', () => {
+    const count = () => meter.get('kibana.security.service_accounts.credential_refresh.count').add;
+    const workload = { pluginId: 'alerting', workloadType: 'rule' };
+
+    it.each(['failed', 'refused'] as const)('records the error type of a %s renewal', (result) => {
+      serviceAccountsMetrics.recordCredentialRefresh({
+        backend: 'stack',
+        workload,
+        trigger: 'reauthenticate',
+        result,
+        errorType: 'binding_unavailable',
+      });
+
+      expect(count()).toHaveBeenCalledWith(1, {
+        'kibana.service_account.backend': 'stack',
+        'kibana.plugin.id': 'alerting',
+        'kibana.service_account.workload.type': 'rule',
+        'kibana.service_account.credential_refresh.trigger': 'reauthenticate',
+        'kibana.service_account.credential_refresh.result': result,
+        'error.type': 'binding_unavailable',
+      });
+    });
+
+    it.each(['minted', 'joined', 'reused', 'backoff', 'latched'] as const)(
+      'records a %s renewal without an error type',
+      (result) => {
+        serviceAccountsMetrics.recordCredentialRefresh({
+          backend: 'uiam',
+          workload,
+          trigger: 'self_call',
+          result,
+          errorType: '_OTHER',
+        });
+
+        expect(count()).toHaveBeenCalledWith(1, {
+          'kibana.service_account.backend': 'uiam',
+          'kibana.plugin.id': 'alerting',
+          'kibana.service_account.workload.type': 'rule',
+          'kibana.service_account.credential_refresh.trigger': 'self_call',
+          'kibana.service_account.credential_refresh.result': result,
+        });
+      }
+    );
+
+    it('records a request created for no workload without workload attributes', () => {
+      serviceAccountsMetrics.recordCredentialRefresh({
+        backend: 'uiam',
+        trigger: 'self_call',
+        result: 'reused',
+      });
+
+      expect(count()).toHaveBeenCalledWith(1, {
+        'kibana.service_account.backend': 'uiam',
+        'kibana.service_account.credential_refresh.trigger': 'self_call',
+        'kibana.service_account.credential_refresh.result': 'reused',
+      });
+    });
+  });
+
+  it('counts a binding read that failed integrity verification', () => {
+    serviceAccountsMetrics.recordBindingIntegrityFailure({
+      workload: { pluginId: 'alerting', workloadType: 'rule' },
+      reason: 'canary_missing',
+      reader: 'reaper',
+    });
+
+    expect(
+      meter.get('kibana.security.service_accounts.workload_bindings.integrity.failure.count').add
+    ).toHaveBeenCalledWith(1, {
+      'kibana.plugin.id': 'alerting',
+      'kibana.service_account.workload.type': 'rule',
+      'kibana.service_account.binding.integrity.reason': 'canary_missing',
+      'kibana.service_account.binding.integrity.reader': 'reaper',
+    });
+  });
+
+  it('records the exchange attempts of one scoped request', () => {
+    serviceAccountsMetrics.recordExchangeAttempts({
+      backend: 'stack',
+      workload: { pluginId: 'alerting', workloadType: 'rule' },
+      attempts: 3,
+    });
+
+    expect(
+      meter.get('kibana.security.service_accounts.execution.exchange_attempts').record
+    ).toHaveBeenCalledWith(3, {
+      'kibana.service_account.backend': 'stack',
+      'kibana.plugin.id': 'alerting',
+      'kibana.service_account.workload.type': 'rule',
+    });
+  });
+
+  it('records the size of a bulk binding update by plugin only', () => {
+    serviceAccountsMetrics.recordBindingBulkSize({ pluginId: 'alerting', size: 0 });
+
+    expect(
+      meter.get('kibana.security.service_accounts.workload_bindings.bulk.size').record
+    ).toHaveBeenCalledWith(0, { 'kibana.plugin.id': 'alerting' });
   });
 
   it('counts a rollback failure by the resource left behind', () => {
@@ -266,6 +408,56 @@ describe('getTokenExchangeErrorType', () => {
     expect(getTokenExchangeErrorType(Boom.forbidden())).toBe('exchange_refused');
     expect(getTokenExchangeErrorType(Boom.internal())).toBe('_OTHER');
     expect(getTokenExchangeErrorType(new Error('unexpected'))).toBe('_OTHER');
+  });
+});
+
+describe('toRegisteredWorkload', () => {
+  const workloadTypes = {
+    getWorkloadTypeName: (pluginId: string, workloadType: string) =>
+      pluginId === 'alerting' && workloadType === 'rule' ? 'Alerting rule' : undefined,
+  };
+
+  it('keeps a registered pair', () => {
+    expect(
+      toRegisteredWorkload(workloadTypes, { pluginId: 'alerting', workloadType: 'rule' })
+    ).toEqual({ pluginId: 'alerting', workloadType: 'rule' });
+  });
+
+  it.each([
+    ['an unknown plugin', { pluginId: 'unknown', workloadType: 'rule' }],
+    ['an unknown type of a known plugin', { pluginId: 'alerting', workloadType: 'unknown' }],
+  ])('records %s as other in both attributes', (_name, workload) => {
+    expect(toRegisteredWorkload(workloadTypes, workload)).toEqual({
+      pluginId: '_OTHER',
+      workloadType: '_OTHER',
+    });
+  });
+});
+
+describe('markBindingFailure', () => {
+  it('names the reason of the error it marks, and of no other', () => {
+    const marked = markBindingFailure(Boom.forbidden(), 'account_mismatch');
+
+    expect(getBindingFailureType(marked)).toBe('account_mismatch');
+    expect(getBindingFailureType(Boom.forbidden())).toBeUndefined();
+    expect(getBindingFailureType(undefined)).toBeUndefined();
+    expect(getBindingFailureType('account_mismatch')).toBeUndefined();
+  });
+});
+
+describe('getBindingCheckErrorType', () => {
+  it('keeps the reason a check marked, terminal or not', () => {
+    const error = markBindingFailure(Boom.forbidden(), 'binding_integrity');
+    expect(getBindingCheckErrorType(error, { terminal: true })).toBe('binding_integrity');
+    expect(getBindingCheckErrorType(error, { terminal: false })).toBe('binding_integrity');
+  });
+
+  it('tells an unmarked failure for now from an unmarked refusal, whatever its status', () => {
+    expect(getBindingCheckErrorType(Boom.serverUnavailable(), { terminal: false })).toBe(
+      'binding_unavailable'
+    );
+    expect(getBindingCheckErrorType(Boom.forbidden(), { terminal: true })).toBe('_OTHER');
+    expect(getBindingCheckErrorType(Boom.notFound(), { terminal: true })).toBe('_OTHER');
   });
 });
 

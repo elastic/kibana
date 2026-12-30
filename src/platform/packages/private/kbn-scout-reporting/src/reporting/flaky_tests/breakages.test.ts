@@ -12,6 +12,7 @@ import {
   chanceOfFailingInARow,
   describeBreakage,
   findBreakages,
+  unrecoveredDaysByScope,
   type BuildOutcome,
   type SetupBuilds,
 } from './breakages';
@@ -186,5 +187,45 @@ describe('describeBreakage', () => {
     expect(describeBreakage(breakage)).toBe(
       `5 builds in a row failing every attempt on main (#113450 to #113454) in ${SETUP}`
     );
+  });
+});
+
+describe('unrecoveredDaysByScope', () => {
+  const build = (buildNumber: number, outcome: BuildOutcome, failedDaysAgo?: number[]) => ({
+    buildId: `build-${buildNumber}`,
+    buildNumber,
+    outcome,
+    ranAt: new Date('2026-10-01T00:00:00.000Z'),
+    ...(failedDaysAgo ? { failedDaysAgo } : {}),
+  });
+
+  it('lists the days of the builds no retry rescued, per branch and pipeline judged on its own', () => {
+    const days = unrecoveredDaysByScope([
+      {
+        branch: 'main',
+        setup: SETUP,
+        builds: [
+          build(1, 'failed', [0]),
+          build(2, 'recovered', [1]),
+          // the retry failed the day after the first attempt: both days count
+          build(3, 'failed', [2, 3]),
+          build(4, 'failed', [0]),
+        ],
+      },
+      // another setup on the same branch adds to its days
+      { branch: 'main', setup: 'other', builds: [build(5, 'failed', [6])] },
+      {
+        branch: 'main',
+        pipeline: 'kibana-fips',
+        setup: 'fips',
+        builds: [build(6, 'recovered', [4, 5])],
+      },
+    ]);
+
+    expect([...days]).toEqual([
+      ['main', [0, 2, 3, 6]],
+      // a test only rescued by retries there has none
+      ['main\nkibana-fips', []],
+    ]);
   });
 });

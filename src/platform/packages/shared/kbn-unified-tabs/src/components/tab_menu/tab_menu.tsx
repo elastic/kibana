@@ -41,7 +41,8 @@ export const TabMenu: React.FC<TabMenuProps> = ({
   const contextMenuPopoverId = useGeneratedHtmlId();
 
   const menuButtonLabel = i18n.translate('unifiedTabs.tabMenuButton', {
-    defaultMessage: 'Actions',
+    defaultMessage: 'Actions for {tabLabel}',
+    values: { tabLabel: item.label },
   });
 
   const closePopover = useCallback(() => {

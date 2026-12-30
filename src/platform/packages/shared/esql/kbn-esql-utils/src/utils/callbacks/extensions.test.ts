@@ -7,7 +7,27 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { analyzeSourceQuery } from './extensions';
+import { httpServiceMock } from '@kbn/core/public/mocks';
+import { REGISTRY_EXTENSIONS_ROUTE } from '@kbn/esql-types';
+import { analyzeSourceQuery, getEditorExtensions } from './extensions';
+
+describe('getEditorExtensions', () => {
+  it('encodes the normalized query once and forwards the abort signal', async () => {
+    const http = httpServiceMock.createStartContract();
+    const result = { recommendedFields: [], recommendedQueries: [] };
+    http.get.mockResolvedValue(result);
+    const { signal } = new AbortController();
+
+    await expect(
+      getEditorExtensions(http, 'FROM logs-*,metrics-* | LIMIT 5', 'classic', signal)
+    ).resolves.toEqual(result);
+
+    expect(http.get).toHaveBeenCalledWith(
+      `${REGISTRY_EXTENSIONS_ROUTE}classic/FROM%20logs-*%2Cmetrics-*`,
+      { signal }
+    );
+  });
+});
 
 describe('analyzeSourceQuery', () => {
   it('returns undefined for an empty query', () => {

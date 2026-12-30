@@ -11,6 +11,7 @@ import type {
   SavedObjectsClientContract,
 } from '@kbn/core/server';
 import type { SavedObject } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 
 import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 
@@ -161,6 +162,18 @@ class DownloadSourceService {
     };
   }
 
+  private async throwIfIdAlreadyExists(id: string) {
+    try {
+      await this.soClient.get(DOWNLOAD_SOURCE_SAVED_OBJECT_TYPE, id);
+    } catch (err) {
+      if (SavedObjectsErrorHelpers.isNotFoundError(err)) {
+        return;
+      }
+      throw err;
+    }
+    throw SavedObjectsErrorHelpers.createConflictError(DOWNLOAD_SOURCE_SAVED_OBJECT_TYPE, id);
+  }
+
   public async create(
     soClient: SavedObjectsClientContract,
     esClient: ElasticsearchClient,
@@ -202,6 +215,12 @@ class DownloadSourceService {
 
     // default should be only one
     if (data.is_default) {
+      // Fail with the same conflict soClient.create would raise before the current default is
+      // demoted, otherwise a rejected create would leave Fleet without a default download source.
+      if (options?.id && !options.overwrite) {
+        await this.throwIfIdAlreadyExists(options.id);
+      }
+
       const defaultDownloadSourceId = await this.getDefaultDownloadSourceId();
 
       if (defaultDownloadSourceId) {

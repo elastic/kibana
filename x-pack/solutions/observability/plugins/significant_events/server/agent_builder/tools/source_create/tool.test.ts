@@ -91,7 +91,7 @@ describe('source_create tool', () => {
   });
 
   it('relays the reason a query is refused', async () => {
-    const create = jest.fn().mockRejectedValue(Boom.badRequest('Query must start with FROM or TS'));
+    const create = jest.fn().mockRejectedValue(Boom.badRequest('Query must start with FROM'));
 
     const result = await createTool({ create }).handler(params, createMockToolContext());
 
@@ -99,7 +99,7 @@ describe('source_create tool', () => {
       results: [
         {
           type: 'error',
-          data: { message: 'Failed to create source: Query must start with FROM or TS' },
+          data: { message: 'Failed to create source: Query must start with FROM' },
         },
       ],
     });

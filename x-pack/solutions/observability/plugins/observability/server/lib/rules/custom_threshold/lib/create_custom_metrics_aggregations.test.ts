@@ -231,7 +231,7 @@ describe('createCustomMetricsAggregations', () => {
         '@timestamp'
       ) as Record<string, any>;
 
-      expect(aggregations._aggregatedValue_A.filter.bool.must).toEqual([
+      expect(aggregations._aggregatedValue_A.filters.filters.matched.bool.must).toEqual([
         { exists: { field: 'metric' } },
         filterQuery,
       ]);

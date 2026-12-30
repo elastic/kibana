@@ -25,7 +25,7 @@ import {
   type NodesInfo,
   type NodesVersionCompatibility,
 } from './nodes_version_compatibility';
-import { virtualClock } from './state_action_machine.test_helpers';
+import { virtualClock } from '@kbn/core-base-server-internal';
 
 const config: NodesVersionConfig = {
   kibanaVersion: '8.10.0',

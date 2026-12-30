@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Logger } from '@kbn/core/server';
+import type { Logger, SecurityServiceStart } from '@kbn/core/server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
@@ -19,12 +19,14 @@ import { getMcpToolType } from './mcp';
 export const getToolTypeDefinitions = ({
   workflowsManagement,
   security,
+  coreSecurity,
   actions,
   indexSearchDeps,
   logger,
 }: {
   workflowsManagement?: WorkflowsServerPluginSetup;
   security: SecurityPluginStart | undefined;
+  coreSecurity: SecurityServiceStart;
   actions: ActionsPluginStart;
   indexSearchDeps: IndexSearchToolTypeDeps;
   logger: Logger;
@@ -34,7 +36,7 @@ export const getToolTypeDefinitions = ({
     getEsqlToolType(),
     getIndexSearchToolType(indexSearchDeps),
     getWorkflowToolType({ workflowsManagement, security }),
-    getMcpToolType({ actions, logger }),
+    getMcpToolType({ actions, security: coreSecurity, logger }),
   ];
   return toolTypes;
 };

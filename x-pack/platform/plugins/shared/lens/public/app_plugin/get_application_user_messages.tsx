@@ -10,6 +10,7 @@ import { i18n } from '@kbn/i18n';
 import { RedirectAppLinks } from '@kbn/shared-ux-link-redirect-app';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { CoreStart } from '@kbn/core/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 import type { Dispatch } from '@reduxjs/toolkit';
 import { partition } from 'lodash';
 import type {
@@ -238,6 +239,12 @@ function getMissingIndexPatternsErrors(
         defaultMessage:
           'Could not find the {count, plural, one {data view} other {data views}}: {ids}',
         values: { count: missingIndexPatterns.length, ids: missingIndexPatterns.join(', ') },
+      }),
+      // Published as the blocking error of the embeddable, to let the panel tell missing data views apart
+      error: new SavedObjectNotFound({
+        type: 'index-pattern',
+        typeDisplayName: 'data view',
+        id: missingIndexPatterns.join(', '),
       }),
     },
   ];

@@ -6,23 +6,17 @@
  */
 
 import type {
-  Agent,
-  GetAgentsResponse,
   GetInfoResponse,
   GetPackagePoliciesResponse,
   CreateAgentPolicyResponse,
 } from '@kbn/fleet-plugin/common';
 import {
-  agentRouteService,
   epmRouteService,
   packagePolicyRouteService,
   API_VERSIONS,
   agentPolicyRouteService,
 } from '@kbn/fleet-plugin/common';
-import type {
-  PostAgentReassignResponse,
-  UpdateAgentPolicyResponse,
-} from '@kbn/fleet-plugin/common/types';
+import type { UpdateAgentPolicyResponse } from '@kbn/fleet-plugin/common/types';
 import type { IndexedFleetEndpointPolicyResponse } from '../../../../common/endpoint/data_loaders/index_fleet_endpoint_policy';
 import { request } from './common';
 
@@ -34,33 +28,6 @@ export const getEndpointIntegrationVersion = (): Cypress.Chainable<string> =>
       'elastic-api-version': API_VERSIONS.public.v1,
     },
   }).then((response) => response.body.item.version);
-
-export const getAgentByHostName = (hostname: string): Cypress.Chainable<Agent> =>
-  request<GetAgentsResponse>({
-    url: agentRouteService.getListPath(),
-    method: 'GET',
-    qs: {
-      kuery: `local_metadata.host.hostname: "${hostname}"`,
-    },
-    headers: {
-      'elastic-api-version': API_VERSIONS.public.v1,
-    },
-  }).then((response) => response.body.items[0]);
-
-export const reassignAgentPolicy = (
-  agentId: string,
-  agentPolicyId: string
-): Cypress.Chainable<Cypress.Response<PostAgentReassignResponse>> =>
-  request<PostAgentReassignResponse>({
-    url: agentRouteService.getReassignPath(agentId),
-    method: 'POST',
-    body: {
-      policy_id: agentPolicyId,
-    },
-    headers: {
-      'elastic-api-version': API_VERSIONS.public.v1,
-    },
-  });
 
 export const yieldEndpointPolicyRevision = (): Cypress.Chainable<number> =>
   request<GetPackagePoliciesResponse>({

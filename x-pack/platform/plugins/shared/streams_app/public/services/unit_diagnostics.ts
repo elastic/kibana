@@ -26,11 +26,28 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const PROCESSOR_POINTER = /^\/processors\/(\d+)(?:\/|$)/;
 const PROCESSOR_LOCATION_PREFIX = /^processors\.(\d+)(?:[.:\s]|$)/;
 
-const readProcessorIndex = (path: string | undefined, message: string): number | undefined => {
+/** The index in the unit as sent of the processor a diagnostic points at. */
+export const readProcessorIndex = (
+  path: string | undefined,
+  message: string
+): number | undefined => {
   const index = path
     ? PROCESSOR_POINTER.exec(path)?.[1]
     : PROCESSOR_LOCATION_PREFIX.exec(message)?.[1];
   return index === undefined ? undefined : Number(index);
+};
+
+// A destination is located the same way: `/destinations/0/config/1`, or a `destinations.0` prefix.
+const DESTINATION_POINTER = /^\/destinations\/(\d+)(?:\/|$)/;
+const DESTINATION_LOCATION_PREFIX = /^destinations\.(\d+)(?:[.:\s]|$)/;
+
+/** Whether a diagnostic points at the destination at `index` of the unit as sent. */
+export const pointsAtDestination = (
+  { path, message }: Pick<StreamsUnit.Diagnostic, 'path' | 'message'>,
+  index: number
+): boolean => {
+  const match = path ? DESTINATION_POINTER.exec(path) : DESTINATION_LOCATION_PREFIX.exec(message);
+  return match !== null && Number(match[1]) === index;
 };
 
 /** The diagnostics the streams unit route returns in the body of a rejected save. */
@@ -45,9 +62,12 @@ const readDiagnostics = (error: unknown): unknown[] => {
 };
 
 /** Maps diagnostics from the published processor order back to the staged processor IDs. */
-export const getProcessingDiagnostics = (error: unknown, staged: Unit): ProcessingDiagnostic[] => {
+export const traceProcessingDiagnostics = (
+  diagnostics: readonly unknown[],
+  staged: Unit
+): ProcessingDiagnostic[] => {
   const processors = toPublishedUnit(staged).unit.processors ?? [];
-  return readDiagnostics(error).flatMap((diagnostic) => {
+  return diagnostics.flatMap((diagnostic) => {
     if (!isRecord(diagnostic) || typeof diagnostic.message !== 'string') {
       return [];
     }
@@ -59,6 +79,9 @@ export const getProcessingDiagnostics = (error: unknown, staged: Unit): Processi
       : [];
   });
 };
+
+export const getProcessingDiagnostics = (error: unknown, staged: Unit): ProcessingDiagnostic[] =>
+  traceProcessingDiagnostics(readDiagnostics(error), staged);
 
 /** A distributor diagnostic from a failed save, traced back to a routing node and rule. */
 export interface RoutingDiagnostic extends Pick<StreamsUnit.Diagnostic, 'code' | 'message'> {
@@ -74,13 +97,14 @@ const PIPELINE_POINTER = /^\/pipelines\/(\d+)(?:\/config\/(\d+)(?:\/value\/(\d+)
 const PIPELINE_LOCATION_PREFIX =
   /^pipelines\.(\d+)(?:\.config\.(\d+)(?:\.value\.(\d+))?)?(?:[.:\s]|$)/;
 
-interface PipelineLocation {
+export interface PipelineLocation {
   pipelineIndex: number;
   entryIndex?: number;
   routeIndex?: number;
 }
 
-const readPipelineLocation = (
+/** The pipeline, and when there is one the config entry and route, a diagnostic points at in the unit as sent. */
+export const readPipelineLocation = (
   path: string | undefined,
   message: string
 ): PipelineLocation | undefined => {
@@ -96,7 +120,8 @@ const readPipelineLocation = (
   };
 };
 
-const isSameCondition = (left: RouteRule, right: RouteRule): boolean =>
+/** Whether two rules have the same condition and action, which is how a rule is traced between the staged and the sent unit. */
+export const isSameCondition = (left: RouteRule, right: RouteRule): boolean =>
   left.when === right.when && (left.action ?? 'move') === (right.action ?? 'move');
 
 /**
@@ -138,9 +163,12 @@ const findStagedRuleIndex = (
  * without targets and narrows the telemetry of the others, so a rule is matched
  * back by its condition and action, in order.
  */
-export const getRoutingDiagnostics = (error: unknown, savedUnit: Unit): RoutingDiagnostic[] => {
+export const traceRoutingDiagnostics = (
+  diagnostics: readonly unknown[],
+  savedUnit: Unit
+): RoutingDiagnostic[] => {
   const sentPipelines = toPublishedUnit(savedUnit).unit.pipelines;
-  return readDiagnostics(error).flatMap((diagnostic): RoutingDiagnostic[] => {
+  return diagnostics.flatMap((diagnostic): RoutingDiagnostic[] => {
     if (!isRecord(diagnostic) || typeof diagnostic.message !== 'string') {
       return [];
     }
@@ -172,3 +200,6 @@ export const getRoutingDiagnostics = (error: unknown, savedUnit: Unit): RoutingD
     return [ruleIndex === undefined ? routing : { ...routing, ruleIndex }];
   });
 };
+
+export const getRoutingDiagnostics = (error: unknown, savedUnit: Unit): RoutingDiagnostic[] =>
+  traceRoutingDiagnostics(readDiagnostics(error), savedUnit);

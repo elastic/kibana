@@ -15,7 +15,7 @@ import { i18n } from '@kbn/i18n';
 
 import { ConnectorStatus } from '@kbn/search-connectors';
 
-import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useKibanaContextForPlugin } from '../../../utils/use_kibana';
 import { ConnectorViewLogic } from '../../connector_detail/connector_view_logic';
 import { ConnectorDeployment } from '../../connector_detail/deployment';
 import { NEXT_BUTTON_LABEL } from '../translations';
@@ -27,7 +27,7 @@ interface DeploymentStepProps {
 export const DeploymentStep: React.FC<DeploymentStepProps> = ({ setCurrentStep }) => {
   const {
     services: { http },
-  } = useKibana();
+  } = useKibanaContextForPlugin();
   const { connector } = useValues(ConnectorViewLogic({ http }));
   const isNextStepEnabled =
     connector && !(!connector.status || connector.status === ConnectorStatus.CREATED);

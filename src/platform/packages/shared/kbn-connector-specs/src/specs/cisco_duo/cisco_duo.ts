@@ -193,7 +193,6 @@ export const CiscoDuo: ConnectorSpec = {
           const params = buildParams([
             ['username', input.username],
             ['email', input.email],
-            ['status', input.status],
             ['limit', input.limit],
             ['offset', input.offset],
           ]);

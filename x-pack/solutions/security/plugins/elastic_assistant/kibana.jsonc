@@ -41,7 +41,6 @@
     ],
     "requiredBundles": [
       "kibanaReact",
-      "kibanaUtils",
       "agentBuilder"
     ]
   },

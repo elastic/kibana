@@ -33,6 +33,7 @@ import { ExceptionsListItemGenerator } from '../../../../../../common/endpoint/d
 import {
   COMMENTS_DESCRIPTION,
   DEFINITION_DESCRIPTION,
+  DEFINITION_ERROR,
   DEFINITION_TITLE,
   DETAILS_DESCRIPTION,
   FORM_TITLE,
@@ -480,6 +481,34 @@ describe('Custom YARA signatures form', () => {
         CUSTOM_YARA_SIGNATURES_VALIDATE_ROUTE,
         expect.anything()
       );
+    });
+
+    it('should not call the validate API when the editor contains only whitespace', async () => {
+      render(
+        createProps({
+          item: createItem({ entries: [createYaraEntry('   ')] }),
+        })
+      );
+      flushValidationDebounce();
+
+      expect(mockedContext.coreStart.http.post).not.toHaveBeenCalledWith(
+        CUSTOM_YARA_SIGNATURES_VALIDATE_ROUTE,
+        expect.anything()
+      );
+    });
+
+    it('should show signature required message after signature input blur', async () => {
+      render(
+        createProps({
+          item: createItem({ entries: [createYaraEntry('   ')] }),
+        })
+      );
+
+      await user.click(screen.getByTestId('customYaraSignatures-form-signature-input'));
+      expect(screen.queryByText(DEFINITION_ERROR)).toBeNull();
+
+      await user.click(screen.getByTestId('customYaraSignatures-form-description-input'));
+      expect(screen.getByText(DEFINITION_ERROR)).toBeInTheDocument();
     });
 
     it('should not call the validate API when no operating system is selected', () => {

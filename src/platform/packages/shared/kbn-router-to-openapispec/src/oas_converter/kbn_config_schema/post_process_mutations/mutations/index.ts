@@ -25,6 +25,8 @@ const {
   META_FIELD_X_OAS_MIN_LENGTH,
   META_FIELD_X_OAS_PLANNED_MAX_LENGTH,
   META_FIELD_X_OAS_PLANNED_MIN_LENGTH,
+  META_FIELD_X_OAS_MAX_PROPERTIES,
+  META_FIELD_X_OAS_MIN_PROPERTIES,
   META_FIELD_X_OAS_GET_ADDITIONAL_PROPERTIES,
   X_KIBANA_PLANNED_MAX_LENGTH,
   X_KIBANA_PLANNED_MIN_LENGTH,
@@ -71,14 +73,27 @@ const processAdditionalProperties = (ctx: IContext, schema: OpenAPIV3.SchemaObje
   }
 };
 
+const processPropertiesCount = (schema: OpenAPIV3.SchemaObject) => {
+  if (META_FIELD_X_OAS_MIN_PROPERTIES in schema) {
+    schema.minProperties = schema[META_FIELD_X_OAS_MIN_PROPERTIES] as number;
+    deleteField(schema, META_FIELD_X_OAS_MIN_PROPERTIES);
+  }
+  if (META_FIELD_X_OAS_MAX_PROPERTIES in schema) {
+    schema.maxProperties = schema[META_FIELD_X_OAS_MAX_PROPERTIES] as number;
+    deleteField(schema, META_FIELD_X_OAS_MAX_PROPERTIES);
+  }
+};
+
 export const processRecord = (ctx: IContext, schema: OpenAPIV3.SchemaObject): void => {
   schema.type = 'object';
   processAdditionalProperties(ctx, schema);
+  processPropertiesCount(schema);
 };
 
 export const processMap = (ctx: IContext, schema: OpenAPIV3.SchemaObject): void => {
   schema.type = 'object';
   processAdditionalProperties(ctx, schema);
+  processPropertiesCount(schema);
 };
 
 export const processAllTypes = (ctx: IContext, schema: OpenAPIV3.SchemaObject): void => {

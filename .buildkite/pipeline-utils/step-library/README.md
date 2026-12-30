@@ -62,7 +62,9 @@ renderSteps(cpsTests(), { cancelOnGateFailure: true });
 
 A new step needs no entry in `FRAGMENTS`. That registry holds steps ported from
 a YAML fragment, so that their rendered output is compared with the YAML's
-snapshot. It is empty now and stays available for the next migration.
+snapshot. It holds `merge_queue`, which stays unported until its pipeline
+definition no longer reads the YAML; `merge_queue/pipeline.test.ts` compares
+the TypeScript with it until then.
 
 General rules and paradigms:
 
@@ -107,11 +109,11 @@ using `options`.
   disk. None remain; it is kept for the next YAML migration.
 - `fragments.test.ts` snapshots every fragment in `FRAGMENTS` (from its
   TypeScript function, or from its YAML while it is unported) after a semantic
-  normalization. With no fragments registered it has no snapshot file. The
-  `sync_pull_request_fragments.sh` quick check registers new `pull_request/*.yml`
-  files in `FRAGMENTS` (and drops deleted unported ones with their snapshots),
-  regenerates the snapshots of unported fragments and the scenario snapshots,
-  and auto-commits. It never rewrites a ported fragment's snapshot.
+  normalization. The `sync_pull_request_fragments.sh` quick check registers new
+  `pull_request/*.yml` files in `FRAGMENTS` (and drops deleted unported ones
+  with their snapshots), regenerates the snapshots of unported fragments and the
+  scenario snapshots, and auto-commits. It never rewrites a ported fragment's
+  snapshot.
   `pipeline.scenarios.test.ts` (in `scripts/pipelines/pull_request`) snapshots the
   ordered step ids of the whole pipeline for example PRs. Update a snapshot
   deliberately, never to make a change pass.

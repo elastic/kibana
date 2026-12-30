@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import { withSpan } from '@kbn/apm-utils';
+import { withAlertingV2Span } from '../apm/with_alerting_v2_span';
 
 export async function withDispatcherSpan<T>(name: string, cb: () => Promise<T>): Promise<T> {
-  return withSpan(
-    { name: `dispatcher:${name}`, type: 'dispatcher', labels: { plugin: 'alerting_v2' } },
-    cb
+  return withAlertingV2Span(
+    `dispatcher:${name}`,
+    { attributes: { 'span.type': 'dispatcher' } },
+    () => cb()
   );
 }

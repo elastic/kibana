@@ -91,7 +91,7 @@ function findFunctionNodes(root: TinymathAST | string): TinymathFunction[] {
   return flattenFunctionNodes(root);
 }
 
-export function hasInvalidOperations(
+function hasInvalidOperations(
   node: TinymathAST | string,
   operations: Record<string, GenericOperationDefinition>
 ): { names: string[]; locations: TinymathLocation[] } {
@@ -103,7 +103,7 @@ export function hasInvalidOperations(
   };
 }
 
-export const getRawQueryValidationError = (
+const getRawQueryValidationError = (
   text: string,
   operations: Record<string, unknown>
 ): (InvalidQueryError & { message: string }) | undefined => {
@@ -173,7 +173,7 @@ const validateQueryQuotes = (rawQuery: string, language: 'kql' | 'lucene') => {
   }
 };
 
-export const getQueryValidationError = (
+const getQueryValidationError = (
   { value: query, name: language, text }: TinymathNamedArgument,
   indexPattern: IndexPattern
 ): string | undefined => {
@@ -974,7 +974,7 @@ function runFullASTValidation(
   return validateNode(ast);
 }
 
-export function canHaveParams(
+function canHaveParams(
   operation:
     | OperationDefinition<GenericIndexPatternColumn, 'field'>
     | OperationDefinition<GenericIndexPatternColumn, 'fullReference'>
@@ -982,7 +982,7 @@ export function canHaveParams(
   return Boolean((operation.operationParams || []).length) || operation.filterable;
 }
 
-export function getMissingParams(
+function getMissingParams(
   operation:
     | OperationDefinition<GenericIndexPatternColumn, 'field'>
     | OperationDefinition<GenericIndexPatternColumn, 'fullReference'>,
@@ -993,7 +993,7 @@ export function getMissingParams(
   );
 }
 
-export function getWrongTypeParams(
+function getWrongTypeParams(
   operation:
     | OperationDefinition<GenericIndexPatternColumn, 'field'>
     | OperationDefinition<GenericIndexPatternColumn, 'fullReference'>,
@@ -1036,7 +1036,7 @@ function getDuplicateParams(params: TinymathNamedArgument[] = []) {
   return [];
 }
 
-export function hasFiltersConflicts(
+function hasFiltersConflicts(
   operation:
     | OperationDefinition<GenericIndexPatternColumn, 'field'>
     | OperationDefinition<GenericIndexPatternColumn, 'fullReference'>,
@@ -1056,7 +1056,7 @@ export function hasFiltersConflicts(
   };
 }
 
-export function validateParams(
+function validateParams(
   operation:
     | OperationDefinition<GenericIndexPatternColumn, 'field'>
     | OperationDefinition<GenericIndexPatternColumn, 'fullReference'>,
@@ -1086,11 +1086,11 @@ export function hasFunctionFieldArgument(type: string) {
   return !['count'].includes(type);
 }
 
-export function isArgumentValidType(arg: TinymathAST | string, type: TinymathNodeTypes['type']) {
+function isArgumentValidType(arg: TinymathAST | string, type: TinymathNodeTypes['type']) {
   return isObject(arg) && arg.type === type;
 }
 
-export function validateMathNodes(
+function validateMathNodes(
   root: TinymathAST,
   missingVariableSet: Set<string>,
   operations: Record<string, GenericOperationDefinition>
