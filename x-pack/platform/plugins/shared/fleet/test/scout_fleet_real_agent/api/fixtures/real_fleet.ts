@@ -14,6 +14,8 @@ const API_VERSION_HEADER = { 'elastic-api-version': '2023-10-31' };
 const FLEET_SERVER_CONTAINER = 'scout-fleet-server';
 const AGENT_IMAGE = 'docker.elastic.co/elastic-agent/elastic-agent';
 const AGENT_IMAGE_REGISTRY_AUTH_URL = 'https://docker-auth.elastic.co/auth';
+// The directory of the agent state in the container: the agent keeps its enrollment when it is reused
+const AGENT_STATE_DIR = '/usr/share/elastic-agent/state';
 const FLEET_SERVER_TIMEOUT_MS = 3 * 60 * 1000;
 const AGENT_ONLINE_TIMEOUT_MS = 3 * 60 * 1000;
 export const REAL_FLEET_SETUP_TIMEOUT_MS = 10 * 60 * 1000;
@@ -31,7 +33,12 @@ interface KbnClientLike {
 export interface EnrolledAgent {
   agentId: string;
   hostname: string;
-  /** Stops and removes the agent container. */
+  /**
+   * Replaces the agent container with one of another image version on the same agent state, as an
+   * upgrade or a rollback that keeps the agent id, and waits until the agent checks in with it.
+   */
+  swapVersion: (version: string) => Promise<void>;
+  /** Stops and removes the agent container and its state. */
   stop: () => Promise<void>;
 }
 
@@ -159,6 +166,10 @@ const removeContainer = async (name: string) => {
   await execa('docker', ['rm', '-f', name]).catch(() => undefined);
 };
 
+const removeVolume = async (name: string) => {
+  await execa('docker', ['volume', 'rm', '-f', name]).catch(() => undefined);
+};
+
 /**
  * Starts Fleet Server in Docker and returns what a test needs to enroll agents.
  * Kibana and ES are advertised on the host IP by the `fleet_real_agent` server config set.
@@ -171,12 +182,14 @@ export const startRealFleet = async (
   await verifyDockerInstalled(log as any);
   const agentVersion = await getAgentVersion(kbnClient);
   const agentContainers = new Set<string>();
+  const agentVolumes = new Set<string>();
   // what is created in the shared Scout stack, removed by `stop`
   let fleetServerPolicyId: string | undefined;
   let serviceTokenName: string | undefined;
 
   const stop = async () => {
     await Promise.all([...agentContainers].map(removeContainer));
+    await Promise.all([...agentVolumes].map(removeVolume));
     await removeContainer(FLEET_SERVER_CONTAINER);
 
     // Best effort: the Fleet Server agent, its policy (with its integration) and the service token
@@ -332,53 +345,80 @@ export const startRealFleet = async (
       const hostname = `scout-agent-${Date.now().toString(36)}-${Math.random()
         .toString(36)
         .slice(2, 6)}`;
+      const stateVolume = `${hostname}-state`;
       agentContainers.add(hostname);
-      const version = options.version ?? agentVersion;
-      log.info(`[fleet_real_agent] enrolling ${hostname} (${version}) into ${agentPolicyId}`);
-      await execa('docker', [
-        'run',
-        '--net',
-        'elastic',
-        '--add-host',
-        'host.docker.internal:host-gateway',
-        '--rm',
-        '--detach',
-        '--name',
-        hostname,
-        '--hostname',
-        hostname,
-        '--env',
-        'FLEET_ENROLL=1',
-        '--env',
-        `FLEET_URL=${fleetServerUrl}`,
-        '--env',
-        `FLEET_ENROLLMENT_TOKEN=${enrollmentKey}`,
-        '--env',
-        'FLEET_INSECURE=true',
-        `${AGENT_IMAGE}:${version}`,
-      ]);
+      agentVolumes.add(stateVolume);
 
-      const agentId = await waitFor(
-        `${hostname} to be online`,
-        AGENT_ONLINE_TIMEOUT_MS,
-        async () => {
-          const { items } = await request<{ items: Array<{ id: string; status: string }> }>(
+      const runAgent = async (version: string) => {
+        await removeContainer(hostname);
+        await execa('docker', [
+          'run',
+          '--net',
+          'elastic',
+          '--add-host',
+          'host.docker.internal:host-gateway',
+          '--rm',
+          '--detach',
+          '--name',
+          hostname,
+          '--hostname',
+          hostname,
+          '--volume',
+          `${stateVolume}:${AGENT_STATE_DIR}`,
+          '--env',
+          'FLEET_ENROLL=1',
+          '--env',
+          `FLEET_URL=${fleetServerUrl}`,
+          '--env',
+          `FLEET_ENROLLMENT_TOKEN=${enrollmentKey}`,
+          '--env',
+          'FLEET_INSECURE=true',
+          `${AGENT_IMAGE}:${version}`,
+        ]);
+      };
+
+      /** Waits until the agent of the container checks in with the version, and returns its id. */
+      const waitForAgent = (version: string) =>
+        waitFor(`${hostname} to be online with ${version}`, AGENT_ONLINE_TIMEOUT_MS, async () => {
+          const { items } = await request<{
+            items: Array<{ id: string; status: string; agent?: { version: string } }>;
+          }>(
             kbnClient,
             'GET',
             `/api/fleet/agents?kuery=${encodeURIComponent(
               `local_metadata.host.hostname:"${hostname}"`
             )}`
           );
-          return items[0] && acceptedStatuses.includes(items[0].status) ? items[0].id : undefined;
-        }
-      );
+          // a snapshot agent reports its version without `-SNAPSHOT`
+          const agent = items.find(
+            (item) => item.agent?.version === semver.coerce(version)?.version
+          );
+          return agent && acceptedStatuses.includes(agent.status) ? agent.id : undefined;
+        });
+
+      const version = options.version ?? agentVersion;
+      log.info(`[fleet_real_agent] enrolling ${hostname} (${version}) into ${agentPolicyId}`);
+      await runAgent(version);
+      const agentId = await waitForAgent(version);
 
       return {
         agentId,
         hostname,
+        swapVersion: async (newVersion: string) => {
+          log.info(`[fleet_real_agent] swapping ${hostname} to ${newVersion}`);
+          await runAgent(newVersion);
+          const swappedAgentId = await waitForAgent(newVersion);
+          if (swappedAgentId !== agentId) {
+            throw new Error(
+              `${hostname} enrolled again as ${swappedAgentId} instead of ${agentId}`
+            );
+          }
+        },
         stop: async () => {
           agentContainers.delete(hostname);
+          agentVolumes.delete(stateVolume);
           await removeContainer(hostname);
+          await removeVolume(stateVolume);
         },
       };
     };
