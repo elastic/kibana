@@ -181,7 +181,7 @@ export const getNamedSourceIds = (attachments: ResolveScopeDeps['attachments']):
   const ids = new Set<string>();
   for (const { cases } of getDetectionBatches(attachments)) {
     for (const { source_id: sourceId, case: judgeCase } of cases) {
-      ids.add(sourceId);
+      if (sourceId !== undefined) ids.add(sourceId);
       const events = [
         ...(judgeCase.candidates ?? []).map(({ event }) => event),
         ...(judgeCase.closed_event ? [judgeCase.closed_event] : []),

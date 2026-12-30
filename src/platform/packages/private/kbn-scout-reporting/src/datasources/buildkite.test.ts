@@ -21,6 +21,7 @@ describe('buildkite metadata', () => {
     delete nextEnv.BUILDKITE_BRANCH;
     delete nextEnv.BUILDKITE_PULL_REQUEST_BASE_BRANCH;
     delete nextEnv.GITHUB_PR_TARGET_BRANCH;
+    delete nextEnv.GITHUB_PR_MERGE_BASE_TIMESTAMP;
     delete nextEnv.MERGE_QUEUE_TARGET_BRANCH;
 
     process.env = { ...nextEnv, ...env };
@@ -56,6 +57,26 @@ describe('buildkite metadata', () => {
   it('is not reported outside Buildkite', async () => {
     const metadata = await loadMetadata({ BUILDKITE_RETRY_COUNT: '1' });
     expect(metadata.retry_count).toBeUndefined();
+  });
+
+  describe('merge_base_timestamp', () => {
+    it('records the PR merge base commit time in UTC', async () => {
+      const metadata = await loadMetadata({
+        BUILDKITE: 'true',
+        GITHUB_PR_MERGE_BASE_TIMESTAMP: '2026-04-15T10:30:00+02:00',
+      });
+      expect(metadata.merge_base_timestamp).toBe('2026-04-15T08:30:00.000Z');
+    });
+
+    it('omits missing or invalid timestamps from events', async () => {
+      const missing = await loadMetadata({ BUILDKITE: 'true' });
+      const invalid = await loadMetadata({
+        BUILDKITE: 'true',
+        GITHUB_PR_MERGE_BASE_TIMESTAMP: 'invalid',
+      });
+      expect(missing.merge_base_timestamp).toBeUndefined();
+      expect(invalid.merge_base_timestamp).toBeUndefined();
+    });
   });
 
   describe('target_branch', () => {

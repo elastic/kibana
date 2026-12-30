@@ -137,6 +137,22 @@ export interface HuntBehaviorResult {
   has_hit: boolean;
 }
 
+/** What the match check reads for one match nothing ties to the report. Held in memory, never stored. */
+export interface UnlinkedMatchRows {
+  /** The query as generated, before the header and the index exclusions. */
+  esql: string;
+  columns: ReadonlyArray<{ name: string }>;
+  /** The required-index rows the check is shown, every column kept. */
+  requiredRows: ReadonlyArray<readonly unknown[]>;
+  /** The Discover ref of each row in `requiredRows`, by position, where it has one a finding can store. */
+  rowHits: ReadonlyArray<HuntForThreatHit | undefined>;
+}
+
+/** What `huntBehavior` returns: its result, and beside it the rows of each match by technique id. */
+export interface HuntBehaviorRun extends HuntBehaviorResult {
+  unlinkedMatchRows?: ReadonlyMap<string, UnlinkedMatchRows>;
+}
+
 /** Mapping-safe projection for `extracted.behaviors` in `.kibana-threat-reports`. */
 export interface IndexedBehavior {
   id: string;

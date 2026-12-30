@@ -19,7 +19,7 @@ export { sloDataFixture } from './src/playwright/fixtures/worker';
 export type { SloDataFixture } from './src/playwright/fixtures/worker';
 
 // re-exported test framework from @kbn/scout
-export { lighthouseTest, tags } from '@kbn/scout';
+export { lighthouseTest, upgradeTest, tags } from '@kbn/scout';
 
 export { KibanaCodeEditorWrapper } from '@kbn/scout';
 // Custom global setup hook with profiling support

@@ -6,13 +6,35 @@
  */
 
 import { inject, injectable } from 'inversify';
+import pRetry, { AbortError } from 'p-retry';
+import {
+  AgentAccessControlMode,
+  isAgentNotFoundError,
+  isForbiddenError,
+  SYSTEM_USER_ID,
+} from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { AgentAvailabilityConfig } from '@kbn/agent-builder-server/agents';
+import type { KibanaRequest } from '@kbn/core/server';
 import type { NightshiftSpaceGate as NightshiftSpaceGateContract } from '@kbn/nightshift-shared';
 import { EngineHttpError } from '../../lib/errors/engine_http_error';
-import { getDetectionUnavailableMessage } from '../../lib/error_messages';
+import {
+  getDetectionUnavailableMessage,
+  getWrongTriagerTypeMessage,
+  getUntrustedTriagerProfileMessage,
+  getTriagerBindingAccessMessage,
+} from '../../lib/error_messages';
 import { NightshiftSpaceGate } from '../../lib/spaces/nightshift_space_gate';
 import { installDetectionTriagerAgent } from './install_detection_triager_agent';
+import {
+  NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID,
+  NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID,
+} from '../../../common/constants';
+
+const VISIBILITY_RETRY_OPTIONS = { retries: 9, factor: 1, minTimeout: 300 } as const;
+
+const isSystemUser = (user: { username?: string; id?: string } | undefined): boolean =>
+  user?.username === SYSTEM_USER_ID && user.id === undefined;
 
 interface InstallerStart {
   agentBuilder: AgentBuilderPluginStart;
@@ -36,6 +58,51 @@ export class DetectionTriagerAgentInstaller {
 
   public set(start: InstallerStart): void {
     this.start = start;
+  }
+
+  /** Binds the saved profile using the setup administrator's Agent Builder permissions. */
+  public async bind({
+    request,
+    spaceId,
+    serviceAccountId,
+  }: {
+    request: KibanaRequest;
+    spaceId: string;
+    serviceAccountId: string;
+  }): Promise<void> {
+    if (!this.start) return;
+
+    await this.ensure(spaceId);
+    const registry = await this.start.agentBuilder.agents.getRegistry({ request });
+    const agent = await pRetry(async () => {
+      try {
+        return await registry.get(NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID);
+      } catch (error) {
+        throw isAgentNotFoundError(error) ? error : new AbortError(error);
+      }
+    }, VISIBILITY_RETRY_OPTIONS);
+
+    if (agent.type !== NIGHTSHIFT_DETECTION_TRIAGER_AGENT_TYPE_ID) {
+      throw new EngineHttpError(getWrongTriagerTypeMessage(), 409);
+    }
+    if (!agent.service_account_id) {
+      const trusted =
+        isSystemUser(agent.created_by) &&
+        isSystemUser(agent.updated_by) &&
+        agent.access_control?.access_mode === AgentAccessControlMode.Shared &&
+        agent.access_control.entries.length === 0;
+      if (!trusted) {
+        throw new EngineHttpError(getUntrustedTriagerProfileMessage(), 409);
+      }
+    }
+    try {
+      await registry.setServiceAccount(NIGHTSHIFT_DETECTION_TRIAGER_AGENT_ID, serviceAccountId);
+    } catch (error) {
+      if (isAgentNotFoundError(error) || isForbiddenError(error)) {
+        throw new EngineHttpError(getTriagerBindingAccessMessage(), 403);
+      }
+      throw error;
+    }
   }
 
   /**

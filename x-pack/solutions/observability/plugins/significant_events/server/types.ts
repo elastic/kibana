@@ -69,6 +69,11 @@ export interface SignificantEventsServerStart {
    */
   getTopologySnapshotReader: (params: { spaceId: SpaceId }) => TopologySnapshotReader;
   /**
+   * `xpack.significantEvents.discovery.enabled`. While it is `true` Discovery keeps every space, so
+   * the detection engine must not call `retireDiscovery` or `purgeDiscovery`. Temporary, like them.
+   */
+  isDiscoveryEnabled: boolean;
+  /**
    * Retires Discovery in a space once the detection engine watches it: turns off the space's
    * scheduled detection and review workflows, its scheduled discovery toggle and the rules behind
    * its knowledge indicator queries, as the system, so no user's privileges are checked: the caller

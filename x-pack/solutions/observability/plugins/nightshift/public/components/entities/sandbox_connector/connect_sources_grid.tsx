@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiLoadingSpinner } from '@elastic/eui';
+import { EuiLoadingSpinner, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useConnectorsByType } from '../../../data/sandbox_connectors/use_connectors_by_type';
@@ -39,6 +39,7 @@ export function ConnectSourcesGrid({
   trailing?: React.ReactNode;
   ebtElement: string;
 }): React.ReactElement | null {
+  const { euiTheme } = useEuiTheme();
   const { triggersActionsUi } = useKibana().services;
   const { groups, isLoading, error, typesError, refetch } = useConnectorsByType();
 
@@ -57,7 +58,7 @@ export function ConnectSourcesGrid({
 
   return (
     <div
-      css={sourceGridStyles}
+      css={sourceGridStyles(euiTheme)}
       role="list"
       aria-label={i18n.translate('xpack.nightshift.connectSources.gridLabel', {
         defaultMessage: 'Connector types the investigation agent can use',
