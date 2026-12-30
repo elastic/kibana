@@ -6,9 +6,11 @@
  */
 
 import { inject, injectable, optional } from 'inversify';
+import { isEqual } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
-import type { KibanaRequest, Logger } from '@kbn/core/server';
+import type { CoreStart as CoreStartContract, KibanaRequest, Logger } from '@kbn/core/server';
 import { Logger as CoreLogger, PluginSetup } from '@kbn/core-di';
+import { CoreStart } from '@kbn/core-di-server';
 import type { CPSServerSetup } from '@kbn/cps/server';
 import type { IDependencyMap } from '../../../common/dependency_map';
 import type { CaseDetection } from '../../../common/detection_case';
@@ -20,7 +22,9 @@ import { memoizeDependencyMap } from '../dependency_map/memoize_dependency_map';
 import { AccountScope } from '../engine/account_scope';
 import type { AccountScopeContainer } from '../engine/account_scope';
 import { KnowledgeIndicators, Sources } from '../engine/tokens';
+import { EvidencePlanMismatchError } from '../errors/evidence_plan_mismatch_error';
 import { EngineHttpError } from '../errors/engine_http_error';
+import { getErrorMessage } from '../errors/get_error_message';
 import { TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
 import {
   getDetectionCaseForbiddenMessage,
@@ -28,6 +32,9 @@ import {
   getInvalidBatchMessage,
 } from '../error_messages';
 import { DetectionAccountService } from '../service_account/detection_account';
+import { DetectionSignalStore } from '../signals/signal_store';
+import { wrapReading } from '../signals/wrap_reading';
+import { getSeriesKey } from '../strategies/series_key';
 import { detectionsToSignals } from '../triage/detections_to_signals';
 import { JOIN_DECISION_SETTINGS } from '../triage/joins/constants';
 import { decideJoin } from '../triage/joins/decide_join';
@@ -37,17 +44,35 @@ import { resolveNodes } from '../triage/joins/resolve_nodes';
 import type { NodesByGroup } from '../triage/joins/resolve_nodes';
 import { scoreJoinCandidates } from '../triage/joins/score_join_candidates';
 import { toJoinMember, toJoinSignal } from '../triage/joins/to_join_inputs';
+import { groundBatchEvidence } from './ground_batch_evidence';
+import type { GroundingCase } from './ground_batch_evidence';
 import { buildCase } from './build_case';
 import { buildCaseTopology } from './case_topology';
 import type { CaseTopology } from './case_topology';
-import type { CaseCandidate, CaseEvent, EvidenceLocation, JudgeCase } from './judge_case_types';
+import type {
+  CaseCandidate,
+  CaseEvent,
+  CaseEvidence,
+  EvidenceLocation,
+  JudgeCase,
+  PlannedEvidence,
+} from './judge_case_types';
 
 /** What the triager's case attachment holds. */
 export interface DetectionCaseData {
   /** The Nightshift source the detection came from; `lookup_service_topology` reads its map. */
-  source_id: string;
+  source_id?: string;
   detection_id: string;
   case: JudgeCase & { topology?: CaseTopology };
+}
+
+export interface SignalEvidenceRef {
+  caseId: string;
+  strategy: string;
+  strategyVersion: number;
+  fingerprint: string;
+  source_id?: string;
+  bucketStart: number;
 }
 
 /**
@@ -57,6 +82,8 @@ export interface DetectionCaseData {
  */
 export interface DetectionBatchData {
   cases: DetectionCaseData[];
+  /** Inputs for rechecking plans against the current space on attachment read. */
+  plan?: { detections: CaseDetection[]; asOf: number } | { signals: SignalEvidenceRef[] };
   /** The detections that map to no signal, so have no case, with why. Absent when all mapped. */
   unmapped?: UnmappedCase[];
 }
@@ -201,27 +228,40 @@ const getLinkedCandidates = ({
   });
 };
 
-/** Mark repeated queries across the batch; evidence ids and citations remain case-local. */
+/**
+ * Mark repeated queries across the batch; evidence ids and citations remain case-local. An item
+ * planned with a series repeats only an item with the same series, so its series is still read; an
+ * item without one may repeat an item with one, whose read holds the same lines.
+ */
 const markSharedEvidence = (cases: DetectionCaseData[]): DetectionCaseData[] => {
-  const firstByQuery = new Map<string, EvidenceLocation>();
+  const firstByKey = new Map<string, EvidenceLocation>();
   return cases.map((detectionCase) => ({
     ...detectionCase,
     case: {
       ...detectionCase.case,
       evidence: detectionCase.case.evidence.map((item) => {
-        const first = firstByQuery.get(item.query);
+        const key =
+          item.series || item.history
+            ? JSON.stringify([item.query, item.series, item.history])
+            : item.query;
+        const first = firstByKey.get(key);
         if (first) {
           return { ...item, same_as: first };
         }
-        firstByQuery.set(item.query, {
-          detection_id: detectionCase.detection_id,
-          evidence_id: item.id,
-        });
+        const location = { detection_id: detectionCase.detection_id, evidence_id: item.id };
+        firstByKey.set(key, location);
+        if (!firstByKey.has(item.query)) firstByKey.set(item.query, location);
         return item;
       }),
     },
   }));
 };
+
+const matchesTrustedEvidence = (item: PlannedEvidence, expectedEvidence: CaseEvidence) =>
+  item.id === expectedEvidence.id &&
+  item.query === expectedEvidence.query &&
+  isEqual(item.series, expectedEvidence.series) &&
+  isEqual(item.history, expectedEvidence.history);
 
 /**
  * Builds the triager's cases for a batch of detections and answers their dependency lookups, for a caller
@@ -237,8 +277,128 @@ export class DetectionCaseBuilder {
     @inject(PluginSetup<CPSServerSetup>('cps'))
     @optional()
     private readonly cps: CPSServerSetup | undefined,
-    @inject(CoreLogger) private readonly logger: Logger
+    @inject(CoreLogger) private readonly logger: Logger,
+    @inject(CoreStart('elasticsearch'))
+    private readonly elasticsearch: CoreStartContract['elasticsearch']
   ) {}
+
+  /** Read only for the current viewer, outside the service account and the stored attachment. */
+  public async groundBatch({
+    request,
+    spaceId,
+    cases,
+    plan,
+  }: {
+    request: KibanaRequest;
+    spaceId: string;
+    cases: GroundingCase[];
+    plan?: DetectionBatchData['plan'];
+  }): ReturnType<typeof groundBatchEvidence> {
+    if (!plan) {
+      await this.assertAccess(request, spaceId);
+      return new Map();
+    }
+    try {
+      return await groundBatchEvidence({
+        cases,
+        esClient: this.elasticsearch.client.asScoped(request).asCurrentUser,
+        logger: this.logger,
+        verify: () => this.verifyPlan({ request, spaceId, cases, plan }),
+      });
+    } catch (error) {
+      // The viewer sees one generic message; log the reason.
+      this.logger.warn(`Detection batch grounding failed: ${getErrorMessage(error)}`);
+      throw error;
+    }
+  }
+
+  private async verifyPlan({
+    request,
+    spaceId,
+    cases,
+    plan,
+  }: {
+    request: KibanaRequest;
+    spaceId: string;
+    cases: GroundingCase[];
+    plan: NonNullable<DetectionBatchData['plan']>;
+  }): Promise<void> {
+    const expected = await this.asAccount({
+      request,
+      spaceId,
+      fn: async (scope) => {
+        if ('signals' in plan) {
+          const store = scope.get(DetectionSignalStore);
+          const inputs = await Promise.all(
+            plan.signals.map(async (ref) => {
+              const { caseId, strategy, strategyVersion, bucketStart } = ref;
+              const readings = await store.readHistory({
+                spaceId,
+                strategy,
+                strategyVersion,
+                series: [ref],
+                from: bucketStart,
+                to: bucketStart + 1,
+              });
+              const reading = readings.get(getSeriesKey(ref))?.[0];
+              if (!reading) throw new EvidencePlanMismatchError();
+              const wrapped = wrapReading({
+                reading,
+                spaceId,
+                strategyId: strategy,
+                strategyVersion,
+                scheduledMinute: reading.bucket_end,
+              });
+              if (wrapped.dropped || wrapped.signal.group_hash !== caseId)
+                throw new EvidencePlanMismatchError();
+              return [
+                caseId,
+                buildCase({ kind: 'new_event', signal: wrapped.signal }).case.evidence[0],
+              ] as const;
+            })
+          );
+          return new Map(inputs);
+        }
+        // Recompile from the current rules and the original clock, without topology lookups.
+        const { mapped } = await this.mapDetections({ scope, spaceId, ...plan });
+        return new Map(
+          mapped.map(({ detection, signal }) => [
+            detection.detection_id,
+            buildCase({ kind: 'new_event', signal }).case.evidence[0],
+          ])
+        );
+      },
+    });
+    const earlier = new Map<string, CaseEvidence>();
+    // A member is an earlier signal. A shared signal also needs the same baselines.
+    const matchesOriginal = (item: PlannedEvidence) => {
+      if (!item.same_as) return false;
+      const original = earlier.get(item.same_as.detection_id);
+      return (
+        original &&
+        original.id === item.same_as.evidence_id &&
+        original.query === item.query &&
+        (!item.series || isEqual(item.series, original.series)) &&
+        (!item.history || isEqual(item.history, original.history))
+      );
+    };
+    for (const {
+      detection_id: id,
+      case: { evidence },
+    } of cases) {
+      const [own, ...members] = evidence;
+      const trusted = expected.get(id);
+      if (!trusted || !own) throw new EvidencePlanMismatchError();
+      if (
+        !matchesTrustedEvidence(own, trusted) ||
+        (own.same_as && !matchesOriginal(own)) ||
+        members.some((item) => item.series || item.history || !matchesOriginal(item))
+      ) {
+        throw new EvidencePlanMismatchError();
+      }
+      if (!own.same_as) earlier.set(id, trusted);
+    }
+  }
 
   /**
    * The cases of up to `TRIAGER_BATCH_MAX` detections, oldest signal first. A case whose signal
@@ -277,10 +437,11 @@ export class DetectionCaseBuilder {
       );
     }
 
+    const asOf = Date.now();
     const { planned, unmapped } = await this.asAccount({
       request,
       spaceId,
-      fn: (scope) => this.planBatch({ scope, spaceId, detections }),
+      fn: (scope) => this.planBatch({ scope, spaceId, detections, asOf }),
     });
     if (unmapped.length > 0) {
       this.logger.warn(
@@ -290,7 +451,7 @@ export class DetectionCaseBuilder {
       );
     }
     const cases = markSharedEvidence(planned.map((plan) => this.toCase(plan)));
-    return unmapped.length > 0 ? { cases, unmapped } : { cases };
+    return { cases, plan: { detections, asOf }, ...(unmapped.length ? { unmapped } : {}) };
   }
 
   /** The dependency map around a name in a source's map, as `lookup_service_topology` returns it. */
@@ -345,16 +506,18 @@ export class DetectionCaseBuilder {
 
   /**
    * The detections that map to a signal, in the detections' order, and those that do not, with
-   * why. Rejects when none maps, with the reason of the first.
+   * why.
    */
   private async mapDetections({
     scope,
     spaceId,
     detections,
+    asOf,
   }: {
     scope: AccountScopeContainer;
     spaceId: string;
     detections: CaseDetection[];
+    asOf: number;
   }): Promise<{ mapped: MappedDetection[]; unmapped: UnmappedCase[] }> {
     const knowledge = scope.get(KnowledgeIndicators);
     const sourceIds = [...new Set(detections.map(({ source_id: sourceId }) => sourceId))];
@@ -362,27 +525,23 @@ export class DetectionCaseBuilder {
       knowledge.listQueries({ sourceIds }),
       knowledge.listFeatures({ sourceIds, types: ['entity'] }),
     ]);
-    const { signals, unmapped } = detectionsToSignals({
+    const { signals, unmapped, seriesOmitted } = detectionsToSignals({
       detections,
       knowledgeIndicators,
       features,
       spaceId,
       cpsEnabled: this.cps?.getCpsEnabled() ?? false,
+      asOf,
     });
+    if (seriesOmitted.length > 0) {
+      this.logger.debug(
+        `Detections mapped without a count series, so their cases show no level before the change: ${seriesOmitted.join(', ')}`
+      );
+    }
     const skipped = unmapped.map(({ detection_id: detectionId, reason, note }): UnmappedCase => ({
       detection_id: detectionId,
       reason: (note ?? reason ?? 'unmapped').slice(0, UNMAPPED_REASON_MAX_LENGTH),
     }));
-    const [firstSkipped] = skipped;
-    if (firstSkipped && signals.length === 0) {
-      throw new EngineHttpError(
-        getDetectionNotMappedMessage({
-          detectionId: firstSkipped.detection_id,
-          reason: firstSkipped.reason,
-        }),
-        400
-      );
-    }
     // The signals keep the order of the detections that mapped, ids being unique in a batch.
     const skippedIds = new Set(skipped.map(({ detection_id: id }) => id));
     const mappedDetections = detections.filter(({ detection_id: id }) => !skippedIds.has(id));
@@ -400,12 +559,24 @@ export class DetectionCaseBuilder {
     scope,
     spaceId,
     detections,
+    asOf,
   }: {
     scope: AccountScopeContainer;
     spaceId: string;
     detections: CaseDetection[];
+    asOf: number;
   }): Promise<{ planned: PlannedCase[]; unmapped: UnmappedCase[] }> {
-    const { mapped, unmapped } = await this.mapDetections({ scope, spaceId, detections });
+    const { mapped, unmapped } = await this.mapDetections({ scope, spaceId, detections, asOf });
+    const [firstSkipped] = unmapped;
+    if (firstSkipped && mapped.length === 0) {
+      throw new EngineHttpError(
+        getDetectionNotMappedMessage({
+          detectionId: firstSkipped.detection_id,
+          reason: firstSkipped.reason,
+        }),
+        400
+      );
+    }
     const ordered = [...mapped].sort(
       (a, b) =>
         a.signal.data.bucket_end - b.signal.data.bucket_end ||
@@ -499,6 +670,13 @@ export class DetectionCaseBuilder {
     };
   }
 
+  private async assertAccess(request: KibanaRequest, spaceId: string): Promise<void> {
+    if (!(await this.account.canManageNightshift({ request, spaceId }))) {
+      throw new EngineHttpError(getDetectionCaseForbiddenMessage(), 403);
+    }
+    await this.account.assertServiceAccountActsForSpace({ request, spaceId });
+  }
+
   private async asAccount<T>({
     request,
     spaceId,
@@ -508,10 +686,7 @@ export class DetectionCaseBuilder {
     spaceId: string;
     fn: (scope: AccountScopeContainer) => Promise<T>;
   }): Promise<T> {
-    if (!(await this.account.canManageNightshift({ request, spaceId }))) {
-      throw new EngineHttpError(getDetectionCaseForbiddenMessage(), 403);
-    }
-    await this.account.assertServiceAccountActsForSpace({ request, spaceId });
+    await this.assertAccess(request, spaceId);
     return this.account.asDetectionEngineAccount({
       request,
       spaceId,

@@ -4,6 +4,10 @@ echo '--- Setup environment vars'
 
 export CI=true
 
+# GHCR doesn't redirect ghcr.io/moonrepo after the move to Titon. Use GitHub Releases
+# until Moon defaults to the new namespace (https://github.com/titon/moon/issues/2903).
+export MOON_PLUGINS_USE_URL_DIST=true
+
 KIBANA_DIR=$(pwd)
 export KIBANA_DIR
 export XPACK_DIR="$KIBANA_DIR/x-pack"

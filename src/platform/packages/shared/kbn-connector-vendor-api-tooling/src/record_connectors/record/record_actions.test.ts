@@ -446,6 +446,25 @@ describe('recordActions', () => {
       expect(findings).not.toContainEqual(expect.objectContaining({ action: 'basicOnly' }));
     });
 
+    it('skips the auth types an action does not support', async () => {
+      const { operations } = await recordActions({
+        connector: {
+          ...multiAuth,
+          actions: {
+            basicOnly: {
+              ...action(z.object({}), async ({ client, secrets }) => {
+                await client.get(`${V1}/${secrets?.authType === 'basic' ? 'items' : 'unknown'}`);
+              }),
+              supportedAuthTypes: ['basic'],
+            },
+          },
+        },
+        specs: multiAuthSpecs,
+      });
+
+      expect(operations.basicOnly).toEqual([{ source: 'v1', method: 'get', path: '/items' }]);
+    });
+
     it('reports an action that sends no request under any auth type', async () => {
       const { findings } = await recordActions({ connector: multiAuth, specs: multiAuthSpecs });
 

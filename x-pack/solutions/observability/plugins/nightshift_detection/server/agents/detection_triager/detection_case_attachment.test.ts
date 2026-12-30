@@ -12,6 +12,7 @@ import type {
 } from '@kbn/agent-builder-server/attachments';
 import { NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE } from '../../../common/detection_case';
 import { TRIAGER_ANSWER_LIMITS, TRIAGER_BATCH_MAX } from '../../../common/detection_triager_answer';
+import { EvidencePlanMismatchError } from '../../lib/errors/evidence_plan_mismatch_error';
 import type { DetectionCaseBuilder } from '../../lib/judge_case/detection_case_builder';
 import {
   attachmentsOf,
@@ -33,16 +34,140 @@ const DETECTION = {
 
 const setup = () => {
   const buildBatch = jest.fn().mockResolvedValue(detectionBatchData());
+  const groundBatch = jest.fn().mockResolvedValue(new Map());
   const attachmentType = createDetectionCaseAttachmentType({
-    getBuilder: () => ({ buildBatch }) as unknown as DetectionCaseBuilder,
+    getBuilder: () => ({ buildBatch, groundBatch }) as unknown as DetectionCaseBuilder,
   });
   const request = {} as KibanaRequest;
   const resolve = (origin: string) =>
     attachmentType.resolve?.(origin, { request, spaceId: 'space-1' } as AttachmentResolveContext);
-  return { attachmentType, buildBatch, request, resolve };
+  return { attachmentType, buildBatch, groundBatch, request, resolve };
 };
 
 describe('detection case attachment', () => {
+  it('shows each query once and keeps the baseline queries available to tools', async () => {
+    const { attachmentType, request } = setup();
+    const data = detectionBatchData();
+    const { evidence } = data.cases[0].case;
+    const series = { query: 'FROM minute_series', split_at: DETECTION.change_point_at };
+    const history = { query: 'FROM hourly_history', data_start_query: 'FROM first_seen' };
+    data.cases[0].case = {
+      ...data.cases[0].case,
+      evidence: [
+        { ...evidence[0], series, history },
+        {
+          id: 'E2',
+          query: evidence[0].query,
+          same_as: { detection_id: 'detection-1', evidence_id: 'E1' },
+        },
+      ],
+    };
+    const formatted = await attachmentType.format(
+      { id: 'batch', type: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE, data },
+      { request, spaceId: 'space-1' }
+    );
+    const representation = await formatted.getRepresentation?.();
+    expect(representation).toMatchObject({ type: 'text' });
+    if (representation?.type !== 'text') throw new Error('Expected text');
+    expect(JSON.parse(representation.value).cases[0].case.evidence).toEqual([
+      { ...evidence[0], history_status: 'unknown' },
+      { id: 'E2', same_as: { detection_id: 'detection-1', evidence_id: 'E1' } },
+    ]);
+    expect(data.cases[0].case.evidence[0]).toMatchObject({ series, history });
+  });
+
+  it('presents cited summaries without query plans or column suggestions and leaves storage unchanged', async () => {
+    const { attachmentType, request, groundBatch } = setup();
+    const data = detectionBatchData();
+    const item = data.cases[0].case.evidence[0];
+    item.history = { query: 'FROM hourly_history', data_start_query: 'FROM first_seen' };
+    const summary = {
+      status: 'found',
+      total: 7,
+      patterns: [{ ref: 'E1-pattern#1' }],
+      history: { digest: { hours: 2 } },
+    };
+    groundBatch.mockResolvedValue(
+      new Map([[item, { ...summary, columns: ['message'], columns_omitted: 1 }]])
+    );
+    const formatted = await attachmentType.format(
+      { id: 'batch', type: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE, data },
+      { request, spaceId: 'space-1' }
+    );
+    const representation = await formatted.getRepresentation?.();
+    expect(groundBatch).toHaveBeenCalledWith({ request, spaceId: 'space-1', ...data });
+    if (representation?.type !== 'text') throw new Error('Expected text');
+    expect(JSON.parse(representation.value).version).toBe(1);
+    expect(JSON.parse(representation.value).cases[0].case.evidence[0]).toEqual({
+      id: 'E1',
+      history_status: 'measured',
+      summary,
+    });
+    expect(item).not.toHaveProperty('summary');
+    expect(item.query).toContain('FROM');
+  });
+
+  it.each([
+    { planned: false, timedOut: false, expected: 'no_plan' },
+    { planned: true, timedOut: true, expected: 'timed_out' },
+  ])('reports $expected on the original evidence item', async ({ planned, timedOut, expected }) => {
+    const { attachmentType, request, groundBatch } = setup();
+    const data = detectionBatchData();
+    const [item] = data.cases[0].case.evidence;
+    item.history = planned
+      ? { query: 'FROM hourly_history', data_start_query: 'FROM first_seen' }
+      : undefined;
+    data.cases[0].case.evidence = [
+      item,
+      {
+        id: 'E2',
+        query: item.query,
+        same_as: { detection_id: 'detection-1', evidence_id: item.id },
+      },
+    ];
+    groundBatch.mockResolvedValue(
+      new Map([
+        [
+          item,
+          {
+            status: 'found',
+            total: 7,
+            ...(timedOut && { history: { not_measured: true, reason: 'timed_out' } }),
+          },
+        ],
+      ])
+    );
+    const formatted = await attachmentType.format(
+      { id: 'batch', type: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE, data },
+      { request, spaceId: 'space-1' }
+    );
+    const representation = await formatted.getRepresentation?.();
+    if (representation?.type !== 'text') throw new Error('Expected text');
+    const [original, alias] = JSON.parse(representation.value).cases[0].case.evidence;
+    expect(original).toMatchObject({ history_status: expected, summary: { total: 7 } });
+    expect(alias).not.toHaveProperty('history_status');
+    expect(alias).toHaveProperty('same_as.evidence_id', item.id);
+  });
+
+  it.each([
+    {
+      error: new Error('forbidden'),
+      expected: 'Detection case access or plan verification failed.',
+    },
+    { error: new EvidencePlanMismatchError(), expected: 'Detection case evidence plan mismatch.' },
+  ])('withholds executable plans on $expected', async ({ error, expected }) => {
+    const { attachmentType, request, groundBatch } = setup();
+    groundBatch.mockRejectedValue(error);
+    const formatted = await attachmentType.format(
+      { id: 'batch', type: NIGHTSHIFT_DETECTION_CASE_ATTACHMENT_TYPE, data: detectionBatchData() },
+      { request, spaceId: 'space-1' }
+    );
+    expect(await formatted.getRepresentation?.()).toEqual({
+      type: 'text',
+      value: expected,
+    });
+  });
+
   it("builds the batch from the detections in the origin, as the caller, in the caller's space", async () => {
     const { buildBatch, request, resolve } = setup();
 
