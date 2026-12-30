@@ -56,7 +56,7 @@ jobs:
           fi
 
       - name: Install gh-aw CLI
-        uses: github/gh-aw/actions/setup-cli@399a445fe2d8926c616b54b1b82a16b5b2be4445 # v1.2.2
+        uses: github/gh-aw/actions/setup-cli@f6424c4173ca7bfd2039befda9d0501e9ce2a116 # v1.5.3
         with:
           version: ${{ env.GH_AW_VERSION }}
 
