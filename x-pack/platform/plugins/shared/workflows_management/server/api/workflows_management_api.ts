@@ -805,10 +805,13 @@ export class WorkflowsManagementApi {
       isManaged: originalWorkflow.managed === true,
     });
     if (!result.visibilitySynced) {
-      await this.syncWorkflowVisibility(id, spaceId, request, Boolean(result.isPrivate));
+      await this.syncWorkflowVisibility(id, spaceId, request, Boolean(result.isPrivate), 'update', {
+        bestEffort: Boolean(result.visibilityBestEffort),
+      });
     }
     delete result.isPrivate;
     delete result.visibilitySynced;
+    delete result.visibilityBestEffort;
     return result;
   }
 
@@ -960,10 +963,13 @@ export class WorkflowsManagementApi {
       request
     );
     if (!result.visibilitySynced) {
-      await this.syncWorkflowVisibility(id, spaceId, request, Boolean(result.isPrivate));
+      await this.syncWorkflowVisibility(id, spaceId, request, Boolean(result.isPrivate), 'update', {
+        bestEffort: Boolean(result.visibilityBestEffort),
+      });
     }
     delete result.isPrivate;
     delete result.visibilitySynced;
+    delete result.visibilityBestEffort;
     return result;
   }
 

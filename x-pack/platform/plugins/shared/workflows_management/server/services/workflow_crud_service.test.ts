@@ -17,6 +17,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import type { EsWorkflow } from '@kbn/workflows';
+import { WorkflowNotFoundError } from '@kbn/workflows/common/errors';
 import { computeDefinitionBinding, GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
 import type {
   StepExecutionsDataClient,
@@ -399,6 +400,23 @@ describe('WorkflowCrudService', () => {
         }
       );
 
+      it('rejects an update racing with soft-deletion even when version and if_last_updated_at match', async () => {
+        const tombstoned = makeSource({
+          ...existing,
+          deleted_at: new Date('2026-01-01T00:00:00.000Z'),
+        });
+        const { client, save } = update(tombstoned);
+        await expect(
+          save({
+            yaml,
+            version: tombstoned.version,
+            if_last_updated_at: tombstoned.updated_at,
+          })
+        ).rejects.toBeInstanceOf(WorkflowNotFoundError);
+        expect(client.index).not.toHaveBeenCalled();
+        expect(OwnerCredentialProvider.prototype.afterWrite).not.toHaveBeenCalled();
+      });
+
       it.each([true, false])(
         'lets an editor keep Owner on an invalid draft without re-keying (flag=%s)',
         async (enabled) => {
@@ -741,6 +759,45 @@ describe('WorkflowCrudService', () => {
           expect(taskScheduler.updateWorkflowTasks).toHaveBeenCalledTimes(1);
         }
       );
+
+      it('treats private visibility cleanup as best-effort when the workflow was already private, and strict on public-to-private transitions', async () => {
+        const privateSource = makeSource({
+          ...active,
+          access_control: { access_mode: 'private', entries: [] },
+        });
+        const alreadyPrivate = update(privateSource);
+        const failingCleanup = jest.fn().mockRejectedValue(new Error('sml unavailable'));
+        alreadyPrivate.service.setPrivateVisibilityCleanup(failingCleanup);
+
+        const result = await alreadyPrivate.service.updateWorkflow(
+          'existing',
+          { yaml: `${yaml}\n# routine edit` },
+          'default',
+          alreadyPrivate.request,
+          { isManaged: false }
+        );
+        expect(failingCleanup).toHaveBeenCalledWith('existing', 'default', alreadyPrivate.request);
+        expect(alreadyPrivate.deps.logger.warn).toHaveBeenCalledWith(
+          expect.stringContaining('sml unavailable')
+        );
+        expect(result.visibilitySynced).toBe(true);
+        expect(result.visibilityBestEffort).toBe(true);
+
+        const publicToPrivate = update(makeSource(existing));
+        const strictCleanup = jest.fn().mockRejectedValue(new Error('sml unavailable'));
+        publicToPrivate.service.setPrivateVisibilityCleanup(strictCleanup);
+
+        await expect(
+          publicToPrivate.service.updateWorkflow(
+            'existing',
+            { yaml, access_control: { access_mode: 'private' } },
+            'default',
+            publicToPrivate.request,
+            { isManaged: false }
+          )
+        ).rejects.toThrow('sml unavailable');
+        expect(strictCleanup).toHaveBeenCalledWith('existing', 'default', publicToPrivate.request);
+      });
     });
 
     it('uses one UIAM key creator for the ACL and run owner, ignoring supplied fields', async () => {
@@ -6377,6 +6434,7 @@ describe('managed orphan cleanup without a request', () => {
         },
         {},
       ],
+      ['a stale updated_at', { updated_at: '2024-01-01T00:00:00.000Z' }, {}],
       ['a request', {}, { request: httpServerMock.createKibanaRequest() }],
       ['missing OCC', {}, { ifPrimaryTerm: undefined }],
       ['a create', {}, { create: true }],

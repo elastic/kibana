@@ -194,6 +194,7 @@ const toBulkItemError = (error: estypes.ErrorCause, status: number): Error => {
 export interface WorkflowSaveVisibility {
   isPrivate?: boolean;
   visibilitySynced?: boolean;
+  visibilityBestEffort?: boolean;
 }
 
 interface ApplyWorkflowUpdateResult {
@@ -1414,11 +1415,15 @@ export class WorkflowCrudService {
     }
 
     let previousVersion: number | undefined;
+    let previousAccessMode: string | undefined;
     const finalData = await this.readModifyWriteWorkflowDocument(id, spaceId, {
       request,
       accessControl,
       getOptions: { includeDeleted: true, includeGlobal: true },
       mutate: (existingSource: WorkflowProperties) => {
+        if (existingSource.deleted_at) {
+          throw new WorkflowNotFoundError(id);
+        }
         assertWorkflowOperation(
           existingSource,
           'edit',
@@ -1486,11 +1491,14 @@ export class WorkflowCrudService {
         merged.calledWorkflowIds = getCalledWorkflowIds(merged.definition);
         merged.calledWorkflowIdsIndexed = true;
         previousVersion = existingSource.version;
+        previousAccessMode = existingSource.access_control?.access_mode;
         return merged;
       },
     });
 
     const isPrivate = finalData.access_control?.access_mode === 'private';
+    const wasPrivate = previousAccessMode === 'private';
+    const transitionedToPrivate = isPrivate && !wasPrivate;
     let visibilitySynced = false;
     let visibilityError: unknown;
     if (isPrivate && this.onPrivateVisibilityCleanup) {
@@ -1498,7 +1506,16 @@ export class WorkflowCrudService {
         await this.onPrivateVisibilityCleanup(id, spaceId, request);
         visibilitySynced = true;
       } catch (error) {
-        visibilityError = error;
+        if (transitionedToPrivate) {
+          visibilityError = error;
+        } else {
+          this.deps.logger.warn(
+            `Could not remove searchable metadata for private workflow ${id}: ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
+          visibilitySynced = true;
+        }
       }
     }
 
@@ -1550,6 +1567,7 @@ export class WorkflowCrudService {
         ...(isPrivate && {
           isPrivate: true,
           ...(visibilitySynced && { visibilitySynced: true }),
+          ...(wasPrivate && { visibilityBestEffort: true }),
         }),
         ...(await this.ownerCredentials.status(finalData)),
         lastUpdatedAt: finalData.updated_at,
@@ -2086,7 +2104,7 @@ export class WorkflowCrudService {
   /** Disables one workflow, including a soft-deleted one, and unschedules its triggers. */
   async disableWorkflow(id: string, spaceId: string): Promise<void> {
     await this.readModifyWriteWorkflowDocument(id, spaceId, {
-      mutate: mutateWorkflowToDisabled,
+      mutate: (existing) => mutateWorkflowToDisabled(existing),
       getOptions: { includeDeleted: true },
     });
     await unscheduleWorkflowTasks([id], this.deps.getTaskScheduler());

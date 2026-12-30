@@ -7,7 +7,7 @@
 
 import { loggerMock } from '@kbn/logging-mocks';
 
-import { disableAllWorkflows } from './workflow_disable_all';
+import { disableAllWorkflows, mutateWorkflowToDisabled } from './workflow_disable_all';
 import { assertWorkflowOperation } from '../../services/workflow_access_control';
 import type { WorkflowProperties } from '../../storage/workflow_storage';
 
@@ -486,4 +486,22 @@ it('disables ordinary workflows alongside unauthorized bound workflows', async (
   expect(result.failures).toEqual([
     { id: 'bound', error: expect.stringContaining('manage_security') },
   ]);
+});
+
+it('advances updated_at monotonically on unscoped disable-all so stale if_last_updated_at saves conflict', async () => {
+  const initialUpdatedAt = '2099-01-01T00:00:00.000Z';
+  const hit = makeHit('wf-unscoped', true, 1, { updated_at: initialUpdatedAt });
+  const { storage } = makeStorageClient([[hit]]);
+
+  const result = await disableAllWorkflows({
+    storage,
+    logger,
+    taskScheduler: null,
+  });
+
+  expect(result.disabled).toBe(1);
+  expect(result.disabledWorkflows[0].document.updated_at).toBe('2099-01-01T00:00:00.001Z');
+  expect(
+    mutateWorkflowToDisabled(hit._source, new Date('2024-01-01T00:00:00.000Z')).updated_at
+  ).toBe('2099-01-01T00:00:00.001Z');
 });

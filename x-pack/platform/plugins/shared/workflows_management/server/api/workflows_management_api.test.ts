@@ -3373,11 +3373,13 @@ steps:
         id: 'wf-priv',
         isPrivate: true,
         visibilitySynced: true,
+        visibilityBestEffort: true,
       } as any);
       mockWorkflowsService.restoreWorkflowVersion.mockResolvedValue({
         id: 'wf-priv',
         isPrivate: true,
         visibilitySynced: true,
+        visibilityBestEffort: true,
       } as any);
 
       const updated = await api.updateWorkflow(
@@ -3391,8 +3393,32 @@ steps:
       expect(mockSmlDelete).not.toHaveBeenCalled();
       expect(updated).not.toHaveProperty('isPrivate');
       expect(updated).not.toHaveProperty('visibilitySynced');
+      expect(updated).not.toHaveProperty('visibilityBestEffort');
       expect(restored).not.toHaveProperty('isPrivate');
       expect(restored).not.toHaveProperty('visibilitySynced');
+      expect(restored).not.toHaveProperty('visibilityBestEffort');
+    });
+
+    it('runs fallback private SML cleanup as best-effort when updateWorkflow flags visibilityBestEffort', async () => {
+      mockSmlDelete.mockRejectedValueOnce(new Error('sml down'));
+      mockWorkflowsService.getWorkflow.mockResolvedValue(createWorkflowDto({ id: 'wf-priv' }));
+      mockWorkflowsService.updateWorkflow.mockResolvedValue({
+        id: 'wf-priv',
+        isPrivate: true,
+        visibilityBestEffort: true,
+      } as any);
+
+      const updated = await api.updateWorkflow(
+        'wf-priv',
+        { name: 'Updated' },
+        'default',
+        mockRequest
+      );
+
+      expect(mockSmlDelete).toHaveBeenCalledWith(
+        expect.objectContaining({ originId: 'wf-priv', strict: true })
+      );
+      expect(updated).not.toHaveProperty('visibilityBestEffort');
     });
 
     it('waits for delayed public indexing and deletes stale SML metadata when a hard-deleted ID is recreated privately in bulk', async () => {

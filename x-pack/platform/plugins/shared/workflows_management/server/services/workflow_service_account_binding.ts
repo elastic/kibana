@@ -218,6 +218,15 @@ export const ensureManagedOrphanUnchanged = ({
   return document;
 };
 
+const isValidDisableUpdatedAt = (previousUpdatedAt: string, nextUpdatedAt: string): boolean => {
+  const nextMs = Date.parse(nextUpdatedAt);
+  if (!Number.isFinite(nextMs) || new Date(nextMs).toISOString() !== nextUpdatedAt) {
+    return false;
+  }
+  const previousMs = Date.parse(previousUpdatedAt);
+  return !Number.isFinite(previousMs) || nextMs > previousMs;
+};
+
 /** Authorizes the orphan sweep to disable a workflow it observed, leaving its identity unchanged. */
 export const ensureManagedOrphanDisablePreservesBinding = ({
   document,
@@ -236,7 +245,14 @@ export const ensureManagedOrphanDisablePreservesBinding = ({
     options.ifSeqNo == null ||
     options.ifPrimaryTerm == null ||
     !isObservedManagedOrphan(previous, orphan, document.spaceId) ||
-    !isEqual(document, applyWorkflowVersion(mutateWorkflowToDisabled(previous), previous))
+    !isValidDisableUpdatedAt(previous.updated_at, document.updated_at) ||
+    !isEqual(
+      document,
+      applyWorkflowVersion(
+        mutateWorkflowToDisabled(previous, new Date(document.updated_at)),
+        previous
+      )
+    )
   ) {
     throw Boom.forbidden(
       'The managed workflow may only be switched off, and must still be the one that was observed.'
