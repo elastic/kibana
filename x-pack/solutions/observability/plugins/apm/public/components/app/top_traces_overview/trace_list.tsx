@@ -207,16 +207,29 @@ export function getTraceListColumns({
   ];
 }
 
-const noItemsMessage = (
-  <EmptyMessage
-    heading={i18n.translate('xpack.apm.tracesTable.notFoundLabel', {
-      defaultMessage: 'No traces found for this query',
-    })}
-  />
-);
+/** What the table says when it has no rows: that the selection was read in part, or that nothing matched. */
+export const getNoItemsMessage = (isTruncated: boolean) =>
+  isTruncated ? (
+    <EmptyMessage
+      heading={i18n.translate('xpack.apm.tracesTable.incompleteLabel', {
+        defaultMessage: 'The results are incomplete',
+      })}
+      subheading={i18n.translate('xpack.apm.tracesTable.incompleteDescription', {
+        defaultMessage:
+          'Too many trace groups to read for this selection. Narrow the selection or the time range.',
+      })}
+    />
+  ) : (
+    <EmptyMessage
+      heading={i18n.translate('xpack.apm.tracesTable.notFoundLabel', {
+        defaultMessage: 'No traces found for this query',
+      })}
+    />
+  );
 
 export function TraceList({ response, selection, failedOnly }: Props) {
-  const { data: { items, isLatencyEstimated } = { items: [] }, status } = response;
+  const { data: { items, isLatencyEstimated, isTruncated = false } = { items: [] }, status } =
+    response;
   const { onPageReady } = usePerformanceContext();
 
   const { query } = useApmParams('/traces');
@@ -267,7 +280,7 @@ export function TraceList({ response, selection, failedOnly }: Props) {
       items={items}
       initialSortField="impact"
       initialSortDirection="desc"
-      noItemsMessage={noItemsMessage}
+      noItemsMessage={getNoItemsMessage(isTruncated)}
       initialPageSize={25}
       actions={traceRowActions}
       isActionsDisabled={isActionsDisabled}
