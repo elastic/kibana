@@ -332,6 +332,7 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       applicationType: 'mobile',
     });
     const allSessions = String(SUMMARIES_EXPECTED.sessions);
+    await digitalExperience.waitForMobileKpisLoaded();
     await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText(allSessions);
 
     await test.step('narrows the URL and the data to the release', async () => {

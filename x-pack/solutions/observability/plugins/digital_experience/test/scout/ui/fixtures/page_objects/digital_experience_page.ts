@@ -505,6 +505,12 @@ export class DigitalExperiencePage {
     await this.frustrationDashboardLink.click();
   }
 
+  /** Waits until the mobile Overview has drawn its KPIs and none of its panels is still loading. */
+  async waitForMobileKpisLoaded(): Promise<void> {
+    await expect(this.mobileKpis).toBeVisible();
+    await expect(this.loadingPanels).toHaveCount(0);
+  }
+
   /** Opens the Overview with the given URL query, by default only the time range. */
   async gotoApplication(
     serviceName: string,
