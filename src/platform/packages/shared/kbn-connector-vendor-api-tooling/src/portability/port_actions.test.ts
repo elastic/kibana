@@ -253,6 +253,19 @@ describe('portActions', () => {
       expect(query.ported.request.query).toEqual({ level: '{{ input.level }}' });
     });
 
+    it('refuses a number a JSON body holds as text, but not within a text or in a query', async () => {
+      const input = z.object({ id: z.number() });
+      const whole = await port(input, ({ client }, { id }) => client.post(url, { id: String(id) }));
+      expect(whole.skipped.code).toBe('template_filter');
+      const within = await port(input, ({ client }, { id }) =>
+        client.post(`${url}?id=${id}`, { id, name: `item ${id}` })
+      );
+      expect(within.ported.request).toMatchObject({
+        query: { id: '{{ input.id }}' },
+        body: { id: '{{ input.id }}', name: 'item {{ input.id }}' },
+      });
+    });
+
     it('refuses a date-time the handler converts', async () => {
       const input = z.object({ from: z.iso.datetime().optional() });
       const { skipped } = await port(input, ({ client }, { from }) =>
