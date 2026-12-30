@@ -27,8 +27,15 @@ export interface BrowserApiToolDefinition<TParams = unknown> {
   /**
    * Description of what the tool does. This is provided to the LLM
    * to help it understand when and how to use the tool.
+   * It is not shown to the user.
    */
   description: string;
+
+  /**
+   * Short label shown in a success toast after the tool runs.
+   * Omit it to leave the run silent. The description is for the model only.
+   */
+  displayName?: string;
 
   /**
    * Zod schema defining the tool's parameters.

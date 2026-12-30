@@ -14,6 +14,7 @@ import { useApmPluginContext } from '../../../context/apm_plugin/use_apm_plugin_
 import { useApmRouter } from '../../../hooks/use_apm_router';
 import { useDefaultEnvironment } from '../../../hooks/use_default_environment';
 import type { ApmRouter } from '../apm_route_config';
+import { useTailSamplingTabSearch } from '../../app/settings/tail_sampling';
 import { ApmMainTemplate } from './apm_main_template';
 import { useApmFeatureFlag } from '../../../hooks/use_apm_feature_flag';
 import { ApmFeatureFlagName } from '../../../../common/apm_feature_flags';
@@ -27,7 +28,8 @@ type Tab = AppHeaderTab & {
     | 'custom-links'
     | 'schema'
     | 'general-settings'
-    | 'agent-explorer';
+    | 'agent-explorer'
+    | 'tail-sampling';
   hidden?: boolean;
 };
 
@@ -46,6 +48,7 @@ export function SettingsTemplate({ children, selectedTab }: Props) {
   );
   const migrationToFleetAvailable = useApmFeatureFlag(ApmFeatureFlagName.MigrationToFleetAvailable);
   const indicesAvailable = useApmFeatureFlag(ApmFeatureFlagName.ConfigurableIndicesAvailable);
+  const tailSamplingSearch = useTailSamplingTabSearch();
 
   const tabs = getTabs({
     core,
@@ -55,6 +58,7 @@ export function SettingsTemplate({ children, selectedTab }: Props) {
     agentConfigurationAvailable,
     migrationToFleetAvailable,
     indicesAvailable,
+    tailSamplingSearch,
   });
 
   return (
@@ -79,6 +83,7 @@ function getTabs({
   agentConfigurationAvailable,
   migrationToFleetAvailable,
   indicesAvailable,
+  tailSamplingSearch,
 }: {
   core: CoreStart;
   selectedTab: Tab['key'];
@@ -87,6 +92,7 @@ function getTabs({
   agentConfigurationAvailable: boolean;
   migrationToFleetAvailable: boolean;
   indicesAvailable: boolean;
+  tailSamplingSearch: string;
 }): AppHeaderTab[] {
   const canReadMlJobs = !!core.application.capabilities.ml?.canGetJobs;
 
@@ -156,6 +162,15 @@ function getTabs({
       }),
       href: router.link('/settings/custom-links'),
       'data-test-subj': 'apmSettingsTab_custom-links',
+    },
+    {
+      key: 'tail-sampling',
+      id: 'tail-sampling',
+      label: i18n.translate('xpack.apm.settings.tailSampling', {
+        defaultMessage: 'Tail-based sampling',
+      }),
+      href: `${router.link('/settings/tail-sampling')}${tailSamplingSearch}`,
+      'data-test-subj': 'apmSettingsTab_tail-sampling',
     },
     ...(indicesAvailable
       ? [
