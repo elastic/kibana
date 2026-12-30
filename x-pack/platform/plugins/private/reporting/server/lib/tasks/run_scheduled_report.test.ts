@@ -1262,9 +1262,7 @@ describe('Run Scheduled Report Task', () => {
       expect(rescheduled.runAt).not.toEqual(occurrence);
       expect(emailNotificationService.notify).not.toHaveBeenCalled();
 
-      await (
-        await createRunner({ runAt: rescheduled.runAt, state: rescheduled.state })
-      ).run();
+      await (await createRunner({ runAt: rescheduled.runAt, state: rescheduled.state })).run();
 
       expect(emailNotificationService.notify).toHaveBeenCalledTimes(1);
       expect(emailNotificationService.notify).toHaveBeenCalledWith(
