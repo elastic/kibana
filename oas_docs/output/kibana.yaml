@@ -4144,7 +4144,7 @@ paths:
                     - regenerate
                   type: string
                 agent_id:
-                  description: The ID of the agent to chat with. Defaults to the default Elastic AI agent.
+                  description: The ID of the agent to chat with. Defaults to the Elastic AI agent for new conversations. For existing conversations, omit this field or specify the conversation’s agent ID.
                   type: string
                   x-kibana-planned-max-length: 64
                 attachments:
@@ -4658,7 +4658,7 @@ paths:
                     - regenerate
                   type: string
                 agent_id:
-                  description: The ID of the agent to chat with. Defaults to the default Elastic AI agent.
+                  description: The ID of the agent to chat with. Defaults to the Elastic AI agent for new conversations. For existing conversations, omit this field or specify the conversation’s agent ID.
                   type: string
                   x-kibana-planned-max-length: 64
                 attachments:
@@ -23677,7 +23677,7 @@ paths:
               type: object
               properties:
                 agent_id:
-                  description: The ID of the agent to chat with. Defaults to the default Elastic AI agent.
+                  description: The ID of the agent to chat with. Defaults to the Elastic AI agent for new conversations. For existing conversations, omit this field or specify the conversation’s agent ID.
                   maxLength: 64
                   minLength: 1
                   type: string

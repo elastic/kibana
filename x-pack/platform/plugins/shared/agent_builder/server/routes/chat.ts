@@ -64,7 +64,7 @@ export const promptResponseEntrySchema = schema.oneOf([
 ]);
 
 export const chatAgentIdDescription =
-  'The ID of the agent to chat with. Defaults to the default Elastic AI agent.';
+  'The ID of the agent to chat with. Defaults to the Elastic AI agent for new conversations. For existing conversations, omit this field or specify the conversation’s agent ID.';
 
 export const conversePayloadSchema = schema.object({
   agent_id: schema.maybe(
