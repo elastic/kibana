@@ -719,18 +719,29 @@ describe('InvestigationsQueryService', () => {
         reason: 'boom',
       };
 
-      it('reads the details of a failed run only for an investigation without a title yet', async () => {
+      it('reads the details of a failed run only for an investigation without a title yet, or one a timeout may have cancelled', async () => {
         const { service, inProgress } = setup({
           searchResults: [
             conversation('untitled', { title: DEFAULT_CONVERSATION_TITLE }),
             conversation('titled'),
+            conversation('maybe-timed-out'),
           ],
-          unsuccessfulRuns: { untitled: failedRun, titled: failedRun },
+          unsuccessfulRuns: {
+            untitled: failedRun,
+            titled: failedRun,
+            'maybe-timed-out': {
+              status: 'cancelled',
+              executionId: 'exec-2',
+              precedingFailedExecutionId: 'exec-1',
+            },
+          },
         });
 
         const response = await service.list(request, parseQuery({}));
 
-        expect([...inProgress.addRunDetails.mock.calls[0][2].keys()]).toEqual(['untitled']);
+        expect(new Set(inProgress.addRunDetails.mock.calls[0][2].keys())).toEqual(
+          new Set(['untitled', 'maybe-timed-out'])
+        );
         expect(response.results).toContainEqual(
           expect.objectContaining({
             id: 'untitled',

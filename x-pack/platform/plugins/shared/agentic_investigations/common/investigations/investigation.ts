@@ -198,7 +198,8 @@ export interface InvestigationSummary {
   last_run_status?: InvestigationRunFailureStatus;
   /**
    * The error the latest unsuccessful run recorded. Absent when it recorded none. A listing reads
-   * it only for investigations that have no title yet, so use a single read for the reason.
+   * it only for investigations that have no title yet and for runs a timeout may have cancelled,
+   * so use a single read for the reason.
    */
   failure_reason?: string;
   subjects: InvestigationSubjectResponse[];

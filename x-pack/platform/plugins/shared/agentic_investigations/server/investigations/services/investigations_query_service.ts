@@ -525,26 +525,32 @@ export class InvestigationsQueryService {
   }
 
   /**
-   * The run states with the details of the runs of investigations that have no title yet: the
-   * title the run started with stands in for it. A listing never needs the details of the others,
-   * and reading them costs one execution read each, which adds up when many runs fail at once.
+   * The run states with the details a listing needs: for investigations that have no title yet,
+   * the title the run started with stands in for it, and a cancelled run whose preceding run failed
+   * may turn out to be timed out, so the list reports the status a single read does. A listing
+   * never needs the details of the others, and reading them costs one execution read each, which
+   * adds up when many runs fail at once.
    */
-  private async addTitleRunDetails(
+  private async addListedRunDetails(
     request: KibanaRequest,
     spaceId: string,
     conversations: ConversationSummary[],
     states: Map<string, RunState>
   ): Promise<Map<string, RunState>> {
-    const untitled = new Map(
+    const needingDetails = new Map(
       conversations.flatMap(({ id, title }) => {
         const state = states.get(id);
-        return state && isInvestigationTitlePending(title) ? [[id, state] as const] : [];
+        return state &&
+          (isInvestigationTitlePending(title) ||
+            state.lastUnsuccessfulRun?.precedingFailedExecutionId)
+          ? [[id, state] as const]
+          : [];
       })
     );
-    if (untitled.size === 0) {
+    if (needingDetails.size === 0) {
       return states;
     }
-    const detailed = await this.deps.inProgress.addRunDetails(request, spaceId, untitled);
+    const detailed = await this.deps.inProgress.addRunDetails(request, spaceId, needingDetails);
     return new Map([...states, ...detailed]);
   }
 
@@ -581,7 +587,7 @@ export class InvestigationsQueryService {
         : this.deps.inProgress.findRunStates(request, spaceId, conversations, {
             includeDetails: false,
           })
-      ).then((states) => this.addTitleRunDetails(request, spaceId, conversations, states)),
+      ).then((states) => this.addListedRunDetails(request, spaceId, conversations, states)),
     ]);
     const subjectsByConversation = groupBy(subjects, ({ conversationId }) => conversationId);
     const impactByConversation = new Map(impacts.map((impact) => [impact.conversationId, impact]));
