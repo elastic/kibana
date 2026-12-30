@@ -1610,11 +1610,9 @@ describe('runDefaultAgentMode', () => {
         previousRound: { connectorId: 'connector-1', lastCallInputTokens: 42 },
       });
       expect(contextManagement.previousRound?.terminatedAt).toEqual(expect.any(String));
-      expect(contextManagement.resultTransformer).toEqual(expect.any(Function));
       expect(createPromptFactoryMock.mock.calls[0][0]).toMatchObject({
         resultStore: context.resultStore,
         logger: context.logger,
-        resultTransformer: contextManagement.resultTransformer,
       });
     });
 

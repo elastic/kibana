@@ -454,78 +454,6 @@ describe('ToolManager', () => {
     });
   });
 
-  describe('getSummarizer', () => {
-    it('returns undefined when no tools are added', () => {
-      expect(toolManager.getSummarizer('non-existent')).toBeUndefined();
-    });
-
-    it('returns undefined for a tool without summarizeToolReturn', async () => {
-      const tool = createMockExecutableTool('tool-1');
-
-      await toolManager.addTools({
-        type: ToolManagerToolType.executable,
-        tools: tool,
-        logger: mockLogger,
-      });
-
-      expect(toolManager.getSummarizer('tool-1')).toBeUndefined();
-    });
-
-    it('returns the summarizer for a tool with summarizeToolReturn', async () => {
-      const summarizer = jest.fn();
-      const tool: ExecutableToolWithOrigin = {
-        ...createMockExecutableTool('tool-with-summarizer'),
-        summarizeToolReturn: summarizer,
-      };
-
-      await toolManager.addTools({
-        type: ToolManagerToolType.executable,
-        tools: tool,
-        logger: mockLogger,
-      });
-
-      expect(toolManager.getSummarizer('tool-with-summarizer')).toBe(summarizer);
-    });
-
-    it('returns undefined for browser tools', async () => {
-      const tool = createMockBrowserTool('browser-tool-1');
-
-      await toolManager.addTools({
-        type: ToolManagerToolType.browser,
-        tools: tool,
-      });
-
-      expect(toolManager.getSummarizer('browser-tool-1')).toBeUndefined();
-    });
-
-    it('returns the latest summarizer when a tool is re-added', async () => {
-      const summarizer1 = jest.fn();
-      const summarizer2 = jest.fn();
-      const tool1: ExecutableToolWithOrigin = {
-        ...createMockExecutableTool('tool-1'),
-        summarizeToolReturn: summarizer1,
-      };
-      const tool2: ExecutableToolWithOrigin = {
-        ...createMockExecutableTool('tool-1'),
-        summarizeToolReturn: summarizer2,
-      };
-
-      await toolManager.addTools({
-        type: ToolManagerToolType.executable,
-        tools: tool1,
-        logger: mockLogger,
-      });
-
-      await toolManager.addTools({
-        type: ToolManagerToolType.executable,
-        tools: tool2,
-        logger: mockLogger,
-      });
-
-      expect(toolManager.getSummarizer('tool-1')).toBe(summarizer2);
-    });
-  });
-
   describe('setMaxToolResultTokens', () => {
     const hugeResults = [
       { tool_result_id: 'r-1', type: 'other', data: { text: 'x'.repeat(100_000) } },
@@ -628,30 +556,6 @@ describe('ToolManager', () => {
 
       expect(content).toEqual(JSON.stringify(hugeResults[0].data));
     });
-
-    it('resolves maxResultTokens independently of summarizeToolReturn', async () => {
-      const tool = {
-        ...createMockExecutableTool('tool-1'),
-        summarizeToolReturn: jest.fn(),
-      };
-
-      toolManager.setMaxToolResultTokens(10);
-
-      await toolManager.addTools({
-        type: ToolManagerToolType.executable,
-        tools: tool,
-        logger: mockLogger,
-      });
-
-      const content = getBuildContent()({
-        results: hugeResults,
-        toolId: 'tool-1',
-        toolCallId: 'call-1',
-      });
-
-      // summarizeToolReturn being set has no bearing on the guardrail: it still applies.
-      expect(content).toContain('Preview (first 10 tokens):');
-    });
   });
 
   describe('dynamic tool registry', () => {
@@ -681,12 +585,8 @@ describe('ToolManager', () => {
       expect(toolManager.getExecutable('native-1')?.description).toBe('Test tool');
     });
 
-    it('resolves executable, meta and summarizer from the registry when not bound natively', () => {
-      const summarizer = jest.fn();
-      const tool = {
-        ...createMockExecutableTool('dynamic-1', 'Dynamic', ToolOrigin.inline),
-        summarizeToolReturn: summarizer,
-      };
+    it('resolves executable and meta from the registry when not bound natively', () => {
+      const tool = createMockExecutableTool('dynamic-1', 'Dynamic', ToolOrigin.inline);
       syncSkills([tool]);
 
       expect(toolManager.getExecutable('dynamic-1')).toEqual({ ...tool, source: 'skills' });
@@ -694,7 +594,6 @@ describe('ToolManager', () => {
         origin: ToolOrigin.inline,
         type: 'builtin',
       });
-      expect(toolManager.getSummarizer('dynamic-1')).toBe(summarizer);
     });
 
     it('resolves natively bound tools before the registry', async () => {
@@ -712,7 +611,6 @@ describe('ToolManager', () => {
     it('returns undefined meta and executable for unknown ids', () => {
       expect(toolManager.getExecutable('unknown')).toBeUndefined();
       expect(toolManager.getToolMeta('unknown')).toEqual({ origin: undefined, type: undefined });
-      expect(toolManager.getSummarizer('unknown')).toBeUndefined();
     });
 
     it('removes the dynamic tools a source no longer provides, leaving natively bound ones in place', async () => {

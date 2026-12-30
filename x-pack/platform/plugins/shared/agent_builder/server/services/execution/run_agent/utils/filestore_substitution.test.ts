@@ -130,29 +130,13 @@ describe('substituteToolCallResults', () => {
       ToolResultType.other,
     ]);
   });
-
-  it('keeps tool-specific summaries inline', async () => {
-    const summary = {
-      type: ToolResultType.other,
-      tool_result_id: 'r1',
-      data: { v: 'short', _summary: true },
-    } as ToolResult;
-    const results = await substituteToolCallResults({
-      toolCall: { tool_call_id: 'c', tool_id: 't', params: {}, results: [summary] },
-      resultStore: store({ r1: 5_000 }),
-      logger,
-    });
-    expect(results).toEqual([summary]);
-  });
 });
 
 describe('createMarkedResultTransformer', () => {
-  it('applies the base transformer, then substitutes only tool calls marked in their round', async () => {
-    const base = jest.fn(async (tc) => tc.results);
+  it('substitutes only tool calls marked in their round', async () => {
     const transform = createMarkedResultTransformer({
       marks: new Set([toolCallKey({ round_id: 'a', tool_call_id: 'marked' })]),
       resultStore: store({ r: 5_000 }),
-      base,
       logger,
     });
     const marked = { tool_call_id: 'marked', tool_id: 't', params: {}, results: [other('r')] };
@@ -161,21 +145,18 @@ describe('createMarkedResultTransformer', () => {
     expect((await transform('a')(marked))[0].type).toBe(ToolResultType.fileReference);
     expect((await transform('a')(unmarked))[0].type).toBe(ToolResultType.other);
     expect((await transform('b')(marked))[0].type).toBe(ToolResultType.other);
-    expect(base).toHaveBeenCalledTimes(3);
   });
 
-  it('returns the base output by reference when the tool call is not marked', async () => {
+  it('returns the results by reference when the tool call is not marked', async () => {
     const results = [other('r')];
-    const base = jest.fn(async () => results);
     const transform = createMarkedResultTransformer({
       marks: new Set(),
       resultStore: store({}),
-      base,
       logger,
     });
-    expect(
-      await transform('a')({ tool_call_id: 'x', tool_id: 't', params: {}, results: [other('z')] })
-    ).toBe(results);
+    expect(await transform('a')({ tool_call_id: 'x', tool_id: 't', params: {}, results })).toBe(
+      results
+    );
   });
 });
 

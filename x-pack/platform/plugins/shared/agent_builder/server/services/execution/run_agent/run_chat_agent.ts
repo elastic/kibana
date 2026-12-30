@@ -62,7 +62,6 @@ import {
   visibleNoticeEvents,
 } from './utils/context_coverage';
 import type { PreviousRoundInfo } from './utils/context_management';
-import { createSummarizationTransformer } from './utils/tool_summarization';
 import { buildResumeAnchors, pausedItems, type PausedItem } from './utils/notice_placement';
 import { DynamicTools } from './utils/dynamic_tools';
 import { sourceEvents } from '../../conversation/client/source_events';
@@ -138,7 +137,6 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
     logger,
     modelProvider,
     toolProvider,
-    toolRegistry,
     attachments,
     request,
     stateManager,
@@ -494,10 +492,6 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
 
     const graphRecursionLimit = getRecursionLimit(CYCLE_LIMIT);
 
-    // Tool-specific summarization of history tool results; substitution marks are layered on top
-    // when the context is rendered.
-    const resultTransformer = createSummarizationTransformer({ toolManager, toolRegistry });
-
     const previousRound = getPreviousRoundInfo(processedConversation.timeline);
 
     processedConversation.subagentRosterFallback = subagentTracker.snapshot();
@@ -517,7 +511,6 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
       skills: filteredSkills,
       processedConversation,
       toolManager,
-      resultTransformer,
       resultStore: context.resultStore,
       logger,
       outputSchema,
@@ -568,7 +561,6 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
         abortSignal,
         previousRound,
         resultStore: context.resultStore,
-        resultTransformer,
         logger,
         analyticsService: context.analyticsService,
         agentId,

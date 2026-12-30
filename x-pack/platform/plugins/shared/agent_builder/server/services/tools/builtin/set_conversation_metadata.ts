@@ -86,5 +86,4 @@ export const createSetConversationMetadataTool = ({
       ],
     };
   },
-  summarizeToolReturn: (toolReturn) => toolReturn.results,
 });

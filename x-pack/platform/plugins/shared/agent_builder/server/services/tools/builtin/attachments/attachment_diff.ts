@@ -8,7 +8,7 @@
 import { z } from '@kbn/zod/v4';
 import { attachmentTools, ToolType } from '@kbn/agent-builder-common';
 import { getVersion } from '@kbn/agent-builder-common/attachments';
-import { ToolResultType, isOtherResult } from '@kbn/agent-builder-common/tools/tool_result';
+import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { InternalBuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { createErrorResult, getToolResultId } from '@kbn/agent-builder-server';
 
@@ -90,27 +90,5 @@ export const createAttachmentDiffTool = (): InternalBuiltinToolDefinition<
         },
       ],
     };
-  },
-  summarizeToolReturn: (toolReturn) => {
-    if (toolReturn.results.length === 0) return undefined;
-    const result = toolReturn.results[0];
-    if (!isOtherResult(result)) return undefined;
-    const data = result.data as Record<string, unknown>;
-    if (data.__attachment_operation__ !== 'diff') return undefined;
-
-    return [
-      {
-        ...result,
-        data: {
-          summary: `Compared attachment "${data.attachment_id}" v${data.from_version} to v${
-            data.to_version
-          }: ${data.change_type || 'changes found'}`,
-          attachment_id: data.attachment_id,
-          from_version: data.from_version,
-          to_version: data.to_version,
-          change_type: data.change_type,
-        },
-      },
-    ];
   },
 });

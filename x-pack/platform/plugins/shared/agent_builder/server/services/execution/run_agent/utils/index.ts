@@ -29,10 +29,6 @@ export {
 } from './conversation_turn';
 export { formatAttachmentsMetadata } from './attachment_presentation';
 export { createPreExecutionSteps } from './round_steps';
-export {
-  type ToolCallResultTransformer,
-  createSummarizationTransformer,
-} from './tool_summarization';
 export { estimateMessagesTokens } from './estimate_conversation_tokens';
 export { legacyEligibleRoundIds, coveredRoundIds } from './compaction_coverage';
 export { createImageResolver, type CreateImageResolverOptions } from './image_resolver';

@@ -181,11 +181,8 @@ describe('load_skill tool', () => {
     await expect(callHandler(tool, { skill: 'my-skill' }, ctx)).resolves.toBeDefined();
   });
 
-  it('has no summarizer, so its results render the same in history as in the round it ran', () => {
-    // A summarizer would tag the history results as summaries, changing the bytes and breaking
-    // the prompt cache at the next round. Being internal already keeps them out of substitution.
+  it('is excluded from substitution, so its results stay the same in history as in the round it ran', () => {
     const tool = createLoadSkillTool();
-    expect(tool.summarizeToolReturn).toBeUndefined();
     expect(isExcludedFromFilestore(tool.id)).toBe(true);
   });
 

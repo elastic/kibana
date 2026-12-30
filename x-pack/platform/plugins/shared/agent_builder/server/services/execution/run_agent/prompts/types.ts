@@ -14,7 +14,6 @@ import type { RendererTypeDefinition } from '@kbn/agent-builder-server/renderers
 import type { InternalSkillDefinition } from '@kbn/agent-builder-server/skills';
 import type { ResolvedConfiguration } from '../types';
 import type { ProcessedConversation } from '../utils/prepare_conversation';
-import type { ToolCallResultTransformer } from '../utils/tool_summarization';
 import type { CurrentRun } from '../transient_state';
 
 /** Never call from the tool-result path — image bytes must not enter tool results. */
@@ -34,11 +33,6 @@ export interface PromptFactoryParams {
   processedConversation: ProcessedConversation;
   skills: InternalSkillDefinition[];
   toolManager: ToolManager;
-  /**
-   * Transformer for tool call results in conversation history (tool-specific summarization).
-   * Results marked by a substitution step are additionally rendered as file references.
-   */
-  resultTransformer: ToolCallResultTransformer;
   /** Source of the file references substituted tool results are rendered as. */
   resultStore: ToolResultStore;
   logger: Logger;

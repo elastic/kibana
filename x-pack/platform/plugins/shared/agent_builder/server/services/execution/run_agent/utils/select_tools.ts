@@ -125,7 +125,6 @@ export const builtinToolToExecutable = ({
     readonly: true,
     experimental: tool.experimental ?? false,
     getSchema: () => tool.schema,
-    summarizeToolReturn: tool.summarizeToolReturn,
     maxResultTokens: tool.maxResultTokens,
     execute: async (params) => {
       return runner.runInternalTool({

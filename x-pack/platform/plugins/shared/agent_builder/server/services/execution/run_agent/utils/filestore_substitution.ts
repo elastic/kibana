@@ -18,7 +18,8 @@ import { isExcludedFromFilestore } from '@kbn/agent-builder-common/tools';
 import type { ToolResultStore } from '@kbn/agent-builder-server/runner';
 import { getToolCallEntryAbsolutePath } from '../../runner/store/volumes/tool_results/utils';
 import type { ProcessedTimelineEvent } from './context_timeline';
-import { isSummaryResult, type ToolCallResultTransformer } from './tool_summarization';
+
+export type ToolCallResultTransformer = (toolCall: ToolCallWithResult) => Promise<ToolResult[]>;
 
 /**
  * Results of a marked tool call at or below this size stay inline: marking is per call, but a
@@ -82,11 +83,7 @@ export const substituteToolCallResults = async ({
 }): Promise<ToolResult[]> => {
   return Promise.all(
     toolCall.results.map(async (result) => {
-      // A tool-specific summary keeps the raw result's id but is already short.
-      if (
-        !isSubstitutionCandidate({ toolId: toolCall.tool_id, result }) ||
-        isSummaryResult(result.data)
-      ) {
+      if (!isSubstitutionCandidate({ toolId: toolCall.tool_id, result })) {
         return result;
       }
       const entry = await resultStore
@@ -106,24 +103,21 @@ export const substituteToolCallResults = async ({
   );
 };
 
-/** The transformer for the tool calls of a history round: the base one, then the round's marks. */
+/** The transformer for the tool calls of a history round: file references for the marked ones. */
 export const createMarkedResultTransformer = ({
   marks,
   resultStore,
-  base,
   logger,
 }: {
   marks: ReadonlySet<string>;
   resultStore: ToolResultStore;
-  base: ToolCallResultTransformer;
   logger: Logger;
 }): ((roundId: string) => ToolCallResultTransformer) => {
   return (roundId) => async (toolCall) => {
-    const results = await base(toolCall);
     if (!marks.has(toolCallKey({ round_id: roundId, tool_call_id: toolCall.tool_call_id }))) {
-      return results;
+      return toolCall.results;
     }
-    return substituteToolCallResults({ toolCall: { ...toolCall, results }, resultStore, logger });
+    return substituteToolCallResults({ toolCall, resultStore, logger });
   };
 };
 

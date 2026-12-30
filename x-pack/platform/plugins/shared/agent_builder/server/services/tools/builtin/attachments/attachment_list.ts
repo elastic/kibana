@@ -7,7 +7,7 @@
 
 import { z } from '@kbn/zod/v4';
 import { attachmentTools, ToolType } from '@kbn/agent-builder-common';
-import { ToolResultType, isOtherResult } from '@kbn/agent-builder-common/tools/tool_result';
+import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { InternalBuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { getToolResultId } from '@kbn/agent-builder-server';
 
@@ -59,21 +59,5 @@ export const createAttachmentListTool = (): InternalBuiltinToolDefinition<
         },
       ],
     };
-  },
-  summarizeToolReturn: (toolReturn) => {
-    if (toolReturn.results.length === 0) return undefined;
-    const result = toolReturn.results[0];
-    if (!isOtherResult(result)) return undefined;
-    const data = result.data as Record<string, unknown>;
-
-    return [
-      {
-        ...result,
-        data: {
-          summary: `Listed ${data.count ?? '?'} attachments`,
-          count: data.count,
-        },
-      },
-    ];
   },
 });

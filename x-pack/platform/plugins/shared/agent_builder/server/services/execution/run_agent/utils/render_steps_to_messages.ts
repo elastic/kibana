@@ -50,8 +50,7 @@ import { createRelevantSkillsNoticeMessage } from '../prompts/utils/skills';
 import type { CurrentRun } from '../transient_state';
 import { materializeAskUserQuestionToolCall } from './ask_user_question_tool_call';
 import { toModelToolCall } from './dynamic_tool_call';
-import { toolCallKey } from './filestore_substitution';
-import type { ToolCallResultTransformer } from './tool_summarization';
+import { toolCallKey, type ToolCallResultTransformer } from './filestore_substitution';
 import type { NoticeRenderer } from './notice_renderer';
 import {
   placeRoundNoticeEvents,
@@ -500,7 +499,7 @@ const renderSteps = async (
 
 /**
  * Renders the steps of a previous round to LangChain messages. When a transformer is provided,
- * tool results are passed through it (summarization / filestore substitution).
+ * tool results are passed through it (filestore substitution).
  */
 export const renderHistorySteps = async ({
   steps,

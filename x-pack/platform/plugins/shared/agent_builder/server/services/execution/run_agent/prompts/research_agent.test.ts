@@ -62,7 +62,6 @@ describe('getResearchAgentPrompt', () => {
       smlSearchSelected: false,
       memoryToolsEnabled: false,
       toolManager: {} as any,
-      resultTransformer: jest.fn(),
       renderers: [],
       ...overrides,
     }) as any;
@@ -509,7 +508,6 @@ describe('getResearchAgentPrompt', () => {
       },
       experimentalFeatures: { bash: false, skills: false },
       toolManager: {} as any,
-      resultTransformer: jest.fn(),
     } as any;
 
     const messages = await getResearchAgentPrompt(params);

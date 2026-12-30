@@ -8,7 +8,7 @@
 import { z } from '@kbn/zod/v4';
 import { attachmentTools, ToolType } from '@kbn/agent-builder-common';
 import { ATTACHMENT_REF_ACTOR } from '@kbn/agent-builder-common/attachments';
-import { ToolResultType, isOtherResult } from '@kbn/agent-builder-common/tools/tool_result';
+import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { InternalBuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { getToolResultId } from '@kbn/agent-builder-server';
 import type { AttachmentToolsOptions } from './types';
@@ -128,24 +128,6 @@ export const createAttachmentAddTool = ({
           },
         ],
       };
-    },
-    summarizeToolReturn: (toolReturn) => {
-      if (toolReturn.results.length === 0) return undefined;
-      const result = toolReturn.results[0];
-      if (!isOtherResult(result)) return undefined;
-      const data = result.data as Record<string, unknown>;
-
-      return [
-        {
-          ...result,
-          data: {
-            summary: `Added new ${data.type || 'attachment'} "${data.attachment_id}"`,
-            attachment_id: data.attachment_id,
-            type: data.type,
-            version: data.version,
-          },
-        },
-      ];
     },
   };
 };

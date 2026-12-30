@@ -7,7 +7,7 @@
 
 import { z } from '@kbn/zod/v4';
 import { ToolType } from '@kbn/agent-builder-common';
-import { ToolResultType, isOtherResult } from '@kbn/agent-builder-common/tools/tool_result';
+import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { getToolResultId, createErrorResult } from '@kbn/agent-builder-server';
 import type { BuiltinSkillBoundedTool } from '@kbn/agent-builder-server/skills';
 import type { InternalSkillDefinition } from '@kbn/agent-builder-server/skills';
@@ -62,21 +62,5 @@ export const createListSkillsTool = (): BuiltinSkillBoundedTool<typeof listSkill
         ],
       };
     }
-  },
-  summarizeToolReturn: (toolReturn) => {
-    if (toolReturn.results.length === 0) return undefined;
-    const result = toolReturn.results[0];
-    if (!isOtherResult(result)) return undefined;
-    const data = result.data as { total?: number };
-    const total = data.total ?? 0;
-    return [
-      {
-        ...result,
-        data: {
-          summary: `Listed ${total} user-created skill${total === 1 ? '' : 's'}.`,
-          total,
-        },
-      },
-    ];
   },
 });

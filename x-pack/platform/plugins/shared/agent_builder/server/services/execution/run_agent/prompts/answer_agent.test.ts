@@ -49,7 +49,6 @@ describe('getStructuredAnswerPrompt', () => {
       },
       experimentalFeatures: { bash: false, skills: false },
       toolManager: {} as any,
-      resultTransformer: jest.fn(),
     } as any;
 
     const messages = await getStructuredAnswerPrompt(params);
@@ -92,7 +91,6 @@ describe('getStructuredAnswerPrompt', () => {
       },
       experimentalFeatures: { bash: false, skills: false },
       toolManager: {} as any,
-      resultTransformer: jest.fn(),
     } as any;
 
     const messages = await getStructuredAnswerPrompt(params);
@@ -136,7 +134,6 @@ describe('getStructuredAnswerPrompt', () => {
         },
         experimentalFeatures: { bash: false, skills: false },
         toolManager: {} as any,
-        resultTransformer: jest.fn(),
       } as any);
       return (messages[0] as ['system', string])[1];
     };

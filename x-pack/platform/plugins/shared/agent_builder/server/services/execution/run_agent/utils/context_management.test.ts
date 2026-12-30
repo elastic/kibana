@@ -77,7 +77,6 @@ const deps = (
   } as unknown as InferenceConnector,
   cacheControl: { type: 'ephemeral', ttl: '5m' },
   resultStore: createToolResultStoreMock(),
-  resultTransformer: async (toolCall) => toolCall.results,
   logger: loggerMock.create(),
   events: { emit: jest.fn() },
   ...over,

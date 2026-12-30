@@ -7,11 +7,7 @@
 
 import { z } from '@kbn/zod/v4';
 import { attachmentTools, ToolType } from '@kbn/agent-builder-common';
-import {
-  ToolResultType,
-  isImageResult,
-  isOtherResult,
-} from '@kbn/agent-builder-common/tools/tool_result';
+import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { InternalBuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { createErrorResult, getToolResultId } from '@kbn/agent-builder-server';
 import type { AttachmentToolsOptions } from './types';
@@ -107,33 +103,6 @@ export const createAttachmentReadTool = ({
         },
       ],
     };
-  },
-  summarizeToolReturn: (toolReturn) => {
-    if (toolReturn.results.length === 0) return undefined;
-    const result = toolReturn.results[0];
-
-    // Image markers are already minimal (~200 bytes) — pass through unchanged.
-    if (isImageResult(result)) return [result];
-
-    if (!isOtherResult(result)) return undefined;
-    const data = result.data as Record<string, unknown>;
-
-    const attachmentId = data.attachment_id || 'unknown';
-    return [
-      {
-        ...result,
-        data: {
-          summary: `Read ${data.type || 'attachment'} "${attachmentId}" v${
-            data.version ?? '?'
-          }. The full content was returned by this call and was available when you answered in that turn. It was removed from the conversation history only afterwards. Call ${
-            attachmentTools.read
-          } again to see the details.`,
-          attachment_id: attachmentId,
-          type: data.type,
-          version: data.version,
-        },
-      },
-    ];
   },
 });
 

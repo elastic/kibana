@@ -7,7 +7,7 @@
 
 import { z } from '@kbn/zod/v4';
 import { ToolType } from '@kbn/agent-builder-common';
-import { ToolResultType, isOtherResult } from '@kbn/agent-builder-common/tools/tool_result';
+import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { skillCreateRequestSchema } from '@kbn/agent-builder-common';
 import { getToolResultId, createErrorResult } from '@kbn/agent-builder-server';
 import type { BuiltinSkillBoundedTool } from '@kbn/agent-builder-server/skills';
@@ -157,22 +157,5 @@ export const createProposeSkillTool = (): BuiltinSkillBoundedTool<typeof propose
         ],
       };
     }
-  },
-  summarizeToolReturn: (toolReturn) => {
-    if (toolReturn.results.length === 0) return undefined;
-    const result = toolReturn.results[0];
-    if (!isOtherResult(result)) return undefined;
-    const data = result.data as Record<string, unknown>;
-    return [
-      {
-        ...result,
-        data: {
-          summary: `Drafted skill "${data.skill_id}" (v${data.version}) as attachment ${data.attachment_id}.`,
-          attachment_id: data.attachment_id,
-          version: data.version,
-          skill_id: data.skill_id,
-        },
-      },
-    ];
   },
 });

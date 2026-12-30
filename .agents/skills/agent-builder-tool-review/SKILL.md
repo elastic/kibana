@@ -124,7 +124,7 @@ Flag descriptions that:
 
 - Results are compact for the information they convey
 - No duplicated data across result items (e.g., repeating the same schema block per item)
-- Large payloads implement `summarizeToolReturn` for conversation history
+- Large results are replaced by file references in later rounds automatically; internal tools only get this when listed in `filestoreAllowedInternalToolIds`
 - Unbounded results set `maxResultTokens`
 - Results carry structured data, not prose narratives the LLM must parse
 

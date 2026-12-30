@@ -70,7 +70,6 @@ export type {
   ToolSchemaContext,
   InternalToolAvailabilityHandler,
   InternalToolDefinition,
-  ToolReturnSummarizerFn,
   ToolRegistry,
   ToolListParams,
   ToolCreateParams,

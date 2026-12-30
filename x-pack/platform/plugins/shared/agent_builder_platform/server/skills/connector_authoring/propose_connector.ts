@@ -7,7 +7,7 @@
 
 import { z } from '@kbn/zod/v4';
 import { ToolType } from '@kbn/agent-builder-common';
-import { ToolResultType, isOtherResult } from '@kbn/agent-builder-common/tools/tool_result';
+import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import {
   createConnectorSpecProvider,
   getToolResultId,
@@ -128,23 +128,5 @@ export const createProposeConnectorTool = ({
         ],
       };
     }
-  },
-  summarizeToolReturn: (toolReturn) => {
-    if (toolReturn.results.length === 0) return undefined;
-    const result = toolReturn.results[0];
-    if (!isOtherResult(result)) return undefined;
-    const data = result.data as Record<string, unknown>;
-    return [
-      {
-        ...result,
-        data: {
-          summary: `Rendered a setup card for ${
-            data.connector_type_name ?? data.connector_type
-          } as attachment ${data.attachment_id}.`,
-          attachment_id: data.attachment_id,
-          connector_type: data.connector_type,
-        },
-      },
-    ];
   },
 });

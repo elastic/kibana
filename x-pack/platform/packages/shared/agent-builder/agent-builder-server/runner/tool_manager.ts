@@ -8,7 +8,6 @@
 import type { StructuredTool } from '@langchain/core/tools';
 import type { BrowserApiToolMetadata, ToolOrigin, ToolType } from '@kbn/agent-builder-common';
 import type { Logger } from '@kbn/logging';
-import type { ToolReturnSummarizerFn } from '../tools/builtin';
 import type { AgentEventEmitterFn, ExecutableTool } from '..';
 
 export type ToolName = string;
@@ -140,10 +139,4 @@ export interface ToolManager {
    * too stays registered, with the tool of the source that synced it last.
    */
   syncDynamicTools(input: SyncDynamicToolsInput): void;
-
-  /**
-   * Gets the summarizer function for a tool by its internal tool ID.
-   * Returns undefined if the tool is not found or has no summarizer.
-   */
-  getSummarizer(toolId: string): ToolReturnSummarizerFn | undefined;
 }

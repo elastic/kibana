@@ -31,15 +31,8 @@ type ResearchAgentPromptParams = PromptFactoryParams & ResearchAgentPromptRuntim
 export const getResearchAgentPrompt = async (
   params: ResearchAgentPromptParams
 ): Promise<BaseMessageLike[]> => {
-  const {
-    run,
-    processedConversation,
-    resultTransformer,
-    resultStore,
-    logger,
-    conversationTimestamp,
-    imageResolver,
-  } = params;
+  const { run, processedConversation, resultStore, logger, conversationTimestamp, imageResolver } =
+    params;
 
   // History (behind the compaction summary, if any), then the current run; the relevant_skills
   // step (if any) is rendered in place by the renderer.
@@ -51,7 +44,7 @@ export const getResearchAgentPrompt = async (
       imageResolver,
       conversationTimestamp,
     },
-    { resultStore, resultTransformer, logger }
+    { resultStore, logger }
   );
 
   return [['system', await getAgentSystemMessage(params)], ...contextMessages];

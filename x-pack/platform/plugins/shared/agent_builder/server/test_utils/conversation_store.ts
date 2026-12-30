@@ -9,6 +9,7 @@ import type { Conversation } from '@kbn/agent-builder-common';
 import { CONVERSATION_SCHEMA_VERSION, isEventsNativeVersion } from '@kbn/agent-builder-common';
 import type { ConversationInternalState } from '@kbn/agent-builder-common/chat';
 import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments';
+import { eventsToRounds } from '../services/conversation/client/events_to_rounds';
 import { roundsToEvents } from '../services/conversation/client/rounds_to_events';
 import type { ConversationWithOperation } from '../services/execution/utils/conversations';
 import { createConversationClientMock, type ConversationClientMock } from './conversations';
@@ -48,6 +49,8 @@ export const createConversationStore = (initial: Conversation): ConversationStor
       ...stored,
       schema_version: CONVERSATION_SCHEMA_VERSION,
       events,
+      // as the client: the rounds are rebuilt from the events on each write
+      rounds: eventsToRounds(events),
       ...(attachments ? { attachments: attachments.produced } : {}),
       // as the client: a write without a state keeps the stored one
       ...(state ? { state } : {}),

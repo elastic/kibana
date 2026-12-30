@@ -7,7 +7,7 @@
 
 import { z } from '@kbn/zod/v4';
 import { ToolType } from '@kbn/agent-builder-common';
-import { ToolResultType, isOtherResult } from '@kbn/agent-builder-common/tools/tool_result';
+import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import { getToolResultId, createErrorResult } from '@kbn/agent-builder-server';
 import type { BuiltinSkillBoundedTool } from '@kbn/agent-builder-server/skills';
 import { SKILL_ATTACHMENT_TYPE, type SkillAttachmentData } from '../../../common/attachments';
@@ -113,22 +113,5 @@ export const createLoadSkillForEditingTool = (): BuiltinSkillBoundedTool<
         ],
       };
     }
-  },
-  summarizeToolReturn: (toolReturn) => {
-    if (toolReturn.results.length === 0) return undefined;
-    const result = toolReturn.results[0];
-    if (!isOtherResult(result)) return undefined;
-    const data = result.data as Record<string, unknown>;
-    return [
-      {
-        ...result,
-        data: {
-          summary: `Loaded skill "${data.skill_id}" for editing (v${data.version}) as attachment ${data.attachment_id}.`,
-          attachment_id: data.attachment_id,
-          version: data.version,
-          skill_id: data.skill_id,
-        },
-      },
-    ];
   },
 });
