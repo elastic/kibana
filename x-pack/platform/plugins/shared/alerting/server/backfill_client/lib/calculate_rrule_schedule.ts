@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import { RRuleTemporal } from 'rrule-temporal';
-import { Frequency } from '@kbn/rrule';
+import moment from 'moment-timezone';
+import type { unitOfTime } from 'moment';
+import { Frequency, RRule } from '@kbn/rrule';
 import type { Rrule } from '@kbn/response-ops-scheduling-types';
-import { transformRruleToRruleString } from '@kbn/response-ops-schedule-schema';
 import { adHocRunStatus } from '../../../common/constants';
 import type { AdHocRunSchedule } from '../../data/ad_hoc_run/types';
 import { MAX_SCHEDULE_ENTRIES, type CalculateScheduleResult } from './calculate_schedule';
@@ -17,42 +17,52 @@ const MS_PER_HOUR = 60 * 60 * 1000;
 const MS_PER_DAY = 24 * MS_PER_HOUR;
 
 interface Period {
-  /** The shortest a period can be, DST included. Used to move the dtstart back far enough. */
+  unit: unitOfTime.DurationConstructor;
+  /** The shortest and longest a period can be, DST included */
   minMs: number;
-  toDuration: (
-    count: number
-  ) => { months: number } | { weeks: number } | { days: number } | { hours: number };
+  maxMs: number;
 }
 
 const PERIODS: Record<Rrule['freq'], Period> = {
   [Frequency.MONTHLY]: {
+    unit: 'M',
     minMs: 28 * MS_PER_DAY - MS_PER_HOUR,
-    toDuration: (months) => ({ months }),
+    maxMs: 31 * MS_PER_DAY + MS_PER_HOUR,
   },
-  [Frequency.WEEKLY]: { minMs: 7 * MS_PER_DAY - MS_PER_HOUR, toDuration: (weeks) => ({ weeks }) },
-  [Frequency.DAILY]: { minMs: MS_PER_DAY - MS_PER_HOUR, toDuration: (days) => ({ days }) },
-  [Frequency.HOURLY]: { minMs: MS_PER_HOUR, toDuration: (hours) => ({ hours }) },
+  [Frequency.WEEKLY]: {
+    unit: 'w',
+    minMs: 7 * MS_PER_DAY - MS_PER_HOUR,
+    maxMs: 7 * MS_PER_DAY + MS_PER_HOUR,
+  },
+  [Frequency.DAILY]: {
+    unit: 'd',
+    minMs: MS_PER_DAY - MS_PER_HOUR,
+    maxMs: MS_PER_DAY + MS_PER_HOUR,
+  },
+  [Frequency.HOURLY]: { unit: 'h', minMs: MS_PER_HOUR, maxMs: MS_PER_HOUR },
 };
 
-const createRrule = (rrule: Rrule, dtstart: string) =>
-  new RRuleTemporal({ rruleString: transformRruleToRruleString({ ...rrule, dtstart }) });
-
 /**
- * The rrule has no occurrences before its dtstart, so when the dtstart is after the backfill
- * start we move it back by whole periods. This keeps the occurrences in step with the real ones,
- * so an "every 2 days" rule still runs on the same days.
+ * The rrule has no occurrences before its dtstart, so we move the dtstart by whole periods to
+ * just before the backfill start. This keeps the occurrences in step with the real ones, so an
+ * "every 2 days" rule still runs on the same days.
  */
-const createRruleStartingBefore = (rrule: Rrule, dtstart: string, startMs: number) => {
-  const rule = createRrule(rrule, dtstart);
-  const { dtstart: dtstartDateTime } = rule.options();
-  const gapMs = dtstartDateTime.epochMilliseconds - startMs;
-  if (gapMs <= 0) {
-    return rule;
-  }
-  const { minMs, toDuration } = PERIODS[rrule.freq];
-  const periods = Math.ceil(gapMs / (minMs * rrule.interval));
-  const movedDtstart = dtstartDateTime.subtract(toDuration(periods * rrule.interval));
-  return createRrule(rrule, movedDtstart.toInstant().toString());
+const getAnchorBefore = (rrule: Rrule, dtstart: string, startMs: number): Date => {
+  const { unit, minMs, maxMs } = PERIODS[rrule.freq];
+  const original = moment(dtstart).tz(rrule.tzid);
+  const gapMs = original.valueOf() - startMs;
+  // Periods to move back: enough to land before the start, but not too far when the dtstart
+  // is already way before it
+  const periods =
+    gapMs > 0
+      ? Math.ceil(gapMs / (minMs * rrule.interval))
+      : -Math.floor(-gapMs / (maxMs * rrule.interval));
+  // Moving a monthly dtstart can land on a shorter month (i.e. Mar 31 -> Feb 28). That's fine:
+  // Task Manager clamps the day the same way, so its runs drift to the 28th too.
+  return original
+    .clone()
+    .subtract(periods * rrule.interval, unit)
+    .toDate();
 };
 
 /** Formats a slice length with the biggest unit that fits it exactly, like `1d` or `90m`. */
@@ -65,15 +75,24 @@ const formatSliceInterval = (ms: number): string => {
 };
 
 /**
- * Returns at most `maxRuns` run dates, the occurrences after the start up to the end included.
- * We walk the occurrences with `next()` since `between()` throws past 10k occurrences.
+ * Returns the occurrence after `date`, computed like Task Manager does for the live runs: with
+ * `@kbn/rrule` and the previous run as dtstart.
  */
-const getRunAts = (rule: RRuleTemporal, startMs: number, endMs: number, maxRuns: number) => {
+const getNextOccurrence = (rrule: Rrule, date: Date): Date | undefined =>
+  new RRule({ ...rrule, dtstart: date }).after(new Date(date.getTime() + 1)) ?? undefined;
+
+/**
+ * Returns at most `maxRuns` run dates, the occurrences after the start up to the end included.
+ */
+const getRunAts = (rrule: Rrule, anchor: Date, startMs: number, endMs: number, maxRuns: number) => {
   const runAts: number[] = [];
-  let occurrence = rule.next(new Date(startMs));
-  while (occurrence && occurrence.epochMilliseconds <= endMs && runAts.length < maxRuns) {
-    runAts.push(occurrence.epochMilliseconds);
-    occurrence = rule.next(occurrence);
+  let occurrence = getNextOccurrence(rrule, anchor);
+  while (occurrence && occurrence.getTime() <= startMs) {
+    occurrence = getNextOccurrence(rrule, occurrence);
+  }
+  while (occurrence && occurrence.getTime() <= endMs && runAts.length < maxRuns) {
+    runAts.push(occurrence.getTime());
+    occurrence = getNextOccurrence(rrule, occurrence);
   }
   // The last run ends exactly at the backfill end, even if it's not an occurrence
   if (runAts.length < maxRuns && runAts[runAts.length - 1] !== endMs) {
@@ -104,11 +123,11 @@ export function calculateRruleSchedule({
   for (const range of ranges) {
     const startMs = new Date(range.start).getTime();
     const endMs = new Date(range.end).getTime();
-    const rule = createRruleStartingBefore(rrule, dtstart, startMs);
+    const anchor = getAnchorBefore(rrule, dtstart, startMs);
 
     const remaining = MAX_SCHEDULE_ENTRIES - schedule.length;
     // Ask for one more run than we can keep, to know if we're truncating
-    const runAts = getRunAts(rule, startMs, endMs, remaining + 1);
+    const runAts = getRunAts(rrule, anchor, startMs, endMs, remaining + 1);
 
     let previousRunAt = startMs;
     for (const runAt of runAts.slice(0, remaining)) {

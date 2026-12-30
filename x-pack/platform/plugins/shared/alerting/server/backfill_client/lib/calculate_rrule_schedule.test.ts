@@ -122,6 +122,37 @@ describe('calculateRruleSchedule', () => {
     );
   });
 
+  test('computes the occurrences like Task Manager does', () => {
+    // Without byhour, Task Manager runs this every hour at minute 0
+    const { schedule } = calculateRruleSchedule({
+      rrule: { freq: Frequency.DAILY, interval: 1, tzid: 'UTC', byminute: [0] },
+      ranges: [{ start: '2026-11-16T00:30:00.000Z', end: '2026-11-16T03:00:00.000Z' }],
+    });
+
+    expect(schedule).toEqual(
+      toRuns([
+        ['2026-11-16T01:00:00.000Z', '30m'],
+        ['2026-11-16T02:00:00.000Z', '1h'],
+        ['2026-11-16T03:00:00.000Z', '1h'],
+      ])
+    );
+  });
+
+  test('handles a dtstart long before the range', () => {
+    const { schedule } = calculateRruleSchedule({
+      rrule: { ...mockDailyAt9, interval: 2, dtstart: '2020-01-01T09:00:00.000Z' },
+      ranges: [{ start: '2026-12-01T00:00:00.000Z', end: '2026-12-03T00:00:00.000Z' }],
+    });
+
+    // 2026-12-01 is 2526 days after the dtstart, an even number
+    expect(schedule).toEqual(
+      toRuns([
+        ['2026-12-01T09:00:00.000Z', '9h'],
+        ['2026-12-03T00:00:00.000Z', '39h'],
+      ])
+    );
+  });
+
   test('handles multiple ranges', () => {
     const { schedule } = calculateRruleSchedule({
       rrule: mockDailyAt9,
