@@ -147,7 +147,7 @@
     "@kbn/unified-tabs",
     "@kbn/cps",
     "@kbn/kql",
-    "@kbn/core-base-browser-mocks",
+    "@kbn/core-base-browser",
     "@kbn/react-kibana-context-env",
     "@kbn/scout",
     "@kbn/cps-utils",

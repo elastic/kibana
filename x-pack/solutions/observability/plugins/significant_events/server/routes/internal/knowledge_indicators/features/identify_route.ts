@@ -439,6 +439,7 @@ const identifyComputedFeaturesRoute = createServerRoute({
 
     const { source } = await sourcesClient.get(sourceId);
     const kiClient = await scopedClients.getKnowledgeIndicatorClient(source);
+    const signal = getRequestAbortSignal(request);
 
     try {
       const { features: computedFeatures, errors } = await identifyComputedFeatures({
@@ -450,7 +451,7 @@ const identifyComputedFeaturesRoute = createServerRoute({
         kiClient,
         logger: routeLogger,
         runId,
-        signal: getRequestAbortSignal(request),
+        signal,
         timeoutMs: computedFeaturesTimeoutMs,
       });
 
@@ -466,7 +467,14 @@ const identifyComputedFeaturesRoute = createServerRoute({
         routeLogger.warn(formatIdentificationFailure('Computed', sourceId, error));
         return { computedFeatures: [], computedFeaturesCount: 0, errors: [] };
       }
-      logIdentificationFailure(routeLogger, 'Computed', sourceId, error);
+      if (isFeatureIdentificationCanceled(error, signal)) {
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        routeLogger.debug(
+          `Computed feature identification canceled for source [${sourceId}]: ${errorMessage}`
+        );
+      } else {
+        logIdentificationFailure(routeLogger, 'Computed', sourceId, error);
+      }
       throw error;
     }
   },
