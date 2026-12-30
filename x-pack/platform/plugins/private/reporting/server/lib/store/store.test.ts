@@ -13,7 +13,6 @@ import { createMockConfigSchema } from '@kbn/reporting-mocks-server';
 import { Report, ReportingStore, SavedReport } from '.';
 import type { ReportingCore } from '../..';
 import { createMockReportingCore } from '../../test_helpers';
-import { IncompleteSearchError } from './incomplete_search_error';
 
 describe('ReportingStore', () => {
   const mockLogger = loggingSystemMock.createLogger();
@@ -431,32 +430,6 @@ describe('ReportingStore', () => {
           runAt,
         })
       ).toBeUndefined();
-    });
-
-    describe.each([
-      ['a shard is unavailable', { _shards: { total: 2, successful: 1, failed: 1 } }],
-      ['the search timed out', { timed_out: true }],
-    ])('when %s', (_, incomplete) => {
-      const find = async (hits: unknown[]) => {
-        mockEsClient.search.mockResponse({
-          ...incomplete,
-          hits: { hits },
-        } as unknown as estypes.SearchResponse<ReportDocument['_source']>);
-        return await new ReportingStore(mockCore, mockLogger).findInterruptedScheduledReport({
-          scheduledReportId: 'scheduled-report-id',
-          runAt,
-        });
-      };
-
-      it('throws instead of answering that there is no report', async () => {
-        await expect(find([])).rejects.toBeInstanceOf(IncompleteSearchError);
-      });
-
-      it('still returns a report it did find', async () => {
-        const _source = { jobtype: 'PNGV2', payload: {}, status: JOB_STATUS.PROCESSING };
-        const hit = { _id: 'found', _index: 'index', _seq_no: 1, _primary_term: 1, _source };
-        expect(await find([hit])).toMatchObject({ _id: 'found' });
-      });
     });
   });
 

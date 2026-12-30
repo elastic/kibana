@@ -36,15 +36,6 @@ export interface RenderRetryState {
   firstRunAt?: number;
 }
 
-/** A final failure that is still to be saved to the report. */
-export interface UnsavedFailure {
-  code: string;
-  details?: string;
-  friendlyMessage?: string;
-  /** Epoch ms of the failure, which limits how long saving it is tried. */
-  failedAt: number;
-}
-
 /** What a recurring task keeps between runs so that a run resumes the report it already started. */
 export interface ScheduledOccurrenceState extends RenderRetryState {
   /** The report document of the occurrence in progress. */
@@ -54,14 +45,6 @@ export interface ScheduledOccurrenceState extends RenderRetryState {
   occurrenceRunAt?: number;
   /** Epoch ms of the `runAt` the next run should have; any other means a different occurrence. */
   resumeAt?: number;
-  /** Set when the report has failed for good, so the next run only saves that. */
-  unsavedFailure?: UnsavedFailure;
-  /** Epoch ms of the occurrence that waits until the report of this, earlier, one is failed. */
-  dueRunAt?: number;
-  /** Epoch ms until which a failed search for a report left by an earlier run is repeated. */
-  searchUntil?: number;
-  /** Epoch ms of the schedule's next occurrence, which finishing this one may run past. */
-  nextRunAt?: number;
 }
 
 export type RenderRetryDecision =

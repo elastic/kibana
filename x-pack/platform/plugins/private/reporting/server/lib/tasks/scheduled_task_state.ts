@@ -24,17 +24,6 @@ const stateSchemaV1 = schema.object(
     reportIndex: schema.maybe(schema.string()),
     occurrenceRunAt: schema.maybe(schema.number()),
     resumeAt: schema.maybe(schema.number()),
-    unsavedFailure: schema.maybe(
-      schema.object({
-        code: schema.string(),
-        details: schema.maybe(schema.string()),
-        friendlyMessage: schema.maybe(schema.string()),
-        failedAt: schema.number(),
-      })
-    ),
-    dueRunAt: schema.maybe(schema.number()),
-    searchUntil: schema.maybe(schema.number()),
-    nextRunAt: schema.maybe(schema.number()),
   },
   { unknowns: 'ignore' }
 );

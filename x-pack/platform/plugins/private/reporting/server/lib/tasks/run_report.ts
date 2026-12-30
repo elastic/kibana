@@ -66,7 +66,6 @@ import type {
   ReportWarningFields,
 } from '../store/store';
 import { InterruptedReportError } from './interrupted_report_error';
-import { NoAttemptsLeftError } from './no_attempts_left_error';
 import { ReportAlreadyFinishedError } from './report_already_finished_error';
 import { errorLogger } from './error_logger';
 import { finishedWithNoPendingCallbacks, getContentStream } from '../content_stream';
@@ -128,8 +127,6 @@ export interface PrepareJobResults {
   isInterrupted?: boolean;
   /** Set when the report was not claimed because it has already completed or failed. */
   isAlreadyFinished?: boolean;
-  /** Why `prepareJob` failed the report itself. Only set with `isAlreadyFinished`. */
-  finalError?: Error;
   /** Set when a pending report could not be claimed for now, and the task should try again. */
   claimRetry?: HandBackResult;
 }
@@ -228,7 +225,7 @@ export abstract class RunReportTask<
       }
       // Task Manager no longer enforces this limit, as it is allowed one attempt more.
       if (hasNoAttemptsLeft) {
-        throw new NoAttemptsLeftError(`Can not claim the report job: it has no attempts left!`);
+        throw new Error(`Can not claim the report job: it has no attempts left!`);
       }
     }
 
@@ -292,25 +289,6 @@ export abstract class RunReportTask<
     _taskInstance: ConcreteTaskInstance
   ): HandBackResult {
     return { runAt, state };
-  }
-
-  /** Whether a report cut short by Kibana shutting down resumes instead of failing. */
-  protected async resumesAfterShutdown(_jobType: string): Promise<boolean> {
-    return false;
-  }
-
-  /** Another run to save a final failure that could not be saved; undefined to give up on it. */
-  protected getUnsavedFailureResult(
-    _error: Error,
-    _report: SavedReport,
-    _taskInstance: ConcreteTaskInstance
-  ): HandBackResult | undefined {
-    return undefined;
-  }
-
-  /** Whether an earlier run moved the task's `runAt` away from the occurrence it is running. */
-  protected isRescheduledOccurrence(_taskInstance: ConcreteTaskInstance): boolean {
-    return false;
   }
 
   /** The result of a run that is done with its report, whether it completed or finally failed. */
@@ -492,9 +470,7 @@ export abstract class RunReportTask<
       doc.completed_at = completedTime.toISOString();
       doc.output = docOutput ?? null;
 
-      const response = await store.setReportFailed(report, doc);
-
-      // event tracking of failed job, once it is saved: saving it can take more than one run
+      // event tracking of failed job
       const eventTracker = this.getEventTracker(report);
       const timeSinceCreation = Date.now() - new Date(report.created_at).valueOf();
       reportingTelemetry.recordDelivery(timeSinceCreation / 1000, {
@@ -510,7 +486,7 @@ export abstract class RunReportTask<
         ...(report.scheduled_report_id ? { scheduledTaskId: report.scheduled_report_id } : {}),
       });
 
-      return response;
+      return await store.setReportFailed(report, doc);
     }
 
     return await store.setReportError(report, doc);
@@ -801,7 +777,6 @@ export abstract class RunReportTask<
             scheduledReport,
             isInterrupted,
             isAlreadyFinished,
-            finalError,
             claimRetry,
           } = await this.prepareJob(taskInstance);
           jobId = jId;
@@ -822,12 +797,7 @@ export abstract class RunReportTask<
             if (isAlreadyFinished) {
               // An unrecoverable error deletes a recurring task, so its schedule survives instead.
               if (taskInstance.schedule) {
-                return {
-                  ...(await this.getFinishedRunResult(taskInstance))!,
-                  ...(finalError
-                    ? { taskRunError: createTaskRunError(finalError, TaskErrorSource.FRAMEWORK) }
-                    : {}),
-                };
+                return await this.getFinishedRunResult(taskInstance);
               }
               // Another run could only be rejected the same way, so the task ends here.
               throwUnrecoverableError(failedToClaimError);
@@ -1028,8 +998,9 @@ export abstract class RunReportTask<
             }
 
             if (
+              taskInstance.schedule &&
               failedToExecuteErr instanceof KibanaShuttingDownError &&
-              (await this.resumesAfterShutdown(jobType))
+              (await this.isRenderedByService(jobType))
             ) {
               eventLog.logRetry();
               cancellationToken?.cancel();
@@ -1102,37 +1073,6 @@ export abstract class RunReportTask<
               );
             }
 
-            const isUserError =
-              isExportTypeUnavailable ||
-              (failedToExecuteErr instanceof QueueTimeoutError &&
-                output?.result.user_error === true);
-            const isSpent =
-              renderRetry?.action === RenderRetryAction.FAIL ||
-              (isLastAttempt && attemptCount > (taskAttempts ?? 0));
-
-            // An unrecoverable error deletes a recurring task, and any other error makes Task Manager
-            // count the next occurrence from this run instead of from the occurrence.
-            if (
-              taskInstance.schedule &&
-              (isSpent ||
-                (isLastAttempt &&
-                  // Another run of the interrupted report may have saved its own outcome.
-                  ((!isFailureSaved && !isInterrupted) ||
-                    this.isRescheduledOccurrence(taskInstance))))
-            ) {
-              const unsavedFailureResult = isFailureSaved
-                ? undefined
-                : this.getUnsavedFailureResult(failedToExecuteErr, report!, taskInstance);
-              // Reported as a failed run, so that Task Manager's metrics and event log show it.
-              return {
-                ...(unsavedFailureResult ?? (await this.getFinishedRunResult(taskInstance))!),
-                taskRunError: createTaskRunError(
-                  failedToExecuteErr,
-                  isUserError ? TaskErrorSource.USER : TaskErrorSource.FRAMEWORK
-                ),
-              };
-            }
-
             if (isExportTypeUnavailable) {
               const userError = createTaskRunError(failedToExecuteErr, TaskErrorSource.USER);
               // Unrecoverable errors delete recurring tasks, so scheduled reports keep their schedule.
@@ -1145,12 +1085,28 @@ export abstract class RunReportTask<
             if (renderRetry?.action === RenderRetryAction.RESCHEDULE) {
               return this.getHandBackResult(renderRetry, report!, taskInstance);
             }
-            if (isSpent) {
+            // An unrecoverable error deletes a recurring task, and any other counts the next
+            // occurrence from this run, which a reschedule may have moved.
+            const isRescheduled = taskInstance.state?.occurrenceRunAt !== undefined;
+            if (taskInstance.schedule && (renderRetry || isRescheduled)) {
+              return {
+                ...(await this.getFinishedRunResult(taskInstance))!,
+                // So that Task Manager's metrics and event log show a failed run.
+                taskRunError: createTaskRunError(failedToExecuteErr, TaskErrorSource.FRAMEWORK),
+              };
+            }
+            if (
+              renderRetry?.action === RenderRetryAction.FAIL ||
+              (isLastAttempt && attemptCount > (taskAttempts ?? 0))
+            ) {
               // A reschedule may have restarted Task Manager's count: don't rerun a spent report.
               throwUnrecoverableError(failedToExecuteErr);
             }
             let error = failedToExecuteErr;
-            if (isUserError) {
+            if (
+              failedToExecuteErr instanceof QueueTimeoutError &&
+              output?.result.user_error === true
+            ) {
               error = createTaskRunError(failedToExecuteErr, TaskErrorSource.USER);
             }
 
