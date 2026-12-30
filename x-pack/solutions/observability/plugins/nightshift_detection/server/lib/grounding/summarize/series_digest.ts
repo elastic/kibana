@@ -70,7 +70,6 @@ const windowEndOf = (inTimeOrder: readonly SeriesBucket[]): string | undefined =
     : undefined;
 };
 
-// Compare with actual consecutive minutes immediately before the change, never a scaled peak.
 interface PrecedingCountsParams {
   buckets: readonly SeriesBucket[];
   /** The split time in epoch milliseconds. */
@@ -78,6 +77,7 @@ interface PrecedingCountsParams {
   minutes: number;
 }
 
+// Compare with actual consecutive minutes immediately before the change, never a scaled peak.
 const precedingCounts = ({ buckets, splitMs, minutes }: PrecedingCountsParams) => {
   const hour = HOUR_MS / MINUTE_MS;
   const length = Math.min(minutes, hour);
