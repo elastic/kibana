@@ -33,7 +33,7 @@ export class Root {
   private shuttingDown: boolean = false;
 
   constructor(
-    rawConfigProvider: RawConfigurationProvider,
+    private readonly rawConfigProvider: RawConfigurationProvider,
     env: Env,
     private readonly onShutdown?: (reason?: Error | string) => void
   ) {
@@ -139,8 +139,9 @@ export class Root {
   private async setupLogging() {
     const { configService } = this.server;
     // Stream that maps config updates to logger updates, including update failures.
-    const update$ = configService.getConfig$().pipe(
-      // always read the logging config when the underlying config object is re-read
+    const update$ = this.rawConfigProvider.getConfig$().pipe(
+      // Always re-read logging config when raw config files are reloaded (e.g. SIGHUP for log
+      // rotation), without re-triggering on unrelated dynamic config overrides.
       switchMap(() => configService.atPath<LoggingConfigType>('logging')),
       tap((config) => {
         const telemetry = config.loggers?.find((loggerConfig) => loggerConfig.name === 'telemetry');
