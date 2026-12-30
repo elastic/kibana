@@ -39,6 +39,29 @@ describe('portActions', () => {
     expect(actions.block.declarative.request).toMatchObject({ method: 'GET' });
   });
 
+  it('ports a URL input whole, and refuses a part of it', async () => {
+    const input = z.object({ link: z.url() });
+    const spec = {
+      metadata: { id: '.test' },
+      actions: {
+        whole: {
+          input,
+          handler: async ({ client }: Context, { link }: { link: string }) =>
+            client.get(`https://x.test/scan?url=${encodeURIComponent(link)}`),
+        },
+        part: {
+          input,
+          handler: async ({ client }: Context, { link }: { link: string }) =>
+            client.get(`https://x.test/scan?host=${new URL(link).hostname}`),
+        },
+      },
+    } as unknown as ConnectorSpec;
+
+    const { actions, skippedActions } = await portActions(spec, ['bearer'], {}, false);
+    expect(actions.whole.declarative.request.query).toEqual({ url: '{{ input.link }}' });
+    expect(skippedActions.part.code).toBe('template_filter');
+  });
+
   it('leaves out an action that tells what an input is from its shape', async () => {
     const spec = specOf(async ({ client }, { target }) => {
       if (!/^\d+$/.test(target)) {

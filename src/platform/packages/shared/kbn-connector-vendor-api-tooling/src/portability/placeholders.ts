@@ -40,7 +40,10 @@ export class Placeholders {
     const n = this.counter;
     const hex = n.toString(16).padStart(12, '0');
     let token: string;
-    if (hint.format === 'email') {
+    if (hint.format === 'uri') {
+      // Only the whole URL is a token, so a handler that takes it apart leaves a kbnph…q behind.
+      token = `https://kbnph${n.toString(36)}q.example.com`;
+    } else if (hint.format === 'email') {
       token = `kbnph${n.toString(36)}q@example.com`;
     } else if (hint.format === 'uuid' || hint.format === 'guid') {
       token = `00000000-0000-4000-8000-${hex}`;
@@ -106,9 +109,10 @@ export const sample = (
   }
   switch (schema.type) {
     case 'string':
-      return schema.format === 'uri'
-        ? `https://${placeholders.string(templatePath)}.example.com`
-        : placeholders.string(templatePath, schema.sampleHint);
+      return placeholders.string(
+        templatePath,
+        schema.format === 'uri' ? { format: 'uri' } : schema.sampleHint
+      );
     case 'integer':
     case 'number':
       return placeholders.number(templatePath, schema);
