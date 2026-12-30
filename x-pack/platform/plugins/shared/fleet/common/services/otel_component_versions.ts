@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { coerce, compare } from 'semver';
+import coerce from 'semver/functions/coerce';
+import compare from 'semver/functions/compare';
 
 /**
  * First agent version, per minor, whose bundled OpenTelemetry collector accepts a collector feature

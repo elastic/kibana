@@ -38,7 +38,7 @@ import {
   getAgentVersionsForVersionSpecificPolicies,
   hasAgentVersionConditionInInputTemplate,
 } from '../services/utils/version_specific_policies';
-import { resolveVariantVersion } from '../services/agent_policies/otel_component_versions';
+import { resolveVariantVersion } from '../../common/services/otel_component_versions';
 import { fetchAllAgentsByKuery, getAgentsByKuery } from '../services/agents';
 import { reassignAgents } from '../services/agents/reassign';
 import { AgentAlreadyAssignedError } from '../errors';

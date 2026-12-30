@@ -56,12 +56,13 @@ jest.mock('../agent_policy', () => ({
   },
 }));
 
-jest.mock('../agent_policies/otel_component_versions', () => ({
+jest.mock('../../../common/services/otel_component_versions', () => ({
+  ...jest.requireActual('../../../common/services/otel_component_versions'),
   getPatchVariantVersionsForMinors: jest.fn().mockReturnValue([]),
 }));
 
 import * as AgentService from '../agents';
-import { getPatchVariantVersionsForMinors } from '../agent_policies/otel_component_versions';
+import { getPatchVariantVersionsForMinors } from '../../../common/services/otel_component_versions';
 
 import {
   buildVariantAgentsKuery,

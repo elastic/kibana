@@ -14,6 +14,7 @@ import {
   AGENTS_INDEX,
 } from '../../common/constants';
 import { POLICY_ID_FIXTURES } from '../../common/services/version_specific_policy_id_fixtures';
+import { getPatchVariantVersions } from '../../common/services/otel_component_versions';
 
 import {
   BACKFILL_SCRIPT,
@@ -31,6 +32,7 @@ const runBackfillScriptPort = (source: Record<string, any>) => {
   const params = {
     separator: AGENT_POLICY_VERSION_SEPARATOR,
     sentinelVersion: AGENT_POLICY_SENTINEL_VERSION,
+    patchVersions: getPatchVariantVersions(),
   };
   const ctx: { _source: Record<string, any>; op?: string } = { _source: { ...source } };
   if (
@@ -44,28 +46,17 @@ const runBackfillScriptPort = (source: Record<string, any>) => {
   const sepIdx = pid.lastIndexOf(params.separator);
   if (sepIdx >= 0) {
     const suffix = pid.substring(sepIdx + 1);
-    let isVersion = suffix === params.sentinelVersion;
-    if (!isVersion) {
-      let dots = 0;
-      let segmentLength = 0;
+    const dotIdx = suffix.indexOf('.');
+    let isVersion = dotIdx > 0 && suffix.length > dotIdx + 1;
+    if (suffix === params.sentinelVersion || params.patchVersions.includes(suffix)) {
       isVersion = true;
+    } else if (isVersion) {
       for (let i = 0; i < suffix.length; i++) {
-        const c = suffix.charAt(i);
-        if (c === '.') {
-          if (segmentLength === 0) {
-            isVersion = false;
-            break;
-          }
-          dots++;
-          segmentLength = 0;
-        } else if (/^[0-9]$/.test(c)) {
-          segmentLength++;
-        } else {
+        if (i !== dotIdx && !/^[0-9]$/.test(suffix.charAt(i))) {
           isVersion = false;
           break;
         }
       }
-      isVersion = isVersion && segmentLength > 0 && (dots === 1 || dots === 2);
     }
     ctx._source.policy_base_id = isVersion ? pid.substring(0, sepIdx) : pid;
   } else {
@@ -86,26 +77,14 @@ describe('BACKFILL_SCRIPT', () => {
         int sepIdx = pid.lastIndexOf(params.separator);
         if (sepIdx >= 0) {
           String suffix = pid.substring(sepIdx + 1);
-          boolean isVersion = suffix == params.sentinelVersion;
-          if (!isVersion) {
-            // 2 or 3 non-empty digit segments separated by dots
-            int dots = 0;
-            int segmentLength = 0;
+          int dotIdx = suffix.indexOf('.');
+          boolean isVersion = dotIdx > 0 && suffix.length() > dotIdx + 1;
+          if (suffix == params.sentinelVersion || params.patchVersions.contains(suffix)) {
             isVersion = true;
+          } else if (isVersion) {
             for (int i = 0; i < suffix.length(); i++) {
-              char c = suffix.charAt(i);
-              if (c == (char) '.') {
-                if (segmentLength == 0) { isVersion = false; break; }
-                dots++;
-                segmentLength = 0;
-              } else if (Character.isDigit(c)) {
-                segmentLength++;
-              } else {
-                isVersion = false;
-                break;
-              }
+              if (i != dotIdx && !Character.isDigit(suffix.charAt(i))) { isVersion = false; break; }
             }
-            isVersion = isVersion && segmentLength > 0 && (dots == 1 || dots == 2);
           }
           ctx._source.policy_base_id = isVersion ? pid.substring(0, sepIdx) : pid;
         } else {

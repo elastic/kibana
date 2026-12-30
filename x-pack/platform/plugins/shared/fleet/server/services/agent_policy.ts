@@ -90,6 +90,7 @@ import {
   VERIFIER_INPUT_TYPE,
   VERIFIER_DATA_STREAM_TYPE,
   VERIFIER_DATASET,
+  AGENT_POLICY_VERSION_SEPARATOR,
 } from '../../common/constants';
 import type {
   AwsCloudConnectorVars,
@@ -538,6 +539,12 @@ class AgentPolicyService {
     const logger = this.getLogger('create');
 
     validateFleetSavedObjectId(options.id);
+    // Ids with a version suffix are the ids of the version-specific policies of another policy
+    if (options.id && hasVersionSuffix(options.id)) {
+      throw new AgentPolicyInvalidError(
+        `id is not valid: must not end with a version-specific policy suffix, e.g. "${AGENT_POLICY_VERSION_SEPARATOR}9.4" or "${AGENT_POLICY_VERSION_SEPARATOR}sentinel"`
+      );
+    }
 
     const savedObjectType = await getAgentPolicySavedObjectType();
     // Ensure an ID is provided, so we can include it in the audit logs below

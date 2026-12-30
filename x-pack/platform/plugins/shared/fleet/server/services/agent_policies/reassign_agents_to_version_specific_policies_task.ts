@@ -27,7 +27,10 @@ import {
   buildAgentVersionVariantsKueryFragment,
 } from '../../../common/services/version_specific_policies_utils';
 
-import { getPatchVariantVersionsForMinors, resolveVariantVersion } from './otel_component_versions';
+import {
+  getPatchVariantVersionsForMinors,
+  resolveVariantVersion,
+} from '../../../common/services/otel_component_versions';
 
 const TASK_TYPE = 'fleet:reassign_agents_to_version_specific_policies';
 

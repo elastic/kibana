@@ -8,11 +8,11 @@
 import * as AgentService from '../agents';
 
 import { reassignAgentsToVersionSpecificPolicies } from './reassign_agents_to_version_specific_policies_task';
-import { getPatchVariantVersionsForMinors } from './otel_component_versions';
+import { getPatchVariantVersionsForMinors } from '../../../common/services/otel_component_versions';
 
 jest.mock('../agents');
-jest.mock('./otel_component_versions', () => ({
-  ...jest.requireActual('./otel_component_versions'),
+jest.mock('../../../common/services/otel_component_versions', () => ({
+  ...jest.requireActual('../../../common/services/otel_component_versions'),
   getPatchVariantVersionsForMinors: jest.fn().mockReturnValue([]),
 }));
 jest.mock('../app_context', () => ({

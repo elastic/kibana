@@ -269,6 +269,40 @@ describe('Agent policy', () => {
       expect(attributes).toHaveProperty('is_managed', false);
     });
 
+    it.each(['policy#9.4', 'policy#9.4.6', 'policy#sentinel'])(
+      'rejects the id %s, which is the id of a version-specific policy',
+      async (id) => {
+        const soClient = getAgentPolicyCreateMock();
+        const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+
+        await expect(
+          agentPolicyService.create(
+            soClient,
+            esClient,
+            { name: 'Policy', namespace: 'default' },
+            { id }
+          )
+        ).rejects.toThrow(/must not end with a version-specific policy suffix/);
+        expect(soClient.create).not.toHaveBeenCalled();
+      }
+    );
+
+    it.each(['policy#9.4.1', 'policy#1'])('accepts the id %s', async (id) => {
+      jest.spyOn(agentPolicyService, 'requireUniqueName').mockResolvedValue(undefined);
+      const soClient = getAgentPolicyCreateMock();
+      const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+
+      await agentPolicyService.create(
+        soClient,
+        esClient,
+        { name: 'Policy', namespace: 'default' },
+        { id }
+      );
+      expect(soClient.create).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
+        id,
+      });
+    });
+
     it('should set is_managed property, if given', async () => {
       // ignore unrelated unique name constraint
       jest.spyOn(agentPolicyService, 'requireUniqueName').mockResolvedValue(undefined);

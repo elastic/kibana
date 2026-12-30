@@ -24,7 +24,7 @@ import {
   AGENT_POLICY_VERSION_SEPARATOR,
   AGENTS_INDEX,
 } from '../../../common/constants';
-import { getPatchVariantVersionsForMinors } from '../agent_policies/otel_component_versions';
+import { getPatchVariantVersionsForMinors } from '../../../common/services/otel_component_versions';
 import {
   splitVersionSuffixFromPolicyId,
   hasAgentVersionSuffix,
