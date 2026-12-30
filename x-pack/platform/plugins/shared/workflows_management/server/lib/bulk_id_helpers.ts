@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { WorkflowYaml } from '@kbn/workflows';
+import type { CreateWorkflowCommand, WorkflowYaml } from '@kbn/workflows';
 
 import type { WorkflowProperties } from '../storage/workflow_storage';
 
@@ -18,6 +18,7 @@ export interface BulkFailureEntry {
 export type IdSource = 'server-generated' | 'user-supplied';
 
 export interface BulkWorkflowEntry {
+  accessControl?: CreateWorkflowCommand['access_control'];
   idx: number;
   id: string;
   idSource: IdSource;

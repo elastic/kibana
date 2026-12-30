@@ -79,11 +79,11 @@ test.describe(
 
     const openSeededAlerts = async (observabilityAlerting: ObservabilityAlertingPage) => {
       await observabilityAlerting.gotoInboxFilteredByRule(ruleId);
-      await expect(observabilityAlerting.episodesItemCount).toHaveText(
+      await expect(observabilityAlerting.alertsItemCount).toHaveText(
         `Showing ${ADD_TO_CASE_ALERT_COUNT} alerts`,
         { timeout: 60_000 }
       );
-      await expect(observabilityAlerting.episodeRows(ADD_TO_CASE_RULE_NAME)).toHaveCount(
+      await expect(observabilityAlerting.alertRows(ADD_TO_CASE_RULE_NAME)).toHaveCount(
         ADD_TO_CASE_ALERT_COUNT
       );
     };
