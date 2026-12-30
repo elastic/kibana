@@ -16,7 +16,7 @@ Tracks the DSL → ES|QL conversion funnel of the "Convert to ES|QL" button in t
 | `initiated` | The user clicked the convert button and the confirmation modal opened. |
 | `cancelled` | The user dismissed the modal without converting. |
 | `completed` | The user confirmed the conversion. |
-| `saved` | The user applied the flyout while the chart is ES|QL and was converted in that same flyout session. |
+| `saved` | The user applied the flyout while the chart is ES\|QL and was converted in that same flyout session. |
 | `unavailable` | The convert button is shown but disabled. Reported once per `failure_reason` and flyout session. |
 
 | Field | Type | Description |
