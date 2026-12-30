@@ -19,17 +19,22 @@ export interface ContextMenuPosition {
  * What the menu was opened on:
  * - `pane`: empty canvas — tidy the whole graph.
  * - `selection`: two or more selected nodes — tidy just those.
+ * - `node`: a single node — ask the AI about it.
  *
- * A single node (or a selection of one) offers no tidy action, so it never opens
- * the menu.
+ * A single node (or a selection of one) offers no tidy action, so it opens the
+ * menu only when the AI actions are given.
  */
-export type CanvasContextMenuTarget = 'pane' | 'selection';
+export type CanvasContextMenuTarget = 'pane' | 'selection' | 'node';
 
 interface CanvasContextMenuProps {
   position: ContextMenuPosition | null;
   target: CanvasContextMenuTarget;
   /** Snapshots history, re-lays-out the relevant nodes, and closes the menu. */
   onTidyUp: () => void;
+  /** Asks the AI to explain the node the menu was opened on. Unset when the chat is not available. */
+  onExplainWithAi?: () => void;
+  /** Starts an AI edit of the node the menu was opened on. Unset when the Map cannot be edited. */
+  onEditWithAi?: () => void;
   /** Reopen the menu at a new cursor position (right-click elsewhere while open). */
   onReopen: (position: ContextMenuPosition) => void;
   onClose: () => void;
@@ -49,6 +54,8 @@ export function CanvasContextMenu({
   position,
   target,
   onTidyUp,
+  onExplainWithAi,
+  onEditWithAi,
   onReopen,
   onClose,
 }: CanvasContextMenuProps) {
@@ -72,7 +79,38 @@ export function CanvasContextMenu({
     element.style.top = `${clampedY}px`;
   }, [position]);
 
-  if (!position) {
+  const nodeItems = [
+    ...(onExplainWithAi
+      ? [
+          <EuiContextMenuItem
+            key="explainWithAi"
+            icon="sparkles"
+            data-test-subj="streamsCanvasContextMenuExplainWithAi"
+            onClick={onExplainWithAi}
+          >
+            {i18n.translate('xpack.streams.canvas.contextMenu.explainWithAiLabel', {
+              defaultMessage: 'Explain with AI',
+            })}
+          </EuiContextMenuItem>,
+        ]
+      : []),
+    ...(onEditWithAi
+      ? [
+          <EuiContextMenuItem
+            key="editWithAi"
+            icon="pencil"
+            data-test-subj="streamsCanvasContextMenuEditWithAi"
+            onClick={onEditWithAi}
+          >
+            {i18n.translate('xpack.streams.canvas.contextMenu.editWithAiLabel', {
+              defaultMessage: 'Edit with AI',
+            })}
+          </EuiContextMenuItem>,
+        ]
+      : []),
+  ];
+
+  if (!position || (target === 'node' && nodeItems.length === 0)) {
     return null;
   }
 
@@ -113,16 +151,20 @@ export function CanvasContextMenu({
       >
         <EuiPanel paddingSize="none" hasShadow data-test-subj="streamsCanvasContextMenu">
           <EuiContextMenuPanel
-            items={[
-              <EuiContextMenuItem
-                key="tidyUp"
-                icon="grid"
-                data-test-subj="streamsCanvasContextMenuTidyUp"
-                onClick={onTidyUp}
-              >
-                {tidyUpLabel}
-              </EuiContextMenuItem>,
-            ]}
+            items={
+              target === 'node'
+                ? nodeItems
+                : [
+                    <EuiContextMenuItem
+                      key="tidyUp"
+                      icon="grid"
+                      data-test-subj="streamsCanvasContextMenuTidyUp"
+                      onClick={onTidyUp}
+                    >
+                      {tidyUpLabel}
+                    </EuiContextMenuItem>,
+                  ]
+            }
           />
         </EuiPanel>
       </div>

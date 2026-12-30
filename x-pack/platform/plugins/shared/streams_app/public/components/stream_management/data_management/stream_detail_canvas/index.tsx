@@ -67,6 +67,12 @@ import { CanvasShell, getCanvasContainerStyles } from './canvas_shell';
 import { PendingConnectionProvider } from './canvas_connection_highlight';
 import { usePendingConnection } from './use_pending_connection';
 import { CanvasToolbar } from './canvas_toolbar';
+import {
+  describeMapNode,
+  getEditNodeMessage,
+  getExplainNodeMessage,
+} from './copilot/describe_map_node';
+import { useUnitCopilot } from './copilot/use_unit_copilot';
 import { CanvasReadOnlyProvider } from './canvas_read_only_context';
 import { UnitReadOnlyCallout } from '../../../streams_layout/unit_read_only_callout';
 import { applyLayout } from './layout';
@@ -188,6 +194,8 @@ const SOURCE_TYPE_ICONS: Record<SourceType, IconType> = {
 interface CanvasContextMenuState {
   position: ContextMenuPosition;
   target: CanvasContextMenuTarget;
+  /** The node a `node` menu was opened on. */
+  nodeId?: string;
 }
 
 /**
@@ -494,6 +502,26 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     [changeUnitConnection, record]
   );
 
+  const unitId = useUnitId();
+  const canStageDraft = useCallback(
+    () => service.getSnapshot().can({ type: 'unit.stage', unitDefinition }),
+    [service, unitDefinition]
+  );
+  const {
+    isAvailable: isCopilotAvailable,
+    open: openCopilot,
+    ask: askCopilot,
+  } = useUnitCopilot({
+    unitId,
+    unit: unitDefinition,
+    hasUnsavedChanges,
+    readOnly,
+    isReady: !isInitializing && !isUnitUnavailable,
+    canStage: canStageDraft,
+    stageDraft: stageUserEdit,
+  });
+  const buildWithAi = isCopilotAvailable ? openCopilot : undefined;
+
   useSyncCanvasGraph({
     graph,
     unitDefinition,
@@ -556,14 +584,43 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
 
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
 
-  // A single node has no tidy action, so suppress the native menu without
-  // opening ours. Should be updated once we have more actions
+  // A single node has no tidy action, so its menu holds only the AI actions. Without the chat,
+  // or on a node the unit has no id for, suppress the native menu without opening ours.
   const onNodeContextMenu = useCallback<NodeMouseHandler<ClassicCanvasNode>>(
-    (event) => {
+    (event, node) => {
       event.preventDefault();
+      if (!isCopilotAvailable || !describeMapNode(node)) {
+        closeContextMenu();
+        return;
+      }
+      setContextMenu({
+        position: { x: event.clientX, y: event.clientY },
+        target: 'node',
+        nodeId: node.id,
+      });
+    },
+    [closeContextMenu, isCopilotAvailable]
+  );
+
+  const askAboutMenuNode = useCallback(
+    (toMessage: (node: string) => string, send: boolean) => {
+      const node = graph.nodes.find(({ id }) => id === contextMenu?.nodeId);
+      const description = node ? describeMapNode(node) : undefined;
+      if (description) {
+        askCopilot({ message: toMessage(description), send });
+      }
       closeContextMenu();
     },
-    [closeContextMenu]
+    [askCopilot, closeContextMenu, contextMenu?.nodeId, graph.nodes]
+  );
+  const explainWithAi = useCallback(
+    () => askAboutMenuNode(getExplainNodeMessage, true),
+    [askAboutMenuNode]
+  );
+  // The user finishes the request, so it is left in the input and not sent.
+  const editWithAi = useCallback(
+    () => askAboutMenuNode(getEditNodeMessage, false),
+    [askAboutMenuNode]
   );
 
   const onPaneContextMenu = useCallback((event: MouseEvent | React.MouseEvent) => {
@@ -759,8 +816,10 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
   );
 
   const reopenContextMenu = useCallback(
-    (position: ContextMenuPosition) => setContextMenu({ position, target: 'pane' }),
-    []
+    (position: ContextMenuPosition) =>
+      // A read-only Map has no pane menu: the only menu it shows is the one of a node.
+      setContextMenu(readOnly ? null : { position, target: 'pane' }),
+    [readOnly]
   );
 
   // Tidy the whole graph (pane) or just the current multi-selection, snapshotting
@@ -974,7 +1033,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
               onNodeMouseEnter={onNodeMouseEnter}
               onNodeMouseLeave={onNodeMouseLeave}
               onNodeDragStart={clearHoveredFlow}
-              onNodeContextMenu={readOnly ? undefined : onNodeContextMenu}
+              onNodeContextMenu={readOnly && !isCopilotAvailable ? undefined : onNodeContextMenu}
               onPaneContextMenu={readOnly ? undefined : onPaneContextMenu}
               onSelectionContextMenu={readOnly ? undefined : onSelectionContextMenu}
               ariaLabel={i18n.translate('xpack.streams.canvas.regionAriaLabel', {
@@ -993,7 +1052,9 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
                   })}
                 />
               )}
-              {nodes.length === 0 && <CanvasEmptyState onAddSource={addSource} />}
+              {nodes.length === 0 && (
+                <CanvasEmptyState onAddSource={addSource} onBuildWithAi={buildWithAi} />
+              )}
               <CanvasSearchOverlay flow={searchedFlow} />
               <CanvasConnectionTip
                 connection={pendingConnection}
@@ -1086,12 +1147,15 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
                   canUndo={canUndo && !isSaving}
                   canRedo={canRedo && !isSaving}
                   canAdd={!isSaving}
+                  onBuildWithAi={buildWithAi}
                 />
               )}
               <CanvasContextMenu
                 position={contextMenu?.position ?? null}
                 target={contextMenu?.target ?? 'pane'}
                 onTidyUp={onTidyUp}
+                onExplainWithAi={isCopilotAvailable ? explainWithAi : undefined}
+                onEditWithAi={isCopilotAvailable && !readOnly ? editWithAi : undefined}
                 onReopen={reopenContextMenu}
                 onClose={closeContextMenu}
               />

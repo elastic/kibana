@@ -17,6 +17,7 @@
   "exclude": ["target/**/*", ".storybook/**/*.js"],
   "kbn_references": [
     "@kbn/agent-builder-browser",
+    "@kbn/agent-builder-common",
     "@kbn/app-header",
     "@kbn/charts-plugin",
     "@kbn/charts-theme",
