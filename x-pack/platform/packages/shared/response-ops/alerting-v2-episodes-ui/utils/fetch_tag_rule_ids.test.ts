@@ -8,7 +8,12 @@
 import { QueryClient } from '@kbn/react-query';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import { ALERTING_V2_INTERNAL_RULE_RESOLVE_IDS_BY_TAGS_API_PATH } from '@kbn/alerting-v2-constants';
-import { fetchTagRuleIds, normalizeSelectedTags } from './fetch_tag_rule_ids';
+import {
+  RESOLVE_RULE_IDS_BY_TAGS_MAX_TAGS,
+  RULE_TAG_RESOLUTION_LIMIT_EXCEEDED_CODE,
+  RULE_TAG_RESOLUTION_MAX_IDS,
+} from '@kbn/alerting-v2-schemas';
+import { fetchTagRuleIds, normalizeSelectedTags, TagRuleIdsLimitError } from './fetch_tag_rule_ids';
 
 const SPACE_ID = 'default';
 
@@ -84,6 +89,60 @@ describe('fetchTagRuleIds', () => {
     await expect(
       fetchTagRuleIds({ queryClient: createQueryClient(), spaceId: SPACE_ID, tags: ['prod'], http })
     ).resolves.toEqual([]);
+  });
+
+  it('tells the user to narrow the tags when the route rejects too many matching rules', async () => {
+    const http = httpServiceMock.createStartContract();
+    http.post.mockRejectedValueOnce({
+      response: { status: 400 },
+      body: { code: RULE_TAG_RESOLUTION_LIMIT_EXCEEDED_CODE, message: 'Tags match 20000 rules' },
+    });
+
+    const result = fetchTagRuleIds({
+      queryClient: createQueryClient(),
+      spaceId: SPACE_ID,
+      tags: ['prod'],
+      http,
+    });
+
+    await expect(result).rejects.toBeInstanceOf(TagRuleIdsLimitError);
+    await expect(result).rejects.toThrow('Select fewer or more specific tags.');
+  });
+
+  it('tells the user to narrow the tags when batched selections merge to too many rules', async () => {
+    const http = httpServiceMock.createStartContract();
+    const idsFrom = (prefix: string, count: number) =>
+      Array.from({ length: count }, (_, index) => `${prefix}-${index}`);
+    http.post
+      .mockResolvedValueOnce({ ids: idsFrom('a', RULE_TAG_RESOLUTION_MAX_IDS) })
+      .mockResolvedValueOnce({ ids: idsFrom('b', 1) });
+    const tags = Array.from(
+      { length: RESOLVE_RULE_IDS_BY_TAGS_MAX_TAGS + 1 },
+      (_, index) => `tag-${index}`
+    );
+
+    await expect(
+      fetchTagRuleIds({ queryClient: createQueryClient(), spaceId: SPACE_ID, tags, http })
+    ).rejects.toBeInstanceOf(TagRuleIdsLimitError);
+  });
+
+  it('rejects instead of returning ids when the caller was cancelled during the resolution', async () => {
+    const http = httpServiceMock.createStartContract();
+    const controller = new AbortController();
+    http.post.mockImplementationOnce(async () => {
+      controller.abort();
+      return { ids: ['rule-1'] };
+    });
+
+    await expect(
+      fetchTagRuleIds({
+        queryClient: createQueryClient(),
+        spaceId: SPACE_ID,
+        tags: ['prod'],
+        http,
+        abortSignal: controller.signal,
+      })
+    ).rejects.toMatchObject({ name: 'AbortError' });
   });
 
   it('rethrows any other failure so the filter never runs without the rule tags', async () => {

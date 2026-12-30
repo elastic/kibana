@@ -10,10 +10,7 @@ import {
   ALERTING_V2_INTERNAL_RULE_RESOLVE_IDS_BY_TAGS_API_PATH,
   MAX_TAG_LENGTH,
 } from '@kbn/alerting-v2-constants';
-import {
-  RESOLVE_RULE_IDS_BY_TAGS_MAX_TAGS,
-  RULE_TAG_RESOLUTION_MAX_IDS,
-} from '@kbn/alerting-v2-schemas';
+import { RESOLVE_RULE_IDS_BY_TAGS_MAX_TAGS } from '@kbn/alerting-v2-schemas';
 import { resolveRuleIdsByTags } from './resolve_rule_ids_by_tags';
 
 describe('resolveRuleIdsByTags', () => {
@@ -62,22 +59,5 @@ describe('resolveRuleIdsByTags', () => {
     ]);
     expect(requestedTags.flat()).toEqual(tags);
     expect(ids).toEqual(['rule-1', 'rule-2', 'rule-3']);
-  });
-
-  it('rejects chunked selections whose merged ids exceed the rule id limit', async () => {
-    const http = httpServiceMock.createStartContract();
-    const idsFrom = (prefix: string, count: number) =>
-      Array.from({ length: count }, (_, index) => `${prefix}-${index}`);
-    http.post
-      .mockResolvedValueOnce({ ids: idsFrom('a', RULE_TAG_RESOLUTION_MAX_IDS) })
-      .mockResolvedValueOnce({ ids: idsFrom('b', 1) });
-    const tags = Array.from(
-      { length: RESOLVE_RULE_IDS_BY_TAGS_MAX_TAGS + 1 },
-      (_, index) => `tag-${index}`
-    );
-
-    await expect(resolveRuleIdsByTags({ tags, http })).rejects.toThrow(
-      `Tags match ${RULE_TAG_RESOLUTION_MAX_IDS + 1} rules, exceeding the maximum of ${RULE_TAG_RESOLUTION_MAX_IDS}.`
-    );
   });
 });

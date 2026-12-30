@@ -12,3 +12,10 @@
  * a genuinely missing rule apart from other 404s.
  */
 export const RULE_NOT_FOUND_CODE = 'RULE_NOT_FOUND';
+
+/**
+ * The code the rule-ID resolution API returns, with a 400, when the given tags match
+ * more rules than it may return. The browser recognizes it to tell the user to narrow
+ * the tags filter instead of offering a retry that fails again.
+ */
+export const RULE_TAG_RESOLUTION_LIMIT_EXCEEDED_CODE = 'RULE_TAG_RESOLUTION_LIMIT_EXCEEDED';

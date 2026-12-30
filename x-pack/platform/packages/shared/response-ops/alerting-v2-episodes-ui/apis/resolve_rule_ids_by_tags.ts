@@ -9,7 +9,6 @@ import type { HttpStart } from '@kbn/core-http-browser';
 import { chunk } from 'lodash';
 import {
   RESOLVE_RULE_IDS_BY_TAGS_MAX_TAGS,
-  RULE_TAG_RESOLUTION_MAX_IDS,
   type ResolveRuleIdsByTagsResponse,
 } from '@kbn/alerting-v2-schemas';
 import {
@@ -23,7 +22,10 @@ export interface ResolveRuleIdsByTagsParams {
   abortSignal?: AbortSignal;
 }
 
-/** Returns the IDs of every Universal alert rule whose tags include at least one of `tags`. */
+/**
+ * Returns the IDs of every Universal alert rule whose tags include at least one of `tags`.
+ * Each batch is held to the route's ID limit, but their union is not.
+ */
 export const resolveRuleIdsByTags = async ({
   http,
   tags,
@@ -35,7 +37,7 @@ export const resolveRuleIdsByTags = async ({
     return [];
   }
 
-  // Batched to the route's tag cap; the merged IDs are held to the same limit as one request.
+  // Batched to the route's tag cap.
   const idBatches = await Promise.all(
     chunk(resolvableTags, RESOLVE_RULE_IDS_BY_TAGS_MAX_TAGS).map(async (tagBatch) => {
       const { ids } = await http.post<ResolveRuleIdsByTagsResponse>(
@@ -45,11 +47,5 @@ export const resolveRuleIdsByTags = async ({
       return ids;
     })
   );
-  const ids = [...new Set(idBatches.flat())];
-  if (ids.length > RULE_TAG_RESOLUTION_MAX_IDS) {
-    throw new Error(
-      `Tags match ${ids.length} rules, exceeding the maximum of ${RULE_TAG_RESOLUTION_MAX_IDS}.`
-    );
-  }
-  return ids;
+  return [...new Set(idBatches.flat())];
 };

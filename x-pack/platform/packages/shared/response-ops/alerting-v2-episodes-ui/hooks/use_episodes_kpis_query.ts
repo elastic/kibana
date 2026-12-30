@@ -123,6 +123,7 @@ export const useEpisodesKpisQuery = ({
             spaceId,
             tags: filterState?.tags,
             http: services.http,
+            abortSignal: signal,
           });
           return executeEsqlQuery<EpisodesKpisRow>({
             expressions: services.expressions,

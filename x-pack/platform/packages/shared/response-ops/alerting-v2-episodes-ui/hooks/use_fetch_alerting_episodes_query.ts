@@ -118,6 +118,7 @@ export const useFetchAlertingEpisodesQuery = ({
             spaceId,
             tags: filterState?.tags,
             http: services.http,
+            abortSignal,
           });
           return fetchAlertingEpisodes({
             spaceId,

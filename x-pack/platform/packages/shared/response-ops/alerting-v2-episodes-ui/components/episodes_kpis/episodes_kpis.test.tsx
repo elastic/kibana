@@ -11,6 +11,7 @@ import userEvent from '@testing-library/user-event';
 import type { TimeRange } from '@kbn/es-query';
 import type { EpisodesFilterState } from '@kbn/alerting-v2-common-queries';
 import { useEpisodesKpisQuery } from '../../hooks/use_episodes_kpis_query';
+import { TagRuleIdsLimitError } from '../../utils/fetch_tag_rule_ids';
 import { EpisodesKpis } from './episodes_kpis';
 
 jest.mock('../../hooks/use_episodes_kpis_query');
@@ -165,6 +166,21 @@ describe('EpisodesKpis', () => {
     renderKpis();
 
     expect(screen.queryByTestId('episodesKpisError')).not.toBeInTheDocument();
+  });
+
+  it('tells the user to narrow the tags instead of offering a retry when they match too many rules', () => {
+    mockUseEpisodesKpisQuery.mockReturnValue(
+      mockQueryResult({
+        sourceErrors: [{ sourceId: 'alerting_v2', error: new TagRuleIdsLimitError() }],
+      })
+    );
+
+    renderKpis();
+
+    expect(screen.getByTestId('episodesKpisError')).toHaveTextContent(
+      'Select fewer or more specific tags.'
+    );
+    expect(screen.queryByTestId('episodesKpisError-retry')).not.toBeInTheDocument();
   });
 
   it('refetches when clicking retry', async () => {

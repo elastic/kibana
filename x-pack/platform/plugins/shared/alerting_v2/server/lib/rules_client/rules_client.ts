@@ -184,7 +184,7 @@ const toRuleNotFoundError = (id: string): BulkOperationError => ({
 
 const ruleTagResolutionLimitExceeded = (matchCount: number): Boom.Boom =>
   Boom.badRequest(
-    `Tags match ${matchCount} rules, exceeding the maximum of ${RULE_TAG_RESOLUTION_MAX_IDS}. Select more specific tags.`,
+    `Tags match ${matchCount} rules, exceeding the maximum of ${RULE_TAG_RESOLUTION_MAX_IDS}. Select fewer or more specific tags.`,
     {
       code: ALERTING_ERROR_CODES.RULE_TAG_RESOLUTION_LIMIT_EXCEEDED,
       details: { match_count: matchCount, limit: RULE_TAG_RESOLUTION_MAX_IDS },

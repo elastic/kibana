@@ -128,6 +128,7 @@ export const useEpisodesHistogramQuery = ({
             spaceId,
             tags: filterState?.tags,
             http: services.http,
+            abortSignal: signal,
           });
           return executeEsqlQuery<HistogramEpisodeRow>({
             expressions: services.expressions,

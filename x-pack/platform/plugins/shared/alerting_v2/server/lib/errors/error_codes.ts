@@ -9,6 +9,7 @@ import {
   ALERT_ACTION_NO_OP_CODE,
   INVALID_ALERT_STATE_TRANSITION_CODE,
   RULE_NOT_FOUND_CODE,
+  RULE_TAG_RESOLUTION_LIMIT_EXCEEDED_CODE,
 } from '@kbn/alerting-v2-schemas';
 
 /**
@@ -65,7 +66,7 @@ export const ALERTING_ERROR_CODES = {
    * Resolving rule tags to rule IDs matched more rules than one request may return.
    * Rejected instead of truncated, since a partial ID list would silently drop alerts.
    */
-  RULE_TAG_RESOLUTION_LIMIT_EXCEEDED: 'RULE_TAG_RESOLUTION_LIMIT_EXCEEDED',
+  RULE_TAG_RESOLUTION_LIMIT_EXCEEDED: RULE_TAG_RESOLUTION_LIMIT_EXCEEDED_CODE,
   /**
    * A builder rule's query was changed without explicitly clearing
    * `metadata.builder`. The transition to ES|QL mode must be explicit.

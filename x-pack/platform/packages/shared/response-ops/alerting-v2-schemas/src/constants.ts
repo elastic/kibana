@@ -35,14 +35,25 @@ export const DEFAULT_MINIMUM_SCHEDULE_INTERVAL = '1m';
 /** Maximum resources processed in one filter-based bulk operation (select-all). */
 export const BULK_FILTER_MAX_RESOURCES = 10_000;
 
-/** Maximum rule IDs one tags-to-rule-IDs resolution may return before it is rejected. */
-export const RULE_TAG_RESOLUTION_MAX_IDS = 10_000;
-
 /**
  * Maximum length for entity identifiers (rule, action policy, episode, insight,
  * workflow connector). Aligned with other Kibana saved-object identifier limits.
  */
 export const ID_MAX_LENGTH = 150;
+
+/**
+ * Characters the Tags filter may spend on its `rule.id IN (...)` list: half of the 1,000,000
+ * characters Elasticsearch accepts in one ES|QL statement, leaving the rest for the query itself.
+ */
+const RULE_TAG_RESOLUTION_MAX_ID_LIST_LENGTH = 500_000;
+
+/**
+ * Maximum rule IDs one tags-to-rule-IDs resolution may return before it is rejected, so the IDs
+ * fit the ES|QL statement at the longest allowed ID (quoted and comma-separated).
+ */
+export const RULE_TAG_RESOLUTION_MAX_IDS = Math.floor(
+  RULE_TAG_RESOLUTION_MAX_ID_LIST_LENGTH / (ID_MAX_LENGTH + '"", '.length)
+);
 
 /**
  * Maximum length for an alert series id. A series id is base64url of a payload

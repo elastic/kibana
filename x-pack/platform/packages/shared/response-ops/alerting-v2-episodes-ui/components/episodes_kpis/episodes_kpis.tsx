@@ -52,6 +52,8 @@ export const EpisodesKpis = ({ services, filterState, timeRange }: EpisodesKpisP
   const errorCallOut = hasFetchError(error, sourceErrors) ? (
     <EpisodesFetchErrorCallOut
       title={EPISODES_KPIS_ERROR_TITLE}
+      queryError={error}
+      sourceErrors={sourceErrors}
       onRetry={refetch}
       data-test-subj="episodesKpisError"
     />
