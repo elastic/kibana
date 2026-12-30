@@ -18,12 +18,13 @@ import {
   ExecutionTypeValues,
   WorkflowExecutionCollapseFields,
 } from '@kbn/workflows';
+import { executionIdentityFilters } from './execution_identity_filters';
 import { isResultWindowTooLargeError } from '../../lib/es_error_helpers';
 import type { SearchExecutionsViewParams } from '../../workflows_management_service';
 import type { RouteDependencies } from '../types';
+import { resolveExecutedByProfiles } from '../utils/resolve_executed_by_profiles';
 import {
   API_VERSION,
-  AVAILABILITY,
   MAX_DATEMATH_LENGTH,
   MAX_FILTER_VALUE_LENGTH,
   MAX_PAGE_SIZE,
@@ -74,6 +75,7 @@ const querySchema = schema.object(
         { defaultValue: [], meta: { description: 'Filter by execution type.' } }
       )
     ),
+    ...executionIdentityFilters,
     executedBy: schema.maybe(
       schema.oneOf(
         [
@@ -149,7 +151,12 @@ const querySchema = schema.object(
   { validate: validatePaginationWindow(MAX_PAGE_SIZE) }
 );
 
-export function registerSearchExecutionsRoute({ router, api }: RouteDependencies) {
+export function registerSearchExecutionsRoute({
+  router,
+  api,
+  workflowsService,
+  logger,
+}: RouteDependencies) {
   router.versioned
     .get({
       path: '/api/workflows/workflow/executions',
@@ -159,7 +166,7 @@ export function registerSearchExecutionsRoute({ router, api }: RouteDependencies
       description: 'Search across all workflow executions.',
       options: {
         tags: [OAS_TAG],
-        availability: AVAILABILITY,
+        availability: { since: '9.6.0', stability: 'stable' },
       },
     })
     .addVersion(
@@ -212,6 +219,9 @@ export function registerSearchExecutionsRoute({ router, api }: RouteDependencies
             statuses: parseArray(statuses) as ExecutionStatus[] | undefined,
             executionTypes: parseArray(executionTypes) as ExecutionType[] | undefined,
             executedBy: parseArray(executedBy),
+            ranAsProfileUid: request.query.ranAsProfileUid,
+            ranAsServiceAccountId: request.query.ranAsServiceAccountId,
+            runAsMode: request.query.runAsMode,
             concurrencyGroupKey,
             startedAfter,
             startedBefore,
@@ -226,8 +236,16 @@ export function registerSearchExecutionsRoute({ router, api }: RouteDependencies
             includeManagedExecutions: canReadManagedWorkflowExecutions(request),
           };
 
+          const executions = await api.searchExecutionsView({ ...params, request }, spaceId);
           return response.ok({
-            body: await api.searchExecutionsView({ ...params, request }, spaceId),
+            body: {
+              ...executions,
+              results: await resolveExecutedByProfiles(
+                { workflowsService, logger },
+                executions.results,
+                { onlyMissingName: true }
+              ),
+            },
           });
         } catch (error) {
           if (

@@ -10,7 +10,7 @@
 import { buildExternalResumeFormUrl } from './build_external_resume_form_url';
 
 describe('buildExternalResumeFormUrl', () => {
-  it('builds a default-space form URL with token', () => {
+  it('builds a default-space form app URL with token', () => {
     const url = buildExternalResumeFormUrl({
       kibanaUrl: 'https://kibana.example',
       spaceId: 'default',
@@ -19,9 +19,7 @@ describe('buildExternalResumeFormUrl', () => {
       token: 'resume-token',
     });
 
-    expect(url).toBe(
-      'https://kibana.example/api/workflows/executions/exec-1/steps/step-exec-1/resume/external/form?token=resume-token'
-    );
+    expect(url).toBe('https://kibana.example/forms/resume/exec-1/step-exec-1?token=resume-token');
   });
 
   it('includes the space prefix for non-default spaces', () => {
@@ -33,8 +31,6 @@ describe('buildExternalResumeFormUrl', () => {
       token: 'resume-token',
     });
 
-    expect(url).toContain(
-      '/s/marketing/api/workflows/executions/exec-1/steps/step-exec-1/resume/external/form'
-    );
+    expect(url).toContain('/s/marketing/forms/resume/exec-1/step-exec-1?token=resume-token');
   });
 });

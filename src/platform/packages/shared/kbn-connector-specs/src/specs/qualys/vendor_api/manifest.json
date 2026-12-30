@@ -1,0 +1,132 @@
+{
+  "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/api/2.0/fo/asset/group/?action=list",
+        "source": "docs"
+      }
+    ],
+    "addAsset": [
+      {
+        "method": "post",
+        "path": "/api/2.0/fo/asset/ip/?action=add",
+        "source": "docs"
+      }
+    ],
+    "cancelScan": [
+      {
+        "method": "post",
+        "path": "/api/3.0/fo/scan/?action=cancel",
+        "source": "docs"
+      }
+    ],
+    "editRemediationTicket": [
+      {
+        "method": "post",
+        "path": "/msp/ticket_edit.php",
+        "source": "docs"
+      }
+    ],
+    "fetchReport": [
+      {
+        "method": "get",
+        "path": "/api/3.0/fo/report/?action=fetch",
+        "source": "docs"
+      }
+    ],
+    "getScanResults": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/api/3.0/fo/scan/?action=fetch",
+        "source": "docs"
+      }
+    ],
+    "launchReport": [
+      {
+        "method": "post",
+        "path": "/api/3.0/fo/report/?action=launch",
+        "source": "docs"
+      }
+    ],
+    "launchScan": [
+      {
+        "method": "post",
+        "path": "/api/3.0/fo/scan/?action=launch",
+        "source": "docs"
+      }
+    ],
+    "listAssetGroups": [
+      {
+        "method": "get",
+        "path": "/api/2.0/fo/asset/group/?action=list",
+        "source": "docs"
+      }
+    ],
+    "listAssetHosts": [
+      {
+        "method": "get",
+        "path": "/api/6.0/fo/asset/host/?action=list",
+        "source": "docs"
+      }
+    ],
+    "listHostDetections": [
+      {
+        "method": "get",
+        "path": "/api/6.0/fo/asset/host/vm/detection/?action=list",
+        "source": "docs"
+      }
+    ],
+    "listRemediationTickets": [
+      {
+        "method": "get",
+        "path": "/msp/ticket_list.php",
+        "source": "docs"
+      }
+    ],
+    "listReports": [
+      {
+        "method": "get",
+        "path": "/api/3.0/fo/report/?action=list",
+        "source": "docs"
+      }
+    ],
+    "listScans": [
+      {
+        "method": "get",
+        "path": "/api/3.0/fo/scan/?action=list",
+        "source": "docs"
+      }
+    ],
+    "listVulnerabilities": [
+      {
+        "method": "post",
+        "path": "/api/4.0/fo/knowledge_base/vuln/?action=list",
+        "source": "docs"
+      }
+    ]
+  },
+  "sources": {
+    "docs": {
+      "fetchedAt": "2026-12-28T22:58:31.377Z",
+      "format": "qualys-reference-html",
+      "pages": [
+        "qapi-scan/vm_scans/list_vm_scans.htm",
+        "qapi-scan/vm_scans/launch_vm_scan.htm",
+        "qapi-scan/vm_scans/manage_vm_scans.htm",
+        "qapi-rep/reports/list_reports.htm",
+        "qapi-rep/reports/launch_report.htm",
+        "qapi-rep/reports/download_saved_report.htm",
+        "qapi-assets/host_lists/host_list.htm",
+        "qapi-assets/host_lists/host_detection.htm",
+        "qapi-assets/asset_groups/list_asset_groups.htm",
+        "qapi-assets/asset_ips/add_ips.htm",
+        "qapi-scan/kbase/knowledgebase.htm",
+        "qapi-rep/tickets/list_tickets.htm",
+        "qapi-rep/tickets/edit_tickets.htm"
+      ],
+      "url": "https://docs.qualys.com/en/vm/qweb-all-api/mergedProjects/"
+    }
+  }
+}

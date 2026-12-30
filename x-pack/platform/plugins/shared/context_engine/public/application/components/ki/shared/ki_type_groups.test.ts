@@ -23,7 +23,7 @@ describe('getKiTypeGroupId', () => {
   });
 
   it('leaves relationships out of the tree', () => {
-    expect(getKiTypeGroupId('memory.relationship')).toBeUndefined();
+    expect(getKiTypeGroupId('relationship')).toBeUndefined();
   });
 });
 
@@ -55,7 +55,7 @@ describe('getKiTypePath', () => {
   });
 
   it('has no path for relationships', () => {
-    expect(getKiTypePath('memory.relationship')).toBeUndefined();
+    expect(getKiTypePath('relationship')).toBeUndefined();
   });
 
   it('puts documents without a type under Other types / No type', () => {
@@ -88,7 +88,7 @@ describe('buildKiTypeGroups', () => {
     { type: 'entity.alert', count: 35 },
     { type: 'fact.component_behavior', count: 66 },
     { type: 'entity.service', count: 18 },
-    { type: 'memory.relationship', count: 120 },
+    { type: 'relationship', count: 120 },
     { type: 'runbook', count: 4 },
     { type: 'entity.team', count: 0 },
   ];
@@ -117,7 +117,7 @@ describe('buildKiTypeGroups', () => {
       group.types.map(({ type }) => type)
     );
 
-    expect(types).not.toContain('memory.relationship');
+    expect(types).not.toContain('relationship');
     expect(types).not.toContain('entity.team');
   });
 

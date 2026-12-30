@@ -10,9 +10,11 @@ import type { ConnectorTypeInfo } from '@kbn/workflows';
 import {
   getConnectorIdSuggestionsItems,
   getConnectorInstancesForType,
+  getSelectableConnectorInstances,
 } from './get_connector_id_suggestions_items';
 
 jest.mock('../../../../../../shared/lib/action_type_utils', () => ({
+  ...jest.requireActual('../../../../../../shared/lib/action_type_utils'),
   getActionTypeIdFromStepType: jest.fn((stepType: string) => `.${stepType.split('.')[0]}`),
   getActionTypeDisplayNameFromStepType: jest.fn((stepType: string) => {
     const name = stepType.split('.')[0];
@@ -317,5 +319,46 @@ describe('getConnectorInstancesForType', () => {
     const result = getConnectorInstancesForType('.slack', dynamicConnectorTypes);
 
     expect(result).toHaveLength(3);
+  });
+});
+
+describe('getSelectableConnectorInstances', () => {
+  const instance = { isPreconfigured: false, isDeprecated: false };
+  const connectorTypes: Record<string, ConnectorTypeInfo> = {
+    '.slack2': {
+      actionTypeId: '.slack2',
+      displayName: 'Slack',
+      enabled: true,
+      enabledInConfig: true,
+      enabledInLicense: true,
+      minimumLicenseRequired: 'enterprise',
+      subActions: [
+        { name: 'searchMessages', displayName: 'Search messages' },
+        { name: 'sendMessage', displayName: 'Send message' },
+      ],
+      instances: [
+        { ...instance, id: 'webhook', name: 'Webhook', supportedSubActions: ['sendMessage'] },
+        {
+          ...instance,
+          id: 'oauth',
+          name: 'OAuth',
+          supportedSubActions: ['searchMessages', 'sendMessage'],
+        },
+        { ...instance, id: 'unknown', name: 'Unknown auth type' },
+      ],
+    },
+  };
+  const getIds = (stepType: string) =>
+    getSelectableConnectorInstances(stepType, connectorTypes).map(({ id }) => id);
+
+  it('leaves out connectors that cannot run the action of the step', () => {
+    expect(getIds('slack2.searchMessages')).toEqual(['oauth', 'unknown']);
+    expect(getIds('slack2.sendMessage')).toEqual(['webhook', 'oauth', 'unknown']);
+  });
+
+  it('keeps them in the full list, which connector-id validation uses', () => {
+    expect(
+      getConnectorInstancesForType('slack2.searchMessages', connectorTypes).map(({ id }) => id)
+    ).toEqual(['webhook', 'oauth', 'unknown']);
   });
 });

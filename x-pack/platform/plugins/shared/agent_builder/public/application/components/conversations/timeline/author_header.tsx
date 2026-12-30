@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { EuiBadge, EuiIcon, EuiToolTip, useEuiFontSize, useEuiTheme } from '@elastic/eui';
+import { EuiIcon, EuiToolTip, useEuiFontSize, useEuiTheme } from '@elastic/eui';
 import type { UseEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
@@ -14,9 +14,6 @@ import { ConversationOriginType, type ConversationRoundOrigin } from '@kbn/agent
 import moment from 'moment';
 
 const labels = {
-  agentBadge: i18n.translate('xpack.agentBuilder.authorHeader.agentBadge', {
-    defaultMessage: 'Agent',
-  }),
   viaSlack: i18n.translate('xpack.agentBuilder.authorHeader.viaSlack', {
     defaultMessage: 'via Slack',
   }),
@@ -112,25 +109,6 @@ const AuthorSeparator: React.FC = () => {
   );
 };
 
-const AgentBadge: React.FC = () => {
-  const { euiTheme } = useEuiTheme();
-
-  return (
-    <EuiBadge
-      color="hollow"
-      iconType="productAgent"
-      css={css`
-        background-color: ${euiTheme.colors.backgroundLightAssistance};
-        color: ${euiTheme.colors.backgroundFilledAssistance};
-        border: none;
-        box-shadow: none;
-      `}
-    >
-      {labels.agentBadge}
-    </EuiBadge>
-  );
-};
-
 const AuthorOrigin: React.FC<{ origin: ConversationRoundOrigin }> = ({ origin }) => {
   const euiThemeContext = useEuiTheme();
   const { fontSize, lineHeight } = useEuiFontSize('xs');
@@ -194,7 +172,6 @@ export const MessageTime: React.FC<{ startedAt: string }> = ({ startedAt }) => {
 
 interface AuthorHeaderProps {
   name?: string;
-  showAgentBadge?: boolean;
   label?: string;
   origin?: ConversationRoundOrigin;
   /** When omitted, no time is shown: the message shows it in its own footer row. */
@@ -205,7 +182,6 @@ interface AuthorHeaderProps {
 
 export const AuthorHeader: React.FC<AuthorHeaderProps> = ({
   name,
-  showAgentBadge = false,
   label,
   origin,
   startedAt,
@@ -215,12 +191,7 @@ export const AuthorHeader: React.FC<AuthorHeaderProps> = ({
   const parts = [
     name && {
       key: 'name',
-      node: (
-        <>
-          <AuthorName name={name} isActive={isActive} />
-          {showAgentBadge && <AgentBadge />}
-        </>
-      ),
+      node: <AuthorName name={name} isActive={isActive} />,
     },
     label && { key: 'label', node: <AuthorLabel label={label} /> },
     origin && { key: 'origin', node: <AuthorOrigin origin={origin} /> },

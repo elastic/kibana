@@ -8,6 +8,7 @@
  */
 
 import { lazySchema, z } from '@kbn/zod/v4';
+import { findRunAsMode, getRunAsServiceAccountId } from '../definition/run_as';
 
 export const runAsOwnerSchema = lazySchema(() =>
   z.object({
@@ -22,10 +23,12 @@ export type RunAsOwner = z.infer<typeof runAsOwnerSchema>;
 export type RunAsPermissionReason =
   | 'not_owner'
   | 'owner_has_no_profile'
+  | 'missing_workflow_uid'
   | 'has_schedule'
   | 'has_event_trigger'
   | 'has_alert_action'
-  | 'needs_bind_permission';
+  | 'needs_bind_permission'
+  | 'needs_unbind_permission';
 
 type RunAsPermission = { allowed: true } | { allowed: false; reason?: RunAsPermissionReason };
 
@@ -48,9 +51,19 @@ export const isOwner = (owner?: RunAsOwner, caller?: RunAsOwner): boolean => {
 };
 
 interface RunAsSubject {
+  workflowUid?: string;
+  owner_id?: string;
   run_as_owner?: RunAsOwner;
-  definition?: { triggers?: ReadonlyArray<{ type: string }> } | null;
+  definition?: {
+    settings?: { run_as?: string } | null;
+    triggers?: ReadonlyArray<{ type: string }>;
+  } | null;
 }
+
+const canClaimLegacyOwner = (workflow: RunAsSubject, savedRunAs?: string): boolean =>
+  !workflow.run_as_owner &&
+  Boolean(workflow.owner_id) &&
+  !findRunAsMode(savedRunAs ?? workflow.definition?.settings?.run_as ?? '');
 
 const initiatorRestriction = (
   definition: RunAsSubject['definition']
@@ -62,26 +75,40 @@ const initiatorRestriction = (
   if (triggers.some(({ type }) => type !== 'manual' && type !== 'form')) return 'has_event_trigger';
 };
 
-/** Determines which destinations the caller may select, independently of the current mode. */
+/** Determines which destinations the caller can save from the persisted mode. */
 export const getRunAsPermissions = ({
   workflow,
   caller,
   canEdit,
   canBind,
+  savedRunAs,
 }: {
   workflow: RunAsSubject;
   caller?: RunAsOwner;
   canEdit: boolean;
   canBind: boolean;
+  savedRunAs?: string;
 }): RunAsPermissions => {
-  const { run_as_owner: creator } = workflow;
+  const { run_as_owner: creator, owner_id: legacyOwnerId } = workflow;
   let owner: RunAsPermission;
-  if (!creator?.profile_uid) {
+  const hasOwnerProfile =
+    Boolean(creator?.profile_uid) || canClaimLegacyOwner(workflow, savedRunAs);
+  if (!hasOwnerProfile) {
     owner = { allowed: false, reason: 'owner_has_no_profile' };
-  } else if (!isOwner(creator, caller)) {
-    owner = { allowed: false, reason: 'not_owner' };
   } else {
-    owner = { allowed: canEdit };
+    const callerIsOwner = creator?.profile_uid
+      ? isOwner(creator, caller)
+      : Boolean(caller?.profile_uid && caller.profile_uid === legacyOwnerId);
+    if (!callerIsOwner) {
+      owner = { allowed: false, reason: 'not_owner' };
+    } else if (!workflow.workflowUid) {
+      owner = { allowed: false, reason: 'missing_workflow_uid' };
+    } else if (!canBind && getRunAsServiceAccountId(workflow.definition?.settings)) {
+      // Security requires the bind privilege for removal until it supports scoped unbinding.
+      owner = { allowed: false, reason: 'needs_unbind_permission' };
+    } else {
+      owner = { allowed: canEdit };
+    }
   }
   const restriction = owner.allowed && initiatorRestriction(workflow.definition);
   return {

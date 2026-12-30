@@ -8,6 +8,7 @@
 import {
   asServiceAccountIdentity,
   ExecutionStatus,
+  findRunAsMode,
   isTopLevelWorkflowExecution,
 } from '@kbn/workflows';
 import type {
@@ -23,6 +24,7 @@ import type {
   OutputSizeStats,
   OutputSizeTelemetryFields,
   WorkflowExecutionRunAs,
+  WorkflowExecutionRunAsMode,
 } from '../events/workflows_execution/types';
 
 /**
@@ -69,6 +71,11 @@ export interface WorkflowExecutionTelemetryMetadata extends OutputSizeTelemetryF
    * Whose credentials the execution runs with
    */
   runAs: WorkflowExecutionRunAs;
+  /**
+   * Explicit Run as mode ('owner', 'initiator', or 'service_account'). Omitted for legacy user
+   * executions without an explicit Run as mode.
+   */
+  runAsMode?: WorkflowExecutionRunAsMode;
   /**
    * Whether the service account came from the parent workflow. Only present when runAs is
    * 'service_account'.
@@ -544,20 +551,33 @@ export function extractCompositionContext(workflowExecution: EsWorkflowExecution
  * Reports whose credentials the execution runs with, using the rule the task runner binds it by.
  *
  * @param workflowExecution - The workflow execution
- * @returns runAs, plus runAsInherited when the execution runs as a service account
+ * @returns runAs, optional explicit runAsMode, plus runAsInherited for service accounts
  */
 export function extractRunAs(workflowExecution: EsWorkflowExecution): {
   runAs: WorkflowExecutionRunAs;
+  runAsMode?: WorkflowExecutionRunAsMode;
   runAsInherited?: boolean;
 } {
-  if (!getExecutionServiceAccountId(workflowExecution)) {
-    return { runAs: 'user' };
+  if (workflowExecution.effectiveIdentity?.type === 'user') {
+    return {
+      runAs: 'user',
+      runAsMode: workflowExecution.effectiveIdentity.mode,
+    };
+  }
+  const inheritedFrom = asServiceAccountIdentity(
+    workflowExecution.effectiveIdentity
+  )?.inheritedFrom;
+  const definedMode = findRunAsMode(workflowExecution.workflowDefinition?.settings?.run_as ?? '');
+  if (!getExecutionServiceAccountId(workflowExecution) || (!inheritedFrom && definedMode)) {
+    return {
+      runAs: 'user',
+      ...(definedMode && { runAsMode: definedMode }),
+    };
   }
   return {
     runAs: 'service_account',
-    runAsInherited: Boolean(
-      asServiceAccountIdentity(workflowExecution.effectiveIdentity)?.inheritedFrom
-    ),
+    runAsMode: 'service_account',
+    runAsInherited: Boolean(inheritedFrom),
   };
 }
 

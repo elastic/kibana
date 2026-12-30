@@ -101,6 +101,7 @@ describe('attachStepFragmentYamlSupport', () => {
       workflowZodSchema: z.object({}),
       validationContext: {
         registry: createMockWorkflowContextRegistry(),
+        workflowZodSchema: z.object({}),
         connectorTypes: { status: 'ready', value: {} },
         connectorsManagementUrl: 'http://test/connectors',
         workflows: { workflows: {}, totalWorkflows: 0 },

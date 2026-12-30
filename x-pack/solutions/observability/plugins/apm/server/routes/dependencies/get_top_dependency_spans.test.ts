@@ -94,6 +94,49 @@ describe('getTopDependencySpans', () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
+  describe('transaction lookup query', () => {
+    it('bounds the transaction lookup by the span time range', async () => {
+      const apmEventClient = createApmEventClientMock([validSpanHit()]);
+      const logger = loggingSystemMock.createLogger();
+
+      await getTopDependencySpans({
+        apmEventClient,
+        logger,
+        ...baseParams,
+        start: 1_000_000,
+        end: 2_000_000,
+      });
+
+      const searchMock = apmEventClient.search as jest.Mock;
+      const [operation, request] = searchMock.mock.calls[1];
+
+      expect(operation).toBe('get_transactions_for_dependency_spans');
+
+      const rangeFilter = request.query.bool.filter.find(
+        (clause: Record<string, { '@timestamp'?: unknown }>) =>
+          clause.range && '@timestamp' in clause.range
+      );
+
+      expect(rangeFilter).toBeDefined();
+      // The lookup must be bounded by `@timestamp` to avoid scanning every transaction index,
+      // which is what caused the GET /internal/apm/dependencies/operations/spans 500 timeout.
+      expect(rangeFilter.range['@timestamp'].lte).toBe(2_000_000);
+      // A small lookback keeps parent transactions that started just before the window.
+      expect(rangeFilter.range['@timestamp'].gte).toBeLessThan(1_000_000);
+    });
+
+    it('does not run the transaction lookup when there are no spans', async () => {
+      const apmEventClient = createApmEventClientMock([]);
+      const logger = loggingSystemMock.createLogger();
+
+      const spans = await getTopDependencySpans({ apmEventClient, logger, ...baseParams });
+
+      expect(spans).toHaveLength(0);
+      // Only the span search runs; the empty-trace-id transaction search is skipped.
+      expect(apmEventClient.search as jest.Mock).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('transaction hits', () => {
     function validTransactionHit(overrides: Record<string, unknown[]> = {}) {
       return {

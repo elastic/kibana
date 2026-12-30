@@ -96,7 +96,14 @@ describe('custom_host_settings', () => {
         ...defaultInboundEventsLimitConfigs,
       },
       connectorSigningKeys: { enabled: false },
-      catalog: { enabled: false },
+      catalog: {
+        enabled: false,
+        epr: {
+          packageName: 'kibana_connector_type_catalog',
+          maxPackageSize: ByteSizeValue.parse('10mb'),
+          includePrerelease: false,
+        },
+      },
     };
 
     test('ensure it copies over the config parts that it does not touch', () => {

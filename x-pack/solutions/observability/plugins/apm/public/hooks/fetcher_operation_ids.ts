@@ -12,6 +12,7 @@ export const FETCHER_OPERATION_IDS = {
   FETCH_TRACE_ROOT_SPAN: 'fetch-trace-root-span',
   FETCH_TRACE_ERRORS: 'fetch-trace-errors',
   FETCH_SERVICE_ERRORS_FROM_LOGS: 'fetch-service-errors-from-logs',
+  FETCH_SCHEMA_MIGRATION_CHECK: 'fetch-schema-migration-check',
 } as const;
 
 export type FetcherOperationId = (typeof FETCHER_OPERATION_IDS)[keyof typeof FETCHER_OPERATION_IDS];

@@ -591,6 +591,25 @@ describe('Attack Discovery FP/TP analysis workflow', () => {
       ]);
     });
 
+    // Models whose connector requires an EIS template never see the inline `message`.
+    // Version 2 carries the Writing instructions and the `process_parent` masquerade
+    // rule that the inline prompt has. Pinning an older version silently drops both.
+    it('pins version 2 of the FP/TP EIS template', () => {
+      expect(analyze?.with?.template_id).toBe('.attack-discovery-fp-tp');
+      expect(analyze?.with?.template_version).toBe(2);
+    });
+
+    it('sends the template the evidence the inline prompt reads', () => {
+      expect(Object.keys(analyze?.with?.template_variables as Record<string, unknown>)).toEqual([
+        'discovery',
+        'cited_alerts',
+        'entities',
+        'events',
+        'entities_failed',
+        'events_failed',
+      ]);
+    });
+
     it('uses the thin agent', () => {
       expect(analyze?.['agent-id']).toBe('alertzero-thin-agent');
     });
