@@ -5,7 +5,7 @@ description: Check Kibana HTTP routes for check-then-write races by sending conc
 
 # Kibana concurrency check
 
-A search that decides a write can use stale state. Elasticsearch search is near real-time, with a default refresh interval of 1s on stateful and 5s on serverless. Longer intervals widen the window. Look for `StorageIndexAdapter.get` or `delete` implementations that search, saved objects `find`, and hand-written `_search` calls on `_id`. [Background and examples](https://github.com/elastic/kibana/issues/313025)
+A search that decides a write can use stale state. Elasticsearch search is near real-time, with a default refresh interval of 1s on stateful and 5s on serverless. The refresh interval only changes how often the bug shows up. Treat every finding as a correctness bug. Look for `StorageIndexAdapter.get` or `delete` implementations that search, saved objects `find`, and hand-written `_search` calls on `_id`. [Background and examples](https://github.com/elastic/kibana/issues/313025)
 
 Classify the operation before choosing what to measure.
 
@@ -28,9 +28,9 @@ Run `pnpm es snapshot` and `pnpm start --no-base-path` in separate terminals fro
 | `ES_AUTH` | Same as `KIBANA_AUTH` |
 | `SPACE` | Optional space ID for scoped routes |
 | `SETTLE_SECONDS` | 10 seconds for search-based reads in untouched mode. Increase it if the recorded refresh interval needs more time. |
-| `ALLOW_REFRESH_CHANGE` | Set to `1` for refresh changes on a disposable local stateful stack only. |
+| `ALLOW_REFRESH_CHANGE` | Set to `1` for refresh changes on a disposable stateful test stack only. |
 
-For a serverless stack, see `AGENTS.md` for `pnpm es serverless --projectType <type>` and `pnpm serverless-<type>`. Use `--mode untouched` on serverless and shared stacks. A restricted index may require a test role with `allow_restricted_indices: true`. To tune `.chat-agents` on a disposable local stack, set `ES_AUTH` to a test user with `manage` on that index and its backing indices. The default `elastic` user gets a 403 when updating those settings.
+For a serverless stack, see `AGENTS.md` for `pnpm es serverless --projectType <type>` and `pnpm serverless-<type>`. Use `--mode untouched` on serverless and shared stacks. A restricted index may require a test role with `allow_restricted_indices: true`. To tune `.chat-agents` on a disposable stateful test stack, set `ES_AUTH` to a test user with `manage` on that index and its backing indices. The default `elastic` user gets a 403 when updating those settings.
 
 ## Run a scenario
 
@@ -44,7 +44,7 @@ Run at least three rounds per comparison. Request 1 starts immediately and the r
 race=.agents/skills/kibana-concurrency-check/scripts/race.sh
 "$race" ./scenario.sh --mode untouched --delay 0 --log together.log
 "$race" ./scenario.sh --mode untouched --delay 2 --log apart.log
-# Disposable local stateful stack only. Reset the setting after a tuned run.
+# Disposable stateful test stack only. Reset the setting after a tuned run.
 ALLOW_REFRESH_CHANGE=1 "$race" ./scenario.sh --mode 5s --delay 0 --log refresh-5s.log
 ALLOW_REFRESH_CHANGE=1 "$race" ./scenario.sh --mode 30s --delay 0 --log refresh-30s.log
 ALLOW_REFRESH_CHANGE=1 "$race" ./scenario.sh --mode default --rounds 1

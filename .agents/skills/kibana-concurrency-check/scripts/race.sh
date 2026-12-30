@@ -51,9 +51,8 @@ run() {
   source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
   if [[ $MODE != untouched ]]; then
-    local loopback='^https?://(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?(/|$)'
-    [[ ${ALLOW_REFRESH_CHANGE:-0} == 1 && $KIBANA_URL =~ $loopback && $ES_URL =~ $loopback ]] ||
-      die 'Refresh changes require a local test stack and ALLOW_REFRESH_CHANGE=1.'
+    [[ ${ALLOW_REFRESH_CHANGE:-0} == 1 ]] ||
+      die 'Refresh changes require ALLOW_REFRESH_CHANGE=1 on a disposable stateful test stack.'
     if ! es GET / | jq -e '.version.build_flavor == "default"' >/dev/null; then
       die 'Refresh changes require a stateful Elasticsearch node.'
     fi
