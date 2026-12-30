@@ -7,11 +7,9 @@
 
 import { z, boundedString, lazySchema } from '@kbn/zod/v4';
 import { isoToEpoch } from '@kbn/zod-helpers/v4';
-import type { DataStreamType } from '../../common/types';
+import { DATA_STREAM_TYPES, type DataStreamType } from '../../common/types';
 
-const dataStreamTypeSchema = lazySchema(() =>
-  z.enum(['logs', 'metrics', 'traces', 'synthetics', 'profiling'])
-);
+const dataStreamTypeSchema = lazySchema(() => z.enum(DATA_STREAM_TYPES));
 
 export const typeSchema = lazySchema(() =>
   z.object({
@@ -26,7 +24,7 @@ export const typesSchema = lazySchema(
         .transform((value) => value.split(','))
         .pipe(z.array(dataStreamTypeSchema).max(20)),
       z.array(dataStreamTypeSchema).max(20),
-    ]) as unknown as z.ZodType<DataStreamType[], DataStreamType[]>
+    ]) as unknown as z.ZodType<DataStreamType[], DataStreamType[]> // ClientRequestParamsOf derives client query types passed to rison.encodeArray()
 );
 
 export const rangeSchema = lazySchema(() =>
@@ -36,6 +34,6 @@ export const rangeSchema = lazySchema(() =>
   })
 );
 
-export const groupBySchema = boundedString({ maxLength: 1024 }).transform((value) =>
-  value.split(',')
+export const groupBySchema = lazySchema(() =>
+  boundedString({ maxLength: 1024 }).transform((value) => value.split(','))
 );

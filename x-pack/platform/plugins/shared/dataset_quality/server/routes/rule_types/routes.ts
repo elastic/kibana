@@ -16,7 +16,7 @@ const degradedDocsChartPreviewRoute = createDatasetQualityServerRoute({
   params: lazySchema(() =>
     z.object({
       query: z.object({
-        index: boundedString({ maxLength: 512 }),
+        index: boundedString({ maxLength: 4096 }),
         groupBy: groupBySchema,
         start: boundedString({ maxLength: 64 }),
         end: boundedString({ maxLength: 64 }),
