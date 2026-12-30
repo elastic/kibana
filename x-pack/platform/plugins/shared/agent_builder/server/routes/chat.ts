@@ -63,12 +63,11 @@ export const promptResponseEntrySchema = schema.oneOf([
 ]);
 
 export const chatAgentIdDescription =
-  'The agent to chat with. For an existing conversation, omit this ID or provide the conversation’s agent ID. New conversations default to the Elastic AI agent.';
+  'The ID of the agent to chat with. Defaults to the default Elastic AI agent.';
 
 export const conversePayloadSchema = schema.object({
   agent_id: schema.maybe(
-    schema.unboundedString({
-      reason: 'The public converse endpoints have no length restriction on agent_id.',
+    schema.string({
       meta: { description: chatAgentIdDescription },
     })
   ),
