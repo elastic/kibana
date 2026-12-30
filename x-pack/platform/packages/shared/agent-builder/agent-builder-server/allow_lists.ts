@@ -150,7 +150,6 @@ export const AGENT_BUILDER_BUILTIN_TOOLS = [
   `${internalNamespaces.platformNightshift}.slack_read`,
 
   // Nightshift – Detection triager
-  `${internalNamespaces.platformNightshift}.detection_read_case_evidence`,
   `${internalNamespaces.platformNightshift}.detection_summarize_logs`,
   `${internalNamespaces.platformNightshift}.detection_sample_logs`,
   `${internalNamespaces.platformNightshift}.lookup_service_topology`,
