@@ -74,8 +74,6 @@ export const formatOperatingSystems = (osTypes: string[]): string => {
     .join(', ');
 };
 
-export { getFormattedComments } from '../../../exceptions/utils/ui.helpers';
-
 export const formatExceptionItemForUpdate = (
   exceptionItem: ExceptionListItemSchema
 ): UpdateExceptionListItemSchema => {

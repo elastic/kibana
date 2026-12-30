@@ -7,21 +7,10 @@
 
 import { i18n } from '@kbn/i18n';
 
-export const COMMENT_EVENT = i18n.translate('xpack.securitySolution.exceptions.commentEventLabel', {
-  defaultMessage: 'added a comment',
-});
-
 export const OPERATING_SYSTEM_LABEL = i18n.translate(
   'xpack.securitySolution.exceptions.operatingSystemFullLabel',
   {
     defaultMessage: 'Operating System',
-  }
-);
-
-export const ADD_TO_CLIPBOARD = i18n.translate(
-  'xpack.securitySolution.exceptions.viewer.addToClipboard',
-  {
-    defaultMessage: 'Comment',
   }
 );
 

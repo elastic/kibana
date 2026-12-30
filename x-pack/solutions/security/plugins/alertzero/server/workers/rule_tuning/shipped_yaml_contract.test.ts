@@ -35,10 +35,12 @@ describe('shipped Rule Tuning Worker YAML and the reportWorkerOutcome schema', (
       const failureTemplate =
         action.steps.find((step) => step.name === 'fail_exception_write')?.with?.message ?? '';
       const liquid = createWorkflowLiquidEngine();
-      const writeError = (status: number) =>
+      const writeError = (status: number, body = 'response body') =>
         liquid.parseAndRenderSync(failureTemplate, {
           steps: {
-            create_exception: { error: { message: `Failed to create item: HTTP ${status}` } },
+            create_exception: {
+              error: { message: `Failed to create rule exception: HTTP ${status}: ${body}` },
+            },
           },
         });
       const report = (proposal: {
@@ -86,7 +88,8 @@ describe('shipped Rule Tuning Worker YAML and the reportWorkerOutcome schema', (
       });
 
       it.each([
-        ['failed', { executionError: writeError(400) }, 'validation'],
+        ['failed', { executionError: writeError(400, 'mentions HTTP 403') }, 'validation'],
+        ['failed', { executionError: writeError(500, 'mentions HTTP 400') }, 'other'],
         ['aborted', { previousExecutionError: writeError(403) }, 'permission'],
         ['failed', { executionError: 'Rule read failed: HTTP 403' }, 'none'],
         ['expired', { previousExecutionError: writeError(403) }, 'none'],

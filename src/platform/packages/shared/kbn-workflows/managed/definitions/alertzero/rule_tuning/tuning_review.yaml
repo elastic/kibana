@@ -137,6 +137,7 @@ consts:
   # build_exception_name, not in the agent schema, for the same reason as the caps above.
   max_exception_name_length: 256
   max_exception_comment_excerpt_length: 200
+  max_exception_comment_length: 1024
   # Mirrors ALERTS_BATCH_MAX_SIZE. `security.alerts` rejects a longer `alertIds`
   # list. The attachment shows the first 20 ids. The proposal text does not.
   alerts_per_attachment: 20
@@ -1457,12 +1458,16 @@ steps:
       text: |-
         {%- assign diagnosis = steps.diagnose_rule.output.structured_output -%}
         {%- assign investigation_id = steps.find_or_create_investigation.output.investigationConversationId -%}
-        {%- assign investigation_url = '/s/' | append: workflow.spaceId | append: '/app/alertzero?selectedConversationId=' | append: investigation_id -%}
+        {%- assign investigation = 'Investigation: /s/' | append: workflow.spaceId | append: '/app/alertzero?selectedConversationId=' | append: investigation_id -%}
+        {%- assign details_limit = consts.max_exception_comment_length | minus: investigation.size | minus: 1 -%}
+        {%- capture details -%}
         Proposed by AlertZero on {{ "now" | date: "%Y-%m-%d", "UTC" }}.
         Exception: {{ steps.build_exception_name.output.name | replace: '~~~', '~ ~ ~' | truncate: 100, '…' }}
         Reason: {{ diagnosis.reasoning | strip | default: diagnosis.summary | default: 'See the investigation for the reason for this change.' | replace: '~~~', '~ ~ ~' | truncate: consts.max_exception_comment_excerpt_length, '…' }}
         False positive pattern: {{ diagnosis.fp_pattern | strip | default: "See the investigation for the reviewed alerts." | replace: '~~~', '~ ~ ~' | truncate: consts.max_exception_comment_excerpt_length, '…' }}
-        Investigation: {{ investigation_url }}
+        {%- endcapture -%}
+        {{ details | truncate: details_limit, '…' }}
+        {{ investigation }}
 
   - name: compose_proposal
     type: data.set
@@ -1997,8 +2002,9 @@ steps:
           {%- assign failure = proposal.previousExecutionError -%}
         {%- endif -%}
         {%- if failure contains 'Could not save the exception item.' -%}
-          {%- if failure contains 'HTTP 401' or failure contains 'HTTP 403' -%}permission
-          {%- elsif failure contains 'HTTP 400' -%}validation
+          {%- assign status = failure | split: 'Could not save the exception item. Failed to create rule exception: HTTP ' | slice: 1 | first | slice: 0, 3 -%}
+          {%- if status == '401' or status == '403' -%}permission
+          {%- elsif status == '400' -%}validation
           {%- else -%}other
           {%- endif -%}
         {%- else -%}none

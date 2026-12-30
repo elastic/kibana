@@ -123,13 +123,18 @@ describe('tuning_review exception comment', () => {
   const investigationId = '0b6c1f9e-3a2d-4c5e-8f7a-9d1b2c3e4f5a';
   const investigation = `/s/tuning-test/app/alertzero?selectedConversationId=${investigationId}`;
   const engine = createWorkflowLiquidEngine();
-  const draft = (reasoning: string, fpPattern: string, spaceId = 'tuning-test') =>
+  const draft = (
+    reasoning: string,
+    fpPattern: string,
+    spaceId = 'tuning-test',
+    name = 'Exclude scheduled backups'
+  ) =>
     engine.parseAndRenderSync(stepByName('build_exception_comment')?.with?.text as string, {
       consts: definition.consts,
       workflow: { spaceId },
       steps: {
         diagnose_rule: { output: { structured_output: { reasoning, fp_pattern: fpPattern } } },
-        build_exception_name: { output: { name: 'Exclude scheduled backups' } },
+        build_exception_name: { output: { name } },
         find_or_create_investigation: { output: { investigationConversationId: investigationId } },
       },
     });
@@ -159,10 +164,11 @@ describe('tuning_review exception comment', () => {
   });
 
   it('preserves the investigation link when truncating long evidence in a long space ID', () => {
-    const spaceId = 's'.repeat(256);
-    const text = draft('~~~'.repeat(500), 'Long evidence '.repeat(100), spaceId);
+    const spaceId = 's'.repeat(500);
+    const text = draft('~~~'.repeat(500), 'Long evidence '.repeat(100), spaceId, 'a'.repeat(256));
     expect(text.length).toBeLessThanOrEqual(1024);
     expect(text).not.toContain('~~~');
+    expect(text).toContain('False positive pattern: Long evidence');
     expect(text).toContain(`Investigation: ${investigation.replace('tuning-test', spaceId)}`);
   });
 });

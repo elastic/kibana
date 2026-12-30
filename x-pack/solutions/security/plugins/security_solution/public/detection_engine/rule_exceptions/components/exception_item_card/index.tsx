@@ -10,7 +10,7 @@ import { EuiPanel, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
 import React, { useMemo, useCallback } from 'react';
 import type { ExceptionListItemSchema } from '@kbn/securitysolution-io-ts-list-types';
 
-import { getFormattedComments } from '../../utils/helpers';
+import { getFormattedComments } from '../../../../exceptions/utils/ui.helpers';
 import type { ExceptionListItemIdentifiers } from '../../utils/types';
 import * as i18n from './translations';
 import { ExceptionItemCardHeader } from './header';

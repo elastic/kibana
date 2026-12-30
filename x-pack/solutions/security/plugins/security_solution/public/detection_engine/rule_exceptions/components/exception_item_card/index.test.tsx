@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { mount } from 'enzyme';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import { getExceptionListItemSchemaMock } from '@kbn/lists-plugin/common/schemas/response/exception_list_item_schema.mock';
 import { getCommentsArrayMock } from '@kbn/lists-plugin/common/schemas/types/comment.mock';
@@ -112,6 +113,34 @@ describe('ExceptionItemCard', () => {
     expect(
       wrapper.find('[data-test-subj="exceptionsViewerCommentAccordion"]').exists()
     ).toBeTruthy();
+  });
+
+  it('links to the investigation from a comment on the rule exception card', () => {
+    const investigation = '/s/tuning-test/app/alertzero?selectedConversationId=investigation-1';
+    const [comment] = getCommentsArrayMock();
+
+    render(
+      <TestProviders>
+        <ExceptionItemCard
+          disableActions={false}
+          onDeleteException={jest.fn()}
+          onEditException={jest.fn()}
+          exceptionItem={{
+            ...getExceptionListItemSchemaMock(),
+            comments: [{ ...comment, comment: `Investigation: ${investigation}` }],
+          }}
+          isEndpoint={false}
+          listAndReferences={null}
+          dataTestSubj="item"
+        />
+      </TestProviders>
+    );
+
+    fireEvent.click(screen.getByText('Show comment (1)'));
+    expect(screen.getByRole('link', { name: 'Investigation' })).toHaveAttribute(
+      'href',
+      investigation
+    );
   });
 
   it('it does not render edit or delete action buttons when "disableActions" is "true"', () => {
