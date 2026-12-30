@@ -123,6 +123,32 @@ describe('createHuntCoordinatorResultAttachmentType', () => {
       }
     });
 
+    it('returns actionable_indices_note and keeps it before actionable_indices', async () => {
+      const note =
+        'Not the hunt scope: IOC Hunt searches index_patterns. actionable_indices lists only Defend-actionable indices.';
+      const withNote: HuntCoordinatorResult = {
+        ...fullResult,
+        actionable_indices_note: note,
+        actionable_indices: ['logs-endpoint.events.process-default*'],
+      };
+      const result = await attachmentType.validate({
+        run_id: 'run-1',
+        report_id: 'report-1',
+        state: 'completed',
+        result: withNote,
+      });
+
+      expect(result.valid).toBe(true);
+      if (result.valid) {
+        const parsed = (result.data as { result: HuntCoordinatorResult }).result;
+        expect(parsed.actionable_indices_note).toBe(note);
+        const keys = Object.keys(parsed);
+        expect(keys.indexOf('actionable_indices_note')).toBe(
+          keys.indexOf('actionable_indices') - 1
+        );
+      }
+    });
+
     it.each([
       ['completed envelope without a result', { ...running, state: 'completed' }],
       ['failed envelope without an error', { ...running, state: 'failed' }],

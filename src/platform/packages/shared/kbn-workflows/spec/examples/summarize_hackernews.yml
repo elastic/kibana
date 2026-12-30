@@ -46,7 +46,8 @@ steps:
         Your response should include ONLY the message to be sent to Slack and nothing else besides that.
 
   - name: sendSlack
-    type: slack
+    type: slack2.sendMessage
     connector-id: slacky
     with:
-      message: '{{steps.formatMessage.output[0].result}}'
+      channel: C0123456789
+      text: '{{steps.formatMessage.output[0].result}}'

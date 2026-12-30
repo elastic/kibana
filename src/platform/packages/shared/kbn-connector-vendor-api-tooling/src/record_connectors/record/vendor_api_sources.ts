@@ -83,7 +83,7 @@ export const validateSourceFlags = (
     }
     if (isMultiPageHtmlFormat(flags.formats[name] ?? known?.format)) {
       throw new Error(
-        `${name} is a Qualys reference, read from a page per operation; --capture takes a single document`
+        `${name} is a Tenable.sc or Qualys reference, read from a page per operation; --capture takes a single document`
       );
     }
     if (isJsonRpcReferenceFormat(flags.formats[name] ?? known?.format)) {
@@ -257,7 +257,7 @@ export const loadSources = async ({
       const pages = pagesOf(name);
       if (!isPagedReferenceFormat(referenceFormat) && pages !== undefined) {
         throw new Error(
-          `${name}: --pages only applies to Markdown and Qualys references; pass --format`
+          `${name}: --pages only applies to Markdown, Tenable.sc and Qualys references; pass --format`
         );
       }
       log.info(capturing ? `Loading ${name} from its capture` : `Loading ${name} from ${url}`);

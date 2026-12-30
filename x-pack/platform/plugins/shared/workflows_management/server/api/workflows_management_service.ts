@@ -14,6 +14,7 @@ import type {
   KibanaRequest,
   Logger,
 } from '@kbn/core/server';
+import type { ExecutionCredentialClientContract } from '@kbn/task-manager-plugin/server';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type {
   CreateWorkflowCommand,
@@ -24,6 +25,7 @@ import type {
   ExecutionType,
   TriggerSchemaOptions,
   UpdatedWorkflowResponseDto,
+  UpdateWorkflowCommand,
   ValidateWorkflowResponseDto,
   WorkflowAggsDto,
   WorkflowDetailDto,
@@ -114,12 +116,13 @@ import {
 import { WorkflowsElasticsearchUnavailableError } from '../lib/workflows_elasticsearch_unavailable_error';
 import { ManagedWorkflowsService } from '../services/managed_workflows_service';
 import type { HitlStepClaim } from '../services/mark_step_as_responded_updater';
-import { WorkflowAccessControlService } from '../services/workflow_access_control';
+import type { WorkflowAccessControlService } from '../services/workflow_access_control';
 import { WorkflowChangeHistoryService } from '../services/workflow_change_history_service';
 import {
   type BulkCreateWorkflowsResult,
   type CreateWorkflowOptions,
   WorkflowCrudService,
+  type WorkflowSaveVisibility,
 } from '../services/workflow_crud_service';
 import type {
   DescendantExecutionStatusCountsParams,
@@ -204,7 +207,6 @@ export class WorkflowsService {
   private searchService!: WorkflowSearchService;
   private crudService!: WorkflowCrudService;
   private forms?: WorkflowFormsServiceStart;
-  private accessControlService?: WorkflowAccessControlService;
   private managedWorkflowsService!: ManagedWorkflowsService;
   private readonly changeHistoryService: WorkflowChangeHistoryService;
   private getActionsClient!: () => Promise<IUnsecuredActionsClient>;
@@ -215,6 +217,18 @@ export class WorkflowsService {
   private readonly initPromise: Promise<void>;
   /** One-shot stop signal; replaced on start so abort can fire again next lifecycle. */
   private stopController = new AbortController();
+  private onPrivateVisibilityCleanup?: (
+    id: string,
+    spaceId: string,
+    request: KibanaRequest
+  ) => Promise<void>;
+
+  public setPrivateVisibilityCleanup(
+    cleanup?: (id: string, spaceId: string, request: KibanaRequest) => Promise<void>
+  ): void {
+    this.onPrivateVisibilityCleanup = cleanup;
+    this.crudService?.setPrivateVisibilityCleanup(cleanup);
+  }
 
   constructor(
     public readonly core: CoreSetup<WorkflowsServerPluginStartDeps>,
@@ -223,7 +237,8 @@ export class WorkflowsService {
     public readonly kibanaVersion: string,
     /** Set up by the plugin. Without it, workflows have no forms. */
     private readonly formsService?: WorkflowFormsService,
-    private readonly runAsModesEnabled = false
+    public readonly runAsModesEnabled = false,
+    private readonly ownerCredentials?: ExecutionCredentialClientContract
   ) {
     this.changeHistoryService = new WorkflowChangeHistoryService(logger, kibanaVersion);
     this.initPromise = this.initialize(core);
@@ -310,6 +325,7 @@ export class WorkflowsService {
       },
       formsEnabled: this.formsService !== undefined,
       secretsEnabled: this.plugins.secrets !== undefined,
+      runAsModesEnabled: this.runAsModesEnabled,
     });
 
     const { workflowExecutionsDataClient, stepExecutionsDataClient, executionsIoDataClient } =
@@ -352,6 +368,7 @@ export class WorkflowsService {
 
     this.crudService = new WorkflowCrudService({
       runAsModesEnabled: this.runAsModesEnabled,
+      ownerCredentials: this.ownerCredentials,
       authz: this.pluginsStart.security?.authz,
       getSpaceId: (request) => request.spaceId,
       getServiceAccountBindings: () => this.workflowsExecutionEngine.serviceAccountBindings,
@@ -367,6 +384,7 @@ export class WorkflowsService {
       workflowExecutionsDataClient: this.workflowExecutionsDataClient,
       stepExecutionsDataClient,
       formsSystemClient: this.forms?.getSystemClient(),
+      onPrivateVisibilityCleanup: this.onPrivateVisibilityCleanup,
       secretsEnabled: this.plugins.secrets !== undefined,
     });
 
@@ -457,18 +475,23 @@ export class WorkflowsService {
 
   public async getAccessControl(): Promise<WorkflowAccessControlService> {
     await this.ensureInitialized();
-    return (this.accessControlService ??= new WorkflowAccessControlService(
-      this.coreStart,
-      this.crudService,
-      this.pluginsStart.security?.authz,
-      this.crudService.identities
-    ));
+    return this.crudService.access;
+  }
+
+  public async getSavedWorkflowRunAs(id: string, spaceId: string): Promise<string | undefined> {
+    await this.ensureInitialized();
+    return this.crudService.getSavedWorkflowRunAs(id, spaceId);
+  }
+
+  public async repairRunAs(id: string, spaceId: string, request: KibanaRequest): Promise<void> {
+    await this.ensureInitialized();
+    return this.crudService.repairRunAs(id, spaceId, request);
   }
 
   public async getWorkflow(
     id: string,
     spaceId: string,
-    options?: { includeDeleted?: boolean }
+    options?: { includeDeleted?: boolean; runAsStatusFor?: KibanaRequest }
   ): Promise<WorkflowDetailDto | null> {
     await this.ensureInitialized();
     return this.crudService.getWorkflow(id, spaceId, options);
@@ -576,7 +599,7 @@ export class WorkflowsService {
     const created = await this.crudService.createWorkflow(workflow, spaceId, request, options);
     if (!this.runAsModesEnabled) return created;
     const access = await this.getAccessControl();
-    return access.toDto(created, request);
+    return access.toDto(created, request, spaceId);
   }
 
   public async bulkCreateWorkflows(
@@ -591,11 +614,11 @@ export class WorkflowsService {
 
   public async updateWorkflow(
     id: string,
-    workflow: Partial<EsWorkflow>,
+    workflow: UpdateWorkflowCommand,
     spaceId: string,
     request: KibanaRequest,
     options: { isManaged: boolean }
-  ): Promise<UpdatedWorkflowResponseDto> {
+  ): Promise<UpdatedWorkflowResponseDto & WorkflowSaveVisibility> {
     await this.ensureInitialized();
     return this.crudService.updateWorkflow(id, workflow, spaceId, request, options);
   }
@@ -605,7 +628,7 @@ export class WorkflowsService {
     eventId: string,
     spaceId: string,
     request: KibanaRequest
-  ): Promise<RestoreWorkflowVersionResponseDto> {
+  ): Promise<RestoreWorkflowVersionResponseDto & WorkflowSaveVisibility> {
     await this.ensureInitialized();
     return this.crudService.restoreWorkflowVersion(workflowId, eventId, spaceId, request);
   }

@@ -790,6 +790,8 @@ describe('Actions Plugin', () => {
 
     describe('connector catalog', () => {
       const SPEC_TYPE_ID = '.abuseipdb';
+      const iconHash = 'a'.repeat(64);
+      const icon = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>');
       const flush = () => new Promise((resolve) => setImmediate(resolve));
 
       const specYaml = loadFixture('abuseipdb-1.1.yaml');
@@ -804,6 +806,9 @@ describe('Actions Plugin', () => {
             contentHash,
           },
         ],
+        typeMetadata: {
+          [SPEC_TYPE_ID]: { icon: { contentHash: `sha256:${iconHash}` } },
+        },
       });
       const manifestDoc = {
         _index: CONNECTOR_TYPE_CATALOG_INDEX,
@@ -822,23 +827,34 @@ describe('Actions Plugin', () => {
       const seedCatalog = () => {
         const esClient = getEsClient();
         esClient.get.mockResolvedValue(manifestDoc);
-        esClient.mget.mockResolvedValue({
-          docs: [
-            {
-              _index: CONNECTOR_TYPE_CATALOG_INDEX,
-              _id: `definition:${SPEC_TYPE_ID}@1.1`,
-              found: true,
-              _source: {
-                type: 'definition',
-                connectorId: SPEC_TYPE_ID,
-                version: '1.1',
-                yaml: specYaml,
-                contentHash,
-                catalogVersion: '2026.11.1',
+        esClient.mget
+          .mockResolvedValueOnce({
+            docs: [
+              {
+                _index: CONNECTOR_TYPE_CATALOG_INDEX,
+                _id: `definition:${SPEC_TYPE_ID}@1.1`,
+                found: true,
+                _source: {
+                  type: 'definition',
+                  connectorId: SPEC_TYPE_ID,
+                  version: '1.1',
+                  yaml: loadFixture('abuseipdb-1.1.yaml'),
+                  contentHash: 'sha256:abuseipdb',
+                  catalogVersion: '2026.11.1',
+                },
               },
-            },
-          ],
-        });
+            ],
+          })
+          .mockResolvedValueOnce({
+            docs: [
+              {
+                _index: CONNECTOR_TYPE_CATALOG_INDEX,
+                _id: `asset:${iconHash}`,
+                found: true,
+                _source: { type: 'asset', sha256: iconHash, content: icon.toString('base64') },
+              },
+            ],
+          });
       };
 
       const setupPlugin = async (
@@ -1035,7 +1051,7 @@ describe('Actions Plugin', () => {
         const getPendingState = (promise: Promise<unknown>) =>
           Promise.race([promise.then(() => 'resolved'), flush().then(() => 'pending')]);
 
-        it('keeps the route handler context and the actions client pending, then resolves them', async () => {
+        it('waits for the initial catalog load before serving icons through either actions client', async () => {
           seedCatalog();
           let resolveGet: (value: unknown) => void = () => {};
           getEsClient().get.mockReturnValue(
@@ -1047,6 +1063,7 @@ describe('Actions Plugin', () => {
           const [, contextHandler] = coreSetup.http.registerRouteHandlerContext.mock
             .calls[0] as unknown as [string, Function];
           const pluginStart = plugin.start(coreStart, pluginsStart);
+          coreSetup.getStartServices.mockResolvedValue([coreStart, pluginsStart, pluginStart]);
 
           const routeContext = contextHandler(
             { core: { elasticsearch: { client: jest.fn() }, savedObjects: { client: {} } } },
@@ -1063,8 +1080,11 @@ describe('Actions Plugin', () => {
           resolveGet(manifestDoc);
           await pluginStart.whenCatalogReady();
 
-          await expect(routeContext).resolves.toBeDefined();
-          await expect(clientPromise).resolves.toBeDefined();
+          const routeClient = (await routeContext).getActionsClient();
+          const requestClient = await clientPromise;
+          expect(routeClient.getConnectorIcon(SPEC_TYPE_ID)).toEqual(icon);
+          expect(requestClient.getConnectorIcon(SPEC_TYPE_ID)).toEqual(icon);
+          expect(requestClient.getConnectorIcon('.unknown-connector')).toBeUndefined();
           expect(pluginStart.listTypes().map(({ id }) => id)).toContain(SPEC_TYPE_ID);
         });
       });

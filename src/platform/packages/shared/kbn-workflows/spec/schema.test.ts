@@ -1529,6 +1529,21 @@ describe('HITL external channel schemas', () => {
     expect(result.success).toBe(true);
   });
 
+  it.each([
+    ['waitForInput', WaitForInputChannelsSchema],
+    ['waitForApproval', WaitForApprovalChannelsSchema],
+  ])('does not suggest the legacy Slack channels in %s', (_stepType, channelsSchema) => {
+    const { properties = {} } = z.toJSONSchema(channelsSchema.unwrap(), {
+      target: 'draft-7',
+      unrepresentable: 'any',
+    });
+    const hiddenChannels = Object.entries(properties)
+      .filter(([, channel]) => typeof channel === 'object' && channel.doNotSuggest)
+      .map(([name]) => name);
+
+    expect(hiddenChannels).toEqual(['slack', 'slack_api']);
+  });
+
   it('exposes connector-id or url as anyOf without splitting the HTTP channel properties', () => {
     const json = z.toJSONSchema(WaitForInputChannelsSchema.unwrap(), {
       target: 'draft-07',
