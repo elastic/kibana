@@ -398,6 +398,7 @@ const serviceAnnotationsRoute = createApmServerRoute({
 const serviceAnnotationsCreateRoute = createApmServerRoute({
   endpoint: 'POST /api/apm/services/{serviceName}/annotation 2023-10-31',
   options: {
+    spaceIsolated: false,
     tags: ['oas-tag:APM annotations'],
   },
   security: {

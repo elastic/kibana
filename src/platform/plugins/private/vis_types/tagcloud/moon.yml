@@ -27,10 +27,10 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/coloring'
   - '@kbn/config-schema'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/data-views-plugin'
   - '@kbn/chart-expressions-common'
   - '@kbn/lens-common'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

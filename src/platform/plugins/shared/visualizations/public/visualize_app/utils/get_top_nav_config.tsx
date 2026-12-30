@@ -23,7 +23,7 @@ import type {
 } from '@kbn/saved-objects-plugin/public';
 import { showSaveModal, SavedObjectSaveModalOrigin } from '@kbn/saved-objects-plugin/public';
 import { SavedObjectSaveModalDashboard } from '@kbn/presentation-util-plugin/public';
-import { unhashUrl } from '@kbn/kibana-utils-plugin/public';
+import { unhashUrl } from '@kbn/kibana-utils-browser';
 import type {
   EmbeddableStateTransfer,
   EmbeddableEditorBreadcrumb,

@@ -66,7 +66,7 @@ export const anomalyChartsPanelKind = defineReferencedConfigPanelKind({
   schemaAlwaysRegistered: true,
   label: 'anomaly charts',
   guidance:
-    'Anomaly charts panel configuration. Provide job_ids obtained from prior ML tool results or conversation context. On an existing panel, fully replaces its config.',
+    'Anomaly charts panel configuration. Provide job_ids obtained from prior ML tool results or conversation context. On an existing panel, replaces its config.',
   configSchema: anomalyChartsPanelConfigSchema,
   toEmbeddableConfig: (config) => {
     const { severity_threshold: severityThreshold, ...rest } = config;
@@ -95,7 +95,7 @@ export const anomalySwimlanePanelKind = defineReferencedConfigPanelKind({
   schemaAlwaysRegistered: true,
   label: 'anomaly swim lane',
   guidance:
-    'Anomaly swim lane configuration. Use swimlane_type "overall" for a cross-job summary, or "viewBy" with a view_by field to break out by entity. On an existing panel, fully replaces its config.',
+    'Anomaly swim lane configuration. Use swimlane_type "overall" for a cross-job summary, or "viewBy" with a view_by field to break out by entity. On an existing panel, replaces its config.',
   configSchema: anomalySwimlaneConfigSchema,
 });
 
@@ -117,6 +117,6 @@ export const singleMetricViewerPanelKind = defineReferencedConfigPanelKind({
   schemaAlwaysRegistered: true,
   label: 'single metric viewer',
   guidance:
-    'Single metric viewer configuration. job_ids must contain exactly one job ID. Set selected_entities only when the job has partition/by/over fields and the user wants a specific entity. On an existing panel, fully replaces its config.',
+    'Single metric viewer configuration. job_ids must contain exactly one job ID. Set selected_entities only when the job has partition/by/over fields and the user wants a specific entity. On an existing panel, replaces its config.',
   configSchema: singleMetricViewerConfigSchema,
 });

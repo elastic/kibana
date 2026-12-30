@@ -12,7 +12,7 @@ import { readColumnReferencesByQuery } from './template_column_references';
 
 export const CUSTOM_CONTENT_QUERIES_USED_EVALUATOR_NAME = 'Custom Content Queries Used';
 
-/** Every query of a panel with several is read by the template. */
+/** Every query of a panel is read by the template; one it never reads is fetched for nothing. */
 export const createQueriesUsedEvaluator = (): CustomContentEvaluator => ({
   name: CUSTOM_CONTENT_QUERIES_USED_EVALUATOR_NAME,
   kind: 'CODE',
@@ -20,8 +20,8 @@ export const createQueriesUsedEvaluator = (): CustomContentEvaluator => ({
   evaluate: async ({ output }) => {
     const queries = getQueries(output.after);
     const { template } = output.after ?? {};
-    if (queries.length < 2 || !template) {
-      return skippedResult('The panel has no template and several queries.');
+    if (queries.length === 0 || !template) {
+      return skippedResult('The panel has no template and query to compare.');
     }
 
     const references = readColumnReferencesByQuery(template);

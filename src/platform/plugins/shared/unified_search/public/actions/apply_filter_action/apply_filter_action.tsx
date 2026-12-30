@@ -63,11 +63,17 @@ export function createFilterAction(
       let selectedFilters: Filter[] = filters;
 
       if (selectedFilters.length > 1) {
-        const indexPatterns = await Promise.all(
-          filters.map((filter) => {
-            return getIndexPatterns().get(filter.meta.index!);
-          })
-        );
+        // The index of a filter is not always a data view, as in a filter of an ES|QL dataset, and the
+        // selection can be shown without it
+        const indexPatterns = (
+          await Promise.all(
+            filters.map((filter) =>
+              getIndexPatterns()
+                .get(filter.meta.index!)
+                .catch(() => undefined)
+            )
+          )
+        ).filter((indexPattern) => indexPattern !== undefined);
 
         const filterSelectionPromise: Promise<Filter[]> = new Promise((resolve) => {
           const overlay = coreStart.overlays.openModal(

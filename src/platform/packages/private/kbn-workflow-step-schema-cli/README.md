@@ -100,6 +100,13 @@ errors instead of a giant `oneOf` dump. The trade-off is that the discriminator
 itself cannot be templated: a step whose `type` is a `{{ … }}` / `__install__`
 placeholder is rejected. Every other value position keeps its template tolerance.
 
+Each branch is hoisted into `definitions` (`__steps_<type>`, `__triggers_<type>`)
+and referenced by `$ref` rather than inlined. ajv compiles inline discriminator
+branches into a single function (16 MB for ~1,100 steps) that V8's Maglev JIT needs
+tens of GB to optimize, which OOM-killed validation jobs
+([elastic/workflows#186](https://github.com/elastic/workflows/issues/186)); one
+`$ref` per branch compiles to one small function each.
+
 The transform is applied all-or-nothing per union: if a branch has no
 determinable `type` literal, or two branches would map to the same tag, the
 `discriminator` is omitted and the union stays a plain `oneOf`/`anyOf`.

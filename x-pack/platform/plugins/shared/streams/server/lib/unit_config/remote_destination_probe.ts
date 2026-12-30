@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { combineAbortSignals } from './combine_abort_signals';
 import type { ProbeRemoteDestination, RemoteProbeResult } from './types';
 
 const REMOTE_PROBE_TIMEOUT_MS = 10_000;
@@ -92,7 +93,7 @@ export const createRemoteDestinationProbe = ({
 }: { fetchImpl?: ProbeFetch; timeoutMs?: number } = {}): ProbeRemoteDestination => {
   const send: ProbeFetch = fetchImpl ?? ((url, init) => fetch(url, init));
 
-  return async ({ endpoint, apiKey }): Promise<RemoteProbeResult> => {
+  return async ({ endpoint, apiKey, signal }): Promise<RemoteProbeResult> => {
     const url = parseAllowedEndpoint(endpoint);
     if (!url) {
       return { outcome: 'rejected', message: HOST_NOT_ALLOWED_MESSAGE };
@@ -110,6 +111,7 @@ export const createRemoteDestinationProbe = ({
       timedOut = true;
       controller.abort();
     }, timeoutMs);
+    const request = combineAbortSignals([controller.signal, signal]);
 
     try {
       const response = await send(
@@ -123,7 +125,7 @@ export const createRemoteDestinationProbe = ({
           body: '',
           // A redirect could carry the key to another host.
           redirect: 'manual',
-          signal: controller.signal,
+          signal: request.signal,
         }
       ).catch(() => undefined);
       if (!response) {
@@ -146,6 +148,7 @@ export const createRemoteDestinationProbe = ({
       clearTimeout(timer);
       // Releases unread bodies so the connection is not kept.
       controller.abort();
+      request.dispose();
     }
   };
 };

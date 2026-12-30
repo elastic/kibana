@@ -6,7 +6,7 @@ $schema: https://moonrepo.dev/schemas/project.json
 id: '@kbn/scout-security'
 layer: unknown
 owners:
-  defaultOwner: '@elastic/appex-qa'
+  defaultOwner: '@elastic/security-engineering-productivity'
 toolchains:
   default: node
 language: typescript
@@ -14,7 +14,7 @@ project:
   title: '@kbn/scout-security'
   description: Moon project for @kbn/scout-security
   channel: ''
-  owner: '@elastic/appex-qa'
+  owner: '@elastic/security-engineering-productivity'
   sourceRoot: x-pack/solutions/security/packages/kbn-scout-security
 dependsOn:
   - '@kbn/scout'

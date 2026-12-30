@@ -10,7 +10,7 @@
 import React from 'react';
 import { render as rtlRender, screen, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-common';
 
 import { buildMockDashboardApi } from '../mocks';
 import { coreServices, dataService } from '../services/kibana_services';

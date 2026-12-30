@@ -107,14 +107,33 @@ describe('prepareReinforcementTurn', () => {
     });
 
     it('seeds a new tree when it opened none', async () => {
-      const turn = await prepare({ turnKind: 'initial_investigation' });
+      const turn = await prepare({
+        turnKind: 'initial_investigation',
+        toolCalls: [{ tool_id: 'platform.core.search' }],
+      });
 
       expect(turn).toMatchObject({ skipped: false, treeCount: 0 });
       expect(turn.skipped === false && turn.message).toContain(scripts.initialCreate);
     });
 
+    it('is skipped when the round made no tool calls', async () => {
+      const turn = await prepare({ turnKind: 'initial_investigation', toolCalls: [] });
+
+      expect(turn).toEqual({ skipped: true });
+      expect(treeStore.list).not.toHaveBeenCalled();
+    });
+
+    it('is skipped without tool calls even when the investigation has trees', async () => {
+      treeStore.list.mockResolvedValue([tree('checkout-latency')]);
+
+      expect(await prepare({ turnKind: 'initial_investigation' })).toEqual({ skipped: true });
+    });
+
     it('does not look up trees written by earlier rounds', async () => {
-      await prepare({ turnKind: 'initial_investigation' });
+      await prepare({
+        turnKind: 'initial_investigation',
+        toolCalls: [{ tool_id: 'platform.core.search' }],
+      });
 
       expect(treeStore.listTreeIdsForInvestigation).not.toHaveBeenCalled();
     });

@@ -44,10 +44,19 @@ apiTest.describe(
   { tag: [...tags.local.stateful.classic, ...tags.local.serverless.observability.complete] },
   () => {
     let adminHeaders: Record<string, string>;
+    let apiKeyId: string | undefined;
 
     apiTest.beforeAll(async ({ samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('admin');
       adminHeaders = { ...KIBANA_HEADERS, ...cookieHeader };
+    });
+
+    apiTest.afterEach(async ({ esClient }) => {
+      if (apiKeyId) {
+        const result = await esClient.security.invalidateApiKey({ ids: [apiKeyId] });
+        expect(result.error_count).toBe(0);
+        apiKeyId = undefined;
+      }
     });
 
     apiTest(
@@ -76,7 +85,9 @@ apiTest.describe(
           responseType: 'json',
         });
 
+        apiKeyId = (res.body as { id?: string } | undefined)?.id;
         expect(res).toHaveStatusCode(200);
+        expect(apiKeyId).toBeDefined();
         expect(res.body).toMatchObject({ name: 'test_api_key' });
       }
     );

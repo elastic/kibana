@@ -138,6 +138,8 @@ describe('registerDashboardAppIntegration', () => {
   let checkSavedDashboardExist: jest.Mock;
   let areEqual: jest.Mock;
   let setShownAttachmentVersion: jest.Mock;
+  let setLinkedDashboard: jest.Mock;
+  let closeChat: () => void;
   let draftAttachmentId: IdGenerator;
   let emitConversationChange: (change: {
     id?: string;
@@ -171,6 +173,7 @@ describe('registerDashboardAppIntegration', () => {
     checkSavedDashboardExist = jest.fn().mockResolvedValue(true);
     areEqual = jest.fn().mockResolvedValue(false);
     setShownAttachmentVersion = jest.fn();
+    setLinkedDashboard = jest.fn();
     let currentDraftAttachmentId = 'draft-attachment-id-1';
     draftAttachmentId = {
       get current() {
@@ -218,6 +221,7 @@ describe('registerDashboardAppIntegration', () => {
     emitConversationChange = (change) => {
       activeConversation$.next(createActiveConversation(change));
     };
+    closeChat = () => activeConversation$.next(null);
 
     cleanup = registerDashboardAppIntegration({
       agentBuilder,
@@ -229,6 +233,7 @@ describe('registerDashboardAppIntegration', () => {
       draftAttachmentId,
       checkSavedDashboardExist,
       setShownAttachmentVersion,
+      setLinkedDashboard,
       getUpdateOrigin,
     });
   };
@@ -660,5 +665,43 @@ describe('registerDashboardAppIntegration', () => {
     cleanup();
 
     expect(removeAttachment).not.toHaveBeenCalled();
+  });
+
+  const getLinkedDashboardAttach = (): (() => Promise<string | undefined>) =>
+    setLinkedDashboard.mock.calls[setLinkedDashboard.mock.calls.length - 1][0].attach;
+
+  it('links panel copies to the dashboard attachment staged in the conversation', async () => {
+    register();
+    emitConversationChange({});
+    await jest.runOnlyPendingTimersAsync();
+    expect(setLinkedDashboard).toHaveBeenLastCalledWith(expect.objectContaining({ api: mockApi }));
+
+    const attached = getLinkedDashboardAttach()();
+    await jest.runOnlyPendingTimersAsync();
+
+    await expect(attached).resolves.toBe('draft-attachment-id-1');
+  });
+
+  it('unlinks panel copies when the chat closes', async () => {
+    register();
+    emitConversationChange({});
+    await jest.runOnlyPendingTimersAsync();
+
+    closeChat();
+
+    expect(setLinkedDashboard).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it('resolves pending attaches without a link once the integration ends', async () => {
+    register();
+    emitConversationChange({});
+    await jest.runOnlyPendingTimersAsync();
+    const attach = getLinkedDashboardAttach();
+    const pending = attach();
+
+    cleanup();
+
+    await expect(pending).resolves.toBeUndefined();
+    await expect(attach()).resolves.toBeUndefined();
   });
 });

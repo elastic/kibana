@@ -54,6 +54,9 @@ export const DEFAULT_STROKE_WIDTH = 1;
 /** Width of the highlighted stroke */
 export const HIGHLIGHTED_STROKE_WIDTH = 2;
 
+/** Opacity of the calls between the services of an open group, until one of them is hovered or selected */
+export const FAINT_EDGE_OPACITY = 0.25;
+
 /** Default node size in pixels when measured dimensions are not available */
 export const DEFAULT_NODE_SIZE = 56;
 

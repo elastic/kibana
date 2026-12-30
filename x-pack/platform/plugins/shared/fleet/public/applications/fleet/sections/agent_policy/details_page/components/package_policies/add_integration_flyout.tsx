@@ -134,10 +134,13 @@ export const AddIntegrationFlyout: React.FunctionComponent<{
     headingElement: 'h2',
   };
 
-  const onSubmitCompleted = useCallback(() => {
-    setIsSubmitted(false);
-    onClose();
-  }, [onClose]);
+  const onSubmitCompleted = useCallback(
+    (close = true) => {
+      setIsSubmitted(false);
+      if (close) onClose();
+    },
+    [onClose]
+  );
 
   return (
     <Suspense fallback={<Loading />}>
@@ -179,7 +182,7 @@ export const AddIntegrationFlyout: React.FunctionComponent<{
           <EuiFlyoutBody>
             <>
               <CreatePackagePolicySinglePage
-                from="policy"
+                returnTarget="agent-policy"
                 queryParamsPolicyId={agentPolicy.id}
                 prerelease={prerelease}
                 pkgLabel={selectedOptions[0]?.label}

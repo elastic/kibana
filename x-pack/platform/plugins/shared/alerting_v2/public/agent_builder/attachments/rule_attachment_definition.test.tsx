@@ -12,7 +12,6 @@ import { OBSERVABILITY_ALERTING_HOST } from '../../../common/locators';
 import { createRuleAttachmentDefinition } from './rule_attachment_definition';
 
 const mockUpsertRule = jest.fn().mockImplementation(async (id: string) => ({ id }));
-const mockCreateRule = jest.fn().mockResolvedValue({ id: 'generated-rule-id' });
 const mockRulesNavigateSync = jest.fn();
 const mockAddSuccess = jest.fn();
 
@@ -32,7 +31,7 @@ jest.mock('@kbn/core-di-browser', () => ({
     if (token === 'notifications') {
       return { toasts: { addSuccess: mockAddSuccess } };
     }
-    return { upsertRule: mockUpsertRule, createRule: mockCreateRule };
+    return { upsertRule: mockUpsertRule };
   },
 }));
 

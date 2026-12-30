@@ -13,6 +13,7 @@ import type {
   FileMetadata,
   ReadFileResult,
   WriteFileResult,
+  FinishSessionResult,
 } from './grpc_client';
 import type { SandboxRpcResult } from './rpc';
 import { SandboxRpcError, sandboxRpcLogMeta } from './rpc';
@@ -86,6 +87,12 @@ export interface SandboxSession {
 
   /** Returns metadata (existence, size, type) for paths inside the sandbox pod. */
   statFiles(paths: string[]): Promise<SandboxRpcResult<FileMetadata[]>>;
+
+  /**
+   * Releases the sandbox pod and session reservation before idle/TTL timeouts expire.
+   * Advisory and idempotent: resolves with `released: false` when no active session exists.
+   */
+  finish(reason?: string): Promise<SandboxRpcResult<FinishSessionResult>>;
 }
 
 // ---------------------------------------------------------------------------
@@ -106,7 +113,8 @@ export class SandboxSessionImpl implements SandboxSession {
   constructor(
     private readonly sessionId: string,
     private readonly apiClient: SandboxApiClient,
-    private readonly logger: Logger
+    private readonly logger: Logger,
+    private readonly onFinish?: () => void
   ) {}
 
   public get isReset(): boolean {
@@ -135,6 +143,14 @@ export class SandboxSessionImpl implements SandboxSession {
 
   async statFiles(paths: string[]): Promise<SandboxRpcResult<FileMetadata[]>> {
     return this.execute(() => this.apiClient.statFiles(this.sessionId, paths));
+  }
+
+  async finish(reason = ''): Promise<SandboxRpcResult<FinishSessionResult>> {
+    const result = await this.apiClient.finishSession(this.sessionId, reason);
+    this._generation++;
+    this._isReset = true;
+    this.onFinish?.();
+    return result;
   }
 
   private async execute<T>(fn: () => Promise<T>): Promise<T> {

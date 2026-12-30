@@ -43,8 +43,14 @@ const FIELDS_GRID_SCROLL_CONTAINER =
 
 const FLYOUT_TEST_SUBJ = '[data-test-subj="docViewerFlyout"]';
 
-/** Scanned alongside the flyout: the cell popover mounts in an EUI portal. */
-const EXPANSION_POPOVER_TEST_SUBJ = '[data-test-subj="euiDataGridExpansionPopover"]';
+/**
+ * Scanned alongside the flyout: the cell popover mounts in an EUI portal. It is
+ * EuiDataGrid's expansion popover, or the cell details of `@kbn/discover-data-grid`.
+ */
+const CELL_POPOVER_SELECTORS = [
+  '[data-test-subj="euiDataGridExpansionPopover"]',
+  '[data-test-subj="discoverDataGridCellDetails"]',
+];
 
 spaceTest.describe(
   'Discover doc viewer flyout - accessibility',
@@ -242,7 +248,7 @@ spaceTest.describe(
           await docViewer.expandFieldNameCell('extension');
 
           const { violations } = await page.checkA11y({
-            include: [FLYOUT_TEST_SUBJ, EXPANSION_POPOVER_TEST_SUBJ],
+            include: [FLYOUT_TEST_SUBJ, ...CELL_POPOVER_SELECTORS],
             exclude: [FIELDS_GRID_SCROLL_CONTAINER],
           });
           expect(violations).toStrictEqual([]);

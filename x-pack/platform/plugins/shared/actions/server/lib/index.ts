@@ -33,6 +33,7 @@ export {
   isHttpRequestExecutionSource,
   asNotificationExecutionSource,
   asAgentBuilderExecutionSource,
+  asWorkflowExecutionSource,
   isNotificationExecutionSource,
   ActionExecutionSourceType,
   NOTIFICATIONS_REQUESTER_ID,
@@ -43,6 +44,7 @@ export type { RelatedSavedObjects } from './related_saved_objects';
 export { getBasicAuthHeader, combineHeadersWithBasicAuthHeader } from './get_basic_auth_header';
 export {
   getSecretHeaderNames,
+  getSentSecretHeaderNames,
   mergeConfigHeadersWithSecretHeaders,
 } from './merge_config_headers_with_secret_headers';
 export { tryCatch } from './try_catch';

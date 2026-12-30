@@ -28,4 +28,5 @@ export const SPECS_ALLOWED_EVENTS = new Set<string>([
   '.microsoft-teams',
   '.servicenow_search',
   '.slack2',
+  '.supabase',
 ]);

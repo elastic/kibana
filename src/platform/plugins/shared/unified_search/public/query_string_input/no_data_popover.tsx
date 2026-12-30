@@ -12,7 +12,7 @@ import type { ReactElement } from 'react';
 import { useEffect, useState } from 'react';
 import { i18n } from '@kbn/i18n';
 import { EuiButtonEmpty, EuiText, EuiTourStep } from '@elastic/eui';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 
 const NO_DATA_POPOVER_STORAGE_KEY = 'data.noDataPopover';
 

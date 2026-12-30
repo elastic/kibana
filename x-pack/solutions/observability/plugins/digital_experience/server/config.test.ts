@@ -9,7 +9,11 @@ import { getDeprecationsFor } from '@kbn/core-test-helpers-deprecations-getters'
 import { config } from './config';
 
 describe('digital_experience config', () => {
-  const sessionsDefaults = { frequency: '1m', concurrency: 2 };
+  const sessionsDefaults = {
+    frequency: '1m',
+    concurrency: 2,
+    retention: { enabled: false, periodDays: 30 },
+  };
 
   it('only holds the sessions settings', () => {
     expect(config.schema.validate({})).toEqual({ sessions: sessionsDefaults });
@@ -57,6 +61,27 @@ describe('digital_experience config', () => {
 
   it.each([0, 5, 1.5])('rejects a summary query concurrency of %s', (concurrency) => {
     expect(() => config.schema.validate({ sessions: { concurrency } })).toThrow(/concurrency/);
+  });
+
+  // Nothing is deleted for age until a deployment turns it on.
+  it('keeps the summaries by default', () => {
+    expect(config.schema.validate({}).sessions.retention).toEqual({
+      enabled: false,
+      periodDays: 30,
+    });
+  });
+
+  it('accepts a retention period', () => {
+    expect(
+      config.schema.validate({ sessions: { retention: { enabled: true, periodDays: 90 } } })
+        .sessions.retention
+    ).toEqual({ enabled: true, periodDays: 90 });
+  });
+
+  it.each([0, 366, 1.5])('rejects a retention period of %s days', (periodDays) => {
+    expect(() => config.schema.validate({ sessions: { retention: { periodDays } } })).toThrow(
+      /periodDays/
+    );
   });
 
   it('has no partitions setting, as one task summarizes every session', () => {

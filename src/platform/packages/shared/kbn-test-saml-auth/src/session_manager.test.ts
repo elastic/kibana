@@ -500,6 +500,10 @@ describe('SamlSessionManager', () => {
       );
       expect(createLocalSAMLSessionMock.mock.calls).toHaveLength(0);
       expect(createCloudSAMLSessionMock.mock.calls).toHaveLength(2);
+      // 'forceNewSession' renews the Kibana session only, the Cloud session is reused
+      expect(createCloudSAMLSessionMock).toHaveBeenLastCalledWith(
+        expect.not.objectContaining({ forceNewSession: true })
+      );
       expect(cookieStr1).not.toEqual(cookieStr2);
     });
 

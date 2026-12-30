@@ -354,6 +354,7 @@ const ingestBrokenServiceDoc = async (esClient: EsClient) => {
   expect(bulkResponse.errors).toBe(false);
 };
 
+// Every request states `process` so the suite can't inherit the deployment's dual-process flag.
 apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_STORE_TAGS }, () => {
   let defaultHeaders: Record<string, string>;
   let internalHeaders: Record<string, string>;
@@ -399,6 +400,7 @@ apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_ST
           body: {
             fromDateISO: FROM_DATE,
             toDateISO: TO_DATE,
+            process: 'single',
           },
         }
       );
@@ -459,7 +461,7 @@ apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_ST
         {
           headers: internalHeaders,
           responseType: 'json',
-          body: { fromDateISO: t0.toISOString(), toDateISO: sec(15) }, // covers doc1 only (sec(30) is outside)
+          body: { fromDateISO: t0.toISOString(), toDateISO: sec(15), process: 'single' }, // covers doc1 only (sec(30) is outside)
         }
       );
       expect(firstExtraction.statusCode).toBe(200);
@@ -499,7 +501,7 @@ apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_ST
         {
           headers: internalHeaders,
           responseType: 'json',
-          body: { fromDateISO: t0.toISOString(), toDateISO: sec(59) }, // covers both docs
+          body: { fromDateISO: t0.toISOString(), toDateISO: sec(59), process: 'single' }, // covers both docs
         }
       );
       expect(secondExtraction.statusCode).toBe(200);
@@ -613,7 +615,7 @@ apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_ST
           {
             headers: internalHeaders,
             responseType: 'json',
-            body: { fromDateISO: DATE_NANOS_FROM, toDateISO: DATE_NANOS_TO },
+            body: { fromDateISO: DATE_NANOS_FROM, toDateISO: DATE_NANOS_TO, process: 'single' },
           }
         );
 
@@ -651,7 +653,7 @@ apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_ST
           {
             headers: internalHeaders,
             responseType: 'json',
-            body: { fromDateISO: DATE_NANOS_FROM, toDateISO: DATE_NANOS_TO },
+            body: { fromDateISO: DATE_NANOS_FROM, toDateISO: DATE_NANOS_TO, process: 'single' },
           }
         );
 
@@ -693,6 +695,7 @@ apiTest.describe('Entity Store logs extraction broken mapping', { tag: ENTITY_ST
           body: {
             fromDateISO: FROM_DATE,
             toDateISO: TO_DATE,
+            process: 'single',
           },
         }
       );

@@ -254,28 +254,12 @@ describe('FieldInput', () => {
     );
   });
 
-  it('should render a help message when passed and no errors are found', () => {
-    const helpMessage = 'My help message';
-    renderFieldInput({ helpMessage });
-    expect(screen.getByTestId('indexPattern-field-selection-row')).toHaveTextContent(
-      `Field ${helpMessage}`
-    );
-  });
-
   it('should update the layer on field selection', async () => {
     renderFieldInput({ selectedColumn: getStringBasedOperationColumn() });
     await userEvent.click(screen.getByRole('combobox'));
     fireEvent.click(screen.getByTestId('lns-fieldOption-bytes'));
     expect(defaultProps.updateLayer).toHaveBeenCalled();
     await waitForComboboxToClose();
-  });
-
-  it('should prioritize errors over help messages', () => {
-    const helpMessage = 'My help message';
-    renderFieldInput({ helpMessage, currentFieldIsInvalid: true });
-    expect(screen.getByTestId('indexPattern-field-selection-row')).not.toHaveTextContent(
-      `Field ${helpMessage}`
-    );
   });
 
   it('should not trigger when the same selected field is selected again', async () => {

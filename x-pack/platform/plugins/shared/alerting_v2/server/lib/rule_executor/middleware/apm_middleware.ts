@@ -10,7 +10,7 @@ import { getDefaultTracer } from '@kbn/default-tracer';
 import { injectable } from 'inversify';
 import type { RuleExecutionMiddlewareContext, RuleExecutionMiddleware } from './types';
 import type { PipelineStateStream } from '../types';
-import { APP_ID } from '../../constants';
+import { ALERTING_V2_SPAN_ATTRIBUTES } from '../../apm/with_alerting_v2_span';
 
 /**
  * Middleware that wraps each step's stream processing in an OpenTelemetry span for tracing.
@@ -32,7 +32,7 @@ export class ApmMiddleware implements RuleExecutionMiddleware {
 
     return (async function* () {
       const span = tracer?.startSpan(`rule_executor:${ctx.step.name}`, {
-        attributes: { plugin: APP_ID },
+        attributes: { ...ALERTING_V2_SPAN_ATTRIBUTES, 'span.type': 'rule_executor' },
       });
 
       try {

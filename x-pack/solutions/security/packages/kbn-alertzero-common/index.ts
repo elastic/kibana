@@ -33,10 +33,12 @@ export {
   ALERTZERO_THREAT_INTEL_EXTRACT_DIAMOND_TELEMETRY_PLUGIN_ID,
   ALERTZERO_INTERNAL_URL,
   ALERTZERO_PLUGIN_NAME,
+  MATCH_REVIEW_TITLE,
   ALERTZERO_FRONTIER_INFERENCE_FEATURE_ID,
   ALERTZERO_TEMPLATE_INFERENCE_FEATURE_ID,
   ALERTZERO_ACTIONS_URL,
   ALERTZERO_INVESTIGATIONS_COUNT_URL,
+  ALERTZERO_FIND_OR_CREATE_INVESTIGATION_URL,
   ALERTZERO_SCAN_FAILURES_URL,
   ALERTZERO_ACTIONS_LIST_TOOL_ID,
   ALERTZERO_PROPOSALS_CATEGORY_URL,
@@ -53,6 +55,8 @@ export {
   HUNT_COORDINATOR_URL,
   FIND_OR_CREATE_INVESTIGATION_URL,
   WRITE_HUNT_EVIDENCE_URL,
+  TECHNOLOGY_GATE_URL,
+  ALERTZERO_HUNT_TECHNOLOGY_GATE_SETTING_ID,
   HUNT_THREAT_INTEL_SUPPLY_URL,
   HUNT_THREAT_INTEL_SUPPLY_RESTORE_URL,
   SYSTEM_SECURITY_HUNT_PACKAGE_REPORT_ID,
@@ -177,6 +181,8 @@ export {
   HuntIncompleteReason,
   HuntIoc,
   HuntIocType,
+  HuntUnlinkedMatch,
+  HuntUnlinkedMatchValidation,
   HUNT_EVIDENCE_FIELD_KEYS,
   HUNT_EVIDENCE_FIELDS_MAX_KEYS,
   HUNT_EVIDENCE_FIELD_VALUE_MAX,
@@ -206,7 +212,11 @@ export {
   HuntCoordinatorStatus,
   FindOrCreateInvestigationRequestBody,
   FindOrCreateInvestigationResponse,
+  FindOrCreateWorkerInvestigationRequestBody,
+  FindOrCreateWorkerInvestigationResponse,
   WriteHuntEvidenceRequestBody,
+  TechnologyGateRequestBody,
+  TechnologyGateResponse,
   WriteHuntEvidenceResponse,
 } from './impl/schemas';
 export type { HuntEvidenceFieldKey, HuntResult } from './impl/schemas';
@@ -283,7 +293,7 @@ export {
   getReportEmbeddingEndpointIds,
   getSemanticTextInferenceId,
   isReportsIndexManaged,
-} from './threat_intel_mapping';
+} from './impl/hunt/threat_intel_mapping';
 export {
   HUNT_USABLE_FILTER,
   INDICATOR_ELIGIBLE_FILTER,
@@ -296,4 +306,12 @@ export {
   type HuntEligibleIocTier,
 } from './impl/hunt/hunt_eligible_ioc';
 export { isPlaceholderEmailHost, isPlaceholderEmailIoc } from './impl/hunt/placeholder_email';
+export { parseUnlinkedMatch } from './impl/hunt/parse_unlinked_match';
+export {
+  findingMatchStatus,
+  findingMatchValidation,
+  isUnconfirmedStatus,
+  isUnlinkedExecution,
+  type FindingMatchStatus,
+} from './impl/hunt/match_status';
 export { isNonRoutableIPv4, isNonRoutableIPv6, isNonRoutableIpIoc } from './impl/ip_ranges';

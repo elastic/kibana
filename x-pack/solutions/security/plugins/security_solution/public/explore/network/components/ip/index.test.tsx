@@ -10,8 +10,6 @@ import React from 'react';
 import { TestProviders } from '../../../../common/mock/test_providers';
 import { Ip } from '.';
 import { createTelemetryServiceMock } from '../../../../common/lib/telemetry/telemetry_service.mock';
-import { mockFlyoutApi } from '../../../../flyout/document_details/shared/mocks/mock_flyout_context';
-import { useExpandableFlyoutApi } from '@kbn/expandable-flyout';
 import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
 import { createFlyoutApiMock } from '../../../../flyout_v2/use_flyout_api.mock';
 
@@ -40,11 +38,6 @@ jest.mock('../../../../flyout_v2/shared/hooks/use_entity_from_store', () => ({
     error: null,
     refetch: jest.fn(),
   }),
-}));
-
-jest.mock('@kbn/expandable-flyout', () => ({
-  useExpandableFlyoutApi: jest.fn(),
-  ExpandableFlyoutProvider: ({ children }: React.PropsWithChildren<{}>) => <>{children}</>,
 }));
 
 jest.mock('../../../../flyout_v2/use_flyout_api');
@@ -76,7 +69,6 @@ jest.mock('../../../../common/components/links/link_props');
 
 describe('Port', () => {
   beforeEach(() => {
-    jest.mocked(useExpandableFlyoutApi).mockReturnValue(mockFlyoutApi);
     jest.mocked(useFlyoutApi).mockReturnValue(createFlyoutApiMock());
     mockOpenFlyoutLink.mockClear();
   });

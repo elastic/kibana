@@ -7,7 +7,7 @@
 
 import type { CoreSetup, CoreStart, Plugin, PluginInitializerContext } from '@kbn/core/public';
 import type { EmbeddableSetup } from '@kbn/embeddable-plugin/public';
-import { createStartServicesGetter } from '@kbn/kibana-utils-plugin/public';
+import { createStartServicesGetter } from '@kbn/kibana-utils-browser';
 import { URL_DRILLDOWN_TYPE } from '../common/constants';
 
 export interface SetupDependencies {

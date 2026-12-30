@@ -55,6 +55,16 @@ triggers:
           type: string
           maxLength: 500
           description: Optional chat model connector or inference endpoint id for this run.
+        reasoning_level:
+          type: string
+          enum:
+            - none
+            - minimal
+            - low
+            - medium
+            - high
+            - xhigh
+          description: Optional reasoning effort for this run's model. Unset, the model's default applies.
         subjects:
           type: array
           maxItems: 50
@@ -178,6 +188,8 @@ steps:
     type: ai.agent
     agent-id: nightshift.investigation
     connector-id: '{{ steps.resolve_model.output.connector_id }}'
+    # Renders empty when the start sets no level, which the step treats as unset.
+    reasoning-level: '{{ inputs.reasoning_level }}'
     plugin-id: 'nightshift_investigation'
     aggregate-by: 'nightshift'
     product-solution: 'observability'
@@ -187,12 +199,20 @@ steps:
       # The agent records its findings on the investigation with its tools, so the step has no
       # output schema.
       conversation_id: '${{ steps.persist_investigation_started.output.conversation_id }}'
-      message: |
-        {{ inputs.message }}
-
-        {% if inputs.context and inputs.context.size > 0 and inputs.context.source != 'alert' %}
-        Additional context: {{ inputs.context | json }}
-        {% endif %}
+      message: '{{ inputs.message }}'
+      # Workaround until service accounts have display names: on Serverless the account's
+      # username is a generated id, so the chat would show that instead of the account.
+      author_name: 'kibana/nightshift_agent'
+      # The trigger context (source, entry point, ...) goes along as a text attachment, so it is not
+      # part of the user's message in the chat. Liquid has no list literal, so the one-item list is
+      # built as JSON and parsed; the filter leaves it empty for alerts, which carry their evidence
+      # in the message.
+      attachments: >-
+        ${{ inputs.context | json | json
+        | prepend: '[{"id":"investigation_context","type":"text","description":"Investigation context","data":{"content":'
+        | append: '}' | append: '}]'
+        | json_parse
+        | where_exp: 'attachment', 'inputs.context.size > 0 and inputs.context.source != "alert"' }}
 
   - name: emit_investigation_completed
     type: kibana.request

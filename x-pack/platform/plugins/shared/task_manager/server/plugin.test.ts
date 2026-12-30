@@ -16,7 +16,16 @@ import { TaskPollingLifecycle } from './polling_lifecycle';
 import type { TaskPollingLifecycle as TaskPollingLifecycleClass } from './polling_lifecycle';
 import { licensingMock } from '@kbn/licensing-plugin/server/mocks';
 import { TaskManagerClaimNudgeService } from './claim_nudge/claim_nudge_service';
-import { TASK_MANAGER_CLAIM_NUDGE_INDEX } from './constants';
+import { EnsureScheduledStartupGraceSecs, TASK_MANAGER_CLAIM_NUDGE_INDEX } from './constants';
+
+const mockStartupWindow = {
+  isOpen: jest.fn(),
+  closeAfter: jest.fn(),
+  stop: jest.fn(),
+};
+jest.mock('./lib/startup_window', () => ({
+  createStartupWindow: jest.fn(() => mockStartupWindow),
+}));
 
 let mockTaskPollingLifecycle = taskPollingLifecycleMock.create({});
 jest.mock('./polling_lifecycle', () => {
@@ -60,6 +69,7 @@ const pluginInitializerContextParams = {
     interval: 10000,
   },
   execution_control: {
+    paused_task_ids: [],
     poll_interval: 5000,
   },
   kibanas_per_partition: 2,
@@ -108,6 +118,8 @@ describe('TaskManagerPlugin', () => {
     mockClaimNudgeService.start.mockClear();
     mockClaimNudgeService.stop.mockClear();
     mockClaimNudgeService.notify.mockClear();
+    mockStartupWindow.closeAfter.mockClear();
+    mockStartupWindow.stop.mockClear();
   });
 
   describe('setup', () => {
@@ -159,6 +171,25 @@ describe('TaskManagerPlugin', () => {
       expect((logger.warn as jest.Mock).mock.calls.length).toBe(1);
       expect((logger.warn as jest.Mock).mock.calls[0][0]).toBe(
         'Disabling authentication for background task utilization API'
+      );
+    });
+
+    test('it logs a warning when `execution_control.paused_task_ids` is configured', async () => {
+      const pluginInitializerContext = coreMock.createPluginInitializerContext<TaskManagerConfig>({
+        ...pluginInitializerContextParams,
+        execution_control: {
+          ...pluginInitializerContextParams.execution_control,
+          paused_task_ids: ['held-1', 'held-2'],
+        },
+      });
+      pluginInitializerContext.node.roles.backgroundTasks = false;
+
+      const logger = pluginInitializerContext.logger.get();
+      const taskManagerPlugin = new TaskManagerPlugin(pluginInitializerContext);
+      taskManagerPlugin.setup(coreMock.createSetup(), { usageCollection: undefined });
+      expect((logger.warn as jest.Mock).mock.calls.length).toBe(1);
+      expect((logger.warn as jest.Mock).mock.calls[0][0]).toBe(
+        'Task claiming is paused by configuration for 2 task(s) (xpack.task_manager.execution_control.paused_task_ids): held-1, held-2'
       );
     });
   });
@@ -278,6 +309,28 @@ describe('TaskManagerPlugin', () => {
     });
   });
 
+  describe('initialize', () => {
+    test('closes the ensureScheduled startup window after the grace period', async () => {
+      const pluginInitializerContext = coreMock.createPluginInitializerContext<TaskManagerConfig>(
+        pluginInitializerContextParams
+      );
+      const taskManagerPlugin = new TaskManagerPlugin(pluginInitializerContext);
+      taskManagerPlugin.setup(coreMock.createSetup(), { usageCollection: undefined });
+      taskManagerPlugin.start(coreStart, {
+        cloud: cloudMock.createStart(),
+        licensing: licensingMock.createStart(),
+      });
+      expect(mockStartupWindow.closeAfter).not.toHaveBeenCalled();
+
+      await taskManagerPlugin.initialize();
+
+      expect(mockStartupWindow.closeAfter).toHaveBeenCalledTimes(1);
+      expect(mockStartupWindow.closeAfter).toHaveBeenCalledWith(
+        EnsureScheduledStartupGraceSecs * 1000
+      );
+    });
+  });
+
   describe('stop', () => {
     test('should stop task polling lifecycle if it is defined', async () => {
       const pluginInitializerContext = coreMock.createPluginInitializerContext<TaskManagerConfig>(
@@ -366,6 +419,25 @@ describe('TaskManagerPlugin', () => {
       await taskManagerPlugin.stop();
 
       expect(deleteCurrentNodeSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('registerCredentialOwner', () => {
+    test('rejects empty and duplicate credential owner registrations and returns a scoped client', async () => {
+      const pluginInitializerContext = coreMock.createPluginInitializerContext<TaskManagerConfig>(
+        pluginInitializerContextParams
+      );
+      const taskManagerPlugin = new TaskManagerPlugin(pluginInitializerContext);
+      const setup = taskManagerPlugin.setup(coreMock.createSetup(), { usageCollection: undefined });
+
+      expect(() => setup.registerCredentialOwner('   ')).toThrow(/non-empty/);
+      const client = setup.registerCredentialOwner('workflow:owner-identity');
+      expect(() => setup.registerCredentialOwner('workflow:owner-identity')).toThrow(
+        /already registered/
+      );
+
+      // Calling the scoped client before TaskManager starts rejects cleanly
+      await expect(client.removeIfExists('cred-1')).rejects.toThrow(/must be started/);
     });
   });
 });

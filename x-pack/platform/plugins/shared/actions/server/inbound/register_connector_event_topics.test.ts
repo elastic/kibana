@@ -41,6 +41,9 @@ const CONNECTOR_EVENT_IDS = [
   'slack2.reaction_added',
   'slack2.slash_command',
   'slack2.team_join',
+  'supabase.row_deleted',
+  'supabase.row_inserted',
+  'supabase.row_updated',
 ] as const;
 
 describe('registerConnectorEventTopics', () => {

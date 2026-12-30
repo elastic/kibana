@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import deepEqual from 'fast-deep-equal';
 import { getSafe } from '@kbn/std';
 import { cloneDeep, omit, pick } from 'lodash';
 import {
@@ -17,6 +18,7 @@ import {
   distinctUntilChanged,
   map,
   merge,
+  of,
   skip,
   tap,
   type Observable,
@@ -56,6 +58,7 @@ import { placeClonePanel, runPanelPlacementStrategy } from '../../panel_placemen
 import { getPlacementHints } from '../../panel_placement/get_placement_hints';
 import { coreServices, usageCollectionService } from '../../services/kibana_services';
 import { DASHBOARD_UI_METRIC_ID } from '../../utils/telemetry_constants';
+import { reportPanelsRemoved } from '../telemetry/report_panels_removed';
 import type { initializeTrackPanel } from '../track_panel';
 import type { initializeViewModeManager } from '../view_mode_manager';
 import {
@@ -86,7 +89,9 @@ export function initializeLayoutManager(
   viewModeManager: ReturnType<typeof initializeViewModeManager>,
   initialPanels: DashboardState['panels'],
   initialPinnedPanels: DashboardState['pinned_panels'],
-  trackPanel: ReturnType<typeof initializeTrackPanel>['api']
+  trackPanel: ReturnType<typeof initializeTrackPanel>['api'],
+  /** when `true`, the grid is replaced by an awaiting screen, so grid panels are not rendered */
+  awaitingRequiredFilters$: Observable<boolean> = of(false)
 ) {
   // --------------------------------------------------------------------------------------
   // Set up panel state manager
@@ -110,23 +115,36 @@ export function initializeLayoutManager(
     }
   });
 
-  /** Publishes `true` while some rendered children's APIs haven't registered yet */
-  const childApisPending$ = combineLatest([children$, layout$, viewModeManager.api.viewMode$]).pipe(
-    map(([children, layout, viewMode]) => {
-      const renderedPanelCount = Object.keys(layout.panels).filter((uuid) => {
-        const sectionId = layout.panels[uuid].grid.sectionId;
-        return !(sectionId && isSectionCollapsed(sectionId)); // if a panel is collapseed, it does not render
-      }).length;
-      const expectedChildCount = renderedPanelCount + Object.keys(layout.pinnedPanels).length;
-
-      const currentChildCount = Object.keys(children).filter((uuid) => {
-        const sectionId = layout.panels[uuid]?.grid.sectionId; // uuid might reference a pinned panel
-        return !(sectionId && isSectionCollapsed(sectionId)); // if a panel is collapsed, it should never trigger loading, even if the API exists
-      }).length;
-
-      return expectedChildCount !== currentChildCount;
+  /**
+   * IDs of the children that will be rendered, i.e. pinned panels + grid panels (unless collapsed or awaiting filters)
+   */
+  const visibleChildren$ = combineLatest([layout$, awaitingRequiredFilters$]).pipe(
+    map(([{ panels, pinnedPanels }, awaitingRequiredFilters]) => {
+      const pinnedPanelIds = Object.keys(pinnedPanels); // always rendered
+      const gridPanelIds = awaitingRequiredFilters
+        ? [] // the grid is replaced by the awaiting screen
+        : Object.keys(panels).filter((uuid) => !isSectionCollapsed(panels[uuid].grid.sectionId));
+      return [...pinnedPanelIds, ...gridPanelIds];
     }),
+    distinctUntilChanged<string[]>(deepEqual)
+  );
+
+  /** Publishes `true` while some rendered children's APIs haven't registered yet */
+  const childApisPending$ = combineLatest([
+    children$,
+    visibleChildren$,
+    viewModeManager.api.viewMode$,
+  ]).pipe(
+    map(([children, visibleChildren]) => visibleChildren.some((uuid) => !children[uuid])),
     distinctUntilChanged()
+  );
+
+  /**
+   * The APIs of the rendered children. An API lingers in `children$` after its panel unmounts, but its
+   * subscriptions are gone, so state it published while mounted (e.g. loading) would never be reset
+   */
+  const renderedChildren$ = combineLatest([children$, visibleChildren$]).pipe(
+    map(([children, visibleChildren]) => pick(children, visibleChildren))
   );
 
   let lastSavedLayout = initialLayout;
@@ -362,12 +380,16 @@ export function initializeLayoutManager(
     return (await getChildApi(uuid)) as ApiType;
   };
 
-  // Removes grid and pinned panels in a single layout update, so subscribers never see a partial removal
-  const removePanels = (uuids: string[]) => {
+  const applyPanelRemoval = (uuids: string[], reorder: boolean = true): string[] => {
     const currentLayout = layout$.value;
     const gridPanelIds = uuids.filter((uuid) => Boolean(currentLayout.panels[uuid]));
     const pinnedPanelIds = uuids.filter((uuid) => Boolean(currentLayout.pinnedPanels[uuid]));
-    if (!gridPanelIds.length && !pinnedPanelIds.length) return;
+    if (!gridPanelIds.length && !pinnedPanelIds.length) return [];
+
+    const removedPanelTypes = [
+      ...gridPanelIds.map((uuid) => currentLayout.panels[uuid].type),
+      ...pinnedPanelIds.map((uuid) => currentLayout.pinnedPanels[uuid].type),
+    ];
 
     // Panels whose API never registered (e.g. in a collapsed section) are not in children$, so
     // removeOrphanedChildrenSubscription would not clear their state
@@ -378,9 +400,19 @@ export function initializeLayoutManager(
       ...currentLayout,
       panels: gridPanelIds.length ? omit(currentLayout.panels, gridPanelIds) : currentLayout.panels,
       pinnedPanels: pinnedPanelIds.length
-        ? reorderPinnedPanels(omit(currentLayout.pinnedPanels, pinnedPanelIds))
+        ? reorder
+          ? reorderPinnedPanels(omit(currentLayout.pinnedPanels, pinnedPanelIds))
+          : omit(currentLayout.pinnedPanels, pinnedPanelIds)
         : currentLayout.pinnedPanels,
     });
+
+    return removedPanelTypes;
+  };
+
+  // Removes grid and pinned panels in a single layout update, so subscribers never see a partial removal
+  const removePanels = (uuids: string[]) => {
+    const removedPanelTypes = applyPanelRemoval(uuids);
+    if (removedPanelTypes.length) reportPanelsRemoved(removedPanelTypes);
   };
 
   const removePanel = (uuid: string) => removePanels([uuid]);
@@ -391,7 +423,8 @@ export function initializeLayoutManager(
       const existingPinnedPanelData = layout$.value.pinnedPanels[idToRemove];
       if (!existingGridData && !existingPinnedPanelData) throw new PanelNotFoundError();
 
-      removePanel(idToRemove);
+      // don't renumber the pinned panels, so the replacement can take the removed panel's `order`
+      applyPanelRemoval([idToRemove], false);
       if (existingGridData) {
         const newPanel = await addNewPanel<DefaultEmbeddableApi>(
           panelPackage,
@@ -534,6 +567,8 @@ export function initializeLayoutManager(
       getSerializedStateForPanel: (panelId: string) => currentChildState[panelId],
       getLastSavedStateForPanel: (panelId: string) => lastSavedChildState[panelId],
       gridLayout$,
+      visibleChildren$,
+      renderedChildren$,
       childApisPending$,
       reset: resetLayout,
       serializeLayout: () => serializeLayout(layout$.value, currentChildState),
@@ -622,8 +657,8 @@ export function initializeLayoutManager(
       getChildApi,
       addNewPanel,
       addIncomingEmbeddables,
-      removePanel,
-      removePanels,
+      removePanel: (panelId: string) => removePanel(panelId),
+      removePanels: (panelIds: string[]) => removePanels(panelIds),
       replacePanel,
       duplicatePanel,
       getDashboardPanelFromId,

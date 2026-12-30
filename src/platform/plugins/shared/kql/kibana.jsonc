@@ -19,8 +19,6 @@
       "dataViews",
       "uiActions",
     ],
-    "requiredBundles": [
-      "kibanaUtils"
-    ]
+    "requiredBundles": []
   }
 }

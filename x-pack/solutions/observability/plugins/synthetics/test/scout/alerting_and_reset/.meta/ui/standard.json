@@ -1,5 +1,5 @@
 {
-  "sha1": "100fd7e06a9e2fa08851cb661e0458274c7056a5",
+  "sha1": "7c8a3f5c1312a3a990cc882c7e4a178bbadef531",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -64,14 +64,14 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/ui/tests/bulk_edit_maintenance_windows.spec.ts",
-        "line": 92,
-        "column": 7
+        "line": 101,
+        "column": 11
       }
     },
     {
       "id": "728feac9a49403e-cfa2476ff58cabc",
       "title": "CustomStatusAlert creates a custom status alert rule",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -79,14 +79,14 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/ui/tests/custom_status_alert.spec.ts",
-        "line": 25,
+        "line": 28,
         "column": 28
       }
     },
     {
       "id": "8e3b6ee237d0715-74afbfcf9ca5efd",
       "title": "Creates a custom TLS alert rule can filter monitors by KQL",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -95,14 +95,14 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/ui/tests/custom_tls_alert.spec.ts",
-        "line": 57,
+        "line": 56,
         "column": 9
       }
     },
     {
       "id": "8e3b6ee237d0715-41c3eabe24bb637",
       "title": "Creates a custom TLS alert rule can filter monitors by type",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -111,14 +111,14 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/ui/tests/custom_tls_alert.spec.ts",
-        "line": 65,
+        "line": 64,
         "column": 10
       }
     },
     {
       "id": "8e3b6ee237d0715-761cf21fcc31efc",
       "title": "Creates a custom TLS alert rule can create rule and fire alert",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@cloud-stateful-classic",
@@ -127,7 +127,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/ui/tests/custom_tls_alert.spec.ts",
-        "line": 74,
+        "line": 73,
         "column": 74
       }
     },
@@ -141,8 +141,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/ui/tests/default_status_alert.spec.ts",
-        "line": 28,
-        "column": 10
+        "line": 25,
+        "column": 8
       }
     }
   ]

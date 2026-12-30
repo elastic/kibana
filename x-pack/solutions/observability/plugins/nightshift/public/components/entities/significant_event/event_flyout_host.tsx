@@ -96,11 +96,14 @@ const EventFlyoutStatus = ({
 const EventFlyoutById = ({
   eventId,
   isReady,
+  historyKey,
   onClose,
 }: {
   eventId?: string;
   /** The event types are registered, which the flyout's investigation card reports against. */
   isReady: boolean;
+  /** The history group of the opening flyout, forwarded to the loaded event flyout. */
+  historyKey?: symbol;
   onClose: () => void;
 }) => {
   // The width the alert flyouts open at, so the two look alike next to an investigation.
@@ -112,7 +115,13 @@ const EventFlyoutById = ({
 
   return event && isReady ? (
     <React.Suspense fallback={status}>
-      <LazyEventFlyout event={event} onClose={onClose} type="overlay" size={width} />
+      <LazyEventFlyout
+        event={event}
+        onClose={onClose}
+        type="overlay"
+        size={width}
+        historyKey={historyKey}
+      />
     </React.Suspense>
   ) : (
     status
@@ -121,6 +130,7 @@ const EventFlyoutById = ({
 
 export interface EventFlyoutHostProps {
   eventId?: string;
+  historyKey?: symbol;
   onClose: () => void;
   coreStart: CoreStart;
   pluginsStart: NightshiftStartDependencies;
@@ -136,6 +146,7 @@ export interface EventFlyoutHostProps {
  */
 export const EventFlyoutHost = ({
   eventId,
+  historyKey,
   onClose,
   coreStart,
   pluginsStart,
@@ -166,7 +177,12 @@ export const EventFlyoutHost = ({
   return (
     <KibanaContextProvider services={services}>
       <QueryClientProvider client={queryClient}>
-        <EventFlyoutById eventId={eventId} isReady={isReady} onClose={onClose} />
+        <EventFlyoutById
+          eventId={eventId}
+          isReady={isReady}
+          historyKey={historyKey}
+          onClose={onClose}
+        />
       </QueryClientProvider>
     </KibanaContextProvider>
   );

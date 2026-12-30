@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import type { LensAttributes, XYConfigESQL } from '@kbn/lens-embeddable-utils';
 import { LensConfigBuilder } from '@kbn/lens-embeddable-utils';
 import { CORE_WEB_VITAL, CORE_WEB_VITAL_THRESHOLDS } from '../../../../../common/core_web_vitals';
@@ -18,6 +19,12 @@ export interface VitalTrendColors {
   poor: string;
 }
 
+/** How Lens formats a vital's value: CLS is a score, the other vitals durations in milliseconds. */
+export const vitalValueFormat = (vital: CoreWebVital) =>
+  vital === CORE_WEB_VITAL.cls
+    ? ({ type: 'number', decimals: 3, compact: false } as const)
+    : ({ type: 'duration', from: 'ms', to: 'auto', decimals: 1, compact: true } as const);
+
 /** The columns of the thresholds' row: the most a good value is, the least a poor one is. */
 const THRESHOLD_COLUMNS = { good: 'good', poor: 'poor' } as const;
 
@@ -29,23 +36,22 @@ export const vitalTrendConfig = ({
   vital,
   title,
   query,
+  scope,
   colors,
 }: {
   vital: CoreWebVital;
   /** The chart's title, e.g. "LCP (p75)", which Inspect and Open in Discover show too. */
   title: string;
   query: string;
+  scope?: estypes.QueryDslQueryContainer;
   colors: VitalTrendColors;
 }): XYConfigESQL => {
   const { good, needsImprovement } = CORE_WEB_VITAL_THRESHOLDS[vital];
-  // CLS is a score, the other vitals durations in milliseconds.
-  const format =
-    vital === CORE_WEB_VITAL.cls
-      ? ({ type: 'number', decimals: 3, compact: false } as const)
-      : ({ type: 'duration', from: 'ms', to: 'auto', decimals: 1, compact: true } as const);
+  const format = vitalValueFormat(vital);
   return {
     type: 'xy',
     title,
+    ...(scope ? { filters: [{ type: 'dsl' as const, dsl: { query: scope } }] } : {}),
     // The panel names the vital and the time range speaks for itself.
     axis: { x: { title: { visible: false } }, y: { title: { visible: false } } },
     layers: [
@@ -98,7 +104,10 @@ export const vitalTrendConfig = ({
  * column: the newest vitals would be hidden, and a little-used app could show no point at all. The
  * as-code API has no option for it on ES|QL columns, so it's set on the built attributes.
  */
-const keepPartialTimeBuckets = (attributes: LensAttributes): LensAttributes => {
+export const keepPartialTimeBuckets = (
+  attributes: LensAttributes,
+  timeColumn: string
+): LensAttributes => {
   const textBased = attributes.state.datasourceStates.textBased;
   if (!textBased) {
     return attributes;
@@ -109,7 +118,7 @@ const keepPartialTimeBuckets = (attributes: LensAttributes): LensAttributes => {
       {
         ...layer,
         columns: layer.columns.map((column) =>
-          column.fieldName === VITAL_TREND_COLUMNS.time
+          column.fieldName === timeColumn
             ? { ...column, params: { ...column.params, dropPartials: false } }
             : column
         ),
@@ -130,4 +139,4 @@ const keepPartialTimeBuckets = (attributes: LensAttributes): LensAttributes => {
 
 /** The chart's Lens attributes, for Lens's embeddable. */
 export const vitalTrendAttributes = (config: XYConfigESQL): LensAttributes =>
-  keepPartialTimeBuckets(new LensConfigBuilder().fromAPIFormat(config));
+  keepPartialTimeBuckets(new LensConfigBuilder().fromAPIFormat(config), VITAL_TREND_COLUMNS.time);

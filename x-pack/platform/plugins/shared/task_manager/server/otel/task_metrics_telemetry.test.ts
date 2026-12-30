@@ -93,6 +93,40 @@ describe('taskManagerMetricsTelemetry', () => {
     ]);
   });
 
+  test('records the total event-loop blocked time in seconds by task type', async () => {
+    telemetry.recordTaskRun({
+      taskType: 'alerting:.index-threshold',
+      taskTypeGroup: 'alerting',
+      success: true,
+      timedOut: false,
+      rescheduledFailure: false,
+      eventLoopBlockedTotalMs: 9900,
+    });
+    telemetry.recordTaskRun({
+      taskType: 'report',
+      success: true,
+      timedOut: false,
+      rescheduledFailure: false,
+    });
+
+    const collected = await collect();
+    expect(collected.get('kibana.task.execution.event_loop.blocked_duration')).toEqual([
+      expect.objectContaining({
+        attributes: {
+          'kibana.task.type': 'alerting:.index-threshold',
+          'kibana.task.type_group': 'alerting',
+        },
+        value: expect.objectContaining({
+          count: 1,
+          sum: 9.9,
+          buckets: expect.objectContaining({
+            boundaries: [0.1, 0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600],
+          }),
+        }),
+      }),
+    ]);
+  });
+
   test('records run delay overall, without task type attributes', async () => {
     telemetry.recordTaskRunDelay(12);
     telemetry.recordTaskRunDelay(3);

@@ -230,9 +230,45 @@ describe('ToolbarSelector', () => {
     );
     await user.click(screen.getByTestId('toolbarSelectorOptionalPropsButton'));
     expect(screen.getByText('Maximum selection limit reached')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'My Popover Title' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'My Popover Title' })).toBeInTheDocument();
     expect(screen.getByRole('listbox', { name: 'My Popover Title' })).toBeInTheDocument();
+  });
+
+  it('names the button by its visible label so the current value is announced', () => {
+    render(
+      <ToolbarSelector
+        data-test-subj="toolbarSelectorAccessibleName"
+        buttonLabel="Interval: millisecond"
+        popoverTitle="Select time interval"
+        options={options}
+        searchable={false}
+        singleSelection={true}
+      />
+    );
+    const button = screen.getByTestId('toolbarSelectorAccessibleNameButton');
+    expect(button).not.toHaveAttribute('aria-label');
+    expect(screen.getByRole('button', { name: 'Interval: millisecond' })).toBe(button);
+  });
+
+  it('exposes the popover title as the button description when the tooltip is shown', async () => {
+    const user = userEvent.setup();
+    render(
+      <ToolbarSelector
+        data-test-subj="toolbarSelectorDescription"
+        buttonLabel="Interval: millisecond"
+        popoverTitle="Select time interval"
+        options={options}
+        searchable={false}
+        singleSelection={true}
+      />
+    );
+    await user.hover(screen.getByTestId('toolbarSelectorDescriptionButton'));
+    expect(
+      await screen.findByRole('button', {
+        name: 'Interval: millisecond',
+        description: 'Select time interval',
+      })
+    ).toBeInTheDocument();
   });
 
   it('uses buttonTooltipContent when provided instead of buttonLabel for tooltip', async () => {

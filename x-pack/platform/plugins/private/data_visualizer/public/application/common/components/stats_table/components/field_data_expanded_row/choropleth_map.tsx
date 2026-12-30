@@ -39,7 +39,7 @@ export const getChoroplethTopValuesLayer = (
     joins: [
       {
         // Left join is the id from the type of field (e.g. world_countries)
-        leftField: field,
+        left_field: field,
         right: {
           id: 'doc_count',
           type: SOURCE_TYPES.TABLE_SOURCE,

@@ -23,6 +23,7 @@ import type {
   QueryOptionsType,
   FindOptionsSearchAfterType,
 } from '../event_log_client';
+import { getEventLogDataView } from '../lib/get_event_log_data_view';
 import type { ParsedIndexAlias } from './init';
 import type { EsNames } from './names';
 
@@ -94,6 +95,8 @@ export interface AggregateEventsWithAuthFilter {
   authFilter: KueryNode;
   aggregateOptions: AggregateOptionsType;
   includeSpaceAgnostic?: boolean;
+  /** IDs of saved objects of `type` whose events the query leaves out. */
+  excludedIds?: string[];
 }
 
 export type FindEventsOptionsWithAuthFilter = QueryOptionsEventsWithAuthFilter & {
@@ -863,6 +866,7 @@ export function getQueryBodyWithAuthFilter(
   const { namespaces, type, authFilter, includeSpaceAgnostic } = opts;
   const { start, end, filter } = queryOptions ?? {};
   const ids = 'ids' in opts ? opts.ids : [];
+  const excludedIds = 'excludedIds' in opts ? (opts.excludedIds ?? []) : [];
 
   const namespaceQuery = (namespaces ?? [undefined]).map((namespace) =>
     getNamespaceQuery(namespace)
@@ -873,7 +877,9 @@ export function getQueryBodyWithAuthFilter(
     const queryFilter = filterKueryNode
       ? nodeBuilder.and([filterKueryNode, authFilter as KueryNode])
       : authFilter;
-    dslFilterQuery = queryFilter ? toElasticsearchQuery(queryFilter) : undefined;
+    dslFilterQuery = queryFilter
+      ? toElasticsearchQuery(queryFilter, getEventLogDataView())
+      : undefined;
   } catch (err) {
     logger.debug(
       () =>
@@ -991,10 +997,29 @@ export function getQueryBodyWithAuthFilter(
     });
   }
 
+  // One `terms` clause, so the number of excluded IDs never reaches the Boolean clause limit.
+  const mustNot: estypes.QueryDslQueryContainer | undefined = excludedIds.length
+    ? {
+        nested: {
+          path: 'kibana.saved_objects',
+          query: {
+            bool: {
+              must: [
+                { term: { 'kibana.saved_objects.type': { value: type } } },
+                // default maximum of 65,536 terms, configurable by index.max_terms_count
+                { terms: { 'kibana.saved_objects.id': excludedIds } },
+              ],
+            },
+          },
+        },
+      }
+    : undefined;
+
   return {
     bool: {
       ...(dslFilterQuery ? { filter: dslFilterQuery } : {}),
       must: reject(musts, isUndefined),
+      ...(mustNot ? { must_not: mustNot } : {}),
     },
   };
 }
@@ -1039,7 +1064,9 @@ export function getQueryBody(
   }
   let dslFilterQuery: estypes.QueryDslBoolQuery['filter'];
   try {
-    dslFilterQuery = filterKueryNode ? toElasticsearchQuery(filterKueryNode) : undefined;
+    dslFilterQuery = filterKueryNode
+      ? toElasticsearchQuery(filterKueryNode, getEventLogDataView())
+      : undefined;
   } catch (err) {
     logger.debug(
       () =>

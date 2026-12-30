@@ -36,6 +36,8 @@ import {
 } from './attachment_save_state';
 import type { RuleAttachment } from './rule_attachment_definition';
 
+type RuleCanvasData = RuleAttachment['data'] & { id: string };
+
 export interface RuleCanvasContentProps
   extends AttachmentRenderProps<RuleAttachment>, CanvasRenderCallbacks {}
 
@@ -53,7 +55,8 @@ export const RuleCanvasContent = ({
     [share]
   );
 
-  const { data, origin: savedObjectId } = attachment;
+  const { data: rawData, origin: savedObjectId } = attachment;
+  const data = rawData as RuleCanvasData;
   const isPersisted = isPersistedSavedObject(savedObjectId);
   const summaryRule = useMemo(() => ({ ...data, id: undefined }), [data]);
   const recordedSyncedAt = useRecordedAttachmentSync(attachment.id);
@@ -80,11 +83,9 @@ export const RuleCanvasContent = ({
           type: ActionButtonType.PRIMARY,
           handler: async () => {
             try {
-              const savedRule = data.id
-                ? await rulesApi.upsertRule(data.id, buildRulePayload(data))
-                : await rulesApi.createRule(buildRulePayload(data));
+              await rulesApi.upsertRule(data.id, buildRulePayload(data));
               // Linking the origin is what turns the draft into a saved rule, so a failure here is surfaced.
-              recordAttachmentSync(attachment.id, await updateOrigin(savedRule.id));
+              recordAttachmentSync(attachment.id, await updateOrigin(data.id));
               notifications.toasts.addSuccess(
                 i18n.translate('xpack.alertingV2.ruleAttachment.createdSuccess', {
                   defaultMessage: 'Rule "{name}" created',

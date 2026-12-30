@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
 import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../../../common/ui/fixtures';
@@ -13,20 +14,19 @@ test.describe(
   'MonitorDetailFlyout',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
-    const monitorName = 'test-flyout-http-monitor';
+    const monitorName = `test-flyout-http-monitor-${randomUUID()}`;
     let locationLabel: string;
     let locationId: string;
 
     test.beforeAll(async ({ syntheticsServices }) => {
       await syntheticsServices.enable();
-      await syntheticsServices.deleteMonitors();
       const location = await syntheticsServices.ensurePrivateLocationExists();
       locationLabel = location.label;
       locationId = location.id;
     });
 
     test.afterAll(async ({ syntheticsServices }) => {
-      await syntheticsServices.deleteMonitors();
+      await syntheticsServices.deleteMonitorByName(monitorName);
     });
 
     test('creates HTTP monitor and opens detail flyout', async ({

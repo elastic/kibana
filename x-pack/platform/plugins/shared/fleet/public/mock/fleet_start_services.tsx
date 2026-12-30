@@ -10,8 +10,8 @@ import { I18nProvider } from '@kbn/i18n-react';
 import type { MockedKeys } from '@kbn/utility-types-jest';
 
 import { coreMock } from '@kbn/core/public/mocks';
-import type { IStorage } from '@kbn/kibana-utils-plugin/public';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { IStorage } from '@kbn/kibana-utils-browser';
+import { Storage } from '@kbn/kibana-utils-browser';
 
 import { setHttpClient } from '../hooks/use_request';
 

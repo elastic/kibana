@@ -8,14 +8,12 @@
 jest.mock('@kbn/datemath', () => ({
   __esModule: true,
   default: {
+    ...jest.requireActual('@kbn/datemath').default,
     parse: jest.fn((val: string, opts?: { roundUp?: boolean }) => ({
+      isValid: () => true,
       toISOString: () => (opts?.roundUp ? '2024-01-08T00:00:00.000Z' : '2024-01-01T00:00:00.000Z'),
     })),
   },
-}));
-
-jest.mock('@kbn/es-query', () => ({
-  buildEsQuery: jest.fn(),
 }));
 
 jest.mock('@kbn/esql-utils', () => ({
@@ -24,14 +22,13 @@ jest.mock('@kbn/esql-utils', () => ({
 }));
 
 import type { HttpStart } from '@kbn/core/public';
+import dateMath from '@kbn/datemath';
 import type { Filter, Query } from '@kbn/es-query';
-import { buildEsQuery } from '@kbn/es-query';
 import { getESQLTimeField } from '@kbn/esql-utils';
 import { ESQLVariableType } from '@kbn/esql-types';
 import { RequestAdapter } from '@kbn/inspector-plugin/common';
 import { fetchEsqlData } from './fetch_esql_data';
 
-const mockBuildEsQuery = buildEsQuery as jest.MockedFunction<typeof buildEsQuery>;
 const mockGetESQLTimeField = getESQLTimeField as jest.MockedFunction<typeof getESQLTimeField>;
 
 const mockHttp = {} as HttpStart;
@@ -41,166 +38,112 @@ const mockSignal = new AbortController().signal;
 const esqlQuery = 'FROM logs | STATS count = COUNT(*)';
 const mockResponse = { columns: [], values: [], all_columns: [] };
 
-const emptyBoolQuery = {
-  bool: { filter: [], must: [], must_not: [], should: [] },
-};
-
 beforeEach(() => {
   jest.clearAllMocks();
-  mockBuildEsQuery.mockReturnValue(emptyBoolQuery as ReturnType<typeof buildEsQuery>);
   mockEsql.mockResolvedValue({ rawResponse: mockResponse });
   mockGetESQLTimeField.mockResolvedValue(undefined);
 });
 
 describe('fetchEsqlData', () => {
-  describe('no constraints', () => {
-    it('omits the filter from the esql search when no filters, query, or time range', async () => {
-      await fetchEsqlData(mockSearch, mockHttp, esqlQuery, undefined, mockSignal);
-
-      expect(mockEsql.mock.calls[0][0]).not.toHaveProperty('filter');
-    });
-
-    it('returns the rawResponse from the esql search', async () => {
-      const result = await fetchEsqlData(mockSearch, mockHttp, esqlQuery, undefined, mockSignal);
-      expect(result).toBe(mockResponse);
-    });
+  it('returns the rawResponse from the esql search', async () => {
+    const result = await fetchEsqlData(mockSearch, mockHttp, esqlQuery, undefined, mockSignal);
+    expect(result).toBe(mockResponse);
   });
 
-  describe('buildEsQuery args', () => {
-    it('calls buildEsQuery with empty arrays when query and filters are undefined', async () => {
+  // The search applies what it is handed, as it does for Discover and Lens, so these only check
+  // what the panel hands over.
+  describe('filters and query', () => {
+    it('sends the query as written, without a DSL filter of its own', async () => {
       await fetchEsqlData(mockSearch, mockHttp, esqlQuery, undefined, mockSignal);
 
-      expect(mockBuildEsQuery).toHaveBeenCalledWith(undefined, [], [], undefined);
+      const [params] = mockEsql.mock.calls[0];
+      expect(params.query).toBe(esqlQuery);
+      expect(params).not.toHaveProperty('filter');
     });
 
-    it('passes query array to buildEsQuery when query is provided', async () => {
-      const kqlQuery: Query = { language: 'kuery', query: 'host.name: "web-01"' };
-
-      await fetchEsqlData(mockSearch, mockHttp, esqlQuery, undefined, mockSignal, {
-        query: kqlQuery,
-      });
-
-      expect(mockBuildEsQuery).toHaveBeenCalledWith(undefined, kqlQuery, [], undefined);
-    });
-
-    it('passes filters array to buildEsQuery when filters are provided', async () => {
+    it('hands the filters, ES|QL pills included, and the KQL query to the search', async () => {
       const filters: Filter[] = [
         {
           meta: { index: 'logs-*', alias: null, disabled: false, negate: false },
           query: { match_phrase: { 'host.name': 'web-01' } },
-        } satisfies Filter,
+        },
+        {
+          meta: { kind: 'esql', key: 'size', type: 'phrase', params: { query: 'big' } },
+          query: { match_phrase: { size: 'big' } },
+        },
       ];
-
-      await fetchEsqlData(mockSearch, mockHttp, esqlQuery, undefined, mockSignal, { filters });
-
-      expect(mockBuildEsQuery).toHaveBeenCalledWith(undefined, [], filters, undefined);
-    });
-
-    it('passes undefined esQueryConfig to buildEsQuery when not provided', async () => {
-      await fetchEsqlData(mockSearch, mockHttp, esqlQuery, undefined, mockSignal);
-
-      expect(mockBuildEsQuery).toHaveBeenCalledWith(undefined, [], [], undefined);
-    });
-
-    it('forwards esQueryConfig from options to buildEsQuery', async () => {
-      const esQueryConfig = {
-        allowLeadingWildcards: true,
-        queryStringOptions: { analyze_wildcard: true },
-        ignoreFilterIfFieldNotInIndex: true,
-        dateFormatTZ: 'Europe/Athens',
-      };
+      const kqlQuery: Query = { language: 'kuery', query: 'host.name: "web-01"' };
 
       await fetchEsqlData(mockSearch, mockHttp, esqlQuery, undefined, mockSignal, {
-        esQueryConfig,
+        filters,
+        query: kqlQuery,
       });
 
-      expect(mockBuildEsQuery).toHaveBeenCalledWith(undefined, [], [], esQueryConfig);
+      expect(mockEsql.mock.calls[0][0]).toMatchObject({
+        query: esqlQuery,
+        kibanaQueryContext: { kibanaFilters: filters, kqlQuery },
+      });
     });
   });
 
   describe('time range', () => {
     const timeRange = { from: 'now-7d', to: 'now' };
 
-    it('skips the time filter when getESQLTimeField returns undefined', async () => {
-      mockGetESQLTimeField.mockResolvedValue(undefined);
-
-      await fetchEsqlData(mockSearch, mockHttp, esqlQuery, timeRange, mockSignal);
-
-      expect(mockEsql.mock.calls[0][0]).not.toHaveProperty('filter');
-    });
-
-    it('merges the time range filter into esBoolQuery.bool.filter', async () => {
-      mockGetESQLTimeField.mockResolvedValue('@timestamp');
-      const existingFilter = { match_phrase: { 'host.name': 'web-01' } };
-      mockBuildEsQuery.mockReturnValue({
-        bool: { filter: [existingFilter], must: [], must_not: [], should: [] },
-      } as ReturnType<typeof buildEsQuery>);
-
-      await fetchEsqlData(mockSearch, mockHttp, esqlQuery, timeRange, mockSignal);
-
-      expect(mockEsql).toHaveBeenCalledWith(
-        expect.objectContaining({
-          filter: {
-            bool: {
-              filter: [existingFilter, { range: { '@timestamp': expect.any(Object) } }],
-              must: [],
-              must_not: [],
-              should: [],
-            },
-          },
-        }),
-        expect.objectContaining({ abortSignal: mockSignal })
-      );
-    });
-
-    it('produces a bool filter from time range alone when esBoolQuery has no other constraints', async () => {
+    it('hands the range, made absolute, and the time field of the query to the search', async () => {
       mockGetESQLTimeField.mockResolvedValue('@timestamp');
 
       await fetchEsqlData(mockSearch, mockHttp, esqlQuery, timeRange, mockSignal);
 
-      const call = mockEsql.mock.calls[0][0];
-      const filter = call.filter as { bool: { filter: unknown[] } };
-      expect(filter).toBeDefined();
-      expect(filter.bool.filter).toHaveLength(1);
-      expect(filter.bool.filter[0]).toMatchObject({
-        range: { '@timestamp': { format: 'strict_date_optional_time' } },
+      expect(mockGetESQLTimeField).toHaveBeenCalledWith({ query: esqlQuery, http: mockHttp });
+      expect(mockEsql.mock.calls[0][0].kibanaQueryContext).toMatchObject({
+        timeRange: { from: '2024-01-01T00:00:00.000Z', to: '2024-01-08T00:00:00.000Z' },
+        timeField: '@timestamp',
       });
     });
 
-    it('silently skips the time filter when getESQLTimeField throws', async () => {
-      mockGetESQLTimeField.mockRejectedValue(new Error('field caps unavailable'));
+    it('does not look for a time field without a time range', async () => {
+      await fetchEsqlData(mockSearch, mockHttp, esqlQuery, undefined, mockSignal);
+
+      expect(mockGetESQLTimeField).not.toHaveBeenCalled();
+      expect(mockEsql.mock.calls[0][0].kibanaQueryContext.timeField).toBeUndefined();
+    });
+
+    it.each([
+      ['the query has none', () => mockGetESQLTimeField.mockResolvedValue(undefined)],
+      [
+        'the field caps cannot be read',
+        () => mockGetESQLTimeField.mockRejectedValue(new Error('field caps unavailable')),
+      ],
+    ])('hands over no time field when %s, and still fetches', async (_, arrange) => {
+      arrange();
 
       await fetchEsqlData(mockSearch, mockHttp, esqlQuery, timeRange, mockSignal);
 
-      expect(mockEsql.mock.calls[0][0]).not.toHaveProperty('filter');
-    });
-  });
-
-  describe('hasConstraints — filter produced only when needed', () => {
-    it('sets filter when must_not is non-empty even if filter array is empty', async () => {
-      mockBuildEsQuery.mockReturnValue({
-        bool: { filter: [], must: [], must_not: [{ term: { status: 'error' } }], should: [] },
-      } as ReturnType<typeof buildEsQuery>);
-
-      await fetchEsqlData(mockSearch, mockHttp, esqlQuery, undefined, mockSignal);
-
-      expect(mockEsql).toHaveBeenCalledWith(
-        expect.objectContaining({ filter: expect.objectContaining({ bool: expect.any(Object) }) }),
-        expect.objectContaining({ abortSignal: mockSignal })
-      );
+      const { kibanaQueryContext } = mockEsql.mock.calls[0][0];
+      expect(kibanaQueryContext.timeField).toBeUndefined();
+      // The range still fills `?_tstart` and `?_tend` for a query that uses them.
+      expect(kibanaQueryContext.timeRange).toBeDefined();
     });
 
-    it('sets filter when should is non-empty', async () => {
-      mockBuildEsQuery.mockReturnValue({
-        bool: { filter: [], must: [], must_not: [], should: [{ term: { env: 'prod' } }] },
-      } as ReturnType<typeof buildEsQuery>);
+    it.each([
+      ['a relative date with an unknown unit', 'now-15x'],
+      ['an absolute date that is not a date', 'foo'],
+    ])('drops a time range with %s, rather than sending it to Elasticsearch', async (_, from) => {
+      const { parse: actualParse } = jest.requireActual('@kbn/datemath').default;
+      const mockedParse = jest.mocked(dateMath.parse);
+      const fixedParse = mockedParse.getMockImplementation();
+      mockedParse.mockImplementation(actualParse);
+      mockGetESQLTimeField.mockResolvedValue('@timestamp');
 
-      await fetchEsqlData(mockSearch, mockHttp, esqlQuery, undefined, mockSignal);
+      try {
+        await fetchEsqlData(mockSearch, mockHttp, esqlQuery, { from, to: 'now' }, mockSignal);
+      } finally {
+        mockedParse.mockImplementation(fixedParse);
+      }
 
-      expect(mockEsql).toHaveBeenCalledWith(
-        expect.objectContaining({ filter: expect.objectContaining({ bool: expect.any(Object) }) }),
-        expect.objectContaining({ abortSignal: mockSignal })
-      );
+      const { kibanaQueryContext } = mockEsql.mock.calls[0][0];
+      expect(kibanaQueryContext.timeRange).toBeUndefined();
+      expect(kibanaQueryContext.timeField).toBeUndefined();
     });
   });
 
@@ -268,6 +211,58 @@ describe('fetchEsqlData', () => {
 
       const call = mockEsql.mock.calls[0][0];
       expect(call).not.toHaveProperty('projectRouting');
+    });
+  });
+
+  describe('search session', () => {
+    it('runs the search in the session it is given', async () => {
+      await fetchEsqlData(mockSearch, mockHttp, esqlQuery, undefined, mockSignal, {
+        searchSessionId: 'session-1',
+      });
+
+      expect(mockEsql.mock.calls[0][1]).toMatchObject({ sessionId: 'session-1' });
+    });
+
+    describe('relative time range', () => {
+      const { parse: actualParse } = jest.requireActual('@kbn/datemath').default;
+      const sessionStart = new Date('2024-03-10T12:00:00.000Z');
+      const mockedParse = jest.mocked(dateMath.parse);
+      const fixedParse = mockedParse.getMockImplementation();
+
+      beforeEach(() => {
+        mockedParse.mockImplementation(actualParse);
+        mockGetESQLTimeField.mockResolvedValue('@timestamp');
+        jest.useFakeTimers();
+      });
+
+      afterEach(() => {
+        jest.useRealTimers();
+        mockedParse.mockImplementation(fixedParse);
+      });
+
+      const fetchAt = async (wallClock: string) => {
+        jest.setSystemTime(new Date(wallClock));
+        await fetchEsqlData(
+          mockSearch,
+          mockHttp,
+          esqlQuery,
+          { from: 'now-15m', to: 'now' },
+          mockSignal,
+          { now: sessionStart }
+        );
+        return mockEsql.mock.calls[mockEsql.mock.calls.length - 1][0];
+      };
+
+      it('resolves it against now, so a restored session sends the same request as the first run', async () => {
+        const firstRun = await fetchAt('2024-03-10T12:00:01.000Z');
+        const restored = await fetchAt('2024-03-11T09:30:00.000Z');
+
+        expect(firstRun.kibanaQueryContext).toMatchObject({
+          timeRange: { from: '2024-03-10T11:45:00.000Z', to: '2024-03-10T12:00:00.000Z' },
+          timeField: '@timestamp',
+        });
+        expect(restored).toEqual(firstRun);
+      });
     });
   });
 

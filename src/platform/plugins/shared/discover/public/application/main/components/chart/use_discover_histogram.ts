@@ -564,7 +564,7 @@ function getUnifiedHistogramTableForEsql({
 
   // Provide a pre-fetched data table only when documents are already available,
   // so Lens can reuse the rows for suggestion enrichment without an extra request.
-  // The columns of the chart itself come from the EsqlSource (its eager LIMIT 0 query), so the
+  // The columns of the chart itself come from the EsqlSource (its eager DESCRIBE query), so the
   // chart doesn't wait for the documents.
   const isDocumentsComplete =
     documentsValue?.result &&

@@ -58,6 +58,38 @@ describe('crash fingerprint rules', () => {
     );
   });
 
+  it('groups ANRs by the frames the main thread was blocked in, line numbers aside', () => {
+    expect(fingerprintOf('anrLine42')).toBe(fingerprintOf('anrLine57'));
+    expect(fingerprintOf('anrOtherFrame')).not.toBe(fingerprintOf('anrLine42'));
+    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.anrLine42)).toBe(
+      [
+        '\tat com.example.TileCache.readTile(TileCache.kt)',
+        '\tat android.os.Handler.handleCallback(Handler.java)',
+        '\tat android.os.Looper.loop(Looper.java)',
+      ].join('\n')
+    );
+  });
+
+  it('groups unsymbolicated hangs by the offsets the main thread was blocked at, load addresses aside', () => {
+    expect(fingerprintOf('hangUnsymbolicatedLaunchA')).toBe(
+      fingerprintOf('hangUnsymbolicatedLaunchB')
+    );
+    expect(fingerprintOf('hangUnsymbolicatedOtherOffset')).not.toBe(
+      fingerprintOf('hangUnsymbolicatedLaunchA')
+    );
+    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.hangUnsymbolicatedLaunchA)).toBe(
+      '0 RideIos + 112\n1 CoreFoundation + 28'
+    );
+  });
+
+  it('groups symbolicated hangs by the frames the main thread was blocked in, addresses and offsets aside', () => {
+    expect(fingerprintOf('hangLaunchA')).toBe(fingerprintOf('hangLaunchB'));
+    expect(fingerprintOf('hangOtherFrame')).not.toBe(fingerprintOf('hangLaunchA'));
+    expect(crashFramesOf(CRASH_FINGERPRINT_CASES.hangLaunchA)).toBe(
+      '0 RideIos RouteRenderer.drawPolyline\n1 CoreFoundation __CFRUNLOOP_IS_CALLING_OUT_TO_A_SOURCE0_PERFORM_FUNCTION__'
+    );
+  });
+
   it('splits the same frames of another exception type', () => {
     expect(fingerprintOf('jvmOtherType')).not.toBe(fingerprintOf('jvmLine88'));
   });
@@ -249,6 +281,12 @@ describe('crashFingerprint', () => {
     );
     expect(printed).toContain('REPLACE(`attributes.exception.message`, "(?s)\\\\n.*", "")');
     expect(printed).toContain('`attributes.exception.stacktrace` LIKE "Incident Identifier:*"');
+  });
+
+  it('reads a hang with its own rules, its kind read as a string, and anything else as a JVM trace', () => {
+    expect(printed).toContain(
+      'TO_STRING(`attributes.elastic.error.kind`) == "hang", REPLACE(REPLACE(REPLACE(REPLACE(`attributes.exception.stacktrace`, "^[^\\\\n]*\\\\n?", ""), "0x[0-9a-fA-F]+ 0x[0-9a-fA-F]+ ", ""), "(?m)0x[0-9a-fA-F]+ (.*) \\\\+ \\\\d+$", "$1"), " +", " ")'
+    );
   });
 
   it('passes a rule its flags inline, as Java takes them', () => {

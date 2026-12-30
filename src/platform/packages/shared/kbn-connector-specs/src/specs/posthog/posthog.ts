@@ -69,8 +69,7 @@ export const PostHog: ConnectorSpec = {
     }),
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    // 'workflows' is added in a follow-up PR once this type reaches Production-NonCanary everywhere.
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['workflows', 'agentBuilder'],
   },
 
   auth: {

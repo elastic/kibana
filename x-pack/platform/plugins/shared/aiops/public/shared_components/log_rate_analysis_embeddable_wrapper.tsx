@@ -43,6 +43,7 @@ export type LogRateAnalysisEmbeddableWrapper = FC<LogRateAnalysisEmbeddableWrapp
 export interface LogRateAnalysisEmbeddableWrapperProps {
   dataViewId?: string;
   timeRange: TimeRange;
+  searchSessionId?: string;
   /**
    * Component to render if there are no significant items found
    */
@@ -74,6 +75,7 @@ const LogRateAnalysisEmbeddableWrapperWithDeps: FC<LogRateAnalysisPropsWithDeps>
   // Component props
   dataViewId,
   timeRange,
+  searchSessionId,
   embeddingOrigin,
   lastReloadRequestTime,
   windowParameters,
@@ -127,9 +129,10 @@ const LogRateAnalysisEmbeddableWrapperWithDeps: FC<LogRateAnalysisPropsWithDeps>
   const aiopsAppContextValue = useMemo<AiopsAppContextValue>(() => {
     return {
       embeddingOrigin: embeddingOrigin ?? AIOPS_EMBEDDABLE_ORIGIN.DEFAULT,
+      searchSessionId,
       ...deps,
     };
-  }, [deps, embeddingOrigin]);
+  }, [deps, embeddingOrigin, searchSessionId]);
 
   const [manualReload$] = useState<BehaviorSubject<number>>(
     new BehaviorSubject<number>(lastReloadRequestTime ?? Date.now())

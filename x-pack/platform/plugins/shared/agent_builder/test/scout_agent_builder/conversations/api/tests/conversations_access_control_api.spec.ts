@@ -12,7 +12,7 @@ import {
   ConversationAccessControlMode,
   ConversationAccessControlRole,
   ConversationOriginType,
-  isRoundCompleteEvent,
+  isExecutionTerminatedEvent,
   type Conversation,
   type ConversationWithoutRounds,
   type VersionedAttachment,
@@ -45,13 +45,13 @@ import {
 
 const ACCESS_CONTROL_TEST_PREFIX = 'conversation-access-control-test';
 
-/** Whether a callback payload ends the round; throws on a terminal failure payload. */
-const isRoundCompletePayload = (payload: ChatCallbackResponse): boolean => {
+/** Whether a callback payload ends the execution; throws on a terminal failure payload. */
+const isExecutionTerminatedPayload = (payload: ChatCallbackResponse): boolean => {
   if (!('event' in payload)) {
     throw new Error(`Callback execution failed: ${JSON.stringify(payload)}`);
   }
 
-  return isRoundCompleteEvent(payload.event);
+  return isExecutionTerminatedEvent(payload.event);
 };
 
 function mockAgent(id: string, accessMode: AgentAccessControlMode) {
@@ -740,11 +740,13 @@ apiTest.describe(
               rename: true,
               delete: true,
               update_access_control: true,
+              feedback: true,
             });
             expect((await getAs(bob)).permissions).toStrictEqual({
               rename: false,
               delete: false,
               update_access_control: false,
+              feedback: false,
             });
 
             const listedForBob = await apiClient.get(`${accessControlApiBase}/conversations`, {
@@ -759,6 +761,7 @@ apiTest.describe(
               rename: false,
               delete: false,
               update_access_control: false,
+              feedback: false,
             });
           }
         );
@@ -1119,6 +1122,7 @@ apiTest.describe(
             rename: false,
             delete: false,
             update_access_control: false,
+            feedback: false,
           });
 
           expect(
@@ -1480,12 +1484,12 @@ apiTest.describe(
 
           expect(response).toHaveStatusCode(202);
 
-          let roundComplete = false;
+          let executionTerminated = false;
 
-          while (!roundComplete) {
+          while (!executionTerminated) {
             const { body } = await callbackServer.waitForRequest();
 
-            roundComplete = isRoundCompletePayload(body as ChatCallbackResponse);
+            executionTerminated = isExecutionTerminatedPayload(body as ChatCallbackResponse);
           }
 
           await llmProxy.waitForAllInterceptorsToHaveBeenCalled();

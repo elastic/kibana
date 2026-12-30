@@ -11,7 +11,7 @@ import { ENVIRONMENT_ALL_VALUE, getEnvironmentLabel } from '@kbn/apm-types';
 import { DIGITAL_EXPERIENCE_EBT_ELEMENTS } from '../ebt_constants';
 import { SingleSelectFilter } from './single_select_filter';
 
-const ENVIRONMENT_LABEL = i18n.translate('xpack.digitalExperience.environmentFilter.label', {
+export const ENVIRONMENT_LABEL = i18n.translate('xpack.digitalExperience.environmentFilter.label', {
   defaultMessage: 'Environment',
 });
 

@@ -16,6 +16,11 @@ import {
   ActionPolicySavedObjectServiceScopedToken,
 } from '../lib/services/action_policy_saved_object_service/tokens';
 import { ApiKeyServiceSavedObjectsClientToken } from '../lib/services/api_key_service/tokens';
+import { ExternalSourceSavedObjectService } from '../lib/services/external_source_saved_object_service/external_source_saved_object_service';
+import {
+  ExternalSourceSavedObjectsClientToken,
+  ExternalSourceSavedObjectServiceScopedToken,
+} from '../lib/services/external_source_saved_object_service/tokens';
 import { LoggerServiceToken } from '../lib/services/logger_service/logger_service';
 import { MaintenanceWindowService } from '../lib/services/maintenance_window_service/maintenance_window_service';
 import {
@@ -33,6 +38,7 @@ import { EncryptedSavedObjectsClientToken } from '../lib/dispatcher/steps/dispat
 import {
   API_KEY_PENDING_INVALIDATION_TYPE,
   ACTION_POLICY_SAVED_OBJECT_TYPE,
+  EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
   RULE_SAVED_OBJECT_TYPE,
 } from '../saved_objects';
 import { RULE_TEMPLATE_SAVED_OBJECT_TYPE } from '../../common/saved_object_types';
@@ -41,8 +47,8 @@ import type { AlertingServerStartDependencies } from '../types';
 
 /**
  * Saved-object client factories and the saved-object-backed services (rules,
- * action policies, maintenance windows, api keys), in both request-scoped and
- * internal (singleton) flavors.
+ * action policies, external sources, maintenance windows, api keys), in both
+ * request-scoped and internal (singleton) flavors.
  */
 export function bindSavedObjects({ bind }: ContainerModuleLoadOptions) {
   bind(RuleSavedObjectsClientToken)
@@ -110,6 +116,17 @@ export function bindSavedObjects({ bind }: ContainerModuleLoadOptions) {
       ),
     [CoreStart('savedObjects'), SpacesService, EncryptedSavedObjectsClientToken]
   );
+
+  bind(ExternalSourceSavedObjectsClientToken)
+    .toResolvedValue(
+      (savedObjectsClientFactory) =>
+        savedObjectsClientFactory({ includedHiddenTypes: [EXTERNAL_SOURCE_SAVED_OBJECT_TYPE] }),
+      [SavedObjectsClientFactory]
+    )
+    .inRequestScope();
+
+  bind(ExternalSourceSavedObjectService).toSelf().inRequestScope();
+  bind(ExternalSourceSavedObjectServiceScopedToken).toService(ExternalSourceSavedObjectService);
 
   bind(ApiKeyServiceSavedObjectsClientToken).toResolvedValue(
     (savedObjects) => savedObjects.createInternalRepository([API_KEY_PENDING_INVALIDATION_TYPE]),

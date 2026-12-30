@@ -10,15 +10,15 @@ import { asSpaceId } from '@kbn/core-spaces-common';
 import { isNotFoundError } from '@kbn/es-errors';
 import { DEFAULT_ALERTS_INDEX } from '../../../../common/constants';
 import { boundAlertEntities } from './bound_alert_entities';
-import { buildEntityAggs } from './build_entity_aggs';
-import { parseEntityAggs } from './parse_entity_aggs';
+import { REQUESTED_FIELDS, resolveAlertEntities, sourceFieldsFor } from './resolve_alert_entities';
 import type { AlertEntityType } from './types';
 
 const NO_ENTITIES = { entities: [], total: 0, truncated: false };
 
 /**
  * Resolves the entities a set of detection alerts are about, as Entity Store ids with display
- * names. The alerts index is always the one for `spaceId`, which the caller resolves from the
+ * names. The ids are the ones rule-time enrichment stamped on the alerts; an alert without a stamp
+ * gets its id computed in memory with the Entity Store's identity rules. The alerts index is always the one for `spaceId`, which the caller resolves from the
  * execution (see `resolveSpaceId`), and which is validated here so that a wildcard or a comma
  * cannot widen the search to other spaces' alerts.
  */
@@ -38,11 +38,6 @@ export const getAlertEntities = async ({
   spaceId: string;
 }) => {
   const index = `${DEFAULT_ALERTS_INDEX}-${asSpaceId(spaceId)}`;
-  const { aggs, runtime_mappings: runtimeMappings } = buildEntityAggs({
-    alertCount: alertIds.length,
-    entityTypes,
-  });
-
   // No `ignore_unavailable`: it would turn an alerts index the principal may not read into an
   // empty result. Only a space with no alerts index at all reads as having no entities.
   //
@@ -53,13 +48,14 @@ export const getAlertEntities = async ({
   const response = await esClient
     .search(
       {
-        aggs,
         allow_partial_search_results: false,
         expand_wildcards: ['open', 'hidden'],
+        _source: sourceFieldsFor(entityTypes),
+        fields: [...REQUESTED_FIELDS],
         index,
         query: { ids: { values: alertIds } },
-        runtime_mappings: runtimeMappings,
-        size: 0,
+        size: alertIds.length,
+        sort: [{ '@timestamp': { order: 'desc' as const } }],
       },
       { signal: abortSignal }
     )
@@ -81,14 +77,7 @@ export const getAlertEntities = async ({
   }
 
   return boundAlertEntities({
-    found: entityTypes.map((entityType) =>
-      parseEntityAggs({
-        aggregations: response.aggregations as Parameters<
-          typeof parseEntityAggs
-        >[0]['aggregations'],
-        entityType,
-      })
-    ),
+    found: resolveAlertEntities({ entityTypes, hits: response.hits?.hits ?? [] }),
     maxEntities,
   });
 };

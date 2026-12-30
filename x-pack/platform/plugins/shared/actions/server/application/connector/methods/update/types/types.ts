@@ -14,6 +14,7 @@ export interface ConnectorUpdate {
   secrets: SavedObjectAttributes;
   isInboundEventsEnabled?: boolean;
   specVersion?: string;
+  isOutboundActionsEnabled?: boolean;
 }
 
 export interface ConnectorUpdateParams {

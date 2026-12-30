@@ -36,13 +36,6 @@ import { getOrCreateFilterStore, destroyFilterStore } from '../filters/filter_st
 // Mock the hook
 jest.mock('./use_fetch_document_details');
 
-// Mock expandable flyout API
-jest.mock('@kbn/expandable-flyout', () => ({
-  useExpandableFlyoutApi: () => ({
-    openPreviewPanel: jest.fn(),
-  }),
-}));
-
 const mockUseFetchDocumentDetails = useFetchDocumentDetails as jest.MockedFunction<
   typeof useFetchDocumentDetails
 >;

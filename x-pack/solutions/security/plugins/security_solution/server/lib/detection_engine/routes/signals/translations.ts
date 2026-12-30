@@ -28,6 +28,19 @@ export const ALERT_ASSIGNEES_VALIDATION_ERROR = (duplicates: string) =>
       'Duplicate assignees { duplicates } were found in the add and remove parameters.',
   });
 
+export const ALERT_SELECTOR_VALIDATION_ERROR = i18n.translate(
+  'xpack.securitySolution.api.alertAssignees.selectorValidationError',
+  {
+    defaultMessage: 'Either ids or query must be provided and not both in the same request.',
+  }
+);
+
+export const ALERT_ASSIGNEES_COUNT_VALIDATION_ERROR = (maxAssignees: number) =>
+  i18n.translate('xpack.securitySolution.api.alertAssignees.assigneesCountValidationError', {
+    values: { maxAssignees },
+    defaultMessage: 'A request can add or remove at most { maxAssignees } assignees.',
+  });
+
 export const ALERT_CLOSING_REASON_VALIDATION_ERROR = (reason: string) =>
   i18n.translate('xpack.securitySolution.api.alertStatus.reason.validationError', {
     values: { reason },

@@ -248,6 +248,26 @@ describe('setWatchlistRuleBasedDataSourceTool', () => {
       expect(error.data.message).toMatch(/permission/i);
     });
 
+    it('returns an error for a caller without the manage privilege, even with index privileges', async () => {
+      mocks.mockCheckPrivileges.mockImplementationOnce(
+        async ({ kibana }: { kibana: string[] }) => ({
+          hasAllRequested: !kibana.some((action) => action.endsWith('-manage')),
+        })
+      );
+      setupMockCoreStartServices(mocks.mockCore, mocks.mockEsClient, mocks.mockSecurityStart);
+      const ctx = buildHandlerContextWithPrompts(mocks);
+
+      const result = (await tool.handler(
+        { type: 'store', watchlistId: 'wl-1', queryRule: 'a: b' },
+        ctx
+      )) as ToolHandlerStandardReturn;
+
+      expect(mockGetWatchlistFn).not.toHaveBeenCalled();
+      const error = result.results[0] as ErrorResult;
+      expect(error.type).toBe(ToolResultType.error);
+      expect(error.data.message).toMatch(/permission/i);
+    });
+
     it('rejects an index source without confirming when encryption is unavailable', async () => {
       const ctx = buildHandlerContextWithPrompts(mocks);
 
@@ -670,6 +690,7 @@ describe('setWatchlistRuleBasedDataSourceTool', () => {
         )) as ToolHandlerStandardReturn;
 
         expect(mockCreateFn).toHaveBeenCalledWith(
+          expect.any(String),
           expect.objectContaining({
             type: 'store',
             queryRule: 'host.os.name: "Ubuntu*"',

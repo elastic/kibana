@@ -373,6 +373,26 @@ describe('resetToZero (maintainer)', () => {
     expect(query).toContain('WHERE calculation_run_id IS NULL OR calculation_run_id != "run-id-1"');
   });
 
+  it('leaves the resolution scores alone when asked to skip them', async () => {
+    (esClient.esql.query as jest.Mock).mockResolvedValueOnce({ values: [['host:host-1', null]] });
+
+    await resetToZero({
+      esClient,
+      writer,
+      spaceId: 'default',
+      entityType: EntityType.host,
+      logger,
+      crudClient,
+      calculationRunId: 'run-id-1',
+      now,
+      watchlistConfigs: emptyWatchlistConfigs,
+      skipResolution: true,
+    });
+
+    expect(esClient.esql.query).toHaveBeenCalledTimes(1);
+    expect((esClient.esql.query as jest.Mock).mock.calls[0][0].query).not.toContain('"resolution"');
+  });
+
   it('writes zero scores to the entity store', async () => {
     (esClient.esql.query as jest.Mock)
       .mockResolvedValueOnce({

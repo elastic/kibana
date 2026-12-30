@@ -112,8 +112,8 @@ apiTest.describe(
           response.body as ApplicationsResponse;
         expect(unavailableSources).toStrictEqual([]);
         expect(partiallyAvailableSources).toStrictEqual(['otel']);
-        // Mobile reads the raw OTel indices, which this role reads in full.
-        expect(mobileAvailability).toBe('complete');
+        // Mobile reads the mobile session summaries, which this role can't read either.
+        expect(mobileAvailability).toBe('partial');
       }
     );
 

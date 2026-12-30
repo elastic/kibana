@@ -25,6 +25,7 @@ export type {
   Attribution,
   StoredEMSVectorTileLayer,
   StoredHeatmapLayer,
+  StoredJoin,
   StoredLayer,
   StoredLayerGroup,
   StoredRasterLayer,
@@ -101,8 +102,7 @@ export type {
   RangeFieldMeta,
   VectorStyleDescriptor,
   VectorStylePropertiesDescriptor,
-} from './content_management';
-export { MapsStorage } from './content_management';
+} from './api';
 
 export const config: PluginConfigDescriptor<MapsXPackConfig> = {
   // exposeToBrowser specifies kibana.yml settings to expose to the browser

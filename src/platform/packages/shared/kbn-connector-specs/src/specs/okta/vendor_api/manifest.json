@@ -1,5 +1,23 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 200,
+          "request": {
+            "cursorParam": "after",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": ""
+          },
+          "style": "link"
+        },
+        "path": "/api/v1/users",
+        "source": "management"
+      }
+    ],
     "activateUser": [
       {
         "method": "post",

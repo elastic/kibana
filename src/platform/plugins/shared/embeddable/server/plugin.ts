@@ -22,10 +22,13 @@ import type {
   PersistableStateMigrateFn,
   MigrateFunctionsObject,
   PersistableState,
-} from '@kbn/kibana-utils-plugin/common';
+} from '@kbn/kibana-utils-common';
 import type { ZodObjectType } from '@kbn/zod';
 import type { StateComparators } from '@kbn/presentation-publishing';
-import type { EmbeddableFactoryRegistry, EmbeddableRegistryDefinition } from './types';
+import type {
+  EmbeddableFactoryRegistry,
+  LegacyEmbeddablePersistableStateDefinition,
+} from './types';
 import type { EmbeddableStateWithType } from './persistable_state/types';
 import {
   getExtractFunction,
@@ -42,7 +45,16 @@ import { getEmbeddableServerRegistry } from './embeddable_transforms/registry';
 import { registerSearchRoute } from './search_route';
 
 export interface EmbeddableSetup extends PersistableStateService<EmbeddableStateWithType> {
-  registerEmbeddableFactory: (factory: EmbeddableRegistryDefinition) => void;
+  /**
+   * Registers legacy persistable state handlers (migrations, inject, extract, telemetry)
+   * for an embeddable type.
+   * Persistable state migrations and inject/extract functions are still run when saved objects
+   * are migrated or imported from older versions.
+   * @deprecated New saved object migrations are no longer allowed (since 8.10.0), so do not
+   * register new handlers. Use registerEmbeddableServerDefinition instead. Its transforms
+   * (transformIn/transformOut) replace inject and extract and are the new location for migrations.
+   */
+  registerLegacyPersistableState: (factory: LegacyEmbeddablePersistableStateDefinition) => void;
   /*
    * Use registerDrilldown to register transforms and schema for a drilldown type.
    */
@@ -82,7 +94,9 @@ export type EmbeddableStart = PersistableStateService<EmbeddableStateWithType> &
   getTransforms: (type: string) =>
     | (EmbeddableTransforms & {
         schema?: ZodObjectType;
+        pinnedSchema?: ZodObjectType;
         throwOnUnmappedPanel?: EmbeddableServerDefinition['throwOnUnmappedPanel'];
+        getReplacementPanel?: EmbeddableServerDefinition['getReplacementPanel'];
       })
     | undefined;
 };
@@ -102,7 +116,7 @@ export class EmbeddableServerPlugin implements Plugin<EmbeddableSetup, Embeddabl
     registerSearchRoute(unversionedRouter);
 
     return {
-      registerEmbeddableFactory: this.registerEmbeddableFactory,
+      registerLegacyPersistableState: this.registerLegacyPersistableState,
       registerDrilldown: this.drilldownRegistry
         .registerDrilldown as EmbeddableSetup['registerDrilldown'],
       registerEmbeddableServerDefinition:
@@ -142,7 +156,9 @@ export class EmbeddableServerPlugin implements Plugin<EmbeddableSetup, Embeddabl
 
   public stop() {}
 
-  private registerEmbeddableFactory = (factory: EmbeddableRegistryDefinition) => {
+  private registerLegacyPersistableState = (
+    factory: LegacyEmbeddablePersistableStateDefinition
+  ) => {
     if (this.embeddableFactories.has(factory.id)) {
       throw new Error(
         `Embeddable factory [embeddableFactoryId = ${factory.id}] already registered in Embeddables API.`

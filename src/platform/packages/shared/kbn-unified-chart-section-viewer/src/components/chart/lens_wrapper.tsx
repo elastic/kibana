@@ -13,7 +13,11 @@ import { css } from '@emotion/react';
 import { ACTION_INSPECT_PANEL, EmbeddableRendererContext } from '@kbn/embeddable-plugin/public';
 import type { QuickActionIds } from '@kbn/embeddable-plugin/public';
 import type { EmbeddableComponentProps } from '@kbn/lens-plugin/public';
-import { getRepresentativeQuery, EMPTY_KQL_QUERY } from '@kbn/lens-common';
+import {
+  getRepresentativeQuery,
+  EMPTY_KQL_QUERY,
+  type LensXYOverlayProvidersConfig,
+} from '@kbn/lens-common';
 import type { LensProps } from './hooks/use_lens_props';
 import { useLensExtraActions } from './hooks/use_lens_extra_actions';
 import { resolveEsqlVariables } from './helpers/resolve_esql_variables';
@@ -37,6 +41,7 @@ export type LensWrapperProps = {
   disabledActions?: string[];
   extraDisabledActions?: string[];
   quickActionIds?: QuickActionIds;
+  xyOverlayProviders?: LensXYOverlayProvidersConfig;
 } & Pick<UnifiedMetricsGridProps, 'services' | 'onBrushEnd' | 'onFilter'>;
 
 export const DEFAULT_DISABLED_ACTIONS = [
@@ -59,6 +64,7 @@ export function LensWrapper({
   syncCursor,
   extraDisabledActions = [],
   quickActionIds,
+  xyOverlayProviders,
 }: LensWrapperProps) {
   const { euiTheme } = useEuiTheme();
 
@@ -176,6 +182,7 @@ export function LensWrapper({
           onLoad={onLoad}
           syncTooltips={syncTooltips}
           syncCursor={syncCursor}
+          xyOverlayProviders={xyOverlayProviders}
         />
       </EmbeddableRendererContext.Provider>
     </div>

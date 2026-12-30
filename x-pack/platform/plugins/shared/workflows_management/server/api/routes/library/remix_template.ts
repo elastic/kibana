@@ -31,7 +31,7 @@ const bodySchema = schema.object({
 });
 
 export function registerRemixTemplateRoute(
-  { router, api, spaces, audit, logger }: RouteDependencies,
+  { router, api, audit, logger }: RouteDependencies,
   libraryService: LibraryService
 ) {
   router.versioned
@@ -71,7 +71,7 @@ export function registerRemixTemplateRoute(
 
           // Same create path as POST /api/workflows/workflow, so schema
           // validation, space scoping, and authz apply identically.
-          const spaceId = spaces.getSpaceId(request);
+          const spaceId = request.spaceId;
           let createdWorkflow;
           try {
             createdWorkflow = await api.createWorkflow(

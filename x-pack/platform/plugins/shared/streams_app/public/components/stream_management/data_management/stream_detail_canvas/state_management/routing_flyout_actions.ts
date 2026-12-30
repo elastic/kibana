@@ -23,10 +23,8 @@ import {
   writePipelineRoutes,
 } from '../../../../../services/unit_connections';
 import type { Unit } from '../../../../../services/unit_repository';
-import {
-  getRoutingDiagnostics,
-  type RoutingDiagnostic,
-} from '../../../../../services/unit_diagnostics';
+import { recordRoutingSignalEdit } from '../../../../../services/unit_changes';
+import type { RoutingDiagnostic } from '../../../../../services/unit_diagnostics';
 import type { CanvasState, CanvasUrlEvent } from './types';
 
 /**
@@ -123,29 +121,23 @@ export const getRoutingStageUpdate = ({
   const nextUnit = getRoutingDraft(context, event);
   return {
     nextUnit,
-    routingStagedUnit: nextUnit,
+    savedUnitChangedOnDiscard: undefined,
     error: undefined,
+    routingSignalEdits:
+      target.kind === 'pipeline'
+        ? recordRoutingSignalEdit(
+            context.routingSignalEdits,
+            target.pipelineId,
+            context.nextUnit,
+            nextUnit
+          )
+        : context.routingSignalEdits,
     routingDiagnostics:
       target.kind === 'pipeline'
         ? context.routingDiagnostics?.filter(({ pipelineId }) => pipelineId !== target.pipelineId)
         : context.routingDiagnostics,
   };
 };
-
-/** Traces the diagnostics of a failed save back to the routing nodes of the unit that was saving. */
-export const getRoutingDiagnosticsUpdate = ({
-  context,
-  event,
-}: CanvasActionArgs): Partial<CanvasState> =>
-  event.type === 'xstate.error.actor.validateUnitDefinition' ||
-  event.type === 'xstate.error.actor.persistUnitDefinition'
-    ? {
-        routingDiagnostics: getRoutingDiagnostics(
-          event.error,
-          context.savingUnit ?? context.nextUnit
-        ),
-      }
-    : {};
 
 export const notifyRoutingStaged = ({ context }: CanvasActionArgs): void => {
   context.routingFlyout?.ref?.send({ type: 'save.succeeded' });

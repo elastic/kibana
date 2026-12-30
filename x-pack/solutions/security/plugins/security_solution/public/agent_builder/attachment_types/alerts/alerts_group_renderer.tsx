@@ -121,8 +121,9 @@ export const createAlertsGroupRenderer = ({
     const path = buildAlertsPagePath(
       ids,
       createdAt ?? new Date().toISOString(),
-      // The Alerts page opens on the Security default data view of the space.
-      { tags, dataViewId: `${DEFAULT_DATA_VIEW_ID}-${spaceId}` }
+      // The Alerts page opens on the Security default data view of the space. An attachment may
+      // hold building-block alerts, which the page hides unless asked.
+      { tags, dataViewId: `${DEFAULT_DATA_VIEW_ID}-${spaceId}`, showBuildingBlockAlerts: true }
     );
 
     // Past this length the page could refuse the link's URL, so the row only counts the alerts.

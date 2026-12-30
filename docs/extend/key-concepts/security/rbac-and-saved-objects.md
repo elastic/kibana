@@ -79,11 +79,11 @@ The application is created by concatenating the prefix of `kibana-` with the val
  }
 ```
 
-Roles that grant [{{kib}} privileges](docs-content://deploy-manage/users-roles/cluster-or-deployment-auth/kibana-privileges.md) should be managed using the [role APIs](https://www.elastic.co/docs/api/doc/kibana/group/endpoint-roles) or the **Management → Security → Roles** page, not directly using the {{es}} [role management API](https://www.elastic.co/docs/api/doc/elasticsearch/group/endpoint-security). This role can then be assigned to users using the {{es}} [user management APIs](https://www.elastic.co/docs/api/doc/elasticsearch/group/endpoint-security).
+Roles that grant [{{kib}} privileges](docs-content://deploy-manage/users-roles/cluster-or-deployment-auth/kibana-privileges.md) should be managed using the [role APIs](https://www.elastic.co/docs/api/kibana/group/endpoint-roles) or the **Management → Security → Roles** page, not directly using the {{es}} [role management API](https://www.elastic.co/docs/api/elasticsearch/group/endpoint-security). This role can then be assigned to users using the {{es}} [user management APIs](https://www.elastic.co/docs/api/elasticsearch/group/endpoint-security).
 
 ### Authorization [development-rbac-authorization]
 
-The {{es}} [has privileges API](https://www.elastic.co/docs/api/doc/elasticsearch/operation/operation-security-has-privileges) determines whether the user is authorized to perform a specific action:
+The {{es}} [has privileges API](https://www.elastic.co/docs/api/elasticsearch/operation/operation-security-has-privileges) determines whether the user is authorized to perform a specific action:
 
 ```js
 POST /_security/user/_has_privileges

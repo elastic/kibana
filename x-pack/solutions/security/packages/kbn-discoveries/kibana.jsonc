@@ -2,7 +2,7 @@
   "type": "shared-server",
   "id": "@kbn/discoveries",
   "owner": [
-    "@elastic/security-investigations"
+    "@elastic/siem-beacon"
   ],
   "group": "security",
   "visibility": "shared"

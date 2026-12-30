@@ -13,6 +13,7 @@ import type {
   ContentListItem,
   ContentListItemConfig,
   ContentListSupports,
+  AllowedSorts,
 } from '@kbn/content-list-provider';
 
 /**
@@ -47,7 +48,7 @@ export interface BuilderContext {
    * `buildContentEditorAction` looks up `features.contentEditor.open` to
    * decide whether to render the row icon.
    */
-  features?: ContentListFeatures;
+  features?: Omit<ContentListFeatures, 'sorting'>;
   /** Callbacks for action orchestration. */
   actions?: BuilderContextActions;
   /**
@@ -58,10 +59,7 @@ export interface BuilderContext {
   euiTheme?: UseEuiTheme['euiTheme'];
 }
 
-/**
- * Context passed to column builder functions.
- *
- * Identical to {@link BuilderContext} today. Kept as a named alias so column
- * builders have their own type that can diverge independently if needed.
- */
-export type ColumnBuilderContext = BuilderContext;
+/** Context passed to column builder functions. */
+export type ColumnBuilderContext = BuilderContext & {
+  isSortAllowed?: AllowedSorts['isAllowed'];
+};

@@ -209,18 +209,6 @@ export const artifactListPageLabels = Object.freeze({
       defaultMessage: 'Policy assignment',
     }
   ),
-  tablePolicyAssignmentGlobalLabel: i18n.translate(
-    'xpack.securitySolution.artifactListPage.table.policyAssignmentGlobalLabel',
-    {
-      defaultMessage: 'Global',
-    }
-  ),
-  tablePolicyAssignmentNoneLabel: i18n.translate(
-    'xpack.securitySolution.artifactListPage.table.policyAssignmentNoneLabel',
-    {
-      defaultMessage: 'None',
-    }
-  ),
   getTablePolicyAssignmentAdditionalCountLabel: (count: number): string => {
     return i18n.translate(
       'xpack.securitySolution.artifactListPage.table.policyAssignmentAdditionalCountLabel',

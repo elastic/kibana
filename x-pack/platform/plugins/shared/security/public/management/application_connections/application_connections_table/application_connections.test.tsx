@@ -645,7 +645,7 @@ describe('ApplicationConnections', () => {
         clients: [
           {
             id: 'client-a',
-            client_name: 'My MCP app',
+            client_name: 'urn:elastic:oauth-client:copilot-cli-qa-test',
             resource: 'cluster:elastic',
           },
         ],
@@ -679,7 +679,7 @@ describe('ApplicationConnections', () => {
 
     const { findByText, findByTestId, getByTestId } = renderPage(coreStart);
 
-    await findByText('My MCP app');
+    await findByText('urn:elastic:oauth-client:copilot-cli-qa-test');
     fireEvent.click(getByTestId('expandRow-client-a'));
 
     const revokeLink = await findByTestId('revokeConnection-conn-1');
@@ -687,6 +687,9 @@ describe('ApplicationConnections', () => {
     let modal = await findByTestId('applicationConnectionsRevokeModal');
     expect(within(modal).getByText('Connected by')).toBeInTheDocument();
     expect(within(modal).getByText('ada@example.com')).toBeInTheDocument();
+    expect(within(modal).getByTestId('revokeClientDetailsPopoverButton-client-a')).toHaveStyle({
+      overflowWrap: 'anywhere',
+    });
     fireEvent.click(within(modal).getByTestId('applicationConnectionsRevokeCancelButton'));
 
     fireEvent.click(await findByTestId('revokeConnection-conn-2'));

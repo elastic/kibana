@@ -25,7 +25,7 @@ import { coreMock, themeServiceMock } from '@kbn/core/public/mocks';
 import { DEFAULT_COLOR_MAPPING_CONFIG } from '@kbn/coloring';
 import { LegendSize } from '@kbn/chart-expressions-common';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import { unifiedSearchPluginMock } from '@kbn/unified-search-plugin/public/mocks';
 import type { DataViewsServicePublic } from '@kbn/data-views-plugin/public';
 
@@ -654,7 +654,7 @@ describe('#toExpression', () => {
     const paletteExpression = (expression.chain[0].arguments.layers[0] as Ast).chain[1].arguments
       .palette[0] as Ast;
     expect(paletteExpression.chain[0].function).toEqual('system_palette');
-    expect(paletteExpression.chain[0].arguments.name).toEqual(['elastic_line_optimized']);
+    expect(paletteExpression.chain[0].arguments.name).toEqual(['elastic_lines']);
   });
 
   it('should use the default palette for non-line charts without explicit palette', () => {
@@ -804,7 +804,7 @@ describe('#toExpression', () => {
     const colorMappingConfig = JSON.parse(colorMappingJson);
     expect(colorMappingConfig).toEqual({
       ...DEFAULT_COLOR_MAPPING_CONFIG,
-      paletteId: 'elastic_line_optimized',
+      paletteId: 'elastic_lines',
     });
   });
 
@@ -922,7 +922,7 @@ describe('#toExpression', () => {
     const extendedDataLayer = layerChain[layerChain.length - 1];
     const paletteExpression = extendedDataLayer.arguments.palette[0] as Ast;
     expect(paletteExpression.chain[0].function).toEqual('system_palette');
-    expect(paletteExpression.chain[0].arguments.name).toEqual(['elastic_line_optimized']);
+    expect(paletteExpression.chain[0].arguments.name).toEqual(['elastic_lines']);
   });
 
   it('should ignore legacy palette and use series type default when collapsed', () => {
@@ -953,7 +953,7 @@ describe('#toExpression', () => {
     const extendedDataLayer = layerChain[layerChain.length - 1];
     const paletteExpression = extendedDataLayer.arguments.palette[0] as Ast;
     expect(paletteExpression.chain[0].function).toEqual('system_palette');
-    expect(paletteExpression.chain[0].arguments.name).toEqual(['elastic_line_optimized']);
+    expect(paletteExpression.chain[0].arguments.name).toEqual(['elastic_lines']);
   });
 
   it('should not set colorMapping when a legacy palette is explicitly set with active splits', () => {

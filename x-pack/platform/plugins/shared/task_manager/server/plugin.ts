@@ -64,7 +64,11 @@ import {
   registerTaskManagerUsageCollector,
   scheduleEventLogTelemetryTask,
 } from './usage';
-import { TASK_MANAGER_CLAIM_NUDGE_INDEX, TASK_MANAGER_INDEX } from './constants';
+import {
+  EnsureScheduledStartupGraceSecs,
+  TASK_MANAGER_CLAIM_NUDGE_INDEX,
+  TASK_MANAGER_INDEX,
+} from './constants';
 import { TaskManagerClaimNudgeService } from './claim_nudge/claim_nudge_service';
 import { AdHocTaskCounter } from './lib/adhoc_task_counter';
 import { setupIntervalLogging } from './lib/log_health_metrics';
@@ -79,6 +83,8 @@ import {
   scheduleMarkRemovedTasksAsUnrecognizedDefinition,
 } from './removed_tasks/mark_removed_tasks_as_unrecognized';
 import { getElasticsearchAndSOAvailability } from './lib/get_es_and_so_availability';
+import type { StartupWindow } from './lib/startup_window';
+import { createStartupWindow } from './lib/startup_window';
 import { LicenseSubscriber } from './license_subscriber';
 import type {
   ApiKeyInvalidationFn,
@@ -89,6 +95,8 @@ import {
   scheduleInvalidateApiKeyTask,
 } from './invalidate_api_keys/invalidate_api_keys_task';
 import { createApiKeyStrategy } from './api_key_strategy';
+import type { ExecutionCredentialClientContract } from './execution_credentials';
+import { createExecutionCredentialClient, ExecutionCredentialStore } from './execution_credentials';
 
 export interface TaskManagerSetupContract {
   /**
@@ -101,6 +109,13 @@ export interface TaskManagerSetupContract {
    * @param taskDefinitions - The Kibana task definitions dictionary
    */
   registerTaskDefinitions: (taskDefinitions: TaskDefinitionRegistry) => void;
+  /**
+   * Registers an `ownerType` and returns a client scoped exclusively to that owner's
+   * `execution-credential` saved objects. The returned client is usable after Task Manager starts.
+   *
+   * @internal
+   */
+  registerCredentialOwner: (ownerType: string) => ExecutionCredentialClientContract;
   registerCanEncryptedSavedObjects: (canEncrypt: boolean) => void;
   registerTaskEventLogger: (logger: TaskEventLogger) => void;
 }
@@ -172,9 +187,12 @@ export class TaskManagerPlugin implements Plugin<
   private taskEventLogger?: TaskEventLogger;
   private invalidateUiamApiKeyFn?: UiamApiKeyInvalidationFn;
   private taskStore?: TaskStore;
+  private credentialStore?: ExecutionCredentialStore;
+  private registeredCredentialOwners = new Set<string>();
   private startContract?: TaskManagerStartContract;
   private enrichFakeRequest?: FakeRequestEnricher;
   private claimNudgeService?: TaskManagerClaimNudgeService;
+  private startupWindow: StartupWindow;
 
   constructor(private readonly initContext: PluginInitializerContext) {
     this.initContext = initContext;
@@ -185,6 +203,7 @@ export class TaskManagerPlugin implements Plugin<
     this.shouldRunBackgroundTasks = this.nodeRoles.backgroundTasks;
     this.adHocTaskCounter = new AdHocTaskCounter();
     this.canEncryptSavedObjects = false;
+    this.startupWindow = createStartupWindow(this.logger);
   }
 
   isNodeBackgroundTasksOnly() {
@@ -235,6 +254,18 @@ export class TaskManagerPlugin implements Plugin<
       throw new Error(`TaskManager is unable to start as Kibana has no valid UUID assigned to it.`);
     } else {
       this.logger.info(`TaskManager is identified by the Kibana UUID: ${this.taskManagerId}`);
+    }
+
+    // Logged here rather than by the polling lifecycle so nodes that do not run tasks report it too.
+    const { paused_task_ids: pausedTaskIds } = this.config.execution_control;
+    if (pausedTaskIds.length) {
+      this.logger.warn(
+        `Task claiming is paused by configuration for ${
+          pausedTaskIds.length
+        } task(s) (xpack.task_manager.execution_control.paused_task_ids): ${pausedTaskIds.join(
+          ', '
+        )}`
+      );
     }
 
     this.usageCounter = plugins.usageCollection?.createUsageCounter(`taskManager`);
@@ -359,6 +390,25 @@ export class TaskManagerPlugin implements Plugin<
       registerTaskDefinitions: (taskDefinition: TaskDefinitionRegistry) => {
         this.definitions.registerTaskDefinitions(taskDefinition);
       },
+      registerCredentialOwner: (ownerType: string): ExecutionCredentialClientContract => {
+        const normalized = ownerType.trim();
+        if (!normalized) {
+          throw new Error('Credential owner type must be a non-empty string.');
+        }
+        if (this.registeredCredentialOwners.has(normalized)) {
+          throw new Error(`Credential owner type "${normalized}" is already registered.`);
+        }
+        this.registeredCredentialOwners.add(normalized);
+
+        const getStore = (): ExecutionCredentialStore => {
+          if (!this.credentialStore) {
+            throw new Error('TaskManager must be started before accessing execution credentials.');
+          }
+          return this.credentialStore;
+        };
+
+        return createExecutionCredentialClient(normalized, getStore);
+      },
       registerCanEncryptedSavedObjects: (canEncrypt: boolean) => {
         this.canEncryptSavedObjects = canEncrypt;
       },
@@ -440,6 +490,17 @@ export class TaskManagerPlugin implements Plugin<
       apiKeyStrategy,
     });
     this.taskStore = taskStore;
+
+    const credentialStore = new ExecutionCredentialStore({
+      savedObjectsService: savedObjects,
+      security,
+      apiKeyStrategy,
+      logger: this.logger,
+      registeredOwners: this.registeredCredentialOwners,
+      canEncryptSavedObjects: () => this.canEncryptSavedObjects,
+      enrichFakeRequest,
+    });
+    this.credentialStore = credentialStore;
 
     const defaultCapacity = getDefaultCapacity({
       autoCalculateDefaultEchCapacity: this.config.auto_calculate_default_ech_capacity,
@@ -530,6 +591,7 @@ export class TaskManagerPlugin implements Plugin<
       definitions: this.definitions,
       taskPollingLifecycle: this.taskPollingLifecycle,
       claimNudgeService: this.claimNudgeService,
+      isStartupWindowOpen: () => this.startupWindow.isOpen(),
     });
 
     scheduleEventLogTelemetryTask(this.logger, taskScheduling).catch(() => {});
@@ -564,6 +626,7 @@ export class TaskManagerPlugin implements Plugin<
         isEncryptionError?: (error: Error) => boolean
       ) => {
         taskStore.registerEncryptedSavedObjectsClient(client, isEncryptionError);
+        credentialStore.registerEncryptedSavedObjectsClient(client, isEncryptionError);
       },
       registerApiKeyInvalidateFn: (fn?: ApiKeyInvalidationFn) => {
         this.invalidateApiKeyFn = fn;
@@ -576,9 +639,14 @@ export class TaskManagerPlugin implements Plugin<
     return this.startContract;
   }
 
+  public async initialize() {
+    this.startupWindow.closeAfter(EnsureScheduledStartupGraceSecs * 1000);
+  }
+
   public async stop() {
     this.licenseSubscriber?.cleanup();
     this.claimNudgeService?.stop();
+    this.startupWindow.stop();
 
     // Stop polling for tasks
     if (this.taskPollingLifecycle) {

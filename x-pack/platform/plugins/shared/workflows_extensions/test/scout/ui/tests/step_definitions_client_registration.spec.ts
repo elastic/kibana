@@ -8,26 +8,17 @@
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import { test } from '../fixtures';
-import { CLIENT_REGISTRATION_EXCEPTIONS } from '../fixtures/client_registration_exceptions';
 
 const STEPS_GUIDE =
   'x-pack/platform/plugins/shared/workflows_extensions/dev_docs/STEPS.md#server-and-client-registration-check';
-const EXCEPTIONS_FILE =
-  'x-pack/platform/plugins/shared/workflows_extensions/test/scout/ui/fixtures/client_registration_exceptions.ts';
 
-/** Lists every step that is not registered on both sides, and every exception that is no longer needed. */
+/** Lists every step that is not registered on both sides. */
 const findRegistrationIssues = (serverStepIds: string[], clientStepIds: string[]): string[] => {
   const serverStepIdSet = new Set(serverStepIds);
   const clientStepIdSet = new Set(clientStepIds);
-  const exceptions = new Set(CLIENT_REGISTRATION_EXCEPTIONS);
 
-  const missingOnClient = serverStepIds.filter(
-    (id) => !clientStepIdSet.has(id) && !exceptions.has(id)
-  );
+  const missingOnClient = serverStepIds.filter((id) => !clientStepIdSet.has(id));
   const missingOnServer = clientStepIds.filter((id) => !serverStepIdSet.has(id));
-  const staleExceptions = CLIENT_REGISTRATION_EXCEPTIONS.filter(
-    (id) => serverStepIdSet.has(id) && clientStepIdSet.has(id)
-  );
 
   return [
     ...missingOnClient.map(
@@ -37,10 +28,6 @@ const findRegistrationIssues = (serverStepIds: string[], clientStepIds: string[]
     ...missingOnServer.map(
       (id) =>
         `Step "${id}" is registered on the client but not on the server: workflows using it will fail to run. Register it with \`workflowsExtensions.registerStepDefinition\` in your plugin's server setup().`
-    ),
-    ...staleExceptions.map(
-      (id) =>
-        `Step "${id}" is now registered on both the server and the client: remove it from ${EXCEPTIONS_FILE}.`
     ),
   ];
 };

@@ -44,6 +44,17 @@ export interface DetectionSignalStore {
     /** Stops the search when the run is out of time or cancelled. */
     abortSignal?: AbortSignal;
   }): Promise<Map<string, DetectionSignalReading[]>>;
+
+  /**
+   * The newest signal of each series of one space, whole and newest first by schedule time, at most
+   * `limit`. A stored document that does not parse is left out, so the result can hold fewer than
+   * `limit`.
+   */
+  readNewest(params: {
+    spaceId: string;
+    limit: number;
+    abortSignal?: AbortSignal;
+  }): Promise<DetectionSignal[]>;
 }
 
 /** The engine's signal store, backed by `.rule-events`. */

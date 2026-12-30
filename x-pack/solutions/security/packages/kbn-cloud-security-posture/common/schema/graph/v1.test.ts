@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { graphRequestSchema } from './v1';
+import { MAX_SUMMARY_TEXT_LENGTH } from '@kbn/entity-store/common/entity_summary';
+import { AI_SUMMARY_TEXT_MAX_LENGTH, entitySchema, graphRequestSchema } from './v1';
 
 const baseQuery = {
   start: 'now-1d',
@@ -13,6 +14,34 @@ const baseQuery = {
 };
 
 describe('graph request schema', () => {
+  describe('entityViewMode and includeOriginDetails', () => {
+    it('accepts a request without either', () => {
+      expect(() => graphRequestSchema.validate({ query: baseQuery })).not.toThrow();
+    });
+
+    it.each(['single', 'resolved'] as const)('accepts entityViewMode %s', (entityViewMode) => {
+      const validated = graphRequestSchema.validate({ entityViewMode, query: baseQuery });
+      expect(validated.entityViewMode).toBe(entityViewMode);
+    });
+
+    it('rejects an unknown entityViewMode', () => {
+      expect(() =>
+        graphRequestSchema.validate({ entityViewMode: 'group', query: baseQuery })
+      ).toThrow();
+    });
+
+    it.each([true, false])('accepts includeOriginDetails %s', (includeOriginDetails) => {
+      const validated = graphRequestSchema.validate({ includeOriginDetails, query: baseQuery });
+      expect(validated.includeOriginDetails).toBe(includeOriginDetails);
+    });
+
+    it('rejects a non-boolean includeOriginDetails', () => {
+      expect(() =>
+        graphRequestSchema.validate({ includeOriginDetails: 'yes', query: baseQuery })
+      ).toThrow();
+    });
+  });
+
   describe('identifier maxLength', () => {
     it('accepts Elasticsearch document IDs up to 512 characters', () => {
       expect(() =>
@@ -164,5 +193,47 @@ describe('graph request schema', () => {
         })
       ).toThrow();
     });
+  });
+});
+
+describe('entity schema aiSummary', () => {
+  const validAiSummary = { text: 'x' };
+
+  it('accepts an entity with an aiSummary', () => {
+    expect(() => entitySchema.validate({ aiSummary: validAiSummary })).not.toThrow();
+  });
+
+  it('accepts an entity without an aiSummary', () => {
+    expect(() => entitySchema.validate({ name: 'entity' })).not.toThrow();
+  });
+
+  it('exposes a text bound matching the entity store summary limit', () => {
+    expect(AI_SUMMARY_TEXT_MAX_LENGTH).toBe(MAX_SUMMARY_TEXT_LENGTH);
+  });
+
+  it('accepts summary text up to the max length', () => {
+    expect(() =>
+      entitySchema.validate({
+        aiSummary: { ...validAiSummary, text: 'x'.repeat(AI_SUMMARY_TEXT_MAX_LENGTH) },
+      })
+    ).not.toThrow();
+  });
+
+  it('rejects summary text longer than the max length', () => {
+    expect(() =>
+      entitySchema.validate({
+        aiSummary: { ...validAiSummary, text: 'x'.repeat(AI_SUMMARY_TEXT_MAX_LENGTH + 1) },
+      })
+    ).toThrow();
+  });
+
+  it('rejects an aiSummary without text', () => {
+    expect(() => entitySchema.validate({ aiSummary: {} })).toThrow();
+  });
+
+  it('rejects fields other than the text', () => {
+    expect(() =>
+      entitySchema.validate({ aiSummary: { ...validAiSummary, highlightsCount: 1 } })
+    ).toThrow();
   });
 });

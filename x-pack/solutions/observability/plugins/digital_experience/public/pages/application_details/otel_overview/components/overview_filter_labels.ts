@@ -6,32 +6,11 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import { OVERVIEW_FILTER_LABELS } from '../../../../../common/describe_overview_filters';
 import type { OverviewFilterName } from '../../../../../common/overview_filters';
 import { APPLICATION_OVERVIEW_EBT_ELEMENTS } from '../../../../ebt_constants';
 
-export const FILTER_LABELS: Record<OverviewFilterName, string> = {
-  browser: i18n.translate('xpack.digitalExperience.overview.filters.browserLabel', {
-    defaultMessage: 'Browser',
-  }),
-  os: i18n.translate('xpack.digitalExperience.overview.filters.osLabel', {
-    defaultMessage: 'OS',
-  }),
-  device: i18n.translate('xpack.digitalExperience.overview.filters.deviceLabel', {
-    defaultMessage: 'Device',
-  }),
-  country: i18n.translate('xpack.digitalExperience.overview.filters.countryLabel', {
-    defaultMessage: 'Country',
-  }),
-  appVersion: i18n.translate('xpack.digitalExperience.overview.filters.appVersionLabel', {
-    defaultMessage: 'App version',
-  }),
-  pageUrl: i18n.translate('xpack.digitalExperience.overview.filters.pageLabel', {
-    defaultMessage: 'Page',
-  }),
-  pageContains: i18n.translate('xpack.digitalExperience.overview.filters.pageContainsLabel', {
-    defaultMessage: 'URL contains',
-  }),
-};
+export const FILTER_LABELS: Record<OverviewFilterName, string> = OVERVIEW_FILTER_LABELS;
 
 export const FILTER_EBT_ELEMENTS: Record<OverviewFilterName, string> = {
   browser: APPLICATION_OVERVIEW_EBT_ELEMENTS.BROWSER_FILTER,

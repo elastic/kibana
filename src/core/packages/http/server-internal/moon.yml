@@ -49,6 +49,7 @@ dependsOn:
   - '@kbn/core-security-server'
   - '@kbn/core-spaces-common'
   - '@kbn/apm-utils'
+  - '@kbn/core-feature-flags-server'
 tags:
   - shared-server
   - package

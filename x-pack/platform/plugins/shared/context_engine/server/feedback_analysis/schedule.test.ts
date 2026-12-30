@@ -24,12 +24,16 @@ const documentIdFor = (aiIndexId: string, spaceId: string) =>
 const WORKFLOW_DOCUMENT_ID = documentIdFor('orders', DEFAULT_SPACE);
 
 describe('createFeedbackAnalysisScheduleService', () => {
-  let client: jest.Mocked<Pick<PluginScopedManagedWorkflowsApi, 'install' | 'uninstall'>>;
-  let workflowsManagement: { updateWorkflow: jest.Mock };
+  let client: jest.Mocked<
+    Pick<PluginScopedManagedWorkflowsApi, 'install' | 'uninstall' | 'getInstalledWorkflowState'>
+  >;
+  let workflowsManagement: { updateWorkflow: jest.Mock; getWorkflow: jest.Mock };
   let request: KibanaRequest;
   let service: ReturnType<typeof createFeedbackAnalysisScheduleService>;
 
-  const createService = (management: { updateWorkflow: jest.Mock } | undefined) =>
+  const createService = (
+    management: { updateWorkflow: jest.Mock; getWorkflow: jest.Mock } | undefined
+  ) =>
     createFeedbackAnalysisScheduleService({
       logger: loggingSystemMock.createLogger(),
       getManagedWorkflowsClient: async () => client as unknown as PluginScopedManagedWorkflowsApi,
@@ -42,8 +46,12 @@ describe('createFeedbackAnalysisScheduleService', () => {
     client = {
       install: jest.fn().mockResolvedValue(undefined),
       uninstall: jest.fn().mockResolvedValue(undefined),
+      getInstalledWorkflowState: jest.fn().mockResolvedValue(null),
     };
-    workflowsManagement = { updateWorkflow: jest.fn().mockResolvedValue(undefined) };
+    workflowsManagement = {
+      updateWorkflow: jest.fn().mockResolvedValue(undefined),
+      getWorkflow: jest.fn().mockResolvedValue(null),
+    };
     request = httpServerMock.createKibanaRequest();
     service = createService(workflowsManagement);
   });
@@ -311,5 +319,79 @@ describe('createFeedbackAnalysisScheduleService', () => {
     expect(workflowsManagement.updateWorkflow.mock.calls.map(([workflowId]) => workflowId)).toEqual(
       [WORKFLOW_DOCUMENT_ID, documentIdFor('customers', DEFAULT_SPACE)]
     );
+  });
+
+  describe('while Run automations is off', () => {
+    it('installs a new workflow disabled and reports it installed', async () => {
+      const result = await service.reconcile({
+        aiIndexId: 'orders',
+        spaceId: DEFAULT_SPACE,
+        feedbackAnalysis: { enabled: true, schedule: { interval: '6h' } },
+        paused: true,
+        request,
+      });
+
+      expect(result).toStrictEqual({ installed: true });
+      expect(client.install).toHaveBeenCalled();
+      expect(workflowsManagement.updateWorkflow).toHaveBeenCalledWith(
+        WORKFLOW_DOCUMENT_ID,
+        { enabled: false },
+        DEFAULT_SPACE,
+        request
+      );
+      expect(workflowsManagement.updateWorkflow).not.toHaveBeenCalledWith(
+        WORKFLOW_DOCUMENT_ID,
+        { enabled: true },
+        DEFAULT_SPACE,
+        request
+      );
+    });
+
+    it('keeps an installed workflow disabled on a write of the configuration', async () => {
+      client.getInstalledWorkflowState.mockResolvedValue({
+        workflowId: WORKFLOW_DOCUMENT_ID,
+        spaceId: DEFAULT_SPACE,
+        definitionId: null,
+        templateValues: { intervalMinutes: 360 },
+        documentVersion: 1,
+      });
+      workflowsManagement.getWorkflow.mockResolvedValue({ enabled: false, valid: true });
+
+      const result = await service.reconcile({
+        aiIndexId: 'orders',
+        spaceId: DEFAULT_SPACE,
+        feedbackAnalysis: { enabled: true, schedule: { interval: '6h' } },
+        paused: true,
+        request,
+      });
+
+      expect(result).toStrictEqual({ installed: false });
+      expect(workflowsManagement.updateWorkflow).toHaveBeenCalledWith(
+        WORKFLOW_DOCUMENT_ID,
+        { enabled: false },
+        DEFAULT_SPACE,
+        request
+      );
+    });
+
+    it('does not enable a workflow disabled outside the page, or an invalid one, when not paused', async () => {
+      client.getInstalledWorkflowState.mockResolvedValue({
+        workflowId: WORKFLOW_DOCUMENT_ID,
+        spaceId: DEFAULT_SPACE,
+        definitionId: null,
+        templateValues: { intervalMinutes: 360 },
+        documentVersion: 1,
+      });
+      workflowsManagement.getWorkflow.mockResolvedValue({ enabled: false, valid: false });
+
+      await service.reconcile({
+        aiIndexId: 'orders',
+        spaceId: DEFAULT_SPACE,
+        feedbackAnalysis: { enabled: true, schedule: { interval: '6h' } },
+        request,
+      });
+
+      expect(workflowsManagement.updateWorkflow).not.toHaveBeenCalled();
+    });
   });
 });

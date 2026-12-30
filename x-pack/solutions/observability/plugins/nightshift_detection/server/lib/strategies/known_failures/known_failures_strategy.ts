@@ -15,7 +15,8 @@ import { KnownFailuresGenerator } from './known_failures_generator';
 /**
  * Known failures: a knowledge indicator describes a failure the space already knows, and the
  * strategy reports when that failure starts happening more. One Alerting v2 rule per indicator
- * measures its per-minute count, normal level and latest change point; the generator judges them.
+ * counts its matches per minute; the generator rebuilds each indicator's history from the stored
+ * counts and judges it.
  */
 @injectable()
 export class KnownFailuresStrategy implements DetectionStrategy {
@@ -34,9 +35,8 @@ export class KnownFailuresStrategy implements DetectionStrategy {
   public readonly generator = new KnownFailuresGenerator();
 
   /**
-   * One rule per countable match knowledge indicator, on while its source is enabled. A STATS
-   * indicator, or one that is more than `FROM` and `WHERE` (`KEEP`, `DROP` and `SORT` aside), is only
-   * noted: skipping its source
+   * One rule per countable knowledge indicator, on while its source is enabled. An indicator that is
+   * more than `FROM` and `WHERE` (`KEEP`, `DROP` and `SORT` aside) is only noted: skipping its source
    * would freeze the source's other rules, so an edited indicator's old rule would never go.
    */
   public async resources({

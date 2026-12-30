@@ -18,7 +18,7 @@ const CONNECTORS = {
     provider: 'elastic',
     providerConfig: { model_id: 'anthropic-claude-4.6-sonnet' },
   },
-  'openrouter-openai-gpt-5-4': {
+  'llm-gateway-openai-gpt-5-4': {
     provider: 'openai',
     providerConfig: { model_id: 'openai/gpt-5.4' },
   },
@@ -26,9 +26,9 @@ const CONNECTORS = {
 
 describe('parseModelGroups', () => {
   it('splits, trims and drops empties', () => {
-    expect(parseModelGroups(' eis/openai-gpt-5.4 , , openrouter/openai-gpt-5.4 ')).toEqual([
+    expect(parseModelGroups(' eis/openai-gpt-5.4 , , llm-gateway/openai-gpt-5.4 ')).toEqual([
       'eis/openai-gpt-5.4',
-      'openrouter/openai-gpt-5.4',
+      'llm-gateway/openai-gpt-5.4',
     ]);
   });
 
@@ -40,7 +40,7 @@ describe('parseModelGroups', () => {
 
 describe('connectorMatchesModelGroup', () => {
   const eis = CONNECTORS['eis-openai-gpt-5-4'];
-  const openrouter = CONNECTORS['openrouter-openai-gpt-5-4'];
+  const llmGateway = CONNECTORS['llm-gateway-openai-gpt-5-4'];
 
   it('matches by connector id', () => {
     expect(connectorMatchesModelGroup('eis-openai-gpt-5-4', eis, 'eis-openai-gpt-5-4')).toBe(true);
@@ -51,25 +51,25 @@ describe('connectorMatchesModelGroup', () => {
     expect(connectorMatchesModelGroup('eis-openai-gpt-5-4', eis, 'eis/openai-gpt-5.4')).toBe(true);
   });
 
-  it('matches an openrouter/<provider>-<model> group to the slugified connector id', () => {
+  it('matches an llm-gateway/<provider>-<model> group to the slugified connector id', () => {
     expect(
       connectorMatchesModelGroup(
-        'openrouter-openai-gpt-5-4',
-        openrouter,
-        'openrouter/openai-gpt-5.4'
+        'llm-gateway-openai-gpt-5-4',
+        llmGateway,
+        'llm-gateway/openai-gpt-5.4'
       )
     ).toBe(true);
   });
 
-  it('matches a native openrouter id against providerConfig.model_id', () => {
+  it('matches a native model id against providerConfig.model_id', () => {
     expect(
-      connectorMatchesModelGroup('openrouter-openai-gpt-5-4', openrouter, 'openai/gpt-5.4')
+      connectorMatchesModelGroup('llm-gateway-openai-gpt-5-4', llmGateway, 'openai/gpt-5.4')
     ).toBe(true);
   });
 
   it('does not match an eis/ group against a non-EIS endpoint', () => {
     expect(
-      connectorMatchesModelGroup('openrouter-openai-gpt-5-4', openrouter, 'eis/openai/gpt-5.4')
+      connectorMatchesModelGroup('llm-gateway-openai-gpt-5-4', llmGateway, 'eis/openai/gpt-5.4')
     ).toBe(false);
   });
 

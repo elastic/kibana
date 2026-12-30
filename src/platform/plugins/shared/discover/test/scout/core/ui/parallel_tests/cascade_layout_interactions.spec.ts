@@ -10,11 +10,14 @@
 /**
  * Covers the ES|QL grouped ("cascade") layout's end-to-end UI interactions:
  * the layout renders with a group count, a row's context menu opens,
- * fullscreen works, documents within a group can be compared, and opting
- * out of / back into grouping (plus switching to classic mode) renders the
- * expected layout.
+ * fullscreen works, documents within a group can be compared (also in
+ * fullscreen, and the documents come back to their position afterwards), and
+ * opting out of / back into grouping (plus switching to classic mode) renders
+ * the expected layout.
  */
 
+import { euiSelectors } from '@kbn/scout';
+import type { Locator } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 import { selectors } from '@elastic/eui-test-helpers';
 import { spaceTest } from '../../../common/ui/fixtures';
@@ -117,32 +120,124 @@ spaceTest.describe(
           await expect(expandedRowGrid.rows).not.toHaveCount(0);
         });
 
-        await spaceTest.step('selected documents within a group can be compared', async () => {
-          const expandedRow = page.locator(`[id="${firstRowId}"]`);
-          const expandedRowGrid = page.components.dataGrid('docTable', expandedRow);
+        await spaceTest.step(
+          'selected documents within a group can be compared, also in fullscreen',
+          async () => {
+            const expandedRow = page.locator(`[id="${firstRowId}"]`);
+            const expandedRowGrid = page.components.dataGrid('docTable', expandedRow);
+            const fullScreenButton = expandedRow.getByTestId('dataGridFullScreenButton');
+            const fullScreenGrid = expandedRow.locator(
+              selectors.dataGrid.FULL_SCREEN_ROOT_SELECTOR
+            );
+            const comparisonGrid = expandedRow.locator(
+              '[data-test-subj="unifiedDataTableCompareDocuments"]'
+            );
+            const cascadeScrollContainer = page.testSubj.locator('dataCascadeScrollContainer');
+            const rowAt = (grid: Locator, index: number) =>
+              grid.locator(`${euiSelectors.dataGrid.ROW_SELECTOR}[data-index="${index}"]`);
+            // where a row sits, relative to the top of the cascade's scroll container
+            const getRowOffset = (row: Locator) =>
+              row.evaluate((element) => {
+                const container = element.closest('[data-test-subj="dataCascadeScrollContainer"]');
+                if (!container) {
+                  throw new Error('cascade scroll container not found');
+                }
+                return element.getBoundingClientRect().top - container.getBoundingClientRect().top;
+              });
 
-          // The cascade grid body renders rows with its own virtualizer, which doesn't set the
-          // `data-grid-visible-row-index` attribute `dataGrid.selectRow()` relies on, so the
-          // checkboxes are addressed through the `select` control column cells instead.
-          // Every `clientip` group in the fixture has at least 2 documents.
-          await expandedRowGrid.cell(0, 'select').locator('input[type="checkbox"]').check();
-          await expandedRowGrid.cell(1, 'select').locator('input[type="checkbox"]').check();
+            const openComparison = async () => {
+              await expandedRow.locator('[data-test-subj="unifiedDataTableSelectionBtn"]').click();
+              await expect(page.testSubj.locator('unifiedDataTableSelectionMenu')).toBeVisible();
+              await page.testSubj.click('unifiedDataTableCompareSelectedDocuments');
+              await expect(page.testSubj.locator('unifiedDataTableComparisonDisplay')).toHaveText(
+                'Comparing 2 results'
+              );
+            };
 
-          await expandedRow.locator('[data-test-subj="unifiedDataTableSelectionBtn"]').click();
-          await expect(page.testSubj.locator('unifiedDataTableSelectionMenu')).toBeVisible();
-          await page.testSubj.click('unifiedDataTableCompareSelectedDocuments');
+            // The cascade grid body renders rows with its own virtualizer, which doesn't set the
+            // `data-grid-visible-row-index` attribute `dataGrid.selectRow()` relies on, so the
+            // checkboxes are addressed through the `select` control column cells instead.
+            // Every `clientip` group in the fixture has at least 2 documents.
+            await expandedRowGrid.cell(0, 'select').locator('input[type="checkbox"]').check();
+            await expandedRowGrid.cell(1, 'select').locator('input[type="checkbox"]').check();
 
-          const comparisonGrid = expandedRow.locator(
-            '[data-test-subj="unifiedDataTableCompareDocuments"]'
-          );
-          await expect(comparisonGrid).toBeVisible();
-          await expect(page.testSubj.locator('unifiedDataTableComparisonDisplay')).toHaveText(
-            'Comparing 2 results'
-          );
+            // Scrolls the cascade a document and a half further into the group, a position the documents
+            // have to come back to once the comparison is left.
+            const documentRow = rowAt(expandedRowGrid.locator, 1);
+            const documentRowHeight = await documentRow.evaluate(
+              (row) => row.getBoundingClientRect().height
+            );
+            await cascadeScrollContainer.evaluate((container, distance) => {
+              container.scrollTop += distance;
+            }, documentRowHeight * 1.5);
+            const documentRowOffset = await getRowOffset(documentRow);
 
-          await dataGrid.exitComparisonMode();
-          await expect(expandedRowGrid.rows).not.toHaveCount(0);
-        });
+            // Leaving the comparison brings the documents back to the position they were left at.
+            const expectDocumentsRestored = async () => {
+              await expect(expandedRowGrid.rows).not.toHaveCount(0);
+              await expect(async () => {
+                expect(
+                  Math.abs((await getRowOffset(documentRow)) - documentRowOffset)
+                ).toBeLessThanOrEqual(1);
+              }).toPass();
+            };
+
+            // Entering the comparison from the scrolled group puts its first field right below the group's
+            // pinned header, where the documents were.
+            await openComparison();
+            await expect(comparisonGrid).toBeVisible();
+            const pinnedHeader = expandedRow.getByTestId('dataCascadeInlineStickyHeader');
+            await expect(async () => {
+              const headerBottom = await pinnedHeader.evaluate(
+                (header) => header.getBoundingClientRect().bottom
+              );
+              const firstFieldTop = await rowAt(comparisonGrid, 0).evaluate(
+                (row) => row.getBoundingClientRect().top
+              );
+              expect(firstFieldTop).toBeGreaterThanOrEqual(headerBottom - 1);
+            }).toPass();
+            await expect(rowAt(comparisonGrid, 0)).toBeInViewport();
+            await dataGrid.exitComparisonMode();
+            await expectDocumentsRestored();
+
+            // Entering the comparison keeps the grid in full screen, the comparison grid takes its place.
+            await fullScreenButton.click();
+            await expect(fullScreenGrid).toBeVisible();
+            await openComparison();
+            await expect(comparisonGrid.and(fullScreenGrid)).toBeVisible();
+            // The comparison grid is rendered through the cascade's connected custom body, so it has no
+            // inner virtualized (scrolling) container of its own: only the cascade scrolls.
+            await expect(
+              comparisonGrid.locator('[data-test-subj="discoverCascadeComparisonGridBody"]')
+            ).toBeVisible();
+            await expect(comparisonGrid.locator('.euiDataGrid__virtualized')).toHaveCount(0);
+            await expect(rowAt(comparisonGrid, 0)).toBeInViewport();
+
+            await fullScreenButton.click();
+            await expect(fullScreenGrid).toBeHidden();
+            await expect(comparisonGrid).toBeVisible();
+
+            // The field rows render through that body, and every one of them is reachable by
+            // scrolling the cascade itself: scrolling the cascade to the bottom edge of the
+            // comparison grid brings its last field row into view.
+            const comparisonFieldCount = await dataGrid.getComparisonFieldCount();
+            expect(comparisonFieldCount).toBeGreaterThan(1);
+            await expect(async () => {
+              await comparisonGrid.evaluate((grid) => {
+                const container = grid.closest('[data-test-subj="dataCascadeScrollContainer"]');
+                if (!container) {
+                  throw new Error('cascade scroll container not found');
+                }
+                container.scrollTop +=
+                  grid.getBoundingClientRect().bottom - container.getBoundingClientRect().bottom;
+              });
+              await expect(rowAt(comparisonGrid, comparisonFieldCount - 1)).toBeInViewport();
+            }).toPass();
+
+            await dataGrid.exitComparisonMode();
+            await expectDocumentsRestored();
+          }
+        );
 
         await spaceTest.step('opting out of grouping shows the flat doc table', async () => {
           await page.testSubj.click('discoverEnableCascadeLayoutSwitch');

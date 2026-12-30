@@ -10,7 +10,7 @@
 import type { WebDriver, WebElement } from 'selenium-webdriver';
 import { By, until } from 'selenium-webdriver';
 
-import { delay } from '@kbn/test-jest-helpers';
+import { setTimeout as delay } from 'timers/promises';
 import type { Browsers } from './remote/browsers';
 import type { FtrProviderContext } from './ftr_provider_context';
 import { WebElementWrapper } from './web_element_wrapper';
@@ -551,6 +551,14 @@ export class FindService extends FtrService {
   ) {
     this.log.debug(`Find.waitForElementHidden with timeout=${timeout}`);
     await this.driver.wait(until.elementIsNotVisible(element._webElement), timeout);
+  }
+
+  public async waitForElementVisible(
+    element: WebElementWrapper,
+    timeout: number = this.defaultFindTimeout
+  ) {
+    this.log.debug(`Find.waitForElementVisible with timeout=${timeout}`);
+    await this.driver.wait(until.elementIsVisible(element._webElement), timeout);
   }
 
   private async _withTimeout(timeout: number) {

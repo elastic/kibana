@@ -205,19 +205,19 @@ This step is required to use OAuth for authentication between Elastic and {{sn}}
 
 1. Use [OpenSSL](https://www.openssl.org/docs/man1.0.2/man1/genrsa.md) to generate an RSA private key.
 
-    * To create a private key with a password, use the `passout` option. For example:
+    * To create a private key with a password, use the `-aes256` option. OpenSSL will prompt you for a password. For example:
 
         ```sh
-        openssl genrsa -passout pass:foobar -out example-private-key-with-password.pem 3072
+        openssl genrsa -aes256 -out example-private-key.pem 3072
         ```
 
-    * To create a private key without a password, omit the `passout` option. For example:
+    * To create a private key without a password, omit the `-aes256` option. For example:
 
         ```sh
         openssl genrsa -out example-private-key.pem 3072
         ```
 
-2. Use [OpenSSL](https://www.openssl.org/docs/man1.0.2/man1/req.md) to generate the matching public key:
+2. Use [OpenSSL](https://www.openssl.org/docs/man1.0.2/man1/req.md) to generate the matching public key. If your private key has a password, OpenSSL prompts you for it:
 
     ```sh
     openssl req -new -x509 -key example-private-key.pem -out example-sn-cert.pem -days 360

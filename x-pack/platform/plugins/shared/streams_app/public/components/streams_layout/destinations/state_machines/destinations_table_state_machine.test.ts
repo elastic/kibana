@@ -12,6 +12,7 @@ import { EMPTY } from 'rxjs';
 import { createActor, waitFor, type Actor } from 'xstate';
 import { createDefaultUnit } from '../../../../services/unit_repository';
 import type { DestinationApiKeyGenerationDeps } from '../destination_api_keys';
+import { EMPTY_DESTINATION_CREATION_FORM } from '../types';
 import { destinationsTableStateMachine } from './destinations_table_state_machine';
 
 type TableActor = Actor<typeof destinationsTableStateMachine>;
@@ -87,6 +88,41 @@ describe('destinationsTableStateMachine', () => {
     await waitFor(actor, (snapshot) => snapshot.matches('failed'));
     expect(actor.getSnapshot().context.pendingSecrets).toBeUndefined();
     expect(actor.getSnapshot().context.error).toBeUndefined();
+  });
+
+  it.each([
+    [
+      'supplyingConfiguration',
+      'is refused by Kibana',
+      Object.assign(new Error('Missing privileges'), {
+        name: 'HttpFetchError',
+        request: {},
+        body: { statusCode: 403, message: 'Missing privileges' },
+      }),
+    ],
+    ['failed', 'gets no answer', new Error('Failed to fetch')],
+  ] as const)('sends the create form to %s when the save %s', async (configuring, _, error) => {
+    persist.mockRejectedValueOnce(error);
+    const { destinationsRef } = actor.getSnapshot().context;
+    destinationsRef.send({ type: 'modal.openCreate' });
+    destinationsRef.send({
+      type: 'destination.create',
+      formData: {
+        ...EMPTY_DESTINATION_CREATION_FORM,
+        storageKind: 'external_storage',
+        destinationName: 'Archive',
+        s3: {
+          region: 'eu-west-1',
+          bucket: 'demo',
+          prefix: '',
+          accessKeyId: 'a',
+          secretAccessKey: 'b',
+        },
+      },
+    });
+
+    await waitFor(actor, (snapshot) => snapshot.matches('failed'));
+    expect(destinationsRef.getSnapshot().matches({ configuring })).toBe(true);
   });
 
   it('stores the error when a reload after a failed create fails', async () => {

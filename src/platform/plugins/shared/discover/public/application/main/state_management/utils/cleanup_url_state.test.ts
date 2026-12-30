@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { createMemoryHistory } from 'history';
 import { type AppStateUrl, cleanupUrlState, clearOutdatedTabUrlState } from './cleanup_url_state';
 import { createDiscoverServicesMock } from '../../../../__mocks__/services';

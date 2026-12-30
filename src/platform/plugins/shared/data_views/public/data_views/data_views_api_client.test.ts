@@ -32,6 +32,18 @@ describe('IndexPatternsApiClient', () => {
     );
   });
 
+  test('uses the fixed read endpoint for user-created data views', async () => {
+    fetchSpy.mockResolvedValue({ body: { result: true } });
+
+    await expect(indexPatternsApiClient.hasUserDataView()).resolves.toBe(true);
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/index_patterns/has_user_index_pattern',
+      expect.objectContaining({ asResponse: true, version: '1' })
+    );
+    expect(postSpy).not.toHaveBeenCalled();
+  });
+
   test('uses the right URI to fetch fields for wildcard', async function () {
     await indexPatternsApiClient.getFieldsForWildcard({ pattern: 'blah', allowHidden: false });
 

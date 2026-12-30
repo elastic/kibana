@@ -41,7 +41,6 @@
     "requiredBundles": [
       "esUiShared",
       "fleet",
-      "kibanaUtils",
       "kibanaReact",
       "lens",
       "cases"

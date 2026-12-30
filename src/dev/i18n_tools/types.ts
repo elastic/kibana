@@ -30,9 +30,15 @@ export interface I18nCheckTaskContext {
   taskReporter: TaskReporter;
 }
 
+export interface PathOverride {
+  untrackedCheck?: 'skip';
+  extraction?: 'skip' | 'extract';
+  reason: string;
+}
+
 export interface I18nConfig {
   paths: Record<string, string[]>;
-  exclude: string[];
+  pathOverrides: Record<string, PathOverride>;
   translations: string[];
   prefix?: string;
 }

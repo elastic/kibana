@@ -62,21 +62,6 @@ export interface CellDecorationCapabilities {
   defaultFillMode?: CellDecorationFillMode;
 }
 
-const numericLabel = () =>
-  i18n.translate('xpack.lens.table.cellDecoration.requirement.numeric', {
-    defaultMessage: 'numeric columns',
-  });
-
-const bucketedLabel = () =>
-  i18n.translate('xpack.lens.table.cellDecoration.requirement.bucketed', {
-    defaultMessage: 'bucketed columns',
-  });
-
-const COLUMN_KIND_LABEL: Record<ColumnKind, () => string> = {
-  numeric: numericLabel,
-  bucketed: bucketedLabel,
-};
-
 /**
  * The cell-decoration capability registry, keyed by stored `colorMode` value.
  */
@@ -173,23 +158,6 @@ export function getUnsupportedAlignmentReason(
       alignment: ALIGNMENT_LABEL[alignment](),
       decoration: getCellDecorationLabel(mode),
     },
-  });
-}
-
-/**
- * Human-readable reason a decoration cannot be applied to the current column
- * kind, or `undefined` when it can. Used as a disabled option's tooltip.
- */
-export function getUnsupportedColumnKindReason(
-  mode: ColumnCellDecorationMode,
-  columnKind: ColumnKind
-): string | undefined {
-  if (isColumnKindSupported(mode, columnKind)) return undefined;
-  const { supportedColumnKinds } = getCellDecorationCapabilities(mode);
-  const supportedLabel = supportedColumnKinds.map((kind) => COLUMN_KIND_LABEL[kind]()).join(', ');
-  return i18n.translate('xpack.lens.table.cellDecoration.columnKindUnsupported', {
-    defaultMessage: 'The {decoration} cell decoration is only supported for {supported}.',
-    values: { decoration: getCellDecorationLabel(mode), supported: supportedLabel },
   });
 }
 

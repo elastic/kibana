@@ -109,6 +109,7 @@ apiTest.describe(
       expect(typeof publicConfig.cloud_id).toBe('string');
       expect(typeof publicConfig.license_level).toBe('string');
       expect(Array.isArray(publicConfig.output.hosts)).toBe(true);
+      expect(publicConfig.output.api_key).toBe('********');
 
       const kibanaUrl = publicConfig.monitors[0].streams[0].fields.kibanaUrl;
       expect(typeof kibanaUrl).toBe('string');
@@ -181,6 +182,7 @@ apiTest.describe(
       expect(typeof publicConfig.cloud_id).toBe('string');
       expect(typeof publicConfig.license_level).toBe('string');
       expect(Array.isArray(publicConfig.output.hosts)).toBe(true);
+      expect(publicConfig.output.api_key).toBe('********');
 
       const kibanaUrl = publicConfig.monitors[0].streams[0].fields.kibanaUrl;
       expect(typeof kibanaUrl).toBe('string');

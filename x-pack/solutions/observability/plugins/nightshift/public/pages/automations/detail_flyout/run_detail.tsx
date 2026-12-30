@@ -6,9 +6,12 @@
  */
 
 import React from 'react';
+import { getEbtProps } from '@kbn/ebt-click';
 import {
   EuiButton,
   EuiDescriptionList,
+  EuiDescriptionListDescription,
+  EuiDescriptionListTitle,
   EuiFlexGroup,
   EuiFlexItem,
   EuiFlyoutBody,
@@ -21,8 +24,11 @@ import type { SerializedStyles } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
 import moment from 'moment';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
+import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
+import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
 import { getNightshiftInvestigationPath } from '../../../common/url_params';
 import { useKibana } from '../../../hooks/use_kibana';
+import { SlackDeliveryStatus } from '../../../components/entities/investigation/slack_delivery_status';
 import { SectionHeader } from '../flyouts/form/section_header';
 import { getRunSourceLabel, RunStatusIndicator, type Run } from './run_history';
 
@@ -38,6 +44,12 @@ const getSkipReasonDescription = ({ skipReason, dailyLimit }: Run) => {
       defaultMessage:
         'Daily trigger limit of {limit} was already reached, so this trigger did not start a run.',
       values: { limit: dailyLimit ?? '—' },
+    });
+  }
+  if (skipReason === 'message_filter') {
+    return i18n.translate('xpack.nightshift.automations.detail.messageFilterReason', {
+      defaultMessage:
+        'The Slack message did not match the regex message filter, so this trigger did not start a run.',
     });
   }
   if (skipReason === 'no_open_investigation') {
@@ -103,6 +115,7 @@ const formatStarted = (value: string) => `${formatDate(value)} (${moment(value).
 const DETAIL_COLUMN_WIDTHS: [string, string] = ['auto', 'minmax(0, 1fr)'];
 
 const DETAIL_VALUE_PROPS = { css: { overflowWrap: 'anywhere' } } as const;
+const FIRST_RECEIPT_WINDOW_MS = 30_000;
 
 const OpenInvestigationButton = ({ investigationId }: { investigationId: string }) => {
   const { application } = useKibana().services;
@@ -110,12 +123,41 @@ const OpenInvestigationButton = ({ investigationId }: { investigationId: string 
     <EuiButton
       size="s"
       data-test-subj="automationRunOpenInvestigation"
+      {...getEbtProps({
+        action: NIGHTSHIFT_EBT_ACTIONS.VIEW_INVESTIGATION,
+        element: NIGHTSHIFT_EBT_ELEMENTS.AUTOMATIONS_DETAIL_FLYOUT,
+      })}
       href={application.getUrlForApp(NIGHTSHIFT_APP_ID, {
         path: getNightshiftInvestigationPath(investigationId),
       })}
     >
       {labels.investigation}
     </EuiButton>
+  );
+};
+
+const RunSlackDeliveryStatus = ({
+  investigationId,
+  investigationExecutionId,
+  startedAt,
+  finishedAt,
+}: Run) => {
+  const { application, http, nightshiftInvestigations } = useKibana().services;
+  if (!investigationId || !investigationExecutionId || !nightshiftInvestigations) return null;
+  const { canManageAndConfigure } = getNightshiftCapabilities(application.capabilities.nightshift);
+  return (
+    <SlackDeliveryStatus
+      http={http}
+      investigationsClient={nightshiftInvestigations.investigationsClient}
+      investigationId={investigationId}
+      executionId={investigationExecutionId}
+      firstReceiptPollUntil={Date.parse(finishedAt ?? startedAt) + FIRST_RECEIPT_WINDOW_MS}
+      settingsHref={
+        canManageAndConfigure
+          ? application.getUrlForApp(NIGHTSHIFT_APP_ID, { path: '/settings/general' })
+          : undefined
+      }
+    />
   );
 };
 
@@ -184,8 +226,8 @@ export const RunDetail = ({
               type="column"
               data-test-subj="automationRunDetails"
               columnWidths={DETAIL_COLUMN_WIDTHS}
-              descriptionProps={DETAIL_VALUE_PROPS}
-              listItems={[
+            >
+              {[
                 { title: labels.source, description: getRunSourceLabel(run) },
                 ...getRunAsItems(run),
                 { title: labels.message, description: run.message ?? '—' },
@@ -199,8 +241,16 @@ export const RunDetail = ({
                   description: run.finishedAt ? formatDate(run.finishedAt) : '—',
                 },
                 { title: labels.automation, description: automationName },
-              ]}
-            />
+              ].map(({ title, description }) => (
+                <React.Fragment key={title}>
+                  <EuiDescriptionListTitle>{title}</EuiDescriptionListTitle>
+                  <EuiDescriptionListDescription {...DETAIL_VALUE_PROPS}>
+                    {description}
+                  </EuiDescriptionListDescription>
+                </React.Fragment>
+              ))}
+              <RunSlackDeliveryStatus {...run} />
+            </EuiDescriptionList>
             {run.investigationId && (
               <>
                 <EuiHorizontalRule margin="m" />

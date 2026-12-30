@@ -254,4 +254,60 @@ export class RuleEventsSignalStore implements DetectionSignalStore {
 
     return history;
   }
+
+  /** Reads the newest signal of each series of the space, newest first. */
+  public async readNewest({
+    spaceId,
+    limit,
+    abortSignal,
+  }: {
+    spaceId: string;
+    limit: number;
+    abortSignal?: AbortSignal;
+  }): Promise<DetectionSignal[]> {
+    const response = await this.esClient.search(
+      {
+        index: ALERT_EVENTS_DATA_STREAM,
+        size: limit,
+        allow_partial_search_results: false,
+        query: {
+          bool: {
+            filter: [
+              { term: { type: 'signal' } },
+              { term: { source: DETECTION_SIGNAL_SOURCE } },
+              { term: { space_id: spaceId } },
+            ],
+          },
+        },
+        // One hit per series, so `limit` spans that many series; it also drops the copies a window
+        // re-read after a crash writes. A tick writes one signal per minute of a series, all with
+        // its schedule time, so the bucket start picks the newest minute. `data` is `flattened`, so
+        // it sorts as a string: epoch milliseconds keep the same length, so that is numeric order.
+        collapse: { field: 'group_hash' },
+        sort: [
+          { scheduled_timestamp: 'desc' },
+          { 'data.bucket_start': 'desc' },
+          { group_hash: 'asc' },
+        ],
+      },
+      { signal: abortSignal }
+    );
+
+    const signals: DetectionSignal[] = [];
+    let skipped = 0;
+    for (const hit of response.hits.hits) {
+      const parsed = storedDetectionSignalSchema.safeParse(hit._source);
+      if (parsed.success) {
+        signals.push(parsed.data);
+      } else {
+        skipped += 1;
+      }
+    }
+
+    if (skipped > 0) {
+      this.logger.warn(`Skipped ${skipped} newest signals in [${spaceId}] that do not parse`);
+    }
+
+    return signals;
+  }
 }

@@ -20,5 +20,12 @@ export {
 } from './routes/request_schemas';
 export { toSecretsErrorResponse } from './routes/secrets_error_response';
 export type { SecretsConfig } from './config';
+export type { SecretAuditWorkload } from './audit/secret_audit_log';
 export type { SecretsClient } from './client/types';
-export type { GetSecretsClientParams, SecretsPluginSetup, SecretsPluginStart } from './types';
+export type { ResolvedSecrets, SecretsResolver, UnreadableSecret } from './resolver/types';
+export type {
+  GetSecretsClientParams,
+  GetSecretsResolverParams,
+  SecretsPluginSetup,
+  SecretsPluginStart,
+} from './types';

@@ -561,4 +561,95 @@ describe('ManualInstructions', () => {
       ]);
     });
   });
+
+  describe('With isFips', () => {
+    const result = ManualInstructions({
+      apiKey: 'APIKEY',
+      fleetServerHost: 'https://testhost',
+      agentVersion: '9.0.0',
+      isFips: true,
+    });
+
+    it('should download the FIPS package for linux_x86_64 and cd into the regular folder', () => {
+      expect(result.linux_x86_64.split('\n')).toEqual([
+        'curl -L -O https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-linux-x86_64.tar.gz ',
+        'tar xzvf elastic-agent-fips-9.0.0-linux-x86_64.tar.gz',
+        'cd elastic-agent-9.0.0-linux-x86_64',
+        'sudo ./elastic-agent install --url=https://testhost --enrollment-token=APIKEY',
+      ]);
+    });
+
+    it('should download the FIPS package for mac_aarch64 and cd into the regular folder', () => {
+      expect(result.mac_aarch64.split('\n')).toEqual([
+        'curl -L -O https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-darwin-aarch64.tar.gz ',
+        'tar xzvf elastic-agent-fips-9.0.0-darwin-aarch64.tar.gz',
+        'cd elastic-agent-9.0.0-darwin-aarch64',
+        'sudo ./elastic-agent install --url=https://testhost --enrollment-token=APIKEY',
+      ]);
+    });
+
+    it('should download the FIPS package for windows_arm64 and cd into the regular folder', () => {
+      expect(result.windows_arm64.split('\n')).toEqual([
+        "$ProgressPreference = 'SilentlyContinue'",
+        'Invoke-WebRequest -Uri https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-windows-arm64.zip -OutFile elastic-agent-fips-9.0.0-windows-arm64.zip ',
+        'Expand-Archive .\\elastic-agent-fips-9.0.0-windows-arm64.zip -DestinationPath .',
+        'cd elastic-agent-9.0.0-windows-arm64',
+        '.\\elastic-agent.exe install --url=https://testhost --enrollment-token=APIKEY',
+      ]);
+    });
+  });
+
+  describe('With isFips and showInstallServers', () => {
+    const result = ManualInstructions({
+      apiKey: 'APIKEY',
+      fleetServerHost: 'https://testhost',
+      agentVersion: '9.0.0',
+      showInstallServers: true,
+      isFips: true,
+    });
+
+    it('should keep --install-servers with the FIPS package for linux_x86_64', () => {
+      expect(result.linux_x86_64.split('\n')).toEqual([
+        'curl -L -O https://artifacts.elastic.co/downloads/beats/elastic-agent/elastic-agent-fips-9.0.0-linux-x86_64.tar.gz ',
+        'tar xzvf elastic-agent-fips-9.0.0-linux-x86_64.tar.gz',
+        'cd elastic-agent-9.0.0-linux-x86_64',
+        'sudo ./elastic-agent install --url=https://testhost --enrollment-token=APIKEY --install-servers',
+      ]);
+    });
+  });
+
+  describe('With isFips, downloadSource and downloadSourceProxy', () => {
+    const result = ManualInstructions({
+      apiKey: 'APIKEY',
+      fleetServerHost: 'https://testhost',
+      agentVersion: '9.0.0',
+      downloadSource: {
+        name: 'ds',
+        host: 'http://localregistry.co',
+        proxy_id: 'ds_id',
+      } as any,
+      downloadSourceProxy: {
+        id: 'ds_id',
+        name: 'ds-proxy',
+        url: 'http://ds-proxy',
+      } as any,
+      isFips: true,
+    });
+
+    it('should download the FIPS package from the custom source for linux_aarch64', () => {
+      expect(result.linux_aarch64.split('\n')).toEqual([
+        'curl -L -O http://localregistry.co/beats/elastic-agent/elastic-agent-fips-9.0.0-linux-arm64.tar.gz --proxy http://ds-proxy',
+        'tar xzvf elastic-agent-fips-9.0.0-linux-arm64.tar.gz',
+        'cd elastic-agent-9.0.0-linux-arm64',
+        'sudo ./elastic-agent install --url=https://testhost --enrollment-token=APIKEY',
+      ]);
+    });
+
+    it('should download the FIPS package from the custom source for windows', () => {
+      expect(result.windows.split('\n').slice(1, 3)).toEqual([
+        'Invoke-WebRequest -Uri http://localregistry.co/beats/elastic-agent/elastic-agent-fips-9.0.0-windows-x86_64.zip -OutFile elastic-agent-fips-9.0.0-windows-x86_64.zip -Proxy "http://ds-proxy"',
+        'Expand-Archive .\\elastic-agent-fips-9.0.0-windows-x86_64.zip -DestinationPath .',
+      ]);
+    });
+  });
 });

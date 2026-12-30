@@ -22,11 +22,16 @@ import { i18n } from '@kbn/i18n';
 import { useUiSetting } from '@kbn/kibana-react-plugin/public';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
 import { WORKFLOWS_UI_SHOW_EXECUTOR_SETTING_ID } from '@kbn/workflows/common/constants';
-import { ServiceAccountName } from '../../../entities/service_accounts';
 import { executedByFallbackLabel, getExecutedByLabel } from '../../../entities/user_profiles';
 import { useKibana } from '../../../hooks/use_kibana';
 import { formatDuration } from '../../../shared/lib/format_duration';
 import { getStatusLabel } from '../../../shared/translations/status_translations';
+import {
+  getRunAsTitle,
+  RunIdentityName,
+  scheduleStarter,
+  startedByLabel,
+} from '../../../shared/ui/execution_identity';
 import { getExecutionStatusIcon } from '../../../shared/ui/status_badge';
 import type { FailedStepPosition } from '../lib/get_failed_step_position';
 
@@ -35,13 +40,6 @@ const i18nTexts = {
   executionTime: i18n.translate('workflows.executionFlyout.executionTime', {
     defaultMessage: 'Execution time',
   }),
-  executedBy: i18n.translate('workflows.executionFlyout.executedBy', {
-    defaultMessage: 'Triggered by',
-  }),
-  runAs: i18n.translate('workflows.executionFlyout.runAs', { defaultMessage: 'Run as' }),
-  runAsInherited: i18n.translate('workflows.execution.inheritedRunAsLabel', {
-    defaultMessage: 'Run as (inherited from parent)',
-  }),
 };
 
 interface ExecutionResultCardProps {
@@ -49,6 +47,7 @@ interface ExecutionResultCardProps {
   failedPosition: FailedStepPosition | null;
   /** Set when the run is paused on waitForInput. Result links to that step. */
   waitingStepExecutionId?: string;
+  isBreakpointPause?: boolean;
   onFocusFailedStep: (stepExecutionId: string) => void;
 }
 
@@ -57,6 +56,7 @@ export const ExecutionResultCard = ({
   workflowExecution,
   failedPosition,
   waitingStepExecutionId,
+  isBreakpointPause = false,
   onFocusFailedStep,
 }: ExecutionResultCardProps) => {
   const { euiTheme } = useEuiTheme();
@@ -74,9 +74,8 @@ export const ExecutionResultCard = ({
         executedByFallbackLabel(executedByValue, showUnresolvedExecutors)
       )
     : undefined;
-  const executedByDisplay = resolvedExecutedBy || '-';
+  const executedByDisplay = scheduleStarter(workflowExecution) || resolvedExecutedBy || '-';
   const { effectiveIdentity } = workflowExecution;
-  const showRunAs = effectiveIdentity?.type === 'service_account';
   const cellCss = {
     display: 'flex',
     flexDirection: 'column' as const,
@@ -105,7 +104,7 @@ export const ExecutionResultCard = ({
       <div
         css={{
           display: 'grid',
-          gridTemplateColumns: `repeat(${showRunAs ? 2 : 3}, minmax(0, 1fr))`,
+          gridTemplateColumns: `repeat(${effectiveIdentity ? 2 : 3}, minmax(0, 1fr))`,
           rowGap: '12px',
           marginInline: '-8px',
           overflow: 'hidden',
@@ -162,9 +161,13 @@ export const ExecutionResultCard = ({
                     textDecoration: 'underline',
                   }}
                 >
-                  {i18n.translate('workflows.executionFlyout.result.provideActionLinkText', {
-                    defaultMessage: 'Provide action',
-                  })}
+                  {isBreakpointPause
+                    ? i18n.translate('workflows.executionFlyout.result.pausedAtBreakpointText', {
+                        defaultMessage: 'Paused at breakpoint',
+                      })
+                    : i18n.translate('workflows.executionFlyout.result.provideActionLinkText', {
+                        defaultMessage: 'Provide action',
+                      })}
                 </EuiLink>
               ) : (
                 <EuiText
@@ -202,7 +205,7 @@ export const ExecutionResultCard = ({
 
         <div css={cellCss} data-test-subj="workflowExecutionFlyoutExecutedBy">
           <EuiText size="s" color="subdued" css={{ fontWeight: 500, fontSize: '12px' }}>
-            {i18nTexts.executedBy}
+            {startedByLabel}
           </EuiText>
           <EuiFlexGroup
             gutterSize="xs"
@@ -226,7 +229,7 @@ export const ExecutionResultCard = ({
                 </EuiText>
               </EuiToolTip>
             </EuiFlexItem>
-            {resolvedExecutedBy ? (
+            {resolvedExecutedBy && executedByValue ? (
               <EuiFlexItem grow={false}>
                 <EuiCopy textToCopy={executedByValue}>
                   {(copy) => {
@@ -252,13 +255,13 @@ export const ExecutionResultCard = ({
           </EuiFlexGroup>
         </div>
 
-        {effectiveIdentity?.type === 'service_account' && (
+        {effectiveIdentity && (
           <div css={cellCss} data-test-subj="workflowExecutionFlyoutRunAs">
             <EuiText size="s" color="subdued" css={{ fontWeight: 500, fontSize: '12px' }}>
-              {effectiveIdentity.inheritedFrom ? i18nTexts.runAsInherited : i18nTexts.runAs}
+              {getRunAsTitle(effectiveIdentity)}
             </EuiText>
             <EuiText size="s" css={{ fontWeight: 600, fontSize: '12px', minWidth: 0 }}>
-              <ServiceAccountName id={effectiveIdentity.id} />
+              <RunIdentityName identity={effectiveIdentity} showExecutor={showExecutor} />
             </EuiText>
           </div>
         )}

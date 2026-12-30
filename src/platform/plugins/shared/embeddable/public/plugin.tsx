@@ -15,7 +15,7 @@ import type {
   Plugin,
   PublicAppInfo,
 } from '@kbn/core/public';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { EmbeddableStateTransfer } from './state_transfer';
 import { setKibanaServices } from './kibana_services';
 import { registerEmbeddablePublicDefinition } from './react_embeddable_system';

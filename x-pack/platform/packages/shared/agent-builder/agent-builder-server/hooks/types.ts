@@ -79,6 +79,11 @@ export interface AfterExecutionHookContext extends AgentHookContextBase {
   /** Connector used by this execution, which may differ from a folded pending round's connector. */
   connectorId?: string;
   agentConfiguration: AgentConfiguration;
+  /**
+   * Ids of the agent's AI indices the run's user could write memories to when the run started.
+   * Absent or empty when there are none, such as when memory tools are off.
+   */
+  memoryWritableAiIndexIds?: string[];
 }
 
 export interface HookContextByLifecycle {

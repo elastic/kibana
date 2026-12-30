@@ -12,6 +12,7 @@ import {
   resolveWrittenDetectionsInputSchema,
   resolveWrittenDetectionsOutputSchema,
 } from '../../../common/workflows/steps/resolve_written_detections';
+import { significantEventsIcon } from './significant_events_icon';
 
 export const resolveWrittenDetectionsPublicStepDefinition = createPublicStepDefinition({
   id: 'significantEvents.resolveWrittenDetections',
@@ -28,4 +29,5 @@ export const resolveWrittenDetectionsPublicStepDefinition = createPublicStepDefi
   ),
   inputSchema: resolveWrittenDetectionsInputSchema,
   outputSchema: resolveWrittenDetectionsOutputSchema,
+  icon: significantEventsIcon,
 });

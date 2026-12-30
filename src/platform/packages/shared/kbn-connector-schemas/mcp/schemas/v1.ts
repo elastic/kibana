@@ -105,5 +105,9 @@ export const CallToolRequestSchema = lazySchema(() =>
   z.object({
     name: z.string(),
     arguments: z.record(z.string(), z.any()).optional(),
+    /**
+     * Sends the metadata that Kibana attached to the call, like the workflow run, as `_meta`.
+     */
+    includeMetadata: z.boolean().optional(),
   })
 );

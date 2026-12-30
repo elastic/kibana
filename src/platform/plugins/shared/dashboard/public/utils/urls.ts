@@ -13,7 +13,6 @@ export const DASHBOARD_STATE_STORAGE_KEY = '_a';
 export const GLOBAL_STATE_STORAGE_KEY = '_g';
 export const CREATE_NEW_DASHBOARD_URL = '/create';
 export const VIEW_DASHBOARD_URL = '/view';
-export const PRINT_DASHBOARD_URL = '/print';
 
 export const getFullPath = (aliasId?: string, id?: string) =>
   `/app/dashboards#${createDashboardEditUrl(aliasId || id)}`;

@@ -83,6 +83,11 @@ const computedFields: Record<string, RuntimeField> = {
     script: { source: "emit('')" },
     customLabel: i18n.REASON_FIELD_LABEL,
   },
+  grouping: {
+    type: 'keyword',
+    script: { source: "emit('')" },
+    customLabel: i18n.GROUPING_FIELD_LABEL,
+  },
 };
 
 const keywordFieldSpec = (name: string): FieldSpec => ({

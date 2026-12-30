@@ -39,12 +39,18 @@ export class AddToCaseModal {
     await this.caseSelectButton(caseId).click();
   }
 
-  async createCase(title: string, description: string): Promise<void> {
+  async createCase(title: string, description: string, tag: string): Promise<void> {
     await expect(this.modal).toBeVisible();
     await this.createCaseButton.click();
     await expect(this.createCaseFlyout).toBeVisible();
     await this.createCaseTitleInput.fill(title);
     await this.createCaseDescriptionInput.fill(description);
+    const tagInput = this.page.testSubj.locator('caseTags').getByRole('combobox');
+    await tagInput.fill(tag);
+    await tagInput.press('Enter');
+    await expect(
+      this.page.testSubj.locator('caseTags').getByText(tag, { exact: true })
+    ).toBeVisible();
     await this.createCaseSubmitButton.click();
   }
 }

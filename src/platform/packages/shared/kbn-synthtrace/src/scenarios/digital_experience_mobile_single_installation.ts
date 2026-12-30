@@ -17,6 +17,7 @@
  * The device is a Pixel 8 or an iPhone 15 Pro, picked by the seed; `platform` forces one.
  *
  * Scenario options: those of `digital_experience_mobile` (platform, withManualSpans, scale, seed).
+ * The installation keeps its schedule, so `trafficCurve` has no effect.
  *
  * Run:
  *   node scripts/synthtrace digital_experience_mobile_single_installation --from=now-6h --to=now

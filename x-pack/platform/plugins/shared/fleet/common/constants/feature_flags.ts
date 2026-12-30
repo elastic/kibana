@@ -25,3 +25,12 @@ export const ENABLE_OTLP_OUTPUT_FLAG = 'fleet.enableOtlpOutput';
  * agent policy, so version-specific policy code paths are exercised by default. Fallback is false.
  */
 export const ENABLE_SENTINEL_POLICY_VERSION_FLAG = 'fleet.enableSentinelPolicyVersion';
+
+/**
+ * LaunchDarkly flag that gates the portable Add integration modal, the new integrations catalogue
+ * inside it, and the install wizard built in that modal. Fallback is false: the existing
+ * Integrations browse page stays the default.
+ *
+ * Remove this flag when the new catalogue becomes the default and the old browse page is removed.
+ */
+export const ENABLE_PORTABLE_ADD_INTEGRATIONS_FLAG = 'fleet.enablePortableAddIntegrations';

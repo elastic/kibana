@@ -1,0 +1,622 @@
+{
+  "components": {
+    "securitySchemes": {
+      "OtxApiKey": {
+        "in": "header",
+        "name": "X-OTX-API-KEY",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "title": "LevelBlue External API documentation"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/indicators/IPv4/{ip}/{section}": {
+      "get": {
+        "operationId": "api_v1_indicators_IPv4__ip___section__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ip",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "section",
+            "required": true,
+            "schema": {
+              "enum": [
+                "general",
+                "reputation",
+                "geo",
+                "malware",
+                "url_list",
+                "passive_dns"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/indicators/IPv6/{ip}/{section}": {
+      "get": {
+        "operationId": "api_v1_indicators_IPv6__ip___section__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ip",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "section",
+            "required": true,
+            "schema": {
+              "enum": [
+                "general",
+                "reputation",
+                "geo",
+                "malware",
+                "url_list",
+                "passive_dns"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/indicators/domain/{domain}/{section}": {
+      "get": {
+        "operationId": "api_v1_indicators_domain__domain___section__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "domain",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "section",
+            "required": true,
+            "schema": {
+              "enum": [
+                "general",
+                "geo",
+                "malware",
+                "url_list",
+                "passive_dns"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/indicators/file/{file_hash}/{section}": {
+      "get": {
+        "operationId": "api_v1_indicators_file__file_hash___section__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "file_hash",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "section",
+            "required": true,
+            "schema": {
+              "enum": [
+                "general",
+                "analysis"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/indicators/hostname/{hostname}/{section}": {
+      "get": {
+        "operationId": "api_v1_indicators_hostname__hostname___section__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "hostname",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "section",
+            "required": true,
+            "schema": {
+              "enum": [
+                "general",
+                "geo",
+                "malware",
+                "url_list",
+                "passive_dns"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/indicators/url/{url}/{section}": {
+      "get": {
+        "operationId": "api_v1_indicators_url__url___section__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "url",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "section",
+            "required": true,
+            "schema": {
+              "enum": [
+                "general",
+                "url_list"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pulses/subscribed": {
+      "get": {
+        "operationId": "api_v1_pulses_subscribed_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "modified_since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "count": {
+                      "type": "integer"
+                    },
+                    "next": {
+                      "format": "uri",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "previous": {
+                      "format": "uri",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "results": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "TLP": {
+                            "enum": [
+                              "white",
+                              "green",
+                              "amber",
+                              "red"
+                            ]
+                          },
+                          "adversary": {
+                            "type": "string"
+                          },
+                          "author_name": {
+                            "type": "string"
+                          },
+                          "created": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "type": "string"
+                          },
+                          "indicators": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "access_groups": {
+                                  "items": {
+                                    "type": "integer"
+                                  },
+                                  "type": "array"
+                                },
+                                "access_reason": {
+                                  "type": "string"
+                                },
+                                "access_type": {
+                                  "enum": [
+                                    "public",
+                                    "private",
+                                    "redacted"
+                                  ]
+                                },
+                                "content": {
+                                  "type": "string"
+                                },
+                                "created": {
+                                  "format": "date-time",
+                                  "type": "string"
+                                },
+                                "description": {
+                                  "type": "string"
+                                },
+                                "expiration": {
+                                  "format": "date-time",
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "id": {
+                                  "type": "integer"
+                                },
+                                "indicator": {
+                                  "type": "string"
+                                },
+                                "is_active": {
+                                  "type": [
+                                    "boolean",
+                                    "integer"
+                                  ]
+                                },
+                                "observations": {
+                                  "type": "integer"
+                                },
+                                "role": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "title": {
+                                  "type": "string"
+                                },
+                                "type": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "indicator",
+                                "type",
+                                "title",
+                                "description",
+                                "created",
+                                "is_active",
+                                "access_type",
+                                "content",
+                                "role",
+                                "expiration",
+                                "id",
+                                "observations"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "industries": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "modified": {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "public": {
+                            "type": "boolean"
+                          },
+                          "references": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "revision": {
+                            "type": "integer"
+                          },
+                          "tags": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "targeted_countries": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "revision",
+                          "adversary",
+                          "id",
+                          "description",
+                          "industries",
+                          "TLP",
+                          "name",
+                          "tags",
+                          "created",
+                          "modified",
+                          "author_name",
+                          "public",
+                          "references",
+                          "targeted_countries",
+                          "indicators"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "count",
+                    "results",
+                    "next",
+                    "previous"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/pulses/{pulse_id}": {
+      "get": {
+        "operationId": "api_v1_pulses__pulse_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pulse_id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/search/pulses": {
+      "get": {
+        "operationId": "api_v1_search_pulses_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "OtxApiKey": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://otx.alienvault.com"
+    }
+  ]
+}

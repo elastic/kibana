@@ -6,6 +6,7 @@
  */
 
 import { omit } from 'lodash';
+import { randomUUID } from 'crypto';
 import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../../../common/ui/fixtures';
@@ -14,16 +15,17 @@ test.describe(
   'ProjectMonitorReadOnly',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
-    const monitorName = 'test-project-monitor';
+    const testId = randomUUID();
+    const monitorName = `test-project-monitor-${testId}`;
+    const projectName = `test-project-${testId}`;
 
     test.beforeAll(async ({ syntheticsServices }) => {
       await syntheticsServices.enable();
-      await syntheticsServices.deleteMonitors();
       await syntheticsServices.ensurePrivateLocationExists();
     });
 
     test.afterAll(async ({ syntheticsServices }) => {
-      await syntheticsServices.deleteMonitors();
+      await syntheticsServices.deleteMonitorByName(monitorName);
     });
 
     test('project monitor is read-only and can be re-pushed', async ({
@@ -36,9 +38,10 @@ test.describe(
       let originalConfig: Record<string, unknown>;
 
       await test.step('setup: create project monitor via API', async () => {
-        await syntheticsServices.addMonitorProject(monitorName);
+        await syntheticsServices.addMonitorProject(monitorName, projectName);
         await browserAuth.loginAsAdmin();
         await pageObjects.syntheticsApp.navigateToMonitorManagement();
+        await pageObjects.syntheticsApp.searchMonitors(monitorName);
       });
 
       await test.step('verify monitor appears', async () => {
@@ -70,6 +73,7 @@ test.describe(
       });
 
       await test.step('toggle enable/disable', async () => {
+        await pageObjects.syntheticsApp.searchMonitors(monitorName);
         await pageObjects.syntheticsApp.navigateToEditMonitor(monitorName);
         await page.testSubj.click('syntheticsEnableSwitch');
         await page.testSubj.click('syntheticsAlertStatusSwitch');
@@ -77,7 +81,7 @@ test.describe(
       });
 
       await test.step('re-push overwrites changes', async () => {
-        await syntheticsServices.addMonitorProject(monitorName);
+        await syntheticsServices.addMonitorProject(monitorName, projectName);
         const repushedConfig = (await syntheticsServices.getMonitor(monitorId)) as Record<
           string,
           unknown
@@ -88,6 +92,7 @@ test.describe(
       });
 
       await test.step('delete monitor', async () => {
+        await pageObjects.syntheticsApp.searchMonitors(monitorName);
         await pageObjects.syntheticsApp.navigateToEditMonitor(monitorName);
         await pageObjects.syntheticsApp.deleteMonitorFromEditPage();
         await expect(

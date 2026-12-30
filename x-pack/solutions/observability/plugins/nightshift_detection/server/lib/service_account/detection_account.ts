@@ -13,6 +13,7 @@ import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import { EngineHttpError } from '../errors/engine_http_error';
 import { createNotSetUpError } from '../errors/create_not_set_up_error';
 import { getStatusCode } from '../errors/get_status_code';
+import { getNotDetectionAccountMessage } from '../error_messages';
 import { DETECTION_ENGINE_WORKLOAD_ID, DETECTION_ENGINE_WORKLOAD_TYPE } from './workload';
 
 /** The detection engine's identity: the service account bound to each space. */
@@ -96,6 +97,29 @@ export class DetectionAccountService {
     return allowed;
   }
 
+  /** Whether the request's user holds the Nightshift manage privilege in the space. */
+  public async canManageNightshift({
+    request,
+    spaceId,
+  }: {
+    request: KibanaRequest;
+    spaceId: string;
+  }): Promise<boolean> {
+    const { has_all_requested: allowed } = await this.elasticsearch.client
+      .asScoped(request)
+      .asCurrentUser.security.hasPrivileges({
+        application: [
+          {
+            application: 'kibana-.kibana',
+            resources: [`space:${spaceId}`],
+            privileges: [`api:${NIGHTSHIFT_API_PRIVILEGES.manage}`],
+          },
+        ],
+      });
+
+    return allowed;
+  }
+
   /**
    * Runs `fn` with a request authenticated as the account bound to the space's detection engine.
    * With `expectedAccountId`, refuses when the space was rebound to another account in between.
@@ -134,7 +158,7 @@ export class DetectionAccountService {
   }: {
     request: KibanaRequest;
     spaceId: string;
-    fn: (accountRequest: KibanaRequest) => Promise<T>;
+    fn: (accountRequest: KibanaRequest, accountId: string) => Promise<T>;
   }): Promise<T> {
     const accountId = await this.getDetectionEngineAccountId({ spaceId });
 
@@ -145,12 +169,16 @@ export class DetectionAccountService {
     const principal = this.security.authc.getPrincipal(request);
 
     if (principal?.type !== 'service_account') {
-      return this.withDetectionEngineAccount({ spaceId, expectedAccountId: accountId, fn });
+      return this.withDetectionEngineAccount({
+        spaceId,
+        expectedAccountId: accountId,
+        fn: (accountRequest) => fn(accountRequest, accountId),
+      });
     }
 
     this.assertIsSpaceAccount({ serviceAccountId: principal.serviceAccountId, accountId });
 
-    return fn(request);
+    return fn(request, accountId);
   }
 
   /**
@@ -188,10 +216,7 @@ export class DetectionAccountService {
     accountId: string;
   }): void {
     if (serviceAccountId !== accountId) {
-      throw new EngineHttpError(
-        `Service account [${serviceAccountId}] is not the detection engine account of this space`,
-        403
-      );
+      throw new EngineHttpError(getNotDetectionAccountMessage(serviceAccountId), 403);
     }
   }
 }

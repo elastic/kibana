@@ -7,6 +7,7 @@
 
 import type { SignificantEventsToolUsage } from '@kbn/nightshift-ai';
 import type {
+  ChangePointType,
   Severity,
   SignificantEventCloseReason,
   SignificantEventStatus,
@@ -46,6 +47,13 @@ interface KnowledgeIndicatorQueriesGeneratedProps
   external_content_tool_continuations?: number;
 }
 
+type KnowledgeIndicatorFeaturesIdentificationFailureCode =
+  | 'agent_did_not_finalize'
+  | 'invalid_finalize_output'
+  | 'connector_error'
+  | 'aborted'
+  | 'internal_error';
+
 interface KnowledgeIndicatorFeaturesIdentifiedProps
   extends
     EbtTelemetryContext,
@@ -72,6 +80,7 @@ interface KnowledgeIndicatorFeaturesIdentifiedProps
   code_ignored_count: number;
   source_id: string;
   state: 'success' | 'failure' | 'canceled';
+  error_code?: KnowledgeIndicatorFeaturesIdentificationFailureCode;
 }
 
 interface AgentBuilderKnowledgeIndicatorCreatedProps
@@ -207,6 +216,11 @@ interface AgentToolEventWriteProps
   written: boolean;
   source_ids: string[];
   detection_workflow_execution_ids?: string[];
+  /** Onset fields are set together, only on the write that creates an event. */
+  onset_at?: string;
+  onset_source?: 'change_point';
+  onset_change_point_type?: ChangePointType;
+  detected_at?: string;
   error_message?: string;
   /** Tier actually stored. Present only when written is true. */
   severity?: Severity;
@@ -296,6 +310,7 @@ export {
   type SignificantEventActor,
   type KnowledgeIndicatorQueriesGeneratedProps,
   type KnowledgeIndicatorFeaturesIdentifiedProps,
+  type KnowledgeIndicatorFeaturesIdentificationFailureCode,
   type KnowledgeIndicatorOnboardingScheduledProps,
   type OptionalWorkflowExecutionTelemetryProps,
   type ParentWorkflowExecutionTelemetryProps,

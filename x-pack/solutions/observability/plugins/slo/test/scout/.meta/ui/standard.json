@@ -1,5 +1,5 @@
 {
-  "sha1": "17a8a34b2fb015627ae5822992aea27be1fc1927",
+  "sha1": "c57a1ab854a2292d2a46187e1bb917e1ff80c341",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -162,6 +162,22 @@
         "file": "x-pack/solutions/observability/plugins/slo/test/scout/ui/tests/health_scan_pagination.spec.ts",
         "line": 66,
         "column": 22
+      }
+    },
+    {
+      "id": "adc5ed2bcbc0764-701732bd1cfc895",
+      "title": "SLO global settings saves the SLI retention and shows it after a reload",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/slo/test/scout/ui/tests/slo_global_settings.spec.ts",
+        "line": 54,
+        "column": 48
       }
     },
     {

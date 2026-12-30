@@ -9,45 +9,57 @@
 
 import type { FunctionComponent } from 'react';
 import React, { useCallback, useMemo, useState } from 'react';
+import { chunk } from 'lodash';
 import { EuiSpacer } from '@elastic/eui';
 import { AppHeader, type AppHeaderMenu } from '@kbn/app-header';
-import { TableListViewTable } from '@kbn/content-management-table-list-view-table';
-import type { UserContentCommonSchema } from '@kbn/content-management-table-list-view-common';
-import numeral from '@elastic/numeral';
+import { ContentListClientProvider } from '@kbn/content-list-provider-client';
+import type { ContentListClientFeatures } from '@kbn/content-list-provider-client';
+import type { ContentListItem, ContentListItemConfig } from '@kbn/content-list-provider';
 import type { FileJSON } from '@kbn/files-plugin/common';
+import { FILES_BULK_DELETE_MAX_IDS } from '@kbn/files-plugin/common';
 
 import { useFilesManagementContext } from './context';
+import { createFindItems, type FileListItem } from './find_items';
 import { i18nTexts } from './i18n_texts';
-import { EmptyPrompt, DiagnosticsFlyout, FileFlyout } from './components';
+import { DiagnosticsFlyout, FileFlyout, FilesContentList } from './components';
 
-type FilesUserContentSchema = Omit<UserContentCommonSchema, 'attributes'> & {
-  attributes: {
-    title: string;
-    description?: string;
-    fileKind: string;
-  };
+const labels = {
+  entity: i18nTexts.entityName,
+  entityPlural: i18nTexts.entityNamePlural,
 };
 
-function naivelyFuzzify(query: string): string {
-  return query.includes('*') ? query : `*${query}*`;
-}
+const features: ContentListClientFeatures = {
+  pagination: true,
+  selection: true,
+  sorting: {
+    fields: {
+      size: {
+        id: 'size',
+        title: i18nTexts.size,
+        ascLabel: i18nTexts.sizeSortSmallestFirst,
+        descLabel: i18nTexts.sizeSortLargestFirst,
+      },
+    },
+  },
+};
 
 export const App: FunctionComponent = () => {
-  const { filesClient, getFileKindDefinition, getAllFindKindDefinitions } =
+  const { core, filesClient, getFileKindDefinition, getAllFindKindDefinitions } =
     useFilesManagementContext();
   const [showDiagnosticsFlyout, setShowDiagnosticsFlyout] = useState<boolean>(false);
   const [selectedFile, setSelectedFile] = useState<undefined | FileJSON>(undefined);
 
-  const kindToExcludeFromSearch = getAllFindKindDefinitions()
-    .filter(({ managementUiActions }) => managementUiActions?.list?.enabled === false)
-    .map(({ id }) => id);
+  const findItems = useMemo(
+    () => createFindItems({ filesClient, getAllFindKindDefinitions }),
+    [filesClient, getAllFindKindDefinitions]
+  );
 
   const menu = useMemo<AppHeaderMenu>(
     () => ({
       primaryActionItem: {
         id: 'diagnostics',
         label: i18nTexts.diagnosticsFlyoutTitle,
-        iconType: 'stats',
+        iconType: 'chartLine',
         testId: 'filesManagementOpenDiagnosticsFlyoutButton',
         run: () => setShowDiagnosticsFlyout(true),
       },
@@ -55,8 +67,35 @@ export const App: FunctionComponent = () => {
     []
   );
 
-  const onFetchSuccess = useCallback(() => undefined, []);
-  const setPageDataTestSubject = useCallback(() => undefined, []);
+  const deleteFiles = useCallback(
+    async (items: ContentListItem[]) => {
+      const batches = chunk(
+        items.map(({ id }) => id),
+        FILES_BULK_DELETE_MAX_IDS
+      );
+      for (const ids of batches) {
+        await filesClient.bulkDelete({ ids });
+      }
+    },
+    [filesClient]
+  );
+
+  const deleteRestriction = useCallback(
+    ({ file }: FileListItem) => {
+      const action = file && getFileKindDefinition(file.fileKind)?.managementUiActions?.delete;
+      return action?.enabled === false
+        ? (action.reason ?? i18nTexts.rowCheckboxDisabled)
+        : undefined;
+    },
+    [getFileKindDefinition]
+  );
+
+  const item = useMemo<ContentListItemConfig>(
+    () => ({
+      actions: { delete: { onBulkAction: deleteFiles, restriction: deleteRestriction } },
+    }),
+    [deleteFiles, deleteRestriction]
+  );
 
   return (
     <div data-test-subj="filesManagementApp">
@@ -67,62 +106,17 @@ export const App: FunctionComponent = () => {
         spacing="bleed"
       />
       <EuiSpacer size="l" />
-      <TableListViewTable<FilesUserContentSchema>
-        tableCaption={i18nTexts.tableListTitle}
-        titleColumnName={i18nTexts.titleColumnName}
-        emptyPrompt={<EmptyPrompt />}
-        entityName={i18nTexts.entityName}
-        entityNamePlural={i18nTexts.entityNamePlural}
-        findItems={(searchQuery) =>
-          filesClient
-            .find({
-              name: searchQuery ? naivelyFuzzify(searchQuery) : undefined,
-              kindToExclude: kindToExcludeFromSearch,
-            })
-            .then(({ files, total }) => ({
-              hits: files.map((file) => ({
-                id: file.id,
-                updatedAt: file.updated,
-                references: [],
-                type: 'file',
-                attributes: {
-                  title: file.name + (file.extension ? `.${file.extension}` : ''),
-                  ...file,
-                },
-              })),
-              total,
-            }))
-        }
-        customTableColumn={{
-          name: i18nTexts.size,
-          field: 'attributes.size',
-          render: (value: any) => value && numeral(value).format('0[.]0 b'),
-          sortable: true,
-        }}
-        initialFilter=""
-        initialPageSize={50}
-        getOnClickTitle={({ attributes }) =>
-          () =>
-            setSelectedFile(attributes as unknown as FileJSON)
-          }
-        deleteItems={async (items) => {
-          await filesClient.bulkDelete({ ids: items.map(({ id }) => id) });
-        }}
-        withoutPageTemplateWrapper
-        onFetchSuccess={onFetchSuccess}
-        setPageDataTestSubject={setPageDataTestSubject}
-        rowItemActions={({ attributes }) => {
-          const definition = getFileKindDefinition(attributes.fileKind);
-          return {
-            delete: definition?.managementUiActions?.delete,
-          };
-        }}
-      />
+      <ContentListClientProvider
+        id="filesManagement"
+        {...{ core, labels, findItems, features, item }}
+      >
+        <FilesContentList onFileClick={setSelectedFile} />
+      </ContentListClientProvider>
       {showDiagnosticsFlyout && (
         <DiagnosticsFlyout onClose={() => setShowDiagnosticsFlyout(false)} />
       )}
-      {Boolean(selectedFile) && (
-        <FileFlyout file={selectedFile!} onClose={() => setSelectedFile(undefined)} />
+      {selectedFile && (
+        <FileFlyout file={selectedFile} onClose={() => setSelectedFile(undefined)} />
       )}
     </div>
   );

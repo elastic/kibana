@@ -16,11 +16,13 @@ import {
   EuiTitle,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import type { CrashGroupKind } from '../../../../common/mobile/crash_groups';
 import type {
   CrashBreakdown,
   MobileCrashGroupDetailResponse,
 } from '../../../../common/types/mobile';
 import { useFormatters } from '../../../hooks/use_formatters';
+import { CRASH_KIND_LABELS } from './crash_kind_labels';
 
 type BreakdownName = 'releases' | 'osVersions' | 'deviceModels';
 
@@ -36,18 +38,21 @@ const BREAKDOWN_TITLES: Record<BreakdownName, string> = {
   }),
 };
 
-const shareLabel = (value: string, share: string) =>
-  i18n.translate('xpack.digitalExperience.mobile.crashes.flyout.shareLabel', {
-    defaultMessage: '{value}: {share} of the crashes',
-    values: { value, share },
-  });
-
 const OTHER_LABEL = i18n.translate('xpack.digitalExperience.mobile.crashes.flyout.other', {
   defaultMessage: 'Other',
 });
 
-/** One breakdown: its values with their crashes and share, and the rest as "Other". */
-function Breakdown({ name, breakdown }: { name: BreakdownName; breakdown: CrashBreakdown }) {
+/** One breakdown: its values with their events and share, and the rest as "Other". */
+function Breakdown({
+  name,
+  breakdown,
+  kind,
+}: {
+  name: BreakdownName;
+  breakdown: CrashBreakdown;
+  kind: CrashGroupKind;
+}) {
+  const { shareLabel } = CRASH_KIND_LABELS[kind];
   const { formatNumber, formatKpiPercent } = useFormatters();
   // Keyed apart from the values, which can be named "Other" too.
   const rows = [
@@ -93,18 +98,20 @@ function Breakdown({ name, breakdown }: { name: BreakdownName; breakdown: CrashB
   );
 }
 
-/** A crash group's crashes by app version, OS version and device model. */
+/** A crash or freeze group's events by app version, OS version and device model. */
 export function CrashBreakdowns({
   detail,
+  kind = 'crashes',
 }: {
   detail: Pick<MobileCrashGroupDetailResponse, BreakdownName>;
+  kind?: CrashGroupKind;
 }) {
   return (
     <EuiFlexGrid columns={3} gutterSize="l">
       {(['releases', 'osVersions', 'deviceModels'] as const).map((name) => (
         // Columns of the same width, whatever their values' lengths.
         <EuiFlexItem key={name} css={{ minWidth: 0 }}>
-          <Breakdown name={name} breakdown={detail[name]} />
+          <Breakdown name={name} breakdown={detail[name]} kind={kind} />
         </EuiFlexItem>
       ))}
     </EuiFlexGrid>

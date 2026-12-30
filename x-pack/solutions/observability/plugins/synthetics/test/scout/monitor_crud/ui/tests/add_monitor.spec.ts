@@ -16,17 +16,20 @@ test.describe(
   () => {
     let locationLabel: string;
     let configs: ReturnType<typeof monitorConfigurations>;
+    let monitorName: string | undefined;
 
     test.beforeAll(async ({ syntheticsServices }) => {
       await syntheticsServices.enable();
-      await syntheticsServices.deleteMonitors();
       const location = await syntheticsServices.ensurePrivateLocationExists();
       locationLabel = location.label;
       configs = monitorConfigurations(locationLabel);
     });
 
     test.afterEach(async ({ syntheticsServices }) => {
-      await syntheticsServices.deleteMonitors();
+      if (monitorName) {
+        await syntheticsServices.deleteMonitorByName(monitorName);
+        monitorName = undefined;
+      }
     });
 
     const monitorTypesToTest = [
@@ -50,7 +53,8 @@ test.describe(
           'API Journey monitors are not yet supported on Serverless'
         );
         const config = configs[monitorType];
-        const monitorName = config.monitorConfig.name;
+        monitorName = config.monitorConfig.name;
+        const currentMonitorName = monitorName;
 
         await test.step('setup: login and navigate', async () => {
           await browserAuth.loginAsPrivilegedUser();
@@ -67,19 +71,25 @@ test.describe(
         });
 
         await test.step('view monitor details in management UI', async () => {
-          await expect(page.testSubj.locator('syntheticsMonitorDetailsLinkLink')).toHaveText(
-            config.monitorListDetails.name
-          );
+          await pageObjects.syntheticsApp.navigateToMonitorManagement();
+          await pageObjects.syntheticsApp.searchMonitors(currentMonitorName);
+          const monitorRow =
+            await pageObjects.syntheticsApp.getMonitorRowLocator(currentMonitorName);
           await expect(
-            page.testSubj.locator('syntheticsMonitorListLocations').locator('a')
+            monitorRow.locator('[data-test-subj="syntheticsMonitorDetailsLinkLink"]')
+          ).toHaveText(config.monitorListDetails.name);
+          await expect(
+            monitorRow.locator('[data-test-subj="syntheticsMonitorListLocations"]').locator('a')
           ).toHaveText(config.monitorListDetails.location);
           await expect(
-            page.testSubj.locator('syntheticsMonitorListFrequency').locator('.euiText')
+            monitorRow
+              .locator('[data-test-subj="syntheticsMonitorListFrequency"]')
+              .locator('.euiText')
           ).toHaveText(config.monitorListDetails.schedule);
         });
 
         await test.step(`edit ${monitorType} monitor`, async () => {
-          await pageObjects.syntheticsApp.navigateToEditMonitor(monitorName);
+          await pageObjects.syntheticsApp.navigateToEditMonitor(currentMonitorName);
           await expect(
             page.testSubj.locator('syntheticsMonitorInspectShowFlyoutExampleButton')
           ).toBeVisible();
@@ -104,8 +114,16 @@ test.describe(
 
         await test.step('delete monitor', async () => {
           await pageObjects.syntheticsApp.navigateToMonitorManagement();
-          await pageObjects.syntheticsApp.deleteMonitor(monitorName);
-          await expect(page.testSubj.locator('syntheticsGettingStartedPage')).toBeVisible();
+          await pageObjects.syntheticsApp.searchMonitors(currentMonitorName);
+          await pageObjects.syntheticsApp.deleteMonitor(currentMonitorName);
+          await expect(page.testSubj.locator('uptimeDeleteMonitorSuccess')).toHaveText(
+            `Deleted "${currentMonitorName}" monitor successfully.`
+          );
+          await expect(
+            page.testSubj
+              .locator('syntheticsMonitorDetailsLinkLink')
+              .filter({ hasText: currentMonitorName })
+          ).toBeHidden();
         });
       });
     }

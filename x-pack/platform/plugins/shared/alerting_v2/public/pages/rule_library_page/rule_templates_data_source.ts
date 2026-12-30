@@ -12,69 +12,14 @@ import { CoreStart } from '@kbn/core-di-browser';
 import type { ContentListItem, DataSourceConfig } from '@kbn/content-list';
 import { TAG_FILTER_ID } from '@kbn/content-list-provider';
 import type { IncludeExcludeFilter } from '@kbn/content-list-provider';
-import type {
-  FindRuleTemplatesRequest,
-  FindRuleTemplatesSortField,
-  RuleTemplateResponse,
-} from '@kbn/alerting-v2-schemas';
+import type { RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
 import { RuleTemplatesApi } from '../../services/rule_templates_api';
-import { assertAllFieldsMapped, type Complete } from '../../mapper_types';
+import { toFindRuleTemplatesRequest } from '../../utils/to_find_rule_templates_request';
 
 export { RULE_TEMPLATES_CONTENT_LIST_ID } from '../../constants';
 
-export interface FindRuleTemplatesUiParams {
-  page?: number;
-  perPage?: number;
-  search?: string;
-  tags?: string[];
-  excludedTags?: string[];
-  sortField?: FindRuleTemplatesSortField;
-  sortOrder?: 'asc' | 'desc';
-}
-
-export const toFindRuleTemplatesRequest = ({
-  page,
-  perPage,
-  search,
-  tags,
-  excludedTags,
-  sortField,
-  sortOrder,
-  ...rest
-}: FindRuleTemplatesUiParams): Complete<FindRuleTemplatesRequest> => {
-  assertAllFieldsMapped(rest);
-  return {
-    page,
-    per_page: perPage,
-    search,
-    tags,
-    excluded_tags: excludedTags,
-    sort_field: sortField,
-    sort_order: sortOrder,
-  };
-};
-
 export type RuleTemplateContentListItem = ContentListItem & {
   template: RuleTemplateResponse;
-};
-
-const SORT_FIELDS = new Set<FindRuleTemplatesSortField>(['name', 'tags']);
-
-/**
- * Maps Content List sort fields onto {@link FindRuleTemplatesSortField}.
- * `Column.Name` sorts by `title`; the templates API expects `name`.
- */
-const toApiSortField = (field: string | undefined): FindRuleTemplatesSortField | undefined => {
-  if (!field) {
-    return undefined;
-  }
-  if (field === 'title') {
-    return 'name';
-  }
-  if (SORT_FIELDS.has(field as FindRuleTemplatesSortField)) {
-    return field as FindRuleTemplatesSortField;
-  }
-  return undefined;
 };
 
 export const toRuleTemplateContentListItem = (
@@ -103,7 +48,7 @@ export const useRuleTemplatesDataSource = (): DataSourceConfig => {
             search: searchQuery || undefined,
             tags: tagFilter?.include,
             excludedTags: tagFilter?.exclude,
-            sortField: toApiSortField(sort?.field),
+            sortField: sort?.field === 'name' ? 'name' : undefined,
             sortOrder: sort?.direction,
           })
         );

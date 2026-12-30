@@ -14,8 +14,6 @@ import {
 } from '@kbn/lens-common';
 import { defaultPaletteParams as sharedDefaultParams } from '../../shared_components';
 
-export const RANGE_MIN = 0;
-
 export const defaultPercentagePaletteParams: RequiredPaletteParamTypes = {
   ...sharedDefaultParams,
   name: 'status',

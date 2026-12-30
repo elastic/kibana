@@ -37,6 +37,29 @@ describe('ConfirmDeployAgentPolicyModal', () => {
     expect(renderResult.getByText('Agent policy 1, Agent policy 2')).toBeInTheDocument();
   });
 
+  it('should include removed agent policy names when all policies are removed', () => {
+    testRenderer = createFleetTestRendererMock();
+    render({
+      agentCount: 2,
+      agentPolicies: [],
+      agentPoliciesToRemove: ['Agent policy 3'],
+    });
+    expect(renderResult.getByText('This action will update 2 agents')).toBeInTheDocument();
+    expect(renderResult.getByText('Agent policy 3')).toBeInTheDocument();
+  });
+
+  it('should list kept and removed agent policy names without duplicates', () => {
+    testRenderer = createFleetTestRendererMock();
+    render({
+      agentCount: 2,
+      agentPolicies: [{ name: 'Agent policy 1' }, { name: 'Agent policy 2' }],
+      agentPoliciesToRemove: ['Agent policy 2', 'Agent policy 3'],
+    });
+    expect(
+      renderResult.getByText('Agent policy 1, Agent policy 2, Agent policy 3')
+    ).toBeInTheDocument();
+  });
+
   it('should render agent policies to add and remove if no agent count', () => {
     testRenderer = createFleetTestRendererMock();
     render({

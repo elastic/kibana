@@ -21,6 +21,10 @@ const popoverContentStyles = css`
   inline-size: 460px;
 `;
 
+const clientNameStyles = css`
+  overflow-wrap: anywhere;
+`;
+
 export interface RevokeClientDetailsPopoverProps {
   client: OAuthClient;
 }
@@ -44,6 +48,7 @@ export const RevokeClientDetailsPopover = ({ client }: RevokeClientDetailsPopove
           onClick={() => toggleOpen()}
           aria-label={labels.viewClientDetails.linkAriaLabel(displayName)}
           data-test-subj={`revokeClientDetailsPopoverButton-${client.id}`}
+          css={clientNameStyles}
         >
           {displayName}
         </EuiLink>

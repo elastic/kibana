@@ -601,4 +601,40 @@ export const casesSchema: CasesTelemetrySchema = {
     obs: workflowsSolutionTelemetrySchema,
     main: workflowsSolutionTelemetrySchema,
   },
+  observableTypeSettings: {
+    configurationsWithSettings: {
+      type: 'long',
+      _meta: {
+        description:
+          'Number of security solution case configurations with observable extraction settings',
+      },
+    },
+    customFieldsAdded: {
+      type: 'long',
+      _meta: {
+        description:
+          'Number of fields added to observable extraction across security solution configurations: non-default fields of built-in types and every field of custom types',
+      },
+    },
+    disabledDefaultFields: {
+      type: 'array',
+      items: {
+        typeKey: {
+          type: 'keyword',
+          _meta: { description: 'Key of the built-in observable type' },
+        },
+        path: {
+          type: 'keyword',
+          _meta: { description: 'Default field of the built-in observable type' },
+        },
+        count: {
+          type: 'long',
+          _meta: {
+            description:
+              'Number of security solution configurations that disable this default field. Top 20 fields only',
+          },
+        },
+      },
+    },
+  },
 };

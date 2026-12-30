@@ -517,6 +517,67 @@ describe('Session service', () => {
     expect(onSavingSession).toHaveBeenCalledTimes(1);
   });
 
+  test('save() resolves only after onSavingSession() settles', async () => {
+    sessionService.enableStorage({
+      getName: async () => 'Name',
+      getLocatorData: async () => ({
+        id: 'id',
+        initialState: {},
+        restoreState: {},
+      }),
+    });
+
+    sessionService.start();
+    const abort = jest.fn();
+    const poll = jest.fn(() => Promise.resolve());
+    let resolveSavingSession: () => void = () => {};
+    const onSavingSession = jest.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSavingSession = resolve;
+        })
+    );
+
+    sessionService.trackSearch({ poll, abort, onSavingSession });
+
+    let saved = false;
+    const savePromise = sessionService.save({ entryPoint: 'test' }).then(() => {
+      saved = true;
+    });
+
+    await new Promise(process.nextTick);
+    expect(onSavingSession).toHaveBeenCalledTimes(1);
+    expect(saved).toBe(false);
+
+    resolveSavingSession();
+    await savePromise;
+    expect(saved).toBe(true);
+  });
+
+  test('save() resolves when onSavingSession() rejects', async () => {
+    sessionService.enableStorage({
+      getName: async () => 'Name',
+      getLocatorData: async () => ({
+        id: 'id',
+        initialState: {},
+        restoreState: {},
+      }),
+    });
+
+    sessionService.start();
+    const abort = jest.fn();
+    const poll = jest.fn(() => Promise.resolve());
+    const onSavingSession = jest.fn(() => Promise.reject(new Error('aborted')));
+    const consoleWarn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    sessionService.trackSearch({ poll, abort, onSavingSession });
+
+    await sessionService.save({ entryPoint: 'test' });
+    expect(onSavingSession).toHaveBeenCalledTimes(1);
+    expect(consoleWarn).toHaveBeenCalled();
+    consoleWarn.mockRestore();
+  });
+
   test('save() return a search session', async () => {
     sessionService.enableStorage({
       getName: async () => 'Name',

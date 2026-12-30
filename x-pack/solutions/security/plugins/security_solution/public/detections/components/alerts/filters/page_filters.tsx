@@ -7,7 +7,7 @@
 
 import React, { memo, useCallback, useMemo } from 'react';
 import type { FilterControlConfig } from '@kbn/alerts-ui-shared';
-import { createKbnUrlStateStorage, Storage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage, Storage } from '@kbn/kibana-utils-browser';
 import type { AlertFilterControlsProps } from '@kbn/alerts-ui-shared/src/alert_filter_controls';
 import { AlertFilterControls } from '@kbn/alerts-ui-shared/src/alert_filter_controls';
 import { useHistory } from 'react-router-dom';
@@ -81,7 +81,9 @@ export const PageFilters = memo(({ dataView, ...props }: PageFiltersProps) => {
   );
   const filterControlsUrlState = useMemo(() => {
     const pageFilters = urlStorage.get<FilterControlConfig[] | undefined>(URL_PARAM_KEY.pageFilter);
-    return pageFilters ? pageFilters.map(convertCamelCasedKeysToSnakeCase) : undefined;
+    return pageFilters
+      ? pageFilters.map((config) => convertCamelCasedKeysToSnakeCase(config))
+      : undefined;
   }, [urlStorage]);
 
   const setFilterControlsUrlState = useCallback(

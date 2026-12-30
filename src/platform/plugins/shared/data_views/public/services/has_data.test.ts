@@ -304,7 +304,14 @@ describe('when calling hasData service', () => {
         const response = hasDataService.hasESData();
 
         expect(await response).toBe(false);
-        expect(spy).toHaveBeenCalledTimes(2);
+        expect(spy).toHaveBeenNthCalledWith(
+          1,
+          '/internal/index-pattern-management/resolve_index/*'
+        );
+        expect(spy).toHaveBeenNthCalledWith(
+          2,
+          '/internal/index-pattern-management/resolve_index/*:*'
+        );
       });
 
       it('should return false for hasESData when only automatically created sources exist', async () => {

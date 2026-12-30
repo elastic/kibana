@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { randomUUID } from 'crypto';
 import type { ScoutPage, KbnClient } from '@kbn/scout-oblt';
 import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/ui';
@@ -12,7 +13,9 @@ import { test } from '../../../common/ui/fixtures';
 
 const MW_API = '/internal/alerting/rules/maintenance_window';
 const MW_HEADERS = { 'elastic-api-version': '2023-10-31', 'x-elastic-internal-origin': 'kibana' };
-const MW_TITLE = 'scout-bulk-mw';
+const TEST_ID = randomUUID();
+const MW_TITLE = `scout-bulk-mw-${TEST_ID}`;
+const MONITOR_NAMES = [`mw bulk monitor 1 ${TEST_ID}`, `mw bulk monitor 2 ${TEST_ID}`];
 
 interface MaintenanceWindow {
   id: string;
@@ -69,24 +72,26 @@ test.describe(
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
     let maintenanceWindow: MaintenanceWindow;
+    const monitorIds: string[] = [];
 
     test.beforeAll(async ({ syntheticsServices, kbnClient }) => {
       await syntheticsServices.enable();
-      await syntheticsServices.deleteMonitors();
       await syntheticsServices.ensurePrivateLocationExists();
-      await syntheticsServices.addMonitor('mw bulk monitor 1', {
-        type: 'http',
-        urls: 'https://elastic.co',
-      });
-      await syntheticsServices.addMonitor('mw bulk monitor 2', {
-        type: 'http',
-        urls: 'https://example.com',
-      });
+      for (const name of MONITOR_NAMES) {
+        monitorIds.push(
+          await syntheticsServices.addMonitor(name, {
+            type: 'http',
+            urls: 'https://elastic.co',
+          })
+        );
+      }
       maintenanceWindow = await createMaintenanceWindow(kbnClient, MW_TITLE);
     });
 
     test.afterAll(async ({ syntheticsServices, kbnClient }) => {
-      await syntheticsServices.deleteMonitors();
+      for (const monitorId of monitorIds) {
+        await syntheticsServices.deleteMonitor(monitorId);
+      }
       if (maintenanceWindow?.id) {
         await deleteMaintenanceWindow(kbnClient, maintenanceWindow.id);
       }
@@ -96,16 +101,20 @@ test.describe(
       page,
       pageObjects,
       browserAuth,
+      kbnClient,
     }, testInfo) => {
       const app = pageObjects.syntheticsApp;
 
       await test.step('setup: login and open monitor management', async () => {
         await browserAuth.loginAsPrivilegedUser();
         await app.navigateToMonitorManagement();
+        await app.searchMonitors(TEST_ID);
       });
 
       await test.step('select monitors and capture', async () => {
-        await app.selectAllMonitors();
+        for (const name of MONITOR_NAMES) {
+          await app.selectMonitor(name);
+        }
         await expect(page.testSubj.locator('syntheticsBulkActionsButton')).toBeVisible();
         await capture(page, testInfo, '01-monitors-selected');
       });
@@ -135,6 +144,18 @@ test.describe(
         });
         await capture(page, testInfo, '05-success-toast');
         await app.waitForMonitorManagementLoadingToFinish();
+        for (const monitorId of monitorIds) {
+          await expect
+            .poll(async () => {
+              const { data } = await kbnClient.request<{ maintenance_windows?: string[] }>({
+                path: `/api/synthetics/monitors/${monitorId}`,
+                method: 'GET',
+                headers: { 'elastic-api-version': '2023-10-31' },
+              });
+              return data.maintenance_windows;
+            })
+            .toContain(maintenanceWindow.id);
+        }
         await capture(page, testInfo, '06-result-table');
       });
     });

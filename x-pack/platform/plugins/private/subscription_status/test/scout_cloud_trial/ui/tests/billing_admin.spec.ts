@@ -8,13 +8,12 @@
 import { test } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 
-// Admins are treated as billing admins until Kibana can check billing access.
 test.describe(
   'Subscription status badge for billing admins',
   { tag: ['@local-serverless-search'] },
   () => {
     test.beforeEach(async ({ browserAuth, page }) => {
-      await browserAuth.loginAsAdmin();
+      await browserAuth.loginAs('viewer', { organizationRoles: ['billing-admin'] });
       await page.gotoApp('management');
     });
 

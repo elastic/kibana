@@ -48,7 +48,7 @@ describe('ApmMiddleware', () => {
 
     expect(results).toEqual([{ type: 'continue', state }]);
     expect(mockStartSpan).toHaveBeenCalledWith('rule_executor:test_step', {
-      attributes: { plugin: 'alerting_v2' },
+      attributes: { 'kibana.plugin': 'alerting_v2', 'span.type': 'rule_executor' },
     });
     expect(mockSpan.setStatus).toHaveBeenCalledWith({ code: SpanStatusCode.OK });
     expect(mockSpan.end).toHaveBeenCalledTimes(1);

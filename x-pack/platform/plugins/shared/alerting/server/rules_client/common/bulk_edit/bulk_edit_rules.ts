@@ -51,6 +51,7 @@ export interface BulkEditOptions<Params extends RuleParams> {
   shouldIncrementRevision?: ShouldIncrementRevision<Params>;
   ignoreInternalRuleTypes?: boolean;
   changeTracking?: RuleChangeTracking;
+  connectorIds?: string[];
 }
 
 export async function bulkEditRules<Params extends RuleParams>(
@@ -112,6 +113,7 @@ export async function bulkEditRules<Params extends RuleParams>(
         updateFn: options.updateFn,
         paramsModifier: options.paramsModifier,
         shouldIncrementRevision: options.shouldIncrementRevision,
+        connectorIds: options.connectorIds,
         changeTracking: {
           ...options.changeTracking,
           metadata: { bulkCount: total, ...options.changeTracking?.metadata },

@@ -17,8 +17,8 @@ project:
   owner: '@elastic/search-ml-ux'
   sourceRoot: x-pack/platform/packages/private/ml/local_storage
 dependsOn:
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/ml-is-defined'
+  - '@kbn/kibana-utils-browser'
 tags:
   - shared-common
   - package

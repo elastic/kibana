@@ -63,15 +63,34 @@
     "relationships": [
       {
         "type": "requires",
-        "description": "An SDK needs a runtime."
+        "description": "An SDK needs a runtime.",
+        "from": [
+          "sdk"
+        ],
+        "to": [
+          "runtime"
+        ]
       },
       {
         "type": "raises",
-        "description": "An integration or SDK raises an error."
+        "description": "An integration or SDK raises an error.",
+        "from": [
+          "integration",
+          "sdk"
+        ],
+        "to": [
+          "error"
+        ]
       },
       {
         "type": "limited_by",
-        "description": "An integration is limited by a plan."
+        "description": "An integration is limited by a plan.",
+        "from": [
+          "integration"
+        ],
+        "to": [
+          "plan"
+        ]
       }
     ]
   }

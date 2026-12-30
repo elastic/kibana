@@ -37,6 +37,7 @@ import {
   validateOtlpHeaders,
   validateOtlpHttpEndpoint,
   validateOtlpHttpUrl,
+  validateOtlpNotManagedEndpoint,
   validateOtlpMetadataKeys,
   validateOtlpPositiveCount,
   validateOtlpPositiveDuration,
@@ -841,6 +842,32 @@ describe('OTLP validators', () => {
 
     it.each(['-3', '10', '1.5', 'best'])('should reject %p', (value) => {
       expect(validateOtlpCompressionLevel(value)).toEqual(['Specify a whole number from -2 to 9']);
+    });
+  });
+
+  describe('validateOtlpNotManagedEndpoint', () => {
+    const managedUrl = 'https://managed-otlp.ingest.elastic.cloud';
+    const error = [
+      'The managed OTLP endpoint is currently unsupported. Specify the endpoint of your own OTLP receiver.',
+    ];
+
+    it.each([
+      'managed-otlp.ingest.elastic.cloud:443',
+      'https://managed-otlp.ingest.elastic.cloud:4317',
+      ' https://managed-otlp.ingest.elastic.cloud/v1/logs ',
+      'HTTPS://MANAGED-OTLP.INGEST.ELASTIC.CLOUD',
+    ])('rejects the managed endpoint %s', (endpoint) => {
+      expect(validateOtlpNotManagedEndpoint(endpoint, managedUrl)).toEqual(error);
+    });
+
+    it('accepts other endpoints, empty values and any endpoint without a managed OTLP endpoint', () => {
+      expect(
+        validateOtlpNotManagedEndpoint('collector.example.com:4317', managedUrl)
+      ).toBeUndefined();
+      expect(validateOtlpNotManagedEndpoint('', managedUrl)).toBeUndefined();
+      expect(
+        validateOtlpNotManagedEndpoint('managed-otlp.ingest.elastic.cloud:443', undefined)
+      ).toBeUndefined();
     });
   });
 

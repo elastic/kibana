@@ -50,10 +50,13 @@ describe('retryEs', () => {
 
   beforeEach(() => {
     jest.useFakeTimers();
+    // Keeps each backoff at its minimum, without jitter.
+    jest.spyOn(Math, 'random').mockReturnValue(0);
   });
 
   afterEach(() => {
     jest.useRealTimers();
+    jest.restoreAllMocks();
   });
 
   test.each([
@@ -88,7 +91,12 @@ describe('retryEs', () => {
       .mockRejectedValueOnce(testCase.error)
       .mockResolvedValue('done');
 
-    const promise = retryEs(operation, { logger, dataStreamName: 'my-data-stream' });
+    const retryOnError = jest.fn(() => true);
+    const promise = retryEs(operation, {
+      logger,
+      dataStreamName: 'my-data-stream',
+      retryOnError,
+    });
 
     await jest.advanceTimersByTimeAsync(1_000);
     await jest.advanceTimersByTimeAsync(2_000);
@@ -97,9 +105,12 @@ describe('retryEs', () => {
 
     await expect(promise).resolves.toBe('done');
     expect(operation).toHaveBeenCalledTimes(5);
+    expect(retryOnError).not.toHaveBeenCalled();
     expect(logger.warn).toHaveBeenCalledTimes(4);
     expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining(testCase.expectedLogMessage));
-    expect(logger.warn).toHaveBeenLastCalledWith(expect.stringContaining('attempt 4 in 8 seconds'));
+    expect(logger.warn).toHaveBeenLastCalledWith(
+      expect.stringContaining('attempt 4 in at least 8 seconds')
+    );
   });
 
   it('caps indefinite 429 retry delays at 64 seconds', async () => {
@@ -122,7 +133,12 @@ describe('retryEs', () => {
       .mockRejectedValueOnce(error)
       .mockResolvedValue('done');
 
-    const promise = retryEs(operation, { logger, dataStreamName: 'my-data-stream' });
+    const retryOnError = jest.fn(() => true);
+    const promise = retryEs(operation, {
+      logger,
+      dataStreamName: 'my-data-stream',
+      retryOnError,
+    });
 
     await jest.advanceTimersByTimeAsync(1_000);
     await jest.advanceTimersByTimeAsync(2_000);
@@ -136,7 +152,7 @@ describe('retryEs', () => {
     await expect(promise).resolves.toBe('done');
     expect(logger.warn).toHaveBeenCalledTimes(8);
     expect(logger.warn).toHaveBeenLastCalledWith(
-      expect.stringContaining('attempt 8 in 64 seconds')
+      expect.stringContaining('attempt 8 in at least 64 seconds')
     );
   });
 
@@ -153,7 +169,12 @@ describe('retryEs', () => {
       .mockRejectedValueOnce(error)
       .mockResolvedValue('done');
 
-    const promise = retryEs(operation, { logger, dataStreamName: 'my-data-stream' });
+    const retryOnError = jest.fn(() => true);
+    const promise = retryEs(operation, {
+      logger,
+      dataStreamName: 'my-data-stream',
+      retryOnError,
+    });
 
     await jest.advanceTimersByTimeAsync(1_000);
     await jest.advanceTimersByTimeAsync(2_000);
@@ -161,6 +182,7 @@ describe('retryEs', () => {
 
     await expect(promise).resolves.toBe('done');
     expect(operation).toHaveBeenCalledTimes(4);
+    expect(retryOnError).not.toHaveBeenCalled();
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
@@ -182,5 +204,64 @@ describe('retryEs', () => {
     await assertion;
     expect(operation).toHaveBeenCalledTimes(4);
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('retries caller-identified errors up to the bounded retry count', async () => {
+    const error = new Error('template validation failed');
+    const operation = jest
+      .fn()
+      .mockRejectedValueOnce(error)
+      .mockRejectedValueOnce(error)
+      .mockRejectedValueOnce(error)
+      .mockRejectedValueOnce(error)
+      .mockResolvedValue('done');
+    const retryOnError = jest.fn(() => true);
+
+    const promise = retryEs(operation, { retryOnError });
+    const assertion = expect(promise).rejects.toBe(error);
+
+    await jest.advanceTimersByTimeAsync(20_000);
+
+    await assertion;
+    expect(operation).toHaveBeenCalledTimes(4);
+    expect(retryOnError).toHaveBeenCalledTimes(4);
+  });
+
+  it('does not exhaust the Elasticsearch retry budget on caller-identified errors', async () => {
+    const callerError = new Error('template validation failed');
+    const serviceUnavailableError = createResponseError({
+      statusCode: 503,
+      type: 'service_unavailable',
+    });
+    const operation = jest
+      .fn()
+      .mockRejectedValueOnce(callerError)
+      .mockRejectedValueOnce(callerError)
+      .mockRejectedValueOnce(callerError)
+      .mockRejectedValueOnce(serviceUnavailableError)
+      .mockResolvedValue('done');
+    const retryOnError = jest.fn((error: Error) => error === callerError);
+
+    const promise = retryEs(operation, { retryOnError });
+    const assertion = expect(promise).resolves.toBe('done');
+
+    await jest.advanceTimersByTimeAsync(1_000);
+    await jest.advanceTimersByTimeAsync(2_000);
+    await jest.advanceTimersByTimeAsync(4_000);
+    await jest.advanceTimersByTimeAsync(8_000);
+
+    await assertion;
+    expect(operation).toHaveBeenCalledTimes(5);
+    expect(retryOnError).toHaveBeenCalledTimes(3);
+  });
+
+  it('rejects caller-unapproved errors without retrying', async () => {
+    const error = new Error('request validation failed');
+    const operation = jest.fn().mockRejectedValue(error);
+    const retryOnError = jest.fn(() => false);
+
+    await expect(retryEs(operation, { retryOnError })).rejects.toBe(error);
+    expect(operation).toHaveBeenCalledTimes(1);
+    expect(retryOnError).toHaveBeenCalledTimes(1);
   });
 });

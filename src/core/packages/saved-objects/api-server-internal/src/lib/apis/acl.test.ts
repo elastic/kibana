@@ -277,6 +277,7 @@ describe('the stored ACL in repository APIs', () => {
           id,
           existingDocument: {
             _id: `${type}:${id}`,
+            ...mockVersionProps,
             _source: {
               type,
               namespaces: ['default'],
@@ -292,6 +293,11 @@ describe('the stored ACL in repository APIs', () => {
       expect(document.acl).toEqual(REWRITTEN_ACL_SOURCE);
       expect(document).not.toHaveProperty(['acl.owner.id']);
       expect(result).not.toHaveProperty('acl');
+      // The overwrite keeps the stored ACL, so it is bound to the document it read.
+      expect(client.index.mock.calls[0][0]).toMatchObject({
+        if_seq_no: mockVersionProps._seq_no,
+        if_primary_term: mockVersionProps._primary_term,
+      });
     });
 
     it('ignores an ACL that the caller passes', async () => {
@@ -352,6 +358,7 @@ describe('the stored ACL in repository APIs', () => {
           id,
           existingDocument: {
             _id: `${type}:${id}`,
+            ...mockVersionProps,
             _source: {
               type,
               namespaces: ['default'],
@@ -377,6 +384,7 @@ describe('the stored ACL in repository APIs', () => {
           id,
           existingDocument: {
             _id: `${type}:${id}`,
+            ...mockVersionProps,
             _source: {
               type,
               namespaces: ['default'],
@@ -410,6 +418,13 @@ describe('the stored ACL in repository APIs', () => {
       expect(document.acl).toEqual(REWRITTEN_ACL_SOURCE);
       expect(document).not.toHaveProperty(['acl.owner.id']);
       expect(objects[0]).not.toHaveProperty('acl');
+      // The overwrite keeps the stored ACL, so it is bound to the document it read.
+      expect(operations[0]).toEqual({
+        index: expect.objectContaining({
+          if_seq_no: mockVersionProps._seq_no,
+          if_primary_term: mockVersionProps._primary_term,
+        }),
+      });
     });
   });
 });

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import React, { useMemo, type ComponentType } from 'react';
+import React, { useCallback, useMemo, useState, type ComponentType } from 'react';
 
 import type { SerializedStyles } from '@emotion/react';
 import type { IconType } from '@elastic/eui';
@@ -28,7 +28,7 @@ import {
   DateRangePickerPanel,
   type DateRangePickerPanelDescriptor,
 } from './date_range_picker_panel_navigation';
-import { MainPanel } from './panels/main_panel';
+import { MainPanel, type PresetsRecentTabId } from './panels/main_panel';
 import { CalendarPanel } from './panels/calendar_panel';
 import { CustomTimeRangePanel } from './panels/custom_time_range_panel';
 import { DocumentationPanel } from './panels/documentation_panel';
@@ -37,6 +37,16 @@ import { AutoRefreshPanel } from './panels/auto_refresh_panel';
 import { ExamplePanel, ExampleNestedPanel } from './panels/example_panel';
 
 const DEFAULT_PANEL_ID = 'main' as const;
+
+/**
+ * Panels the dialog reopens on when it was closed on them. Any other panel reopens on the
+ * main panel. Consumer panels can't opt in yet: add a flag to `DateRangePickerPanelConfig`
+ * when one needs to.
+ */
+const REOPENABLE_PANEL_IDS: readonly string[] = [
+  CalendarPanel.PANEL_ID,
+  CustomTimeRangePanel.PANEL_ID,
+];
 
 export type { TimeWindowButtonsConfig } from './date_range_picker_time_window_buttons';
 
@@ -79,9 +89,21 @@ export interface DateRangePickerProps {
   onChange: (props: DateRangePickerOnChangeProps) => void;
   /**
    * Additional moment format strings accepted when parsing absolute dates the
-   * user types, e.g. the Kibana `dateFormat` setting. Does not affect display.
+   * user types. Does not affect display, see `dateFormat`.
    */
   inputDateFormats?: string[];
+  /**
+   * Moment format used for absolute dates instead of the picker's own, e.g. a
+   * customized Kibana `dateFormat` setting. The button, list labels and the
+   * Custom range Absolute field show it as written. The main input and the
+   * tooltip add the time, seconds or milliseconds it lacks, so re-applying a
+   * range doesn't shorten it. Dates typed in it also parse.
+   *
+   * While it is used, `settings.timePrecision` has no effect and can't be
+   * changed in the Settings panel. Ignored when a date written with it can't be
+   * read back exactly, e.g. a format without a year.
+   */
+  dateFormat?: string;
   /**
    * Locale used to recognise and generate named ranges, natural-language
    * durations/instants, and delimiters. English is always recognised
@@ -208,6 +230,12 @@ export interface DateRangePickerProps {
    */
   resolveEpoch?: number;
   /**
+   * Epoch milliseconds that relative bounds (e.g. `now-15m`) resolve against instead of the
+   * current time, e.g. the time the displayed data was loaded when it is shown from a cache.
+   * @beta
+   */
+  displayNow?: number;
+  /**
    * Prepends the Kibana server `basePath` to an internal URL path.
    * Typically provided as `core.http.basePath.prepend`.
    * When omitted, paths are used as-is.
@@ -243,22 +271,33 @@ export function DateRangePicker({
   css: cssStyles,
   ...props
 }: DateRangePickerProps) {
-  const defaultPanelId = DEFAULT_PANEL_ID;
   const panelDescriptors: DateRangePickerPanelDescriptor[] = useMemo(
     () => panels.map(({ id, title, icon }) => ({ id, title, icon })),
     [panels]
   );
+  // Kept here because the dialog content unmounts when the dialog closes.
+  const [reopenPanelId, setReopenPanelId] = useState<string>(DEFAULT_PANEL_ID);
+  const [presetsRecentTabId, setPresetsRecentTabId] = useState<PresetsRecentTabId>('presets');
+
+  const onActivePanelChange = useCallback((panelId: string) => {
+    setReopenPanelId(REOPENABLE_PANEL_IDS.includes(panelId) ? panelId : DEFAULT_PANEL_ID);
+  }, []);
 
   return (
     <DateRangePickerProvider {...props}>
       <DateRangePickerLayout className={className} data-test-subj={dataTestSubj} css={cssStyles}>
         <DateRangePickerDialog>
           <DateRangePickerPanelNavigationProvider
-            defaultPanelId={defaultPanelId}
+            defaultPanelId={DEFAULT_PANEL_ID}
+            initialPanelId={reopenPanelId}
+            onActivePanelChange={onActivePanelChange}
             panelDescriptors={panelDescriptors}
           >
             <DateRangePickerPanel id="main">
-              <MainPanel />
+              <MainPanel
+                selectedTabId={presetsRecentTabId}
+                onSelectedTabChange={setPresetsRecentTabId}
+              />
             </DateRangePickerPanel>
             <DateRangePickerPanel id={CalendarPanel.PANEL_ID}>
               <CalendarPanel />

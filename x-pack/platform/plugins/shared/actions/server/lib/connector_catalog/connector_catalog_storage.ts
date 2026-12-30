@@ -18,8 +18,8 @@ import {
 import type {
   CatalogRequestOptions,
   ConnectorCatalogStorage,
+  StoredCatalogAsset,
   StoredCatalogDefinition,
-  StoredCatalogManifest,
 } from './types';
 
 interface ManifestSource {
@@ -29,6 +29,10 @@ interface ManifestSource {
 
 interface DefinitionSource extends StoredCatalogDefinition {
   type: 'definition';
+}
+
+interface AssetSource extends StoredCatalogAsset {
+  type: 'asset';
 }
 
 const INDEX_NOT_FOUND_ERROR_TYPE = 'index_not_found_exception';
@@ -82,6 +86,39 @@ export const createConnectorCatalogStorage = ({
     }
   };
 
+  const getMissing = async <Entry>(
+    entries: Entry[],
+    getId: (entry: Entry) => string,
+    { signal }: CatalogRequestOptions = {}
+  ): Promise<Entry[]> => {
+    if (entries.length === 0) {
+      return [];
+    }
+    try {
+      const { docs } = await esClient.mget(
+        { index: CONNECTOR_TYPE_CATALOG_INDEX, ids: entries.map(getId), _source: false },
+        { signal }
+      );
+      // Elasticsearch returns mget results in request order.
+      return docs.flatMap((doc, index) => {
+        if ('error' in doc) {
+          if (doc.error.type === INDEX_NOT_FOUND_ERROR_TYPE) {
+            return [entries[index]];
+          }
+          throw new Error(
+            `Failed to read connector catalog document "${doc._id}": ${doc.error.type}: ${doc.error.reason}`
+          );
+        }
+        return doc.found ? [] : [entries[index]];
+      });
+    } catch (error) {
+      if (isResponseErrorWithStatus(error, 404)) {
+        return entries;
+      }
+      throw error;
+    }
+  };
+
   return {
     // Reads use realtime get/mget on the alias, not the adapter `get` (a search).
     getManifest: async ({ signal }: CatalogRequestOptions = {}) => {
@@ -90,8 +127,18 @@ export const createConnectorCatalogStorage = ({
           { index: CONNECTOR_TYPE_CATALOG_INDEX, id: CATALOG_MANIFEST_DOC_ID },
           { signal }
         );
-        const raw = response._source?.raw;
-        return typeof raw === 'string' ? { raw } : undefined;
+        const { found, _source, _seq_no, _primary_term } = response;
+        if (!found) {
+          return undefined;
+        }
+        if (_seq_no === undefined || _primary_term === undefined) {
+          throw new Error('Missing version information for the stored connector catalog manifest');
+        }
+        return {
+          raw: typeof _source?.raw === 'string' ? _source.raw : undefined,
+          seqNo: _seq_no,
+          primaryTerm: _primary_term,
+        };
       } catch (error) {
         if (isResponseErrorWithStatus(error, 404)) {
           return undefined;
@@ -133,6 +180,41 @@ export const createConnectorCatalogStorage = ({
       }
     },
 
+    getAssets: async (sha256s, { signal }: CatalogRequestOptions = {}) => {
+      if (sha256s.length === 0) {
+        return [];
+      }
+      try {
+        const response = await esClient.mget<AssetSource>(
+          { index: CONNECTOR_TYPE_CATALOG_INDEX, ids: sha256s.map(getCatalogAssetDocId) },
+          { signal }
+        );
+        return response.docs.flatMap((doc) => {
+          if ('error' in doc) {
+            if (doc.error.type === INDEX_NOT_FOUND_ERROR_TYPE) {
+              return [];
+            }
+            throw new Error(
+              `Failed to read connector catalog asset "${doc._id}": ${doc.error.type}: ${doc.error.reason}`
+            );
+          }
+          if (!doc.found || !doc._source) {
+            return [];
+          }
+          const { sha256, content } = doc._source;
+          return [{ sha256, content }];
+        });
+      } catch (error) {
+        if (isResponseErrorWithStatus(error, 404)) {
+          return [];
+        }
+        throw error;
+      }
+    },
+
+    getMissingDefinitions: (refs, options) => getMissing(refs, getCatalogDefinitionDocId, options),
+    getMissingAssets: (sha256s, options) => getMissing(sha256s, getCatalogAssetDocId, options),
+
     createDefinition: (definition: StoredCatalogDefinition) =>
       createOnly(
         getCatalogDefinitionDocId({ id: definition.connectorId, version: definition.version }),
@@ -142,12 +224,23 @@ export const createConnectorCatalogStorage = ({
     createAsset: ({ sha256, content }) =>
       createOnly(getCatalogAssetDocId(sha256), { type: 'asset', sha256, content }),
 
-    replaceManifest: async ({ raw }: StoredCatalogManifest) => {
-      await client.index({
-        id: CATALOG_MANIFEST_DOC_ID,
-        document: { type: 'manifest', raw },
-        refresh: false,
-      });
+    replaceManifest: async ({ raw }, expected) => {
+      try {
+        await client.index({
+          id: CATALOG_MANIFEST_DOC_ID,
+          document: { type: 'manifest', raw },
+          refresh: false,
+          ...(expected
+            ? { if_seq_no: expected.seqNo, if_primary_term: expected.primaryTerm }
+            : { op_type: 'create' }),
+        });
+        return { replaced: true };
+      } catch (error) {
+        if (isResponseErrorWithStatus(error, 409)) {
+          return { replaced: false };
+        }
+        throw error;
+      }
     },
   };
 };

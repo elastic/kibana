@@ -116,7 +116,7 @@ export const triggerInvestigationStepOutputSchema = lazySchema(() =>
       .optional()
       .describe('The investigation (Agent Builder conversation) the start created or continued'),
     skip_reason: z
-      .enum(['daily_limit', 'investigation_limit'])
+      .enum(['daily_limit', 'investigation_limit', 'message_filter'])
       .optional()
       .describe('Why the investigation was not dispatched'),
     daily_limit: z
@@ -141,7 +141,7 @@ export const triggerInvestigationStepCommonDefinition: BaseStepDefinition<
     'xpack.nightshiftInvestigations.steps.triggerInvestigation.description',
     {
       defaultMessage:
-        'Start an investigation for a given subject (significant event, alert, or other entity). When the subject, or any alert in context.alerts, is already part of an open investigation, that investigation continues instead. Returns investigation_id for tracking, or skip_reason when the automation daily limit or the deployment-wide investigation limit is reached.',
+        'Start an investigation for a given subject (significant event, alert, or other entity). When the subject, or any alert in context.alerts, is already part of an open investigation, that investigation continues instead. Returns investigation_id for tracking, or skip_reason when the automation daily limit or the deployment-wide investigation limit is reached, or when a Slack message does not match the automation regex message filter.',
     }
   ),
   inputSchema: triggerInvestigationStepInputSchema,

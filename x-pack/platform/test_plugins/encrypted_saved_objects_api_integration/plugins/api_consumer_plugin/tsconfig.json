@@ -12,7 +12,8 @@
   ],
   "kbn_references": [
     "@kbn/core",
-    "@kbn/config-schema",
+    "@kbn/zod",
+    "@kbn/zod-helpers",
     "@kbn/std",
     "@kbn/encrypted-saved-objects-plugin",
     "@kbn/spaces-plugin",

@@ -15,7 +15,7 @@ import type {
   FilterControlConfig,
   FilterGroupHandler,
 } from '@kbn/alerts-ui-shared/src/alert_filter_controls/types';
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import { EuiButton, EuiCallOut, EuiSpacer } from '@elastic/eui';
 import { useKibana } from '../../..';
 import { useAlertSearchBarStateContainer } from './use_alert_search_bar_state_container';

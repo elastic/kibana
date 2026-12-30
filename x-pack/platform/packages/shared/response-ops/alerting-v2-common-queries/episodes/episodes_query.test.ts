@@ -36,6 +36,13 @@ describe('buildEpisodesBaseQuery', () => {
     expect(queryString).toContain(
       'severity = LAST(severity, @timestamp) WHERE status == "breached" AND severity IS NOT NULL'
     );
+    expect(queryString).toContain(
+      'reason = LAST(event_reason, @timestamp) WHERE event_reason IS NOT NULL'
+    );
+    expect(queryString).toContain('EVAL event_reason = TO_STRING(reason)');
+    expect(queryString.indexOf('EVAL event_reason')).toBeLessThan(
+      queryString.indexOf('INLINE STATS')
+    );
     expect(queryString).toContain('BY episode.id');
     expect(queryString).toContain('EVAL duration = DATE_DIFF');
     expect(queryString).toContain('"ms"');
@@ -77,6 +84,30 @@ describe('buildEpisodesBaseQuery', () => {
 
     expect(esql).toContain('WHERE rule.id == "rule-123" OR rule_id == "rule-123"');
     expect(esql.indexOf('WHERE rule.id ==')).toBeLessThan(esql.indexOf('INLINE STATS'));
+  });
+
+  it('applies the ruleIds filter with IN for multiple deduplicated ids before the aggregations', () => {
+    const esql = buildEpisodesBaseQuery(SPACE_ID, {
+      ruleIds: ['rule-1', 'rule-2', 'rule-1', '  '],
+    }).print('basic');
+
+    expect(esql).toContain(
+      'WHERE (rule.id IN ("rule-1", "rule-2")) OR (rule_id IN ("rule-1", "rule-2"))'
+    );
+    expect(esql.indexOf('WHERE (rule.id IN')).toBeLessThan(esql.indexOf('INLINE STATS'));
+  });
+
+  it('applies the ruleIds filter with IN for a single id', () => {
+    const esql = buildEpisodesBaseQuery(SPACE_ID, { ruleIds: ['rule-1'] }).print('basic');
+
+    expect(esql).toContain('WHERE (rule.id IN ("rule-1")) OR (rule_id IN ("rule-1"))');
+  });
+
+  it('matches no rows when ruleIds is an empty array', () => {
+    const esql = buildEpisodesBaseQuery(SPACE_ID, { ruleIds: [] }).print('basic');
+
+    expect(esql).toContain('WHERE FALSE');
+    expect(esql.indexOf('WHERE FALSE')).toBeLessThan(esql.indexOf('INLINE STATS'));
   });
 
   it('applies the groupHash filter before the aggregations', () => {

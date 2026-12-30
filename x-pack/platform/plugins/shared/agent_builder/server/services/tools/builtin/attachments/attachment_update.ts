@@ -41,6 +41,20 @@ export const createAttachmentUpdateTool = ({
   ) => {
     const existing = attachmentManager.getAttachmentRecord(attachmentId);
 
+    if (
+      !existing &&
+      attachmentManager.getAttachmentRecord(attachmentId, { includeParentConversation: true })
+    ) {
+      return {
+        results: [
+          createErrorResult({
+            message: `Attachment '${attachmentId}' belongs to the parent conversation and is read-only`,
+            metadata: { attachment_id: attachmentId },
+          }),
+        ],
+      };
+    }
+
     if (!existing) {
       return {
         results: [

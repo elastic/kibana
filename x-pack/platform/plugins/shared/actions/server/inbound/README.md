@@ -70,7 +70,7 @@ A nested `payload.challenge` is emitted, not acked. A bad or rotated-away token 
 
 ## Rate limit
 
-Per Kibana process. On when the hub is enabled. `rateLimit.enabled: false` turns the windows off and leaves admission on.
+The windows and the in-flight cap come from `@kbn/inbound-rate-limiter`. Per Kibana process. On when the hub is enabled. `rateLimit.enabled: false` turns the windows off and leaves admission on.
 
 ```yaml
 xpack.actions.inboundEvents.rateLimit:

@@ -48,6 +48,7 @@ const defaultFormValues: BulkImportMcpToolsFormData = {
   tools: [],
   namespace: '',
   labels: [],
+  includeMetadata: false,
 };
 
 export const BulkImportMcpTools: React.FC = () => {
@@ -104,7 +105,7 @@ export const BulkImportMcpTools: React.FC = () => {
 
   const handleImport = useCallback(
     async (data: BulkImportMcpToolsFormData) => {
-      const { connectorId, tools, namespace, labels: tags } = data;
+      const { connectorId, tools, namespace, labels: tags, includeMetadata } = data;
       try {
         const result = await bulkImportTools({
           connectorId,
@@ -112,6 +113,7 @@ export const BulkImportMcpTools: React.FC = () => {
           namespace,
           tags,
           skipExisting: true,
+          includeMetadata,
         });
 
         addSuccessToast({

@@ -485,7 +485,7 @@ As mentioned in [Question 2](#sharing-saved-objects-q2), some URLs may contain m
 
         ![Sharing Saved Objects embeddable legacy URL conflict](images/faq-multiple-deep-link-objects-1.png)
 
-        Viewing details shows the user how to disable the alias and fix the problem using the [_disable_legacy_url_aliases API](https://www.elastic.co/docs/api/doc/kibana/v8/group/endpoint-spaces):
+        Viewing details shows the user how to disable the alias and fix the problem using the [_disable_legacy_url_aliases API](https://www.elastic.co/docs/api/kibana/v8/group/endpoint-spaces):
 
         ![Sharing Saved Objects embeddable legacy URL conflict (showing details)](images/faq-multiple-deep-link-objects-2.png)
 

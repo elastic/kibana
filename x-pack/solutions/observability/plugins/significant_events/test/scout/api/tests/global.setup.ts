@@ -14,6 +14,7 @@ import { COMMON_API_HEADERS } from '../fixtures/constants';
 const AVAILABILITY_PATH = '/internal/significant_events/availability';
 const AVAILABILITY_TIMEOUT_MS = 30_000;
 const AVAILABILITY_POLL_INTERVAL_MS = 1_000;
+const FLAG_PROPAGATION_WINDOW_MS = 15_000;
 
 globalSetupHook(
   'Setup environment for Significant Events API tests',
@@ -53,6 +54,7 @@ globalSetupHook(
       }
       lastResponse = data;
       if (data.available) {
+        await delay(FLAG_PROPAGATION_WINDOW_MS);
         log.debug('[setup] Significant events availability confirmed');
         return;
       }

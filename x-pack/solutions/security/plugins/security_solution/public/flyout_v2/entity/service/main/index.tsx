@@ -100,8 +100,7 @@ const FIRST_RECORD_PAGINATION = {
 /**
  * Standalone service details flyout content (for use with the entity flyout API).
  *
- * Runs the same data hooks as the v1 `ServicePanel`, but without the expandable-flyout navigation
- * or preview-mode handling. Detail panels (risk inputs, graph view, resolution) open as separate
+ * Detail panels (risk inputs, graph view, resolution) open as separate
  * system flyouts via `useFlyoutApi`.
  */
 export const Service: FC<ServiceProps> = memo(function Service({
@@ -298,6 +297,7 @@ export const Service: FC<ServiceProps> = memo(function Service({
         engineType: string | undefined;
         entityId: string;
         entityName: string | undefined;
+        mode?: EntityViewMode;
       },
       origin: FlyoutOrigin
     ) =>
@@ -307,6 +307,7 @@ export const Service: FC<ServiceProps> = memo(function Service({
         entityName: params.entityName,
         scopeId,
         origin,
+        mode: params.mode,
       }),
     [openEntityDetailsAsChild, scopeId]
   );
@@ -316,6 +317,7 @@ export const Service: FC<ServiceProps> = memo(function Service({
       engineType: string | undefined;
       entityId: string;
       entityName: string | undefined;
+      mode?: EntityViewMode;
     }) => onShowRelatedEntity(params, FLYOUT_ORIGIN.GRAPH_NODE),
     [onShowRelatedEntity]
   );
@@ -377,6 +379,7 @@ export const Service: FC<ServiceProps> = memo(function Service({
             flyoutType: FLYOUT_TYPE.SERVICE,
             origin: FLYOUT_ORIGIN.VISUALIZATIONS_GRAPH,
             entryPoint,
+            mode,
           });
         case EntityDetailsLeftPanelTab.RESOLUTION_GROUP:
           if (!entityStoreEntityId) return;

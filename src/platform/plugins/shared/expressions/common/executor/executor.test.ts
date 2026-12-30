@@ -14,7 +14,7 @@ import type { FunctionCacheItem } from '../execution';
 import { Execution } from '../execution';
 import type { ExpressionAstFunction } from '../ast';
 import { parseExpression, formatExpression } from '../ast';
-import type { MigrateFunction } from '@kbn/kibana-utils-plugin/common/persistable_state';
+import type { MigrateFunction } from '@kbn/kibana-utils-common';
 import type { SavedObjectReference } from '@kbn/core/types';
 
 describe('Executor', () => {

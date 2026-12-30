@@ -79,6 +79,7 @@ describe('unmuteAll', () => {
     expect(unmuteAllAlertsMock).toHaveBeenCalledWith({
       ruleId: 'rule-123',
       indices: ['.alerts-default'],
+      spaceId: 'default',
       logger: context.logger,
     });
     expect(partiallyUpdateRuleMock).toHaveBeenCalledWith(

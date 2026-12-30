@@ -12,6 +12,11 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import Os from 'node:os';
 import Path from 'node:path';
 import { REPO_ROOT } from '@kbn/repo-info';
+import { CONTEXT_SAMPLE_INTERVAL_MS } from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/constants';
+import type {
+  BlockContextSampling,
+  BlockContexts,
+} from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/types';
 import type { CpuProfile } from '@kbn/core-metrics-server-internal/src/event_loop_watchdog/profile_capture';
 
 const HARNESS = Path.resolve(__dirname, 'fixtures', 'watchdog_harness.ts');
@@ -27,6 +32,8 @@ interface WorkerLogLine {
       phase?: string;
       blockedMs?: number;
       ongoing?: boolean;
+      contexts?: BlockContexts;
+      contextSampling?: BlockContextSampling;
       profile?: {
         blockedMs: number;
         profiledAfterMs: number;
@@ -524,6 +531,138 @@ describe('event loop watchdog in a child process', () => {
       expect(Date.parse(lines[0]['@timestamp'])).toBeLessThan(second?.at ?? NaN);
       expect(endedBlockWarnings(result)).toHaveLength(2);
       expect(restarts(result)).toEqual([]);
+    }, 120_000);
+  });
+
+  describe('execution context sampling', () => {
+    const task = { type: 'task manager', name: 'run harness', id: 'task-1' };
+    let sampled: HarnessResult;
+    let ended: WorkerLogLine[];
+    /** How the sampling of each block went, from the warning logged when the block ended. */
+    let samplings: Array<BlockContextSampling | undefined>;
+
+    beforeAll(async () => {
+      sampled = await runHarness('sample_contexts');
+      ended = endedBlockWarnings(sampled);
+      samplings = ended.map((line) => blockOf(line)?.contextSampling);
+    }, 120_000);
+
+    it('samples without restarting the worker or failing', () => {
+      expectCleanExit(sampled);
+      expect(restarts(sampled)).toEqual([]);
+      expect(ended).toHaveLength(3);
+      for (const sampling of samplings) {
+        expect(sampling).toMatchObject({ failed: false });
+        // A 5.5 s block is sampled at 1 s and then every 500 ms.
+        expect(sampling?.answered).toBeGreaterThanOrEqual(3);
+        expect(sampling?.requested).toBeGreaterThanOrEqual(sampling?.answered ?? NaN);
+      }
+    });
+
+    it("says on each block's warning how long its samples took to be answered", () => {
+      for (const sampling of samplings) {
+        const { answered = 0, answerMs = 0, maxAnswerMs = 0 } = sampling ?? {};
+        expect(answerMs).toBeGreaterThan(0);
+        expect(maxAnswerMs).toBeGreaterThan(0);
+        expect(maxAnswerMs).toBeLessThanOrEqual(answerMs);
+        // The main thread spins in JS, where V8 interrupts it within milliseconds.
+        expect(answerMs / answered).toBeLessThan(CONTEXT_SAMPLE_INTERVAL_MS);
+      }
+    });
+
+    it('says which task a block ran in, while the main thread is still blocked and once it ends', () => {
+      const [ongoing] = warnings(sampled).filter((line) => blockOf(line)?.ongoing);
+      expect(ongoing.message).toMatch(
+        /^Event loop blocked for ~\d+ms so far; \d+ of \d+ samples in task manager:run harness:task-1$/
+      );
+      expect(blockOf(ongoing)?.contexts?.top).toEqual([
+        { context: task, samples: expect.any(Number) },
+      ]);
+
+      const [inTask] = ended;
+      expect(inTask.message).toMatch(
+        /^Event loop blocked for ~\d+ms; \d+ of \d+ samples in task manager:run harness:task-1$/
+      );
+      const contexts = blockOf(inTask)?.contexts;
+      expect(contexts?.samples).toBeGreaterThanOrEqual(3);
+      expect(contexts?.samples).toBe(blockOf(inTask)?.contextSampling?.answered);
+      expect(contexts).toEqual({
+        samples: contexts?.samples,
+        withoutContext: 0,
+        top: [{ context: task, samples: contexts?.samples }],
+      });
+    });
+
+    it('says when a block ran outside any execution context', () => {
+      const [, outside] = ended;
+      expect(outside.message).toMatch(
+        /^Event loop blocked for ~\d+ms; \d+ of \d+ samples outside any execution context$/
+      );
+      const contexts = blockOf(outside)?.contexts;
+      expect(contexts?.samples).toBeGreaterThanOrEqual(1);
+      expect(contexts).toEqual({
+        samples: contexts?.samples,
+        withoutContext: contexts?.samples,
+        top: [],
+      });
+    });
+
+    it('samples the outer execution context of nested ones, in a block that is also profiled', () => {
+      const [, , nested] = ended;
+      expect(nested.message).toMatch(
+        /^Event loop blocked for ~\d+ms; \d+ of \d+ samples in task manager:run harness:task-1$/
+      );
+      const contexts = blockOf(nested)?.contexts;
+      expect(contexts?.samples).toBeGreaterThanOrEqual(3);
+      expect(contexts?.top).toEqual([{ context: task, samples: contexts?.samples }]);
+
+      const profiles = profileLogLines(sampled);
+      expect(profiles).toHaveLength(1);
+      expect(profiles[0].kibana?.event_loop_watchdog?.profile).toMatchObject({
+        stopReason: 'block_ended',
+        samples: expect.any(Number),
+      });
+      expect(profiles[0].kibana?.event_loop_watchdog?.profile?.samples).toBeGreaterThan(50);
+    });
+
+    it('logs a sampled block that is too short for a warning at debug level', async () => {
+      const result = await runHarness('sample_short_block');
+      expectCleanExit(result);
+      expect(restarts(result)).toEqual([]);
+      expect(warnings(result)).toEqual([]);
+      const blockLines = result.workerLogLines.filter(({ message }) =>
+        message.startsWith('Event loop blocked')
+      );
+      expect(blockLines).toHaveLength(1);
+      const [line] = blockLines;
+      expect(line.log.level).toBe('DEBUG');
+      expect(line.message).toMatch(
+        /^Event loop blocked for ~\d+ms; \d+ of \d+ samples in task manager:run harness:task-1$/
+      );
+      expect(blockOf(line)).toMatchObject({ ongoing: false, contextSampling: { failed: false } });
+      expect(blockOf(line)?.blockedMs).toBeLessThan(5_000);
+      expect(blockOf(line)?.contextSampling?.answered).toBe(blockOf(line)?.contexts?.samples);
+    }, 120_000);
+
+    it('samples only while sampling is on, following it without restarting the worker', async () => {
+      const result = await runHarness('sample_toggle');
+      expectCleanExit(result);
+      expect(restarts(result)).toEqual([]);
+      expect(
+        result.mainLogLines
+          .map(({ message }) => message)
+          .filter((message) => message.includes('execution context sampling'))
+      ).toEqual([
+        'Event loop watchdog execution context sampling on',
+        'Event loop watchdog execution context sampling off',
+      ]);
+      const toggled = endedBlockWarnings(result).map(blockOf);
+      expect(toggled).toHaveLength(3);
+      const [off, on, offAgain] = toggled;
+      expect(off).not.toHaveProperty('contexts');
+      expect(on?.contexts?.top).toEqual([{ context: task, samples: on?.contexts?.samples }]);
+      expect(on?.contextSampling).toMatchObject({ failed: false });
+      expect(offAgain).not.toHaveProperty('contexts');
     }, 120_000);
   });
 });

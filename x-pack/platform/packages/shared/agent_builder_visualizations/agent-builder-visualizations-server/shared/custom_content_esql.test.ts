@@ -47,6 +47,30 @@ describe('generateCustomContentEsql', () => {
     expect(result).toBe('FROM logs-*');
   });
 
+  it('tells the model to group by a field under its exact name, so a button can filter on it', () => {
+    expect(CUSTOM_CONTENT_ESQL_INSTRUCTIONS).toContain(
+      'Group by a field under its exact name, `.keyword` included'
+    );
+    expect(CUSTOM_CONTENT_ESQL_INSTRUCTIONS).toContain(
+      'not even the name of its parent field (`BY host = host.keyword`)'
+    );
+    expect(CUSTOM_CONTENT_ESQL_INSTRUCTIONS).toContain(
+      'This holds even when the request names the column'
+    );
+    expect(CUSTOM_CONTENT_ESQL_INSTRUCTIONS).toContain(
+      'the human-readable aliases above do not apply to grouping columns'
+    );
+  });
+
+  it('keeps grouping columns out of the multi-query naming rule', () => {
+    expect(CUSTOM_CONTENT_MULTI_QUERY_INSTRUCTIONS).toContain(
+      'Name every measure and computed column after what it holds'
+    );
+    expect(CUSTOM_CONTENT_MULTI_QUERY_INSTRUCTIONS).toContain(
+      'A grouping column keeps its field name'
+    );
+  });
+
   it('adds the multi-query instructions when the query is one of several', async () => {
     await generateCustomContentEsql({ ...params, queryCount: 2 });
 

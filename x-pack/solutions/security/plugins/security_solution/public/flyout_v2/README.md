@@ -222,9 +222,8 @@ state instead:
 
 `overlays.openSystemFlyout` mounts each flyout into its **own React root** (an EUI portal), so it is outside the app's
 provider tree. `flyoutProviders({ services, store, history, children })` re-establishes everything the content needs:
-Kibana context, cell actions, navigation, Redux, react-query, user privileges, upselling, cases, ML capabilities, the
-entity-store EUID API, and (still, temporarily) `ExpandableFlyoutProvider` (needed by Analyzer until the legacy flyout
-is dropped).
+Kibana context, cell actions, navigation, Redux, react-query, user privileges, upselling, cases, ML capabilities,
+and the entity-store EUID API.
 
 Notable behaviors to be aware of when adding content:
 

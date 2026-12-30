@@ -19,12 +19,16 @@ import type {
   WorkflowExecutionsDataClient,
 } from '@kbn/workflows-execution-engine/server';
 import { getStepExecutionsByWorkflowExecution } from '@kbn/workflows-execution-engine/server';
+import type { ExecutionsIoClient } from '@kbn/workflows-execution-engine/server/repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import { stringifyWorkflowDefinition } from '@kbn/workflows-yaml';
+import { getExecutionStarter, toPublicEffectiveIdentity } from './get_execution_starter';
+import { hydrateExecutionIo } from './hydrate_execution_io';
 import { WORKFLOW_EXECUTION_EMBEDDED_STEPS_MAX_COUNT } from '../../../common';
 
 interface GetWorkflowExecutionParams {
   workflowExecutionsDataClient: WorkflowExecutionsDataClient;
   stepExecutionsDataClient: StepExecutionsDataClient;
+  executionsIoDataClient: ExecutionsIoClient;
   logger: Logger;
   workflowExecutionId: string;
   spaceId: string;
@@ -36,6 +40,7 @@ interface GetWorkflowExecutionParams {
 export const getWorkflowExecution = async ({
   workflowExecutionsDataClient,
   stepExecutionsDataClient,
+  executionsIoDataClient,
   logger,
   workflowExecutionId,
   spaceId,
@@ -54,9 +59,7 @@ export const getWorkflowExecution = async ({
       return null;
     }
 
-    const sourceExcludes: string[] = [];
-    if (!includeInput) sourceExcludes.push('input');
-    if (!includeOutput) sourceExcludes.push('output');
+    const sourceExcludes = ['input', 'output'];
 
     let stepExecutions: EsWorkflowStepExecution[] = [];
     if (!omitStepExecutions) {
@@ -78,6 +81,22 @@ export const getWorkflowExecution = async ({
       }
     }
 
+    try {
+      await hydrateExecutionIo({
+        executionsIoDataClient,
+        stepExecutions,
+        includeInput,
+        includeOutput,
+      });
+    } catch (error) {
+      if (!isMaximumResponseSizeExceededError(error)) {
+        throw error;
+      }
+      logger.warn(
+        `Failed to load step IO for workflow execution ${workflowExecutionId}: Elasticsearch response exceeded the maximum size Kibana can process`
+      );
+    }
+
     return transformToWorkflowExecutionDetailDto(workflowExecutionId, doc, stepExecutions, logger);
   } catch (error) {
     if (isMaximumResponseSizeExceededError(error)) {
@@ -97,7 +116,11 @@ function transformToWorkflowExecutionDetailDto(
   stepExecutions: EsWorkflowStepExecution[],
   logger: Logger
 ): WorkflowExecutionDto {
-  const { billable: _billable, ...workflowExecutionDtoFields } = workflowExecution;
+  const {
+    billable: _billable,
+    admittedProfileUid: _admittedProfileUid,
+    ...workflowExecutionDtoFields
+  } = workflowExecution;
   let yaml = workflowExecution.yaml;
   // backward compatibility for workflow executions created before yaml was added to the workflow execution object
   try {
@@ -114,8 +137,8 @@ function transformToWorkflowExecutionDetailDto(
     isTestRun: workflowExecution.isTestRun ?? false,
     stepId: workflowExecution.stepId,
     stepExecutions,
-    effectiveIdentity: workflowExecution.effectiveIdentity,
-    executedBy: workflowExecution.executedBy ?? workflowExecution.createdBy,
+    effectiveIdentity: toPublicEffectiveIdentity(workflowExecution.effectiveIdentity),
+    executedBy: getExecutionStarter(workflowExecution),
     triggeredBy: workflowExecution.triggeredBy,
     yaml,
     traceId: workflowExecution.traceId,

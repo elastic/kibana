@@ -39,23 +39,30 @@ export interface UnitDestinationSignalTargets {
   writePatternsBySignal: Partial<Record<UnitDestinationSignal, string[]>>;
 }
 
-const isUnitDestinationSignal = (value: string): value is UnitDestinationSignal =>
+const isUnitDestinationSignal = (value: unknown): value is UnitDestinationSignal =>
   UNIT_DESTINATION_SIGNALS.some((signal) => signal === value);
 
 /**
  * Value of a destination config entry. For a signal, a telemetry-scoped entry takes precedence
- * over an unscoped one, which applies to every signal.
+ * over an unscoped one, which applies to every signal. Never throws: the Streams server calls it on
+ * units it has not validated.
  */
 export const readUnitDestinationConfigValue = (
   destination: UnitDestination,
   name: string,
   signal?: UnitDestinationSignal
 ): unknown => {
-  const entries = destination.config?.filter((candidate) => candidate.name === name) ?? [];
+  const entries = (Array.isArray(destination.config) ? destination.config : []).filter(
+    (candidate) => typeof candidate === 'object' && candidate !== null && candidate.name === name
+  );
   const scoped = signal
-    ? entries.find((candidate) => candidate.telemetry?.includes(signal))
+    ? entries.find(
+        ({ telemetry }) => Array.isArray(telemetry) && telemetry.some((value) => value === signal)
+      )
     : undefined;
-  const unscoped = entries.find((candidate) => !candidate.telemetry?.length);
+  const unscoped = entries.find(
+    ({ telemetry }) => !Array.isArray(telemetry) || telemetry.length === 0
+  );
   return (scoped ?? unscoped)?.value;
 };
 
@@ -81,8 +88,12 @@ const readConfigPatterns = (
 };
 
 /** Drops signals with no write targets, such as `profiles`. */
-export const readUnitDestinationSignals = (destination: UnitDestination): UnitDestinationSignal[] =>
-  destination.supported_telemetry.filter(isUnitDestinationSignal);
+export const readUnitDestinationSignals = (
+  destination: UnitDestination
+): UnitDestinationSignal[] =>
+  Array.isArray(destination.supported_telemetry)
+    ? destination.supported_telemetry.filter(isUnitDestinationSignal)
+    : [];
 
 export const getUnitDestinationSignalTargets = (
   destination: UnitDestination

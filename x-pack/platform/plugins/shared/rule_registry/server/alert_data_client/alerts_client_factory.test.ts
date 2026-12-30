@@ -13,6 +13,7 @@ import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { auditLoggerMock } from '@kbn/security-plugin/server/audit/mocks';
 import { alertingAuthorizationMock } from '@kbn/alerting-plugin/server/authorization/alerting_authorization.mock';
+import { DataViewFieldCache } from '@kbn/alerts-as-data-utils';
 import { ruleDataServiceMock } from '../rule_data_plugin_service/rule_data_plugin_service.mock';
 
 jest.mock('./alerts_client');
@@ -60,7 +61,23 @@ describe('AlertsClientFactory', () => {
       getRuleType: alertsClientFactoryParams.getRuleType,
       getAlertIndicesAlias: alertsClientFactoryParams.getAlertIndicesAlias,
       esClientScoped: {},
+      dataViewFieldCache: expect.any(DataViewFieldCache),
     });
+  });
+
+  test('gives every alerts client the same data view field cache', async () => {
+    const factory = new AlertsClientFactory();
+    factory.initialize({ ...alertsClientFactoryParams });
+    const request = mockRouter.createKibanaRequest({
+      headers: {},
+      path: '/',
+    });
+    await factory.create(request);
+    await factory.create(request);
+
+    const [[firstOptions], [secondOptions]] =
+      jest.requireMock('./alerts_client').AlertsClient.mock.calls;
+    expect(firstOptions.dataViewFieldCache).toBe(secondOptions.dataViewFieldCache);
   });
 
   test('throws an error if already initialized', () => {

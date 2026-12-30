@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import type { DiscoverAppLocatorParams } from '../../common';
 import { appLocatorGetLocationCommon } from '../../common/app_locator_get_location';
 import type { ProfileStateRegistry } from '../../common/context_awareness';

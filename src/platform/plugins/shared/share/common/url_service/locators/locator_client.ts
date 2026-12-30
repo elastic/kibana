@@ -8,7 +8,7 @@
  */
 
 import type { SerializableRecord } from '@kbn/utility-types';
-import type { MigrateFunctionsObject } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunctionsObject } from '@kbn/kibana-utils-common';
 import type { SavedObjectReference } from '@kbn/core/server';
 import type { DependencyList } from 'react';
 import type { LocatorDependencies } from './locator';

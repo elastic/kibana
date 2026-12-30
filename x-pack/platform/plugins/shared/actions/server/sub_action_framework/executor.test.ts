@@ -16,6 +16,7 @@ import { TestSecretsSchema, TestConfigSchema, TestNoSubActions, TestExecutor } f
 import type { IService, ServiceParams } from './types';
 import { getErrorSource, TaskErrorSource } from '@kbn/task-manager-plugin/server/task_running';
 import { ConnectorUsageCollector } from '../usage';
+import { asWorkflowExecutionSource } from '../lib';
 
 describe('Executor', () => {
   const actionId = 'test-action-id';
@@ -303,7 +304,7 @@ describe('Executor', () => {
     });
   });
 
-  it('forwards connectorVersion from executor options to getService', async () => {
+  it('forwards connectorVersion and source from executor options to getService', async () => {
     const getService = jest.fn(
       (serviceParams: ServiceParams<TestConfig, TestSecrets>) => new TestExecutor(serviceParams)
     );
@@ -335,12 +336,14 @@ describe('Executor', () => {
       logger,
       connectorUsageCollector,
       connectorVersion: 'WzEsMV0=',
+      source: asWorkflowExecutionSource({ workflowId: 'wf-1', executionId: 'exec-1' }),
     });
 
     expect(getService).toHaveBeenCalledWith(
       expect.objectContaining({
         connector: { id: actionId, type: '.test' },
         connectorVersion: 'WzEsMV0=',
+        source: asWorkflowExecutionSource({ workflowId: 'wf-1', executionId: 'exec-1' }),
       })
     );
   });

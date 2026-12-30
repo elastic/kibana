@@ -29,7 +29,7 @@ describe('UserMessageEvent', () => {
     render(<UserMessageEvent event={steer} steerState="waiting" />);
 
     expect(screen.getByTestId('agentBuilderSteerMessage')).toHaveStyle({
-      marginInlineStart: 'calc(24px + 8px)',
+      marginInlineStart: 'calc(24px + 12px)',
     });
   });
 

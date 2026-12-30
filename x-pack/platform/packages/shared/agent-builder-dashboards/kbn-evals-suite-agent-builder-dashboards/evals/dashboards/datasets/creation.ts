@@ -47,4 +47,9 @@ export const DASHBOARD_CREATION_EXAMPLES: DashboardDatasetExample[] = [
       ],
     },
   }),
+  dashboardExample({
+    question:
+      "Create a dashboard using kibana_sample_data_logs with a header at the top showing our logo from https://www.elastic.co/static-res/images/elastic-logo-200.png and the title 'Web traffic', and below it a panel showing requests over time.",
+    structure: { panelKinds: { markdown: 1, custom_content: 0, xy: 1 } },
+  }),
 ];

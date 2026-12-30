@@ -21,7 +21,9 @@ import {
   ensureNightshiftServiceAccountRoles,
   NIGHTSHIFT_ENABLED_FLAG,
   NIGHTSHIFT_FEATURE_ID,
+  NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG,
 } from '@kbn/nightshift-shared';
+import type { StrategiesResponse } from '../../../../common/strategies';
 import type {
   DetectionEngineEnableBody,
   DetectionEngineEnableResponse,
@@ -35,9 +37,11 @@ export const COMMON_HEADERS = {
 } as const;
 
 export const TICK_PATH = 'internal/nightshift/detection/_tick';
+export const JUDGE_CASE_REPLAY_PATH = 'internal/nightshift/detection/_judge_case_replay';
 export const RECONCILE_PATH = 'internal/nightshift/detection/_reconcile';
 export const HEALTH_PATH = 'internal/nightshift/detection/health';
 export const RULES_PATH = 'api/alerting/v2/rules';
+const STRATEGIES_PATH = 'internal/nightshift/detection/strategies';
 const ENABLE_PATH = '/internal/nightshift/detection/service_account/_enable';
 
 /** Holds `read_nightshift` and nothing that manages the engine. */
@@ -57,6 +61,17 @@ export const NIGHTSHIFT_NO_ACCESS_ROLE: KibanaRole = {
   elasticsearch: { cluster: [], indices: [] },
   kibana: [{ base: [], feature: { advancedSettings: ['read'] }, spaces: ['*'] }],
 };
+
+/** Reads the strategies of the default space, or of the space `spacePrefix` (`s/<id>/`) names. */
+export const readStrategies = (
+  apiClient: ApiClientFixture,
+  cookieHeader: Record<string, string>,
+  spacePrefix = ''
+) =>
+  apiClient.get<StrategiesResponse>(`${spacePrefix}${STRATEGIES_PATH}`, {
+    headers: { ...COMMON_HEADERS, ...cookieHeader },
+    responseType: 'json',
+  });
 
 export interface TickResponse {
   run_id: string;
@@ -141,6 +156,15 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 export const setNightshiftEnabled = (apiServices: ApiServicesFixture, enabled: boolean | null) =>
   apiServices.core.settings({ 'feature_flags.overrides': { [NIGHTSHIFT_ENABLED_FLAG]: enabled } });
+
+/** Lets the engine's writes run outside the default space. Overrides work locally only, not on Cloud. */
+export const setNightshiftMultiSpaceEnabled = (
+  apiServices: ApiServicesFixture,
+  enabled: boolean | null
+) =>
+  apiServices.core.settings({
+    'feature_flags.overrides': { [NIGHTSHIFT_MULTI_SPACE_ENABLED_FLAG]: enabled },
+  });
 
 /**
  * Requests as the deployment's admin, who holds the `manage_security` that creating an account and

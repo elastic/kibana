@@ -18,6 +18,7 @@ export function initGetAllSpacesApi(deps: ExternalRouteDeps) {
   router.versioned
     .get({
       path: '/api/spaces/space',
+      spaceIsolated: false,
       access: 'public',
       summary: `Get all spaces`,
       description:

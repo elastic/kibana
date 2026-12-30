@@ -10,41 +10,10 @@
 import queryString from 'query-string';
 import type { ContentListFeatures } from '../types';
 import { isSearchConfig } from '../types';
-import type { SortDirectionsByField, SortState } from '../sorting';
-import {
-  getAllowedSorts,
-  getSortKey,
-  isAllowedSort,
-  parseSortKey,
-  toSortDirectionsByField,
-} from '../sorting';
+import type { AllowedSorts, SortState } from '../sorting';
+import { getSortKey, parseSortKey } from '../sorting';
 import { encodeQueryValue } from './encode_query_value';
 import type { ParsedQuery, UrlStateSlices } from './types';
-
-/**
- * The separator for sort configuration keys.
- */
-const SORT_CONFIG_KEY_SEPARATOR = '\u001f';
-
-/**
- * Gets the sorting configuration key from the sorting configuration.
- *
- * @param sorting - The sorting configuration.
- * @returns The sorting configuration key.
- */
-export const getSortingConfigKey = (sorting: ContentListFeatures['sorting']): string =>
-  [...new Set(getAllowedSorts(sorting).map(getSortKey))].sort().join(SORT_CONFIG_KEY_SEPARATOR);
-
-/**
- * Gets the directions offered for each sortable field from the sorting configuration key.
- *
- * @param key - The sorting configuration key.
- * @returns The directions offered for each sortable field.
- */
-export const getSortDirectionsByFieldFromKey = (key: string): SortDirectionsByField =>
-  toSortDirectionsByField(
-    key.split(SORT_CONFIG_KEY_SEPARATOR).flatMap((sortKey) => parseSortKey(sortKey) ?? [])
-  );
 
 /**
  * Gets the initial query text from the search configuration.
@@ -78,28 +47,33 @@ export const queryTextCodec = {
 /**
  * The codec for sort.
  *
- * @param sortDirectionsByField - The directions offered for each sortable field.
+ * @param isAllowed - Whether a sort is allowed.
  * @param initialSort - The initial sort, omitted from the URL when active.
  * @param onUnknownValue - Called with the raw `sort` value when it is malformed or not offered.
  */
 export const sortCodec = (
-  sortDirectionsByField: SortDirectionsByField,
+  isAllowed: AllowedSorts['isAllowed'],
   initialSort: SortState,
   onUnknownValue?: (value: string) => void
 ) => ({
   key: 'sort',
   encode: (sort: SortState | undefined): Partial<ParsedQuery> => {
-    if (!sort || (sort.field === initialSort.field && sort.direction === initialSort.direction)) {
+    if (
+      !sort ||
+      !isAllowed(sort) ||
+      (sort.field === initialSort.field && sort.direction === initialSort.direction)
+    ) {
       return { sort: undefined };
     }
-    return { sort: getSortKey(sort) };
+    const key = getSortKey(sort);
+    return { sort: parseSortKey(key) ? key : undefined };
   },
   decode: (params: ParsedQuery): SortState | undefined => {
     if (typeof params.sort !== 'string') {
       return undefined;
     }
     const sort = parseSortKey(params.sort);
-    if (!sort || !isAllowedSort(sortDirectionsByField, sort)) {
+    if (!sort || !isAllowed(sort)) {
       onUnknownValue?.(params.sort);
       return undefined;
     }
@@ -151,36 +125,38 @@ export const stringifySearch = (params: ParsedQuery): string => {
  * Encodes the URL state into a {@link Partial<ParsedQuery>} object.
  *
  * @param state - The URL state.
+ * @param isAllowed - Whether a sort is allowed.
  * @param initialSort - The initial sort.
  * @returns The encoded URL state.
  */
 export const encodeUrlState = (
   state: UrlStateSlices,
+  isAllowed: AllowedSorts['isAllowed'],
   initialSort: SortState
 ): Partial<ParsedQuery> => ({
   ...queryTextCodec.encode(state.queryText ?? ''),
-  ...sortCodec(new Map(), initialSort).encode(state.sort),
+  ...sortCodec(isAllowed, initialSort).encode(state.sort),
 });
 
 /**
  * Decodes the new shape of the URL state.
  *
  * @param search - The search string.
- * @param sortDirectionsByField - The directions offered for each sortable field.
+ * @param isAllowed - Whether a sort is allowed.
  * @param initialSort - The initial sort.
  * @param onUnknownValue - A callback to call when a sort value is malformed or not offered.
  * @returns The decoded URL state.
  */
 export const decodeNewShape = (
   search: string,
-  sortDirectionsByField: SortDirectionsByField,
+  isAllowed: AllowedSorts['isAllowed'],
   initialSort: SortState,
   onUnknownValue?: (value: string) => void
 ): UrlStateSlices => {
   const params = parseSearch(search);
   const state: UrlStateSlices = {};
   const queryText = queryTextCodec.decode(params);
-  const sort = sortCodec(sortDirectionsByField, initialSort, onUnknownValue).decode(params);
+  const sort = sortCodec(isAllowed, initialSort, onUnknownValue).decode(params);
 
   if (queryText !== undefined) {
     state.queryText = queryText;

@@ -17,7 +17,6 @@
     "@kbn/field-formats-plugin",
     "@kbn/data-views-plugin",
     "@kbn/expressions-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/kibana-react-plugin",
     "@kbn/vis-default-editor-plugin",
     "@kbn/charts-plugin",
@@ -39,6 +38,7 @@
     "@kbn/vis-type-timeseries-plugin",
     "@kbn/safer-lodash-set",
     "@kbn/visualizations-components",
+    "@kbn/kibana-utils-browser",
   ],
   "exclude": [
     "target/**/*",

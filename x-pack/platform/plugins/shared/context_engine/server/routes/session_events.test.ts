@@ -11,8 +11,8 @@ import type { IRouter, RequestHandler } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 import { registerSessionEventsRoutes } from './session_events';
+import { MAX_MEMORY_ID_LENGTH } from '@kbn/context-engine-common';
 import {
-  MAX_MEMORY_ID_LENGTH,
   MAX_MEMORY_USER_ID_LENGTH,
   MAX_SESSION_EVENTS_PER_REQUEST,
   MAX_SESSION_EVENT_TEXT_LENGTH,

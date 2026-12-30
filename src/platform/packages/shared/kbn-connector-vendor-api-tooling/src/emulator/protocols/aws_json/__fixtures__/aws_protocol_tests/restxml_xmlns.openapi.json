@@ -1,0 +1,257 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Sample Rest Xml Protocol Service With Namespace",
+    "version": "2019-12-16"
+  },
+  "servers": [
+    {
+      "url": "https://restxmlwithnamespace.{region}.amazonaws.com",
+      "variables": {
+        "region": {
+          "default": "us-east-1"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/SimpleScalarProperties": {
+      "put": {
+        "operationId": "SimpleScalarProperties",
+        "parameters": [
+          {
+            "name": "X-Foo",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/xml": {
+              "schema": {
+                "$ref": "#/components/schemas/SimpleScalarPropertiesRequestContent"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "SimpleScalarProperties 200 response",
+            "headers": {
+              "X-Foo": {
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimpleScalarPropertiesResponseContent"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "NestedWithNamespace": {
+        "type": "object",
+        "properties": {
+          "attrField": {
+            "type": "string",
+            "xml": {
+              "name": "xsi:someName",
+              "attribute": true
+            }
+          }
+        },
+        "xml": {
+          "name": "NestedWithNamespace"
+        }
+      },
+      "SimpleScalarPropertiesRequestContent": {
+        "type": "object",
+        "properties": {
+          "stringValue": {
+            "type": "string"
+          },
+          "trueBooleanValue": {
+            "type": "boolean"
+          },
+          "falseBooleanValue": {
+            "type": "boolean"
+          },
+          "byteValue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shortValue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "integerValue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "longValue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "floatValue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "float"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ]
+          },
+          "Nested": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NestedWithNamespace"
+              }
+            ],
+            "xml": {
+              "namespace": "https://example.com",
+              "prefix": "xsi"
+            }
+          },
+          "doubleValue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "xml": {
+              "name": "DoubleDribble"
+            }
+          }
+        },
+        "xml": {
+          "name": "SimpleScalarPropertiesRequest",
+          "namespace": "https://example.com"
+        }
+      },
+      "SimpleScalarPropertiesResponseContent": {
+        "type": "object",
+        "properties": {
+          "stringValue": {
+            "type": "string"
+          },
+          "trueBooleanValue": {
+            "type": "boolean"
+          },
+          "falseBooleanValue": {
+            "type": "boolean"
+          },
+          "byteValue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "shortValue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "integerValue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "longValue": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "floatValue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "float"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ]
+          },
+          "Nested": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NestedWithNamespace"
+              }
+            ],
+            "xml": {
+              "namespace": "https://example.com",
+              "prefix": "xsi"
+            }
+          },
+          "doubleValue": {
+            "anyOf": [
+              {
+                "type": "number",
+                "format": "double"
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "NaN",
+                  "Infinity",
+                  "-Infinity"
+                ]
+              }
+            ],
+            "xml": {
+              "name": "DoubleDribble"
+            }
+          }
+        },
+        "xml": {
+          "name": "SimpleScalarPropertiesResponse",
+          "namespace": "https://example.com"
+        }
+      }
+    },
+    "securitySchemes": {
+      "aws.auth.sigv4": {
+        "type": "apiKey",
+        "description": "AWS Signature Version 4 authentication",
+        "name": "Authorization",
+        "in": "header",
+        "x-amazon-apigateway-authtype": "awsSigv4"
+      }
+    }
+  },
+  "security": [
+    {
+      "aws.auth.sigv4": []
+    }
+  ]
+}

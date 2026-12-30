@@ -40,11 +40,12 @@ import {
   isColumnFormatted,
   isColumnOfType,
   resolveTimeShift,
+  getSamplingValue,
+  usesImplicitTimeFilter,
 } from '@kbn/lens-common';
 import { getLensFeatureFlags } from '../../get_feature_flags';
 import { operationDefinitionMap } from './operations';
 import { dedupeAggs } from './dedupe_aggs';
-import { getSamplingValue } from './utils';
 
 export type OriginalColumn = { id: string } & GenericIndexPatternColumn;
 
@@ -490,10 +491,19 @@ function getExpressionForLayer(
       )
       .filter((field): field is string => Boolean(field));
 
+    // generateEsqlQuery omits the time range WHERE when the request filter covers the data view
+    // time field, so the request must filter that field even without a bound date histogram.
+    const esqlTimeField = usesImplicitTimeFilter({
+      indexPattern,
+      columns: Object.values(columns),
+    })
+      ? indexPattern.timeFieldName
+      : allDateHistogramFields[0];
+
     const dataAST = isFormBasedEsqlMode
       ? buildExpressionFunction('esql', {
           query: esqlLayer.esql,
-          timeField: allDateHistogramFields[0],
+          timeField: esqlTimeField,
           ignoreGlobalFilters: Boolean(layer.ignoreGlobalFilters),
         }).toAst()
       : buildExpressionFunction<EsaggsExpressionFunctionDefinition>('esaggs', {

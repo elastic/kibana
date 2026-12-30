@@ -95,6 +95,11 @@ export async function getFullAgentPolicy(
   id: string,
   options?: {
     standalone?: boolean;
+    /**
+     * Set when building the Kubernetes manifest. Its agent reads `${API_KEY}` from an
+     * environment variable, and has none for the OTel exporter's encoded API key.
+     */
+    kubernetes?: boolean;
     agentPolicy?: AgentPolicy;
     agentVersion?: string;
     /**
@@ -106,8 +111,6 @@ export async function getFullAgentPolicy(
   }
 ): Promise<FullAgentPolicy | null> {
   const logger = appContextService.getLogger().get('getFullAgentPolicy');
-
-  const experimentalFeature = appContextService.getExperimentalFeatures();
 
   logger.debug(
     `Getting full policy for agent policy [${id}] using so scoped to [${soClient.getCurrentNamespace()}]`
@@ -181,10 +184,10 @@ export async function getFullAgentPolicy(
   logger.debug(() => `Fetching agent inputs for policy [${id}]`);
 
   // For cross-space callers (spaceId '*'), derive the actual SO namespace from the policy's
-  // own space_ids so that package-policy reads/writes are scoped to the right namespace.
+  // own space_ids so that package-policy and uninstall token reads/writes are scoped to the right namespace.
   // When space_ids[0] is '*' (policy shared to all spaces), pass undefined: shared-policy
   // package policies are accessible from any namespace and soClient.get rejects '*' as a namespace.
-  const packagePoliciesNamespace =
+  const agentPolicyNamespace =
     options?.spaceId === '*'
       ? agentPolicy.space_ids?.[0] === '*'
         ? undefined
@@ -200,38 +203,36 @@ export async function getFullAgentPolicy(
     options?.agentVersion,
     soClient,
     agentPolicy.has_agent_version_conditions,
-    packagePoliciesNamespace
+    agentPolicyNamespace
   );
 
-  let otelcolConfig;
-  if (experimentalFeature.enableOtelIntegrations) {
-    const dataOutputProxy =
-      dataOutput && isBeatsOutput(dataOutput) && dataOutput.proxy_id
-        ? proxies.find((p) => p.id === dataOutput.proxy_id)
-        : undefined;
+  const dataOutputProxy =
+    dataOutput && isBeatsOutput(dataOutput) && dataOutput.proxy_id
+      ? proxies.find((p) => p.id === dataOutput.proxy_id)
+      : undefined;
 
-    const packageOutputs = new Map<string, Output>();
-    for (const pkgPolicy of (agentPolicy.package_policies ?? []) as PackagePolicy[]) {
-      if (!pkgPolicy.output_id) continue;
-      const override = outputs.find((o) => o.id === pkgPolicy.output_id);
-      if (override) {
-        packageOutputs.set(pkgPolicy.id, override);
-      } else {
-        logger.warn(
-          `Output override [${pkgPolicy.output_id}] for package policy [${pkgPolicy.id}] not found, falling back to data output`
-        );
-      }
+  const packageOutputs = new Map<string, Output>();
+  for (const pkgPolicy of (agentPolicy.package_policies ?? []) as PackagePolicy[]) {
+    if (!pkgPolicy.output_id) continue;
+    const override = outputs.find((o) => o.id === pkgPolicy.output_id);
+    if (override) {
+      packageOutputs.set(pkgPolicy.id, override);
+    } else {
+      logger.warn(
+        `Output override [${pkgPolicy.output_id}] for package policy [${pkgPolicy.id}] not found, falling back to data output`
+      );
     }
-
-    otelcolConfig = generateOtelcolConfig({
-      inputs: agentInputs,
-      dataOutput,
-      packageOutputs,
-      packageInfoCache,
-      proxy: dataOutputProxy,
-      logger,
-    });
   }
+
+  const otelcolConfig = generateOtelcolConfig({
+    inputs: agentInputs,
+    dataOutput,
+    packageOutputs,
+    packageInfoCache,
+    proxy: dataOutputProxy,
+    logger,
+    standalone: standalone && !options?.kubernetes,
+  });
 
   const getOutputProxy = (output: Output) =>
     isBeatsOutput(output) && output.proxy_id
@@ -523,10 +524,12 @@ export async function getFullAgentPolicy(
     logger.debug(`Retrieving message signing service and signing policy data`);
 
     const publicKey = await messageSigningService.getPublicKey();
+    // Read the token from the agent policy's own space: for a cross-space caller (spaceId '*'),
+    // the client's namespace is the default space. https://github.com/elastic/kibana/issues/307864
     const tokenHash =
       (await appContextService
         .getUninstallTokenService()
-        ?.scoped(soClient.getCurrentNamespace())
+        ?.scoped(agentPolicyNamespace ?? soClient.getCurrentNamespace())
         ?.getHashedTokenForPolicyId(fullAgentPolicy.id)) ?? '';
 
     fullAgentPolicy.agent.protection = {

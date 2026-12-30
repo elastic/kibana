@@ -15,7 +15,7 @@ import { SuppressChromeBackButton } from '@kbn/app-header';
 
 import { useStartServices } from '../../../../../hooks';
 
-import { INTEGRATION_GROUPS } from '../screens/home/integration_groups';
+import { INTEGRATION_GROUPS } from '../../../../../services/integration_groups';
 
 interface Props {
   queryParams: URLSearchParams;

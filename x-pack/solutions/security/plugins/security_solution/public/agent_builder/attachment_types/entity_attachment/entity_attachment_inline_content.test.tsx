@@ -17,11 +17,7 @@ import {
 
 jest.mock('./entity_card/entity_card', () => ({
   EntityCard: (props: Record<string, unknown>) => (
-    <div
-      data-test-subj="entityCardMock"
-      data-watchlists-enabled={String(props.watchlistsEnabled)}
-      data-privmon-modifier-enabled={String(props.privmonModifierEnabled)}
-    >
+    <div data-test-subj="entityCardMock" data-watchlists-enabled={String(props.watchlistsEnabled)}>
       {JSON.stringify(props.identifier)}
     </div>
   ),
@@ -35,7 +31,6 @@ jest.mock('./entity_table/entity_table', () => ({
 
 const experimentalFeatures = {
   entityAnalyticsWatchlistEnabled: true,
-  enableRiskScorePrivmonModifier: true,
 } as unknown as ExperimentalFeatures;
 
 const attachment = (data: unknown): EntityAttachment =>
@@ -89,11 +84,10 @@ describe('EntityAttachmentInlineContent', () => {
     expect(screen.queryByTestId('entityTableMock')).not.toBeInTheDocument();
   });
 
-  it('forwards watchlist and privmon modifier flags to the EntityCard', () => {
+  it('forwards the watchlist flag to the EntityCard', () => {
     renderDispatcher({ identifierType: 'host', identifier: 'alpha' });
     const card = screen.getByTestId('entityCardMock');
     expect(card.getAttribute('data-watchlists-enabled')).toBe('true');
-    expect(card.getAttribute('data-privmon-modifier-enabled')).toBe('true');
   });
 
   it('forwards entityStoreId from a single-entity payload to the EntityCard identifier', () => {

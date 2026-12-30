@@ -96,7 +96,7 @@ const MemoizedFormulaEditor = React.memo(FormulaEditor);
 
 const namedArgumentsTypes = new Set(['kql', 'lucene', 'shift', 'reducedTimeRange']);
 
-export function FormulaEditor({
+function FormulaEditor({
   layer,
   paramEditorUpdater,
   currentColumn,

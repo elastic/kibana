@@ -1176,4 +1176,123 @@ describe('AttachmentStateManager', () => {
       expect(mgr.hasChanges()).toBe(false);
     });
   });
+
+  describe('with parent attachments', () => {
+    const parentAttachment: VersionedAttachment = {
+      id: 'parent-1',
+      type: 'text',
+      active: true,
+      description: 'Parent notes',
+      current_version: 2,
+      versions: [
+        {
+          version: 1,
+          data: { content: 'parent v1' },
+          created_at: '2026-01-01T00:00:00.000Z',
+          content_hash: 'hash-v1',
+          estimated_tokens: 10,
+        },
+        {
+          version: 2,
+          data: { content: 'parent v2' },
+          created_at: '2026-01-02T00:00:00.000Z',
+          content_hash: 'hash-v2',
+          estimated_tokens: 10,
+        },
+      ],
+    };
+
+    const createThreadManager = (
+      parentConversationAttachments: VersionedAttachment[] = [parentAttachment]
+    ) => createAttachmentStateManager([], { getTypeDefinition, parentConversationAttachments });
+
+    it("reads the parent's attachments", () => {
+      const mgr = createThreadManager();
+
+      expect(mgr.get('parent-1')?.data.data).toEqual({ content: 'parent v2' });
+      expect(mgr.get('parent-1', { version: 1 })?.data.data).toEqual({ content: 'parent v1' });
+      expect(mgr.getDiff('parent-1', 1, 2)?.change_type).toBe('update');
+      expect(mgr.resolveRefs([{ attachment_id: 'parent-1', version: 1 }])).toEqual([
+        expect.objectContaining({
+          id: 'parent-1',
+          version: expect.objectContaining({ data: { content: 'parent v1' } }),
+        }),
+      ]);
+      expect(mgr.forToolCall('call-1').get('parent-1')?.data.data).toEqual({
+        content: 'parent v2',
+      });
+    });
+
+    it('keeps them out of what the thread holds', () => {
+      const mgr = createThreadManager();
+
+      expect(mgr.getAll()).toEqual([]);
+      expect(mgr.getActive()).toEqual([]);
+      expect(mgr.getAttachmentRecord('parent-1')).toBeUndefined();
+      expect(mgr.getTotalTokenEstimate()).toBe(0);
+      expect(mgr.hasChanges()).toBe(false);
+    });
+
+    it('exposes them as read-only records, skipping the deleted ones in the active list', () => {
+      const mgr = createThreadManager([
+        parentAttachment,
+        { ...parentAttachment, id: 'parent-deleted', active: false },
+      ]);
+
+      expect(
+        mgr.getAttachmentRecord('parent-1', { includeParentConversation: true })
+      ).toMatchObject({ id: 'parent-1', readonly: true });
+      expect(
+        mgr.getAttachmentRecord('parent-deleted', { includeParentConversation: true })
+      ).toMatchObject({ active: false });
+      expect(mgr.getActive({ includeParentConversation: true }).map(({ id }) => id)).toEqual([
+        'parent-1',
+      ]);
+      expect(mgr.getAll({ includeParentConversation: true }).map(({ id }) => id)).toEqual([
+        'parent-1',
+        'parent-deleted',
+      ]);
+    });
+
+    it('refuses every write to them', async () => {
+      const mgr = createThreadManager();
+      const readOnly = /belongs to the parent conversation and is read-only/;
+
+      await expect(mgr.update('parent-1', { data: { content: 'changed' } })).rejects.toThrow(
+        readOnly
+      );
+      await expect(mgr.updateOrigin('parent-1', 'origin')).rejects.toThrow(readOnly);
+      expect(() => mgr.delete('parent-1')).toThrow(readOnly);
+      expect(() => mgr.restore('parent-1')).toThrow(readOnly);
+      expect(() => mgr.permanentDelete('parent-1')).toThrow(readOnly);
+      expect(() => mgr.rename('parent-1', 'Renamed')).toThrow(readOnly);
+
+      expect(
+        mgr.getAttachmentRecord('parent-1', { includeParentConversation: true })
+      ).toMatchObject({ description: 'Parent notes', current_version: 2 });
+      expect(mgr.getAll()).toEqual([]);
+      expect(mgr.hasChanges()).toBe(false);
+    });
+
+    it("prefers the thread's own attachment when the id is in both", async () => {
+      const mgr = createThreadManager();
+
+      await mgr.add({ id: 'parent-1', type: 'text', data: { content: 'thread' } });
+
+      expect(mgr.get('parent-1')?.data.data).toEqual({ content: 'thread' });
+      expect(mgr.getAll().map(({ id }) => id)).toEqual(['parent-1']);
+      expect(mgr.getAttachmentRecord('parent-1', { includeParentConversation: true })).toBe(
+        mgr.getAttachmentRecord('parent-1')
+      );
+      expect(mgr.getAll({ includeParentConversation: true })).toEqual(mgr.getAll());
+    });
+
+    it('does not mutate the attachments it was given', () => {
+      const parentConversationAttachments = [structuredClone(parentAttachment)];
+
+      createThreadManager(parentConversationAttachments);
+
+      expect(parentConversationAttachments).toEqual([parentAttachment]);
+    });
+  });
 });

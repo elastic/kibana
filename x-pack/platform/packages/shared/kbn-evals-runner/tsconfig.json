@@ -4,7 +4,7 @@
     "outDir": "target/types",
     "types": ["jest", "node"]
   },
-  "include": ["**/*.ts"],
+  "include": ["**/*.ts", "fixtures/**/*.json"],
   "exclude": ["target/**/*"],
   "kbn_references": ["@kbn/evals-common"]
 }

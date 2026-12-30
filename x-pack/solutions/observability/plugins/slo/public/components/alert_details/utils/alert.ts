@@ -5,30 +5,10 @@
  * 2.0.
  */
 import { ALERT_ACTION_GROUP, ALERT_RULE_PARAMETERS } from '@kbn/rule-data-utils';
-import {
-  ALERT_ACTION_ID,
-  HIGH_PRIORITY_ACTION_ID,
-  LOW_PRIORITY_ACTION_ID,
-  MEDIUM_PRIORITY_ACTION_ID,
-  SUPPRESSED_PRIORITY_ACTION_ID,
-} from '../../../../common/constants';
+import { SUPPRESSED_PRIORITY_ACTION_ID } from '../../../../common/constants';
+import { getActionGroupFromReason } from '../../../../common/burn_rate_rule/get_action_group_from_reason';
 import type { BurnRateAlert } from '../types';
 import type { WindowSchema } from '../../../typings';
-
-export function getActionGroupFromReason(reason: string): string {
-  const prefix = reason.split(':')[0].split(' - ').pop()!.toLowerCase();
-  switch (prefix) {
-    case 'critical':
-      return ALERT_ACTION_ID;
-    case 'high':
-      return HIGH_PRIORITY_ACTION_ID;
-    case 'medium':
-      return MEDIUM_PRIORITY_ACTION_ID;
-    case 'low':
-    default:
-      return LOW_PRIORITY_ACTION_ID;
-  }
-}
 
 export function getActionGroupWindow(alert: BurnRateAlert) {
   const alertActionGroup = alert.fields[ALERT_ACTION_GROUP];

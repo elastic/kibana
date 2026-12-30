@@ -10,7 +10,7 @@
 import type { SerializableRecord } from '@kbn/utility-types';
 import type { SavedObjectReference } from '@kbn/core/server';
 import type { DependencyList } from 'react';
-import type { PersistableState } from '@kbn/kibana-utils-plugin/common';
+import type { PersistableState } from '@kbn/kibana-utils-common';
 import type { TimeRange } from '@kbn/es-query';
 import { useLocatorUrl } from './use_locator_url';
 import type {

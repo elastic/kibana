@@ -8,10 +8,15 @@
 import type { CoreSetup, CoreStart, Plugin } from '@kbn/core/public';
 import type { PluginInitializerContext } from '@kbn/core/public';
 import type { UiActionsSetup, UiActionsStart } from '@kbn/ui-actions-plugin/public';
-import { createStartServicesGetter } from '@kbn/kibana-utils-plugin/public';
+import { createStartServicesGetter } from '@kbn/kibana-utils-browser';
 import type { DiscoverSetup, DiscoverStart } from '@kbn/discover-plugin/public';
 import type { SharePluginSetup, SharePluginStart } from '@kbn/share-plugin/public';
 import type { EmbeddableSetup, EmbeddableStart } from '@kbn/embeddable-plugin/public';
+import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
+import type { FieldFormatsStart } from '@kbn/field-formats-plugin/public';
+import type { FileUploadPluginStart } from '@kbn/file-upload-plugin/public';
+import type { KqlPluginStart } from '@kbn/kql/public';
+import { registerIndexEditorActions, registerIndexEditorAnalyticsEvents } from '@kbn/index-editor';
 import { ON_APPLY_FILTER, ON_OPEN_PANEL_MENU } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import type { Config } from '../common';
 
@@ -23,8 +28,12 @@ export interface DiscoverEnhancedSetupDependencies {
 }
 
 export interface DiscoverEnhancedStartDependencies {
+  data: DataPublicPluginStart;
   discover: DiscoverStart;
   embeddable: EmbeddableStart;
+  fieldFormats: FieldFormatsStart;
+  fileUpload: FileUploadPluginStart;
+  kql: KqlPluginStart;
   share?: SharePluginStart;
   uiActions: UiActionsStart;
 }
@@ -48,6 +57,8 @@ export class DiscoverEnhancedPlugin implements Plugin<
     const start = createStartServicesGetter(core.getStartServices);
     const isSharePluginInstalled = !!share;
 
+    registerIndexEditorAnalyticsEvents(core.analytics);
+
     if (isSharePluginInstalled) {
       const params = { start };
 
@@ -69,7 +80,23 @@ export class DiscoverEnhancedPlugin implements Plugin<
     }
   }
 
-  start(core: CoreStart, plugins: DiscoverEnhancedStartDependencies) {}
+  start(
+    core: CoreStart,
+    { data, fieldFormats, fileUpload, kql, share, uiActions }: DiscoverEnhancedStartDependencies
+  ) {
+    // The lookup index editor is registered from X-Pack because it relies on the X-Pack file upload plugin
+    if (share) {
+      registerIndexEditorActions({
+        coreStart: core,
+        data,
+        fieldFormats,
+        fileUpload,
+        kql,
+        share,
+        uiActions,
+      });
+    }
+  }
 
   stop() {}
 }

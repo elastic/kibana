@@ -146,4 +146,21 @@ describe('<FilterByAssigneesPopover />', () => {
       [[]],
     ]);
   });
+
+  it('should drop a selected id whose profile cannot be loaded on the next change', () => {
+    (useBulkGetUserProfiles as jest.Mock).mockReturnValue({
+      isLoading: false,
+      data: [mockUserProfiles[0]],
+    });
+    const onUsersChangeMock = jest.fn();
+    const { getByTestId, getByText } = renderFilterByAssigneesPopover(
+      ['user-id-1', 'deleted-user-id'],
+      onUsersChangeMock
+    );
+
+    fireEvent.click(getByTestId(FILTER_BY_ASSIGNEES_BUTTON));
+    fireEvent.click(getByText('User 2'));
+
+    expect(onUsersChangeMock.mock.calls).toEqual([[['user-id-2', 'user-id-1']]]);
+  });
 });

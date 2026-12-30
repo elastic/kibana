@@ -17,6 +17,7 @@ import {
   LineSeries,
   type PartialTheme,
   type TooltipProps,
+  type YDomainRange,
   Position,
   ScaleType,
   Settings,
@@ -34,9 +35,14 @@ import type {
   MobileReleaseSeries,
 } from '../../../../../common/types/mobile';
 import { ChartPanel } from '../chart_panel';
+import { crashRateYDomain } from '../crash_rate_domain';
 import { PartialBucketsEndzones } from '../../../../components/partial_buckets_endzones';
 import { useFormatters } from '../../../../hooks/use_formatters';
-import { MOBILE_ERROR_RATE_DESCRIPTION, OTHER_RELEASE_LABEL } from '../../../../labels';
+import {
+  MOBILE_CRASH_RATE_DESCRIPTION,
+  MOBILE_ERROR_RATE_DESCRIPTION,
+  OTHER_RELEASE_LABEL,
+} from '../../../../labels';
 import type { TimeRangeSelect } from '../../../../utils/brush_time_range';
 import { onBrushTimeRange } from '../../../../utils/brush_time_range';
 import { getTimeChartXDomain } from '../../../../utils/histogram_interval';
@@ -45,12 +51,39 @@ const HIDDEN_AXIS_LINES = { tickLine: { visible: false }, axisLine: { visible: f
 
 const CHART_SIZE = { height: '100%' };
 const GRID_LINE = { visible: true };
+const CRASH_RATE_ACCESSORS = ['crashRate'];
 const ERROR_RATE_ACCESSORS = ['errorRate'];
 const SESSIONS_ACCESSORS = ['sessions'];
 const STACK_ACCESSORS = ['timestamp'];
 const AREA_STYLE = { area: { opacity: 0.6 }, point: { visible: 'never' as const } };
 
 const MARKER_LABEL_ROOM: PartialTheme = { chartMargins: { top: 20 } };
+
+const CRASH_RATE_TITLE = i18n.translate('xpack.digitalExperience.mobile.releases.crashRateTitle', {
+  defaultMessage: 'Crash rate by release',
+});
+
+const CRASH_RATE_EMPTY = i18n.translate(
+  'xpack.digitalExperience.mobile.releases.crashRateEmptyDescription',
+  {
+    defaultMessage:
+      'No release has enough sessions to show a crash rate over time: it takes {minSessions} sessions in the time range, and {minBucketSessions} in a time bucket.',
+    values: { minSessions: MIN_RELEASE_SESSIONS, minBucketSessions: MIN_BUCKET_SESSIONS },
+  }
+);
+
+const CRASH_RATE_TOOLTIP = i18n.translate(
+  'xpack.digitalExperience.mobile.releases.crashRateTooltip',
+  {
+    defaultMessage:
+      '{description} Releases with fewer than {minSessions} sessions in the range are left out, and so are time buckets with fewer than {minBucketSessions}. The markers show where a release first appears.',
+    values: {
+      description: MOBILE_CRASH_RATE_DESCRIPTION,
+      minSessions: MIN_RELEASE_SESSIONS,
+      minBucketSessions: MIN_BUCKET_SESSIONS,
+    },
+  }
+);
 
 const ERROR_RATE_TITLE = i18n.translate('xpack.digitalExperience.mobile.releases.errorRate.title', {
   defaultMessage: 'Error rate by release',
@@ -188,6 +221,7 @@ function ReleaseChart({
   renderSeries,
   formatValue,
   yAxisId,
+  yDomain,
 }: Omit<ReleaseChartProps, 'releases'> & {
   renderSeries: (props: {
     series: MobileReleaseSeries;
@@ -196,6 +230,7 @@ function ReleaseChart({
   }) => ReactNode;
   formatValue: (value: number) => string;
   yAxisId: string;
+  yDomain?: YDomainRange;
 }) {
   const baseTheme = useElasticChartsTheme();
   const { formatDate, timeZone } = useFormatters();
@@ -239,6 +274,7 @@ function ReleaseChart({
       <Axis
         id={yAxisId}
         position={Position.Left}
+        domain={yDomain}
         gridLine={GRID_LINE}
         ticks={3}
         style={HIDDEN_AXIS_LINES}
@@ -249,6 +285,62 @@ function ReleaseChart({
         renderSeries({ series: item, color: colors.get(item.release), timeZone })
       )}
     </Chart>
+  );
+}
+
+/** The crash rate of each release with enough sessions, over time, on a zoomed percent axis. */
+export function ReleaseCrashRateChart({
+  releases,
+  series: allSeries,
+  ...props
+}: ReleaseChartProps) {
+  const { formatPrecisePercent } = useFormatters();
+  const series = useMemo(() => {
+    const withRate = new Set(
+      releases.filter(({ crashRate }) => crashRate !== null).map(({ release }) => release)
+    );
+    return allSeries.filter(
+      ({ release, points }) =>
+        withRate.has(release) && points.some(({ crashRate }) => crashRate !== null)
+    );
+  }, [releases, allSeries]);
+  const yDomain = useMemo(
+    () =>
+      crashRateYDomain(series.flatMap(({ points }) => points.map(({ crashRate }) => crashRate))),
+    [series]
+  );
+
+  return (
+    <ChartPanel
+      data-test-subj="digitalExperienceMobileReleaseCrashRateChart"
+      title={CRASH_RATE_TITLE}
+      tooltip={CRASH_RATE_TOOLTIP}
+      hasData={series.length > 0}
+      emptyMessage={CRASH_RATE_EMPTY}
+    >
+      <ReleaseChart
+        {...props}
+        series={series}
+        yAxisId="releaseCrashRateAxis"
+        yDomain={yDomain}
+        formatValue={formatPrecisePercent}
+        renderSeries={({ series: { release, isOther, points }, color, timeZone }) => (
+          <LineSeries
+            key={release}
+            id={`crashRate-${release}`}
+            name={seriesName({ release, isOther })}
+            color={color}
+            xScaleType={ScaleType.Time}
+            yScaleType={ScaleType.Linear}
+            xAccessor="timestamp"
+            yAccessors={CRASH_RATE_ACCESSORS}
+            data={points}
+            curve={CurveType.CURVE_MONOTONE_X}
+            timeZone={timeZone}
+          />
+        )}
+      />
+    </ChartPanel>
   );
 }
 

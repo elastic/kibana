@@ -1425,6 +1425,40 @@
               ]
             }
           },
+          "normalize_for_stream": {
+            "description": "",
+            "if": {
+              "__one_of": [
+                {
+                  "source": "",
+                  "id": "",
+                  "params": {},
+                  "lang": {
+                    "__one_of": [
+                      "painless",
+                      "expression",
+                      "mustache",
+                      "java"
+                    ]
+                  },
+                  "options": {
+                    "*": ""
+                  }
+                },
+                ""
+              ]
+            },
+            "ignore_failure": {
+              "__one_of": [
+                true,
+                false
+              ]
+            },
+            "on_failure": [
+              {}
+            ],
+            "tag": ""
+          },
           "pipeline": {
             "description": "",
             "if": {
@@ -3628,6 +3662,40 @@
                 false
               ]
             }
+          },
+          "normalize_for_stream": {
+            "description": "",
+            "if": {
+              "__one_of": [
+                {
+                  "source": "",
+                  "id": "",
+                  "params": {},
+                  "lang": {
+                    "__one_of": [
+                      "painless",
+                      "expression",
+                      "mustache",
+                      "java"
+                    ]
+                  },
+                  "options": {
+                    "*": ""
+                  }
+                },
+                ""
+              ]
+            },
+            "ignore_failure": {
+              "__one_of": [
+                true,
+                false
+              ]
+            },
+            "on_failure": [
+              {}
+            ],
+            "tag": ""
           },
           "pipeline": {
             "description": "",

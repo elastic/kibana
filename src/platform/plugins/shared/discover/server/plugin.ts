@@ -7,11 +7,12 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { ChangeHistoryClient } from '@kbn/change-history';
 import type { CoreSetup, CoreStart, Plugin } from '@kbn/core/server';
 import type { PluginSetup as DataPluginSetup } from '@kbn/data-plugin/server';
 import type { EmbeddableSetup } from '@kbn/embeddable-plugin/server';
 import type { HomeServerPluginSetup } from '@kbn/home-plugin/server';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/common';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-common';
 import type { SharePluginSetup } from '@kbn/share-plugin/server';
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { PluginInitializerContext } from '@kbn/core/server';
@@ -19,6 +20,7 @@ import type { Logger } from '@kbn/logging';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
 import { SEARCH_EMBEDDABLE_TYPE } from '@kbn/discover-utils';
 import { registerRoutes } from './api/register_routes';
+import { startChangeHistoryClient } from './change_history/change_history_service';
 import { changePointGridEmbeddableSchema } from './embeddable/change_point_grid_schema';
 import { getChangePointGridTransforms } from './embeddable/change_point_grid_transforms';
 import { getDiscoverSessionEmbeddableSchema } from './embeddable/schema';
@@ -35,6 +37,8 @@ import { registerSkill } from './agent_builder/register_skill';
 import type { ConfigSchema } from './config';
 import { appLocatorGetLocationCommon } from '../common/app_locator_get_location';
 import {
+  DISCOVER_SESSION_HISTORY_DATASET,
+  DISCOVER_SESSION_HISTORY_MODULE,
   METRICS_EXPERIENCE_PRODUCT_FEATURE_ID,
   TRACES_PRODUCT_FEATURE_ID,
 } from '../common/constants';
@@ -49,11 +53,18 @@ export class DiscoverServerPlugin implements Plugin<
 > {
   private readonly config: ConfigSchema;
   private readonly logger: Logger;
+  private readonly changeHistoryClient: ChangeHistoryClient;
   private readonly profileStateRegistry = createProfileStateRegistry();
 
   constructor(initializerContext: PluginInitializerContext<ConfigSchema>) {
     this.config = initializerContext.config.get();
     this.logger = initializerContext.logger.get();
+    this.changeHistoryClient = new ChangeHistoryClient({
+      module: DISCOVER_SESSION_HISTORY_MODULE,
+      dataset: DISCOVER_SESSION_HISTORY_DATASET,
+      logger: this.logger,
+      kibanaVersion: initializerContext.env.packageInfo.version,
+    });
   }
 
   public setup(
@@ -97,7 +108,7 @@ export class DiscoverServerPlugin implements Plugin<
       });
     }
 
-    plugins.embeddable.registerEmbeddableFactory(createSearchEmbeddableFactory());
+    plugins.embeddable.registerLegacyPersistableState(createSearchEmbeddableFactory());
     plugins.embeddable.registerEmbeddableServerDefinition(CHANGE_POINT_GRID_EMBEDDABLE_TYPE, {
       title: 'Change point charts',
       getTransforms: () => getChangePointGridTransforms(this.logger),
@@ -135,6 +146,8 @@ export class DiscoverServerPlugin implements Plugin<
   }
 
   public start(core: CoreStart, deps: DiscoverServerPluginStartDeps) {
+    startChangeHistoryClient(this.changeHistoryClient, core, this.logger);
+
     return { locator: initializeLocatorServices(core, deps) };
   }
 }

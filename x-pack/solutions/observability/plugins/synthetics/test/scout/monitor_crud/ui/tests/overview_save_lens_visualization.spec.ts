@@ -6,6 +6,7 @@
  */
 
 import { tags } from '@kbn/scout-oblt';
+import { randomUUID } from 'crypto';
 import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../../../common/ui/fixtures';
 
@@ -13,15 +14,18 @@ test.describe(
   'OverviewSaveLensVisualization',
   { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
   () => {
+    let monitorId: string | undefined;
+
     test.beforeAll(async ({ syntheticsServices }) => {
       // The viewer can't enable Synthetics, and on serverless the overview then has no date
       // picker, so enable it up front (same as filter_monitors).
       await syntheticsServices.enable();
-      await syntheticsServices.cleanUp();
     });
 
     test.afterAll(async ({ syntheticsServices }) => {
-      await syntheticsServices.cleanUp();
+      if (monitorId) {
+        await syntheticsServices.deleteMonitor(monitorId);
+      }
     });
 
     test('opens save lens visualization modal with correct attributes', async ({
@@ -32,14 +36,17 @@ test.describe(
     }) => {
       await test.step('login and navigate to overview', async () => {
         await browserAuth.loginAsViewer();
+        await page.addInitScript(() => {
+          window.localStorage.setItem('MissingRulesCalloutHidden', 'true');
+        });
         await pageObjects.syntheticsApp.navigateToOverview(15);
       });
 
       await test.step('create test monitor via API', async () => {
-        await syntheticsServices.addMonitor('Test Overview Save Lens Visualization Monitor', {
-          type: 'http',
-          urls: 'https://www.google.com',
-        });
+        monitorId = await syntheticsServices.addMonitor(
+          `Test Overview Save Lens Visualization Monitor ${randomUUID()}`,
+          { type: 'http', urls: 'https://www.google.com' }
+        );
         await pageObjects.syntheticsApp.refreshOverview();
       });
 

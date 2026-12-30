@@ -90,6 +90,7 @@ describe('loadDashboardApi', () => {
       expect(getDashboardApiMock).toHaveBeenCalled();
       // @ts-ignore
       expect(getDashboardApiMock.mock.calls[0][0].initialState).toEqual(DEFAULT_DASHBOARD_STATE);
+      expect(getDashboardApiMock.mock.calls[0][0].skipReplay).toBe(false);
     });
 
     test('should overwrite saved object state with unsaved state', async () => {
@@ -125,6 +126,20 @@ describe('loadDashboardApi', () => {
         ...DEFAULT_DASHBOARD_STATE,
         query: queryFromUrl,
       });
+      expect(getDashboardApiMock.mock.calls[0][0].skipReplay).toBe(true);
+    });
+
+    test('should not skip replay when overrides match the saved state layered with the unsaved state', async () => {
+      // the query matches the backup, not the saved object
+      await loadDashboardApi({
+        getCreationOptions: async () => ({
+          useSessionStorageIntegration: true,
+          getInitialInput: () => ({ query: lastSavedQuery }),
+        }),
+        savedObjectId: '12345',
+      });
+
+      expect(getDashboardApiMock.mock.calls[0][0].skipReplay).toBe(false);
     });
   });
 
@@ -211,10 +226,14 @@ describe('loadDashboardApi', () => {
         DASHBOARD_DURATION_START_MARK,
         'mark'
       );
-      expect(startTrackingDashboardLoadTelemetry).toHaveBeenCalledWith(expect.any(Object), {
-        firstLoad: true,
-        creationStartTime: 12345,
-      });
+      expect(startTrackingDashboardLoadTelemetry).toHaveBeenCalledWith(
+        expect.any(Object),
+        expect.any(Object),
+        {
+          firstLoad: true,
+          creationStartTime: 12345,
+        }
+      );
     });
   });
 

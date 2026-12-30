@@ -137,6 +137,16 @@ describe('METRICS_GRID_SAVED_STATE_TRANSFORM', () => {
     });
   });
 
+  it('leaves the exemplars setting out of the saved session', () => {
+    const registry = createRegistry();
+    const savedState = registry.toSavedState(DiscoverTabType.Metrics, {
+      metricsState: { showExemplars: true },
+    });
+
+    expect(savedState).not.toHaveProperty('showExemplars');
+    expect(registry.fromSavedState(savedState).metricsState).not.toHaveProperty('showExemplars');
+  });
+
   it('expands grid setting defaults when saving', () => {
     expect(createRegistry().toSavedState(DiscoverTabType.Metrics, {})).toEqual({
       type: DiscoverTabType.Metrics,

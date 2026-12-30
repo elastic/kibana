@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import { schema } from '@kbn/config-schema';
+import { z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import { SAMLAuthenticationProvider, SAMLLogin } from '../../authentication';
@@ -28,10 +28,7 @@ export function defineSAMLRoutes({ router, getAuthenticationService }: RouteDefi
         },
       },
       validate: {
-        body: schema.object(
-          { SAMLResponse: schema.string(), RelayState: schema.maybe(schema.string()) },
-          { unknowns: 'ignore' }
-        ),
+        body: z.object({ SAMLResponse: z.string(), RelayState: z.string().optional() }).strip(),
       },
       options: {
         access: 'public',

@@ -1,5 +1,5 @@
 {
-  "sha1": "4b6f03c2d8a2eb05e124e110cecfb0c936819ab4",
+  "sha1": "53a6121b54ded316d9b869d548487417c68c4f53",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -14,8 +14,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/navigation/test/scout/ui/tests/chrome_navigation.spec.ts",
-        "line": 34,
-        "column": 28
+        "line": 39,
+        "column": 7
       }
     },
     {
@@ -28,8 +28,8 @@
       ],
       "location": {
         "file": "src/platform/plugins/shared/navigation/test/scout/ui/tests/chrome_navigation.spec.ts",
-        "line": 40,
-        "column": 44
+        "line": 41,
+        "column": 65
       }
     },
     {

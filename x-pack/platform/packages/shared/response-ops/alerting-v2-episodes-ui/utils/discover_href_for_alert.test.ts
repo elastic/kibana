@@ -27,6 +27,14 @@ describe('getDiscoverTimeRangeAroundTimestamp', () => {
     expect(getDiscoverTimeRangeAroundTimestamp(undefined)).toBeUndefined();
     expect(getDiscoverTimeRangeAroundTimestamp('')).toBeUndefined();
     expect(getDiscoverTimeRangeAroundTimestamp('not-a-date')).toBeUndefined();
+    expect(getDiscoverTimeRangeAroundTimestamp(NaN)).toBeUndefined();
+  });
+
+  it('accepts epoch milliseconds', () => {
+    expect(getDiscoverTimeRangeAroundTimestamp(Date.parse('2024-06-15T12:00:00.000Z'))).toEqual({
+      from: '2024-06-15T11:45:00.000Z',
+      to: '2024-06-15T12:15:00.000Z',
+    });
   });
 
   it('returns a ± window in ISO form around the anchor', () => {

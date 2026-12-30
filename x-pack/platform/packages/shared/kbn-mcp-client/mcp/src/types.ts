@@ -35,6 +35,7 @@ export interface McpClientOptions {
 export interface CallToolParams {
   name: string;
   arguments?: Record<string, unknown>;
+  _meta?: Record<string, unknown>;
 }
 
 /**

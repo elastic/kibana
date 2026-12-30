@@ -6,7 +6,8 @@
  */
 
 import { NEVER } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { MOBILE_SESSIONS_READ_PATTERN } from '../../../common/sessions';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import { createDigitalExperienceTracedEsClient } from '../../lib/create_digital_experience_traced_es_client';
 import { getClassicApplications } from './classic/get_classic_applications';
@@ -14,6 +15,7 @@ import { hasPartialReadAccess } from './get_partial_access';
 import { getMobileApplications } from './mobile/get_mobile_applications';
 import { getSessionsApplications } from './otel/get_sessions_applications';
 import { APPLICATIONS_ENDPOINT, applicationsRouteRepository } from './route';
+import { getSummariesReachFor } from '../../lib/helpers/get_summaries_reach_for';
 
 jest.mock('./classic/get_classic_applications');
 jest.mock('./otel/get_sessions_applications');
@@ -21,6 +23,20 @@ jest.mock('./get_partial_access');
 jest.mock('./mobile/get_mobile_applications');
 jest.mock('./classic/create_apm_event_client');
 jest.mock('../../lib/create_digital_experience_traced_es_client');
+jest.mock('../../lib/helpers/get_summaries_reach_for');
+
+// No saved Apdex threshold: every application has the default.
+const savedObjectsClient = {
+  getCurrentNamespace: () => undefined,
+  bulkGet: jest.fn(async (objects: Array<{ type: string; id: string }>) => ({
+    saved_objects: objects.map(({ type, id }) => ({
+      type,
+      id,
+      error: { statusCode: 404, error: 'Not Found', message: 'Not found' },
+    })),
+  })),
+};
+const LOCAL_REACH = { until: 2, lagThresholdMs: 1, from: 0, summarizedFrom: null };
 
 const mockedPartialAccess = jest.mocked(hasPartialReadAccess);
 const mockedClassic = jest.mocked(getClassicApplications);
@@ -46,7 +62,7 @@ const runHandler = ({
     core: Promise.resolve({
       featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
       elasticsearch: { client: { asCurrentUser: {}, asInternalUser: {} } },
-      savedObjects: { client: {} },
+      savedObjects: { client: savedObjectsClient },
       uiSettings: { client: { get: jest.fn().mockResolvedValue(false) } },
     }),
   };
@@ -71,6 +87,9 @@ const runHandler = ({
     isServerless,
     isUxEnabled,
     logger: loggingSystemMock.createLogger(),
+    isCrossProjectSearch: () => false,
+    // No task manager, so no summaries coverage: the mobile comparisons are left out
+    getSessionsServices: async () => ({ taskManager: undefined }),
   });
   return { result, getApmIndices };
 };
@@ -93,6 +112,20 @@ describe('GET /internal/digital_experience/applications', () => {
       sessionsOverTime: null,
     });
     jest.mocked(getMobileApplications).mockResolvedValue({ applications: [], environments: [] });
+    jest.mocked(getSummariesReachFor).mockResolvedValue(LOCAL_REACH);
+  });
+
+  it("rates the web applications on the view's reach, and reads their thresholds from the space's settings", async () => {
+    await runHandler({ isServerless: false }).result;
+
+    const [[{ summaries, getApdexThresholds }]] = mockedOtel.mock.calls;
+    await expect(summaries).resolves.toBe(LOCAL_REACH);
+
+    const thresholdOf = await getApdexThresholds(['shop-web']);
+    expect(savedObjectsClient.bulkGet).toHaveBeenCalledWith([
+      expect.objectContaining({ type: 'digital-experience-application-settings' }),
+    ]);
+    expect(thresholdOf('shop-web')).toEqual({ thresholdMs: 3000, isDefault: true });
   });
 
   it('queries the mobile source, on serverless too', async () => {
@@ -108,6 +141,8 @@ describe('GET /internal/digital_experience/applications', () => {
           sessions: { count: 3 },
           users: { count: 2 },
           crashFreeSessions: { value: null, previous: null, delta: null },
+          experienceScore: { value: null, previous: null, delta: null },
+          experienceCounts: { good: 0, tolerating: 0, frustrated: 0 },
           errorRate: 0.5,
           lastSeen: null,
         },
@@ -223,10 +258,10 @@ describe('GET /internal/digital_experience/applications', () => {
       'traces-apm*',
     ]);
     expect(classicCheck.ignoredPatterns).toEqual(['logs-*.otel-*', 'traces-*.otel-*']);
-    await expect(mobileCheck.getIndices()).resolves.toEqual(['logs-*.otel-*', 'traces-*.otel-*']);
+    await expect(mobileCheck.getIndices()).resolves.toEqual([MOBILE_SESSIONS_READ_PATTERN]);
     expect(getApmIndices).toHaveBeenCalledTimes(1);
     expect(response.partiallyAvailableSources).toEqual(['otel', 'classic']);
-    // Mobile applications read the raw OTel indices, but aren't a source.
+    // Mobile applications read the mobile session summaries, but aren't a source.
     expect(response.mobileAvailability).toBe('partial');
   });
 

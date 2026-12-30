@@ -32,7 +32,7 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/project_monitors/ui/tests/project_monitor_read_only.spec.ts",
-        "line": 25,
+        "line": 27,
         "column": 28
       }
     }

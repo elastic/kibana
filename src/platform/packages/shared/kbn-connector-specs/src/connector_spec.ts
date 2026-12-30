@@ -120,6 +120,8 @@ export interface OAuthPasswordGetTokenOpts {
   usernameField?: 'username' | 'email';
   requestBodyFormat?: 'form' | 'json';
   tokenType?: string;
+  /** TLS settings for the token request, from the auth type's optional CA certificate and verification mode. */
+  sslOverrides?: SSLSettings;
 }
 
 export interface EarsGetTokenOpts {
@@ -141,20 +143,52 @@ export interface AuthContext {
   proxySettings?: ProxySettings;
   sslSettings: SSLSettings;
   /**
-   * Test-only `fetch` for requests an auth type sends itself rather than through the axios
-   * client, such as token exchanges. Unset in Kibana, which uses the global `fetch`. Never use it
-   * for vendor calls; those go through `client`.
+   * Per-connector encrypted cache for short-lived session tokens shared across executions and
+   * Kibana nodes. Undefined for per-user connectors or when no connector token store is available.
    */
-  fetchTestOnly?: typeof fetch;
+  sessionCache?: SessionCache;
 }
 
 export type AuthMode = 'per-user' | 'shared';
+
+/** An OAuth 2 grant an auth type sends to its token URL, and how it reads the token. */
+export interface AuthTypeTokenGrant {
+  readonly grantType: string;
+  /** How the token request body is encoded. Defaults to `form`. */
+  readonly bodyFormat?: 'form' | 'json';
+  /** The body field that carries a `password` grant's username, when not `username`. */
+  readonly usernameField?: string;
+  /** Where the access token is read from the token response, when not `access_token`. */
+  readonly accessTokenPath?: string;
+}
+
+/** The OAuth 2 requests an auth type sends to get a token. */
+export interface AuthTypeTokenRequests {
+  readonly grants: readonly AuthTypeTokenGrant[];
+  /** The token URL, when it's fixed; `{name}` stands for one path segment. Else the user enters it. */
+  readonly tokenUrl?: string;
+  /** Whether the user is first sent to an authorization URL. */
+  readonly authorizes?: boolean;
+  /** The authorization URL, when it's fixed. */
+  readonly authorizationUrl?: string;
+  /**
+   * Whether the auth type sends the token request itself, through the connector's client, rather
+   * than through `AuthContext.getToken`. Only such a fixed `tokenUrl` is exempt from
+   * `xpack.actions.allowedHosts` on that client; `getToken` checks its own requests.
+   */
+  readonly sentThroughClient?: boolean;
+}
 
 export interface AuthTypeDefinition {
   id: string;
   schema: z.ZodObject<Record<string, z.ZodType>>;
   normalizeSchema?: (defaults?: Record<string, unknown>) => z.ZodObject<Record<string, z.ZodType>>;
   authMode?: AuthMode;
+  /**
+   * The OAuth 2 token requests the auth type sends, given the connector's auth defaults, so a
+   * stand-in for the vendor (the connector emulator) can answer them.
+   */
+  tokenRequests?: (defaults: Readonly<Record<string, unknown>>) => AuthTypeTokenRequests;
 }
 
 export interface AuthTypeSpec<T extends Record<string, unknown>> extends AuthTypeDefinition {
@@ -167,6 +201,11 @@ export interface AuthTypeSpec<T extends Record<string, unknown>> extends AuthTyp
   usesRelayTransport?: boolean;
   /** Kibana manages these credentials: the UI hides the auth type and create/update rejects it, but connectors Kibana already provisioned keep executing. */
   isKibanaManaged?: boolean;
+  /**
+   * When true, declarative (YAML) connectors may not use this auth type.
+   * Per-request signing or other programmatic hooks are required for it to work.
+   */
+  programmaticOnly?: boolean;
 }
 
 export type NormalizedAuthType = AuthTypeSpec<Record<string, unknown>>;
@@ -258,6 +297,8 @@ export type ActionScope = 'read' | 'write' | 'destroy';
 
 export interface ActionDefinition<TInput = unknown, TOutput = unknown, TError = unknown> {
   isTool?: boolean;
+  supportedAuthTypes?: readonly string[];
+  unsupportedAuthTypeMessages?: Readonly<Record<string, string>>;
   input: z.ZodSchema<TInput>;
   output?: z.ZodSchema<TOutput>;
   error?: z.ZodSchema<TError>;
@@ -273,6 +314,25 @@ export interface ActionDefinition<TInput = unknown, TOutput = unknown, TError = 
   responseSizeHeader?: string;
   /** Advisory scope hint for the LLM/orchestration layer. See {@link ActionScope}. */
   scope: ActionScope;
+}
+
+export interface SessionCache {
+  /**
+   * Returns the cached session token for this connector if one exists and has not expired,
+   * otherwise `null`.
+   */
+  get(): Promise<string | null>;
+  /**
+   * Stores a short-lived session token for this connector, encrypted at rest and shared
+   * across executions and Kibana nodes.
+   */
+  set(token: string, opts: { expiresInSec: number }): Promise<void>;
+  /**
+   * Deletes the cached session token for this connector.
+   * When `expectedToken` is provided, only deletes if the currently cached token matches it
+   * so a stale error does not drop a fresher session stored by another execution.
+   */
+  delete(expectedToken?: string): Promise<void>;
 }
 
 export interface ActionContext {
@@ -304,11 +364,12 @@ export interface ActionContext {
    */
   relay?: RelayActionClient;
   /**
-   * Test-only `fetch` for requests a handler sends itself rather than through `client`, such as
-   * token exchanges. Unset in Kibana, which uses the global `fetch`. Never use it for vendor
-   * calls; those go through `client`.
+   * Per-connector encrypted cache for short-lived session tokens (such as vendor login session IDs)
+   * shared across action executions and Kibana nodes, for code-defined connector action handlers.
+   * Undefined for per-user connectors or when no connector token store is available (for example,
+   * unsaved connector tests).
    */
-  fetchTestOnly?: typeof fetch;
+  sessionCache?: SessionCache;
 }
 
 // ============================================================================
@@ -397,6 +458,9 @@ export interface ConnectorSpec {
   auth?: {
     types: Array<string | AuthTypeDef>;
     headers?: Record<string, AxiosHeaderValue>;
+    // Optional guide the create connector flyout opens next to the form on how to get the
+    // credentials. UI only; it is not part of the connector spec API response.
+    setupGuide?: ConnectorSetupGuide;
   };
 
   // Single unified schema for all connector fields (config + secrets)
@@ -440,6 +504,15 @@ export interface ConnectorSpec {
   // Skills registered as built-in Agent Builder skills. An agent is granted a skill at run time
   // when it has a connector of this type, so the content must work for any instance of the type.
   skillFiles?: ConnectorSkillSpec[];
+}
+
+export interface ConnectorSetupGuide {
+  /** Label of the button that opens the guide. */
+  buttonLabel: string;
+  /** Title of the guide. */
+  title: string;
+  /** Guide body (markdown). Fenced code blocks get a copy button. */
+  content: string;
 }
 
 export interface ConnectorSkillSpec {
@@ -486,6 +559,32 @@ export function supportsStreaming(connector: ConnectorSpec): boolean {
 
 export function getActionNames(connector: ConnectorSpec): string[] {
   return Object.keys(connector.actions);
+}
+
+export function getConnectorAuthType({
+  secrets,
+  config,
+}: Pick<ActionContext, 'secrets' | 'config'>): string | undefined {
+  const authType = secrets?.authType ?? config?.authType;
+  return typeof authType === 'string' ? authType : undefined;
+}
+
+export function isActionSupportedForAuthType(
+  action: ActionDefinition,
+  authType: string | undefined
+): boolean {
+  return (
+    action.supportedAuthTypes === undefined || action.supportedAuthTypes.includes(authType ?? '')
+  );
+}
+
+export function getSupportedActionNames(
+  connector: ConnectorSpec,
+  authType: string | undefined
+): string[] {
+  return Object.entries(connector.actions)
+    .filter(([, action]) => isActionSupportedForAuthType(action, authType))
+    .map(([actionName]) => actionName);
 }
 
 export function isToolAction(connector: ConnectorSpec, actionName: string): boolean {

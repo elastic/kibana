@@ -12,9 +12,8 @@
   ],
   "kbn_references": [
     "@kbn/core-http-browser",
-    "@kbn/core-ui-settings-browser",
     "@kbn/custom-content-common",
-    "@kbn/data-service",
+    "@kbn/data-plugin",
     "@kbn/datemath",
     "@kbn/es-query",
     "@kbn/es-types",
@@ -27,6 +26,7 @@
     "@kbn/ui-callout",
     "@kbn/core",
     "@kbn/std",
-    "@kbn/core-spaces-common"
+    "@kbn/core-spaces-common",
+    "@kbn/liquid-engine"
   ]
 }

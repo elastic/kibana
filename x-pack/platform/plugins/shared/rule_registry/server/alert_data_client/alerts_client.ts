@@ -9,8 +9,9 @@ import Boom from '@hapi/boom';
 import { v4 as uuidv4 } from 'uuid';
 import type { estypes } from '@elastic/elasticsearch';
 import type { PublicMethodsOf } from '@kbn/utility-types';
-import type { Filter, EsQueryConfig } from '@kbn/es-query';
-import { buildEsQuery } from '@kbn/es-query';
+import type { DataViewBase, Filter, EsQueryConfig } from '@kbn/es-query';
+import { buildEsQuery, getKqlFieldNamesFromExpression } from '@kbn/es-query';
+import { DataViewFieldCache, fetchDataViewBase } from '@kbn/alerts-as-data-utils';
 import { decodeVersion, encodeHitVersion } from '@kbn/securitysolution-es-utils';
 import type { STATUS_VALUES } from '@kbn/rule-data-utils';
 import {
@@ -46,7 +47,7 @@ import {
 import type { Logger, ElasticsearchClient, EcsEvent } from '@kbn/core/server';
 import type { AuditLogger } from '@kbn/security-plugin/server';
 import { IndexPatternsFetcher } from '@kbn/data-views-plugin/server';
-import { isEmpty, partition } from 'lodash';
+import { isEmpty, once, partition } from 'lodash';
 import type { RuleTypeRegistry } from '@kbn/alerting-plugin/server/types';
 import type { TypeOf } from 'io-ts';
 import {
@@ -101,6 +102,8 @@ const isValidAlert = (source?: estypes.SearchHit<ParsedTechnicalFields>): source
   );
 };
 
+const DEFAULT_ALERTS_INDEX = '.alerts-*';
+
 const isAbsentLookup = (item: { found?: boolean; error?: unknown }): boolean =>
   item.found === false || item.error != null;
 
@@ -129,6 +132,29 @@ const getAlertAuthField = (
   return fromSource == null ? undefined : String(fromSource);
 };
 
+/**
+ * Reads the spaces of an alert hit from the `fields` API, falling back to `_source` for `mget` responses.
+ */
+const getAlertSpaceIds = (hit: {
+  fields?: Record<string, unknown[]>;
+  _source?: { [SPACE_IDS]?: string[] | string | null } | null;
+}): string[] => {
+  const spaceIds = hit.fields?.[SPACE_IDS] ?? hit._source?.[SPACE_IDS];
+  if (spaceIds == null) {
+    return [];
+  }
+
+  return (Array.isArray(spaceIds) ? spaceIds : [spaceIds]).map(String);
+};
+
+/**
+ * Mirrors `getSpacesFilter`: an alert belongs to the space when it lists the space or `*`.
+ * Without a space (spaces disabled) every alert belongs.
+ */
+const isAlertInSpace = (spaceIds: string[], spaceId: string | undefined): boolean =>
+  spaceId == null ||
+  spaceIds.some((alertSpaceId) => alertSpaceId === spaceId || alertSpaceId === '*');
+
 export interface ConstructorOptions {
   logger: Logger;
   authorization: PublicMethodsOf<AlertingAuthorization>;
@@ -139,6 +165,7 @@ export interface ConstructorOptions {
   getRuleType: RuleTypeRegistry['get'];
   getRuleList: RuleTypeRegistry['list'];
   getAlertIndicesAlias: AlertingServerStart['getAlertIndicesAlias'];
+  dataViewFieldCache?: DataViewFieldCache;
 }
 
 export interface UpdateOptions<Params extends RuleTypeParams> {
@@ -216,6 +243,8 @@ interface GetAlertSummaryParams {
   fixedInterval?: string;
 }
 
+type DataViewGetter = () => Promise<DataViewBase | undefined>;
+
 interface SearchAlertsParams {
   id?: string | null;
   query?: string | object;
@@ -230,6 +259,7 @@ interface SearchAlertsParams {
   ruleTypeIds?: string[];
   consumers?: string[];
   runtimeMappings?: MappingRuntimeFields;
+  getDataView?: DataViewGetter;
 }
 
 interface RuleTypeIdsConsumersAggsResponse {
@@ -256,6 +286,7 @@ export class AlertsClient {
   private readonly ruleDataService: IRuleDataService;
   private readonly getRuleList: RuleTypeRegistry['list'];
   private getAlertIndicesAlias!: AlertingServerStart['getAlertIndicesAlias'];
+  private readonly dataViewFieldCache: DataViewFieldCache;
 
   constructor(options: ConstructorOptions) {
     this.logger = options.logger;
@@ -269,6 +300,39 @@ export class AlertsClient {
     this.ruleDataService = options.ruleDataService;
     this.getRuleList = options.getRuleList;
     this.getAlertIndicesAlias = options.getAlertIndicesAlias;
+    this.dataViewFieldCache = options.dataViewFieldCache ?? new DataViewFieldCache();
+  }
+
+  /**
+   * Resolves the types of the fields named in a KQL query, so the query converts to the DSL that matches each field type.
+   */
+  private async getDataViewForKql(
+    query: string,
+    index: string = DEFAULT_ALERTS_INDEX
+  ): Promise<DataViewBase | undefined> {
+    let fieldNames: string[];
+    try {
+      fieldNames = getKqlFieldNamesFromExpression(query);
+    } catch {
+      // Invalid KQL is reported by the conversion that follows.
+      return undefined;
+    }
+
+    try {
+      return await fetchDataViewBase({
+        esClient: this.esClient,
+        index,
+        fieldNames,
+        cache: this.dataViewFieldCache,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Unable to resolve the field types for a KQL query on ${index}, converting it without them: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return undefined;
+    }
   }
 
   private getOutcome(
@@ -304,7 +368,7 @@ export class AlertsClient {
 
   /**
    * Accepts an array of ES documents and executes ensureAuthorized for the given operation.
-   * Present documents missing ruleTypeId or consumer are rejected; not-found and errored lookups are skipped, and errored lookups are logged.
+   * Present documents outside the current space or missing ruleTypeId or consumer are rejected; not-found and errored lookups are skipped, and errored lookups are logged.
    */
   private async ensureAllAuthorized(
     items: Array<{
@@ -316,6 +380,7 @@ export class AlertsClient {
       _source?: {
         [ALERT_RULE_TYPE_ID]?: string | null;
         [ALERT_RULE_CONSUMER]?: string | null;
+        [SPACE_IDS]?: string[] | string | null;
       } | null;
     }>,
     operation: ReadOperations.Find | ReadOperations.Get | WriteOperations.Update
@@ -325,6 +390,7 @@ export class AlertsClient {
     // pair, so we only need to call `ensureAuthorized` once per unique pair.
     const ownersAndRuleTypeIds = new Map<string, { ruleTypeId: string; consumer: string }>();
     const invalidAlertIds: string[] = [];
+    const outOfSpaceAlertIds: string[] = [];
     const erroredAlertIds: string[] = [];
 
     items.forEach((hit) => {
@@ -335,6 +401,12 @@ export class AlertsClient {
         return;
       }
       hitIds.push(hit._id);
+
+      // Lookups by id run as the internal user, so the space is checked here.
+      if (!isAlertInSpace(getAlertSpaceIds(hit), this.spaceId)) {
+        outOfSpaceAlertIds.push(hit._id);
+        return;
+      }
 
       const ruleTypeId = getAlertAuthField(hit, ALERT_RULE_TYPE_ID);
       const consumer = getAlertAuthField(hit, ALERT_RULE_CONSUMER);
@@ -355,6 +427,14 @@ export class AlertsClient {
     }
 
     try {
+      if (outOfSpaceAlertIds.length > 0) {
+        const errorMessage = `Unable to find alerts with id of "${outOfSpaceAlertIds.join(
+          ', '
+        )}" in the current space and operation ${operation}`;
+        this.logger.error(errorMessage);
+        throw Boom.notFound(errorMessage);
+      }
+
       if (invalidAlertIds.length > 0) {
         const errorMessage = `Invalid alert found with id of "${invalidAlertIds.join(
           ', '
@@ -404,6 +484,7 @@ export class AlertsClient {
     ruleTypeIds,
     consumers,
     runtimeMappings,
+    getDataView,
   }: SearchAlertsParams) {
     try {
       const alertSpaceId = this.spaceId;
@@ -424,7 +505,8 @@ export class AlertsClient {
           operation,
           config,
           ruleTypeIds,
-          consumers
+          consumers,
+          getDataView
         ),
         aggs,
         _source,
@@ -449,7 +531,7 @@ export class AlertsClient {
       }
 
       const result = await this.esClient.search<ParsedTechnicalFields, TAggregations>({
-        index: index ?? '.alerts-*',
+        index: index ?? DEFAULT_ALERTS_INDEX,
         ignore_unavailable: true,
         expand_wildcards: ['open', 'hidden'],
         ...queryBody,
@@ -577,13 +659,16 @@ export class AlertsClient {
     operation: WriteOperations.Update | ReadOperations.Get | ReadOperations.Find,
     config: EsQueryConfig,
     ruleTypeIds?: string[],
-    consumers?: string[]
+    consumers?: string[],
+    getDataView?: DataViewGetter
   ) {
     try {
       const authzFilter = (await getAuthzFilter(this.authorization, operation)) as Filter;
       const spacesFilter = getSpacesFilter(alertSpaceId) as unknown as Filter;
       const ruleTypeIdsFilter = getRuleTypeIdsFilter(ruleTypeIds) as unknown as Filter;
       const consumersFilter = getConsumersFilter(consumers) as unknown as Filter;
+      // Requested only after the authorization filter, which rejects users without access to alerts.
+      const dataView = await getDataView?.();
 
       let esQuery;
 
@@ -596,7 +681,7 @@ export class AlertsClient {
       }
 
       const builtQuery = buildEsQuery(
-        undefined,
+        dataView,
         esQuery == null ? { query: ``, language: 'kuery' } : esQuery,
         [authzFilter, spacesFilter, ruleTypeIdsFilter, consumersFilter],
         config
@@ -642,12 +727,20 @@ export class AlertsClient {
 
     const config = getEsQueryConfig();
 
+    // Resolved once so that the audited alerts and the alerts to update are matched by the same query.
+    const getDataView: DataViewGetter = once(async () =>
+      typeof query === 'string' ? this.getDataViewForKql(query, index) : undefined
+    );
+
     const authorizedQuery = await this.buildEsQueryWithAuthz(
       query,
       null,
       alertSpaceId,
       operation,
-      config
+      config,
+      undefined,
+      undefined,
+      getDataView
     );
 
     while (hasSortIds) {
@@ -658,6 +751,7 @@ export class AlertsClient {
           index,
           operation,
           lastSortIds,
+          getDataView,
         });
 
         if (lastSortIds != null && result?.hits.hits.length === 0) {
@@ -1032,9 +1126,17 @@ export class AlertsClient {
       index,
     });
 
+    // The authorization filter keeps documents the aggregation could not check, such as
+    // ones without a rule type or consumer, out of the update.
+    const authzFilter = (await getAuthzFilter(this.authorization, WriteOperations.Update)) as
+      | estypes.QueryDslQueryContainer
+      | undefined;
     const spacesFilter = getSpacesFilter(this.spaceId);
     const idsQuery: estypes.QueryDslQueryContainer = { ids: { values: alertIds } };
-    const updateQuery = spacesFilter ? { bool: { filter: [idsQuery, spacesFilter] } } : idsQuery;
+    const filters = [idsQuery, authzFilter, spacesFilter].filter(
+      (filter): filter is estypes.QueryDslQueryContainer => filter != null
+    );
+    const updateQuery = { bool: { filter: filters } };
 
     const bulkUpdateResponse = await this.esClient.updateByQuery({
       query: updateQuery,
@@ -1061,12 +1163,8 @@ export class AlertsClient {
       )) as Filter;
 
       const spacesFilter = getSpacesFilter(this.spaceId);
-      const baseQuery = buildEsQuery(
-        undefined,
-        { query, language: 'kuery' },
-        [authzFilter],
-        config
-      );
+      const dataView = await this.getDataViewForKql(query, index);
+      const baseQuery = buildEsQuery(dataView, { query, language: 'kuery' }, [authzFilter], config);
       const finalQuery = spacesFilter ? { bool: { filter: [baseQuery, spacesFilter] } } : baseQuery;
 
       const auditEvent = alertAuditEvent({
@@ -1149,7 +1247,8 @@ export class AlertsClient {
 
     if (query != null) {
       const config = getEsQueryConfig();
-      const kqlQueryAsDsl = buildEsQuery(undefined, { query, language: 'kuery' }, [], config);
+      const dataView = await this.getDataViewForKql(query, index);
+      const kqlQueryAsDsl = buildEsQuery(dataView, { query, language: 'kuery' }, [], config);
 
       finalQuery.bool = { ...finalQuery.bool, ...kqlQueryAsDsl.bool };
     }
@@ -1650,7 +1749,10 @@ export class AlertsClient {
     return ruleTypeIds;
   }
 
-  public async getAlertFields(ruleTypeIds: string[]): Promise<GetAlertFieldsResponseV1> {
+  public async getAlertFields(
+    ruleTypeIds: string[],
+    { includeEmptyFields = false }: { includeEmptyFields?: boolean } = {}
+  ): Promise<GetAlertFieldsResponseV1> {
     const allRuleTypesIds = this.getRuleTypeIds(ruleTypeIds);
 
     const authorizedRuleTypes = await this.authorization.getAllAuthorizedRuleTypesFindOperation({
@@ -1669,8 +1771,12 @@ export class AlertsClient {
     const indexPatternsFetcherAsScoped = new IndexPatternsFetcher(this.esClientScoped);
 
     const [specFields, descriptorFields] = await Promise.all([
-      getAlertFieldsFromIndexFetcher(indexPatternsFetcherAsScoped, siemIndices),
-      getAlertFieldsFromIndexFetcher(indexPatternsFetcherAsInternalUser, otherIndices),
+      getAlertFieldsFromIndexFetcher(indexPatternsFetcherAsScoped, siemIndices, includeEmptyFields),
+      getAlertFieldsFromIndexFetcher(
+        indexPatternsFetcherAsInternalUser,
+        otherIndices,
+        includeEmptyFields
+      ),
     ]);
 
     const uniqueFields = mergeUniqueFieldsByName(descriptorFields, specFields);

@@ -1,0 +1,75 @@
+{
+  "remediateThreat": {
+    "responses": [
+      {
+        "source": "abnormal",
+        "method": "POST",
+        "path": "/threats/{threat_id}",
+        "status": 202,
+        "body": {
+          "action_id": "a33a212a-89ff-461f-be34-ea52aff44a67",
+          "status_url": "https://api.abnormalplatform.com/v1/threats/184712ab-6d8b-47b3-89d3-a314efef79e2/actions/a33a212a-89ff-461f-be34-ea52aff44a67",
+          "tenantId": null,
+          "tenantName": null
+        }
+      }
+    ]
+  },
+  "updateCaseStatus": {
+    "responses": [
+      {
+        "source": "abnormal",
+        "method": "POST",
+        "path": "/cases/{case_id}",
+        "status": 202,
+        "body": {
+          "actionId": "a33a212a-89ff-461f-be34-ea52aff44a67",
+          "statusUrl": "https://api.abnormalplatform.com/v1/cases/1234/actions/a33a212a-89ff-461f-be34-ea52aff44a67"
+        }
+      }
+    ]
+  },
+  "submitFalseNegativeReport": {
+    "responses": [
+      {
+        "source": "abnormal",
+        "method": "POST",
+        "path": "/detection360/reports",
+        "status": 202,
+        "body": {}
+      }
+    ]
+  },
+  "getThreatActionStatus": {
+    "responses": [
+      {
+        "source": "abnormal",
+        "method": "GET",
+        "path": "/threats/{threat_id}/actions/{action_id}",
+        "status": 200,
+        "body": {
+          "status": "done",
+          "description": "The threat was remediated.",
+          "tenantId": null,
+          "tenantName": null
+        }
+      }
+    ]
+  },
+  "getCaseActionStatus": {
+    "responses": [
+      {
+        "source": "abnormal",
+        "method": "GET",
+        "path": "/cases/{case_id}/actions/{action_id}",
+        "status": 200,
+        "body": {
+          "status": "done",
+          "description": "The case status was changed.",
+          "tenantId": null,
+          "tenantName": null
+        }
+      }
+    ]
+  }
+}

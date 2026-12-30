@@ -6,7 +6,6 @@
   "include": ["public/**/*", "common/**/*"],
   "kbn_references": [
     "@kbn/core",
-    "@kbn/kibana-utils-plugin",
     "@kbn/data-views-plugin",
     "@kbn/utility-types",
     "@kbn/i18n",
@@ -17,6 +16,7 @@
     "@kbn/react-kibana-mount",
     "@kbn/std",
     "@kbn/presentation-publishing",
+    "@kbn/kibana-utils-browser",
   ],
   "exclude": [
     "target/**/*",

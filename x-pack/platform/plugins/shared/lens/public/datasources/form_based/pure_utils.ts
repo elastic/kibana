@@ -12,7 +12,6 @@ import type {
   FormBasedLayer,
   GenericIndexPatternColumn,
   IndexPattern,
-  IndexPatternField,
   VisualizationDimensionGroupConfig,
 } from '@kbn/lens-common';
 
@@ -51,13 +50,6 @@ function containsColumnWithTimeSeriesMetric(
   );
 }
 
-export function getFieldType(field: IndexPatternField) {
-  if (field.timeSeriesMetric) {
-    return field.timeSeriesMetric;
-  }
-  return field.type;
-}
-
 export function getReferencedField(
   column: GenericIndexPatternColumn | undefined,
   indexPattern: IndexPattern,
@@ -68,15 +60,6 @@ export function getReferencedField(
   const referencedColumn = layer.columns[column.references[0]];
   if (!referencedColumn || !hasField(referencedColumn)) return;
   return indexPattern.getFieldByName(referencedColumn.sourceField);
-}
-
-export function sortByField<C extends BaseIndexPatternColumn>(columns: C[]) {
-  return [...columns].sort((column1, column2) => {
-    if (hasField(column1) && hasField(column2)) {
-      return column1.sourceField.localeCompare(column2.sourceField);
-    }
-    return column1.operationType.localeCompare(column2.operationType);
-  });
 }
 
 /**

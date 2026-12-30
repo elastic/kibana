@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { ConnectedStatusToggle } from './connected_status_toggle';
 import { statusSignal } from './status_signal';
@@ -25,8 +25,18 @@ jest.mock('@kbn/kibana-react-plugin/public', () => ({
 }));
 
 jest.mock('@kbn/agentic-investigations-common', () => ({
-  StatusToggle: ({ onChange }: { onChange: (status: 'open' | 'closed') => void }) => (
-    <button onClick={() => onChange('closed')}>toggle</button>
+  StatusToggle: ({
+    onChange,
+    isLoading,
+  }: {
+    onChange: (status: 'open' | 'closed') => void;
+    isLoading?: boolean;
+  }) => (
+    <>
+      <button onClick={() => onChange('closed')}>toggle</button>
+      <button onClick={() => onChange('open')}>reopen</button>
+      {isLoading && <span data-test-subj="statusLoading" />}
+    </>
   ),
 }));
 
@@ -82,12 +92,7 @@ const closeInvestigation = (dismissedProposalIds: string[], skipConfirmation = f
   const invalidateQueries = jest.spyOn(queryClient, 'invalidateQueries');
   render(
     <QueryClientProvider client={queryClient}>
-      <ConnectedStatusToggle
-        conversationId="conv-1"
-        templateId="investigation"
-        status="open"
-        refetchConversation={jest.fn()}
-      />
+      <ConnectedStatusToggle conversationId="conv-1" templateId="investigation" status="open" />
     </QueryClientProvider>
   );
 
@@ -159,12 +164,7 @@ describe('ConnectedStatusToggle closing an investigation', () => {
 
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <ConnectedStatusToggle
-          conversationId="conv-1"
-          templateId="investigation"
-          status="open"
-          refetchConversation={jest.fn()}
-        />
+        <ConnectedStatusToggle conversationId="conv-1" templateId="investigation" status="open" />
       </QueryClientProvider>
     );
     fireEvent.click(screen.getByText('toggle'));
@@ -172,5 +172,73 @@ describe('ConnectedStatusToggle closing an investigation', () => {
     await waitFor(() => expect(mockAddDanger).toHaveBeenCalledTimes(1));
     // The attempt ended: nothing is left mounted that would swallow the next click.
     expect(screen.queryByText('confirm close')).not.toBeInTheDocument();
+  });
+});
+
+describe('ConnectedStatusToggle while the conversation refreshes', () => {
+  let finishRefetch: () => void;
+  const refetchConversation = jest.fn(
+    () => new Promise<void>((resolve) => (finishRefetch = resolve))
+  );
+
+  const renderToggle = (props: { status: 'open' | 'closed'; refetch?: () => Promise<void> }) =>
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ConnectedStatusToggle
+          conversationId="conv-1"
+          templateId="investigation"
+          status={props.status}
+          refetchConversation={'refetch' in props ? props.refetch : refetchConversation}
+        />
+      </QueryClientProvider>
+    );
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    previewData.requires_discard_reason = true;
+    mockSetInvestigationStatus.mockImplementation((_vars, { onSuccess }) =>
+      onSuccess({ failed_proposal_ids: [], dismissed_proposal_ids: [] })
+    );
+  });
+
+  it('stays loading after a re-open until the refetch finishes', async () => {
+    renderToggle({ status: 'closed' });
+
+    fireEvent.click(screen.getByText('reopen'));
+
+    expect(screen.getByTestId('statusLoading')).toBeInTheDocument();
+    await act(async () => finishRefetch());
+    expect(screen.queryByTestId('statusLoading')).not.toBeInTheDocument();
+  });
+
+  it('stays loading after a close until the refetch finishes', async () => {
+    renderToggle({ status: 'open' });
+
+    fireEvent.click(screen.getByText('toggle'));
+    fireEvent.click(screen.getByText('confirm close'));
+
+    expect(screen.getByTestId('statusLoading')).toBeInTheDocument();
+    await act(async () => finishRefetch());
+    expect(screen.queryByTestId('statusLoading')).not.toBeInTheDocument();
+  });
+
+  it('is not loading when there is nothing to refetch', () => {
+    renderToggle({ status: 'closed', refetch: undefined });
+
+    fireEvent.click(screen.getByText('reopen'));
+
+    expect(screen.queryByTestId('statusLoading')).not.toBeInTheDocument();
+  });
+
+  it('does not update after unmount when the refetch finishes late', async () => {
+    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const { unmount } = renderToggle({ status: 'closed' });
+    fireEvent.click(screen.getByText('reopen'));
+
+    unmount();
+    await act(async () => finishRefetch());
+
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 });

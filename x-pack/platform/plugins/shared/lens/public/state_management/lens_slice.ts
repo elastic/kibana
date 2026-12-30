@@ -170,37 +170,35 @@ export interface InitialAppState {
   hideTextBasedEditor?: boolean;
 }
 
-export const setState = createAction<Partial<LensAppState>>('lens/setState');
-export const setExecutionContext = createAction<SetExecutionContextPayload>(
-  'lens/setExecutionContext'
-);
-export const initExisting = createAction<Partial<LensAppState>>('lens/initExisting');
+const setState = createAction<Partial<LensAppState>>('lens/setState');
+const setExecutionContext = createAction<SetExecutionContextPayload>('lens/setExecutionContext');
+const initExisting = createAction<Partial<LensAppState>>('lens/initExisting');
 export const onActiveDataChange = createAction<{
   activeData: TableInspectorAdapter;
 }>('lens/onActiveDataChange');
-export const setSaveable = createAction<boolean>('lens/setSaveable');
+const setSaveable = createAction<boolean>('lens/setSaveable');
 export const enableAutoApply = createAction<void>('lens/enableAutoApply');
 export const disableAutoApply = createAction<void>('lens/disableAutoApply');
 export const applyChanges = createAction<void>('lens/applyChanges');
 export const setChangesApplied = createAction<boolean>('lens/setChangesApplied');
-export const updateDatasourceState = createAction<{
+const updateDatasourceState = createAction<{
   newDatasourceState: unknown;
   datasourceId: string;
   clearStagedPreview?: boolean;
   dontSyncLinkedDimensions?: boolean;
 }>('lens/updateDatasourceState');
-export const updateVisualizationState = createAction<{
+const updateVisualizationState = createAction<{
   visualizationId: string;
   newState: unknown;
   dontSyncLinkedDimensions?: boolean;
 }>('lens/updateVisualizationState');
 
-export const insertLayer = createAction<{
+const insertLayer = createAction<{
   layerId: string;
   datasourceId: string;
 }>('lens/insertLayer');
 
-export const switchVisualization = createAction<{
+const switchVisualization = createAction<{
   suggestion: {
     newVisualizationId: string;
     visualizationState: unknown;
@@ -209,21 +207,20 @@ export const switchVisualization = createAction<{
   };
   clearStagedPreview?: boolean;
 }>('lens/switchVisualization');
-export const rollbackSuggestion = createAction<void>('lens/rollbackSuggestion');
+const rollbackSuggestion = createAction<void>('lens/rollbackSuggestion');
 export const setToggleFullscreen = createAction<void>('lens/setToggleFullscreen');
-export const setIsLoadLibraryVisible = createAction<boolean>('lens/setIsLoadLibraryVisible');
-export const submitSuggestion = createAction<void>('lens/submitSuggestion');
-export const switchDatasource = createAction<{
+const submitSuggestion = createAction<void>('lens/submitSuggestion');
+const switchDatasource = createAction<{
   newDatasourceId: string;
 }>('lens/switchDatasource');
-export const switchAndCleanDatasource = createAction<{
+const switchAndCleanDatasource = createAction<{
   newDatasourceId: string;
   visualizationId: string | null;
   currentIndexPatternId?: string;
 }>('lens/switchAndCleanDatasource');
-export const navigateAway = createAction<void>('lens/navigateAway');
+const navigateAway = createAction<void>('lens/navigateAway');
 export const loadInitial = createAction<InitialAppState>('lens/loadInitial');
-export const initEmpty = createAction(
+const initEmpty = createAction(
   'initEmpty',
   function prepare({
     newState,
@@ -235,31 +232,28 @@ export const initEmpty = createAction(
     return { payload: { layerId: generateId(), newState, initialContext } };
   }
 );
-export const editVisualizationAction = createAction<{
+const editVisualizationAction = createAction<{
   visualizationId: string;
   event: LensEditEvent<keyof LensEditContextMapping>;
 }>('lens/editVisualizationAction');
-export const removeLayers = createAction<{
+const removeLayers = createAction<{
   visualizationId: VisualizationState['activeId'];
   layerIds: string[];
 }>('lens/removeLayers');
-export const removeOrClearLayer = createAction<{
+const removeOrClearLayer = createAction<{
   visualizationId: string;
   layerId: string;
   layerIds: string[];
 }>('lens/removeOrClearLayer');
-export const setSelectedLayerId = createAction<{
+const setSelectedLayerId = createAction<{
   layerId: string | null;
 }>('lens/setSelectedLayerId');
 
-export const cloneLayer = createAction(
-  'cloneLayer',
-  function prepare({ layerId }: { layerId: string }) {
-    return { payload: { newLayerId: generateId(), layerId } };
-  }
-);
+const cloneLayer = createAction('cloneLayer', function prepare({ layerId }: { layerId: string }) {
+  return { payload: { newLayerId: generateId(), layerId } };
+});
 
-export const addLayer = createAction<{
+const addLayer = createAction<{
   layerId: string;
   layerType: LayerType;
   extraArg: unknown;
@@ -273,12 +267,12 @@ export const onDropToDimension = createAction<{
   dropType: DropType;
 }>('lens/onDropToDimension');
 
-export const setLayerDefaultDimension = createAction<{
+const setLayerDefaultDimension = createAction<{
   layerId: string;
   columnId: string;
   groupId: string;
 }>('lens/setLayerDefaultDimension');
-export const setDimensionAndUpdateDatasource = createAction<{
+const setDimensionAndUpdateDatasource = createAction<{
   visualizationId: string;
   datasourceId: string;
   newDatasourceState: unknown;
@@ -287,9 +281,7 @@ export const setDimensionAndUpdateDatasource = createAction<{
   columnId: string;
 }>('lens/setDimensionAndUpdateDatasource');
 
-export const updateIndexPatterns = createAction<Partial<DataViewsState>>(
-  'lens/updateIndexPatterns'
-);
+const updateIndexPatterns = createAction<Partial<DataViewsState>>('lens/updateIndexPatterns');
 export const replaceIndexpattern = createAction<{ newIndexPattern: IndexPattern; oldId: string }>(
   'lens/replaceIndexPattern'
 );
@@ -305,7 +297,7 @@ export const removeDimension = createAction<{
   columnId: string;
   datasourceId?: string;
 }>('lens/removeDimension');
-export const registerLibraryAnnotationGroup = createAction<{
+const registerLibraryAnnotationGroup = createAction<{
   group: EventAnnotationGroupConfig;
   id: string;
 }>('lens/registerLibraryAnnotationGroup');
@@ -326,7 +318,6 @@ export const lensActions = {
   switchVisualization,
   rollbackSuggestion,
   setToggleFullscreen,
-  setIsLoadLibraryVisible,
   submitSuggestion,
   switchDatasource,
   switchAndCleanDatasource,

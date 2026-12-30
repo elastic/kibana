@@ -25,6 +25,7 @@ import type {
 import { TaskPriority } from '@kbn/task-manager-plugin/server';
 import type { IEventLogger, IEventLogClient } from '@kbn/event-log-plugin/server';
 import { isNumber, chunk } from 'lodash';
+import { nodeBuilder } from '@kbn/es-query';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import { withSpan } from '@kbn/apm-utils';
 import { TaskTypeGroup } from '@kbn/task-manager-plugin/server/task';
@@ -43,6 +44,7 @@ import type { RuleDomain } from '../application/rule/types';
 import type { AdHocRunSO } from '../data/ad_hoc_run/types';
 import { AdHocRunAuditAction, adHocRunAuditEvent } from '../rules_client/common/audit_events';
 import { AD_HOC_RUN_SAVED_OBJECT_TYPE, RULE_SAVED_OBJECT_TYPE } from '../saved_objects';
+import { backfillInitiator } from '../../common/constants';
 import type { TaskRunnerFactory } from '../task_runner';
 import type { RuleTypeRegistry } from '../types';
 import { createBackfillError, getBackfillActions, getBackfillRuleError } from './lib';
@@ -68,6 +70,7 @@ interface BulkQueueOpts {
   rules: RuleDomain[];
   ruleTypeRegistry: RuleTypeRegistry;
   spaceId: string;
+  namespace?: string;
   unsecuredSavedObjectsClient: SavedObjectsClientContract;
   eventLogClient: IEventLogClient;
   internalSavedObjectsRepository: ISavedObjectsRepository;
@@ -88,6 +91,7 @@ interface DeleteBackfillForRulesOpts {
 
 interface DeleteBackfillsByInitiatorIdOpts {
   initiatorId: string;
+  namespace?: string;
   unsecuredSavedObjectsClient: SavedObjectsClientContract;
   shouldUpdateGaps?: boolean;
   internalSavedObjectsRepository?: ISavedObjectsRepository;
@@ -117,6 +121,7 @@ export class BackfillClient {
 
   private async deleteAdHocRunsAndTasks({
     unsecuredSavedObjectsClient,
+    namespace,
     adHocRuns,
     shouldUpdateGaps,
     internalSavedObjectsRepository,
@@ -125,6 +130,7 @@ export class BackfillClient {
     actionsClient,
   }: {
     unsecuredSavedObjectsClient: SavedObjectsClientContract;
+    namespace?: string;
     adHocRuns: Array<SavedObjectsFindResult<AdHocRunSO>>;
     shouldUpdateGaps?: boolean;
     internalSavedObjectsRepository?: ISavedObjectsRepository;
@@ -176,6 +182,7 @@ export class BackfillClient {
             start: new Date(backfill.start),
             end: backfill.end ? new Date(backfill.end) : new Date(),
             backfillSchedule: backfill.schedule,
+            namespace,
             savedObjectsRepository: internalSavedObjectsRepository,
             logger: this.logger,
             eventLogClient,
@@ -222,6 +229,7 @@ export class BackfillClient {
     rules,
     ruleTypeRegistry,
     spaceId,
+    namespace,
     unsecuredSavedObjectsClient,
     eventLogClient,
     internalSavedObjectsRepository,
@@ -497,6 +505,7 @@ export class BackfillClient {
                 end: backfill?.end ? new Date(backfill.end) : new Date(),
                 eventLogger,
                 eventLogClient,
+                namespace,
                 savedObjectsRepository: internalSavedObjectsRepository,
                 logger: this.logger,
                 backfillClient: this,
@@ -559,6 +568,7 @@ export class BackfillClient {
 
   public async deleteBackfillsByInitiatorId({
     initiatorId,
+    namespace,
     unsecuredSavedObjectsClient,
     shouldUpdateGaps,
     internalSavedObjectsRepository,
@@ -570,7 +580,14 @@ export class BackfillClient {
       const adHocRunFinder = await unsecuredSavedObjectsClient.createPointInTimeFinder<AdHocRunSO>({
         type: AD_HOC_RUN_SAVED_OBJECT_TYPE,
         perPage: 100,
-        filter: `${AD_HOC_RUN_SAVED_OBJECT_TYPE}.attributes.initiatorId: "${initiatorId}"`,
+        // Match the id literally and only the backfills the system scheduled on this initiator's behalf
+        filter: nodeBuilder.and([
+          nodeBuilder.is(
+            `${AD_HOC_RUN_SAVED_OBJECT_TYPE}.attributes.initiator`,
+            backfillInitiator.SYSTEM
+          ),
+          nodeBuilder.is(`${AD_HOC_RUN_SAVED_OBJECT_TYPE}.attributes.initiatorId`, initiatorId),
+        ]),
       });
       const adHocRuns: Array<SavedObjectsFindResult<AdHocRunSO>> = [];
       for await (const response of adHocRunFinder.find()) {
@@ -579,6 +596,7 @@ export class BackfillClient {
       await adHocRunFinder.close();
       await this.deleteAdHocRunsAndTasks({
         unsecuredSavedObjectsClient,
+        namespace,
         adHocRuns,
         shouldUpdateGaps,
         internalSavedObjectsRepository,
@@ -596,11 +614,14 @@ export class BackfillClient {
   public async findOverlappingBackfills({
     ruleId,
     ranges,
+    namespace,
     savedObjectsRepository,
     actionsClient,
   }: {
     ruleId: string;
     ranges: { start: Date; end: Date }[];
+    // Namespace of the rule's space, undefined for the default space
+    namespace?: string;
     savedObjectsRepository: ISavedObjectsRepository;
     actionsClient: ActionsClient;
   }): Promise<ScheduleBackfillResult[]> {
@@ -611,6 +632,8 @@ export class BackfillClient {
       type: AD_HOC_RUN_SAVED_OBJECT_TYPE,
       perPage: 100,
       hasReference: [{ id: ruleId, type: RULE_SAVED_OBJECT_TYPE }],
+      // The repository is not scoped to a space, so it only searches the default space unless told otherwise
+      ...(namespace ? { namespaces: [namespace] } : undefined),
       filter: ranges
         .map(
           (range) => `

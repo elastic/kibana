@@ -68,18 +68,6 @@ describe('SetupWizardStepLayout', () => {
     expect(screen.queryByRole('heading', { name: 'Title a' })).not.toBeInTheDocument();
   });
 
-  it('shows an enabled Continue and no Skip on an intro step, so nothing is skipped', () => {
-    const { onContinue } = renderLayout({
-      controls: { step: createTestStep({ id: 'intro', isIntro: true }) },
-    });
-
-    expect(screen.queryByTestId('contextSetupWizardSkip')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('contextSetupWizardOptionalBadge')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
-
-    expect(onContinue).toHaveBeenCalledWith(undefined);
-  });
-
   it('has no Back button on the first step', () => {
     renderLayout({ controls: { isFirstStep: true } });
 
@@ -87,9 +75,9 @@ describe('SetupWizardStepLayout', () => {
   });
 
   it('tells which step each click came from', () => {
-    renderLayout();
+    renderLayout({ controls: { isDone: true } });
 
-    ['Exit', 'Back', 'Skip'].forEach((name) => {
+    ['Exit', 'Back', 'Continue'].forEach((name) => {
       expect(screen.getByTestId(`contextSetupWizard${name}`)).toHaveAttribute(
         'data-ebt-detail',
         'a'
@@ -103,84 +91,144 @@ describe('SetupWizardStepLayout', () => {
   });
 
   it.each([
+    ['a step that is not done', {}, {}, 'Skip', 'Skip', ebtAction.SKIP],
     [
-      'a step that is not done and has no changes',
-      false,
-      false,
+      'the last step that is not done',
+      { isLastStep: true },
+      {},
       'Skip',
-      ebtAction.SKIP,
-      'Continue',
+      'Skip and finish',
+      ebtAction.SKIP_AND_FINISH,
     ],
-    ['a step with changes', false, true, 'Continue', ebtAction.CONTINUE, 'Skip'],
-    ['a step that is done', true, false, 'Continue', ebtAction.CONTINUE, 'Skip'],
+    ['a done step', { isDone: true }, {}, 'Continue', 'Continue', ebtAction.CONTINUE],
+    [
+      'the last done step',
+      { isLastStep: true, isDone: true },
+      {},
+      'Continue',
+      'Finish setup',
+      ebtAction.FINISH,
+    ],
+    [
+      'a step with changes',
+      {},
+      { hasChanges: true },
+      'Continue',
+      'Continue',
+      ebtAction.SAVE_AND_CONTINUE,
+    ],
+    [
+      'the last step with changes',
+      { isLastStep: true },
+      { hasChanges: true },
+      'Continue',
+      'Finish setup',
+      ebtAction.SAVE_AND_FINISH,
+    ],
+    [
+      'an intro step',
+      { step: createTestStep({ id: 'intro', isIntro: true }) },
+      {},
+      'Continue',
+      'Continue',
+      ebtAction.CONTINUE,
+    ],
+    [
+      'a step that cannot tell when it is done',
+      {},
+      { canBeDone: false },
+      'Continue',
+      'Continue',
+      ebtAction.CONTINUE,
+    ],
   ])(
-    'shows one primary button on %s, and its click is tracked as that button',
-    (_label, isDone, hasChanges, shown, action, hidden) => {
-      renderLayout({ controls: { isDone }, hasChanges });
+    'shows one primary button on %s, and tracks its click',
+    (_label, controls, props, kind, label, action) => {
+      renderLayout({ controls, ...props });
 
-      const button = screen.getByTestId(`contextSetupWizard${shown}`);
+      const button = screen.getByTestId(`contextSetupWizard${kind}`);
+      expect(button).toHaveTextContent(label);
       expect(button).toHaveAttribute('data-ebt-action', action);
-      expect(button).toHaveAttribute('data-ebt-detail', 'a');
-      expect(screen.queryByTestId(`contextSetupWizard${hidden}`)).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId(`contextSetupWizard${kind === 'Skip' ? 'Continue' : 'Skip'}`)
+      ).not.toBeInTheDocument();
     }
   );
 
   it.each([
-    [false, 'Skip', 'Skip and finish', ebtAction.SKIP_AND_FINISH],
-    [true, 'Continue', 'Finish setup', ebtAction.FINISH],
-  ])('on the last open step (done: %s), %s finishes setup', (isDone, button, label, action) => {
-    renderLayout({ controls: { isLastStep: true, isDone } });
+    ['a required step', {}],
+    ['an optional step', { step: createTestStep({ id: 'opt', isOptional: true }) }],
+  ])('Skip on %s moves on and saves nothing', (_label, controls) => {
+    const onSave = jest.fn();
+    const { onContinue } = renderLayout({ controls, onSave });
 
-    expect(screen.getByTestId(`contextSetupWizard${button}`)).toHaveTextContent(label);
-    expect(screen.getByTestId(`contextSetupWizard${button}`)).toHaveAttribute(
-      'data-ebt-action',
-      action
-    );
+    fireEvent.click(screen.getByTestId('contextSetupWizardSkip'));
+
+    expect(onContinue).toHaveBeenCalledWith(undefined);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('Continue on a done step without changes moves on and saves nothing', () => {
+    const onSave = jest.fn();
+    const { onContinue } = renderLayout({ controls: { isDone: true }, onSave });
+
+    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+
+    expect(onContinue).toHaveBeenCalledWith(undefined);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('Continue with changes saves them', () => {
+    const onSave = jest.fn();
+    const { onContinue } = renderLayout({ hasChanges: true, onSave });
+
+    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+
+    expect(onContinue).toHaveBeenCalledWith(onSave);
   });
 
   it.each([
-    ['a required step with changes', {}, false],
-    ['a required step that is done', { isDone: true }, true],
-    [
-      'an optional step with changes',
-      { step: createTestStep({ id: 'opt', isOptional: true }) },
-      true,
-    ],
-  ])('Continue on %s: enabled is %s', (_label, controls, isEnabled) => {
-    renderLayout({ controls, hasChanges: true });
+    { label: 'changes that can be saved', hasChanges: true, canContinue: true, isEnabled: true },
+    {
+      label: 'changes that cannot be saved',
+      hasChanges: true,
+      canContinue: false,
+      isEnabled: false,
+    },
+  ])('Continue with $label: enabled is $isEnabled', ({ hasChanges, canContinue, isEnabled }) => {
+    renderLayout({ hasChanges, canContinue });
 
     expect(screen.getByTestId('contextSetupWizardContinue').hasAttribute('disabled')).toBe(
       !isEnabled
     );
   });
 
-  it('lets the step decide when Continue works', () => {
-    renderLayout({ controls: { isDone: true }, canContinue: false });
+  it('Skip stays enabled when the step has nothing that can be saved', () => {
+    renderLayout({ canContinue: false });
 
-    expect(screen.getByTestId('contextSetupWizardContinue')).toBeDisabled();
+    expect(screen.getByTestId('contextSetupWizardSkip')).toBeEnabled();
   });
 
-  it.each([
-    ['saves the changes', true, true],
-    ['saves nothing without changes', false, false],
-  ])('Continue on a done step %s', (_label, hasChanges, isSaved) => {
-    const onSave = jest.fn();
-    const { onContinue } = renderLayout({ controls: { isDone: true }, hasChanges, onSave });
+  it('uses the step label for Continue when given, also on the last step', () => {
+    renderLayout({ controls: { isLastStep: true, isDone: true }, continueLabel: 'Save and go' });
 
-    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
-
-    expect(onContinue).toHaveBeenCalledWith(isSaved ? onSave : undefined);
+    expect(screen.getByTestId('contextSetupWizardContinue')).toHaveTextContent('Save and go');
   });
 
-  it('calls Back, Skip and Exit', () => {
-    const { onBack, onSkip, onExit } = renderLayout();
+  it('shows the step description from the step when given, next to the docs link', () => {
+    renderLayout({ description: 'Already set up.' });
+
+    expect(screen.getByText(/Already set up\./)).toBeInTheDocument();
+    expect(screen.queryByText(step.texts.description)).toBeNull();
+  });
+
+  it('calls Back and Exit', () => {
+    const { onBack, onExit } = renderLayout();
 
     fireEvent.click(screen.getByTestId('contextSetupWizardBack'));
-    fireEvent.click(screen.getByTestId('contextSetupWizardSkip'));
     fireEvent.click(screen.getByTestId('contextSetupWizardExit'));
 
     expect(onBack).toHaveBeenCalled();
-    expect(onSkip).toHaveBeenCalled();
     expect(onExit).toHaveBeenCalled();
   });
 });

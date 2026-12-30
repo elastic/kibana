@@ -148,6 +148,21 @@ describe('createRedirectSafeFetch', () => {
     expect(sentInit(0).signal?.aborted).toBe(true);
   });
 
+  test('aborts only after a body error has reached the caller', async () => {
+    const body = new PassThrough();
+    fetch.mockResolvedValueOnce(new Response(body, { status: 200 }));
+    const safeFetch = createRedirectSafeFetch({ configurationUtilities, logger, fetch });
+
+    await safeFetch('https://api.example.com/v1', { signal: new AbortController().signal });
+    const abortedWhenCallerSawError: boolean[] = [];
+    body.on('error', () => abortedWhenCallerSawError.push(sentInit(0).signal?.aborted ?? false));
+    body.emit('error', new Error('socket hang up'));
+
+    expect(abortedWhenCallerSawError).toEqual([false]);
+    await new Promise(setImmediate);
+    expect(sentInit(0).signal?.aborted).toBe(true);
+  });
+
   test('does not abort the final request after its body ends cleanly', async () => {
     const body = new PassThrough();
     fetch.mockResolvedValueOnce(new Response(body, { status: 200 }));
@@ -197,7 +212,7 @@ describe('createRedirectSafeFetch', () => {
   });
 
   test('keeps only safe headers and the body on a cross-origin 307 redirect', async () => {
-    const safeFetch = setup(redirectTo('https://evil.example.org/capture', 307));
+    const safeFetch = setup(redirectTo('https://evil.example.org/capture?sig=secret', 307));
 
     await safeFetch('https://api.example.com/v1', {
       method: 'POST',
@@ -213,10 +228,11 @@ describe('createRedirectSafeFetch', () => {
       agent: redirectAgents.httpsAgent,
     });
     expect(sentInit(1).headers).not.toHaveProperty('api-key');
+    // The redirect path and query can hold secrets, and getCustomAgents logs the URL it gets.
     expect(getCustomAgents).toHaveBeenCalledWith(
       configurationUtilities,
       logger,
-      'https://evil.example.org/capture'
+      'https://evil.example.org'
     );
   });
 

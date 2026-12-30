@@ -20,6 +20,7 @@ import { NonEmptyString } from '../../api/model/primitives.gen';
 import { SplunkResourceType } from './vendor/common/splunk.gen';
 import { QradarResourceType } from './vendor/common/qradar.gen';
 import { SentinelResourceType } from './vendor/common/sentinel.gen';
+import { TinesResourceType } from './vendor/common/tines.gen';
 
 /**
  * The GenAI connector id to use.
@@ -335,7 +336,7 @@ export const MigrationTaskStats = lazySchema(() =>
 export type MigrationTaskStats = z.infer<typeof MigrationTaskStats>;
 
 export const SiemMigrationResourceTypeInternal = lazySchema(() =>
-  z.union([SplunkResourceType, QradarResourceType, SentinelResourceType])
+  z.union([SplunkResourceType, QradarResourceType, SentinelResourceType, TinesResourceType])
 );
 
 export type SiemMigrationResourceType = z.infer<typeof SiemMigrationResourceTypeInternal>;

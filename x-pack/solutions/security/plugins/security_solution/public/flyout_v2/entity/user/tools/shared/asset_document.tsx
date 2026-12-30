@@ -19,7 +19,8 @@ import { cellActionRenderer } from '../../../../shared/components/cell_actions';
 import { OpenFlyoutLink } from '../../../../shared/components/open_flyout_link';
 import { useDocumentDetailsContext } from '../../../../shared/context/document_details_context';
 import { FLYOUT_BODY_TEST_ID, JSON_TAB_TEST_ID, TABLE_TAB_TEST_ID } from './test_ids';
-import { FlyoutBody } from '../../../../../flyout/shared/components/flyout_body';
+import { FlyoutBody } from '../../../../shared/components/flyout_body';
+import { FLYOUT_TYPE } from '../../../../../common/lib/telemetry';
 
 export interface AssetDocumentPanelProps {
   id: string;
@@ -67,6 +68,7 @@ export const AssetDocumentTab: FC<Partial<AssetDocumentPanelProps>> = memo(() =>
             scopeId={scopeId}
             renderCellActions={cellActionRenderer}
             renderFlyoutLink={OpenFlyoutLink}
+            flyoutType={FLYOUT_TYPE.USER}
           />
         ),
       },

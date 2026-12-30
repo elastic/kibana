@@ -25,6 +25,7 @@ export {
 } from './src/components/actions/base_actions';
 
 export { toPlainSummary } from './src/utils/to_plain_summary';
+export { TimeAwareMarkdown } from './src/components/markdown_time/time_aware_markdown';
 
 export { ConversationCard } from './src/components/conversation_card/conversation_card';
 export { ConversationCardCompact } from './src/components/conversation_card/conversation_card_compact';
@@ -57,6 +58,8 @@ export {
 } from './src/components/details/proposed_actions_list';
 
 export { ShowMoreFooter } from './src/components/show_more_footer';
+
+export { useIsTextTruncated } from './src/components/use_is_text_truncated';
 
 export {
   FlyoutGroupedAttachments,

@@ -117,7 +117,9 @@ export const TableFieldValue = ({
   const truncationHeight = DOC_VIEWER_DEFAULT_TRUNCATE_MAX_HEIGHT;
 
   const [containerRef, setContainerRef] = useState<HTMLDivElement | null>(null);
-  useResizeObserver(containerRef);
+  // Only a height change can change whether the value overflows the truncation height. Ignoring
+  // width changes avoids rendering every value cell again on each frame of a flyout resize.
+  useResizeObserver(containerRef, 'height');
   const containerScrollHeight = containerRef?.scrollHeight ?? 0;
 
   const [isValueExpanded, setIsValueExpanded] = useState(expandedFieldValuesSet.has(field));

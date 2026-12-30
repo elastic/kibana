@@ -75,18 +75,17 @@ export class AbortMonitor {
     }
 
     try {
-      const execution = await this.executionClient.get(this.executionId);
+      // Only the status is needed: a full read would transfer every stored event on each poll.
+      const execution = await this.executionClient.peek(this.executionId);
       if (!execution) {
         return;
       }
-      if (execution.status === ExecutionStatus.aborted) {
+      const { status, abortReason } = execution;
+      if (status === ExecutionStatus.aborted) {
         this.logger.info(`Execution ${this.executionId} was aborted, propagating abort signal`);
-        this.abortController.abort(execution.abortReason);
+        this.abortController.abort(abortReason);
         this.stop();
-      } else if (
-        execution.status === ExecutionStatus.completed ||
-        execution.status === ExecutionStatus.failed
-      ) {
+      } else if (status === ExecutionStatus.completed || status === ExecutionStatus.failed) {
         this.stop();
       }
     } catch (err) {

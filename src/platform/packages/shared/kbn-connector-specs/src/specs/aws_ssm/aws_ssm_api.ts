@@ -23,6 +23,7 @@ type SsmOperation =
   | 'GetDocument'
   | 'GetInventory'
   | 'GetParameter'
+  | 'ListCommandInvocations'
   | 'ListCommands'
   | 'ListDocuments'
   | 'ListInventoryEntries'

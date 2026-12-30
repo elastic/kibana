@@ -20,6 +20,7 @@ dependsOn:
   - '@kbn/datemath'
   - '@kbn/es-query'
   - '@kbn/workflows'
+  - '@kbn/liquid-engine'
 tags:
   - shared-common
   - package

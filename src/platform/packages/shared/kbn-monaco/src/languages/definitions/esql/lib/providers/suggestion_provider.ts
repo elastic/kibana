@@ -59,7 +59,21 @@ export function getSuggestionProvider(
 
           const computeStart = performance.now();
           const cancellableCallbacks = createCancellableCallbacks(resolvedDeps, token);
-          const suggestions = await suggest(fullText, offset, cancellableCallbacks);
+          let hasAskedForSources = false;
+          const getSources = cancellableCallbacks?.getSources;
+          const suggestions = await suggest(
+            fullText,
+            offset,
+            getSources
+              ? {
+                  ...cancellableCallbacks,
+                  getSources: (...args) => {
+                    hasAskedForSources = true;
+                    return getSources(...args);
+                  },
+                }
+              : cancellableCallbacks
+          );
 
           const suggestionsWithCustomCommands = filterSuggestionsWithCustomCommands(suggestions);
 
@@ -70,6 +84,11 @@ export function getSuggestionProvider(
           }
 
           const result = wrapAsMonacoSuggestions(suggestions, fullText);
+          // The suggestions were built before every source was loaded: Monaco then asks again as
+          // the user types, and the sources that arrived in the meantime show up.
+          if (hasAskedForSources && resolvedDeps?.hasPendingSources?.()) {
+            result.incomplete = true;
+          }
           const computeEnd = performance.now();
 
           resolvedDeps?.telemetry?.onSuggestionsReady?.(

@@ -2,7 +2,7 @@
   "type": "plugin",
   "id": "@kbn/vega-sandbox-example-plugin",
   "owner": [
-    "@elastic/kibana-visualizations"
+    "@elastic/kibana-dashboards"
   ],
   "description": "Developer example that hosts @kbn/vega-sandbox in an opaque iframe.",
   "group": "platform",

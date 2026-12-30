@@ -52,3 +52,41 @@ actions:
           schema:
             type: string
             pattern: '^(sub_statuses|causes|subscribers|roles|slack_messages|environments|incident_types|services|functionalities|groups|events|action_items|custom_field_selections|feedbacks|incident_post_mortem|alerts)(,(sub_statuses|causes|subscribers|roles|slack_messages|environments|incident_types|services|functionalities|groups|events|action_items|custom_field_selections|feedbacks|incident_post_mortem|alerts))*$'
+
+  - target: $.components.schemas['incident_response'].properties.data.properties
+    description: &relationships >-
+      Rootly follows JSON:API (https://jsonapi.org/format/#document-resource-object-relationships):
+      an incident's related resources are in `relationships`, as `{ id, type }` refs to the
+      resources sideloaded in `included`. The spec models `relationships` only on the included
+      resources (`jsonapi_included_resource`), not on the incident itself. Verified against a live
+      Rootly org in https://github.com/elastic/kibana/pull/281142: with include=services,groups the
+      incident's services and groups come back as relationships, which the connector resolves
+      against `included`.
+    update:
+      relationships: &relationshipsSchema
+        type: object
+        additionalProperties: true
+        properties:
+          services:
+            type: object
+            properties:
+              data:
+                type: array
+                items: &relationshipRef
+                  type: object
+                  required: [id, type]
+                  properties:
+                    id:
+                      type: string
+                    type:
+                      type: string
+          groups:
+            type: object
+            properties:
+              data:
+                type: array
+                items: *relationshipRef
+  - target: $.components.schemas['incident_list'].properties.data.items.properties
+    description: *relationships
+    update:
+      relationships: *relationshipsSchema

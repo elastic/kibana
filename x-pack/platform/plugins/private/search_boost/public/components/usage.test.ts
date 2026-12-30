@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { getUsage } from './usage';
+import { getUsage, withStorageSizes } from './usage';
 
 describe('getUsage', () => {
   it('counts the matches no higher-ranked rule outranks, with their storage size', () => {
@@ -35,5 +35,24 @@ describe('getUsage', () => {
         { name: 'orders', outrankedByRuleName: 'other' },
       ])
     ).toEqual({ appliesTo: 1, storageSizeInBytes: 100 });
+  });
+});
+
+describe('withStorageSizes', () => {
+  it('sizes each match from the simulation, except those another rule outranks', () => {
+    expect(
+      withStorageSizes(
+        [
+          { name: 'logs', storageSizeInBytes: 1 },
+          { name: 'metrics', outrankedByRuleName: 'other' },
+          { name: 'traces' },
+        ],
+        { logs: 100, metrics: 200 }
+      )
+    ).toEqual([
+      { name: 'logs', storageSizeInBytes: 100 },
+      { name: 'metrics', outrankedByRuleName: 'other', storageSizeInBytes: undefined },
+      { name: 'traces', storageSizeInBytes: undefined },
+    ]);
   });
 });

@@ -8,6 +8,7 @@
  */
 
 import { ES_FIELD_TYPES } from '@kbn/field-types';
+import { EXEMPLARS_FEATURE_FLAG } from '@kbn/metrics-exemplars-common';
 
 // Full screen classes
 export const METRICS_GRID_CLASS = 'metricsGrid';
@@ -70,7 +71,7 @@ export const ALLOWED_METRIC_TYPES = ['gauge', 'counter', 'histogram'];
 export const FEATURE_FLAGS = {
   IS_EDIT_GRID_SETTINGS_ENABLED: 'discover.metricsExperienceEditGridSettingsEnabled',
   IS_SORTING_ENABLED: 'discover.metricsExperienceSortEnabled',
-  IS_EXEMPLARS_ENABLED: 'observability.metricsExemplarsEnabled',
+  IS_EXEMPLARS_ENABLED: EXEMPLARS_FEATURE_FLAG,
   IS_HEATMAPS_ENABLED: 'observability.metricsHeatmapsEnabled',
   // Gates the latency map next to the RED charts in the traces chart section.
   IS_TRACES_LATENCY_MAP_ENABLED: 'observability.tracesLatencyMapEnabled',

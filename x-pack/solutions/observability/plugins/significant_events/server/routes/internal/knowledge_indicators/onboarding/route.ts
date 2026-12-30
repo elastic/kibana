@@ -6,12 +6,14 @@
  */
 
 import { omit } from 'lodash';
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import {
   MAX_ID_LENGTH,
   KIsOnboardingStep,
   SignificantEventsWorkflowStatus,
   type KIsOnboardingStatusResult,
+  type OnboardingBlocker,
+  type OnboardingBlockerCode,
   type SignificantEventsWorkflowStatusResult,
 } from '@kbn/significant-events-schema';
 
@@ -28,6 +30,8 @@ import {
   MAX_SOURCES_PER_QUERY,
   type SignificantEventsKIsOnboardingInputs,
 } from '../../../../lib/workflows/onboarding_workflow_client';
+import { canOnboard } from '../extraction/select_supported_candidates';
+import { MS_PER_DAY } from '../../../../lib/significant_events/features/iteration_state';
 
 const timestampFromString = z
   .string()
@@ -41,12 +45,33 @@ const mapStepsToSkipFlags = (
   skipQueries: !steps.includes(KIsOnboardingStep.QueriesGeneration),
 });
 
+// Any other code tells what the run found in the source's data.
+const CONFIGURATION_BLOCKER_CODES: ReadonlySet<string> = new Set<OnboardingBlockerCode>([
+  'invalid_query',
+  'invalid_timestamp',
+]);
+
+const withoutCancellationReason = <T extends SignificantEventsWorkflowStatusResult>(
+  status: T
+): T => {
+  if (status.status !== SignificantEventsWorkflowStatus.Canceled || !status.cancellation) {
+    return status;
+  }
+  const { code } = status.cancellation;
+  return {
+    ...status,
+    cancellation: CONFIGURATION_BLOCKER_CODES.has(code) ? { code } : undefined,
+  };
+};
+
 /**
  * The features, queries and keep-alive output of a completed run are stored knowledge, read as the
  * internal user. A caller who cannot read the source's data gets the status without them.
  */
 const withoutStoredOutput = (status: KIsOnboardingStatusResult): KIsOnboardingStatusResult =>
-  omit(status, ['features', 'queries', 'keepAlive']) as KIsOnboardingStatusResult;
+  withoutCancellationReason(
+    omit(status, ['features', 'queries', 'keepAlive']) as KIsOnboardingStatusResult
+  );
 
 const onboardingExecuteRoute = createServerRoute({
   endpoint: 'POST /internal/streams/{sourceId}/onboarding/_execute',
@@ -242,6 +267,58 @@ const onboardingStatusRoute = createServerRoute({
   },
 });
 
+// Largest epoch millisecond accepted by JavaScript Date (prevents RangeError in esqlTimeRange).
+const MAX_EPOCH_MS = 8_640_000_000_000_000;
+
+const canOnboardRoute = createServerRoute({
+  endpoint: 'GET /internal/streams/{sourceId}/onboarding/_can_onboard',
+  options: {
+    access: 'internal',
+    summary: 'Check whether a source can be onboarded',
+  },
+  security: {
+    authz: {
+      requiredPrivileges: [NIGHTSHIFT_API_PRIVILEGES.read],
+    },
+  },
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({ sourceId: z.string().max(MAX_ID_LENGTH) }),
+      // Positive: an empty value coerces to 0, and must not read as a bound.
+      query: z
+        .object({
+          start: z.coerce.number().int().positive().max(MAX_EPOCH_MS).optional(),
+          end: z.coerce.number().int().positive().max(MAX_EPOCH_MS).optional(),
+        })
+        .refine(({ start, end }) => start === undefined || end === undefined || start <= end, {
+          message: '[start] must be less than or equal to [end]',
+        })
+        .optional(),
+    })
+  ),
+  handler: async ({
+    params,
+    request,
+    getScopedClients,
+    server,
+    logger,
+  }): Promise<{ canOnboard: true } | ({ canOnboard: false } & OnboardingBlocker)> => {
+    const { licensing, sourcesClient, streamDataEsClient } = await getScopedClients({ request });
+    await assertSignificantEventsAccess({ server, licensing });
+
+    const { source } = await sourcesClient.get(params.path.sourceId);
+    // Same defaults as the sampling routes: the check and the run must agree on the window.
+    const now = Date.now();
+    const { start = now - MS_PER_DAY, end = now } = params.query ?? {};
+    return canOnboard({
+      index: source.view_name,
+      window: { start, end },
+      esClient: streamDataEsClient,
+      logger,
+    });
+  },
+});
+
 const onboardingBulkStatusRoute = createServerRoute({
   endpoint: 'POST /internal/streams/onboarding/_bulk_status',
   options: {
@@ -289,12 +366,20 @@ const onboardingBulkStatusRoute = createServerRoute({
       request,
     });
 
+    const idsWithCancellation = Object.entries(knownStatuses).flatMap(([sourceId, status]) =>
+      status.status === SignificantEventsWorkflowStatus.Canceled && status.cancellation
+        ? [sourceId]
+        : []
+    );
+    const readableIds = new Set(await filterReadableSourceIds(idsWithCancellation, sourcesClient));
+
     const statuses: Record<string, SignificantEventsWorkflowStatusResult> = {};
     for (const sourceId of sourceIds) {
-      statuses[sourceId] = knownStatuses[sourceId] ?? {
+      const status = knownStatuses[sourceId] ?? {
         status: SignificantEventsWorkflowStatus.NotStarted,
         executionId: null,
       };
+      statuses[sourceId] = readableIds.has(sourceId) ? status : withoutCancellationReason(status);
     }
     return statuses;
   },
@@ -303,5 +388,6 @@ const onboardingBulkStatusRoute = createServerRoute({
 export const internalKIOnboardingRoutes = {
   ...onboardingExecuteRoute,
   ...onboardingStatusRoute,
+  ...canOnboardRoute,
   ...onboardingBulkStatusRoute,
 };

@@ -13,12 +13,12 @@ import { dataViewPluginMocks } from '@kbn/data-views-plugin/public/mocks';
 import { createStubDataView } from '@kbn/data-views-plugin/common/data_view.stub';
 import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { URL_PARAM_KEY } from '../../../../common/hooks/use_url_state';
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { Filter } from '@kbn/es-query';
 
 jest.mock('@kbn/alerts-ui-shared/src/alert_filter_controls/alert_filter_controls');
-jest.mock('@kbn/kibana-utils-plugin/public', () => ({
-  ...jest.requireActual('@kbn/kibana-utils-plugin/public'),
+jest.mock('@kbn/kibana-utils-browser', () => ({
+  ...jest.requireActual('@kbn/kibana-utils-browser'),
   createKbnUrlStateStorage: jest.fn(),
 }));
 jest.mock('../../../../common/hooks/use_space_id');

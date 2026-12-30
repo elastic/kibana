@@ -73,7 +73,7 @@ export class HealthGatewayStatusPlugin implements Plugin<void, void> {
         path: '/health/flaky/api/status',
         security: { authz: { enabled: false, reason: '' } },
         validate: {
-          query: schema.object({ session: schema.string() }),
+          query: schema.object({ session: schema.boundedString({ maxLength: 256 }) }),
         },
       },
       async (context, req: KibanaRequest<void, { session: string }>, res) => {

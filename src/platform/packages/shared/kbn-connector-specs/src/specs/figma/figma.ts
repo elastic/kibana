@@ -84,6 +84,8 @@ export const FigmaConnector: ConnectorSpec = {
             .describe('Comma-separated node IDs to retrieve specific nodes (e.g. "1:2,1:3")'),
           depth: z
             .number()
+            .int()
+            .min(1)
             .optional()
             .describe(
               'Tree depth: 1 = pages only, 2 = pages + top-level objects; omit for full tree'
@@ -120,7 +122,8 @@ export const FigmaConnector: ConnectorSpec = {
         'Render Figma nodes as images. Provide a file key and one or more node IDs to get ' +
         'temporary image URLs (valid for 30 days). Supports PNG, JPG, SVG, and PDF formats. ' +
         'Use scale (0.01 to 4) to control resolution. Node IDs can be found in Figma URLs ' +
-        '(?node-id=1:2) or from the getFile action output.',
+        '(?node-id=1:2) or from the getFile action output. Returns found: false when no file ' +
+        'has that key.',
       input: lazySchema(() =>
         z.object({
           fileKey: z.string().max(ID_MAX_LENGTH).describe('File key from the Figma file URL'),
@@ -151,10 +154,18 @@ export const FigmaConnector: ConnectorSpec = {
           params.scale = input.scale;
         }
 
-        const response = await ctx.client.get(`${FIGMA_API_BASE}/v1/images/${input.fileKey}`, {
-          params,
-        });
-        return response.data;
+        try {
+          const response = await ctx.client.get(`${FIGMA_API_BASE}/v1/images/${input.fileKey}`, {
+            params,
+          });
+          return { found: true, ...response.data };
+        } catch (error: unknown) {
+          // No file with that key: an answer, not a failure
+          if ((error as { response?: { status?: number } }).response?.status === 404) {
+            return { found: false, fileKey: input.fileKey };
+          }
+          throw error;
+        }
       },
     },
 

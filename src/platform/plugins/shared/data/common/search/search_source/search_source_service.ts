@@ -8,8 +8,8 @@
  */
 
 import { mapValues } from 'lodash';
-import type { MigrateFunctionsObject } from '@kbn/kibana-utils-plugin/common';
-import { mergeMigrationFunctionMaps } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunctionsObject } from '@kbn/kibana-utils-common';
+import { mergeMigrationFunctionMaps } from '@kbn/kibana-utils-common';
 import type { DataViewsContract } from '@kbn/data-views-plugin/common';
 import { DataViewPersistableStateService } from '@kbn/data-views-plugin/common';
 import type { SearchSourceDependencies, SerializedSearchSourceFields } from '.';

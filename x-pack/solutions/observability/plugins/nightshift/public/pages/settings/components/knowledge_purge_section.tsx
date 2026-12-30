@@ -23,11 +23,12 @@ import {
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { getEbtProps } from '@kbn/ebt-click';
-import { KbnDangerCallout } from '@kbn/ui-callout';
+import { KbnDangerCallout, KbnInfoCallout } from '@kbn/ui-callout';
 import type { Moment } from 'moment';
 import moment from 'moment';
 import {
   KNOWLEDGE_PURGE_CONFIRMATION,
+  KNOWLEDGE_PURGE_TASK_TIMEOUT_MINUTES,
   type KnowledgePurgePreview,
 } from '@kbn/nightshift-investigations-plugin/common';
 import { NIGHTSHIFT_EBT_ACTIONS, NIGHTSHIFT_EBT_ELEMENTS } from '../../../common/ebt_constants';
@@ -228,6 +229,28 @@ export const KnowledgePurgeSection = ({ canManage }: { canManage: boolean }) => 
             </EuiFormRow>
           </EuiFlexItem>
         </EuiFlexGroup>
+        {isPurging && (
+          <>
+            <EuiSpacer size="s" />
+            <KbnInfoCallout
+              announceOnMount
+              size="s"
+              data-test-subj="nightshiftPurgeRunning"
+              title={i18n.translate('xpack.nightshift.settings.purge.runningTitle', {
+                defaultMessage: 'Purge running in the background',
+              })}
+              text={
+                <p>
+                  <FormattedMessage
+                    id="xpack.nightshift.settings.purge.runningDescription"
+                    defaultMessage="A large space can take up to {minutes} minutes. The purge keeps running if you leave this page, and this page picks it up again when you return."
+                    values={{ minutes: KNOWLEDGE_PURGE_TASK_TIMEOUT_MINUTES }}
+                  />
+                </p>
+              }
+            />
+          </>
+        )}
         {isPreviewRequested && (
           <>
             <EuiSpacer size="s" />

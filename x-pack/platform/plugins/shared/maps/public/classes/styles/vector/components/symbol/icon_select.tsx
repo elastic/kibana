@@ -54,13 +54,13 @@ export class IconSelect extends Component<Props, State> {
     isModalVisible: false,
   };
 
-  _handleSave = ({ symbolId, svg, cutoff, radius, label }: CustomIcon) => {
+  _handleSave = ({ symbol_id: symbolId, svg, cutoff, radius, label }: CustomIcon) => {
     const icons = [
       ...this.props.customIcons.filter((i) => {
-        return i.symbolId !== symbolId;
+        return i.symbol_id !== symbolId;
       }),
       {
-        symbolId,
+        symbol_id: symbolId,
         svg,
         label,
         cutoff,
@@ -164,7 +164,7 @@ export class IconSelect extends Component<Props, State> {
     ];
 
     const customOptions: EuiSelectableOption[] = this.props.customIcons.map(
-      ({ symbolId, label, svg }) => {
+      ({ symbol_id: symbolId, label, svg }) => {
         return {
           key: symbolId,
           label,

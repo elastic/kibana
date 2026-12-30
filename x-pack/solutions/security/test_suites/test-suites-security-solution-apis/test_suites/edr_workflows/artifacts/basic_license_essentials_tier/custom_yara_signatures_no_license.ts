@@ -195,15 +195,15 @@ export default function ({ getService }: FtrProviderContext) {
         const request = adminSupertest[apiCall.method](apiCall.path).set('kbn-xsrf', 'true');
 
         if (apiCall.getHeader) {
-          request.set(apiCall.getHeader());
+          void request.set(apiCall.getHeader());
         }
 
         if (apiCall.getFile) {
-          request.attach(...apiCall.getFile());
+          void request.attach(...apiCall.getFile());
         }
 
         if (apiCall.getBody) {
-          request.send(apiCall.getBody());
+          void request.send(apiCall.getBody());
         }
 
         await request.expect((res) => {

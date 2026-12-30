@@ -65,7 +65,7 @@ const renderLayout = (useWidePageLayout?: boolean) =>
   render(
     <I18nProvider>
       <CreatePackagePolicySinglePageLayout
-        from="package"
+        mode="add"
         cancelUrl="/"
         useWidePageLayout={useWidePageLayout}
       >
@@ -75,56 +75,46 @@ const renderLayout = (useWidePageLayout?: boolean) =>
   );
 
 describe('CreatePackagePolicySinglePageLayout', () => {
-  it.each(['edit', 'package-edit', 'installed-integrations'] as const)(
-    'shows the edit context when opened from %s',
-    (from) => {
-      render(
-        <I18nProvider>
-          <CreatePackagePolicySinglePageLayout from={from} cancelUrl="/" packageInfo={packageInfo}>
-            form
-          </CreatePackagePolicySinglePageLayout>
-        </I18nProvider>
-      );
-
-      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Edit Nginx integration');
-      expect(
-        screen.getByText(
-          'Modify integration settings and deploy changes to the selected agent policies.'
-        )
-      ).toBeInTheDocument();
-    }
-  );
-
-  it.each([packageInfo, undefined])(
-    'shows upgrade context from Installed integrations with package details %p',
-    (info) => {
-      render(
-        <I18nProvider>
-          <CreatePackagePolicySinglePageLayout
-            from="upgrade-from-installed-integrations"
-            cancelUrl="/"
-            packageInfo={info}
-          >
-            form
-          </CreatePackagePolicySinglePageLayout>
-        </I18nProvider>
-      );
-
-      expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-        info ? 'Upgrade Nginx integration' : 'Upgrade integration'
-      );
-      expect(
-        screen.getByText(
-          'Upgrade this integration and deploy changes to the selected agent policies.'
-        )
-      ).toBeInTheDocument();
-    }
-  );
-
-  it('shows the generic edit title without package details from Installed integrations', () => {
+  it('shows the edit context', () => {
     render(
       <I18nProvider>
-        <CreatePackagePolicySinglePageLayout from="installed-integrations" cancelUrl="/">
+        <CreatePackagePolicySinglePageLayout mode="edit" cancelUrl="/" packageInfo={packageInfo}>
+          form
+        </CreatePackagePolicySinglePageLayout>
+      </I18nProvider>
+    );
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Edit Nginx integration');
+    expect(
+      screen.getByText(
+        'Modify integration settings and deploy changes to the selected agent policies.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it.each([packageInfo, undefined])('shows the upgrade context with package details %p', (info) => {
+    render(
+      <I18nProvider>
+        <CreatePackagePolicySinglePageLayout mode="upgrade" cancelUrl="/" packageInfo={info}>
+          form
+        </CreatePackagePolicySinglePageLayout>
+      </I18nProvider>
+    );
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      info ? 'Upgrade Nginx integration' : 'Upgrade integration'
+    );
+    expect(
+      screen.getByText(
+        'Upgrade this integration and deploy changes to the selected agent policies.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('shows the generic edit title without package details', () => {
+    render(
+      <I18nProvider>
+        <CreatePackagePolicySinglePageLayout mode="edit" cancelUrl="/">
           form
         </CreatePackagePolicySinglePageLayout>
       </I18nProvider>

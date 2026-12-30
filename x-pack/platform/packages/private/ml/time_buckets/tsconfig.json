@@ -11,6 +11,8 @@
   "include": [
     "**/*.ts",
     "**/*.tsx",
+    "calc_auto_interval.js",
+    "time_buckets.js",
   ],
   "exclude": [
     "target/**/*"
@@ -19,5 +21,7 @@
     "@kbn/datemath",
     "@kbn/data-plugin",
     "@kbn/core-ui-settings-browser",
+    "@kbn/field-formats-plugin",
+    "@kbn/ml-parse-interval",
   ]
 }

@@ -9,14 +9,16 @@ import React from 'react';
 import { EuiBadge, EuiBasicTable, EuiText } from '@elastic/eui';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import type { CrashGroupKind } from '../../../../common/mobile/crash_groups';
 import type { MobileSessionEventKind, SessionTimelineEvent } from '../../../../common/sessions';
 import type { MobileCrash } from '../../../../common/types/mobile';
 import { formatDurationMs } from '../../../utils/format_duration';
 import { urlWithoutQuery } from '../../session_detail/utils/visit_activity';
+import { CRASH_KIND_LABELS, type CrashKindLabels } from './crash_kind_labels';
 
 type CrashTimelineKind = MobileSessionEventKind | 'crash';
 
-const KIND_LABELS: Record<CrashTimelineKind, string> = {
+const EVENT_KIND_LABELS: Record<MobileSessionEventKind, string> = {
   screen: i18n.translate('xpack.digitalExperience.mobile.crashes.timeline.screen', {
     defaultMessage: 'Screen',
   }),
@@ -32,19 +34,12 @@ const KIND_LABELS: Record<CrashTimelineKind, string> = {
   log: i18n.translate('xpack.digitalExperience.mobile.crashes.timeline.log', {
     defaultMessage: 'Log',
   }),
-  crash: i18n.translate('xpack.digitalExperience.mobile.crashes.timeline.crash', {
-    defaultMessage: 'Crash',
-  }),
 };
 
 const KIND_COLORS: Partial<Record<CrashTimelineKind, string>> = {
   error: 'warning',
   crash: 'danger',
 };
-
-const CAPTION = i18n.translate('xpack.digitalExperience.mobile.crashes.timeline.caption', {
-  defaultMessage: 'Events before the crash',
-});
 
 const WHEN_LABEL = i18n.translate('xpack.digitalExperience.mobile.crashes.timeline.when', {
   defaultMessage: 'When',
@@ -57,11 +52,6 @@ const EVENT_LABEL = i18n.translate('xpack.digitalExperience.mobile.crashes.timel
 const DETAIL_LABEL = i18n.translate('xpack.digitalExperience.mobile.crashes.timeline.detail', {
   defaultMessage: 'Detail',
 });
-
-const CRASH_MOMENT_LABEL = i18n.translate(
-  'xpack.digitalExperience.mobile.crashes.timeline.crashMoment',
-  { defaultMessage: 'At the crash' }
-);
 
 /** How long before the crash, at the precision that matters at that distance, e.g. "4 min 15 s". */
 export const formatBefore = (ms: number): string => {
@@ -104,9 +94,13 @@ interface TimelineRow {
 }
 
 const isMobileKind = (kind: SessionTimelineEvent['kind']): kind is MobileSessionEventKind =>
-  kind in KIND_LABELS;
+  kind in EVENT_KIND_LABELS;
 
-const toRows = (events: SessionTimelineEvent[], crash: MobileCrash): TimelineRow[] => {
+const toRows = (
+  events: SessionTimelineEvent[],
+  crash: MobileCrash,
+  { timelineBadge }: CrashKindLabels
+): TimelineRow[] => {
   const crashMs = Date.parse(crash.time);
   return [
     ...events.flatMap(({ kind, ...event }, index) => {
@@ -131,7 +125,7 @@ const toRows = (events: SessionTimelineEvent[], crash: MobileCrash): TimelineRow
       id: 'crash',
       kind: 'crash',
       beforeMs: 0,
-      name: crash.type ?? KIND_LABELS.crash,
+      name: crash.type ?? timelineBadge,
       page: null,
       // The flyout's header shows the message.
       detail: null,
@@ -141,20 +135,25 @@ const toRows = (events: SessionTimelineEvent[], crash: MobileCrash): TimelineRow
   ];
 };
 
-const columns: Array<EuiBasicTableColumn<TimelineRow>> = [
+const columns = ({
+  timelineBadge,
+  timelineMoment,
+}: CrashKindLabels): Array<EuiBasicTableColumn<TimelineRow>> => [
   {
     field: 'beforeMs',
     name: WHEN_LABEL,
     width: '11em',
     className: 'eui-textNoWrap',
-    render: (beforeMs: number) => (beforeMs === 0 ? CRASH_MOMENT_LABEL : formatBefore(beforeMs)),
+    render: (beforeMs: number) => (beforeMs === 0 ? timelineMoment : formatBefore(beforeMs)),
   },
   {
     field: 'kind',
     name: EVENT_LABEL,
     width: '7em',
     render: (kind: CrashTimelineKind) => (
-      <EuiBadge color={KIND_COLORS[kind] ?? 'hollow'}>{KIND_LABELS[kind]}</EuiBadge>
+      <EuiBadge color={KIND_COLORS[kind] ?? 'hollow'}>
+        {kind === 'crash' ? timelineBadge : EVENT_KIND_LABELS[kind]}
+      </EuiBadge>
     ),
   },
   {
@@ -194,20 +193,26 @@ const columns: Array<EuiBasicTableColumn<TimelineRow>> = [
   },
 ];
 
-/** What the latest crash's session did before it, oldest first, the crash as its last row. */
+/**
+ * What the latest crash's or freeze's session did before it, oldest first, the crash or freeze as
+ * its last row.
+ */
 export function CrashTimeline({
   events,
   crash,
+  kind = 'crashes',
 }: {
   events: SessionTimelineEvent[];
   crash: MobileCrash;
+  kind?: CrashGroupKind;
 }) {
+  const labels = CRASH_KIND_LABELS[kind];
   return (
     <EuiBasicTable<TimelineRow>
-      tableCaption={CAPTION}
-      items={toRows(events, crash)}
+      tableCaption={labels.timelineCaption}
+      items={toRows(events, crash, labels)}
       itemId="id"
-      columns={columns}
+      columns={columns(labels)}
       compressed
       data-test-subj="digitalExperienceMobileCrashTimeline"
     />

@@ -8,6 +8,7 @@
 import type { JsonValue } from '@kbn/utility-types';
 import type { EsWorkflowExecution, StackFrame, WorkflowAwaitExecutionsStep } from '@kbn/workflows';
 import { ExecutionStatus, WORKFLOW_AWAIT_EXECUTIONS_MAX_IDS } from '@kbn/workflows';
+import { executionIoId } from '@kbn/workflows/server';
 import type {
   DurablePhaseResult,
   PollHandlerContext,
@@ -104,8 +105,13 @@ describe('createAwaitExecutionsStepDefinition', () => {
     stepOutputs = {};
     awaitScopeStack = [];
     readBatch = jest.fn(
-      async ({ refs }: { refs: Array<{ executionId: string }> }) =>
-        new Map(refs.map(({ executionId }) => [executionId, stepOutputs[executionId]]))
+      async (refs: Array<{ executionId: string; type: 'input' | 'output' }>) =>
+        new Map(
+          refs.map(({ executionId, type }) => [
+            executionIoId(type, executionId),
+            stepOutputs[executionId],
+          ])
+        )
     );
 
     const readExecutions = async (ids: string[]) =>
@@ -423,10 +429,9 @@ describe('createAwaitExecutionsStepDefinition', () => {
       await expect(start({ 'from-steps': ['run_agent'] })).resolves.toEqual({
         output: { results: [expect.objectContaining({ executionId: 'a', status: 'completed' })] },
       });
-      expect(readBatch).toHaveBeenCalledWith({
-        type: 'output',
-        refs: [{ executionId: 'step-exec-0', contextId: 'run_agent' }],
-      });
+      expect(readBatch).toHaveBeenCalledWith([
+        { executionId: 'step-exec-0', contextId: 'run_agent', type: 'output' },
+      ]);
     });
 
     it('covers every branch and iteration nested in a referenced step, in run order', async () => {

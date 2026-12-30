@@ -182,7 +182,6 @@ describe('Internal Routes', () => {
       api: mockApi,
       workflowsService: mockWorkflowsService,
       logger,
-      spaces: { getSpaceId: jest.fn().mockReturnValue('default') },
       audit: mockAudit,
     } as unknown as RouteDependencies;
 

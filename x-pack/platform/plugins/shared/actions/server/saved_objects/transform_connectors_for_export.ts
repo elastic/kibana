@@ -8,6 +8,7 @@
 import type { SavedObject } from '@kbn/core/server';
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import { validateSecrets } from '../lib';
+import { SpecVersionUnavailableError } from '../lib/errors';
 import type { RawAction, ActionType, ActionTypeRegistryContract } from '../types';
 
 export function transformConnectorsForExport(
@@ -16,30 +17,42 @@ export function transformConnectorsForExport(
 ): Array<SavedObject<RawAction>> {
   return connectors.map((c) => {
     const connector = c as SavedObject<RawAction>;
-    return transformConnectorForExport(
-      connector,
-      actionTypeRegistry.get(connector.attributes.actionTypeId),
-      actionTypeRegistry.getUtils()
-    );
+    let actionType: ActionType | undefined;
+    try {
+      actionType = actionTypeRegistry.get(
+        connector.attributes.actionTypeId,
+        connector.attributes.specVersion
+      );
+    } catch (err) {
+      // A node behind on catalog reload must still export connectors; treat secrets as missing.
+      if (!(err instanceof SpecVersionUnavailableError)) {
+        throw err;
+      }
+    }
+    return transformConnectorForExport(connector, actionType, actionTypeRegistry.getUtils());
   });
 }
 
 function transformConnectorForExport(
   connector: SavedObject<RawAction>,
-  actionType: ActionType,
+  actionType: ActionType | undefined,
   configurationUtilities: ActionsConfigurationUtilities
 ): SavedObject<RawAction> {
   let isMissingSecrets = false;
 
-  try {
-    // If connector requires secrets, this will throw an error
-    validateSecrets(actionType, {}, { configurationUtilities });
-
-    // If connector has optional (or no) secrets, set isMissingSecrets value to value of hasAuth
-    // If connector doesn't have hasAuth value, default to isMissingSecrets: false
-    isMissingSecrets = (connector?.attributes?.config?.hasAuth as boolean) ?? false;
-  } catch (err) {
+  if (!actionType) {
     isMissingSecrets = true;
+  } else {
+    try {
+      // If connector requires secrets, this will throw an error
+      validateSecrets(actionType, {}, { configurationUtilities });
+
+      // If connector has optional (or no) secrets, set isMissingSecrets value to value of hasAuth
+      // If connector doesn't have hasAuth value, default to isMissingSecrets: false
+      isMissingSecrets = (connector?.attributes?.config?.hasAuth as boolean) ?? false;
+    } catch (err) {
+      isMissingSecrets = true;
+    }
   }
 
   const {

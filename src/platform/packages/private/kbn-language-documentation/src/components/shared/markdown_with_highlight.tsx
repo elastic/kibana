@@ -7,10 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { getDefaultEuiMarkdownPlugins, EuiLink, EuiMarkdownFormat } from '@elastic/eui';
+import { getDefaultEuiMarkdownPlugins, EuiMarkdownFormat } from '@elastic/eui';
 import type { Plugin as MarkdownPlugin } from 'unified';
 import type { RemarkTokenizer } from '@elastic/eui';
-import React, { useMemo } from 'react';
+import React from 'react';
 import { HIGHLIGHT_TOKEN } from '../../utils/highlight_matches';
 
 /**
@@ -24,35 +24,51 @@ export const MarkdownWithHighlight = React.memo(
     markdownContent: string;
     openLinksInNewTab?: boolean;
   }) => {
-    const { modifiedParsingPlugins, modifiedProcessingPlugins } = useMemo(() => {
-      const { parsingPlugins, processingPlugins } = getDefaultEuiMarkdownPlugins({
-        exclude: ['tooltip', 'lineBreaks', 'linkValidator'],
-      });
-
-      // Components overwrites
-      if (openLinksInNewTab) {
-        processingPlugins[1][1].components.a = (props) => <EuiLink {...props} target="_blank" />;
-      }
-      processingPlugins[1][1].components.highlightPlugin = highlightProcessorPlugin;
-
-      return {
-        modifiedParsingPlugins: [...parsingPlugins, highlightParsingPlugin],
-        modifiedProcessingPlugins: processingPlugins,
-      };
-    }, [openLinksInNewTab]);
+    const { parsingPlugins, processingPlugins } = getMarkdownPlugins(openLinksInNewTab);
 
     return (
       <EuiMarkdownFormat
         textSize="relative"
         color="inherit"
-        parsingPluginList={modifiedParsingPlugins}
-        processingPluginList={modifiedProcessingPlugins}
+        parsingPluginList={parsingPlugins}
+        processingPluginList={processingPlugins}
       >
         {markdownContent}
       </EuiMarkdownFormat>
     );
   }
 );
+
+type DefaultMarkdownPlugins = ReturnType<typeof getDefaultEuiMarkdownPlugins>;
+
+interface MarkdownPlugins {
+  parsingPlugins: Array<DefaultMarkdownPlugins['parsingPlugins'][number] | MarkdownPlugin>;
+  processingPlugins: DefaultMarkdownPlugins['processingPlugins'];
+}
+
+// The plugins don't depend on the content, so every item shares one list per link mode.
+const markdownPlugins = new Map<boolean, MarkdownPlugins>();
+
+const getMarkdownPlugins = (openLinksInNewTab: boolean): MarkdownPlugins => {
+  const cached = markdownPlugins.get(openLinksInNewTab);
+  if (cached) {
+    return cached;
+  }
+
+  const { parsingPlugins, processingPlugins } = getDefaultEuiMarkdownPlugins({
+    exclude: ['tooltip', 'lineBreaks', 'linkValidator'],
+    processingConfig: openLinksInNewTab ? { linkProps: { target: '_blank' } } : undefined,
+  });
+
+  processingPlugins[1][1].components.highlightPlugin = highlightProcessorPlugin;
+
+  const plugins = {
+    parsingPlugins: [...parsingPlugins, highlightParsingPlugin],
+    processingPlugins,
+  };
+  markdownPlugins.set(openLinksInNewTab, plugins);
+  return plugins;
+};
 
 const highlightProcessorPlugin = ({ content, ...props }: { content: string }) => (
   <mark {...props}>{content}</mark>

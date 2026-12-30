@@ -121,6 +121,15 @@ describe('Configs', () => {
     expect(result.queryByTestId('prereleaseCallout')).not.toBeInTheDocument();
   });
 
+  it('it should not display the install warning if the integration is installed', () => {
+    mockIsPackagePrerelease.mockReturnValue(false);
+    (useGetInputsTemplatesQuery as jest.Mock).mockReturnValue({ data: 'yaml configs' });
+
+    const result = renderComponent({ ...packageInfo, status: 'installed' } as PackageInfo);
+    expect(result.queryByTestId('configsTab.notInstalled')).not.toBeInTheDocument();
+    expect(result.queryByTestId('configsTab.codeblock')?.textContent).toContain('yaml configs');
+  });
+
   it('it should display prerelease callout if the package is prerelease', () => {
     mockIsPackagePrerelease.mockReturnValue(true);
     (useGetInputsTemplatesQuery as jest.Mock).mockReturnValue({ data: 'yaml configs' });

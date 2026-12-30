@@ -747,6 +747,11 @@
                 ],
                 "type": "string"
               },
+              "send_ochons_through_level": {
+                "minimum": 1,
+                "nullable": true,
+                "type": "integer"
+              },
               "services": {
                 "items": {
                   "$ref": "#/components/schemas/ServiceReference"

@@ -53,3 +53,12 @@ export const apiCanPinPanels = (api: unknown): api is CanPinPanels => {
     apiHasPinnedPanels(api)
   );
 };
+
+export interface HasRequiredFiltersSupport {
+  /** `true` when the parent holds back panel loading until required controls have a selection */
+  supportsRequiredFilters: boolean;
+}
+
+export const apiSupportsRequiredFilters = (api: unknown): api is HasRequiredFiltersSupport => {
+  return (api as HasRequiredFiltersSupport)?.supportsRequiredFilters === true;
+};

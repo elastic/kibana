@@ -864,7 +864,13 @@ export interface ApiKeyOptions {
   onEsKey?: boolean;
 }
 
-export type ScheduleOptions = Record<string, unknown> & ApiKeyOptions;
+export type ScheduleOptions = Record<string, unknown> &
+  ApiKeyOptions & {
+    /**
+     * Honored by `schedule` (and, through it, `ensureScheduled`) for enabled tasks. Requests a best-effort extra claim cycle, same as `runSoon`'s option of the same name.
+     */
+    requestImmediateClaim?: boolean;
+  };
 
 // Local event log interface to avoid a circular dependency with @kbn/event-log-plugin in .tsconfig
 export interface TaskEventLogger {

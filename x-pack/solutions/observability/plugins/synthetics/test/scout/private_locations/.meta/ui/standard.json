@@ -1,5 +1,5 @@
 {
-  "sha1": "59065ca5204705d61f2a978c69edf840c38c9dd1",
+  "sha1": "fd0a65b1419012325523cf789bd9ccda59fb456b",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -16,6 +16,20 @@
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/ui/tests/private_locations.spec.ts",
         "line": 25,
         "column": 8
+      }
+    },
+    {
+      "id": "14e974fce970238-ac614e9437daead",
+      "title": "PrivateLocationsSettings viewer cannot create locations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/ui/tests/private_locations.spec.ts",
+        "line": 114,
+        "column": 13
       }
     }
   ]

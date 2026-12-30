@@ -14,7 +14,6 @@ const makeRow = (ruleEnabled?: boolean): SignificantEventQueryRow => ({
     id: 'query-1',
     title: 'Error rate',
     description: 'Errors',
-    type: 'match',
     esql: { query: 'FROM logs-*' },
     severity_score: 80,
   } as SignificantEventQueryRow['query'],

@@ -30,6 +30,7 @@ import { useDebounceFn } from '@kbn/react-hooks';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FormProvider, useForm, useWatch } from 'react-hook-form';
+import type { CreateRuleData, RuleResponse } from '@kbn/alerting-v2-schemas';
 import { recoveryStrategy } from '@kbn/alerting-v2-schemas';
 import { inlineEsqlVariables } from '../../utils/esql_rule_utils';
 import type { RuleFormServices } from '../../form/contexts/rule_form_context';
@@ -44,6 +45,10 @@ import {
   isNonRepresentableFormState,
 } from '../../form/utils/is_non_representable';
 import { DEFAULT_NO_DATA_STRATEGY } from '../../form/fields/no_data_strategy_select';
+import {
+  formatReasonTemplateError,
+  parseReasonTemplate,
+} from '../../form/fields/parse_reason_template';
 import { ComposeDiscoverFooter } from './compose_discover_footer';
 import { ComposeDiscoverForm, getSteps } from './compose_discover_form';
 import {
@@ -57,11 +62,11 @@ import { QuerySandboxFlyout } from './query_sandbox_flyout';
 import { SandboxSettingsMenu } from './sandbox_settings_menu';
 import { isAlertTabDisabled } from './compose_discover_tabs';
 import {
-  RULE_BUILDER_REGISTRY,
   BuilderStateProvider,
-  parseDiscoverQueryForBuilder,
   type BuilderState,
   type BuilderStateUpdateOptions,
+  type RuleBuilderDefinition,
+  type RuleBuilderRegistryContract,
 } from './rule_builder';
 import { useEuiFlyoutReregister } from './use_eui_flyout_reregister';
 import type { ComposeDiscoverAction, ComposeDiscoverMode, QueryTab } from './types';
@@ -83,6 +88,10 @@ import {
 import { useSandboxEditorMounts } from './use_sandbox_editor_mounts';
 import { getTimeFieldResolutionQuery } from './get_time_field_resolution_query';
 import { useResolveTimeField } from './use_resolve_time_field';
+
+const VALIDATION_ERRORS_TITLE = i18n.translate('xpack.alertingV2.ruleForm.validationErrors.title', {
+  defaultMessage: 'Resolve issues before saving',
+});
 
 const LazyYamlRuleForm = React.lazy(() =>
   import('../../form/yaml_rule_form').then((m) => ({ default: m.YamlRuleForm }))
@@ -224,10 +233,12 @@ const getQuerySandboxTitle = (isBuilderMode: boolean) =>
 const getFlyoutTitle = ({
   mode,
   builderType,
+  builderDefinition,
   ruleName,
 }: {
   mode: ComposeDiscoverMode;
   builderType?: string;
+  builderDefinition?: RuleBuilderDefinition;
   ruleName?: string;
 }): string => {
   if (mode === 'clone') {
@@ -244,7 +255,7 @@ const getFlyoutTitle = ({
     });
   }
   if (builderType) {
-    return RULE_BUILDER_REGISTRY[builderType]?.createFlyoutTitle ?? CREATE_RULE_FALLBACK_TITLE;
+    return builderDefinition?.createOption?.flyoutTitle ?? CREATE_RULE_FALLBACK_TITLE;
   }
   return CREATE_ESQL_TITLE;
 };
@@ -252,6 +263,12 @@ const getFlyoutTitle = ({
 /** Shared with the create-options picker so stacking the form on top does not resize the panel. */
 export const STACKED_FLYOUT_SIZE = 540;
 export const STACKED_FLYOUT_MIN_WIDTH = 480;
+
+type InitialRule = CreateRuleData & {
+  id?: never;
+  enabled?: never;
+  metadata: { builder?: never };
+};
 
 /*
  * These hooks live in the plugin, not the package — imported via the plugin's hook layer
@@ -261,8 +278,9 @@ export const STACKED_FLYOUT_MIN_WIDTH = 480;
 export interface ComposeDiscoverFlyoutProps {
   historyKey: symbol;
   mode?: ComposeDiscoverMode;
-  /** The existing rule — provided when mode === 'edit'. Used to seed the RHF form. */
-  rule?: Parameters<typeof mapRuleToComposeFormValues>[0];
+  rule?: RuleResponse;
+  /** Structured defaults for a new ES|QL rule. */
+  initialRule?: InitialRule;
   /** The ID of the rule being edited. Required when mode === 'edit'. */
   ruleId?: string;
   onClose: () => void;
@@ -285,6 +303,7 @@ export interface ComposeDiscoverFlyoutProps {
   /** True while a create/update mutation is in flight. */
   isSaving?: boolean;
   builderType?: string;
+  ruleBuilderRegistry: RuleBuilderRegistryContract;
   initialBuilderState?: BuilderState;
   /** Pre-populated ES|QL query (e.g. from Discover). Seeds the base query in create mode. */
   initialQuery?: string;
@@ -362,7 +381,8 @@ const EMPTY_FORM_VALUES: FormValues = {
 export function ComposeDiscoverFlyout({
   historyKey,
   mode = 'create',
-  rule,
+  rule: existingRule,
+  initialRule: createDefaults,
   ruleId,
   onClose,
   onHistoryBack,
@@ -371,6 +391,7 @@ export function ComposeDiscoverFlyout({
   onUpdateRule,
   isSaving = false,
   builderType,
+  ruleBuilderRegistry,
   initialBuilderState,
   initialQuery,
   esqlVariables,
@@ -379,6 +400,7 @@ export function ComposeDiscoverFlyout({
   stackedOnPicker = false,
 }: ComposeDiscoverFlyoutProps): React.ReactElement | null {
   const isBuilderMode = Boolean(builderType);
+  const builderDefinition = builderType ? ruleBuilderRegistry.get(builderType) : undefined;
   /*
    * ── UI state (step navigation, sandbox open/close, tab selection, etc.) ──
    * In edit mode, seed the sandbox draft with the rule's existing query so the
@@ -388,7 +410,9 @@ export function ComposeDiscoverFlyout({
    */
   const baseServices = services;
 
-  const initialMapped = rule ? mapRuleToComposeFormValues(rule) : undefined;
+  const initialRule = mode === 'create' && !existingRule ? createDefaults : undefined;
+  const rule = existingRule ?? initialRule;
+  const initialMapped = useMemo(() => rule && mapRuleToComposeFormValues(rule), [rule]);
   const initialKind = initialMapped?.kind ?? 'alert';
 
   /*
@@ -448,8 +472,14 @@ export function ComposeDiscoverFlyout({
   }, [uiState.childOpen]);
 
   const [initialParsedState] = useState<BuilderState | null>(() => {
-    if (!builderType || initialBuilderState !== undefined || !inlineResult.query) return null;
-    return parseDiscoverQueryForBuilder(inlineResult.query);
+    if (
+      !builderDefinition?.seedFromQuery ||
+      initialBuilderState !== undefined ||
+      !inlineResult.query
+    ) {
+      return null;
+    }
+    return builderDefinition.seedFromQuery(inlineResult.query);
   });
 
   const builderParsedFromDiscover = initialParsedState !== null;
@@ -457,9 +487,8 @@ export function ComposeDiscoverFlyout({
   const [builderState, setBuilderState] = useState<BuilderState>(() => {
     if (!builderType) return undefined;
     if (initialBuilderState !== undefined) return initialBuilderState;
-    if (initialParsedState) return initialParsedState;
-    const definition = RULE_BUILDER_REGISTRY[builderType];
-    return definition ? definition.createDefaultState() : undefined;
+    if (initialParsedState !== null) return initialParsedState;
+    return builderDefinition ? builderDefinition.createDefaultState() : undefined;
   });
 
   const validationErrors = inlineResult.unresolved;
@@ -467,18 +496,17 @@ export function ComposeDiscoverFlyout({
 
   // ── Form values (submitted to the API) ──
   const defaultValues = useMemo<FormValues>(() => {
-    if (rule) {
-      const mapped = mapRuleToComposeFormValues(rule);
+    if (initialMapped) {
       if (mode === 'clone') {
         return {
-          ...mapped,
+          ...initialMapped,
           metadata: {
-            ...mapped.metadata,
-            name: `${mapped.metadata.name} (clone)`,
+            ...initialMapped.metadata,
+            name: `${initialMapped.metadata.name} (clone)`,
           },
         };
       }
-      return mapped;
+      return initialMapped;
     }
     const shouldSeedFromDiscover =
       initialQuery !== undefined && (!builderType || builderParsedFromDiscover);
@@ -489,7 +517,14 @@ export function ComposeDiscoverFlyout({
       };
     }
     return EMPTY_FORM_VALUES;
-  }, [rule, mode, initialQuery, discoverSplitQuery, builderType, builderParsedFromDiscover]);
+  }, [
+    initialMapped,
+    mode,
+    initialQuery,
+    discoverSplitQuery,
+    builderType,
+    builderParsedFromDiscover,
+  ]);
 
   const methods = useForm<FormValues>({ mode: 'onBlur', defaultValues });
   const [isConfirmCloseVisible, setIsConfirmCloseVisible] = useState(false);
@@ -932,13 +967,14 @@ export function ComposeDiscoverFlyout({
         );
         setSandboxRecovery({ strategy: recoveryStrategy.no_breach });
       } else {
-        // Signal rules carry no breach split, no lifecycle config and no routing tags.
+        // Signal rules carry no breach split, no lifecycle config, no routing tags and no reason.
         const signalQuery: RuleQuery = { base: assembled, breach: { segment: '' } };
         setSandboxQuery(signalQuery);
         methods.setValue('query', signalQuery, { shouldDirty: true });
         methods.setValue('noData', undefined, { shouldDirty: true });
         methods.setValue('recovery', undefined, { shouldDirty: true });
         methods.setValue('metadata.routingTags', undefined, { shouldDirty: true });
+        methods.setValue('reason', undefined, { shouldDirty: true });
         setSandboxRecovery(undefined);
       }
       methods.setValue('kind', kind, { shouldDirty: true });
@@ -979,15 +1015,14 @@ export function ComposeDiscoverFlyout({
         const next: RuleRecovery = { strategy };
         methods.setValue('recovery', next, { shouldDirty: true });
         setSandboxRecovery(next);
-        if (isBuilderMode && builderState) {
+        if (builderDefinition?.clearRecovery && builderState !== undefined) {
           /*
            * Clearing recovery is a structural reset of builder state, not a user
            * content edit. Using setBuilderState (not handleBuilderStateChange)
            * keeps hasBeenEditedRef unset so toggling recovery and reverting it
            * does not sticky-dirty the flyout.
            */
-          const { recovery: _, ...rest } = builderState as Record<string, unknown>;
-          setBuilderState(rest);
+          setBuilderState(builderDefinition.clearRecovery(builderState));
         }
         /*
          * Close sandbox in non-YAML mode — prevents a pending Apply from
@@ -1003,6 +1038,7 @@ export function ComposeDiscoverFlyout({
       methods,
       isAlert,
       isBuilderMode,
+      builderDefinition,
       builderState,
       sandboxQuery.breach.segment,
       uiState.childOpen,
@@ -1014,7 +1050,12 @@ export function ComposeDiscoverFlyout({
   const isEditing = mode === 'edit';
   /** Create, edit, and clone share the unified ↔ split-tab sandbox toggle. */
   const supportsUnifiedEditorToggle = isCreate || isEditing;
-  const title = getFlyoutTitle({ mode, builderType, ruleName: watchedRuleName });
+  const title = getFlyoutTitle({
+    mode,
+    builderType,
+    builderDefinition,
+    ruleName: watchedRuleName,
+  });
   /*
    * EUI re-registers the session whenever flyoutMenuProps.title changes, which
    * closes this flyout and the query sandbox. The heading follows the rule
@@ -1022,7 +1063,7 @@ export function ComposeDiscoverFlyout({
    */
   const sessionTitleRef = useRef(title);
 
-  const { steps } = getSteps(isAlert, builderType);
+  const { steps } = getSteps(isAlert, builderType, builderDefinition);
   const currentStep = steps[uiState.step];
   const isLastStep = uiState.step === steps.length - 1;
 
@@ -1039,6 +1080,9 @@ export function ComposeDiscoverFlyout({
   // Reflects Monaco markers set by the YAML editor's schema validator. Used to
   // disable the Save button while the buffer is invalid.
   const [yamlHasErrors, setYamlHasErrors] = useState(false);
+  // The reason template is only checked when the user saves, so its error is shown next to the
+  // editor instead of as a marker, and cleared as soon as the YAML changes.
+  const [yamlReasonError, setYamlReasonError] = useState<string | null>(null);
 
   /*
    * Debounced (~300 ms) lenient parse that pushes every YAML keystroke into RHF
@@ -1054,6 +1098,7 @@ export function ComposeDiscoverFlyout({
   const handleSetYamlText = useCallback(
     (yaml: string) => {
       setYamlText(yaml);
+      setYamlReasonError(null);
       runYamlParse(yaml);
     },
     [runYamlParse]
@@ -1069,6 +1114,7 @@ export function ComposeDiscoverFlyout({
 
   const handleToggleYamlMode = useCallback(
     (enabled: boolean) => {
+      setYamlReasonError(null);
       if (enabled) {
         manualSplitUncommittedRef.current = false;
         if (isDirtyRef.current) {
@@ -1180,14 +1226,17 @@ export function ComposeDiscoverFlyout({
       return;
     }
     if (builderType) {
-      const definition = RULE_BUILDER_REGISTRY[builderType];
-      if (definition?.validate && !definition.validate(uiState, builderState)) {
+      if (builderDefinition?.validate && !builderDefinition.validate(uiState, builderState)) {
         return;
       }
     }
 
     if (isCreate) {
-      onCreateRule(composeFormToCreateRequest(values, builderType));
+      onCreateRule({
+        // TODO: Remove this fallback once #308045 makes the reason editable.
+        ...(values.kind === 'alert' && initialRule?.reason && { reason: initialRule.reason }),
+        ...composeFormToCreateRequest(values, builderType),
+      });
     } else if (ruleId && onUpdateRule) {
       onUpdateRule(ruleId, composeFormToUpdateRequest(values, builderType));
     }
@@ -1208,6 +1257,14 @@ export function ComposeDiscoverFlyout({
       // markers; abort submission so we don't post stale RHF state to the API.
       return;
     }
+    // The form field checks the template when it is mounted, but it is not in YAML mode.
+    const template = result.values.reason?.template;
+    const parsedReason = template === undefined ? undefined : parseReasonTemplate(template);
+    if (parsedReason && !parsedReason.valid) {
+      setYamlReasonError(parsedReason.message);
+      return;
+    }
+    setYamlReasonError(null);
     applyYamlValuesToFormAndSandbox(result.values);
     // No syncSandbox() here: draft is temporarily stale after methods.reset(), but
     // we're about to submit. On success the flyout closes; on failure the user is still
@@ -1283,9 +1340,7 @@ export function ComposeDiscoverFlyout({
         color="danger"
         iconType="warning"
         data-test-subj="ruleV2FlyoutValidationErrors"
-        title={i18n.translate('xpack.alertingV2.ruleForm.validationErrors.title', {
-          defaultMessage: 'Resolve issues before saving',
-        })}
+        title={VALIDATION_ERRORS_TITLE}
       >
         <p>
           <FormattedMessage
@@ -1606,6 +1661,20 @@ export function ComposeDiscoverFlyout({
               {uiState.yamlMode ? (
                 <>
                   {validationCallout}
+                  {yamlReasonError ? (
+                    <>
+                      <EuiCallOut
+                        announceOnMount
+                        color="danger"
+                        iconType="warning"
+                        data-test-subj="ruleV2FlyoutYamlReasonError"
+                        title={VALIDATION_ERRORS_TITLE}
+                      >
+                        <p>{formatReasonTemplateError(yamlReasonError)}</p>
+                      </EuiCallOut>
+                      <EuiSpacer size="m" />
+                    </>
+                  ) : null}
                   <React.Suspense fallback={null}>
                     <LazyYamlRuleForm
                       services={baseServices}
@@ -1633,7 +1702,9 @@ export function ComposeDiscoverFlyout({
                       onRecoveryTypeChange={handleRecoveryTypeChange}
                       onKindChange={handleKindChange}
                       isEditing={isEditing}
+                      preserveInitialGrouping={isEditing || Boolean(rule)}
                       builderType={builderType}
+                      builderDefinition={builderDefinition}
                     />
                   </BuilderStateProvider>
                 </>

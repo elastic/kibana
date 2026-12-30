@@ -78,6 +78,9 @@ Object {
     "endpoint.id": Object {
       "type": "keyword",
     },
+    "entity.EngineMetadata.ExtractionContentHash": Object {
+      "type": "keyword",
+    },
     "entity.EngineMetadata.Type": Object {
       "type": "keyword",
     },
@@ -598,6 +601,6 @@ Object {
       "type": "keyword",
     },
   },
-  "version": 1,
+  "version": 2,
 }
 `;

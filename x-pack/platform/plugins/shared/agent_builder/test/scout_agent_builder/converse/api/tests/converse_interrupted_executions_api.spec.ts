@@ -17,7 +17,7 @@ import {
   TimelineEventType,
   isConversationCreatedEvent,
   isConversationUpdatedEvent,
-  isRoundCompleteEvent,
+  isExecutionTerminatedEvent,
   type Conversation,
   type ConversationEvent,
   type ToolCallStep,
@@ -209,9 +209,10 @@ apiTest.describe(
       return requests;
     };
 
-    const collectCompletedRoundRequests = () =>
+    /** Reads through execution_terminated, the last event a completed execution delivers. */
+    const collectCompletedExecutionRequests = () =>
       collectCallbackRequestsUntil(
-        (payload) => isEventPayload(payload) && isRoundCompleteEvent(payload.event)
+        (payload) => isEventPayload(payload) && isExecutionTerminatedEvent(payload.event)
       );
 
     const waitForFailurePayload = async (): Promise<ChatCallbackFailureResponse> => {
@@ -530,7 +531,7 @@ apiTest.describe(
           'abort-1'
         );
         expect(first).toHaveStatusCode(202);
-        const firstRequests = await collectCompletedRoundRequests();
+        const firstRequests = await collectCompletedExecutionRequests();
         await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
         const conversationId = getConversationId(firstRequests);
         conversationIds.add(conversationId);
@@ -633,7 +634,7 @@ apiTest.describe(
           'abort-3'
         );
         expect(third).toHaveStatusCode(202);
-        await collectCompletedRoundRequests();
+        await collectCompletedExecutionRequests();
         await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
 
         const userMessages = userMessagesOfFinalAnswerFor(

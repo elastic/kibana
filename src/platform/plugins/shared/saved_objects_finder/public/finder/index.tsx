@@ -9,9 +9,6 @@
 
 import { EuiDelayRender, EuiSkeletonText } from '@elastic/eui';
 import React from 'react';
-import type { SavedObjectsTaggingApi } from '@kbn/saved-objects-tagging-oss-plugin/public';
-import type { ContentClient } from '@kbn/content-management-plugin/public';
-import type { IUiSettingsClient } from '@kbn/core-ui-settings-browser';
 import type { HOCProps } from '@kbn/shared-ux-table-persist';
 import type { SavedObjectFinderItem, SavedObjectFinderProps } from './saved_object_finder';
 
@@ -28,15 +25,9 @@ const SavedObjectFinder = (props: HOCProps<SavedObjectFinderItem, SavedObjectFin
   </React.Suspense>
 );
 
-export const getSavedObjectFinder = (
-  contentClient: ContentClient,
-  uiSettings: IUiSettingsClient,
-  savedObjectsTagging?: SavedObjectsTaggingApi
-) => {
-  return (props: HOCProps<SavedObjectFinderItem, SavedObjectFinderProps>) => (
-    <SavedObjectFinder {...props} services={{ savedObjectsTagging, contentClient, uiSettings }} />
-  );
-};
-
-export type { SavedObjectMetaData, SavedObjectFinderProps } from './saved_object_finder';
+export type {
+  SavedObjectMetaData,
+  SavedObjectFinderProps,
+  SavedObjectFinderFindItems,
+} from './saved_object_finder';
 export { SavedObjectFinder };

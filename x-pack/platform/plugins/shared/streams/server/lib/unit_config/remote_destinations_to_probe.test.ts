@@ -6,7 +6,11 @@
  */
 
 import type { StreamsUnit } from '@kbn/streams-schema';
-import { selectRemoteDestinationsToProbe } from './remote_destinations_to_probe';
+import {
+  findComponentsSharingRemoteKey,
+  findRemoteDestinationsReusingStoredKey,
+  selectRemoteDestinationsToProbe,
+} from './remote_destinations_to_probe';
 
 type Destination = StreamsUnit.Configuration['destinations'][number];
 
@@ -135,5 +139,159 @@ describe('selectRemoteDestinationsToProbe', () => {
         selectRemoteDestinationsToProbe({ unit, secrets, previousUnit, previousSecrets: secrets })
       ).toEqual([]);
     }
+  });
+});
+
+describe('findRemoteDestinationsReusingStoredKey', () => {
+  const previousUnit = unitWith([remoteDestination()]);
+
+  it('accepts a stored key for the same destination and cluster', () => {
+    expect(
+      findRemoteDestinationsReusingStoredKey({
+        unit: unitWith([remoteDestination({ endpoint: 'https://abc.elastic.cloud:443/' })]),
+        suppliedSecrets: {},
+        previousUnit,
+      })
+    ).toEqual([]);
+  });
+
+  it('flags a stored key sent to another cluster', () => {
+    expect(
+      findRemoteDestinationsReusingStoredKey({
+        unit: unitWith([remoteDestination({ endpoint: 'https://def.elastic.cloud' })]),
+        suppliedSecrets: {},
+        previousUnit,
+      })
+    ).toEqual(['remote-1']);
+  });
+
+  it('accepts another cluster when the request sends the key', () => {
+    expect(
+      findRemoteDestinationsReusingStoredKey({
+        unit: unitWith([remoteDestination({ endpoint: 'https://def.elastic.cloud' })]),
+        suppliedSecrets: secrets,
+        previousUnit,
+      })
+    ).toEqual([]);
+  });
+
+  it('flags a stored key sent to another path on the same host', () => {
+    expect(
+      findRemoteDestinationsReusingStoredKey({
+        unit: unitWith([remoteDestination({ endpoint: 'https://abc.elastic.cloud/cluster-b' })]),
+        suppliedSecrets: {},
+        previousUnit: unitWith([
+          remoteDestination({ endpoint: 'https://abc.elastic.cloud/cluster-a/' }),
+        ]),
+      })
+    ).toEqual(['remote-1']);
+  });
+
+  it('flags a destination that points at the stored key of another one', () => {
+    expect(
+      findRemoteDestinationsReusingStoredKey({
+        unit: unitWith([
+          remoteDestination(),
+          remoteDestination({ id: 'remote-2', apiKey: { credential: 'remote-1-api-key' } }),
+        ]),
+        suppliedSecrets: {},
+        previousUnit,
+      })
+    ).toEqual(['remote-2']);
+  });
+});
+
+describe('findComponentsSharingRemoteKey', () => {
+  const previousUnit = unitWith([remoteDestination()]);
+  const remote = remoteDestination();
+  const localWithRemoteKey: Destination = {
+    ...localDestination,
+    config: [{ name: 'api_key', value: { credential: 'remote-1-api-key' } }],
+  };
+  const referencedBy = (...references: Array<[unknown, string]>) =>
+    new Map([
+      ['remote-1-api-key', references.map(([component, entryName]) => ({ component, entryName }))],
+    ]);
+
+  it('accepts the api_key of remote destinations, also two on one credential', () => {
+    const otherRemote = remoteDestination({ id: 'remote-2' });
+    expect(
+      findComponentsSharingRemoteKey({
+        unit: unitWith([remote, otherRemote]),
+        references: referencedBy([remote, 'api_key'], [otherRemote, 'api_key']),
+        suppliedSecrets: {},
+        previousUnit,
+      })
+    ).toEqual([]);
+  });
+
+  it.each([
+    ['with no stored unit and the key sent', undefined, secrets],
+    ['with the stored remote destination', previousUnit, {}],
+  ])(
+    'flags a local destination and the remote entry not named api_key %s',
+    (_, storedUnit, suppliedSecrets) => {
+      const remoteWithPassword = remoteDestination({ id: 'remote-2' });
+      expect(
+        findComponentsSharingRemoteKey({
+          unit: unitWith([remote, localWithRemoteKey, remoteWithPassword]),
+          references: referencedBy(
+            [remote, 'api_key'],
+            [localWithRemoteKey, 'api_key'],
+            [remoteWithPassword, 'password']
+          ),
+          suppliedSecrets,
+          previousUnit: storedUnit,
+        })
+      ).toEqual([
+        {
+          credentialName: 'remote-1-api-key',
+          destinationIds: ['remote-1'],
+          components: [localWithRemoteKey, remoteWithPassword],
+          isStoredKey: false,
+        },
+      ]);
+    }
+  );
+
+  it('flags a source typed like a remote destination', () => {
+    const source = { ...remote };
+    expect(
+      findComponentsSharingRemoteKey({
+        unit: { ...unitWith([]), sources: [source] } as unknown as StreamsUnit.Configuration,
+        references: referencedBy([source, 'api_key']),
+        suppliedSecrets: {},
+        previousUnit,
+      })
+    ).toEqual([
+      {
+        credentialName: 'remote-1-api-key',
+        destinationIds: ['remote-1'],
+        components: [source],
+        isStoredKey: true,
+      },
+    ]);
+  });
+
+  it('accepts other references to a stored remote key when the request sends the key', () => {
+    expect(
+      findComponentsSharingRemoteKey({
+        unit: unitWith([localWithRemoteKey]),
+        references: referencedBy([localWithRemoteKey, 'api_key']),
+        suppliedSecrets: secrets,
+        previousUnit,
+      })
+    ).toEqual([]);
+  });
+
+  it('accepts a credential that no remote destination references', () => {
+    expect(
+      findComponentsSharingRemoteKey({
+        unit: unitWith([localWithRemoteKey]),
+        references: referencedBy([localWithRemoteKey, 'api_key'], [s3Destination, 'password']),
+        suppliedSecrets: {},
+        previousUnit: undefined,
+      })
+    ).toEqual([]);
   });
 });

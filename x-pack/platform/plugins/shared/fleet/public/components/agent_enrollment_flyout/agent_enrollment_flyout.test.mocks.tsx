@@ -95,6 +95,16 @@ jest.mock('../../applications/fleet/components/fleet_server_instructions/advance
   };
 });
 
+// Shared so tests can read its calls: the factory below also runs for compute_steps' own import.
+export const mockAgentPolicySelectionStep = jest.fn().mockReturnValue({
+  'data-test-subj': 'agent-policy-selection-step',
+  title: 'agent-policy-selection-step',
+  children: <>TEST</>,
+});
+
+// Calls through to the real step; lets tests read the props compute_steps passes to it.
+export const mockInstallManagedAgentStep = jest.fn();
+
 /**
  * These steps functions use hooks inside useMemo which is not compatible with jest currently
  */
@@ -102,11 +112,10 @@ jest.mock('./steps', () => {
   const module = jest.requireActual('./steps');
   return {
     ...module,
-    AgentPolicySelectionStep: jest.fn().mockReturnValue({
-      'data-test-subj': 'agent-policy-selection-step',
-      title: 'agent-policy-selection-step',
-      children: <>TEST</>,
-    }),
+    AgentPolicySelectionStep: mockAgentPolicySelectionStep,
+    InstallManagedAgentStep: mockInstallManagedAgentStep.mockImplementation(
+      module.InstallManagedAgentStep
+    ),
     AgentEnrollmentKeySelectionStep: jest.fn().mockReturnValue({
       'data-test-subj': 'agent-enrollment-key-selection-step',
       title: 'agent-enrollment-key-selection-step',

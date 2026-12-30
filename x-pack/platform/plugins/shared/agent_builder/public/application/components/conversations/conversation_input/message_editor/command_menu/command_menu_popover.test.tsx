@@ -12,14 +12,18 @@ import type { CommandMatchResult, CommandMenuHandle, CommandMenuComponentProps }
 import { CommandId } from './types';
 
 const MockMenuComponent = React.forwardRef<CommandMenuHandle, CommandMenuComponentProps>(
-  ({ query, onSelect }, ref) => {
-    return <div data-test-subj="mockMenu">Mock menu: {query}</div>;
+  ({ query, isAtStart }, _ref) => {
+    return (
+      <div data-test-subj="mockMenu" data-is-at-start={String(isAtStart)}>
+        Mock menu: {query}
+      </div>
+    );
   }
 );
 
 /** Immediately reports `onContentChange` with whatever query it was given — lets a test drive it deterministically. */
 const MockReportingMenuComponent = React.forwardRef<CommandMenuHandle, CommandMenuComponentProps>(
-  ({ query, onContentChange }, ref) => {
+  ({ query, onContentChange }, _ref) => {
     onContentChange?.(true, query);
     return <div data-test-subj="mockMenu">reporting menu</div>;
   }
@@ -36,6 +40,7 @@ const buildMatch = (overrides: Partial<CommandMatchResult> = {}): CommandMatchRe
       menuComponent: MockMenuComponent,
     },
     commandStartOffset: 0,
+    isAtStart: true,
     query: 'joh',
   },
   hasVisibleContent: true,
@@ -122,17 +127,25 @@ describe('CommandMenuPopover', () => {
     expect(screen.queryByText(/suggestions opened/i)).not.toBeInTheDocument();
   });
 
-  it('renders the menu component with query', () => {
+  it('renders the menu component with query and isAtStart', () => {
     render(
       <CommandMenuPopover
-        commandMatch={activeMatch}
+        commandMatch={buildMatch({
+          activeCommand: {
+            ...activeMatch.activeCommand!,
+            commandStartOffset: 6,
+            isAtStart: false,
+          },
+        })}
         anchorPosition={{ left: 10, top: 20 }}
         data-test-subj="testPopover"
         {...defaultProps}
       />
     );
 
-    expect(screen.getByTestId('mockMenu')).toHaveTextContent('Mock menu: joh');
+    const menu = screen.getByTestId('mockMenu');
+    expect(menu).toHaveTextContent('Mock menu: joh');
+    expect(menu).toHaveAttribute('data-is-at-start', 'false');
   });
 
   describe('content-driven visibility', () => {
@@ -147,6 +160,7 @@ describe('CommandMenuPopover', () => {
       );
 
       expect(screen.getByTestId('testPopover-content')).not.toBeVisible();
+      expect(screen.getByRole('dialog', { hidden: true })).not.toBeVisible();
     });
 
     it('shows the panel once the match reports visible content', () => {
@@ -160,6 +174,7 @@ describe('CommandMenuPopover', () => {
       );
 
       expect(screen.getByTestId('testPopover-content')).toBeVisible();
+      expect(screen.getByRole('dialog')).toBeVisible();
     });
 
     it('keeps the menu component mounted while hidden, so it can keep re-evaluating and recover on its own', () => {

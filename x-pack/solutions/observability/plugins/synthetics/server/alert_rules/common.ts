@@ -4,7 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
-import moment from 'moment';
+import moment from 'moment-timezone';
 import Mustache from 'mustache';
 import type { IBasePath } from '@kbn/core/server';
 import type {

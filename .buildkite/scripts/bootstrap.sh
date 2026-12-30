@@ -33,7 +33,18 @@ elif [[ "$(pwd)" == "/dev/shm"* ]]; then
   fi
 fi
 
-if ! (pnpm kbn bootstrap "${BOOTSTRAP_PARAMS[@]}"); then
+# Quick Checks / Checks run bootstrap with DISABLE_BOOTSTRAP_VALIDATION=false and
+# verify pnpm-lock.yaml against supply-chain policies; other CI VMs skip re-querying
+# registry.npmjs.org for all lockfile entries on every VM boot.
+run_bootstrap() {
+  if [[ "${DISABLE_BOOTSTRAP_VALIDATION:-}" == "true" ]]; then
+    pnpm_config_trust_lockfile=true pnpm kbn bootstrap "$@"
+  else
+    pnpm kbn bootstrap "$@"
+  fi
+}
+
+if ! (run_bootstrap "${BOOTSTRAP_PARAMS[@]}"); then
   echo "bootstrap failed, trying again in 15 seconds"
   sleep 15
 
@@ -42,7 +53,7 @@ if ! (pnpm kbn bootstrap "${BOOTSTRAP_PARAMS[@]}"); then
 
   echo "--- pnpm install and bootstrap, attempt 2"
   BOOTSTRAP_PARAMS+=(--force-install)
-  pnpm kbn bootstrap "${BOOTSTRAP_PARAMS[@]}"
+  run_bootstrap "${BOOTSTRAP_PARAMS[@]}"
 fi
 
 if [[ "$DISABLE_BOOTSTRAP_VALIDATION" != "true" ]]; then

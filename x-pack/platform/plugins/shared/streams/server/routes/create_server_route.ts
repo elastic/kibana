@@ -15,12 +15,14 @@ import {
   forbidden,
   internal,
   notFound,
+  notImplemented,
   serverUnavailable,
+  tooManyRequests,
 } from '@hapi/boom';
 import { errors } from '@elastic/elasticsearch';
 import { get } from 'lodash';
 import type { StreamsRouteHandlerResources } from './types';
-import { StatusError } from '../lib/streams/errors/status_error';
+import { CLIENT_CLOSED_REQUEST_STATUS, StatusError } from '../lib/streams/errors/status_error';
 import { AggregateStatusError } from '../lib/streams/errors/aggregate_status_error';
 
 const createPlainStreamsServerRoute = createServerRouteFactory<StreamsRouteHandlerResources>();
@@ -45,7 +47,9 @@ export const createServerRoute: CreateServerRouteFactory<
         .catch((error) => {
           const isStreamsStateError =
             error instanceof StatusError || error instanceof AggregateStatusError;
-          if (isStreamsStateError) {
+          // A caller that went away is not an error of the stream's state. The route repository has
+          // already answered the request with 499.
+          if (isStreamsStateError && error.statusCode !== CLIENT_CLOSED_REQUEST_STATUS) {
             telemetry.reportStreamsStateError(error);
           }
 
@@ -66,8 +70,22 @@ export const createServerRoute: CreateServerRouteFactory<
               case 413:
                 throw entityTooLarge(error, 'data' in error ? error.data : undefined);
 
+              // 429 and 501 are kept only for a status a Streams client chose. An Elasticsearch
+              // error with either one stays a 500, as before.
+              case 429:
+                if (isStreamsStateError) {
+                  throw tooManyRequests(error, 'data' in error ? error.data : undefined);
+                }
+                break;
+
               case 500:
                 throw internal(error, 'data' in error ? error.data : undefined);
+
+              case 501:
+                if (isStreamsStateError) {
+                  throw notImplemented(error, 'data' in error ? error.data : undefined);
+                }
+                break;
 
               case 502:
                 throw badGateway(error, 'data' in error ? error.data : undefined);

@@ -14,12 +14,12 @@ import { compileKnownFailureQuery, getUncountableReason } from './compile_known_
 import { KNOWN_FAILURES_SETTINGS, KNOWN_FAILURES_STRATEGY_ID } from './constants';
 
 /**
- * Why a knowledge indicator gets no Known failures rule, or `undefined` when it gets one. Only match
+ * Why a knowledge indicator gets no Known failures rule, or `undefined` when it gets one. Only
  * queries made of `FROM` and `WHERE`, with at most `KEEP`, `DROP` or `SORT` beside them, can be
  * counted per minute, and only while the rule query stays within the rules API's length limit. And
  * only the indicators significant events backs with a rule: those scored high enough for it to
- * create one, and those an operator promoted by hand. Each rule scans six hours every five minutes,
- * too much for an indicator nobody would be paged for.
+ * create one, and those an operator promoted by hand. Each rule runs every five minutes, a cost
+ * worth paying only for an indicator someone would be paged for.
  */
 export function getUnwatchableReason({
   query,
@@ -33,9 +33,6 @@ export function getUnwatchableReason({
     if (query.severity_score < HIGH_SEVERITY_THRESHOLD) {
       return `knowledge indicator [${query.id}] has a severity score of ${query.severity_score} and no rule; Known failures watches from ${HIGH_SEVERITY_THRESHOLD}, the score significant events backs with a rule, or a promoted indicator`;
     }
-  }
-  if (query.type !== 'match') {
-    return `knowledge indicator [${query.id}] is a STATS query, which Known failures does not count yet`;
   }
   const uncountable = getUncountableReason(query.esql.query);
   if (uncountable) {
@@ -63,7 +60,7 @@ export function buildKnownFailureRule({
   query: Pick<StreamQuery, 'id' | 'title' | 'esql'>;
   cpsEnabled: boolean;
 }): AlertingRuleResource['data'] {
-  const { window_minutes: windowMinutes, rule_every_minutes: everyMinutes } =
+  const { counted_minutes: countedMinutes, rule_every_minutes: everyMinutes } =
     KNOWN_FAILURES_SETTINGS;
   return {
     kind: 'signal',
@@ -71,15 +68,15 @@ export function buildKnownFailureRule({
       name: query.title,
       // For whoever finds the rule in the rules list: it raises nothing on its own. Left out of the
       // rule id, like the name, so rewording it replaces no rule.
-      description: `Measures how often knowledge indicator ${query.id} matches, per minute over the last ${windowMinutes} minutes, every ${everyMinutes} minutes. Each run writes one row: the newest minutes, the normal level of the hour before them, and the latest step or trend change. Nightshift detection judges these rows; the rule raises nothing by itself. Managed by Nightshift detection: change the knowledge indicator, not this rule.`,
+      description: `Counts how often knowledge indicator ${query.id} matches, per minute over the last ${countedMinutes} closed minutes, every ${everyMinutes} minutes. Each run writes one row of counts; Nightshift detection rebuilds the indicator's history from them and judges it. The rule raises nothing by itself. Managed by Nightshift detection: change the knowledge indicator, not this rule.`,
     },
     time_field: '@timestamp',
     schedule: {
       every: `${everyMinutes}m`,
-      // The window, the margin, the minute still open when the rule runs, and one more for a
-      // Kibana clock ahead of the Elasticsearch one. Derived, so tuning the window cannot leave a
-      // lookback that cuts its first minutes off.
-      lookback: `${windowMinutes + KNOWN_FAILURES_SETTINGS.end_margin_minutes + 2}m`,
+      // The counted minutes and the minute still open when the rule runs, as significant events'
+      // match rules. Derived, so tuning the counted minutes cannot leave a lookback that cuts the
+      // oldest one off.
+      lookback: `${countedMinutes + 1}m`,
     },
     // No grouping: the query returns one row per run, all of one series.
     query: {

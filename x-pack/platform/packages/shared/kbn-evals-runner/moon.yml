@@ -28,5 +28,6 @@ tags:
 fileGroups:
   src:
     - '**/*.ts'
+    - fixtures/**/*.json
     - '!target/**/*'
 tasks: {}

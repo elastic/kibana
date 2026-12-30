@@ -10,7 +10,7 @@
 import { css } from '@emotion/react';
 import { DASHBOARD_APP_LOCATOR } from '@kbn/deeplinks-analytics';
 import { useExecutionContext } from '@kbn/kibana-react-plugin/public';
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import type { History } from 'history';
 import React, { useEffect, useMemo, useState } from 'react';
 import useObservable from 'react-use/lib/useObservable';
@@ -223,7 +223,7 @@ const pinnedPanelActiveStyles = css({
   // keep the wrapper out of layout so DashboardRenderer's `flex: auto` still fills the viewport
   // height; the maximized panel (absolute, height: 100%) depends on that height
   display: 'contents',
-  '&:has(.kbnFlexPanel--active) *': {
+  '&:has(.kbnFlexPanel--active)': {
     // disable pointer events and user select on drag + resize
     userSelect: 'none',
     pointerEvents: 'none',

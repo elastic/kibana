@@ -373,6 +373,27 @@
         },
         "type": "object"
       },
+      "sessionGetUserInfoResponse": {
+        "properties": {
+          "groups": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "iss": {
+            "type": "string"
+          },
+          "loggedIn": {
+            "type": "boolean"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "title": "The current user's userInfo info",
+        "type": "object"
+      },
       "v1FieldsV1": {
         "properties": {
           "Raw": {
@@ -1266,6 +1287,9 @@
       },
       "v1alpha1ApplicationStatus": {
         "properties": {
+          "autoSyncResumeCode": {
+            "type": "string"
+          },
           "conditions": {
             "items": {
               "$ref": "#/components/schemas/v1alpha1ApplicationCondition"
@@ -1305,6 +1329,16 @@
               "$ref": "#/components/schemas/applicationv1alpha1ResourceStatus"
             },
             "title": "Resources is a list of Kubernetes resources managed by this application",
+            "type": "array"
+          },
+          "rolledBackRevision": {
+            "type": "string"
+          },
+          "rolledBackRevisions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "RolledBackRevisions is the multi-source equivalent of RolledBackRevision",
             "type": "array"
           },
           "sourceHydrator": {
@@ -2272,6 +2306,12 @@
             "title": "Repo contains the URL to the remote repository",
             "type": "string"
           },
+          "sparsePaths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "sshPrivateKey": {
             "type": "string"
           },
@@ -2589,8 +2629,12 @@
         "properties": {
           "git": {
             "$ref": "#/components/schemas/v1alpha1SourceIntegrityGit"
+          },
+          "helm": {
+            "$ref": "#/components/schemas/v1alpha1SourceIntegrityHelm"
           }
         },
+        "title": "+kubebuilder:validation:XValidation:rule=\"has(self.git) || has(self.helm)\",message=\"sourceIntegrity must specify at least one of git or helm\"",
         "type": "object"
       },
       "v1alpha1SourceIntegrityGit": {
@@ -2634,6 +2678,50 @@
         "type": "object"
       },
       "v1alpha1SourceIntegrityGitPolicyRepo": {
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "v1alpha1SourceIntegrityHelm": {
+        "properties": {
+          "policies": {
+            "items": {
+              "$ref": "#/components/schemas/v1alpha1SourceIntegrityHelmPolicy"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "v1alpha1SourceIntegrityHelmPolicy": {
+        "properties": {
+          "provenance": {
+            "$ref": "#/components/schemas/v1alpha1SourceIntegrityHelmPolicyProvenance"
+          },
+          "repos": {
+            "items": {
+              "$ref": "#/components/schemas/v1alpha1SourceIntegrityHelmPolicyRepo"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "v1alpha1SourceIntegrityHelmPolicyProvenance": {
+        "properties": {
+          "keys": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "v1alpha1SourceIntegrityHelmPolicyRepo": {
         "properties": {
           "url": {
             "type": "string"
@@ -2694,6 +2782,16 @@
             "items": {
               "type": "string"
             },
+            "type": "array"
+          },
+          "rolledBackFromRevision": {
+            "type": "string"
+          },
+          "rolledBackFromRevisions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "RolledBackFromRevisions is the multi-source equivalent of RolledBackFromRevision",
             "type": "array"
           },
           "source": {
@@ -2812,6 +2910,9 @@
             "title": "Prune specifies whether to delete resources from the cluster that are not found in the sources anymore as part of automated sync (default: false)",
             "type": "boolean"
           },
+          "rollbackAware": {
+            "type": "boolean"
+          },
           "selfHeal": {
             "title": "SelfHeal specifies whether to revert resources back to their desired state upon modification in the cluster (default: false)",
             "type": "boolean"
@@ -2914,6 +3015,9 @@
           "caData": {
             "format": "byte",
             "title": "CAData holds PEM-encoded bytes (typically read from a root certificates bundle).\nCAData takes precedence over CAFile",
+            "type": "string"
+          },
+          "caTrust": {
             "type": "string"
           },
           "certData": {
@@ -3024,6 +3128,13 @@
               "type": "array"
             },
             "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3214,6 +3325,13 @@
               "type": "array"
             },
             "style": "form"
+          },
+          {
+            "in": "query",
+            "name": "fields",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3595,6 +3713,32 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/projectDetailedProjectsResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/runtimeError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/session/userinfo": {
+      "get": {
+        "operationId": "SessionService_GetUserInfo",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/sessionGetUserInfoResponse"
                 }
               }
             }

@@ -10,6 +10,7 @@ import type {
   MessageExtraInfo,
   RequestInfo,
   JSONRPCMessage,
+  JSONRPCResponse,
   RequestId,
 } from '@modelcontextprotocol/sdk/types.js';
 import {
@@ -56,15 +57,22 @@ export class KibanaMcpHttpTransport implements Transport {
   private _initialized: boolean = false;
   private _logger: Logger;
   private _responseCallbacks: Map<string, (response: IKibanaResponse) => void> = new Map();
+  private _onResponse?: (message: JSONRPCResponse) => void;
 
   sessionId?: string;
   onclose?: () => void;
   onerror?: (error: Error) => void;
   onmessage?: (message: JSONRPCMessage, extra?: MessageExtraInfo) => void;
 
-  constructor(options: { sessionIdGenerator?: () => string; logger: Logger }) {
+  constructor(options: {
+    sessionIdGenerator?: () => string;
+    logger: Logger;
+    /** Called with the result or error of each request, before it is sent to the client. */
+    onResponse?: (message: JSONRPCResponse) => void;
+  }) {
     this.sessionIdGenerator = options.sessionIdGenerator;
     this._logger = options.logger;
+    this._onResponse = options.onResponse;
   }
 
   /**
@@ -307,6 +315,11 @@ export class KibanaMcpHttpTransport implements Transport {
 
       if (isJSONRPCResponse(message) || isJSONRPCError(message)) {
         this._logger.debug(`Processing response for request ${String(requestId)}`);
+        try {
+          this._onResponse?.(message);
+        } catch (error) {
+          this._logger.error(`Response observer failed: ${error.message}`);
+        }
         this._requestResponseMap.set(requestId, message);
         const relatedIds = Array.from(this._requestToStreamMapping.entries())
           .filter(([_, sid]) => this._streamMapping.get(sid) === responseFactory)

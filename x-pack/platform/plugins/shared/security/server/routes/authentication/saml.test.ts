@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { Type } from '@kbn/config-schema';
 import type { RequestHandler, RouteConfig } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
 import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';
@@ -51,7 +50,7 @@ describe('SAML authentication routes', () => {
         tags: [ROUTE_TAG_CAN_REDIRECT, ROUTE_TAG_AUTH_FLOW],
       });
       expect(routeConfig.validate).toEqual({
-        body: expect.any(Type),
+        body: expect.objectContaining({ parse: expect.any(Function) }),
         query: undefined,
         params: undefined,
       });
@@ -66,25 +65,23 @@ describe('SAML authentication routes', () => {
         },
       });
 
-      const bodyValidator = (routeConfig.validate as any).body as Type<any>;
-      expect(bodyValidator.validate({ SAMLResponse: 'saml-response' })).toEqual({
+      const bodyValidator = (routeConfig.validate as any).body;
+      expect(bodyValidator.parse({ SAMLResponse: 'saml-response' })).toEqual({
         SAMLResponse: 'saml-response',
       });
 
-      expect(bodyValidator.validate({ SAMLResponse: 'saml-response', RelayState: '' })).toEqual({
+      expect(bodyValidator.parse({ SAMLResponse: 'saml-response', RelayState: '' })).toEqual({
         SAMLResponse: 'saml-response',
         RelayState: '',
       });
 
       expect(
-        bodyValidator.validate({ SAMLResponse: 'saml-response', RelayState: 'relay-state' })
+        bodyValidator.parse({ SAMLResponse: 'saml-response', RelayState: 'relay-state' })
       ).toEqual({ SAMLResponse: 'saml-response', RelayState: 'relay-state' });
 
-      expect(() => bodyValidator.validate({})).toThrowErrorMatchingInlineSnapshot(
-        `"[SAMLResponse]: expected value of type [string] but got [undefined]"`
-      );
+      expect(bodyValidator.safeParse({}).success).toBe(false);
 
-      expect(bodyValidator.validate({ SAMLResponse: 'saml-response', UnknownArg: 'arg' })).toEqual({
+      expect(bodyValidator.parse({ SAMLResponse: 'saml-response', UnknownArg: 'arg' })).toEqual({
         SAMLResponse: 'saml-response',
       });
     });

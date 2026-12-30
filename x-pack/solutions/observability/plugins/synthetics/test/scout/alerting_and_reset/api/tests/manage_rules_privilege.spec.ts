@@ -64,8 +64,7 @@ const postJson = (
   body: Record<string, unknown> = {}
 ) => apiClient.post(path, { headers, body, responseType: 'json' });
 
-// Failing: See https://github.com/elastic/kibana/issues/291346
-apiTest.describe.skip(
+apiTest.describe(
   'Synthetics manage rules privilege',
   {
     tag: [...tags.local.stateful.classic, ...tags.local.serverless.observability.complete],

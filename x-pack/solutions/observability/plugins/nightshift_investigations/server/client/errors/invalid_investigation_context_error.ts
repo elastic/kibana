@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { z } from '@kbn/zod/v4';
 
 /**
@@ -20,7 +21,12 @@ export class InvalidInvestigationContextError extends Error {
   public readonly issues: z.core.$ZodIssue[];
 
   constructor(subjectType: string, error: z.ZodError) {
-    super(`Invalid context for a ${subjectType} investigation: ${z.prettifyError(error)}`);
+    super(
+      i18n.translate('xpack.nightshiftInvestigations.errors.invalidInvestigationContext', {
+        defaultMessage: 'Invalid context for a {subjectType} investigation: {details}',
+        values: { subjectType, details: z.prettifyError(error) },
+      })
+    );
     this.name = 'InvalidInvestigationContextError';
     this.issues = error.issues;
   }

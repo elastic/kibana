@@ -7,9 +7,10 @@
 
 import type { SourceStatsView } from '../../../../../services/unit_stats_client/types';
 import type { StatsEntry } from '../../../../unit_stats/state_management/types';
+import { hasSourceAuthFailures } from '../../../../streams_layout/sources/source_failures';
 import type { SourceType } from '../../../../streams_layout/sources/types';
 
-export type SourceFlowStatus = 'live' | 'waiting' | 'unknown';
+export type SourceFlowStatus = 'live' | 'rejecting' | 'waiting' | 'unknown';
 
 /**
  * The source types that report metrics. They are the managed sources, served by the ingest
@@ -24,13 +25,14 @@ export const SOURCE_TYPES_WITH_STATS: ReadonlyArray<SourceType> = [
 
 /**
  * - `live`: the accepted rate is above 0.
- * - `waiting`: the result has no data, or the accepted rate is `null` or 0.
- * - `unknown`: nothing is known yet, or the request failed. The node shows no status, so a load
- *   or a failure never claims that the source is waiting for data.
+ * - `rejecting`: no item accepted, and a request failed authentication or authorization.
+ * - `waiting`: the result has no data, or no item accepted and no such failure. Throttled and
+ *   other failures do not count here.
+ * - `unknown`: nothing is known yet, the request failed, or a partial result is neither of the
+ *   above. The node shows no status, so a load or a failure never claims that it is waiting.
  *
  * The rate is an average over the whole window, so `live` means data arrived within the window,
- * not right now. The rate counts only accepted items, so a source that only gets refused or
- * failed items is `waiting`. A stale value keeps its last status.
+ * not right now. A stale value keeps its last status.
  */
 export const getSourceFlowStatus = (
   entry: StatsEntry<SourceStatsView> | undefined
@@ -43,8 +45,10 @@ export const getSourceFlowStatus = (
     case 'ready':
     case 'stale': {
       if (!entry.stats) return 'unknown';
-      const { acceptedRate } = entry.stats;
-      return acceptedRate !== null && acceptedRate > 0 ? 'live' : 'waiting';
+      const { acceptedRate, requests } = entry.stats;
+      if (acceptedRate !== null && acceptedRate > 0) return 'live';
+      if (hasSourceAuthFailures(requests.failed)) return 'rejecting';
+      return entry.error ? 'unknown' : 'waiting';
     }
     case 'loading':
     case 'error':

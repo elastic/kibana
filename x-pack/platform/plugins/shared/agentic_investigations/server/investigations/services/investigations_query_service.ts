@@ -22,6 +22,7 @@ import { INVESTIGATION_TEMPLATE_ID } from '../../../common/escalations/constants
 import type { InvestigationHypotheses } from '../../../common/hypotheses/hypotheses';
 import type { Impact } from '../../../common/impact/impact';
 import {
+  INVESTIGATION_ASSIGNEE_NONE,
   INVESTIGATION_SEVERITY_NONE,
   MAX_INVESTIGATION_CANDIDATES,
   MAX_INVESTIGATIONS_PAGE_SIZE,
@@ -105,13 +106,21 @@ export interface InvestigationsQueryServiceDeps {
 export class InvestigationsQueryService {
   constructor(private readonly deps: InvestigationsQueryServiceDeps) {}
 
-  async get(request: KibanaRequest, id: string): Promise<Investigation> {
+  private async getInvestigationConversation(request: KibanaRequest, id: string) {
     const client = await this.deps.getConversationClient(request);
     const conversation = await retryWhileShardUnavailable(() => client.get(id));
     if (conversation.template_id !== INVESTIGATION_TEMPLATE_ID) {
       throw new WrongTemplateError(id, INVESTIGATION_TEMPLATE_ID);
     }
+    return conversation;
+  }
 
+  async assertCanRead(request: KibanaRequest, id: string): Promise<void> {
+    await this.getInvestigationConversation(request, id);
+  }
+
+  async get(request: KibanaRequest, id: string): Promise<Investigation> {
+    const conversation = await this.getInvestigationConversation(request, id);
     const spaceId = this.deps.getSpaceId(request);
     const [subjects, impact, hypotheses, inProgress, proposals] = await Promise.all([
       this.deps.getSubjectsService().listByConversationIds([id], spaceId),
@@ -372,7 +381,7 @@ export class InvestigationsQueryService {
       );
     }
 
-    if (filters.entity !== undefined) {
+    if (filters.entity) {
       sets.push(
         await this.deps
           .getImpactService()
@@ -387,8 +396,8 @@ export class InvestigationsQueryService {
                   query: {
                     bool: {
                       should: [
-                        { term: { 'entities.id': filters.entity } },
-                        { term: { 'entities.name': filters.entity } },
+                        { terms: { 'entities.id': filters.entity } },
+                        { terms: { 'entities.name': filters.entity } },
                       ],
                       minimum_should_match: 1,
                     },
@@ -605,6 +614,9 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
       )
     );
   }
+  if (filters.assignee) {
+    clauses.push(nodeBuilder.or([...new Set(filters.assignee)].map(assigneeClause)));
+  }
   if (filters.created_after) {
     clauses.push(nodeTypes.function.buildNode('range', 'created_at', 'gte', filters.created_after));
   }
@@ -624,6 +636,23 @@ const buildSearchFilter = (filters: InvestigationFilters): KueryNode => {
   return nodeBuilder.and(clauses);
 };
 
+const assigneeClause = (uid: string): KueryNode => {
+  if (uid !== INVESTIGATION_ASSIGNEE_NONE) {
+    return nodeBuilder.is('metadata.assignees', uid);
+  }
+  return nodeTypes.function.buildNode(
+    'not',
+    nodeBuilder.is('metadata.assignees', nodeTypes.wildcard.buildNode('*'))
+  );
+};
+
+const isAssignedTo = (assignees: string[] | undefined, uid: string): boolean => {
+  if (uid === INVESTIGATION_ASSIGNEE_NONE) {
+    return !assignees?.length;
+  }
+  return assignees?.includes(uid) ?? false;
+};
+
 const matchesFilters = (
   conversation: ConversationSummary,
   filters: InvestigationFilters
@@ -639,6 +668,9 @@ const matchesFilters = (
     filters.severity &&
     !filters.severity.includes(metadata.severity ?? INVESTIGATION_SEVERITY_NONE)
   ) {
+    return false;
+  }
+  if (filters.assignee && !filters.assignee.some((uid) => isAssignedTo(metadata.assignees, uid))) {
     return false;
   }
   const createdAt = Date.parse(conversation.created_at);
@@ -674,10 +706,7 @@ const matchesFilters = (
 const compareConversations =
   (field: ListInvestigationsQuery['sort_field'], order: ListInvestigationsQuery['sort_order']) =>
   (a: ConversationSummary, b: ConversationSummary): number => {
-    const primary =
-      field === 'severity'
-        ? severityRank(a) - severityRank(b)
-        : Date.parse(a[field]) - Date.parse(b[field]);
+    const primary = comparePrimary(field, a, b);
     const ordered = order === 'asc' ? primary : -primary;
     if (ordered !== 0) {
       return ordered;
@@ -685,6 +714,28 @@ const compareConversations =
     // Stable across pages: most recently updated first, then by id.
     return Date.parse(b.updated_at) - Date.parse(a.updated_at) || a.id.localeCompare(b.id);
   };
+
+const titleCollator = new Intl.Collator('en', { sensitivity: 'accent' });
+
+const comparePrimary = (
+  field: ListInvestigationsQuery['sort_field'],
+  a: ConversationSummary,
+  b: ConversationSummary
+): number => {
+  switch (field) {
+    case 'severity':
+      return severityRank(a) - severityRank(b);
+    case 'title':
+      return titleCollator.compare(a.title, b.title);
+    case 'created_at':
+    case 'updated_at':
+      return Date.parse(a[field]) - Date.parse(b[field]);
+    default: {
+      const unhandled: never = field;
+      return unhandled;
+    }
+  }
+};
 
 const severityRank = (conversation: ConversationSummary): number => {
   const { severity } = toMetadata(conversation.metadata);

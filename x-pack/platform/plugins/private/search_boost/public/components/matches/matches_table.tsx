@@ -114,6 +114,16 @@ export const MatchesTable = ({
   isOutrankingComputed = false,
 }: MatchesTableProps) => {
   const labels = MATCHES_LABELS[type];
+  const sorting = useMemo(
+    () => ({
+      fields: [
+        { field: 'title', name: labels.name },
+        ...(type === 'data_streams' ? [{ field: 'retentionOrder', name: RETENTION_COLUMN }] : []),
+        { field: 'storageSizeInBytes', name: STORAGE_SIZE_LABEL },
+      ],
+    }),
+    [labels.name, type]
+  );
   const isWide = useIsWithinMinBreakpoint('l');
 
   const { items, itemsById, hasOutranked, largestBytes } = useMemo(
@@ -134,6 +144,7 @@ export const MatchesTable = ({
       labels={labels.list}
       matches={matchesMatch}
       fields={FIELDS}
+      sorting={sorting}
     >
       <RowStatusesProvider value={getRowStatuses}>
         <ListLayout
@@ -194,7 +205,6 @@ export const MatchesTable = ({
                 id="retentionOrder"
                 name={RETENTION_COLUMN}
                 width="10em"
-                sortable
                 render={(item) => <RetentionValue retention={getMatch(item)?.retention} />}
               />
             )}
@@ -202,7 +212,6 @@ export const MatchesTable = ({
               id="storageSizeInBytes"
               name={STORAGE_SIZE_LABEL}
               width={isWide ? '16em' : '8em'}
-              sortable
               render={(item) => {
                 const match = getMatch(item);
                 return (

@@ -11,6 +11,7 @@ import { ToolingLog } from '@kbn/tooling-log';
 import type { EsTestCluster } from '@kbn/test';
 import { createTestEsCluster } from '@kbn/test';
 import type { MappingsDefinition } from '@kbn/es-mappings';
+import { MAX_REASON_TEMPLATE_LENGTH } from '@kbn/alerting-v2-schemas';
 import { getAlertEventsResourceDefinition } from '../../../../resources/datastreams/alert_events';
 import { getAlertActionsResourceDefinition } from '../../../../resources/datastreams/alert_actions';
 import { getIngestTimestampPipeline } from '../../../../resources/datastreams/ingest_timestamp_pipeline';
@@ -48,6 +49,16 @@ const v7Definition: ResourceDefinition = {
   ...currentDefinition,
   version: 7,
   mappings: v7Mappings,
+};
+
+// v11 mapped `reason` as a plain keyword, without the `text` sub-field and the `ignore_above`.
+const v11Definition: ResourceDefinition = {
+  ...currentDefinition,
+  version: 11,
+  mappings: {
+    ...currentDefinition.mappings,
+    properties: { ...currentDefinition.mappings.properties, reason: { type: 'keyword' } },
+  },
 };
 
 describe('DatastreamInitializer .rule-events (integration)', () => {
@@ -117,7 +128,11 @@ describe('DatastreamInitializer .rule-events (integration)', () => {
           tags: { type: 'keyword', ignore_above: 128 },
         },
       },
-      reason: { type: 'keyword' },
+      reason: {
+        type: 'keyword',
+        ignore_above: MAX_REASON_TEMPLATE_LENGTH,
+        fields: { text: { type: 'text' } },
+      },
     });
   };
 
@@ -234,6 +249,64 @@ describe('DatastreamInitializer .rule-events (integration)', () => {
       ['active', 1, 2, 'alert-1'],
       ['inactive', null, 1, 'alert-2'],
     ]);
+  });
+
+  it('finds a reason by its words through reason.text and reads it back in full through ES|QL', async () => {
+    await initialize(currentDefinition);
+
+    const longReason = 'x'.repeat(MAX_REASON_TEMPLATE_LENGTH);
+    await writeDocument('short-reason', {
+      '@timestamp': '2026-01-01T00:00:00.000Z',
+      type: 'alert',
+      reason: 'Average flight delay is 47 min',
+      space_id: 'default',
+    });
+    await writeDocument('long-reason', {
+      '@timestamp': '2026-01-01T00:01:00.000Z',
+      type: 'alert',
+      reason: longReason,
+      space_id: 'default',
+    });
+
+    const esClient = esServer.getClient();
+    const byWord = await esClient.search({
+      index: TEST_DATA_STREAM,
+      query: { match: { 'reason.text': 'delay' } },
+    });
+    expect(byWord.hits.hits.map(({ _id }) => _id)).toEqual(['short-reason']);
+
+    // The keyword only matches the whole value, so a single word finds nothing.
+    const byWordOnKeyword = await esClient.search({
+      index: TEST_DATA_STREAM,
+      query: { term: { reason: 'delay' } },
+    });
+    expect(byWordOnKeyword.hits.hits).toHaveLength(0);
+
+    const { values: matched } = await esClient.esql.query({
+      query: `FROM ${TEST_DATA_STREAM} | WHERE MATCH(reason.text, "delay") | KEEP reason`,
+    });
+    expect(matched).toEqual([['Average flight delay is 47 min']]);
+
+    // A reason of the maximum length is still indexed in the keyword, so ES|QL reads it in full.
+    const { values: latest } = await esClient.esql.query({
+      query: `FROM ${TEST_DATA_STREAM} | STATS reason = LAST(reason, @timestamp)`,
+    });
+    expect(latest).toEqual([[longReason]]);
+  });
+
+  it('adds the reason sub-field to an existing data stream from the previous mapping, keeping its documents', async () => {
+    await initialize(v11Definition);
+    await writeDocument('v11-doc', {
+      reason: 'Average flight delay is 47 min',
+      space_id: 'default',
+    });
+
+    await initialize(currentDefinition);
+
+    expect(await getIndexTemplateVersion()).toBe(currentDefinition.version);
+    await expectCurrentMapping();
+    expect(await countDocuments()).toBe(1);
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it('keeps the documents of an existing data stream on restart', async () => {

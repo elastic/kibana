@@ -20,7 +20,6 @@ dependsOn:
   - '@kbn/content-list-common'
   - '@kbn/expressions-plugin'
   - '@kbn/saved-objects-management-plugin'
-  - '@kbn/telemetry-plugin'
   - '@kbn/usage-collection-plugin'
   - '@kbn/analytics-ftr-helpers-plugin'
   - '@kbn/analytics-plugin-a-plugin'
@@ -75,8 +74,6 @@ tags:
 fileGroups:
   src:
     - '**/*'
-    - api_integration/apis/telemetry/fixtures/*.json
-    - api_integration/apis/telemetry/fixtures/*.json
     - '!target/**/*'
     - '!*/plugins/**/*'
     - '!plugins/**/*'

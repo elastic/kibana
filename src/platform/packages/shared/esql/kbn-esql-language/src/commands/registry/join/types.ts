@@ -68,7 +68,7 @@ export type JoinStaticPosition =
  * type
  * ```
  */
-export type JoinPosition = JoinStaticPosition | 'on_expression';
+type JoinPosition = JoinStaticPosition | 'on_expression';
 
 /**
  * Details about the position of the caret in the JOIN command.

@@ -30,7 +30,6 @@ const learnsDescription = i18n.translate(
 const renderRows = ({
   facts,
   entitiesSwitchLabel,
-  entitiesDescription,
   renderEntitiesSwitch,
   entityTypes,
   relationshipTypes,
@@ -40,7 +39,7 @@ const renderRows = ({
       {facts}
     </SettingsRow>
     <EuiHorizontalRule margin="m" />
-    <SettingsRow title={entitiesSwitchLabel} description={entitiesDescription}>
+    <SettingsRow title={entitiesSwitchLabel}>
       {renderEntitiesSwitch({ showLabel: false })}
       {entityTypes && (
         <>
@@ -63,6 +62,7 @@ interface DreamingLearnsRowsProps {
   draft: DreamingConfigDraft | undefined;
   onChange: (draft: DreamingConfigDraft) => void;
   suggestedEntities?: DreamingEntities;
+  isDisabled?: boolean;
 }
 
 /** The dreaming config editor laid out as settings rows: what dreaming learns, then entities. */
@@ -70,6 +70,7 @@ export const DreamingLearnsRows = ({
   draft,
   onChange,
   suggestedEntities,
+  isDisabled = false,
 }: DreamingLearnsRowsProps) => {
   if (!draft) {
     return (
@@ -83,6 +84,7 @@ export const DreamingLearnsRows = ({
     <DreamingConfigEditor
       draft={draft}
       onChange={onChange}
+      isDisabled={isDisabled}
       renderLayout={renderRows}
       {...(suggestedEntities && { suggestedEntities })}
     />

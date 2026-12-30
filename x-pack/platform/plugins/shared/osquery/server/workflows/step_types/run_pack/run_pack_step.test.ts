@@ -10,6 +10,8 @@ import { OSQUERY_MAX_AGENTS_HEADER } from '../../../../common/constants';
 import {
   DEADLINE_READ_GRACE_POLLS,
   OUTPUT_BUDGET_BYTES,
+  RESULTS_GRACE_MS,
+  RESULTS_GRACE_POLL_MS,
   RESULTS_SETTLE_POLLS,
   TARGET_AGENT_LIMIT,
 } from '../../../../common/workflows/contract/budget';
@@ -125,6 +127,8 @@ const poll = (routes: Routes, state: Record<string, unknown> = {}) =>
   );
 
 const pastDeadline = () => new Date(Date.now() - 1000).toISOString();
+/** Past the post-deadline wait for result documents, so rows are read at once. */
+const pastGrace = () => new Date(Date.now() - RESULTS_GRACE_MS - 1000).toISOString();
 
 describe('osquery.runPack step', () => {
   describe('start', () => {
@@ -587,20 +591,127 @@ describe('osquery.runPack step', () => {
       expect(output.error_code).toBeUndefined();
     });
 
+    it('reports a query read after the budget cut as truncated, not incomplete', async () => {
+      const fat = {
+        _source: { agent: { id: 'agent-1' }, osquery: { blob: 'x'.repeat(1024 * 1024) } },
+      };
+      const edges = Array.from({ length: 5 }, () => fat);
+      const third = jest.fn(() => ({ data: { edges, total: 5 } }));
+      const { output } = (await poll(
+        {
+          [DETAILS]: () => ({
+            data: {
+              queries: [
+                counters('qa-cron', { docs: 5 }),
+                counters('qa-launchd', { docs: 5 }),
+                counters('qa-third', { docs: 5 }),
+              ],
+            },
+          }),
+          [resultsFor('qa-cron')]: () => ({ data: { edges, total: 5 } }),
+          [resultsFor('qa-launchd')]: () => ({ data: { edges, total: 5 } }),
+          [resultsFor('qa-third')]: third,
+        },
+        {
+          deadline: pastGrace(),
+          queries: [
+            ...baseState.queries,
+            { query_id: 'third', action_id: 'qa-third', ecs_keys: [] },
+          ],
+        }
+      )) as { output: Record<string, any> };
+
+      // The second query hits the budget; the third is not read at all.
+      expect(output.queries.map((q: any) => q.rows.length)).toEqual([5, 2, 0]);
+      expect(output.queries.map((q: any) => q.truncated)).toEqual([false, true, true]);
+      expect(output.queries.map((q: any) => q.status)).toEqual(['success', 'success', 'success']);
+      expect(third).not.toHaveBeenCalled();
+      expect(output.status).toBe('success');
+      expect(output.error_code).toBeUndefined();
+    });
+
     it('lifts RESULTS_UNREADABLE to the top level and strips the internal flag', async () => {
       const { output } = (await poll(
         {
           [DETAILS]: twoQueries({ docs: 20 }, { docs: 0 }),
           [resultsFor('qa-cron')]: () => apiError(500),
         },
-        { deadline: pastDeadline() }
+        { deadline: pastGrace() }
       )) as { output: Record<string, any> };
 
-      expect(output).toMatchObject({ status: 'success', error_code: 'RESULTS_UNREADABLE' });
-      expect(output.queries[0]).toMatchObject({ rows: [], row_count: 20, truncated: true });
+      expect(output).toMatchObject({ status: 'partial', error_code: 'RESULTS_UNREADABLE' });
+      expect(output.queries[0]).toMatchObject({
+        status: 'partial',
+        rows: [],
+        row_count: 20,
+        truncated: true,
+      });
       for (const query of output.queries) {
         expect(query).not.toHaveProperty('results_unreadable');
       }
+    });
+
+    it('judges each query on its own: one with missing rows makes the pack partial', async () => {
+      const { output } = (await poll(
+        {
+          [DETAILS]: twoQueries({ docs: 20 }, { docs: 3 }),
+          // The first query's rows never became searchable; the second one's did.
+          [resultsFor('qa-cron')]: () => ({ data: { edges: [] } }),
+          [resultsFor('qa-launchd')]: resultsRoute(3),
+        },
+        { deadline: pastGrace() }
+      )) as { output: Record<string, any> };
+
+      expect(output).toMatchObject({ status: 'partial', error_code: 'RESULTS_UNREADABLE' });
+      expect(output.queries.map((q: any) => q.status)).toEqual(['partial', 'success']);
+      expect(output.queries[0].rows).toEqual([]);
+      expect(output.queries[1].rows).toHaveLength(3);
+    });
+
+    it('passes nextPollDelayMs on while waiting for result documents inside the grace', async () => {
+      const result = await poll(
+        {
+          [DETAILS]: twoQueries({ docs: 5 }, { docs: 0 }),
+          [resultsFor('qa-cron')]: resultsRoute(0),
+        },
+        { deadline: pastDeadline() }
+      );
+
+      expect(result).toEqual({
+        state: expect.any(Object),
+        nextPollDelayMs: RESULTS_GRACE_POLL_MS,
+      });
+    });
+
+    it('asks for a poll just past the deadline while agents are still pending', async () => {
+      const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(Date.now());
+      const result = await poll(
+        { [DETAILS]: twoQueries({ docs: 0, pending: 1, responded: 0 }, { docs: 0 }) },
+        { deadline: new Date(Date.now() + 2000).toISOString() }
+      );
+
+      nowSpy.mockRestore();
+
+      expect(result).toEqual({ state: expect.any(Object), nextPollDelayMs: 2250 });
+    });
+
+    it('reads the rows that exist for a query whose searchable count stalled', async () => {
+      const { output } = (await poll(
+        {
+          [DETAILS]: twoQueries({ docs: 20 }, { docs: 0 }),
+          [resultsFor('qa-cron')]: resultsRoute(5),
+        },
+        {
+          deadline: pastDeadline(),
+          queries: [
+            { ...baseState.queries[0], indexed: 5, stalled_polls: 2 },
+            baseState.queries[1],
+          ],
+        }
+      )) as { output: Record<string, any> };
+
+      expect(output).toMatchObject({ status: 'partial', error_code: 'RESULTS_UNREADABLE' });
+      expect(output.queries[0].rows).toHaveLength(5);
     });
 
     it.each([401, 403])(
@@ -642,6 +753,7 @@ describe('osquery.runPack step', () => {
         { deadline: pastDeadline() }
       )) as { state: { deadline_read_failures?: number } };
       expect(first.state.deadline_read_failures).toBe(1);
+      expect(first).not.toHaveProperty('nextPollDelayMs');
 
       const last = (await poll(
         { [DETAILS]: () => apiError(500) },

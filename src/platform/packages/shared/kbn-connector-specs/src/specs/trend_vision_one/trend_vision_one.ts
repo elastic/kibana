@@ -46,7 +46,7 @@ export const TrendVisionOne: ConnectorSpec = {
     // the actions plugin enforces is gold; raise this only, never lower it below gold.
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
-    supportedFeatureIds: ['agentBuilder'],
+    supportedFeatureIds: ['workflows', 'agentBuilder'],
     docsUrl:
       'https://www.elastic.co/docs/reference/kibana/connectors-kibana/trend-vision-one-action-type',
   },

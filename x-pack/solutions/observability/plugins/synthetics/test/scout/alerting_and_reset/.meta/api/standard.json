@@ -154,8 +154,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/enable_default_alerting.spec.ts",
-        "line": 140,
-        "column": 20
+        "line": 147,
+        "column": 14
       }
     },
     {
@@ -168,8 +168,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/enable_default_alerting.spec.ts",
-        "line": 149,
-        "column": 20
+        "line": 156,
+        "column": 14
       }
     },
     {
@@ -182,8 +182,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/enable_default_alerting.spec.ts",
-        "line": 160,
-        "column": 25
+        "line": 168,
+        "column": 81
       }
     },
     {
@@ -196,8 +196,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/enable_default_alerting.spec.ts",
-        "line": 177,
-        "column": 16
+        "line": 185,
+        "column": 7
       }
     },
     {
@@ -210,8 +210,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/enable_default_alerting.spec.ts",
-        "line": 235,
-        "column": 6
+        "line": 242,
+        "column": 11
       }
     },
     {
@@ -413,7 +413,7 @@
     {
       "id": "ab73d14a87a24d3-2a45512b10497e8",
       "title": "Synthetics manage rules privilege does not let a read-only user create a rule",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
@@ -421,13 +421,13 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/manage_rules_privilege.spec.ts",
         "line": 102,
-        "column": 27
+        "column": 14
       }
     },
     {
       "id": "ab73d14a87a24d3-eb10c137e1bb265",
       "title": "Synthetics manage rules privilege lets a read user with can_manage_rules manage a rule",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
@@ -435,41 +435,41 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/manage_rules_privilege.spec.ts",
         "line": 105,
-        "column": 37
+        "column": 27
       }
     },
     {
       "id": "ab73d14a87a24d3-00fbde421470293",
       "title": "Synthetics manage rules privilege does not let a read user with can_manage_rules write monitors, settings, params, or private locations",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/manage_rules_privilege.spec.ts",
-        "line": 169,
-        "column": 28
+        "line": 168,
+        "column": 58
       }
     },
     {
       "id": "ab73d14a87a24d3-341aea6a7844c49",
       "title": "Synthetics manage rules privilege does not let a read-only user enable or update default alerting",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/manage_rules_privilege.spec.ts",
-        "line": 206,
-        "column": 6
+        "line": 208,
+        "column": 7
       }
     },
     {
       "id": "ab73d14a87a24d3-6de230ddfe36819",
       "title": "Synthetics manage rules privilege lets a read user with can_manage_rules enable default alerting",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
@@ -477,13 +477,13 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/manage_rules_privilege.spec.ts",
         "line": 230,
-        "column": 10
+        "column": 26
       }
     },
     {
       "id": "ab73d14a87a24d3-8744401896c479b",
       "title": "Synthetics manage rules privilege does not let a read-only user inspect status or TLS rules",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
@@ -491,13 +491,13 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/manage_rules_privilege.spec.ts",
         "line": 240,
-        "column": 7
+        "column": 16
       }
     },
     {
       "id": "ab73d14a87a24d3-5fbc0194638957c",
       "title": "Synthetics manage rules privilege lets a read user with can_manage_rules inspect status and TLS rules",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
@@ -505,27 +505,27 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/manage_rules_privilege.spec.ts",
         "line": 253,
-        "column": 27
+        "column": 14
       }
     },
     {
       "id": "ab73d14a87a24d3-0d121d36a5033e6",
       "title": "Synthetics manage rules privilege keeps rule management available to all users",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/manage_rules_privilege.spec.ts",
-        "line": 261,
-        "column": 78
+        "line": 260,
+        "column": 94
       }
     },
     {
       "id": "ab73d14a87a24d3-fc6ea4cbb43447f",
       "title": "Synthetics manage rules privilege keeps rule management available to minimal_all users",
-      "expectedStatus": "skipped",
+      "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
         "@local-serverless-observability_complete"
@@ -533,7 +533,7 @@
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/alerting_and_reset/api/tests/manage_rules_privilege.spec.ts",
         "line": 270,
-        "column": 27
+        "column": 14
       }
     },
     {

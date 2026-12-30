@@ -63,9 +63,9 @@ describe('useQueryParam', () => {
     expect(push).toHaveBeenCalledWith(expect.objectContaining({ search: 'rangeFrom=now-15m' }));
   });
 
-  it("reads the mobile page's filters from the application's route", () => {
-    mockRoute({ release: '2.0.0' });
-    expect(renderHook(() => useQueryParam('release')).result.current.value).toBe('2.0.0');
+  it("reads the mobile page's params from the application's route", () => {
+    mockRoute({ compare: 'true' });
+    expect(renderHook(() => useQueryParam('compare')).result.current.value).toBe('true');
     expect(useDigitalExperienceParams).toHaveBeenCalledWith('/{serviceName}');
   });
 });

@@ -94,6 +94,7 @@ async function unmuteAllWithOCC(context: RulesClientContext, params: UnmuteAllRu
     await context.alertsService?.unmuteAllAlerts({
       ruleId: id,
       indices,
+      spaceId: context.spaceId,
       logger: context.logger,
     });
   }

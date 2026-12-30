@@ -7,6 +7,7 @@
 
 import { notFound } from '@hapi/boom';
 import { z, lazySchema } from '@kbn/zod/v4';
+import { getDecisionTreesNotEnabledMessage } from './error_messages';
 import { WIKI_PAGE_STATUSES } from '../../common/wiki';
 import type { DecisionTreeStats, DecisionTreeSummary } from '../../common/decision_trees';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
@@ -50,7 +51,7 @@ export const listDecisionTreesRoute = createNightshiftInvestigationsServerRoute(
     })
   ),
   handler: async ({ request, params, getDecisionTreeStore, isDecisionTreesEnabled }) => {
-    if (!isDecisionTreesEnabled()) throw notFound('Decision trees are not enabled');
+    if (!isDecisionTreesEnabled()) throw notFound(getDecisionTreesNotEnabledMessage());
 
     const all = await getDecisionTreeStore(request).list();
     const status = params.query?.status;

@@ -753,6 +753,7 @@
               "read:folder:confluence": "View folders and their properties.",
               "read:hierarchical-content:confluence": "View children and descendants in the content tree.",
               "read:page:confluence": "View pages and blogposts and their properties.",
+              "read:slide:confluence": "View slide data, such as its content id and title.",
               "read:space:confluence": "View spaces and their properties.",
               "read:task:confluence": "View tasks.",
               "read:whiteboard:confluence": "View whiteboards and their properties.",
@@ -763,6 +764,7 @@
               "write:embed:confluence": "Create and update Smart Links in the content tree and their properties.",
               "write:folder:confluence": "Create and update folders and their properties.",
               "write:page:confluence": "Create and update pages and blog posts and their properties.",
+              "write:slide:confluence": "Create and update slides.",
               "write:space:confluence": "Create and update spaces and their properties.",
               "write:whiteboard:confluence": "Create and update whiteboards and their properties."
             },

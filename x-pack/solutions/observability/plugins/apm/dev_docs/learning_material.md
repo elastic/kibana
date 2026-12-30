@@ -1,6 +1,6 @@
 # Suggested reading and learning material
 
-The following list outlines recommened materials for new-comers to APM UI.
+The following list outlines recommended materials for new-comers to APM UI.
 
 ### Elasticsearch
  - [What is Elasticsearch?](https://www.elastic.co/guide/en/elasticsearch/reference/current/elasticsearch-intro.html)

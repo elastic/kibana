@@ -22,12 +22,12 @@ const MAX_SUMMARIES_PER_HOUR = 500;
 /** Core retries its setup without end while the cluster is busy, and a tick awaits the write. */
 const WRITE_TIMEOUT_MS = 10_000;
 
-/** The fields of a run summary health reads; the rest, unbounded `notes` above all, stay in Elasticsearch. */
+/** The fields of a run summary health reads; the rest stay in Elasticsearch. */
 export type HealthRunSummary = Pick<
   RunSummary,
   '@timestamp' | 'started_at' | 'status' | 'error' | 'events'
 > & {
-  strategies: Array<Pick<StrategyRunSummary, 'id' | 'signals' | 'error'>>;
+  strategies: Array<Pick<StrategyRunSummary, 'id' | 'signals' | 'error' | 'notes'>>;
 };
 
 const HEALTH_FIELDS = [
@@ -39,6 +39,8 @@ const HEALTH_FIELDS = [
   'strategies.id',
   'strategies.signals',
   'strategies.error',
+  // Each strategy's health shows its last run's notes.
+  'strategies.notes',
 ];
 
 /** What health reads: the last hour of runs and the day's sums. */

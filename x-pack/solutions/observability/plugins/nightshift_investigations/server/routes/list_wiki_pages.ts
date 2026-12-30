@@ -7,6 +7,7 @@
 
 import { notFound } from '@hapi/boom';
 import { z, lazySchema } from '@kbn/zod/v4';
+import { getWikiNotEnabledMessage } from './error_messages';
 import { WIKI_ENTITY_TYPES, WIKI_PAGE_STATUSES } from '../../common/wiki';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
 
@@ -32,7 +33,7 @@ export const listWikiPagesRoute = createNightshiftInvestigationsServerRoute({
     })
   ),
   handler: async ({ request, params, getWikiPageStore, isWikiEnabled }) => {
-    if (!isWikiEnabled()) throw notFound('Wiki is not enabled');
+    if (!isWikiEnabled()) throw notFound(getWikiNotEnabledMessage());
 
     const store = getWikiPageStore(request);
     return store.list({

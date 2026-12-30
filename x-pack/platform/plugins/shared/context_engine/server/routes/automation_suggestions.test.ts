@@ -97,7 +97,6 @@ describe('automation suggestion routes', () => {
     registerAutomationSuggestionRoutes({
       router,
       getAiIndexService: () => aiIndexService as unknown as AiIndexService,
-      getSpaces: async () => undefined,
       getSecurity: async () => security,
       getWorkflows,
     });

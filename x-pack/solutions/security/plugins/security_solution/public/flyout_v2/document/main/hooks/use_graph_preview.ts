@@ -69,8 +69,7 @@ const hasEuidIdentity = (
 
 /**
  * Derives graph preview parameters from a `DataTableRecord`. Used by the Flyout v2
- * graph preview and by legacy expandable-flyout graph surfaces (which build a `hit`
- * from their document context).
+ * graph preview and graph tool.
  */
 export const useGraphPreview = ({ hit }: UseGraphPreviewParams): UseGraphPreviewResult => {
   const getFieldsData = (field: string) => hit.flattened[field];

@@ -22,8 +22,13 @@ import {
   EuiText,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { AMAZON_S3_LABEL } from './destination_type_config';
-import type { DestinationCreationFormData, S3DestinationFormData, S3FieldsErrors } from './types';
+import { getDestinationTypeIcon, getDestinationTypeLabel } from './destination_type_config';
+import type {
+  DestinationCreationFormData,
+  DestinationType,
+  S3DestinationFormData,
+  S3FieldsErrors,
+} from './types';
 
 type S3Field = keyof S3DestinationFormData;
 
@@ -32,19 +37,20 @@ interface S3FieldsProps {
   disabled: boolean;
 }
 
-const PROVIDER_OPTIONS: Array<EuiSuperSelectOption<string>> = [
-  {
-    value: 's3',
-    inputDisplay: (
-      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-        <EuiFlexItem grow={false}>
-          <EuiIcon type="logoAWS" aria-hidden={true} />
-        </EuiFlexItem>
-        <EuiFlexItem>{AMAZON_S3_LABEL}</EuiFlexItem>
-      </EuiFlexGroup>
-    ),
-  },
-];
+/** The storage providers the form offers. Each shows the icon and the label of its destination type. */
+const PROVIDER_TYPES: readonly DestinationType[] = ['s3'];
+
+const PROVIDER_OPTIONS: Array<EuiSuperSelectOption<string>> = PROVIDER_TYPES.map((type) => ({
+  value: type,
+  inputDisplay: (
+    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+      <EuiFlexItem grow={false}>
+        <EuiIcon type={getDestinationTypeIcon(type)} aria-hidden={true} />
+      </EuiFlexItem>
+      <EuiFlexItem>{getDestinationTypeLabel(type)}</EuiFlexItem>
+    </EuiFlexGroup>
+  ),
+}));
 
 const OPTIONAL_LABEL = i18n.translate('xpack.streams.destinations.s3OptionalLabel', {
   defaultMessage: 'Optional',

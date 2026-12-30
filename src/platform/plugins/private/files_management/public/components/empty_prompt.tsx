@@ -9,12 +9,12 @@
 
 import type { FunctionComponent } from 'react';
 import React from 'react';
-import { EuiEmptyPrompt } from '@elastic/eui';
+import { ContentListEmptyState } from '@kbn/content-list';
 import { i18nTexts } from '../i18n_texts';
 
 export const EmptyPrompt: FunctionComponent = () => {
   return (
-    <EuiEmptyPrompt
+    <ContentListEmptyState
       title={<h3>{i18nTexts.emptyPromptTitle}</h3>}
       body={i18nTexts.emptyPromptDescription}
     />

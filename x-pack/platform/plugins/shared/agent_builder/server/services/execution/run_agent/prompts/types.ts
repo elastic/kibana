@@ -61,6 +61,8 @@ export interface PromptFactoryParams {
   connectorsAssigned: boolean;
   /** Whether `sml_search` is among the run's static tools. */
   smlSearchSelected: boolean;
+  /** Whether this run offers memory tools (`recall` is registered). Gates the AI INDICES section. */
+  memoryToolsEnabled: boolean;
 }
 
 export interface HandoverParams {

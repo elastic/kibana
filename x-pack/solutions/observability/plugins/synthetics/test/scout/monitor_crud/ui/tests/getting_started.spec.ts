@@ -10,9 +10,10 @@ import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../../../common/ui/fixtures';
 
 // Failing: See https://github.com/elastic/kibana/issues/302135
+// The getting-started flow requires an empty monitor list and clears shared resources.
 test.describe.skip(
   'GettingStarted',
-  { tag: [...tags.stateful.classic, ...tags.serverless.observability.complete] },
+  { tag: [...tags.local.stateful.classic, ...tags.local.serverless.observability.complete] },
   () => {
     let locationLabel: string;
 

@@ -13,6 +13,7 @@ import * as stories from './error_group_list.stories';
 
 // Mock the usePerformanceContext hook
 jest.mock('@kbn/ebt-tools/react', () => ({
+  ...jest.requireActual('@kbn/ebt-tools/react'),
   usePerformanceContext: () => ({
     onPageReady: jest.fn(),
   }),

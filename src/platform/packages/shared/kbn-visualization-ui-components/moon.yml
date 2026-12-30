@@ -21,7 +21,6 @@ dependsOn:
   - '@kbn/utility-types'
   - '@kbn/es-query'
   - '@kbn/core-http-browser'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/data-views-plugin'
   - '@kbn/data-plugin'
   - '@kbn/core-ui-settings-browser'
@@ -36,6 +35,7 @@ dependsOn:
   - '@kbn/shared-ux-button-toolbar'
   - '@kbn/kql'
   - '@kbn/chart-icons'
+  - '@kbn/kibana-utils-browser'
 tags:
   - shared-browser
   - package

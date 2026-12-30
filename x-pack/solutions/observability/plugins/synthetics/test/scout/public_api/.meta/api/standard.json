@@ -952,8 +952,22 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/sync_global_params_for_filtered_monitors.spec.ts",
-        "line": 65,
+        "line": 74,
         "column": 55
+      }
+    },
+    {
+      "id": "8046d7855afb1d3-6f0d66f752ecc49",
+      "title": "SyncGlobalParamsForFilteredMonitors keeps resolving the monitor's own params when a global param change re-syncs its policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/public_api/api/tests/sync_global_params_for_filtered_monitors.spec.ts",
+        "line": 153,
+        "column": 16
       }
     },
     {

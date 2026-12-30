@@ -42,7 +42,7 @@ import type {
   PointInTimeEventAnnotationConfig,
 } from '@kbn/event-annotation-common';
 import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import { createMockedIndexPattern } from '../../datasources/form_based/mocks';
 import { createMockDataViewsState } from '../../data_views_service/mocks';
 import { unifiedSearchPluginMock } from '@kbn/unified-search-plugin/public/mocks';
@@ -3622,7 +3622,7 @@ describe('xy_visualization', () => {
           expect(errors![0]).toEqual(
             expect.objectContaining({
               shortMessage: expect.stringContaining(
-                'Expected "(", "{", value, whitespace but """ found.'
+                'Expected "(", "{", NOT, value, whitespace but """ found.'
               ),
             })
           );
@@ -4772,7 +4772,7 @@ describe('xy_visualization', () => {
       (state.layers[0] as XYDataLayerConfig).colorMapping = DEFAULT_COLOR_MAPPING_CONFIG;
       const newState = xyVisualization.switchVisualizationType!('line', state);
       expect((newState.layers[0] as XYDataLayerConfig).colorMapping?.paletteId).toEqual(
-        KbnPalette.ElasticLineOptimized
+        KbnPalette.ElasticLines
       );
     });
 
@@ -4781,7 +4781,7 @@ describe('xy_visualization', () => {
       (state.layers[0] as XYDataLayerConfig).seriesType = 'line';
       (state.layers[0] as XYDataLayerConfig).colorMapping = {
         ...DEFAULT_COLOR_MAPPING_CONFIG,
-        paletteId: KbnPalette.ElasticLineOptimized,
+        paletteId: KbnPalette.ElasticLines,
       };
       const newState = xyVisualization.switchVisualizationType!('bar', state);
       expect((newState.layers[0] as XYDataLayerConfig).colorMapping?.paletteId).toEqual(

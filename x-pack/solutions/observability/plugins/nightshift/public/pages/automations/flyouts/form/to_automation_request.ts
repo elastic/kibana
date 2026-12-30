@@ -37,6 +37,12 @@ const toTriggerRow = (
         : {}),
     };
   }
+  if (trigger.kind === 'significant_event') {
+    return {
+      kind: trigger.kind,
+      ...(trigger.severities.length ? { severities: trigger.severities } : {}),
+    };
+  }
   if (isSlackTrigger(trigger)) {
     const messageFilter = trigger.messageFilter.trim();
     return {
@@ -46,6 +52,9 @@ const toTriggerRow = (
       ...(trigger.users.length ? { users: trigger.users } : {}),
       ...(trigger.bots.length ? { bots: trigger.bots } : {}),
       ...(messageFilter ? { messageFilter } : {}),
+      ...(messageFilter && trigger.messageFilterRegex
+        ? { messageFilterMatchMode: 'regex' as const }
+        : {}),
     };
   }
   return {

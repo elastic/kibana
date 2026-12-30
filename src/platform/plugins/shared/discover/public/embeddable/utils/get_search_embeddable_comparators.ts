@@ -13,8 +13,7 @@ import type {
   DiscoverSessionApiEmbeddableTab,
 } from '@kbn/as-code-discover-schema';
 import type { StateComparators } from '@kbn/presentation-publishing';
-import { isEqual, isUndefined, omitBy } from 'lodash';
-import { areTableSettingOverridesEqual } from './panel_tab';
+import { arePanelTabsEqual, areTableSettingOverridesEqual } from './panel_tab';
 
 export function getDiscoverSessionEmbeddableComparators(
   isByValue: boolean,
@@ -28,9 +27,7 @@ export function getDiscoverSessionEmbeddableComparators(
         tabs: (prev, next) => {
           if (prev == null || next == null) return prev == null && next == null;
           if (prev.length !== next.length) return false;
-          return prev.every((tab, i) =>
-            isEqual(omitBy(prev[i], isUndefined), omitBy(next[i], isUndefined))
-          );
+          return prev.every((tab, i) => arePanelTabsEqual(tab, next[i]));
         },
       }
     : {

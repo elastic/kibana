@@ -25,3 +25,5 @@ export const ES_ARCHIVES = {
 export const KBN_ARCHIVES = {
   maps: 'x-pack/platform/test/functional/fixtures/kbn_archives/maps.json',
 };
+
+export const MAPS_API_PATH = 'internal/maps/map';

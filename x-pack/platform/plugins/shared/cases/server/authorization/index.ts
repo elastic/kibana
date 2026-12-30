@@ -412,6 +412,14 @@ export const Operations: Record<ReadOperations | WriteOperations, OperationDetai
     docType: 'user actions',
     savedObjectType: CASE_USER_ACTION_SAVED_OBJECT,
   },
+  [ReadOperations.FindObservables]: {
+    ecsType: EVENT_TYPES.access,
+    name: ACCESS_CASE_OPERATION,
+    action: 'case_observables_find',
+    verbs: accessVerbs,
+    docType: 'observables',
+    savedObjectType: CASE_SAVED_OBJECT,
+  },
   [ReadOperations.GetConnectors]: {
     ecsType: EVENT_TYPES.access,
     name: ACCESS_USER_ACTION_OPERATION,

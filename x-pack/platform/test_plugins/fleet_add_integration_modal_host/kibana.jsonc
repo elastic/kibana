@@ -1,0 +1,15 @@
+{
+  "type": "plugin",
+  "id": "@kbn/fleet-add-integration-modal-host-plugin",
+  "owner": "@elastic/streams-ui",
+  "group": "platform",
+  "visibility": "private",
+  "plugin": {
+    "id": "fleetAddIntegrationModalHost",
+    "server": false,
+    "browser": true,
+    "requiredPlugins": [
+      "fleet"
+    ]
+  }
+}

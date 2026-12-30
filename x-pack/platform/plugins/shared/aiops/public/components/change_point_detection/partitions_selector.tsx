@@ -12,8 +12,8 @@ import { type SearchRequest } from '@elastic/elasticsearch/lib/api/types';
 import type { EuiComboBoxOptionOption } from '@elastic/eui';
 import { debounce } from 'lodash';
 import usePrevious from 'react-use/lib/usePrevious';
+import { useCancellableSearch } from '@kbn/ml-cancellable-search';
 import { useAiopsAppContext } from '../../hooks/use_aiops_app_context';
-import { useCancellableSearch } from '../../hooks/use_cancellable_search';
 import { useDataSource } from '../../hooks/use_data_source';
 
 export interface PartitionsSelectorProps {
@@ -90,12 +90,13 @@ export const PartitionsSelector: FC<PartitionsSelectorProps> = ({
 }) => {
   const { dataView } = useDataSource();
   const {
+    data,
     notifications: { toasts },
   } = useAiopsAppContext();
   const prevSplitField = usePrevious(splitField);
   const [options, setOptions] = useState<Array<EuiComboBoxOptionOption<string>>>([]);
   const [isLoading, setIsLoading] = useState(enableSearch);
-  const { runRequest, cancelRequest } = useCancellableSearch();
+  const { runRequest, cancelRequest } = useCancellableSearch(data);
 
   const fetchResults = useCallback(
     async (searchValue: string) => {

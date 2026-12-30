@@ -44,6 +44,7 @@ describe('Use get all case configurations hook', () => {
         version: '',
         owner: '',
         observableTypes: [],
+        observableTypeSettings: [],
         workflowTags: [],
       },
     ]);
@@ -78,6 +79,7 @@ describe('Use get all case configurations hook', () => {
           version: '',
           owner: '',
           observableTypes: [],
+          observableTypeSettings: [],
           workflowTags: [],
         },
       ])

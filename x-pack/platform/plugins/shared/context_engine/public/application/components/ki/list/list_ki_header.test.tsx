@@ -8,11 +8,22 @@
 import { render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import React from 'react';
+import type { KiViewMode } from '../ki_view_mode_toggle';
 import { ListKiHeader } from './list_ki_header';
 
 const DISCOVER_URL = 'http://localhost/app/discover';
 
-const renderHeader = ({ isLoading = false, hasError = false } = {}) =>
+const renderHeader = ({
+  isLoading = false,
+  hasError = false,
+  viewMode = 'list',
+  onViewModeChange = jest.fn(),
+}: {
+  isLoading?: boolean;
+  hasError?: boolean;
+  viewMode?: KiViewMode;
+  onViewModeChange?: (viewMode: KiViewMode) => void;
+} = {}) =>
   render(
     <I18nProvider>
       <ListKiHeader
@@ -20,18 +31,24 @@ const renderHeader = ({ isLoading = false, hasError = false } = {}) =>
         isLoading={isLoading}
         hasError={hasError}
         discoverHref={DISCOVER_URL}
+        viewMode={viewMode}
+        onViewModeChange={onViewModeChange}
       />
     </I18nProvider>
   );
 
 describe('ListKiHeader', () => {
-  it('shows the count after the data has loaded', () => {
+  it('titles the panel with the count beside it, and puts Discover next to the toggle', () => {
     renderHeader();
 
-    expect(screen.getByTestId('contextListKiHeaderCount')).toHaveTextContent(
-      '12 Knowledge documents'
-    );
-    expect(screen.queryByTestId('contextListKiHeaderCountLoading')).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Knowledge documents 12 documents' })
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('contextListKiHeaderCount')).toHaveTextContent('12');
+    const discover = screen.getByTestId('contextListKiHeaderDiscoverLink');
+    const toggle = screen.getByTestId('contextListKiViewMode');
+    // Both sit in the right-hand group.
+    expect(discover.closest('div')).toContainElement(toggle);
   });
 
   it('shows a skeleton instead of the count on the first load', () => {

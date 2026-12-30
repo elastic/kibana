@@ -1,0 +1,27 @@
+{
+  "_test": {
+    "responses": [
+      {
+        "method": "GET",
+        "path": "/ip_addresses/{ip}",
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "8.8.8.8",
+            "type": "ip_address",
+            "attributes": {
+              "as_owner": "GOOGLE",
+              "asn": 15169,
+              "country": "US",
+              "gti_assessment": {
+                "verdict": { "value": "VERDICT_BENIGN" },
+                "severity": { "value": "SEVERITY_NONE" },
+                "threat_score": { "value": 0 }
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}

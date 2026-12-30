@@ -98,6 +98,22 @@ describe('CreateAlertEventsStep', () => {
     });
   });
 
+  it('copies metadata.routing_tags onto the event as routing.tags', async () => {
+    const input = createRuleExecutionInput();
+    const rule = createRuleResponse({
+      kind: 'alert',
+      metadata: { routing_tags: ['sre', 'payments'] },
+    });
+    const state = createRulePipelineState({
+      input,
+      rule,
+      esqlRowBatch: [{ 'host.name': 'host-a' }],
+    });
+    const [result] = await collectStreamResults(step.executeStream(createPipelineStream([state])));
+
+    expect(result.state.alertEventsBatch?.[0].routing).toEqual({ tags: ['sre', 'payments'] });
+  });
+
   it('captures rule.version from the rule version', async () => {
     const input = createRuleExecutionInput();
     const rule = createRuleResponse({ version: 5 });

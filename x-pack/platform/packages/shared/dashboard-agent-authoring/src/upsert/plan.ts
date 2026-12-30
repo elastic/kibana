@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { upperFirst } from 'lodash';
+import { pick, upperFirst } from 'lodash';
 import { validate as isUuid } from 'uuid';
 import type { AttachmentPanel } from '@kbn/agent-builder-dashboards-common';
 import { getIndexedIds, type DashboardIndex } from '../dashboard_state';
@@ -43,13 +43,20 @@ export interface PlannedRemovals {
   controlIds: ReadonlySet<string>;
 }
 
+/** The panel settings an upsert item sets; a null `time_range` removes the panel's time range. */
+export type PanelSettingsChange = Pick<
+  UpsertPanelItem,
+  'hide_title' | 'hide_border' | 'time_range'
+>;
+
 /**
  * The change of one panel. A new panel is added to `target`. An existing panel gets `content` when
  * given and moves when it has a `target`. A target is a section id, or null for the top level.
  */
-export type PanelChange<Content> =
+export type PanelChange<Content> = (
   | { id: string; existingPanel?: undefined; target: string | null; content: Content }
-  | { id: string; existingPanel: AttachmentPanel; target?: string | null; content?: Content };
+  | { id: string; existingPanel: AttachmentPanel; target?: string | null; content?: Content }
+) & { settings?: PanelSettingsChange };
 
 export type PlannedPanel = PanelChange<PanelContentSource>;
 
@@ -404,18 +411,20 @@ const planPanels = ({
 }): { panels: PlannedPanel[]; failures: DashboardFailure[] } => {
   const { failures, recordFailure } = createFailureRecorder();
 
-  const plannedPanels = panels.flatMap(({ item: { id, content }, moveTo }): PlannedPanel[] => {
+  const plannedPanels = panels.flatMap(({ item, moveTo }): PlannedPanel[] => {
+    const { id, content } = item;
+    const settings: PanelSettingsChange = pick(item, ['hide_title', 'hide_border', 'time_range']);
     const existingPanel = panelsById.get(id);
     const contentSource = content && planPanelContent({ id, content, existingPanel });
     if (contentSource && 'error' in contentSource) {
       recordFailure('panel', id, contentSource.error);
-      return existingPanel ? [{ id, existingPanel, target: moveTo }] : [];
+      return existingPanel ? [{ id, existingPanel, target: moveTo, settings }] : [];
     }
     if (existingPanel) {
-      return [{ id, existingPanel, target: moveTo, content: contentSource }];
+      return [{ id, existingPanel, target: moveTo, content: contentSource, settings }];
     }
     // New panels without content are rejected by `rejectInvalidItems`.
-    return contentSource ? [{ id, target: moveTo ?? null, content: contentSource }] : [];
+    return contentSource ? [{ id, target: moveTo ?? null, content: contentSource, settings }] : [];
   });
   return { panels: plannedPanels, failures };
 };

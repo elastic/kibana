@@ -10,7 +10,7 @@
 import { z, lazySchema } from '@kbn/zod/v4';
 import type { ActionDefinition } from '../../../connector_spec';
 import { callSsmApi } from '../aws_ssm_api';
-import { commandIdSchema, instanceIdSchema } from './shared';
+import { commandIdSchema, instanceIdSchema, isInvocationFinished } from './shared';
 
 const PLUGIN_NAME_MIN_LENGTH = 4;
 // SSM documents no maximum for PluginName; this only guards against unbounded input.
@@ -35,14 +35,6 @@ const GetCommandInvocationInputSchema = lazySchema(() =>
   })
 );
 type GetCommandInvocationInput = z.infer<typeof GetCommandInvocationInputSchema>;
-
-// Any status not listed here, including ones AWS adds later, keeps the agent polling.
-const FINAL_INVOCATION_STATUSES: ReadonlySet<string> = new Set([
-  'Success',
-  'Failed',
-  'TimedOut',
-  'Cancelled',
-]);
 
 const GetCommandInvocationResponseSchema = lazySchema(() =>
   z.object({
@@ -88,7 +80,7 @@ export const getCommandInvocation: ActionDefinition<GetCommandInvocationInput> =
       instanceId: InstanceId,
       documentName: DocumentName,
       status: Status,
-      isFinished: Status !== undefined && FINAL_INVOCATION_STATUSES.has(Status),
+      isFinished: isInvocationFinished(Status),
       statusDetails: StatusDetails,
       // -1 until the command has finished on the node.
       responseCode: ResponseCode,

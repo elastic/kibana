@@ -68,6 +68,7 @@ export type {
   SortField,
   SortOption,
   SortingConfig,
+  AllowedSorts,
   PaginationConfig,
   SearchConfig,
   DeleteConfirmationModalProps,

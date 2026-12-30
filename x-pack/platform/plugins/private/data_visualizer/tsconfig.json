@@ -29,7 +29,6 @@
     "@kbn/data-view-field-editor-plugin",
     "@kbn/data-views-plugin",
     "@kbn/saved-objects-finder-plugin",
-    "@kbn/datemath",
     "@kbn/ebt-tools",
     "@kbn/embeddable-plugin",
     "@kbn/embeddable-plugin",
@@ -44,7 +43,6 @@
     "@kbn/i18n-react",
     "@kbn/i18n",
     "@kbn/kibana-react-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/lens-plugin",
     "@kbn/maps-plugin",
     "@kbn/ml-agg-utils",
@@ -92,7 +90,9 @@
     "@kbn/cps",
     "@kbn/scout",
     "@kbn/ml-anomaly-utils",
-    "@kbn/ui-callout"
+    "@kbn/ui-callout",
+    "@kbn/kibana-utils-browser",
+    "@kbn/kibana-utils-common"
   ],
   "exclude": ["target/**/*"]
 }

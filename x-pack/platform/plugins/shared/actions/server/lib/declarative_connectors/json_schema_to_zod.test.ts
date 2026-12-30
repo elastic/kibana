@@ -15,7 +15,7 @@ import { materializeDeclarativeConnectorSpec } from './materialize_declarative_c
 import { parseDeclarativeConnectorSpec } from './parse_declarative_connector_spec';
 
 describe('declarativeJsonSchemaToZod', () => {
-  const connector = parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.0.yaml'));
+  const connector = parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.yaml'));
 
   it('converts checkIp input, applies defaults, and rejects unknown or out-of-range values', () => {
     const schema = declarativeJsonSchemaToZod(connector.actions.checkIp.input);

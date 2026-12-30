@@ -29,6 +29,8 @@ import type {
   UpdateSummary,
   CasesPatchResponse,
   BulkDeleteAttachmentsRequest,
+  FindObservablesRequest,
+  FindObservablesResponse,
 } from '../../common/types/api';
 import type {
   CaseConnectors,
@@ -62,6 +64,7 @@ import {
   getCaseUpdateObservableUrl,
   getCaseDeleteObservableUrl,
   getCaseBulkDeleteObservablesUrl,
+  getCaseFindObservablesUrl,
   getCaseSimilarCasesUrl,
   getCaseBulkDeleteAttachmentsUrl,
 } from '../../common/api';
@@ -115,7 +118,11 @@ import {
   decodeFindAllAttachedAlertsResponse,
   decodeUnifiedAttachmentsResponse,
 } from './utils';
-import { decodeCasesSearchResponse, decodeCasesSimilarResponse } from '../api/decoders';
+import {
+  decodeCasesSearchResponse,
+  decodeCasesSimilarResponse,
+  decodeFindObservablesResponse,
+} from '../api/decoders';
 import { DEFAULT_FROM_DATE, DEFAULT_TO_DATE } from './constants';
 
 export const resolveCase = async ({
@@ -733,6 +740,19 @@ export const bulkDeleteObservables = async (
     }
   );
   return convertCaseToCamelCase(decodeCaseResponse(response));
+};
+
+export const findObservables = async (
+  caseId: string,
+  params: FindObservablesRequest,
+  signal?: AbortSignal
+): Promise<FindObservablesResponse> => {
+  const response = await KibanaServices.get().http.fetch<FindObservablesResponse>(
+    getCaseFindObservablesUrl(caseId),
+    { method: 'POST', body: JSON.stringify(params), signal }
+  );
+
+  return decodeFindObservablesResponse(response);
 };
 
 export const getSimilarCases = async ({

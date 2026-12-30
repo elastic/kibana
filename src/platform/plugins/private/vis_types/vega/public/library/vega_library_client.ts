@@ -9,7 +9,7 @@
 
 import type { HttpStart } from '@kbn/core/public';
 import { buildPath } from '@kbn/core-http-browser';
-import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/public';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-browser';
 import { toAsCodeTags, toStoredTags } from '@kbn/as-code-shared-transforms';
 import type { BasicVisualizationClient } from '@kbn/visualizations-plugin/public';
 import { VEGA_API_PATH, VEGA_API_VERSION, VEGA_SAVED_OBJECT_TYPE } from '../../common/constants';

@@ -29,7 +29,6 @@ dependsOn:
   - '@kbn/share-plugin'
   - '@kbn/data-plugin'
   - '@kbn/i18n'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/kibana-react-plugin'
   - '@kbn/i18n-react'
   - '@kbn/analytics'
@@ -51,6 +50,7 @@ dependsOn:
   - '@kbn/scout'
   - '@kbn/ui-callout'
   - '@kbn/std'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

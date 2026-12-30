@@ -1,0 +1,282 @@
+{
+  "sha1": "eef6a03fccfc7a9b697380e3c15f6aa6365b2051",
+  "testChannels": [
+    "ci-on-commit"
+  ],
+  "tests": [
+    {
+      "id": "2b72119d5168532-8648aa75a8d968e",
+      "title": "Telemetry config API returns the config opt-in when no choice is stored (/api/telemetry/v2/config)",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_config.spec.ts",
+        "line": 36,
+        "column": 79
+      }
+    },
+    {
+      "id": "2b72119d5168532-74297fdfc953520",
+      "title": "Telemetry config API returns optIn true when opted in (/api/telemetry/v2/config)",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_config.spec.ts",
+        "line": 50,
+        "column": 7
+      }
+    },
+    {
+      "id": "2b72119d5168532-5b8865ae4bdbc15",
+      "title": "Telemetry config API returns optIn false when opted out (/api/telemetry/v2/config)",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_config.spec.ts",
+        "line": 66,
+        "column": 6
+      }
+    },
+    {
+      "id": "2b72119d5168532-ef1324102b22f3d",
+      "title": "Telemetry config API keeps optIn true when opted in on a previous version (/api/telemetry/v2/config)",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_config.spec.ts",
+        "line": 83,
+        "column": 20
+      }
+    },
+    {
+      "id": "2b72119d5168532-71e1ac49d90a8de",
+      "title": "Telemetry config API returns optIn null when opted out on a previous version (/api/telemetry/v2/config)",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_config.spec.ts",
+        "line": 100,
+        "column": 14
+      }
+    },
+    {
+      "id": "2b72119d5168532-aab8833cdd679c8",
+      "title": "Telemetry config API returns the config opt-in when no choice is stored (/internal/telemetry/config)",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_config.spec.ts",
+        "line": 36,
+        "column": 79
+      }
+    },
+    {
+      "id": "2b72119d5168532-f4ee509e4ebafa9",
+      "title": "Telemetry config API returns optIn true when opted in (/internal/telemetry/config)",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_config.spec.ts",
+        "line": 50,
+        "column": 7
+      }
+    },
+    {
+      "id": "2b72119d5168532-7cd2c0f8034be45",
+      "title": "Telemetry config API returns optIn false when opted out (/internal/telemetry/config)",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_config.spec.ts",
+        "line": 66,
+        "column": 6
+      }
+    },
+    {
+      "id": "2b72119d5168532-2fd6a8597ac909e",
+      "title": "Telemetry config API keeps optIn true when opted in on a previous version (/internal/telemetry/config)",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_config.spec.ts",
+        "line": 83,
+        "column": 20
+      }
+    },
+    {
+      "id": "2b72119d5168532-2ea3688d697c720",
+      "title": "Telemetry config API returns optIn null when opted out on a previous version (/internal/telemetry/config)",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_config.spec.ts",
+        "line": 100,
+        "column": 14
+      }
+    },
+    {
+      "id": "94f182b4f85bf95-87d6fa714c6d319",
+      "title": "Telemetry last reported API GET returns no lastReported when none is stored",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_last_reported.spec.ts",
+        "line": 23,
+        "column": 15
+      }
+    },
+    {
+      "id": "94f182b4f85bf95-259156bf18260b4",
+      "title": "Telemetry last reported API PUT stores lastReported",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_last_reported.spec.ts",
+        "line": 32,
+        "column": 80
+      }
+    },
+    {
+      "id": "94f182b4f85bf95-eb821a5ec5b30d8",
+      "title": "Telemetry last reported API GET returns the stored lastReported",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_last_reported.spec.ts",
+        "line": 38,
+        "column": 12
+      }
+    },
+    {
+      "id": "549cd9b640d12d6-d2b6d89fa89aac7",
+      "title": "Telemetry opt-in API opts out when changing the opt-in status is allowed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_opt_in.spec.ts",
+        "line": 24,
+        "column": 36
+      }
+    },
+    {
+      "id": "549cd9b640d12d6-48df90e27713f4b",
+      "title": "Telemetry opt-in API opts in when changing the opt-in status is allowed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_opt_in.spec.ts",
+        "line": 37,
+        "column": 85
+      }
+    },
+    {
+      "id": "549cd9b640d12d6-3709010c5b9790c",
+      "title": "Telemetry opt-in API rejects opting out when changing the opt-in status is not allowed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_opt_in.spec.ts",
+        "line": 55,
+        "column": 43
+      }
+    },
+    {
+      "id": "549cd9b640d12d6-e95a224e125b9fa",
+      "title": "Telemetry opt-in API rejects opting in when changing the opt-in status is not allowed",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_opt_in.spec.ts",
+        "line": 74,
+        "column": 43
+      }
+    },
+    {
+      "id": "549cd9b640d12d6-76d10e36da40081",
+      "title": "Telemetry opt-in API rejects a null value",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_opt_in.spec.ts",
+        "line": 93,
+        "column": 5
+      }
+    },
+    {
+      "id": "549cd9b640d12d6-68eeb99a16bd1d3",
+      "title": "Telemetry opt-in API rejects a non boolean value",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_opt_in.spec.ts",
+        "line": 106,
+        "column": 42
+      }
+    },
+    {
+      "id": "777a94b8d2bfc37-7494ec30553cd22",
+      "title": "Telemetry opt-in notice API PUT marks the notice as seen",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "src/platform/plugins/shared/telemetry/test/scout/api/tests/telemetry_user_has_seen_notice.spec.ts",
+        "line": 23,
+        "column": 15
+      }
+    }
+  ]
+}

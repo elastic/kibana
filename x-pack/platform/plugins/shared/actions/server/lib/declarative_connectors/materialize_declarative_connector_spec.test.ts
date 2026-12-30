@@ -27,7 +27,7 @@ const createSetupMock = (): ActionsPluginSetupContract =>
   }) as unknown as ActionsPluginSetupContract;
 
 describe('materializeDeclarativeConnectorSpec', () => {
-  const connector = parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.0.yaml'));
+  const connector = parseDeclarativeConnectorSpec(loadFixture('abuseipdb-1.1.yaml'));
   const materialized = materializeDeclarativeConnectorSpec(connector);
 
   it('builds a ConnectorSpec from the catalog contract', () => {
@@ -36,6 +36,11 @@ describe('materializeDeclarativeConnectorSpec', () => {
     expect(materialized.actions.checkIp.scope).toBe('read');
     expect(materialized.actions.reportIp.scope).toBe('write');
     expect(materialized.test.enabled).toBe(true);
+  });
+
+  it('stamps metadata.specVersion from the YAML version', () => {
+    expect(connector.version).toBeDefined();
+    expect(materialized.metadata.specVersion).toBe(connector.version);
   });
 
   it('defaults DELETE actions to the destroy scope', () => {

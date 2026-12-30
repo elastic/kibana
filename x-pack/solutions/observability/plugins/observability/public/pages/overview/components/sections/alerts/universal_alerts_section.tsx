@@ -25,6 +25,7 @@ import { useInvalidateEpisodeQueries } from '@kbn/alerting-v2-episodes-ui/hooks/
 import { useDatePickerContext } from '../../../../../hooks/use_date_picker_context';
 import { useKibana as useObservabilityKibana } from '../../../../../utils/kibana_react';
 import { createObservabilityEpisodeActions } from '../../../../../episode_actions/create_observability_episode_actions';
+import { OBSERVABILITY_DISCOVER_LINK_RESOLVERS } from '../../../../../discover_link_resolvers';
 
 const OVERVIEW_FILTER_STATE: EpisodesFilterState = { status: ['active'] };
 
@@ -133,7 +134,12 @@ export function UniversalAlertsSection({ alertingVTwo }: { alertingVTwo: Alertin
   const { AlertsProvider } = alertingVTwo;
 
   return (
-    <AlertsProvider coreStart={coreStart} hostApp={hostApp} createActions={createActions}>
+    <AlertsProvider
+      coreStart={coreStart}
+      hostApp={hostApp}
+      createActions={createActions}
+      discoverLinkResolvers={OBSERVABILITY_DISCOVER_LINK_RESOLVERS}
+    >
       <UniversalAlertsSectionContent
         timeRange={timeRange}
         onTimeRangeChange={onTimeRangeChange}

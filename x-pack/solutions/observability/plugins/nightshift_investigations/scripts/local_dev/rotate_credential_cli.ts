@@ -52,7 +52,7 @@ const parseCredential = (text: string, source: string): Credential => {
   return { username, password };
 };
 
-/** Mints a new password on the eval cluster: Secret Manager, cluster sync, sandbox-api restart. */
+/** Mints a new password in QA Vault (synced to ECP QA by External Secrets Operator). */
 const mintCredential = async (log: ToolingLog, sandboxServiceDir: string): Promise<Credential> => {
   const script = Path.join(sandboxServiceDir, 'scripts', 'add-dev-credential.py');
   if (!existsSync(script)) {
@@ -60,10 +60,10 @@ const mintCredential = async (log: ToolingLog, sandboxServiceDir: string): Promi
       `${script} not found; pass the sandbox-service checkout with --sandbox-service-dir`
     );
   }
-  log.info(`Rotating ${LOCAL_DEV_SANDBOX_USERNAME} on the eval cluster...`);
+  log.info(`Rotating ${LOCAL_DEV_SANDBOX_USERNAME} in QA Vault...`);
   try {
     // Progress goes to stderr, shown as is; stdout holds only the credential.
-    const { stdout } = await execa(script, ['eval', LOCAL_DEV_SANDBOX_USERNAME, '--json'], {
+    const { stdout } = await execa(script, ['qa', LOCAL_DEV_SANDBOX_USERNAME, '--json'], {
       cwd: sandboxServiceDir,
       stdin: 'inherit',
       stderr: 'inherit',
@@ -80,7 +80,7 @@ const waitUntilAuthenticated = async (
   log: ToolingLog,
   sandbox: SandboxConnection
 ): Promise<void> => {
-  // add-dev-credential.py restarts sandbox-api, which may still be rolling out.
+  // ESO refreshes Secret/sandbox-dev-credentials (~1m) before sandbox-api picks it up.
   for (let attempt = 0; attempt < 12; attempt++) {
     const result = await probeSandboxCredential(sandbox);
     if (result === 'authenticated') {
@@ -91,7 +91,7 @@ const waitUntilAuthenticated = async (
     await sleep(10_000);
   }
   throw new Error(
-    'sandbox-api still rejects the credential. Check the sandbox-api rollout on the eval cluster; Vault already holds the new credential.'
+    'sandbox-api still rejects the credential. Check ESO sync and recycle sandbox-api pods on ECP QA; Vault already holds the new credential.'
   );
 };
 
@@ -108,7 +108,7 @@ const storeInVault = async (
     throw new Error(
       [
         `Writing ${vaultPath} failed: ${redactor.redact((error as Error).message)}`,
-        'The eval cluster already has the new password and Vault still has the old one, so local Kibanas fail with Unauthenticated.',
+        'QA Vault already has the new password and dev Vault still has the old one, so local Kibanas fail with Unauthenticated.',
         'Fix the Vault access and re-run; a re-run rotates again and retries the write.',
       ].join('\n')
     );
@@ -152,10 +152,9 @@ run(
   {
     description: `
       Rotates the shared kibana-local-dev sandbox credential that setup_local_dev.js reads: mints a
-      new password on the eval cluster with sandbox-service's add-dev-credential.py, writes it to the
-      dev Vault, reads it back and checks that sandbox-api accepts it. Never prints the password.
-      Needs a dev Vault login, gcloud access to elastic-observability, kubectl, and a sandbox-service
-      checkout.
+      new password in QA Vault with sandbox-service's add-dev-credential.py, writes it to the dev
+      Vault, reads it back and checks that sandbox-api accepts it. Never prints the password.
+      Needs dev and QA Vault logins and a sandbox-service checkout.
     `,
     flags: {
       string: ['sandbox-service-dir', 'from-file'],

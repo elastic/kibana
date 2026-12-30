@@ -67,6 +67,8 @@ export const CUSTOM_CONTENT_DATA_EXAMPLES: CustomContentDatasetExample[] = [
   },
 ];
 
+const THREE_QUERY_BASE_PROMPT = `${CREATE_PANEL} for ${LOGS} with three parts side by side. First, a row of headline numbers (total requests, unique hosts, average bytes). Second, a table of the top 5 hosts by request count. Third, a table of the 5 most common HTTP status codes with their counts.`;
+
 /**
  * Panels whose parts need their own query: headline numbers next to a ranked table. The agent
  * should give each part a query, and the template should read each from its own query. The first
@@ -81,9 +83,7 @@ export const CUSTOM_CONTENT_MULTI_QUERY_EXAMPLES: CustomContentDatasetExample[] 
     metadata: { useCase: 'multi-query-kpis-and-table', dataSource: 'logs' },
   },
   {
-    input: {
-      question: `${CREATE_PANEL} for ${LOGS} with three parts side by side: a row of headline numbers (total requests, unique hosts, average bytes), a table of the top 5 hosts by request count, and a table of the 5 most common HTTP status codes with their counts.`,
-    },
+    input: { question: THREE_QUERY_BASE_PROMPT },
     output: {
       data: 'query',
       queryCount: 3,
@@ -158,13 +158,22 @@ export const CUSTOM_CONTENT_EDIT_EXAMPLES: CustomContentDatasetExample[] = [
     output: { data: 'query', edit: 'data', addsMeasure: 'COUNT(', queryContains: ['COUNT('] },
     metadata: { useCase: 'static-to-data-edit', dataSource: 'logs' },
   },
+  {
+    input: {
+      question: `${CREATE_PANEL} with a status card for each machine.os in ${LOGS}, showing the request count and an OK or Warning badge.`,
+      followUp:
+        'Remove the data from this panel and keep it as a static card titled "Operating systems".',
+    },
+    output: { data: 'static', edit: 'data' },
+    metadata: { useCase: 'data-to-static-edit', dataSource: 'logs' },
+  },
 ];
 
 const MULTI_QUERY_BASE_PROMPT = `${CREATE_PANEL} for ${LOGS} with two parts. First, headline numbers: total requests, the number of 5xx errors and the error rate. Second, a ranked table of the 5 hosts with the most requests, each with its request count.`;
 
 /**
- * Two-turn conversations over a panel with two queries. The first one, the headline numbers, must
- * survive every edit that is not about it.
+ * Two-turn conversations over a panel with two or three queries. The first one, the headline
+ * numbers, must survive every edit that is not about it.
  */
 export const CUSTOM_CONTENT_MULTI_QUERY_EDIT_EXAMPLES: CustomContentDatasetExample[] = [
   {
@@ -221,6 +230,44 @@ export const CUSTOM_CONTENT_MULTI_QUERY_EDIT_EXAMPLES: CustomContentDatasetExamp
       limit: 5,
     },
     metadata: { useCase: 'multi-query-add-measure', dataSource: 'logs' },
+  },
+  {
+    input: {
+      question: MULTI_QUERY_BASE_PROMPT,
+      followUp: 'Remove the table of top hosts and keep only the headline numbers.',
+    },
+    output: { data: 'query', edit: 'data', queryCount: 1, unchangedQueries: [0] },
+    metadata: { useCase: 'multi-query-remove-later-query', dataSource: 'logs' },
+  },
+  {
+    input: {
+      question: MULTI_QUERY_BASE_PROMPT,
+      followUp: 'Remove the headline numbers and keep only the table of top hosts.',
+    },
+    output: {
+      data: 'query',
+      edit: 'data',
+      queryCount: 1,
+      movedQueries: [{ from: 1, to: 0 }],
+      limit: 5,
+    },
+    metadata: { useCase: 'multi-query-remove-main-query', dataSource: 'logs' },
+  },
+  {
+    input: {
+      question: THREE_QUERY_BASE_PROMPT,
+      followUp: 'Remove the table of top hosts and keep the headline numbers and the status codes.',
+    },
+    output: {
+      data: 'query',
+      edit: 'data',
+      queryCount: 2,
+      unchangedQueries: [0],
+      movedQueries: [{ from: 2, to: 1 }],
+      groupsBy: ['response'],
+      limit: 5,
+    },
+    metadata: { useCase: 'multi-query-remove-middle-query', dataSource: 'logs' },
   },
 ];
 

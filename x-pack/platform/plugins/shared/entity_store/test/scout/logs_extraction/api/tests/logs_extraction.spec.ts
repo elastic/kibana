@@ -38,6 +38,7 @@ import {
   updateLogExtractionConfig,
 } from '../../../common/fixtures/helpers';
 
+// Every request states `process` so the suite can't inherit the deployment's dual-process flag.
 apiTest.describe('Entity Store Main logs extraction', { tag: ENTITY_STORE_TAGS }, () => {
   let defaultHeaders: Record<string, string>;
   let internalHeaders: Record<string, string>;
@@ -98,6 +99,7 @@ apiTest.describe('Entity Store Main logs extraction', { tag: ENTITY_STORE_TAGS }
         body: {
           fromDateISO: '2026-01-20T11:00:00Z',
           toDateISO: '2026-01-20T13:00:00Z',
+          process: 'single',
         },
       }
     );
@@ -173,6 +175,7 @@ apiTest.describe('Entity Store Main logs extraction', { tag: ENTITY_STORE_TAGS }
         body: {
           fromDateISO: '2026-01-20T11:00:00Z',
           toDateISO: '2026-01-20T13:00:00Z',
+          process: 'single',
         },
       }
     );
@@ -205,6 +208,7 @@ apiTest.describe('Entity Store Main logs extraction', { tag: ENTITY_STORE_TAGS }
         body: {
           fromDateISO: '2026-01-20T11:00:00Z',
           toDateISO: '2026-01-20T13:00:00Z',
+          process: 'single',
         },
       }
     );
@@ -244,7 +248,8 @@ apiTest.describe('Entity Store Main logs extraction', { tag: ENTITY_STORE_TAGS }
       internalHeaders,
       'user',
       '2026-02-13T10:59:00Z',
-      '2026-02-13T11:01:00Z'
+      '2026-02-13T11:01:00Z',
+      'single'
     );
     expect(firstExtractionResponse.statusCode).toBe(200);
     expect(firstExtractionResponse.body).toMatchObject({ count: 1 });
@@ -282,7 +287,8 @@ apiTest.describe('Entity Store Main logs extraction', { tag: ENTITY_STORE_TAGS }
       internalHeaders,
       'user',
       '2026-02-13T11:00:00Z',
-      '2026-02-13T11:02:00Z'
+      '2026-02-13T11:02:00Z',
+      'single'
     );
     expect(secondExtractionResponse.statusCode).toBe(200);
     expect(secondExtractionResponse.body).toMatchObject({ count: 1 });
@@ -356,7 +362,8 @@ apiTest.describe('Entity Store Main logs extraction', { tag: ENTITY_STORE_TAGS }
       internalHeaders,
       'user',
       '2026-02-13T11:01:00Z',
-      '2026-02-13T11:03:00Z'
+      '2026-02-13T11:03:00Z',
+      'single'
     );
     expect(thirdExtractionResponse.statusCode).toBe(200);
     expect(thirdExtractionResponse.body).toMatchObject({ count: 1 });
@@ -393,7 +400,8 @@ apiTest.describe('Entity Store Main logs extraction', { tag: ENTITY_STORE_TAGS }
       internalHeaders,
       'user',
       '2026-02-13T11:02:00Z',
-      '2026-02-13T11:04:00Z'
+      '2026-02-13T11:04:00Z',
+      'single'
     );
     expect(fourthExtractionResponse.statusCode).toBe(200);
     expect(fourthExtractionResponse.body).toMatchObject({ count: 1 });
@@ -1028,7 +1036,7 @@ apiTest.describe('Entity Store Main logs extraction', { tag: ENTITY_STORE_TAGS }
               fromDateISO: from,
               toDateISO: to,
               // The local user doc is non-asset. Only the user type has a priority gate.
-              ...(entityType === 'user' ? { process: 'single' } : {}),
+              process: 'single',
             },
           }
         );
@@ -1137,7 +1145,8 @@ apiTest.describe('Entity Store Main logs extraction', { tag: ENTITY_STORE_TAGS }
         internalHeaders,
         'user',
         from,
-        to
+        to,
+        'single'
       );
       expect(extractionResponse.statusCode).toBe(200);
       expect(extractionResponse.body).toMatchObject({ count: 0 });
@@ -1166,6 +1175,7 @@ apiTest.describe('Entity Store Main logs extraction', { tag: ENTITY_STORE_TAGS }
           body: {
             fromDateISO: '2026-01-20T11:00:00Z',
             toDateISO: '2026-01-20T13:00:00Z',
+            process: 'single',
           },
         }
       );
@@ -1233,7 +1243,8 @@ apiTest.describe('Entity Store Main logs extraction', { tag: ENTITY_STORE_TAGS }
           internalHeaders,
           'host',
           from,
-          to
+          to,
+          'single'
         );
         expect(extractionResponse.statusCode).toBe(200);
         expect(extractionResponse.body).toMatchObject({ success: true, count: TOTAL_DOCS });
@@ -1289,7 +1300,8 @@ apiTest.describe('Entity Store Main logs extraction', { tag: ENTITY_STORE_TAGS }
         internalHeaders,
         'host',
         fromIso,
-        toIso
+        toIso,
+        'single'
       );
       expect(extractionResponse.statusCode).toBe(200);
       expect(extractionResponse.body).toMatchObject({
@@ -1391,7 +1403,8 @@ apiTest.describe('Entity Store Main logs extraction', { tag: ENTITY_STORE_TAGS }
         internalHeaders,
         'user',
         from,
-        to
+        to,
+        'single'
       );
       expect(extractionResponse.statusCode).toBe(200);
       expect(extractionResponse.body).toMatchObject({ success: true, count: 6 });
@@ -1536,7 +1549,8 @@ apiTest.describe('Entity Store Main logs extraction', { tag: ENTITY_STORE_TAGS }
           internalHeaders,
           'host',
           FROM,
-          TO
+          TO,
+          'single'
         );
         expect(extractionResponse.statusCode).toBe(200);
         expect(extractionResponse.body).toMatchObject({ success: true });

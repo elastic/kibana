@@ -126,6 +126,11 @@ const toListItem = (rule: RuleApiResponse) => ({
 
 const mockOnEditInFlyout = jest.fn();
 const mockOnCloneInFlyout = jest.fn();
+const SORT_FIELDS = [
+  { field: 'name', name: 'Name' },
+  { field: 'kind', name: 'Outcome' },
+  { field: 'enabled', name: 'Enabled' },
+];
 
 const renderContainer = ({
   total = mockRules.length,
@@ -149,7 +154,7 @@ const renderContainer = ({
             }),
           }}
           features={{
-            sorting: { initialSort },
+            sorting: { initialSort, fields: SORT_FIELDS },
             pagination: { initialPageSize: 20 },
             search: true,
             selection: false,
@@ -934,7 +939,10 @@ describe('RulesListTableContainer', () => {
                 }),
               }}
               features={{
-                sorting: { initialSort: { field: 'name', direction: 'asc' } },
+                sorting: {
+                  initialSort: { field: 'name', direction: 'asc' },
+                  fields: SORT_FIELDS,
+                },
                 pagination: { initialPageSize: 2 },
                 search: true,
                 selection: false,

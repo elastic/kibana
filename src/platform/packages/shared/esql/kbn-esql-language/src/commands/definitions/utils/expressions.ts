@@ -33,6 +33,7 @@ import { GEO_PRECISION_SYSTEM_PARAMS, TIME_SYSTEM_PARAMS } from './literals';
 import { getUnmappedFieldType } from './settings';
 import { getPromqlFunctionDefinition } from './promql';
 import { applyTimeSeriesAggregateArgTypes } from './time_series_aggregate_args';
+import { applyImplicitUnionCastArgTypes } from './implicit_union_cast_args';
 
 // #region type detection
 
@@ -165,7 +166,7 @@ export function getExpressionType(
     });
     const convertedArgTypes = applyTimeSeriesAggregateArgTypes(
       root.args,
-      argTypes,
+      applyImplicitUnionCastArgTypes(fnDefinition.name, root.args, argTypes, columns),
       isTimeseriesSource,
       fnDefinition.type
     );

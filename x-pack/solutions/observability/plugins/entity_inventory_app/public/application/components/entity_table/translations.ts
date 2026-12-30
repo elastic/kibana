@@ -27,3 +27,35 @@ export const RESET_TO_DEFAULT_LABEL = i18n.translate(
   'xpack.entityInventoryApp.entityTable.resetToDefault',
   { defaultMessage: 'Reset to default' }
 );
+
+export const ALERTS_COLUMN_LABEL = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.alertsColumn',
+  { defaultMessage: 'Alerts' }
+);
+
+export const getActiveAlertsBadgeLabel = (count: number) =>
+  i18n.translate('xpack.entityInventoryApp.entityTable.activeAlertsBadge', {
+    defaultMessage: '{count, plural, one {# active alert} other {# active alerts}}',
+    values: { count },
+  });
+
+/** What screen readers hear for an alert count that could not be read. */
+export const ALERT_COUNT_UNKNOWN_LABEL = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.alertCountUnknown',
+  { defaultMessage: 'Unknown' }
+);
+
+export const ALERT_COUNTS_INCOMPLETE_TITLE = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.alertCountsIncompleteTitle',
+  { defaultMessage: 'Active alert counts may be incomplete' }
+);
+
+export const ALERT_COUNTS_FAILED_TITLE = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.alertCountsFailedTitle',
+  { defaultMessage: 'Active alert counts could not be loaded' }
+);
+
+export const ALERT_COUNTS_FAILED_TEXT = i18n.translate(
+  'xpack.entityInventoryApp.entityTable.alertCountsFailedText',
+  { defaultMessage: 'The list is shown without them. Refresh to try again.' }
+);

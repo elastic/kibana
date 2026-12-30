@@ -74,6 +74,7 @@ const testRuleTypes = [
   'test.patternFiring',
   'test.patternSuccessOrFailure',
   'test.throw',
+  'test.reportUserError',
   'test.longRunning',
   'test.exceedsAlertLimit',
   'test.always-firing-alert-as-data',
