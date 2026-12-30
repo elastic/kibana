@@ -339,12 +339,7 @@ if (process.env.MOON_FIXTURE_ARGS_OUTPUT) fs.appendFileSync(process.env.MOON_FIX
         {
           cwd: fixtureRoot,
           input: JSON.stringify({ files }),
-          env: {
-            PATH: process.env.PATH,
-            HOME: process.env.HOME,
-            CI: 'true',
-            MOON_WORKSPACE_ROOT: fixtureRoot,
-          },
+          env: { ...process.env, CI: 'true' },
         }
       );
       expect(
