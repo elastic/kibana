@@ -73,7 +73,11 @@ const SIGNED_ACTIONS: Set<Partial<AgentActionType>> = new Set([
 export async function createAgentAction(
   esClient: ElasticsearchClient,
   soClient: SavedObjectsClientContract,
-  newAgentAction: NewAgentAction
+  newAgentAction: NewAgentAction,
+  options: {
+    /** Fixed id of the document, so writing the same action again changes nothing. */
+    documentId?: string;
+  } = {}
 ): Promise<AgentAction> {
   const actionId = newAgentAction.id ?? uuidv4();
   const now = Date.now();
@@ -126,12 +130,22 @@ export async function createAgentAction(
       signature: signedBody.signature,
     };
   }
-  await esClient.create({
-    index: AGENT_ACTIONS_INDEX,
-    id: uuidv4(),
-    document: body,
-    refresh: 'wait_for',
-  });
+  try {
+    await esClient.create({
+      index: AGENT_ACTIONS_INDEX,
+      id: options.documentId ?? uuidv4(),
+      document: body,
+      refresh: 'wait_for',
+    });
+  } catch (error) {
+    // With a fixed id a conflict means an earlier attempt already wrote this very document.
+    if (!options.documentId || error?.statusCode !== 409) {
+      throw error;
+    }
+    appContextService
+      .getLogger()
+      .debug(`Fleet action document ${options.documentId} already exists`);
+  }
 
   auditLoggingService.writeCustomAuditLog({
     message: `${

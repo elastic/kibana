@@ -73,6 +73,7 @@ export async function unenrollAgent(
     skipAgentlessValidation?: boolean;
     revoke?: boolean;
     unenrolledReason?: string;
+    ignoreScheduledUninstall?: boolean;
   }
 ) {
   await getAgentById(esClient, soClient, agentId); // throw 404 if agent not in namespace
@@ -84,9 +85,11 @@ export async function unenrollAgent(
   });
   if (options?.revoke) {
     // an agent that already received a scheduled uninstall can't be told to cancel it
-    const scheduledUninstall = await getAgentIdsWithScheduledUninstall(esClient, [agentId]);
-    if (scheduledUninstall.has(agentId)) {
-      throw new FleetError(scheduledUninstallMessage(agentId));
+    if (!options.ignoreScheduledUninstall) {
+      const scheduledUninstall = await getAgentIdsWithScheduledUninstall(esClient, [agentId]);
+      if (scheduledUninstall.has(agentId)) {
+        throw new FleetError(scheduledUninstallMessage(agentId));
+      }
     }
     return forceUnenrollAgent(esClient, soClient, agentId, {
       unenrolledReason: options.unenrolledReason,
@@ -111,6 +114,7 @@ export async function unenrollAgents(
   options: GetAgentsOptions & {
     force?: boolean;
     revoke?: boolean;
+    ignoreScheduledUninstall?: boolean;
     batchSize?: number;
     showInactive?: boolean;
     dryRun?: boolean;

@@ -435,7 +435,15 @@ describe('getCancelledActions', () => {
     ({
       search: jest.fn().mockResolvedValue({
         hits: {
-          hits: [{ _source: { data: { target_id: 'action-1' }, '@timestamp': '2026-12-01' } }],
+          hits: [
+            {
+              _source: {
+                action_id: 'cancel-1',
+                data: { target_id: 'action-1' },
+                '@timestamp': '2026-12-01',
+              },
+            },
+          ],
         },
       }),
     }) as any;
@@ -444,7 +452,7 @@ describe('getCancelledActions', () => {
     const esClient = makeSearchClient();
 
     await expect(getCancelledActions(esClient)).resolves.toEqual([
-      { actionId: 'action-1', timestamp: '2026-12-01' },
+      { actionId: 'action-1', cancelActionId: 'cancel-1', timestamp: '2026-12-01' },
     ]);
 
     expect(esClient.search.mock.calls[0][0].query.bool.filter).toEqual([
@@ -480,16 +488,22 @@ describe('getAgentIdsWithScheduledUninstall', () => {
     expect(esClient.search).not.toHaveBeenCalled();
   });
 
-  it('returns only the requested agents of uninstalls that are not cancelled', async () => {
+  it('returns only the requested agents of uninstalls', async () => {
+    const esClient = makeClient([{ action_id: 'live', agents: ['a1', 'other'] }], []);
+
+    await expect(getAgentIdsWithScheduledUninstall(esClient, ['a1', 'a2'])).resolves.toEqual(
+      new Set(['a1'])
+    );
+  });
+
+  it('keeps an agent scheduled when it has not confirmed the cancel', async () => {
     const esClient = makeClient(
-      [
-        { action_id: 'live', agents: ['a1', 'other'] },
-        { action_id: 'cancelled', agents: ['a2'] },
-      ],
-      [{ data: { target_id: 'cancelled' } }]
+      [{ action_id: 'uninstall', agents: ['a1', 'a2'] }],
+      [{ action_id: 'cancel', data: { target_id: 'uninstall' } }],
+      [{ action_id: 'cancel', agent_id: 'a2' }]
     );
 
-    await expect(getAgentIdsWithScheduledUninstall(esClient, ['a1', 'a2', 'a3'])).resolves.toEqual(
+    await expect(getAgentIdsWithScheduledUninstall(esClient, ['a1', 'a2'])).resolves.toEqual(
       new Set(['a1'])
     );
   });

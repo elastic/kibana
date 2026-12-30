@@ -64,7 +64,7 @@ export const getPendingUninstallReset = (
   agent.uninstall_pending ? { uninstall_pending: false, uninstall_pending_since: null } : undefined;
 
 export const scheduledUninstallMessage = (agentId: string): string =>
-  `Agent ${agentId} has an uninstall scheduled. Cancel the scheduled uninstall before force unenrolling it.`;
+  `Agent ${agentId} has an uninstall that may still run. Cancel it and wait for the agent to confirm, or force unenroll it anyway with ignoreScheduledUninstall.`;
 
 export function isAgentUnenrolled(agent: Agent, revoke?: boolean): boolean {
   return Boolean(
@@ -86,6 +86,8 @@ export async function unenrollBatch(
     startTime?: string;
     skipActionCreation?: boolean;
     skipAgentlessValidation?: boolean;
+    /** Force unenrolls agents even when an uninstall may still run for them. */
+    ignoreScheduledUninstall?: boolean;
   }
 ): Promise<{ actionId: string }> {
   const restrictions = await getAgentPolicyRestrictions(soClient, givenAgents);
@@ -116,7 +118,12 @@ export async function unenrollBatch(
     return agents;
   }, []);
 
-  if (options.revoke && !options.startTime && agentsToUpdate.length > 0) {
+  if (
+    options.revoke &&
+    !options.ignoreScheduledUninstall &&
+    !options.startTime &&
+    agentsToUpdate.length > 0
+  ) {
     const scheduledUninstall = await getAgentIdsWithScheduledUninstall(
       esClient,
       agentsToUpdate.map((agent) => agent.id)

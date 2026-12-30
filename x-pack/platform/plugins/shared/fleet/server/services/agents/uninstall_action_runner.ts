@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import { createHash } from 'crypto';
+
 import { v4 as uuidv4 } from 'uuid';
 import type { ElasticsearchClient, SavedObjectsClientContract } from '@kbn/core/server';
 
@@ -15,6 +17,7 @@ import {
   HostedAgentPolicyRestrictionRelatedError,
 } from '../../errors';
 import { appContextService } from '../app_context';
+import { retryTransientEsErrors } from '../epm/elasticsearch/retry';
 import { SO_SEARCH_LIMIT } from '../../constants';
 import { getAgentUninstallIneligibleReason } from '../../../common/services';
 import type { AgentUninstallIneligibleReason } from '../../../common/services';
@@ -80,14 +83,17 @@ export async function uninstallBatch(
 
   // The cancel only covers the documents written before it, so a batch run after the action was
   // cancelled must not publish more UNINSTALL documents.
-  const isCancelled = async (): Promise<boolean> => {
+  const isCancelled = async ({ assumeIfUnsure = false } = {}): Promise<boolean> => {
     const cancelledActions = await getCancelledActions(esClient, { since: options.createdAt });
     if (cancelledActions.some((cancelled) => cancelled.actionId === actionId)) {
       return true;
     }
-    // A full page may have left this action's cancel out. Acting on that guess could uninstall
-    // agents the operator cancelled, so fail the batch and let it be retried.
+    // A full page may have left this action's cancel out. Before publishing, fail the batch so it
+    // is retried. After publishing there is nothing left to retry, so the safe answer is that it
+    // was cancelled: a batch cancelled by mistake can be scheduled again, one that runs cannot be
+    // stopped.
     if (cancelledActions.length >= SO_SEARCH_LIMIT) {
+      if (assumeIfUnsure) return true;
       throw new FleetError(
         `Could not tell whether uninstall action ${actionId} was cancelled: too many cancel actions to read`
       );
@@ -141,8 +147,70 @@ export async function uninstallBatch(
     }
   }
 
-  // Results go first: their ids are reused, so a retried batch rewrites them harmlessly, while the
-  // action document gets a new id on every write and a retry after it would publish it twice.
+  const eligibleAgentIds = eligibleAgents.map((agent) => agent.id);
+  const batchKey = createHash('sha256')
+    .update([...eligibleAgentIds].sort().join(','))
+    .digest('hex')
+    .slice(0, 16);
+
+  // The action document goes before the results, and with an id fixed by the action and the
+  // agents it names. The runner skips agents that already have a result, so results written first
+  // could leave a batch with no action document, and no retry would write one. And writing the
+  // document twice must not publish the uninstall twice.
+  await createAgentAction(
+    esClient,
+    internalSoClient,
+    {
+      id: actionId,
+      agents: eligibleAgentIds,
+      created_at: now,
+      type: 'UNINSTALL',
+      start_time: options.startTime,
+      expiration: options.expiration,
+      total,
+      namespaces,
+    },
+    { documentId: `${actionId}-${batchKey}` }
+  );
+
+  // A cancel that landed between the check above and this write only covers the earlier documents,
+  // so cancel the one just written too. The runner skips agents that already have an action
+  // document, so a failure here is not retried by it: the write is retried here instead, and what
+  // is left is logged.
+  if (options.isAsyncRun && eligibleAgentIds.length > 0) {
+    const logger = appContextService.getLogger();
+    try {
+      await retryTransientEsErrors(
+        async () => {
+          if (!(await isCancelled({ assumeIfUnsure: true }))) return;
+          logger.info(
+            `Uninstall action ${actionId} was cancelled while publishing: cancelling this batch`
+          );
+          await createAgentAction(
+            esClient,
+            internalSoClient,
+            {
+              id: uuidv4(),
+              agents: eligibleAgentIds,
+              created_at: new Date().toISOString(),
+              type: 'CANCEL',
+              data: { target_id: actionId },
+              expiration: options.expiration,
+              namespaces,
+            },
+            { documentId: `${actionId}-${batchKey}-cancel` }
+          );
+        },
+        { logger }
+      );
+    } catch (error) {
+      logger.error(
+        `Could not check whether uninstall action ${actionId} was cancelled after publishing a batch of ${eligibleAgentIds.length} agents. If it was cancelled, those agents are still scheduled to uninstall: ${error.message}`
+      );
+      throw error;
+    }
+  }
+
   const refusedAgentIds = await createErrorActionResults(
     esClient,
     actionId,
@@ -157,35 +225,6 @@ export async function uninstallBatch(
         Object.keys(errors).length
       } agents`
     );
-  }
-
-  const eligibleAgentIds = eligibleAgents.map((agent) => agent.id);
-  await createAgentAction(esClient, internalSoClient, {
-    id: actionId,
-    agents: eligibleAgentIds,
-    created_at: now,
-    type: 'UNINSTALL',
-    start_time: options.startTime,
-    expiration: options.expiration,
-    total,
-    namespaces,
-  });
-
-  // A cancel that landed between the check above and this write only covers the earlier documents,
-  // so cancel the one just written too.
-  if (options.isAsyncRun && eligibleAgentIds.length > 0 && (await isCancelled())) {
-    appContextService
-      .getLogger()
-      .info(`Uninstall action ${actionId} was cancelled while publishing: cancelling this batch`);
-    await createAgentAction(esClient, internalSoClient, {
-      id: uuidv4(),
-      agents: eligibleAgentIds,
-      created_at: new Date().toISOString(),
-      type: 'CANCEL',
-      data: { target_id: actionId },
-      expiration: options.expiration,
-      namespaces,
-    });
   }
 
   return { actionId };

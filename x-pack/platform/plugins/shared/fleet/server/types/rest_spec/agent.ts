@@ -605,6 +605,14 @@ export const PostAgentUnenrollRequestSchema = {
           },
         })
       ),
+      ignoreScheduledUninstall: schema.maybe(
+        schema.boolean({
+          meta: {
+            description:
+              'With `revoke`, also unenrolls agents that have a scheduled uninstall that may still run. An agent that already received the uninstall can still run it after it is force unenrolled.',
+          },
+        })
+      ),
     })
   ),
 };
@@ -628,6 +636,14 @@ export const PostBulkAgentUnenrollRequestSchema = {
         meta: {
           description:
             'Immediately invalidates the API keys of the agents without notifying them. The agents keep running and can still send data to outputs not covered by the invalidated keys, such as Kafka and Logstash. Remote Elasticsearch keys are invalidated by Fleet Server on a best-effort basis. This action cannot be undone. Use it only for offline or compromised agents.',
+        },
+      })
+    ),
+    ignoreScheduledUninstall: schema.maybe(
+      schema.boolean({
+        meta: {
+          description:
+            'With `revoke`, also unenrolls agents that have a scheduled uninstall that may still run. An agent that already received the uninstall can still run it after it is force unenrolled.',
         },
       })
     ),

@@ -34,7 +34,9 @@ jest.mock('./hosted_agent', () => ({
 jest.mock('../app_context', () => ({
   appContextService: {
     getInternalUserSOClientForSpaceId: jest.fn(),
-    getLogger: jest.fn().mockReturnValue({ info: jest.fn() }),
+    getLogger: jest
+      .fn()
+      .mockReturnValue({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }),
   },
 }));
 
@@ -111,7 +113,8 @@ describe('uninstallBatch', () => {
         start_time: START_TIME,
         expiration: EXPIRATION,
         namespaces: ['default'],
-      })
+      }),
+      expect.anything()
     );
     expect(mockCreateAgentAction.mock.calls[0][2]).not.toHaveProperty('data');
     expect(mockCreateErrorActionResults).toHaveBeenCalledWith(
@@ -133,7 +136,8 @@ describe('uninstallBatch', () => {
     expect(mockCreateAgentAction).toHaveBeenCalledWith(
       esClient,
       internalSoClient,
-      expect.objectContaining({ agents: ['new'] })
+      expect.objectContaining({ agents: ['new'] }),
+      expect.anything()
     );
     const errorsArg = (mockCreateErrorActionResults as jest.Mock).mock.calls[0][2];
     expect(Object.keys(errorsArg)).toEqual(['old']);
@@ -153,7 +157,8 @@ describe('uninstallBatch', () => {
     expect(mockCreateAgentAction).toHaveBeenCalledWith(
       esClient,
       internalSoClient,
-      expect.objectContaining({ agents: [] })
+      expect.objectContaining({ agents: [] }),
+      expect.anything()
     );
   });
 
@@ -168,7 +173,8 @@ describe('uninstallBatch', () => {
     expect(mockCreateAgentAction).toHaveBeenCalledWith(
       esClient,
       internalSoClient,
-      expect.objectContaining({ agents: ['pending'] })
+      expect.objectContaining({ agents: ['pending'] }),
+      expect.anything()
     );
     const errorsArg = (mockCreateErrorActionResults as jest.Mock).mock.calls[0][2];
     expect(Object.keys(errorsArg)).toEqual(['enrolled']);
@@ -183,7 +189,8 @@ describe('uninstallBatch', () => {
     expect(mockCreateAgentAction).toHaveBeenCalledWith(
       esClient,
       internalSoClient,
-      expect.objectContaining({ agents: ['ok'] })
+      expect.objectContaining({ agents: ['ok'] }),
+      expect.anything()
     );
     const errorsArg = (mockCreateErrorActionResults as jest.Mock).mock.calls[0][2];
     expect(errorsArg['hosted-1'].message).toMatch(/hosted agent policy/i);
@@ -199,7 +206,7 @@ describe('uninstallBatch', () => {
     expect(errorsArg['agentless-1'].message).toMatch(/managed agent/i);
   });
 
-  it('writes error results before the action, so a retried batch cannot publish it twice', async () => {
+  it('writes the action before the error results, so a batch always has an action document', async () => {
     const callOrder: string[] = [];
     mockCreateAgentAction.mockImplementation(async () => {
       callOrder.push('createAgentAction');
@@ -212,7 +219,7 @@ describe('uninstallBatch', () => {
 
     await uninstallBatch(esClient, soClient, [makeAgent('x', { uninstallPending: false })], timing);
 
-    expect(callOrder).toEqual(['createErrorActionResults', 'createAgentAction']);
+    expect(callOrder).toEqual(['createAgentAction', 'createErrorActionResults']);
   });
 
   it('uses actionId and total from options when provided', async () => {
@@ -226,7 +233,8 @@ describe('uninstallBatch', () => {
     expect(mockCreateAgentAction).toHaveBeenCalledWith(
       esClient,
       internalSoClient,
-      expect.objectContaining({ id: 'preset-action-id', total: 42 })
+      expect.objectContaining({ id: 'preset-action-id', total: 42 }),
+      expect.anything()
     );
   });
 
@@ -299,7 +307,8 @@ describe('uninstallBatch', () => {
       expect(mockCreateAgentAction).toHaveBeenCalledWith(
         esClient,
         internalSoClient,
-        expect.objectContaining({ start_time: START_TIME, expiration: EXPIRATION })
+        expect.objectContaining({ start_time: START_TIME, expiration: EXPIRATION }),
+        expect.anything()
       );
     });
 
@@ -311,7 +320,8 @@ describe('uninstallBatch', () => {
       expect(mockCreateAgentAction).toHaveBeenCalledWith(
         esClient,
         internalSoClient,
-        expect.objectContaining({ agents: [], start_time: START_TIME, expiration: EXPIRATION })
+        expect.objectContaining({ agents: [], start_time: START_TIME, expiration: EXPIRATION }),
+        expect.anything()
       );
       expect(mockCreateErrorActionResults).toHaveBeenCalledWith(
         esClient,
@@ -331,7 +341,8 @@ describe('uninstallBatch', () => {
       expect(mockCreateAgentAction).toHaveBeenCalledWith(
         esClient,
         internalSoClient,
-        expect.objectContaining({ agents: [], expiration: EXPIRATION })
+        expect.objectContaining({ agents: [], expiration: EXPIRATION }),
+        expect.anything()
       );
     });
 
@@ -347,7 +358,55 @@ describe('uninstallBatch', () => {
           asyncOptions
         )
       ).rejects.toThrow('Could not write the error results of 1 of 1 agents');
-      expect(mockCreateAgentAction).not.toHaveBeenCalled();
+      // the action document is already there, so a retry has nothing to publish again
+      expect(mockCreateAgentAction).toHaveBeenCalledTimes(1);
+    });
+
+    it('writes the action document under an id fixed by the action and its agents', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-10-30T17:00:00.000Z'));
+
+      await uninstallBatch(esClient, soClient, [makeAgent('a1'), makeAgent('a2')], asyncOptions);
+      await uninstallBatch(esClient, soClient, [makeAgent('a2'), makeAgent('a1')], asyncOptions);
+      await uninstallBatch(esClient, soClient, [makeAgent('a3')], asyncOptions);
+
+      const [first, again, other] = mockCreateAgentAction.mock.calls.map(
+        (call) => (call[3] as { documentId: string }).documentId
+      );
+      expect(first).toMatch(/^bulk-action-/);
+      expect(again).toEqual(first);
+      expect(other).not.toEqual(first);
+    });
+
+    it('retries the compensating cancel instead of leaving the batch scheduled', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-10-30T17:00:00.000Z'));
+      mockGetCancelledActions
+        .mockResolvedValueOnce([])
+        .mockResolvedValue([{ actionId: 'bulk-action' }]);
+      mockCreateAgentAction
+        .mockResolvedValueOnce({ id: 'bulk-action' } as any)
+        .mockRejectedValueOnce(new Error('no_shard_available_action_exception'))
+        .mockResolvedValueOnce({ id: 'cancel' } as any);
+
+      const done = uninstallBatch(esClient, soClient, [makeAgent('a1')], asyncOptions);
+      await jest.runAllTimersAsync();
+      await done;
+
+      expect(mockCreateAgentAction.mock.calls.filter((c) => c[2].type === 'CANCEL')).toHaveLength(
+        2
+      );
+    });
+
+    it('assumes the action was cancelled when a full page of cancels does not settle it after publishing', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-10-30T17:00:00.000Z'));
+      mockGetCancelledActions
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce(
+          Array.from({ length: SO_SEARCH_LIMIT }, (_, i) => ({ actionId: `other-${i}` }))
+        );
+
+      await uninstallBatch(esClient, soClient, [makeAgent('a1')], asyncOptions);
+
+      expect(mockCreateAgentAction.mock.calls[1][2]).toMatchObject({ type: 'CANCEL' });
     });
 
     it('cancels the batch it just published when a cancel landed while publishing', async () => {

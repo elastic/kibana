@@ -26,6 +26,7 @@ export const postAgentUnenrollHandler: RequestHandler<
   await AgentService.unenrollAgent(soClient, esClient, request.params.agentId, {
     force: request.body?.force,
     revoke: request.body?.revoke,
+    ignoreScheduledUninstall: request.body?.ignoreScheduledUninstall,
   });
 
   const body: PostAgentUnenrollResponse = {};
@@ -48,6 +49,7 @@ export const postBulkAgentsUnenrollHandler: RequestHandler<
     ...agentOptions,
     revoke: request.body?.revoke,
     force: request.body?.force,
+    ignoreScheduledUninstall: request.body?.ignoreScheduledUninstall,
     batchSize: request.body?.batchSize,
     showInactive: request.body?.includeInactive,
     dryRun: request.body?.dryRun,

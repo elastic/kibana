@@ -86,6 +86,7 @@ export interface PostAgentUnenrollRequest {
   body: {
     force?: boolean;
     revoke?: boolean;
+    ignoreScheduledUninstall?: boolean;
   };
 }
 
@@ -97,6 +98,7 @@ export interface PostBulkAgentUnenrollRequest {
     agents: string[] | string;
     force?: boolean;
     revoke?: boolean;
+    ignoreScheduledUninstall?: boolean;
     includeInactive?: boolean;
     dryRun?: boolean;
   };

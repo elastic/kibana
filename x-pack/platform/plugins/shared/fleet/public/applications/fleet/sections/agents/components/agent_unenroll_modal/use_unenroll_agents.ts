@@ -23,6 +23,8 @@ interface UseUnenrollAgentsOptions {
    * UNENROLL action and waiting for the agents to acknowledge it.
    */
   revoke: boolean;
+  /** With `revoke`, also unenrolls agents that have an uninstall that may still run. */
+  ignoreScheduledUninstall?: boolean;
   onClose: () => void;
 }
 
@@ -59,6 +61,7 @@ export function useUnenrollAgents({
   agents,
   agentCount,
   revoke,
+  ignoreScheduledUninstall,
   onClose,
 }: UseUnenrollAgentsOptions) {
   const { notifications } = useStartServices();
@@ -71,10 +74,12 @@ export function useUnenrollAgents({
       const { error } = isSingleAgent
         ? await sendPostAgentUnenroll((agents[0] as Agent).id, {
             revoke,
+            ...(ignoreScheduledUninstall ? { ignoreScheduledUninstall } : {}),
           })
         : await sendPostBulkAgentUnenroll({
             agents: Array.isArray(agents) ? agents.map((agent) => agent.id) : agents,
             revoke,
+            ...(ignoreScheduledUninstall ? { ignoreScheduledUninstall } : {}),
             // includeInactive is only used when the agents are selected by query, it's ignored in the case of agent ids
             includeInactive: true,
           });
@@ -93,7 +98,15 @@ export function useUnenrollAgents({
         }),
       });
     }
-  }, [agentCount, agents, isSingleAgent, notifications.toasts, onClose, revoke]);
+  }, [
+    agentCount,
+    agents,
+    ignoreScheduledUninstall,
+    isSingleAgent,
+    notifications.toasts,
+    onClose,
+    revoke,
+  ]);
 
   return { isSubmitting, isSingleAgent, onSubmit };
 }

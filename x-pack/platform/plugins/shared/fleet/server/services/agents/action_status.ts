@@ -334,7 +334,7 @@ async function getActions(
 export async function getCancelledActions(
   esClient: ElasticsearchClient,
   { since }: { since?: string } = {}
-): Promise<Array<{ actionId: string; timestamp?: string }>> {
+): Promise<Array<{ actionId: string; cancelActionId?: string; timestamp?: string }>> {
   const res = await esClient.search<FleetServerAgentAction>({
     index: AGENT_ACTIONS_INDEX,
     ignore_unavailable: true,
@@ -356,14 +356,16 @@ export async function getCancelledActions(
 
   return res.hits.hits.map((hit) => ({
     actionId: hit._source?.data?.target_id as string,
+    cancelActionId: hit._source?.action_id,
     timestamp: hit._source?.['@timestamp'],
   }));
 }
 
 /**
- * Returns which of the given agents have an UNINSTALL scheduled that has not expired, been cancelled
- * or been answered by the agent. An agent that already received it keeps it queued and cannot
- * receive a cancel, so callers use this to refuse removing the agent before the uninstall is cancelled.
+ * Returns which of the given agents have an UNINSTALL that may still run: one that has not expired,
+ * been answered by the agent, or been cancelled with the agent confirming the cancel. A cancel only
+ * reaches an agent at its next check-in, so an agent that has not confirmed it can still run the
+ * uninstall, and revoking its keys now would keep the cancel from ever being delivered.
  */
 export async function getAgentIdsWithScheduledUninstall(
   esClient: ElasticsearchClient,
@@ -388,27 +390,32 @@ export async function getAgentIdsWithScheduledUninstall(
   if (res.hits.hits.length === 0) return new Set();
 
   const requested = new Set(agentIds);
-  const pending = new Map<string, Set<string>>();
+  const targets = new Map<string, Set<string>>();
   let earliest: string | undefined;
   for (const hit of res.hits.hits) {
     const { action_id: actionId, agents, '@timestamp': timestamp } = hit._source ?? {};
     if (!actionId) continue;
     if (timestamp && (!earliest || timestamp < earliest)) earliest = timestamp;
-    const targets = pending.get(actionId) ?? new Set<string>();
+    const agentsOfAction = targets.get(actionId) ?? new Set<string>();
     for (const agentId of agents ?? []) {
-      if (requested.has(agentId)) targets.add(agentId);
+      if (requested.has(agentId)) agentsOfAction.add(agentId);
     }
-    pending.set(actionId, targets);
+    targets.set(actionId, agentsOfAction);
   }
 
   // A cancel can only be made after the action it cancels.
-  const cancelledIds = new Set(
-    (await getCancelledActions(esClient, { since: earliest })).map((c) => c.actionId)
-  );
-  const actionIds = [...pending.keys()].filter((id) => !cancelledIds.has(id));
-  if (actionIds.length === 0) return new Set();
+  const cancelActionIdsByTarget = new Map<string, string[]>();
+  for (const { actionId, cancelActionId } of await getCancelledActions(esClient, {
+    since: earliest,
+  })) {
+    if (!cancelActionId || !targets.has(actionId)) continue;
+    cancelActionIdsByTarget.set(actionId, [
+      ...(cancelActionIdsByTarget.get(actionId) ?? []),
+      cancelActionId,
+    ]);
+  }
 
-  // An agent that answered, even with an error, is done with that uninstall.
+  // An agent that answered the uninstall, or the cancel of it, is done with it.
   const answered = await esClient.search<{ action_id?: string; agent_id?: string }>({
     index: AGENT_ACTIONS_RESULTS_INDEX,
     ignore_unavailable: true,
@@ -416,7 +423,14 @@ export async function getAgentIdsWithScheduledUninstall(
     _source: ['action_id', 'agent_id'],
     query: {
       bool: {
-        filter: [{ terms: { action_id: actionIds } }, { terms: { agent_id: agentIds } }],
+        filter: [
+          {
+            terms: {
+              action_id: [...targets.keys(), ...[...cancelActionIdsByTarget.values()].flat()],
+            },
+          },
+          { terms: { agent_id: agentIds } },
+        ],
       },
     },
   });
@@ -425,9 +439,13 @@ export async function getAgentIdsWithScheduledUninstall(
   );
 
   const scheduled = new Set<string>();
-  for (const actionId of actionIds) {
-    for (const agentId of pending.get(actionId) ?? []) {
-      if (!answeredKeys.has(`${actionId}:${agentId}`)) scheduled.add(agentId);
+  for (const [actionId, agentsOfAction] of targets) {
+    const cancelActionIds = cancelActionIdsByTarget.get(actionId) ?? [];
+    for (const agentId of agentsOfAction) {
+      const isDone =
+        answeredKeys.has(`${actionId}:${agentId}`) ||
+        cancelActionIds.some((cancelId) => answeredKeys.has(`${cancelId}:${agentId}`));
+      if (!isDone) scheduled.add(agentId);
     }
   }
   return scheduled;
