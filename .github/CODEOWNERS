@@ -2097,6 +2097,7 @@ x-pack/solutions/observability/plugins/significant_events/test/scout/api/tests/s
 /src/platform/packages/shared/kbn-synthtrace/src/scenarios/helpers/digital_experience_apps* @elastic/obs-signals-rum-team
 /src/platform/packages/shared/kbn-synthtrace/src/scenarios/helpers/digital_experience_mobile_apps* @elastic/obs-signals-rum-team
 /src/platform/packages/shared/kbn-synthtrace/src/scenarios/helpers/classic_rum_page_loads* @elastic/obs-signals-rum-team
+/src/platform/packages/shared/kbn-synthtrace/src/scenarios/helpers/digital_experience_replay* @elastic/obs-signals-rum-team
 
 # Observability-ui folder level permissions (need to be before individual files inside the folder)
 /x-pack/solutions/observability/test/serverless/functional/test_suites @elastic/observability-ui
