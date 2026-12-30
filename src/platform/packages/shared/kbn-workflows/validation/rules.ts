@@ -110,6 +110,16 @@ export interface WorkflowValidationRules {
     defaultSeverity: 'warning';
     values: { action: string; connectorName: string };
   };
+  missingSlackChannel: {
+    owner: 'connector-capability-validation';
+    defaultSeverity: 'warning';
+    values: { connectorName: string };
+  };
+  unsupportedSlackChannel: {
+    owner: 'connector-capability-validation';
+    defaultSeverity: 'warning';
+    values: { connectorName: string };
+  };
   // -- service accounts ---------------------------------------------------------
   /** `settings.run_as` names a service account that does not exist. */
   serviceAccountNotFound: {
@@ -379,6 +389,8 @@ export const WORKFLOW_VALIDATION_RULES: {
     owner: 'connector-capability-validation',
     defaultSeverity: 'warning',
   },
+  missingSlackChannel: { owner: 'connector-capability-validation', defaultSeverity: 'warning' },
+  unsupportedSlackChannel: { owner: 'connector-capability-validation', defaultSeverity: 'warning' },
 
   serviceAccountNotFound: { owner: 'service-account-validation', defaultSeverity: 'error' },
   serviceAccountUnavailable: { owner: 'service-account-validation', defaultSeverity: 'warning' },

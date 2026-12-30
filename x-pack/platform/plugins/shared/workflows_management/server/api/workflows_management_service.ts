@@ -19,6 +19,7 @@ import type {
   CreateWorkflowCommand,
   EsWorkflow,
   EsWorkflowStepExecution,
+  ExecutionIdentityFilters,
   ExecutionStatus,
   ExecutionType,
   TriggerSchemaOptions,
@@ -140,7 +141,7 @@ import {
 import { WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
 import type { WorkflowsServerPluginSetupDeps, WorkflowsServerPluginStartDeps } from '../types';
 
-export interface SearchExecutionsViewParams {
+export interface SearchExecutionsViewParams extends ExecutionIdentityFilters {
   request?: KibanaRequest;
   accessControlFilter?: estypes.QueryDslQueryContainer;
   query?: estypes.QueryDslQueryContainer;
@@ -162,7 +163,7 @@ export interface SearchExecutionsViewParams {
   includeManagedExecutions?: boolean;
 }
 
-export interface SearchWorkflowExecutionsParams {
+export interface SearchWorkflowExecutionsParams extends ExecutionIdentityFilters {
   request?: KibanaRequest;
   accessControlFilter?: estypes.QueryDslQueryContainer;
   workflowId?: string;
@@ -349,6 +350,7 @@ export class WorkflowsService {
       },
       audit: new WorkflowManagementAuditLog({ service: this }),
       logger: this.logger.get('forms'),
+      getFormStatus: (form, spaceId) => this.getWorkflowFormStatus(form, spaceId),
     });
 
     this.crudService = new WorkflowCrudService({

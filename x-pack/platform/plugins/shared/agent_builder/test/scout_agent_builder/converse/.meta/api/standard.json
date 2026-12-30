@@ -1,5 +1,5 @@
 {
-  "sha1": "abaa30c2d40db47cac176f90e33cb6077924b1f6",
+  "sha1": "a8a4c19c6d449ba22760094ceb3b1129d8bddf08",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -678,7 +678,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_api_state_changes_api.spec.ts",
-        "line": 124,
+        "line": 144,
         "column": 19
       }
     },
@@ -694,8 +694,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/agent_builder/test/scout_agent_builder/converse/api/tests/converse_api_state_changes_api.spec.ts",
-        "line": 149,
-        "column": 17
+        "line": 173,
+        "column": 19
       }
     },
     {

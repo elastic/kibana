@@ -505,6 +505,22 @@ describe('AlertZero telemetry event types', () => {
       }
     );
 
+    it.each([['unlinked_matches_check_failed'], ['unlinked_matches_suspected']])(
+      'says %s is zero when the match check flag is off, in the schema and README',
+      (field) => {
+        const flagOff = 'Zero when the core flag `alertzero.hunt.matchValidation.enabled`';
+        const node = schemaOf(ALERTZERO_TELEMETRY_EVENTS.HuntReportCompleted)[field];
+        const row = readDocumentedEventSection(ALERTZERO_TELEMETRY_EVENTS.HuntReportCompleted)
+          .split('\n')
+          .find((line) => line.startsWith(`| \`${field}\` |`));
+
+        expect({
+          readme: row?.includes(flagOff),
+          schema: String(isRecord(node) ? getDescription(node) : '').includes(flagOff),
+        }).toEqual({ readme: true, schema: true });
+      }
+    );
+
     it.each(
       VOCABULARY_FIELDS.flatMap(([eventType, field, values]) =>
         values.map((value): [string, string, string] => [eventType, field, value])

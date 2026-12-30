@@ -67,6 +67,10 @@ describe('automation validation', () => {
       ruleNamePattern: '',
       alertSources: [],
       alertSourceMode: 'include',
+      ruleTypeIds: [],
+      actionGroups: [],
+      messageFilter: '',
+      messageFilterRegex: false,
       severities: ['major', 'warning'],
       ...selection,
     };
@@ -132,6 +136,68 @@ describe('automation validation', () => {
       );
       expect(canSaveAutomation({ ...scheduled, instructions: 'x'.repeat(10001) })).toBe(false);
     });
+
+    it('blocks rule type, action group and reason filters when Kibana rule alerts are excluded', () => {
+      const trigger = {
+        ...(createTriggerFormValues('alert') as Extract<TriggerFormValues, { kind: 'alert' }>),
+        ruleTypeIds: ['slo.rules.burnRate'],
+        messageFilter: '^CRITICAL:',
+      };
+      expect(canSaveAutomation({ ...values, trigger })).toBe(true);
+      const universalOnly = { ...trigger, alertSources: ['internal'] };
+      expect(canSaveAutomation({ ...values, trigger: universalOnly })).toBe(false);
+      expect(getSaveBlocker({ ...values, trigger: universalOnly })).toContain(
+        'only apply to Kibana rule alerts'
+      );
+    });
+
+    it.each([
+      ['no rule type', []],
+      ['a rule type the automations account cannot read', ['apm.error_rate']],
+      [
+        'an unsupported rule type next to a supported one',
+        ['slo.rules.burnRate', 'apm.error_rate'],
+      ],
+    ])('blocks a reason filter for %s', (_name, ruleTypeIds) => {
+      const trigger = {
+        ...(createTriggerFormValues('alert') as Extract<TriggerFormValues, { kind: 'alert' }>),
+        ruleTypeIds,
+        messageFilter: '^CRITICAL:',
+      };
+      expect(getSaveBlocker({ ...values, trigger })).toBe(
+        'The reason filter does not support the selected rule types. Select only supported rule types, or remove the reason filter.'
+      );
+      expect(getSaveBlocker({ ...values, trigger: { ...trigger, messageFilter: ' ' } })).toBe(
+        undefined
+      );
+    });
+
+    it.each(['alert', 'slack_message'] as const)(
+      'blocks an invalid regex message filter on the %s trigger',
+      (kind) => {
+        const base = createTriggerFormValues(kind) as Extract<
+          TriggerFormValues,
+          { kind: 'alert' | 'slack_message' }
+        >;
+        const trigger = {
+          ...base,
+          ...(kind === 'slack_message'
+            ? { channels: ['C1'] }
+            : { ruleTypeIds: ['slo.rules.burnRate'] }),
+          messageFilter: 'Document count is (\\d+',
+          messageFilterRegex: true,
+        } as TriggerFormValues;
+        expect(getSaveBlocker({ ...values, trigger })).toBe(
+          'Not a valid regular expression. Lookarounds and backreferences are not supported.'
+        );
+        expect(
+          getSaveBlocker({
+            ...values,
+            trigger: { ...trigger, messageFilterRegex: false } as TriggerFormValues,
+          })
+        ).toBeUndefined();
+      }
+    );
 
     it.each(['alert', 'slack_message', 'every'] as const)(
       'enforces the exact instructions limit for %s',
