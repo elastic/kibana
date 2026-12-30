@@ -179,8 +179,10 @@ would otherwise leave an unmapped id unsearchable.
 defaults to `info`**. Severity drives retention in the daily cleanup task.
 A notification can remain visible for up to one cleanup interval after its TTL expires.
 In the case of duplicate "state" notification IDs with different severity values,
-cleanup expires a notification as a group, deleting every copy through its newest expired copy so
-an older, longer-lived severity cannot resurface.
+cleanup expires each audience as a group. An audience is that copy's `space_ids` and
+`profile_uid`. Cleanup deletes every copy of that audience through its newest expired copy, so
+an older, longer-lived severity cannot resurface for the same spaces and recipients. A copy
+addressed to a different space or recipient stays until that audience expires.
 Unknown future severity values are normalized to `info` on read, but the cleanup task does not
 match them; those documents remain until the data stream's 180-day retention removes them.
 

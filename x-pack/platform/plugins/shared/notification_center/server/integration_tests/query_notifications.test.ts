@@ -210,6 +210,16 @@ describe('notification read paths [integration]', () => {
         doc('cleanup-live', daysAgo(35), { title: 'expired info' }),
         doc('cleanup-live', daysAgo(1), { severity: 'warning', title: 'fresh warning' }),
         doc('cleanup-long-lived', daysAgo(45), { severity: 'error' }),
+        // Same id, different space: the other audience's longer TTL must not be cut short.
+        doc('cleanup-other-space', daysAgo(45), {
+          severity: 'error',
+          title: 'other space error',
+          space_ids: ['other-space'],
+        }),
+        doc('cleanup-other-space', daysAgo(35), {
+          title: 'expired info',
+          space_ids: ['default'],
+        }),
       ]);
       await esClient.indices.refresh({ index: NOTIFICATION_DATA_STREAM_NAME });
 
@@ -218,10 +228,15 @@ describe('notification read paths [integration]', () => {
 
       const response = await esClient.search<NotificationDocument>({
         index: NOTIFICATION_DATA_STREAM_NAME,
-        size: 10,
+        size: 20,
         query: {
           terms: {
-            notification_id: ['cleanup-downgrade', 'cleanup-live', 'cleanup-long-lived'],
+            notification_id: [
+              'cleanup-downgrade',
+              'cleanup-live',
+              'cleanup-long-lived',
+              'cleanup-other-space',
+            ],
           },
         },
       });
@@ -234,6 +249,9 @@ describe('notification read paths [integration]', () => {
       expect(
         remaining.filter(({ notification_id: id }) => id === 'cleanup-long-lived')
       ).toHaveLength(1);
+      expect(remaining.filter(({ notification_id: id }) => id === 'cleanup-other-space')).toEqual([
+        expect.objectContaining({ title: 'other space error', space_ids: ['other-space'] }),
+      ]);
     });
   });
 });
