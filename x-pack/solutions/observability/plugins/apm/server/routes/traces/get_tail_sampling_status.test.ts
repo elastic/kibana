@@ -20,6 +20,7 @@ const fetchAllItems = jest.fn();
 const getStore = getTailSamplingStore as jest.Mock;
 
 const policy = (...inputs: Array<{ enabled: boolean; tailSampling?: unknown }>) => ({
+  enabled: true,
   inputs: inputs.map(({ enabled, tailSampling }) => ({
     enabled,
     vars: tailSampling === undefined ? {} : { tail_sampling_enabled: { value: tailSampling } },
@@ -80,6 +81,13 @@ describe('getTailSamplingStatus', () => {
 
   it('is off when the input with it on is disabled', async () => {
     fetchAllItems.mockResolvedValue(pagesOf([[policy({ enabled: false, tailSampling: true })]]));
+    expect(await getTailSamplingStatus(getResources())).toEqual({ tailSamplingEnabled: false });
+  });
+
+  it('is off when the whole integration is disabled, whatever its inputs say', async () => {
+    fetchAllItems.mockResolvedValue(
+      pagesOf([[{ ...policy({ enabled: true, tailSampling: true }), enabled: false }]])
+    );
     expect(await getTailSamplingStatus(getResources())).toEqual({ tailSamplingEnabled: false });
   });
 

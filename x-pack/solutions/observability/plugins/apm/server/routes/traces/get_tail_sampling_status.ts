@@ -28,10 +28,13 @@ async function hasFleetTailSampling({ core, plugins }: Resources): Promise<boole
     spaceIds: ['*'],
   });
   for await (const policies of pages) {
-    const isOn = policies.some(({ inputs }) =>
-      inputs.some(
-        ({ enabled, vars }) => enabled && vars?.[TAIL_SAMPLING_ENABLED_VAR_NAME]?.value === true
-      )
+    // A disabled integration is not run by Fleet, whatever its inputs say.
+    const isOn = policies.some(
+      ({ enabled: isPolicyEnabled, inputs }) =>
+        isPolicyEnabled &&
+        inputs.some(
+          ({ enabled, vars }) => enabled && vars?.[TAIL_SAMPLING_ENABLED_VAR_NAME]?.value === true
+        )
     );
     if (isOn) {
       return true;
