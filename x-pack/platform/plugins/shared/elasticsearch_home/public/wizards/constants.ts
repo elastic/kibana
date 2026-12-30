@@ -5,9 +5,4 @@
  * 2.0.
  */
 
-export const API_KEY_PLACEHOLDER = '<YOUR_API_KEY>';
-
-/** Shown in env snippets when cloud does not report an Elasticsearch endpoint. */
-export const ELASTICSEARCH_URL_PLACEHOLDER = '<YOUR_ELASTICSEARCH_URL>';
-
 export const REFERENCE_APP_REPO_URL = 'https://github.com/elastic/search-reference';

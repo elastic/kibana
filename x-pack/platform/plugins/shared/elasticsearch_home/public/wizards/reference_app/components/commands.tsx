@@ -8,6 +8,7 @@
 import React from 'react';
 import { EuiCodeBlock, EuiSpacer, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+
 const COPY_COMMANDS_ARIA_LABEL = i18n.translate(
   'xpack.elasticsearchHome.referenceAppWizard.copyCommandsAriaLabel',
   { defaultMessage: 'Copy commands' }

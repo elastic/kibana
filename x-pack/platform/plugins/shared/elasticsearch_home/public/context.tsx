@@ -22,10 +22,14 @@ const DEFAULT_DOCS_LINK_LABEL = i18n.translate(
 
 const DEFAULT_IDE_SETUP: HomeIdeSetup = {
   prompt: [
-    'Install the Elastic skills:',
+    i18n.translate('xpack.elasticsearchHome.home.idePrompt.installSkillsDescription', {
+      defaultMessage: 'Install the Elastic skills:',
+    }),
     '`npx skills add elastic/agent-skills`',
     '',
-    'Help me get started with Elasticsearch',
+    i18n.translate('xpack.elasticsearchHome.home.idePrompt.getStartedDescription', {
+      defaultMessage: 'Help me get started with Elasticsearch',
+    }),
   ].join('\n'),
   agentInitialMessage: '/elasticsearch-onboarding',
   agentSessionTag: 'elasticsearch-home',

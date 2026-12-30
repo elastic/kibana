@@ -24,15 +24,28 @@ import {
 import { i18n } from '@kbn/i18n';
 import { useTelemetryId } from '../context';
 
+const DEFAULT_DESCRIPTION = i18n.translate(
+  'xpack.elasticsearchHome.home.chat.promptModal.description',
+  { defaultMessage: 'Paste this prompt into any coding agent to install Elastic skills.' }
+);
+
 interface PromptModalProps {
   prompt: string;
   onClose: () => void;
+  description?: string;
+  telemetryPrefix?: string;
 }
 
-export const PromptModal = ({ prompt, onClose }: PromptModalProps) => {
+export const PromptModal = ({
+  prompt,
+  onClose,
+  description = DEFAULT_DESCRIPTION,
+  telemetryPrefix,
+}: PromptModalProps) => {
   const modalTitleId = useGeneratedHtmlId({ prefix: 'elasticsearchHomePromptModal' });
   const getTelemetryId = useTelemetryId();
   const { euiTheme } = useEuiTheme();
+  const modalTelemetryPrefix = telemetryPrefix ?? getTelemetryId('chat');
 
   return (
     <EuiModal
@@ -50,11 +63,7 @@ export const PromptModal = ({ prompt, onClose }: PromptModalProps) => {
       </EuiModalHeader>
       <EuiModalBody>
         <EuiText size="s" color="subdued">
-          <p>
-            {i18n.translate('xpack.elasticsearchHome.home.chat.promptModal.description', {
-              defaultMessage: 'Paste this prompt into any coding agent to install Elastic skills.',
-            })}
-          </p>
+          <p>{description}</p>
         </EuiText>
         <EuiSpacer size="m" />
         <EuiCodeBlock
@@ -70,7 +79,7 @@ export const PromptModal = ({ prompt, onClose }: PromptModalProps) => {
         <EuiButtonEmpty
           onClick={onClose}
           data-test-subj="elasticsearchHomePromptModalCloseButton"
-          data-telemetry-id={getTelemetryId('chat-closePrompt')}
+          data-telemetry-id={`${modalTelemetryPrefix}-closePrompt`}
         >
           {i18n.translate('xpack.elasticsearchHome.home.chat.promptModal.close', {
             defaultMessage: 'Close',
@@ -83,7 +92,7 @@ export const PromptModal = ({ prompt, onClose }: PromptModalProps) => {
               iconType="copy"
               onClick={copy}
               data-test-subj="elasticsearchHomePromptModalCopyButton"
-              data-telemetry-id={getTelemetryId('chat-copyPrompt')}
+              data-telemetry-id={`${modalTelemetryPrefix}-copyPrompt`}
             >
               {i18n.translate('xpack.elasticsearchHome.home.chat.promptModal.copy', {
                 defaultMessage: 'Copy to clipboard',

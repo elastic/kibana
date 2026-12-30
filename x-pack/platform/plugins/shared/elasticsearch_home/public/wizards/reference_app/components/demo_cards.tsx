@@ -8,7 +8,6 @@
 import React from 'react';
 import { EuiCard, EuiFlexGroup, EuiFlexItem, EuiListGroup } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { useTelemetryId } from '../../../context';
 
 export interface ReferenceAppDemo {
   id: 'semantic' | 'multimodal' | 'rag';
@@ -44,7 +43,7 @@ const SEMANTIC_DEMO: ReferenceAppDemo = {
     'xpack.elasticsearchHome.referenceAppWizard.semantic.setupDescription',
     {
       defaultMessage:
-        'From the repository root, install the demo, load the sample data into Elasticsearch, and start the app.',
+        "From the repository root, install the demo, load the sample data into Elasticsearch, and start the app. Search works without a chat model. To turn on the AI summary, set one up in the app's Dev mode.",
     }
   ),
   thingsToTry: [
@@ -119,7 +118,7 @@ const RAG_DEMO: ReferenceAppDemo = {
     'xpack.elasticsearchHome.referenceAppWizard.rag.setupDescription',
     {
       defaultMessage:
-        'From the repository root, install the demo, load the sample data into Elasticsearch, and start the app.',
+        "From the repository root, install the demo, load the sample data into Elasticsearch, and start the app. If your project can't use an Elastic-managed model, setup asks for a model provider and API key.",
     }
   ),
   thingsToTry: [
@@ -135,12 +134,12 @@ const RAG_DEMO: ReferenceAppDemo = {
 export const DemoCards = ({
   selectedId,
   onSelect,
+  telemetryPrefix,
 }: {
   selectedId: ReferenceAppDemo['id'];
   onSelect: (demo: ReferenceAppDemo) => void;
+  telemetryPrefix: string;
 }) => {
-  const getTelemetryId = useTelemetryId();
-
   return (
     <EuiFlexGroup gutterSize="m" alignItems="stretch">
       {[SEMANTIC_DEMO, MULTIMODAL_DEMO, RAG_DEMO].map((demo) => {
@@ -155,7 +154,7 @@ export const DemoCards = ({
               textAlign="left"
               display={isSelected ? 'plain' : 'subdued'}
               hasBorder={isSelected}
-              data-telemetry-id={getTelemetryId(`referenceApp-demo-${demo.id}`)}
+              data-telemetry-id={`${telemetryPrefix}-demo-${demo.id}`}
               selectable={{
                 onClick: () => onSelect(demo),
                 isSelected,
