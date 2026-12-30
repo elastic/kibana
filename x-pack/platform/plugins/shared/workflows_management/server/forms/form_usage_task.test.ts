@@ -76,6 +76,7 @@ const setup = ({
 };
 
 const allOnline: CheckFormUsage = async () => [];
+const NO_FIELDS = EMPTY_FORMS_USAGE_TASK_STATE.fields;
 
 describe('computeFormsUsage', () => {
   it('reports the distribution of form runs per workflow, without ids', async () => {
@@ -117,9 +118,11 @@ describe('computeFormsUsage', () => {
               { term: { triggeredBy: 'form' } },
               { range: { createdAt: { gte: 'now-30d' } } },
             ],
+            must_not: [{ term: { deleted: true } }],
           },
         },
-      })
+      }),
+      { signal: undefined }
     );
   });
 
@@ -135,9 +138,10 @@ describe('computeFormsUsage', () => {
               notes: { type: 'string' },
               age: { type: 'integer' },
               tag: { $ref: '#/definitions/tag' },
+              odd: { type: 'toString' },
             },
           },
-          ui: { notes: { 'ui:widget': 'textarea' } },
+          ui: { notes: { 'ui:widget': 'textarea' }, odd: { 'ui:widget': 'custom' } },
         },
         { type: 'form', title: 'B' },
       ],
@@ -146,10 +150,10 @@ describe('computeFormsUsage', () => {
     const { fields } = await computeFormsUsage({ esClient, repository, checkForm: allOnline });
 
     expect(fields).toEqual({
-      max: 4,
-      avg: 2,
-      by_type: { string: 2, integer: 1, other: 1 },
-      by_widget: { default: 3, textarea: 1 },
+      max: 5,
+      avg: 2.5,
+      by_type: { ...NO_FIELDS.by_type, string: 2, integer: 1, other: 2 },
+      by_widget: { ...NO_FIELDS.by_widget, default: 3, textarea: 1, other: 1 },
     });
   });
 
@@ -186,7 +190,8 @@ describe('computeFormsUsage', () => {
             composite: expect.objectContaining({ after: { workflowId: 'w999' } }),
           },
         },
-      })
+      }),
+      { signal: undefined }
     );
   });
 
@@ -204,7 +209,7 @@ describe('computeFormsUsage', () => {
     const usage = await computeFormsUsage({ esClient, repository, checkForm: allOnline });
 
     expect(usage.submissions_30d.max).toBe(0);
-    expect(usage.fields).toEqual({ max: 0, avg: 0, by_type: {}, by_widget: {} });
+    expect(usage.fields).toEqual(NO_FIELDS);
   });
 });
 
@@ -302,6 +307,17 @@ describe('computeFormsUsage form status', () => {
     );
   });
 
+  it('starts no check after the run is cancelled', async () => {
+    const { esClient, repository } = setup({ forms: [published('a'), published('b')] });
+    const checkForm = jest.fn(allOnline);
+
+    await expect(
+      computeFormsUsage({ esClient, repository, checkForm, signal: AbortSignal.abort() })
+    ).rejects.toThrow();
+
+    expect(checkForm).not.toHaveBeenCalled();
+  });
+
   it('stops at the time budget and reports the forms it did not check', async () => {
     const { esClient, repository } = setup({
       forms: [
@@ -341,7 +357,7 @@ describe('computeFormsUsage form status', () => {
 });
 
 describe('registerFormsUsageTask', () => {
-  const runTask = async (search: () => Promise<never>) => {
+  const runTask = async (search: () => Promise<never>, signal = new AbortController().signal) => {
     const taskManager = taskManagerMock.createSetup();
     const coreStart = coreMock.createStart();
     jest.mocked(coreStart.elasticsearch.client.asInternalUser.search).mockImplementation(search);
@@ -355,8 +371,13 @@ describe('registerFormsUsageTask', () => {
     const previous = { ...EMPTY_FORMS_USAGE_TASK_STATE, online_without_submissions_30d: 7 };
     const runner = definitions[FORMS_USAGE_TASK_TYPE].createTaskRunner({
       taskInstance: taskManagerMock.createTask({ state: previous }),
+      signal,
     } as RunContext);
-    return { result: await runner.run(), previous };
+    return {
+      result: await runner.run(),
+      previous,
+      search: coreStart.elasticsearch.client.asInternalUser.search,
+    };
   };
 
   it('keeps the last stats when a run fails', async () => {
@@ -365,6 +386,16 @@ describe('registerFormsUsageTask', () => {
     });
 
     expect(result).toEqual({ state: previous });
+  });
+
+  it('passes the abort signal of the run to the searches', async () => {
+    const { signal } = new AbortController();
+
+    const { search } = await runTask(async () => {
+      throw new Error('boom');
+    }, signal);
+
+    expect(search).toHaveBeenCalledWith(expect.anything(), { signal });
   });
 });
 

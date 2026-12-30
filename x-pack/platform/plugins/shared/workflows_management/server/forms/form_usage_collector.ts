@@ -273,15 +273,108 @@ export const registerFormsUsageCollector = ({
           _meta: { description: 'Average number of fields per form' },
         },
         by_type: {
-          DYNAMIC_KEY: {
+          string: {
             type: 'long',
-            _meta: { description: 'Number of form fields per JSON Schema type, or other' },
+            _meta: { description: 'Number of form fields of the JSON Schema type string' },
+          },
+          number: {
+            type: 'long',
+            _meta: { description: 'Number of form fields of the JSON Schema type number' },
+          },
+          integer: {
+            type: 'long',
+            _meta: { description: 'Number of form fields of the JSON Schema type integer' },
+          },
+          boolean: {
+            type: 'long',
+            _meta: { description: 'Number of form fields of the JSON Schema type boolean' },
+          },
+          array: {
+            type: 'long',
+            _meta: { description: 'Number of form fields of the JSON Schema type array' },
+          },
+          object: {
+            type: 'long',
+            _meta: { description: 'Number of form fields of the JSON Schema type object' },
+          },
+          other: {
+            type: 'long',
+            _meta: {
+              description: 'Number of form fields without one of the JSON Schema types above',
+            },
           },
         },
         by_widget: {
-          DYNAMIC_KEY: {
+          default: {
             type: 'long',
-            _meta: { description: 'Number of form fields per ui:widget, or default' },
+            _meta: { description: 'Number of form fields without a ui:widget' },
+          },
+          text: {
+            type: 'long',
+            _meta: { description: 'Number of form fields with the ui:widget text' },
+          },
+          textarea: {
+            type: 'long',
+            _meta: { description: 'Number of form fields with the ui:widget textarea' },
+          },
+          email: {
+            type: 'long',
+            _meta: { description: 'Number of form fields with the ui:widget email' },
+          },
+          uri: {
+            type: 'long',
+            _meta: { description: 'Number of form fields with the ui:widget uri' },
+          },
+          date: {
+            type: 'long',
+            _meta: { description: 'Number of form fields with the ui:widget date' },
+          },
+          datetime: {
+            type: 'long',
+            _meta: { description: 'Number of form fields with the ui:widget datetime' },
+          },
+          time: {
+            type: 'long',
+            _meta: { description: 'Number of form fields with the ui:widget time' },
+          },
+          updown: {
+            type: 'long',
+            _meta: { description: 'Number of form fields with the ui:widget updown' },
+          },
+          range: {
+            type: 'long',
+            _meta: { description: 'Number of form fields with the ui:widget range' },
+          },
+          radio: {
+            type: 'long',
+            _meta: { description: 'Number of form fields with the ui:widget radio' },
+          },
+          select: {
+            type: 'long',
+            _meta: { description: 'Number of form fields with the ui:widget select' },
+          },
+          checkbox: {
+            type: 'long',
+            _meta: { description: 'Number of form fields with the ui:widget checkbox' },
+          },
+          checkboxes: {
+            type: 'long',
+            _meta: { description: 'Number of form fields with the ui:widget checkboxes' },
+          },
+          toggle: {
+            type: 'long',
+            _meta: { description: 'Number of form fields with the ui:widget toggle' },
+          },
+          hidden: {
+            type: 'long',
+            _meta: { description: 'Number of form fields with the ui:widget hidden' },
+          },
+          other: {
+            type: 'long',
+            _meta: {
+              description:
+                'Number of form fields with a ui:widget that is not in the form trigger schema',
+            },
           },
         },
       },
