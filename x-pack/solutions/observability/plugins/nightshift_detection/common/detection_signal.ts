@@ -8,6 +8,8 @@
 import { alertEventSchema } from '@kbn/alerting-v2-schemas';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { DETECTION_SIGNAL_SOURCE } from './constants';
+import { signalTriageSchema } from './signal_triage';
+import type { SignalTriage } from './signal_triage';
 
 /**
  * Longest free-text value in `data`. `data` is `flattened`, so each string is indexed as one
@@ -143,6 +145,7 @@ const signalObjectSchema = lazySchema(() =>
       strategy: z.string().min(1).max(MAX_TEXT_LENGTH),
       /** `version` of the strategy's descriptor when the reading was made. */
       strategy_version: z.number().int().min(1),
+      triage: signalTriageSchema.optional(),
     }),
   })
 );
@@ -150,7 +153,7 @@ const signalObjectSchema = lazySchema(() =>
 function withReadingChecks<
   Schema extends z.ZodType<{
     status: string;
-    data: { value?: number; bucket_start: number; bucket_end: number };
+    data: { value?: number; bucket_start: number; bucket_end: number; triage?: SignalTriage };
   }>,
 >(schema: Schema): Schema {
   return schema
@@ -161,7 +164,19 @@ function withReadingChecks<
     .refine((signal) => signal.data.bucket_end > signal.data.bucket_start, {
       message: 'a bucket ends after it starts',
       path: ['data', 'bucket_end'],
-    });
+    })
+    .refine(
+      ({ status, data: { triage } }) => {
+        if (!triage) return true;
+        return status === 'breached'
+          ? triage.outcome !== undefined
+          : triage.comparison === 'not_compared' && triage.outcome === undefined;
+      },
+      {
+        message: 'a triaged breach needs an outcome, and other readings are not compared',
+        path: ['data', 'triage'],
+      }
+    );
 }
 
 /**
