@@ -10,6 +10,13 @@ import type { Logger } from '@kbn/logging';
 import type { ElasticsearchClient } from '@kbn/core-elasticsearch-server';
 import { createToolNotFoundError, createBadRequestError } from '@kbn/agent-builder-common';
 import type { ToolCreateParams } from '@kbn/agent-builder-server';
+import {
+  createPersistedDocument,
+  documentVersion,
+  findPersistedDocument,
+  persistedDocumentId,
+  retryOnConflict,
+} from '../../../../utils/persisted_documents';
 import { createSpaceDslFilter } from '../../../../utils/spaces';
 import type { ToolTypeUpdateParams, ToolProviderListFilters } from '../../tool_provider';
 import type { ToolStorage } from './storage';
@@ -38,16 +45,19 @@ export const createClient = ({
   esClient: ElasticsearchClient;
 }): ToolClient => {
   const storage = createStorage({ logger, esClient });
-  return new ToolClientImpl({ space, storage });
+  return new ToolClientImpl({ space, storage, logger });
 };
 
 class ToolClientImpl {
   private readonly space: string;
   private readonly storage: ToolStorage;
 
-  constructor({ space, storage }: { space: string; storage: ToolStorage }) {
+  private readonly logger: Logger;
+
+  constructor({ space, storage, logger }: { space: string; storage: ToolStorage; logger: Logger }) {
     this.space = space;
     this.storage = storage;
+    this.logger = logger;
   }
 
   async get(id: string): Promise<ToolPersistedDefinition> {
@@ -86,71 +96,72 @@ class ToolClientImpl {
   async create(createRequest: ToolCreateParams): Promise<ToolPersistedDefinition> {
     const { id } = createRequest;
 
-    const document = await this._get(id);
-    if (document) {
-      throw createBadRequestError(`Tool with id '${id}' already exists.`);
+    const alreadyExists = () => createBadRequestError(`Tool with id '${id}' already exists.`);
+    if (await this._get(id)) {
+      throw alreadyExists();
     }
 
     const attributes = createAttributes({ createRequest, space: this.space });
-
-    await this.storage.getClient().index({
-      document: attributes,
-    });
+    await createPersistedDocument(
+      this.storage.getClient(),
+      persistedDocumentId(this.space, id),
+      attributes,
+      alreadyExists
+    );
 
     return this.get(id);
   }
 
   async update(id: string, update: ToolTypeUpdateParams): Promise<ToolPersistedDefinition> {
-    const document = await this._get(id);
-    if (!document) {
-      throw createToolNotFoundError({
-        toolId: id,
+    return retryOnConflict(`update tool '${id}'`, async () => {
+      const document = await this._get(id);
+      if (!document) {
+        throw createToolNotFoundError({
+          toolId: id,
+        });
+      }
+
+      const updatedAttributes = updateDocument({
+        current: document._source,
+        update,
       });
-    }
 
-    const updatedAttributes = updateDocument({
-      current: document._source!,
-      update,
-    });
+      return async () => {
+        await this.storage.getClient().index({
+          ...documentVersion(document),
+          document: updatedAttributes,
+        });
 
-    await this.storage.getClient().index({
-      id: document._id,
-      document: updatedAttributes,
-    });
-
-    return fromEs({
-      _id: document._id,
-      _source: updatedAttributes,
+        return fromEs({
+          _id: document._id,
+          _source: updatedAttributes,
+        });
+      };
     });
   }
 
   async delete(id: string): Promise<boolean> {
-    const document = await this._get(id);
-    if (!document) {
-      throw createToolNotFoundError({ toolId: id });
-    }
-    const result = await this.storage.getClient().delete({ id: document._id });
-    if (result.result === 'not_found') {
-      throw createToolNotFoundError({ toolId: id });
-    }
-    return true;
+    return retryOnConflict(`delete tool '${id}'`, async () => {
+      const document = await this._get(id);
+      if (!document) {
+        throw createToolNotFoundError({ toolId: id });
+      }
+      return async () => {
+        const result = await this.storage.getClient().delete(documentVersion(document));
+        if (result.result === 'not_found') {
+          throw createToolNotFoundError({ toolId: id });
+        }
+        return true;
+      };
+    });
   }
 
-  async _get(id: string): Promise<ToolDocument | undefined> {
-    const response = await this.storage.getClient().search({
-      track_total_hits: false,
-      size: 1,
-      terminate_after: 1,
-      query: {
-        bool: {
-          filter: [createSpaceDslFilter(this.space), { term: { id } }],
-        },
-      },
+  private _get(id: string) {
+    return findPersistedDocument({
+      client: this.storage.getClient(),
+      logger: this.logger,
+      space: this.space,
+      key: id,
     });
-    if (response.hits.hits.length === 0) {
-      return undefined;
-    } else {
-      return response.hits.hits[0] as ToolDocument;
-    }
   }
 }

@@ -44,6 +44,14 @@ import type {
   AgentUpdateRequest,
 } from '../../../../../common/agents';
 import type { ToolsServiceStart } from '../../../tools';
+import {
+  createPersistedDocument,
+  documentVersion,
+  findPersistedDocument,
+  persistedDocumentId,
+  retryOnConflict,
+  type PersistedDocument,
+} from '../../../../utils/persisted_documents';
 import { createSpaceDslFilter } from '../../../../utils/spaces';
 import { isVersionConflictError } from '../../../../utils/is_version_conflict_error';
 import type {
@@ -194,37 +202,39 @@ export interface SystemAgentClient {
   ensureAgent(profile: AgentCreateRequest): Promise<void>;
 }
 
-const getAgentDocument = async ({
+const getAgentDocument = ({
   storage,
   space,
   agentId,
+  logger,
 }: {
   storage: AgentProfileStorage;
   space: string;
   agentId: string;
-}): Promise<Document | undefined> => {
-  const response = await storage.getClient().search({
-    track_total_hits: false,
-    size: 1,
-    terminate_after: 1,
-    query: {
+  logger: Logger;
+}): Promise<PersistedDocument<AgentProperties> | undefined> =>
+  findPersistedDocument({
+    client: storage.getClient(),
+    space,
+    key: agentId,
+    logger,
+    // M1 stored the agent ID only as the Elasticsearch document ID.
+    legacyQuery: {
       bool: {
-        filter: [
-          createSpaceDslFilter(space),
+        should: [
+          { term: { id: agentId } },
           {
             bool: {
-              // BWC compatibility with M1 - agentId was stored as the _id
-              should: [{ term: { id: agentId } }, { term: { _id: agentId } }],
-              minimum_should_match: 1,
+              filter: [{ term: { _id: agentId } }],
+              must_not: [{ exists: { field: 'id' } }],
             },
           },
         ],
+        minimum_should_match: 1,
       },
     },
+    documentMatches: ({ _id, _source }) => _id === agentId && _source.id === undefined,
   });
-
-  return response.hits.hits.length > 0 ? (response.hits.hits[0] as Document) : undefined;
-};
 
 /**
  * Ensures a system agent exists, treating a concurrent create as success. Guarantees
@@ -235,10 +245,12 @@ const ensureSystemAgent = async ({
   storage,
   space,
   profile,
+  logger,
 }: {
   storage: AgentProfileStorage;
   space: string;
   profile: AgentCreateRequest;
+  logger: Logger;
 }): Promise<void> => {
   // System-installed agents may use protected platform namespaces even though they are
   // persisted (and therefore editable) rather than registered as built-in agents.
@@ -248,7 +260,7 @@ const ensureSystemAgent = async ({
   }
 
   const expectedType = profile.type ?? chatAgentTypeId;
-  const existingAgent = await getAgentDocument({ storage, space, agentId: profile.id });
+  const existingAgent = await getAgentDocument({ storage, space, agentId: profile.id, logger });
   if (existingAgent) {
     const existingType = fromEs(existingAgent).type;
     if (existingType !== expectedType) {
@@ -269,7 +281,7 @@ const ensureSystemAgent = async ({
 
   try {
     await storage.getClient().index({
-      id: `${space}_${profile.id}`,
+      id: persistedDocumentId(space, profile.id),
       op_type: 'create',
       document,
     });
@@ -327,7 +339,7 @@ export const createSystemClient = ({
   const storage = createStorage({ logger, esClient: elasticsearch.client.asInternalUser });
 
   return {
-    ensureAgent: (profile) => ensureSystemAgent({ storage, space, profile }),
+    ensureAgent: (profile) => ensureSystemAgent({ storage, space, profile, logger }),
   };
 };
 
@@ -510,8 +522,10 @@ class AgentClientImpl implements AgentClient {
 
     // Intentionally skipping access checks.
     // We don't support duplicated agent ids in the same space.
-    if ((await this._get(profile.id)) !== undefined) {
-      throw createBadRequestError(`Agent with id ${profile.id} already exists.`);
+    const alreadyExists = () =>
+      createBadRequestError(`Agent with id ${profile.id} already exists.`);
+    if (await this._get(profile.id)) {
+      throw alreadyExists();
     }
 
     assertCanConfigureWorkflows({
@@ -541,19 +555,25 @@ class AgentClientImpl implements AgentClient {
       nextApprovals: profile.configuration.approvals,
       user: this.user,
     });
-    await this.storage.getClient().index({ document: attributes });
+    await createPersistedDocument(
+      this.storage.getClient(),
+      persistedDocumentId(this.space, profile.id),
+      attributes,
+      alreadyExists
+    );
 
     return this.get(profile.id);
   }
 
-  /**
-   * A concurrently created agent may not be searchable right away,
-   * so the read is retried until it becomes visible.
-   */
   async ensureDefaultAgent(
     profile: AgentCreateRequest
   ): Promise<PersistedAgentDefinitionWithPermissions> {
-    await ensureSystemAgent({ storage: this.storage, space: this.space, profile });
+    await ensureSystemAgent({
+      storage: this.storage,
+      space: this.space,
+      profile,
+      logger: this.logger,
+    });
 
     return pRetry(
       async () => {
@@ -574,54 +594,57 @@ class AgentClientImpl implements AgentClient {
     agentId: string,
     profileUpdate: AgentUpdateRequest
   ): Promise<PersistedAgentDefinitionWithPermissions> {
-    const document = await this.getDocumentWithAccess({ agentId, access: 'write' });
-    const source = document._source;
-    assertCanEditBoundAgent({ source, user: this.user });
+    await retryOnConflict(`update agent '${agentId}'`, async () => {
+      const document = await this.getDocumentWithAccess({ agentId, access: 'write' });
+      const source = document._source;
+      assertCanEditBoundAgent({ source, user: this.user });
 
-    if (
-      !validateAccessControlUpdateAccess({
+      if (
+        !validateAccessControlUpdateAccess({
+          source,
+          update: profileUpdate,
+          user: this.user,
+        })
+      ) {
+        throw createAgentNotFoundError({ agentId });
+      }
+
+      // Only admins may change workflow configurations
+      const currentConfig = source.config ?? source.configuration;
+      assertCanConfigureWorkflows({
+        nextWorkflowIds: profileUpdate.configuration?.workflow_ids,
+        currentWorkflowIds: currentConfig?.workflow_ids,
+        isAdmin: this.user.isAdmin,
+        errorMessage: 'Only administrators can configure pre-execution workflows.',
+      });
+      assertCanConfigureWorkflows({
+        nextWorkflowIds: profileUpdate.configuration?.post_execution_workflow_ids,
+        currentWorkflowIds: currentConfig?.post_execution_workflow_ids,
+        isAdmin: this.user.isAdmin,
+        errorMessage: 'Only administrators can configure post-execution workflows.',
+      });
+      assertCanConfigureApprovals({
         source,
-        update: profileUpdate,
+        currentApprovals: currentConfig?.approvals,
+        nextApprovals: profileUpdate.configuration?.approvals,
         user: this.user,
-      })
-    ) {
-      throw createAgentNotFoundError({ agentId });
-    }
+      });
 
-    // Only admins may change workflow configurations
-    const currentConfig = source.config ?? source.configuration;
-    assertCanConfigureWorkflows({
-      nextWorkflowIds: profileUpdate.configuration?.workflow_ids,
-      currentWorkflowIds: currentConfig?.workflow_ids,
-      isAdmin: this.user.isAdmin,
-      errorMessage: 'Only administrators can configure pre-execution workflows.',
-    });
-    assertCanConfigureWorkflows({
-      nextWorkflowIds: profileUpdate.configuration?.post_execution_workflow_ids,
-      currentWorkflowIds: currentConfig?.post_execution_workflow_ids,
-      isAdmin: this.user.isAdmin,
-      errorMessage: 'Only administrators can configure post-execution workflows.',
-    });
-    assertCanConfigureApprovals({
-      source,
-      currentApprovals: currentConfig?.approvals,
-      nextApprovals: profileUpdate.configuration?.approvals,
-      user: this.user,
-    });
+      if (profileUpdate.configuration?.tools) {
+        await this.validateAgentToolSelection(profileUpdate.configuration.tools);
+      }
 
-    if (profileUpdate.configuration?.tools) {
-      await this.validateAgentToolSelection(profileUpdate.configuration.tools);
-    }
+      const updatedAgent = updateRequestToEs({
+        agentId,
+        currentProps: document._source,
+        update: profileUpdate,
+        updateDate: new Date(),
+        user: this.user,
+      });
 
-    const updatedAgent = updateRequestToEs({
-      agentId,
-      currentProps: document._source,
-      update: profileUpdate,
-      updateDate: new Date(),
-      user: this.user,
+      return () =>
+        this.storage.getClient().index({ ...documentVersion(document), document: updatedAgent });
     });
-
-    await this.storage.getClient().index({ id: document._id, document: updatedAgent });
 
     return this.get(agentId);
   }
@@ -636,34 +659,37 @@ class AgentClientImpl implements AgentClient {
     agentId: string,
     serviceAccountId: string | null
   ): Promise<PersistedAgentDefinitionWithPermissions> {
-    const document = await this.getDocumentWithAccess({ agentId, access: 'write' });
-    const source = document._source;
-    assertCanConfigureExecutionIdentity({ source, user: this.user, bindings: this.bindings });
+    await retryOnConflict(`set service account for agent '${agentId}'`, async () => {
+      const document = await this.getDocumentWithAccess({ agentId, access: 'write' });
+      const source = document._source;
+      assertCanConfigureExecutionIdentity({ source, user: this.user, bindings: this.bindings });
 
-    const { serviceAccounts } = this.bindings;
-    if (serviceAccountId) {
-      await serviceAccounts.bindWorkload(this.request, {
-        workloadType: AGENT_WORKLOAD_TYPE,
-        workloadId: agentId,
-        serviceAccountId,
-      });
-    } else {
-      await serviceAccounts.unbindWorkload(this.request, {
-        workloadType: AGENT_WORKLOAD_TYPE,
-        workloadId: agentId,
-      });
-    }
+      const { serviceAccounts } = this.bindings;
+      if (serviceAccountId) {
+        await serviceAccounts.bindWorkload(this.request, {
+          workloadType: AGENT_WORKLOAD_TYPE,
+          workloadId: agentId,
+          serviceAccountId,
+        });
+      } else {
+        await serviceAccounts.unbindWorkload(this.request, {
+          workloadType: AGENT_WORKLOAD_TYPE,
+          workloadId: agentId,
+        });
+      }
 
-    const { service_account_id: _previous, ...rest } = source;
-    await this.storage.getClient().index({
-      id: document._id,
-      document: {
-        ...rest,
-        ...(serviceAccountId ? { service_account_id: serviceAccountId } : {}),
-        updated_by_id: this.user.id,
-        updated_by_name: this.user.username,
-        updated_at: new Date().toISOString(),
-      },
+      const { service_account_id: _previous, ...rest } = source;
+      return () =>
+        this.storage.getClient().index({
+          ...documentVersion(document),
+          document: {
+            ...rest,
+            ...(serviceAccountId ? { service_account_id: serviceAccountId } : {}),
+            updated_by_id: this.user.id,
+            updated_by_name: this.user.username,
+            updated_at: new Date().toISOString(),
+          },
+        });
     });
 
     return this.get(agentId);
@@ -672,11 +698,16 @@ class AgentClientImpl implements AgentClient {
   async delete(options: AgentDeleteRequest): Promise<boolean> {
     const { id } = options;
 
-    const document = await this.getDocumentWithAccess({ agentId: id, access: 'delete' });
-    const source = document._source;
-    assertCanDeleteBoundAgent({ source, user: this.user });
+    const { deleteResponse, source } = await retryOnConflict(`delete agent '${id}'`, async () => {
+      const document = await this.getDocumentWithAccess({ agentId: id, access: 'delete' });
+      const { _source } = document;
+      assertCanDeleteBoundAgent({ source: _source, user: this.user });
 
-    const deleteResponse = await this.storage.getClient().delete({ id: document._id });
+      return async () => ({
+        deleteResponse: await this.storage.getClient().delete(documentVersion(document)),
+        source: _source,
+      });
+    });
     await unbindDeletedAgent({
       bindings: this.bindings,
       request: this.request,
@@ -717,31 +748,34 @@ class AgentClientImpl implements AgentClient {
       );
     }
 
-    const document = await this.getDocumentWithAccess({ agentId, access: 'manageAccessControl' });
-    const source = document._source;
-    assertCanEditBoundAgent({ source, user: this.user });
+    return retryOnConflict(`update access control for agent '${agentId}'`, async () => {
+      const document = await this.getDocumentWithAccess({ agentId, access: 'manageAccessControl' });
+      const source = document._source;
+      assertCanEditBoundAgent({ source, user: this.user });
 
-    const currentAccessControl = normalizeAccessControl(source);
+      const currentAccessControl = normalizeAccessControl(source);
 
-    const nextAccessControl: AgentAccessControl = {
-      ...currentAccessControl,
-      entries: validateAccessControlEntries({
-        entries: update.entries,
-        currentEntries: currentAccessControl.entries,
-        owner: sourceToOwner(source),
-      }),
-    };
+      const nextAccessControl: AgentAccessControl = {
+        ...currentAccessControl,
+        entries: validateAccessControlEntries({
+          entries: update.entries,
+          currentEntries: currentAccessControl.entries,
+          owner: sourceToOwner(source),
+        }),
+      };
 
-    const next = accessControlUpdateToEs({
-      currentProps: source,
-      access_control: nextAccessControl,
-      updateDate: new Date(),
-      user: this.user,
+      const next = accessControlUpdateToEs({
+        currentProps: source,
+        access_control: nextAccessControl,
+        updateDate: new Date(),
+        user: this.user,
+      });
+
+      return async () => {
+        await this.storage.getClient().index({ ...documentVersion(document), document: next });
+        return nextAccessControl;
+      };
     });
-
-    await this.storage.getClient().index({ id: document._id, document: next });
-
-    return nextAccessControl;
   }
 
   // Agent tool selection validation helper
@@ -766,7 +800,7 @@ class AgentClientImpl implements AgentClient {
     agentId: string;
     access: AgentAccess;
     runAs?: string;
-  }): Promise<Required<Document>> {
+  }): Promise<PersistedDocument<AgentProperties>> {
     const document = await this._get(agentId);
     if (!hasRequiredDocumentFields(document)) {
       throw createAgentNotFoundError({ agentId });
@@ -824,8 +858,13 @@ class AgentClientImpl implements AgentClient {
    * Get the document for the given agent id.
    * It doesn't check for access. Please use {@link getDocumentWithAccess} instead.
    */
-  private async _get(agentId: string): Promise<Document | undefined> {
-    return getAgentDocument({ storage: this.storage, space: this.space, agentId });
+  private async _get(agentId: string): Promise<PersistedDocument<AgentProperties> | undefined> {
+    return getAgentDocument({
+      storage: this.storage,
+      space: this.space,
+      agentId,
+      logger: this.logger,
+    });
   }
 }
 

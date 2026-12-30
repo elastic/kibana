@@ -11,6 +11,7 @@ import {
   isBadRequestError,
   type PersistedSkillCreateRequest,
 } from '@kbn/agent-builder-common';
+import { mockLegacyStorageGet } from '../../../../test_utils/mock_storage_get';
 import { createClient, type SkillClient } from './client';
 
 const testSpace = 'default';
@@ -41,6 +42,7 @@ const createMockSkillDoc = (
 
 interface MockEsClient {
   search: jest.Mock;
+  get: jest.Mock;
   index: jest.Mock;
   delete: jest.Mock;
   bulk: jest.Mock;
@@ -48,6 +50,7 @@ interface MockEsClient {
 
 const mockEsClient: MockEsClient = {
   search: jest.fn(),
+  get: jest.fn(),
   index: jest.fn(),
   delete: jest.fn(),
   bulk: jest.fn(),
@@ -66,6 +69,7 @@ describe('SkillClient', () => {
   beforeEach(() => {
     logger = loggerMock.create();
     jest.clearAllMocks();
+    mockLegacyStorageGet(mockEsClient);
 
     client = createClient({
       space: testSpace,
@@ -130,8 +134,7 @@ describe('SkillClient', () => {
 
       expect(mockEsClient.search).toHaveBeenCalledWith(
         expect.objectContaining({
-          size: 1,
-          terminate_after: 1,
+          _source: ['id'],
           query: {
             bool: {
               filter: expect.arrayContaining([{ term: { id: 'test-skill' } }]),
@@ -451,6 +454,8 @@ describe('SkillClient', () => {
 
       expect(mockEsClient.delete).toHaveBeenCalledWith({
         id: 'doc-my-skill',
+        if_seq_no: 0,
+        if_primary_term: 1,
       });
     });
 
