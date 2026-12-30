@@ -6,16 +6,7 @@
  */
 
 import React from 'react';
-import {
-  EuiBadge,
-  EuiIcon,
-  EuiIconTip,
-  EuiPanel,
-  EuiSpacer,
-  EuiSwitch,
-  EuiText,
-  EuiTextArea,
-} from '@elastic/eui';
+import { EuiBadge, EuiIcon, EuiPanel, EuiSpacer, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import {
   formatChannelValue,
@@ -27,6 +18,7 @@ import type { SlackTriggerFormValues, TriggerFormValues } from '../../automation
 import { SlackChannelComboBox } from '../../slack_channel_combo_box';
 import { findUnconnectedChannels } from '../../../../utils/unconnected_slack_channels';
 import { ListPill } from '../pills/list_pill';
+import { MessageFilterPill } from '../pills/message_filter_pill';
 import { PillPopover } from '../pills/pill_popover';
 import { Sentence, SentenceIcon } from '../pills/sentence';
 import { triggerLabels, slackTriggerLeads } from '../translations';
@@ -100,12 +92,6 @@ export const SlackTriggerEditor = ({
 }) => {
   const connected = useAllRelayAppBindings();
   const unconnected = findUnconnectedChannels(trigger.channels, connected);
-  const messageFilter = trigger.messageFilter.trim();
-  const messageLabel = !messageFilter
-    ? triggerLabels.anyMessage
-    : trigger.messageFilterRegex
-      ? `/${messageFilter}/`
-      : messageFilter;
   return (
     <>
       <Sentence>
@@ -120,66 +106,16 @@ export const SlackTriggerEditor = ({
           onChange={(channels) => onChange({ ...trigger, channels })}
           readOnly={readOnly}
         />
-        {readOnly ? (
-          <EuiBadge>{messageLabel}</EuiBadge>
-        ) : (
-          <PillPopover
-            ariaLabel={triggerLabels.anyMessage}
-            label={messageLabel}
-            testSubject="automationSlackTriggerMessage"
-          >
-            {(close) => (
-              <EuiPanel paddingSize="s" hasShadow={false} color="transparent" css={{ width: 340 }}>
-                <EuiTextArea
-                  compressed
-                  fullWidth
-                  rows={2}
-                  resize="none"
-                  autoFocus
-                  aria-label={triggerLabels.anyMessage}
-                  placeholder={
-                    trigger.messageFilterRegex
-                      ? triggerLabels.messageMatches
-                      : triggerLabels.messageContains
-                  }
-                  value={trigger.messageFilter}
-                  onChange={(event) =>
-                    onChange({
-                      ...trigger,
-                      messageFilter: event.target.value.replace(/[\r\n]/g, ''),
-                    })
-                  }
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-                    event.preventDefault();
-                    close();
-                  }}
-                  data-test-subj="automationSlackTriggerMessageInput"
-                />
-                <EuiSpacer size="s" />
-                <EuiSwitch
-                  compressed
-                  label={
-                    <>
-                      {triggerLabels.useRegex}{' '}
-                      <EuiIconTip
-                        type="info"
-                        size="s"
-                        content={triggerLabels.regexHelp}
-                        aria-label={triggerLabels.regexHelp}
-                      />
-                    </>
-                  }
-                  checked={trigger.messageFilterRegex}
-                  onChange={(event) =>
-                    onChange({ ...trigger, messageFilterRegex: event.target.checked })
-                  }
-                  data-test-subj="automationSlackTriggerMessageRegex"
-                />
-              </EuiPanel>
-            )}
-          </PillPopover>
-        )}
+        <MessageFilterPill
+          value={trigger.messageFilter}
+          isRegex={trigger.messageFilterRegex}
+          onChange={(filter) => onChange({ ...trigger, ...filter })}
+          emptyLabel={triggerLabels.anyMessage}
+          containsPlaceholder={triggerLabels.messageContains}
+          regexPlaceholder={triggerLabels.messageMatches}
+          testSubject="automationSlackTriggerMessage"
+          readOnly={readOnly}
+        />
         <EuiText size="s">{triggerLabels.from}</EuiText>
         <ListPill
           ariaLabel={triggerLabels.anyone}
