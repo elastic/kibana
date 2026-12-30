@@ -64,6 +64,11 @@ steps:
       limit: 50
       offset: 0
       detailsLevel: standard
+  - name: list_tags
+    type: palo_alto_scm.listTags
+    connector-id: __PALO_ALTO_SCM_CONNECTOR_ID__
+    with:
+      folder: Shared
   - name: list_mailbox_rules
     type: microsoft_exchange_online.listMailboxRules
     connector-id: __MICROSOFT_EXCHANGE_ONLINE_CONNECTOR_ID__
@@ -80,3 +85,8 @@ steps:
     with:
       keywordSearch: log4j
       resultsPerPage: 3
+  - name: list_threat_events
+    type: upwind.listThreatEvents
+    connector-id: __UPWIND_CONNECTOR_ID__
+    with:
+      perPage: 50
