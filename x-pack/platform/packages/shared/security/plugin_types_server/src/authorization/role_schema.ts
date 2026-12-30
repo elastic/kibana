@@ -9,7 +9,7 @@ import _ from 'lodash';
 import { boundedString, lazySchema, spaceId, z } from '@kbn/zod';
 
 import { GLOBAL_RESOURCE } from './constants';
-import { jsonFromString } from '../schema_utils';
+import { booleanFromString, jsonFromString } from '../schema_utils';
 
 const roleString = (label: string, description: string) =>
   boundedString.warn({ label, maxLength: 4096 }).meta({ description });
@@ -196,13 +196,12 @@ export const elasticsearchRoleSchema = lazySchema(() =>
                     'security.role.index_query',
                     'A search query that defines the documents the role members have read access to. A document within the specified data streams and indices must match this query in order for it to be accessible by the role members.'
                   ).optional(),
-                  allow_restricted_indices: z
-                    .boolean()
-                    .meta({
+                  allow_restricted_indices: booleanFromString(
+                    z.boolean().meta({
                       description:
                         'Restricted indices are a special category of indices that are used internally to store configuration data and should not be directly accessed. Only internal system roles should normally grant privileges over the restricted indices. Toggling this flag is very strongly discouraged because it could effectively grant unrestricted operations on critical data, making the entire system unstable or leaking sensitive information. If for administrative purposes you need to create a role with privileges covering restricted indices, however, you can set this property to true. In that case, the names field covers the restricted indices too.',
                     })
-                    .optional(),
+                  ).optional(),
                 })
                 .meta({
                   id: 'security_role_indices_privileges',
@@ -246,13 +245,12 @@ export const elasticsearchRoleSchema = lazySchema(() =>
                     'security.role.remote_index_query',
                     'A search query that defines the documents the role members have read access to. A document within the specified data streams and indices must match this query in order for it to be accessible by the role members. '
                   ).optional(),
-                  allow_restricted_indices: z
-                    .boolean()
-                    .meta({
+                  allow_restricted_indices: booleanFromString(
+                    z.boolean().meta({
                       description:
                         'Restricted indices are a special category of indices that are used internally to store configuration data and should not be directly accessed. Only internal system roles should normally grant privileges over the restricted indices. Toggling this flag is very strongly discouraged because it could effectively grant unrestricted operations on critical data, making the entire system unstable or leaking sensitive information. If for administrative purposes you need to create a role with privileges covering restricted indices, however, you can set this property to true. In that case, the names field will cover the restricted indices too.',
                     })
-                    .optional(),
+                  ).optional(),
                 })
                 .meta({
                   id: 'security_role_remote_indices_privileges',

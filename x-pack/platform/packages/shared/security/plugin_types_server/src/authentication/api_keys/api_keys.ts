@@ -8,7 +8,7 @@
 import { boundedString, lazySchema, z } from '@kbn/zod';
 
 import { elasticsearchRoleSchema, getKibanaRoleSchema } from '../../authorization';
-import { jsonFromString } from '../../schema_utils';
+import { booleanFromString, jsonFromString } from '../../schema_utils';
 
 /** Elasticsearch itself rejects API key names longer than 256 characters. */
 const MAX_API_KEY_NAME_LENGTH = 256;
@@ -43,7 +43,7 @@ const accessSchema = lazySchema(() =>
                 ),
                 query: z.any().optional(),
                 field_security: z.any().optional(),
-                allow_restricted_indices: z.boolean().optional(),
+                allow_restricted_indices: booleanFromString().optional(),
               })
             )
           )
@@ -57,7 +57,7 @@ const accessSchema = lazySchema(() =>
                 names: jsonFromString(
                   z.array(boundedString({ maxLength: MAX_INDEX_NAME_EXPRESSION_LENGTH })).max(100)
                 ),
-                allow_restricted_indices: z.boolean().optional(),
+                allow_restricted_indices: booleanFromString().optional(),
               })
             )
           )

@@ -130,6 +130,54 @@ describe('elasticsearchRoleSchema', () => {
     expect(() => elasticsearchRoleSchema.parse(role(values.slice(0, 1000)))).not.toThrow();
     expect(() => elasticsearchRoleSchema.parse(role(values))).toThrow('Too big');
   });
+
+  test.each([
+    {
+      name: 'indices',
+      role: (value: unknown) => ({
+        indices: [{ names: ['index'], privileges: ['read'], allow_restricted_indices: value }],
+      }),
+    },
+    {
+      name: 'remote indices',
+      role: (value: unknown) => ({
+        remote_indices: [
+          {
+            clusters: ['remote'],
+            names: ['index'],
+            privileges: ['read'],
+            allow_restricted_indices: value,
+          },
+        ],
+      }),
+    },
+  ])('$name coerces allow_restricted_indices boolean strings like config-schema', ({ role }) => {
+    for (const [input, expected] of [
+      [true, true],
+      [false, false],
+      ['true', true],
+      ['FALSE', false],
+      ['True', true],
+    ]) {
+      expect(elasticsearchRoleSchema.parse(role(input))).toEqual(role(expected));
+    }
+    for (const input of ['yes', '1', '', ' true', 1, null]) {
+      expect(() => elasticsearchRoleSchema.parse(role(input))).toThrow();
+    }
+  });
+
+  test('documents allow_restricted_indices as a boolean', () => {
+    const { $defs = {} } = z.toJSONSchema(elasticsearchRoleSchema);
+    for (const id of [
+      'security_role_indices_privileges',
+      'security_role_remote_indices_privileges',
+    ]) {
+      expect($defs[id]).toHaveProperty('properties.allow_restricted_indices', {
+        type: 'boolean',
+        description: expect.stringContaining('Restricted indices are a special category'),
+      });
+    }
+  });
 });
 
 const basePrivilegeNamesMap = {
@@ -250,6 +298,46 @@ describe('getKibanaRoleSchema', () => {
             access: { search: [{ names: [], extra: true }] },
           })
         ).toThrow();
+      });
+
+      test('coerce allow_restricted_indices boolean strings like config-schema', () => {
+        expect(
+          crossClusterApiKeySchema.parse({
+            type: 'cross_cluster',
+            name: 'key',
+            access: {
+              search: [{ names: ['index'], allow_restricted_indices: 'TRUE' }],
+              replication: [{ names: ['index'], allow_restricted_indices: 'false' }],
+            },
+          }).access
+        ).toEqual({
+          search: [{ names: ['index'], allow_restricted_indices: true }],
+          replication: [{ names: ['index'], allow_restricted_indices: false }],
+        });
+        expect(() =>
+          updateCrossClusterApiKeySchema.parse({
+            type: 'cross_cluster',
+            id: 'id',
+            access: { search: [{ names: ['index'], allow_restricted_indices: 'yes' }] },
+          })
+        ).toThrow();
+
+        const roleSchema = getRestApiKeyWithKibanaPrivilegesSchema(() => basePrivilegeNamesMap);
+        expect(
+          roleSchema.parse({
+            name: 'key',
+            kibana_role_descriptors: {
+              role: {
+                elasticsearch: {
+                  indices: [
+                    { names: ['index'], privileges: ['read'], allow_restricted_indices: 'true' },
+                  ],
+                },
+                kibana: [{ base: ['all'] }],
+              },
+            },
+          }).kibana_role_descriptors.role.elasticsearch.indices
+        ).toEqual([{ names: ['index'], privileges: ['read'], allow_restricted_indices: true }]);
       });
 
       test('allows additional Elasticsearch role fields but rejects unknown nested fields', () => {
