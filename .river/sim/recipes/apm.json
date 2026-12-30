@@ -1,0 +1,150 @@
+{
+  "name": "apm",
+  "description": "synthtrace APM: 3 services with logs and traces at a 2% error rate, plus hosts with metrics; incidents spike the error rate or replay sre_incidents stories as a recent burst",
+  "heapMb": 640,
+  "baseline": [
+    {
+      "name": "services",
+      "args": [
+        "scripts/synthtrace.js",
+        "logs_and_metrics_custom_error_rate",
+        "--target={esTarget}",
+        "--kibana={kibanaTarget}",
+        "--insecure",
+        "--logLevel",
+        "error",
+        "--workers",
+        "1",
+        "--live",
+        "--scenarioOpts={\"errorRate\":0.02,\"numServices\":3,\"transactionsPerMinute\":360,\"logsPerMinute\":100,\"interval\":\"10s\"}",
+        "--liveBucketSize",
+        "10000"
+      ],
+      "resume": {
+        "flag": "--from",
+        "initial": "now-1m",
+        "max": "now-6h"
+      }
+    },
+    {
+      "name": "hosts",
+      "args": [
+        "scripts/synthtrace.js",
+        "logs_traces_hosts",
+        "--target={esTarget}",
+        "--kibana={kibanaTarget}",
+        "--insecure",
+        "--logLevel",
+        "error",
+        "--workers",
+        "1",
+        "--live"
+      ],
+      "resume": {
+        "flag": "--from",
+        "initial": "now-1m",
+        "max": "now-6h"
+      }
+    }
+  ],
+  "incidents": {
+    "error-spike": {
+      "description": "Error rate of the 3 services jumps from 2% to 40% (live)",
+      "minutes": 15,
+      "replaces": [
+        "services"
+      ],
+      "args": [
+        "scripts/synthtrace.js",
+        "logs_and_metrics_custom_error_rate",
+        "--target={esTarget}",
+        "--kibana={kibanaTarget}",
+        "--insecure",
+        "--logLevel",
+        "error",
+        "--workers",
+        "1",
+        "--live",
+        "--scenarioOpts={\"errorRate\":0.4,\"numServices\":3,\"transactionsPerMinute\":360,\"logsPerMinute\":100,\"interval\":\"10s\"}",
+        "--liveBucketSize",
+        "10000"
+      ]
+    },
+    "cascading-failure": {
+      "description": "sre_incidents: a failure cascades through dependent services (replayed over the last minutes)",
+      "minutes": 30,
+      "oneShot": true,
+      "timeoutMinutes": 15,
+      "args": [
+        "scripts/synthtrace.js",
+        "sre_incidents/cascading_failure",
+        "--target={esTarget}",
+        "--kibana={kibanaTarget}",
+        "--insecure",
+        "--logLevel",
+        "error",
+        "--workers",
+        "1",
+        "--from=now-{minutes}m",
+        "--to=now"
+      ]
+    },
+    "dns-resolution-failure": {
+      "description": "sre_incidents: DNS resolution fails for a dependency (replayed)",
+      "minutes": 30,
+      "oneShot": true,
+      "timeoutMinutes": 15,
+      "args": [
+        "scripts/synthtrace.js",
+        "sre_incidents/dns_resolution_failure",
+        "--target={esTarget}",
+        "--kibana={kibanaTarget}",
+        "--insecure",
+        "--logLevel",
+        "error",
+        "--workers",
+        "1",
+        "--from=now-{minutes}m",
+        "--to=now"
+      ]
+    },
+    "faulty-canary-deployment": {
+      "description": "sre_incidents: a canary deployment is faulty (replayed)",
+      "minutes": 30,
+      "oneShot": true,
+      "timeoutMinutes": 15,
+      "args": [
+        "scripts/synthtrace.js",
+        "sre_incidents/faulty_canary_deployment",
+        "--target={esTarget}",
+        "--kibana={kibanaTarget}",
+        "--insecure",
+        "--logLevel",
+        "error",
+        "--workers",
+        "1",
+        "--from=now-{minutes}m",
+        "--to=now"
+      ]
+    },
+    "noisy-neighbor": {
+      "description": "sre_incidents: a noisy neighbor starves a service (replayed)",
+      "minutes": 30,
+      "oneShot": true,
+      "timeoutMinutes": 15,
+      "args": [
+        "scripts/synthtrace.js",
+        "sre_incidents/noisy_neighbor",
+        "--target={esTarget}",
+        "--kibana={kibanaTarget}",
+        "--insecure",
+        "--logLevel",
+        "error",
+        "--workers",
+        "1",
+        "--from=now-{minutes}m",
+        "--to=now"
+      ]
+    }
+  }
+}

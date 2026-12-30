@@ -1,0 +1,102 @@
+{
+  "name": "claims",
+  "description": "synthtrace sigevents: an insurance claims pipeline (5 services) logging to logs-synth-default; incidents swap the healthy baseline for a failure scenario",
+  "heapMb": 600,
+  "baseline": [
+    {
+      "name": "healthy",
+      "args": [
+        "scripts/synthtrace.js",
+        "sigevents",
+        "--target={esTarget}",
+        "--kibana={kibanaTarget}",
+        "--insecure",
+        "--logLevel",
+        "error",
+        "--workers",
+        "1",
+        "--live",
+        "--scenarioOpts=scenario=healthy_baseline,seed=42"
+      ],
+      "resume": {
+        "flag": "--from",
+        "initial": "now-1m",
+        "max": "now-6h"
+      }
+    }
+  ],
+  "incidents": {
+    "postgres-timeout": {
+      "description": "Postgres queries time out; claim-intake and payment-processor fail",
+      "minutes": 15,
+      "replaces": "*",
+      "args": [
+        "scripts/synthtrace.js",
+        "sigevents",
+        "--target={esTarget}",
+        "--kibana={kibanaTarget}",
+        "--insecure",
+        "--logLevel",
+        "error",
+        "--workers",
+        "1",
+        "--live",
+        "--scenarioOpts=scenario=postgres_timeout,baselineMinutes=0,seed=42"
+      ]
+    },
+    "fraud-check-timeout": {
+      "description": "fraud-check calls time out and back up claim intake",
+      "minutes": 15,
+      "replaces": "*",
+      "args": [
+        "scripts/synthtrace.js",
+        "sigevents",
+        "--target={esTarget}",
+        "--kibana={kibanaTarget}",
+        "--insecure",
+        "--logLevel",
+        "error",
+        "--workers",
+        "1",
+        "--live",
+        "--scenarioOpts=scenario=fraud_check_timeout,baselineMinutes=0,seed=42"
+      ]
+    },
+    "db-oom-crashloop": {
+      "description": "The database pod is OOM killed and crash loops",
+      "minutes": 15,
+      "replaces": "*",
+      "args": [
+        "scripts/synthtrace.js",
+        "sigevents",
+        "--target={esTarget}",
+        "--kibana={kibanaTarget}",
+        "--insecure",
+        "--logLevel",
+        "error",
+        "--workers",
+        "1",
+        "--live",
+        "--scenarioOpts=scenario=db_oom_crashloop,baselineMinutes=0,seed=42"
+      ]
+    },
+    "fraud-check-redis-herring": {
+      "description": "fraud-check slows down; its redis errors are a red herring",
+      "minutes": 15,
+      "replaces": "*",
+      "args": [
+        "scripts/synthtrace.js",
+        "sigevents",
+        "--target={esTarget}",
+        "--kibana={kibanaTarget}",
+        "--insecure",
+        "--logLevel",
+        "error",
+        "--workers",
+        "1",
+        "--live",
+        "--scenarioOpts=scenario=fraud_check_redis_herring,baselineMinutes=0,seed=42"
+      ]
+    }
+  }
+}
