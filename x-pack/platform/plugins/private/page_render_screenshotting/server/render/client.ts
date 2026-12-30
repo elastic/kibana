@@ -234,15 +234,32 @@ async function readResult(
   }
 
   const data = Buffer.from(await response.arrayBuffer());
-  // The service reports only how many panels failed, not why.
-  const renderErrorCount = Number(response.headers.get('x-render-errors')) || 0;
+  const { headers } = response;
+  // The service reports only how many panels had each problem, not which or why.
+  const renderErrorCount = headerCount(headers, 'x-render-errors');
+  // Set when a wait ran out and the service captured the page anyway (`0` on a complete render).
+  const missingCount = headerCount(headers, 'x-render-missing-items');
+  const incompleteCount = headerCount(headers, 'x-render-incomplete-items');
 
   return {
     data,
-    renderErrors:
-      renderErrorCount > 0 ? [`${renderErrorCount} panel(s) reported a render error`] : [],
+    renderErrors: [
+      ...(renderErrorCount > 0 ? [`${renderErrorCount} panel(s) reported a render error`] : []),
+      ...(missingCount > 0
+        ? [`${missingCount} panel(s) did not load in time and are missing from this report`]
+        : []),
+      ...(incompleteCount > 0
+        ? [`${incompleteCount} panel(s) were still loading when this report was captured`]
+        : []),
+    ],
   };
 }
+
+/** A count header as a non-negative integer; absent, empty or malformed reads as 0. */
+const headerCount = (headers: Headers, name: string): number => {
+  const count = Number(headers.get(name));
+  return Number.isSafeInteger(count) && count > 0 ? count : 0;
+};
 
 /**
  * POSTs a render request, waiting out capacity rejections within the run's budget. Failures are

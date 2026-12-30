@@ -1,0 +1,2996 @@
+{
+  "components": {
+    "schemas": {
+      "SSVC_Provision_v2.03.schema": {
+        "$id": "https://democert.org/ssvc/SSVC_Provision_v2.02.schema.json",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "additionalProperties": false,
+        "definitions": {
+          "decision_points": {
+            "items": {
+              "properties": {
+                "children": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "key": {
+                        "label": "The \"key\" property of a decision_point that identifies the child decision_point.  The identified decision_point should be declared with its label as provided here.  This is optional for identifying a decision_point using a one-or-two alphabetic characters to identify the child decision_point",
+                        "maxLength": 2,
+                        "type": "string"
+                      },
+                      "label": {
+                        "label": "The \"label\" property of a decision_point that identifies the child decision_point.  The identified decision_point should be declared with its label as provided here",
+                        "maxLength": 255,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "label"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "decision_type": {
+                  "enum": [
+                    "complex",
+                    "simple",
+                    "final"
+                  ],
+                  "type": "string"
+                },
+                "key": {
+                  "maxLength": 2,
+                  "type": "string"
+                },
+                "label": {
+                  "maxLength": 255,
+                  "type": "string"
+                },
+                "options": {
+                  "items": {
+                    "properties": {
+                      "color": {
+                        "maxLength": 127,
+                        "type": "string"
+                      },
+                      "description": {
+                        "maxLength": 65535,
+                        "type": "string"
+                      },
+                      "key": {
+                        "maxLength": 2,
+                        "type": "string"
+                      },
+                      "label": {
+                        "maxLength": 255,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "label",
+                      "description"
+                    ],
+                    "type": "object"
+                  },
+                  "minItems": 1,
+                  "type": "array",
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "label",
+                "decision_type",
+                "options"
+              ],
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "properties": {
+          "decision_points": {
+            "$ref": "#/components/schemas/decision_points"
+          },
+          "decisions_table": {
+            "items": {
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "lang": {
+            "maxLength": 7,
+            "type": "string"
+          },
+          "roles": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "title": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "version": {
+            "enum": [
+              "1.0",
+              "2.0"
+            ]
+          }
+        },
+        "required": [
+          "lang",
+          "version",
+          "decision_points",
+          "decisions_table"
+        ],
+        "title": "Decision tree schema definition for SSVC",
+        "type": "object"
+      },
+      "accessComplexityType": {
+        "enum": [
+          "HIGH",
+          "MEDIUM",
+          "LOW"
+        ],
+        "type": "string"
+      },
+      "accessVectorType": {
+        "enum": [
+          "NETWORK",
+          "ADJACENT_NETWORK",
+          "LOCAL"
+        ],
+        "type": "string"
+      },
+      "attackComplexityType": {
+        "enum": [
+          "HIGH",
+          "LOW"
+        ],
+        "type": "string"
+      },
+      "attackRequirementsType": {
+        "enum": [
+          "NONE",
+          "PRESENT"
+        ],
+        "type": "string"
+      },
+      "attackVectorType": {
+        "enum": [
+          "NETWORK",
+          "ADJACENT_NETWORK",
+          "LOCAL",
+          "PHYSICAL"
+        ],
+        "type": "string"
+      },
+      "authenticationType": {
+        "enum": [
+          "MULTIPLE",
+          "SINGLE",
+          "NONE"
+        ],
+        "type": "string"
+      },
+      "automatableType": {
+        "default": "NOT_DEFINED",
+        "enum": [
+          "NO",
+          "YES",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "ciaRequirementType": {
+        "enum": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "ciaType": {
+        "enum": [
+          "NONE",
+          "PARTIAL",
+          "COMPLETE"
+        ],
+        "type": "string"
+      },
+      "collateralDamagePotentialType": {
+        "enum": [
+          "NONE",
+          "LOW",
+          "LOW_MEDIUM",
+          "MEDIUM_HIGH",
+          "HIGH",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "confidenceType": {
+        "enum": [
+          "UNKNOWN",
+          "REASONABLE",
+          "CONFIRMED",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "cpe22and23": {
+        "maxLength": 2048,
+        "minLength": 1,
+        "pattern": "([c][pP][eE]:/[AHOaho]?(:[A-Za-z0-9._\\-~%]*){0,6})|(cpe:2\\.3:[aho*\\-](:(((\\?*|\\*?)([a-zA-Z0-9\\-._]|(\\\\[\\\\*?!\"#$%&'()+,/:;<=>@\\[\\]\\^`{|}~]))+(\\?*|\\*?))|[*\\-])){5}(:(([a-zA-Z]{2,3}(-([a-zA-Z]{2}|[0-9]{3}))?)|[*\\-]))(:(((\\?*|\\*?)([a-zA-Z0-9\\-._]|(\\\\[\\\\*?!\"#$%&'()+,/:;<=>@\\[\\]\\^`{|}~]))+(\\?*|\\*?))|[*\\-])){4})",
+        "type": "string"
+      },
+      "criticalScoreType": {
+        "maximum": 10,
+        "minimum": 9,
+        "multipleOf": 0.1,
+        "type": "number"
+      },
+      "criticalSeverityType": {
+        "const": "CRITICAL"
+      },
+      "cve_affected_1.0": {
+        "$id": "https://csrc.nist.gov/schema/nvd/api/2.0/cve_affected_1.0.json",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "definitions": {
+          "cpe22and23": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "pattern": "([c][pP][eE]:/[AHOaho]?(:[A-Za-z0-9._\\-~%]*){0,6})|(cpe:2\\.3:[aho*\\-](:(((\\?*|\\*?)([a-zA-Z0-9\\-._]|(\\\\[\\\\*?!\"#$%&'()+,/:;<=>@\\[\\]\\^`{|}~]))+(\\?*|\\*?))|[*\\-])){5}(:(([a-zA-Z]{2,3}(-([a-zA-Z]{2}|[0-9]{3}))?)|[*\\-]))(:(((\\?*|\\*?)([a-zA-Z0-9\\-._]|(\\\\[\\\\*?!\"#$%&'()+,/:;<=>@\\[\\]\\^`{|}~]))+(\\?*|\\*?))|[*\\-])){4})",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "affected",
+              "unaffected",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "uriType": {
+            "format": "uri",
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "version": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "properties": {
+          "collectionURL": {
+            "$ref": "#/components/schemas/uriType"
+          },
+          "cpes": {
+            "items": {
+              "$ref": "#/components/schemas/cpe22and23",
+              "title": "CPE Name"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "defaultStatus": {
+            "$ref": "#/components/schemas/status"
+          },
+          "modules": {
+            "items": {
+              "maxLength": 4096,
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "packageName": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "packageURL": {
+            "$ref": "#/components/schemas/uriType"
+          },
+          "platforms": {
+            "items": {
+              "maxLength": 1024,
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Platforms",
+            "type": "array",
+            "uniqueItems": true
+          },
+          "product": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "programFiles": {
+            "items": {
+              "maxLength": 1024,
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "programRoutines": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "name": {
+                  "maxLength": 4096,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name"
+              ],
+              "type": "object"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "repo": {
+            "$ref": "#/components/schemas/uriType"
+          },
+          "vendor": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "versions": {
+            "items": {
+              "additionalProperties": false,
+              "oneOf": [
+                {
+                  "maxProperties": 2,
+                  "required": [
+                    "version",
+                    "status"
+                  ]
+                },
+                {
+                  "maxProperties": 3,
+                  "required": [
+                    "version",
+                    "status",
+                    "versionType"
+                  ]
+                },
+                {
+                  "required": [
+                    "version",
+                    "status",
+                    "versionType",
+                    "lessThan"
+                  ]
+                },
+                {
+                  "required": [
+                    "version",
+                    "status",
+                    "versionType",
+                    "lessThanOrEqual"
+                  ]
+                }
+              ],
+              "properties": {
+                "changes": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "at": {
+                        "$ref": "#/components/schemas/version"
+                      },
+                      "status": {
+                        "$ref": "#/components/schemas/status"
+                      }
+                    },
+                    "required": [
+                      "at",
+                      "status"
+                    ],
+                    "type": "object"
+                  },
+                  "minItems": 1,
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "lessThan": {
+                  "$ref": "#/components/schemas/version"
+                },
+                "lessThanOrEqual": {
+                  "$ref": "#/components/schemas/version"
+                },
+                "status": {
+                  "$ref": "#/components/schemas/status"
+                },
+                "version": {
+                  "$ref": "#/components/schemas/version"
+                },
+                "versionType": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "title": "Product information",
+        "type": "object"
+      },
+      "cvss-v2.0": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "definitions": {
+          "accessComplexityType": {
+            "enum": [
+              "HIGH",
+              "MEDIUM",
+              "LOW"
+            ],
+            "type": "string"
+          },
+          "accessVectorType": {
+            "enum": [
+              "NETWORK",
+              "ADJACENT_NETWORK",
+              "LOCAL"
+            ],
+            "type": "string"
+          },
+          "authenticationType": {
+            "enum": [
+              "MULTIPLE",
+              "SINGLE",
+              "NONE"
+            ],
+            "type": "string"
+          },
+          "ciaRequirementType": {
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "ciaType": {
+            "enum": [
+              "NONE",
+              "PARTIAL",
+              "COMPLETE"
+            ],
+            "type": "string"
+          },
+          "collateralDamagePotentialType": {
+            "enum": [
+              "NONE",
+              "LOW",
+              "LOW_MEDIUM",
+              "MEDIUM_HIGH",
+              "HIGH",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "exploitabilityType": {
+            "enum": [
+              "UNPROVEN",
+              "PROOF_OF_CONCEPT",
+              "FUNCTIONAL",
+              "HIGH",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "remediationLevelType": {
+            "enum": [
+              "OFFICIAL_FIX",
+              "TEMPORARY_FIX",
+              "WORKAROUND",
+              "UNAVAILABLE",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "reportConfidenceType": {
+            "enum": [
+              "UNCONFIRMED",
+              "UNCORROBORATED",
+              "CONFIRMED",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "scoreType": {
+            "maximum": 10,
+            "minimum": 0,
+            "type": "number"
+          },
+          "targetDistributionType": {
+            "enum": [
+              "NONE",
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          }
+        },
+        "license": [
+          "Copyright (c) 2017, FIRST.ORG, INC.",
+          "All rights reserved.",
+          "",
+          "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the ",
+          "following conditions are met:",
+          "1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following ",
+          "   disclaimer.",
+          "2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the ",
+          "   following disclaimer in the documentation and/or other materials provided with the distribution.",
+          "3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote ",
+          "   products derived from this software without specific prior written permission.",
+          "",
+          "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS 'AS IS' AND ANY EXPRESS OR IMPLIED WARRANTIES, ",
+          "INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE ",
+          "DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, ",
+          "SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR ",
+          "SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, ",
+          "WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE ",
+          "OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
+        ],
+        "properties": {
+          "accessComplexity": {
+            "$ref": "#/components/schemas/accessComplexityType"
+          },
+          "accessVector": {
+            "$ref": "#/components/schemas/accessVectorType"
+          },
+          "authentication": {
+            "$ref": "#/components/schemas/authenticationType"
+          },
+          "availabilityImpact": {
+            "$ref": "#/components/schemas/ciaType"
+          },
+          "availabilityRequirement": {
+            "$ref": "#/components/schemas/ciaRequirementType"
+          },
+          "baseScore": {
+            "$ref": "#/components/schemas/scoreType"
+          },
+          "collateralDamagePotential": {
+            "$ref": "#/components/schemas/collateralDamagePotentialType"
+          },
+          "confidentialityImpact": {
+            "$ref": "#/components/schemas/ciaType"
+          },
+          "confidentialityRequirement": {
+            "$ref": "#/components/schemas/ciaRequirementType"
+          },
+          "environmentalScore": {
+            "$ref": "#/components/schemas/scoreType"
+          },
+          "exploitability": {
+            "$ref": "#/components/schemas/exploitabilityType"
+          },
+          "integrityImpact": {
+            "$ref": "#/components/schemas/ciaType"
+          },
+          "integrityRequirement": {
+            "$ref": "#/components/schemas/ciaRequirementType"
+          },
+          "remediationLevel": {
+            "$ref": "#/components/schemas/remediationLevelType"
+          },
+          "reportConfidence": {
+            "$ref": "#/components/schemas/reportConfidenceType"
+          },
+          "targetDistribution": {
+            "$ref": "#/components/schemas/targetDistributionType"
+          },
+          "temporalScore": {
+            "$ref": "#/components/schemas/scoreType"
+          },
+          "vectorString": {
+            "pattern": "^((AV:[NAL]|AC:[LMH]|Au:[MSN]|[CIA]:[NPC]|E:(U|POC|F|H|ND)|RL:(OF|TF|W|U|ND)|RC:(UC|UR|C|ND)|CDP:(N|L|LM|MH|H|ND)|TD:(N|L|M|H|ND)|[CIA]R:(L|M|H|ND))/)*(AV:[NAL]|AC:[LMH]|Au:[MSN]|[CIA]:[NPC]|E:(U|POC|F|H|ND)|RL:(OF|TF|W|U|ND)|RC:(UC|UR|C|ND)|CDP:(N|L|LM|MH|H|ND)|TD:(N|L|M|H|ND)|[CIA]R:(L|M|H|ND))$",
+            "type": "string"
+          },
+          "version": {
+            "enum": [
+              "2.0"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "vectorString",
+          "baseScore"
+        ],
+        "title": "JSON Schema for Common Vulnerability Scoring System version 2.0",
+        "type": "object"
+      },
+      "cvss-v3.0": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "definitions": {
+          "attackComplexityType": {
+            "enum": [
+              "HIGH",
+              "LOW"
+            ],
+            "type": "string"
+          },
+          "attackVectorType": {
+            "enum": [
+              "NETWORK",
+              "ADJACENT_NETWORK",
+              "LOCAL",
+              "PHYSICAL"
+            ],
+            "type": "string"
+          },
+          "ciaRequirementType": {
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "ciaType": {
+            "enum": [
+              "NONE",
+              "LOW",
+              "HIGH"
+            ],
+            "type": "string"
+          },
+          "confidenceType": {
+            "enum": [
+              "UNKNOWN",
+              "REASONABLE",
+              "CONFIRMED",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "exploitCodeMaturityType": {
+            "enum": [
+              "UNPROVEN",
+              "PROOF_OF_CONCEPT",
+              "FUNCTIONAL",
+              "HIGH",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedAttackComplexityType": {
+            "enum": [
+              "HIGH",
+              "LOW",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedAttackVectorType": {
+            "enum": [
+              "NETWORK",
+              "ADJACENT_NETWORK",
+              "LOCAL",
+              "PHYSICAL",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedCiaType": {
+            "enum": [
+              "NONE",
+              "LOW",
+              "HIGH",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedPrivilegesRequiredType": {
+            "enum": [
+              "HIGH",
+              "LOW",
+              "NONE",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedScopeType": {
+            "enum": [
+              "UNCHANGED",
+              "CHANGED",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedUserInteractionType": {
+            "enum": [
+              "NONE",
+              "REQUIRED",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "privilegesRequiredType": {
+            "enum": [
+              "HIGH",
+              "LOW",
+              "NONE"
+            ],
+            "type": "string"
+          },
+          "remediationLevelType": {
+            "enum": [
+              "OFFICIAL_FIX",
+              "TEMPORARY_FIX",
+              "WORKAROUND",
+              "UNAVAILABLE",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "scopeType": {
+            "enum": [
+              "UNCHANGED",
+              "CHANGED"
+            ],
+            "type": "string"
+          },
+          "scoreType": {
+            "maximum": 10,
+            "minimum": 0,
+            "type": "number"
+          },
+          "severityType": {
+            "enum": [
+              "NONE",
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "CRITICAL"
+            ],
+            "type": "string"
+          },
+          "userInteractionType": {
+            "enum": [
+              "NONE",
+              "REQUIRED"
+            ],
+            "type": "string"
+          }
+        },
+        "license": [
+          "Copyright (c) 2017, FIRST.ORG, INC.",
+          "All rights reserved.",
+          "",
+          "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the ",
+          "following conditions are met:",
+          "1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following ",
+          "   disclaimer.",
+          "2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the ",
+          "   following disclaimer in the documentation and/or other materials provided with the distribution.",
+          "3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote ",
+          "   products derived from this software without specific prior written permission.",
+          "",
+          "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS 'AS IS' AND ANY EXPRESS OR IMPLIED WARRANTIES, ",
+          "INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE ",
+          "DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, ",
+          "SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR ",
+          "SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, ",
+          "WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE ",
+          "OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
+        ],
+        "properties": {
+          "attackComplexity": {
+            "$ref": "#/components/schemas/attackComplexityType"
+          },
+          "attackVector": {
+            "$ref": "#/components/schemas/attackVectorType"
+          },
+          "availabilityImpact": {
+            "$ref": "#/components/schemas/external_cvss-v3.0_ciaType"
+          },
+          "availabilityRequirement": {
+            "$ref": "#/components/schemas/external_cvss-v3.0_ciaRequirementType"
+          },
+          "baseScore": {
+            "$ref": "#/components/schemas/external_cvss-v3.0_scoreType"
+          },
+          "baseSeverity": {
+            "$ref": "#/components/schemas/severityType"
+          },
+          "confidentialityImpact": {
+            "$ref": "#/components/schemas/external_cvss-v3.0_ciaType"
+          },
+          "confidentialityRequirement": {
+            "$ref": "#/components/schemas/external_cvss-v3.0_ciaRequirementType"
+          },
+          "environmentalScore": {
+            "$ref": "#/components/schemas/external_cvss-v3.0_scoreType"
+          },
+          "environmentalSeverity": {
+            "$ref": "#/components/schemas/severityType"
+          },
+          "exploitCodeMaturity": {
+            "$ref": "#/components/schemas/exploitCodeMaturityType"
+          },
+          "integrityImpact": {
+            "$ref": "#/components/schemas/external_cvss-v3.0_ciaType"
+          },
+          "integrityRequirement": {
+            "$ref": "#/components/schemas/external_cvss-v3.0_ciaRequirementType"
+          },
+          "modifiedAttackComplexity": {
+            "$ref": "#/components/schemas/modifiedAttackComplexityType"
+          },
+          "modifiedAttackVector": {
+            "$ref": "#/components/schemas/modifiedAttackVectorType"
+          },
+          "modifiedAvailabilityImpact": {
+            "$ref": "#/components/schemas/modifiedCiaType"
+          },
+          "modifiedConfidentialityImpact": {
+            "$ref": "#/components/schemas/modifiedCiaType"
+          },
+          "modifiedIntegrityImpact": {
+            "$ref": "#/components/schemas/modifiedCiaType"
+          },
+          "modifiedPrivilegesRequired": {
+            "$ref": "#/components/schemas/modifiedPrivilegesRequiredType"
+          },
+          "modifiedScope": {
+            "$ref": "#/components/schemas/modifiedScopeType"
+          },
+          "modifiedUserInteraction": {
+            "$ref": "#/components/schemas/modifiedUserInteractionType"
+          },
+          "privilegesRequired": {
+            "$ref": "#/components/schemas/privilegesRequiredType"
+          },
+          "remediationLevel": {
+            "$ref": "#/components/schemas/external_cvss-v3.0_remediationLevelType"
+          },
+          "reportConfidence": {
+            "$ref": "#/components/schemas/confidenceType"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/scopeType"
+          },
+          "temporalScore": {
+            "$ref": "#/components/schemas/external_cvss-v3.0_scoreType"
+          },
+          "temporalSeverity": {
+            "$ref": "#/components/schemas/severityType"
+          },
+          "userInteraction": {
+            "$ref": "#/components/schemas/userInteractionType"
+          },
+          "vectorString": {
+            "pattern": "^CVSS:3[.]0/((AV:[NALP]|AC:[LH]|PR:[UNLH]|UI:[NR]|S:[UC]|[CIA]:[NLH]|E:[XUPFH]|RL:[XOTWU]|RC:[XURC]|[CIA]R:[XLMH]|MAV:[XNALP]|MAC:[XLH]|MPR:[XUNLH]|MUI:[XNR]|MS:[XUC]|M[CIA]:[XNLH])/)*(AV:[NALP]|AC:[LH]|PR:[UNLH]|UI:[NR]|S:[UC]|[CIA]:[NLH]|E:[XUPFH]|RL:[XOTWU]|RC:[XURC]|[CIA]R:[XLMH]|MAV:[XNALP]|MAC:[XLH]|MPR:[XUNLH]|MUI:[XNR]|MS:[XUC]|M[CIA]:[XNLH])$",
+            "type": "string"
+          },
+          "version": {
+            "enum": [
+              "3.0"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "vectorString",
+          "baseScore",
+          "baseSeverity"
+        ],
+        "title": "JSON Schema for Common Vulnerability Scoring System version 3.0",
+        "type": "object"
+      },
+      "cvss-v3.1": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "definitions": {
+          "attackComplexityType": {
+            "enum": [
+              "HIGH",
+              "LOW"
+            ],
+            "type": "string"
+          },
+          "attackVectorType": {
+            "enum": [
+              "NETWORK",
+              "ADJACENT_NETWORK",
+              "LOCAL",
+              "PHYSICAL"
+            ],
+            "type": "string"
+          },
+          "ciaRequirementType": {
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "ciaType": {
+            "enum": [
+              "NONE",
+              "LOW",
+              "HIGH"
+            ],
+            "type": "string"
+          },
+          "confidenceType": {
+            "enum": [
+              "UNKNOWN",
+              "REASONABLE",
+              "CONFIRMED",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "exploitCodeMaturityType": {
+            "enum": [
+              "UNPROVEN",
+              "PROOF_OF_CONCEPT",
+              "FUNCTIONAL",
+              "HIGH",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedAttackComplexityType": {
+            "enum": [
+              "HIGH",
+              "LOW",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedAttackVectorType": {
+            "enum": [
+              "NETWORK",
+              "ADJACENT_NETWORK",
+              "LOCAL",
+              "PHYSICAL",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedCiaType": {
+            "enum": [
+              "NONE",
+              "LOW",
+              "HIGH",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedPrivilegesRequiredType": {
+            "enum": [
+              "HIGH",
+              "LOW",
+              "NONE",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedScopeType": {
+            "enum": [
+              "UNCHANGED",
+              "CHANGED",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedUserInteractionType": {
+            "enum": [
+              "NONE",
+              "REQUIRED",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "privilegesRequiredType": {
+            "enum": [
+              "HIGH",
+              "LOW",
+              "NONE"
+            ],
+            "type": "string"
+          },
+          "remediationLevelType": {
+            "enum": [
+              "OFFICIAL_FIX",
+              "TEMPORARY_FIX",
+              "WORKAROUND",
+              "UNAVAILABLE",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "scopeType": {
+            "enum": [
+              "UNCHANGED",
+              "CHANGED"
+            ],
+            "type": "string"
+          },
+          "scoreType": {
+            "maximum": 10,
+            "minimum": 0,
+            "type": "number"
+          },
+          "severityType": {
+            "enum": [
+              "NONE",
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "CRITICAL"
+            ],
+            "type": "string"
+          },
+          "userInteractionType": {
+            "enum": [
+              "NONE",
+              "REQUIRED"
+            ],
+            "type": "string"
+          }
+        },
+        "license": [
+          "Copyright (c) 2021, FIRST.ORG, INC.",
+          "All rights reserved.",
+          "",
+          "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the ",
+          "following conditions are met:",
+          "1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following ",
+          "   disclaimer.",
+          "2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the ",
+          "   following disclaimer in the documentation and/or other materials provided with the distribution.",
+          "3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote ",
+          "   products derived from this software without specific prior written permission.",
+          "",
+          "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS 'AS IS' AND ANY EXPRESS OR IMPLIED WARRANTIES, ",
+          "INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE ",
+          "DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, ",
+          "SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR ",
+          "SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, ",
+          "WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE ",
+          "OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
+        ],
+        "properties": {
+          "attackComplexity": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_attackComplexityType"
+          },
+          "attackVector": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_attackVectorType"
+          },
+          "availabilityImpact": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_ciaType"
+          },
+          "availabilityRequirement": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_ciaRequirementType"
+          },
+          "baseScore": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_scoreType"
+          },
+          "baseSeverity": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_severityType"
+          },
+          "confidentialityImpact": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_ciaType"
+          },
+          "confidentialityRequirement": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_ciaRequirementType"
+          },
+          "environmentalScore": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_scoreType"
+          },
+          "environmentalSeverity": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_severityType"
+          },
+          "exploitCodeMaturity": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_exploitCodeMaturityType"
+          },
+          "integrityImpact": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_ciaType"
+          },
+          "integrityRequirement": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_ciaRequirementType"
+          },
+          "modifiedAttackComplexity": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_modifiedAttackComplexityType"
+          },
+          "modifiedAttackVector": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_modifiedAttackVectorType"
+          },
+          "modifiedAvailabilityImpact": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_modifiedCiaType"
+          },
+          "modifiedConfidentialityImpact": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_modifiedCiaType"
+          },
+          "modifiedIntegrityImpact": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_modifiedCiaType"
+          },
+          "modifiedPrivilegesRequired": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_modifiedPrivilegesRequiredType"
+          },
+          "modifiedScope": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_modifiedScopeType"
+          },
+          "modifiedUserInteraction": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_modifiedUserInteractionType"
+          },
+          "privilegesRequired": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_privilegesRequiredType"
+          },
+          "remediationLevel": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_remediationLevelType"
+          },
+          "reportConfidence": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_confidenceType"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_scopeType"
+          },
+          "temporalScore": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_scoreType"
+          },
+          "temporalSeverity": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_severityType"
+          },
+          "userInteraction": {
+            "$ref": "#/components/schemas/external_cvss-v3.1_userInteractionType"
+          },
+          "vectorString": {
+            "pattern": "^CVSS:3[.]1/((AV:[NALP]|AC:[LH]|PR:[NLH]|UI:[NR]|S:[UC]|[CIA]:[NLH]|E:[XUPFH]|RL:[XOTWU]|RC:[XURC]|[CIA]R:[XLMH]|MAV:[XNALP]|MAC:[XLH]|MPR:[XNLH]|MUI:[XNR]|MS:[XUC]|M[CIA]:[XNLH])/)*(AV:[NALP]|AC:[LH]|PR:[NLH]|UI:[NR]|S:[UC]|[CIA]:[NLH]|E:[XUPFH]|RL:[XOTWU]|RC:[XURC]|[CIA]R:[XLMH]|MAV:[XNALP]|MAC:[XLH]|MPR:[XNLH]|MUI:[XNR]|MS:[XUC]|M[CIA]:[XNLH])$",
+            "type": "string"
+          },
+          "version": {
+            "enum": [
+              "3.1"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "vectorString",
+          "baseScore",
+          "baseSeverity"
+        ],
+        "title": "JSON Schema for Common Vulnerability Scoring System version 3.1",
+        "type": "object"
+      },
+      "cvss-v4.0": {
+        "$id": "https://www.first.org/cvss/cvss-v4.0.json?20240216",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "allOf": [
+          {
+            "anyOf": [
+              {
+                "properties": {
+                  "baseScore": {
+                    "$ref": "#/components/schemas/noneScoreType"
+                  },
+                  "baseSeverity": {
+                    "$ref": "#/components/schemas/noneSeverityType"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "baseScore": {
+                    "$ref": "#/components/schemas/lowScoreType"
+                  },
+                  "baseSeverity": {
+                    "$ref": "#/components/schemas/lowSeverityType"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "baseScore": {
+                    "$ref": "#/components/schemas/mediumScoreType"
+                  },
+                  "baseSeverity": {
+                    "$ref": "#/components/schemas/mediumSeverityType"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "baseScore": {
+                    "$ref": "#/components/schemas/highScoreType"
+                  },
+                  "baseSeverity": {
+                    "$ref": "#/components/schemas/highSeverityType"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "baseScore": {
+                    "$ref": "#/components/schemas/criticalScoreType"
+                  },
+                  "baseSeverity": {
+                    "$ref": "#/components/schemas/criticalSeverityType"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "anyOf": [
+              {
+                "properties": {
+                  "threatScore": {
+                    "$ref": "#/components/schemas/noneScoreType"
+                  },
+                  "threatSeverity": {
+                    "$ref": "#/components/schemas/noneSeverityType"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "threatScore": {
+                    "$ref": "#/components/schemas/lowScoreType"
+                  },
+                  "threatSeverity": {
+                    "$ref": "#/components/schemas/lowSeverityType"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "threatScore": {
+                    "$ref": "#/components/schemas/mediumScoreType"
+                  },
+                  "threatSeverity": {
+                    "$ref": "#/components/schemas/mediumSeverityType"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "threatScore": {
+                    "$ref": "#/components/schemas/highScoreType"
+                  },
+                  "threatSeverity": {
+                    "$ref": "#/components/schemas/highSeverityType"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "threatScore": {
+                    "$ref": "#/components/schemas/criticalScoreType"
+                  },
+                  "threatSeverity": {
+                    "$ref": "#/components/schemas/criticalSeverityType"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "anyOf": [
+              {
+                "properties": {
+                  "environmentalScore": {
+                    "$ref": "#/components/schemas/noneScoreType"
+                  },
+                  "environmentalSeverity": {
+                    "$ref": "#/components/schemas/noneSeverityType"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "environmentalScore": {
+                    "$ref": "#/components/schemas/lowScoreType"
+                  },
+                  "environmentalSeverity": {
+                    "$ref": "#/components/schemas/lowSeverityType"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "environmentalScore": {
+                    "$ref": "#/components/schemas/mediumScoreType"
+                  },
+                  "environmentalSeverity": {
+                    "$ref": "#/components/schemas/mediumSeverityType"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "environmentalScore": {
+                    "$ref": "#/components/schemas/highScoreType"
+                  },
+                  "environmentalSeverity": {
+                    "$ref": "#/components/schemas/highSeverityType"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "environmentalScore": {
+                    "$ref": "#/components/schemas/criticalScoreType"
+                  },
+                  "environmentalSeverity": {
+                    "$ref": "#/components/schemas/criticalSeverityType"
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "definitions": {
+          "attackComplexityType": {
+            "enum": [
+              "HIGH",
+              "LOW"
+            ],
+            "type": "string"
+          },
+          "attackRequirementsType": {
+            "enum": [
+              "NONE",
+              "PRESENT"
+            ],
+            "type": "string"
+          },
+          "attackVectorType": {
+            "enum": [
+              "NETWORK",
+              "ADJACENT",
+              "LOCAL",
+              "PHYSICAL"
+            ],
+            "type": "string"
+          },
+          "automatableType": {
+            "default": "NOT_DEFINED",
+            "enum": [
+              "NO",
+              "YES",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "ciaRequirementType": {
+            "default": "NOT_DEFINED",
+            "enum": [
+              "LOW",
+              "MEDIUM",
+              "HIGH",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "criticalScoreType": {
+            "maximum": 10,
+            "minimum": 9,
+            "multipleOf": 0.1,
+            "type": "number"
+          },
+          "criticalSeverityType": {
+            "const": "CRITICAL"
+          },
+          "exploitMaturityType": {
+            "default": "NOT_DEFINED",
+            "enum": [
+              "UNREPORTED",
+              "PROOF_OF_CONCEPT",
+              "ATTACKED",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "highScoreType": {
+            "maximum": 8.9,
+            "minimum": 7,
+            "multipleOf": 0.1,
+            "type": "number"
+          },
+          "highSeverityType": {
+            "const": "HIGH"
+          },
+          "lowScoreType": {
+            "maximum": 3.9,
+            "minimum": 0.1,
+            "multipleOf": 0.1,
+            "type": "number"
+          },
+          "lowSeverityType": {
+            "const": "LOW"
+          },
+          "mediumScoreType": {
+            "maximum": 6.9,
+            "minimum": 4,
+            "multipleOf": 0.1,
+            "type": "number"
+          },
+          "mediumSeverityType": {
+            "const": "MEDIUM"
+          },
+          "modifiedAttackComplexityType": {
+            "default": "NOT_DEFINED",
+            "enum": [
+              "HIGH",
+              "LOW",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedAttackRequirementsType": {
+            "default": "NOT_DEFINED",
+            "enum": [
+              "NONE",
+              "PRESENT",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedAttackVectorType": {
+            "default": "NOT_DEFINED",
+            "enum": [
+              "NETWORK",
+              "ADJACENT",
+              "LOCAL",
+              "PHYSICAL",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedPrivilegesRequiredType": {
+            "default": "NOT_DEFINED",
+            "enum": [
+              "HIGH",
+              "LOW",
+              "NONE",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedSubCType": {
+            "default": "NOT_DEFINED",
+            "enum": [
+              "NEGLIGIBLE",
+              "LOW",
+              "HIGH",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedSubIaType": {
+            "default": "NOT_DEFINED",
+            "enum": [
+              "NEGLIGIBLE",
+              "LOW",
+              "HIGH",
+              "SAFETY",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedUserInteractionType": {
+            "default": "NOT_DEFINED",
+            "enum": [
+              "NONE",
+              "PASSIVE",
+              "ACTIVE",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "modifiedVulnCiaType": {
+            "default": "NOT_DEFINED",
+            "enum": [
+              "NONE",
+              "LOW",
+              "HIGH",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "noneScoreType": {
+            "maximum": 0,
+            "minimum": 0,
+            "type": "number"
+          },
+          "noneSeverityType": {
+            "const": "NONE"
+          },
+          "privilegesRequiredType": {
+            "enum": [
+              "HIGH",
+              "LOW",
+              "NONE"
+            ],
+            "type": "string"
+          },
+          "providerUrgencyType": {
+            "default": "NOT_DEFINED",
+            "enum": [
+              "CLEAR",
+              "GREEN",
+              "AMBER",
+              "RED",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "recoveryType": {
+            "default": "NOT_DEFINED",
+            "enum": [
+              "AUTOMATIC",
+              "USER",
+              "IRRECOVERABLE",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "safetyType": {
+            "default": "NOT_DEFINED",
+            "enum": [
+              "NEGLIGIBLE",
+              "PRESENT",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "subCiaType": {
+            "enum": [
+              "NONE",
+              "LOW",
+              "HIGH"
+            ],
+            "type": "string"
+          },
+          "userInteractionType": {
+            "enum": [
+              "NONE",
+              "PASSIVE",
+              "ACTIVE"
+            ],
+            "type": "string"
+          },
+          "valueDensityType": {
+            "default": "NOT_DEFINED",
+            "enum": [
+              "DIFFUSE",
+              "CONCENTRATED",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          },
+          "vulnCiaType": {
+            "enum": [
+              "NONE",
+              "LOW",
+              "HIGH"
+            ],
+            "type": "string"
+          },
+          "vulnerabilityResponseEffortType": {
+            "default": "NOT_DEFINED",
+            "enum": [
+              "LOW",
+              "MODERATE",
+              "HIGH",
+              "NOT_DEFINED"
+            ],
+            "type": "string"
+          }
+        },
+        "license": [
+          "Copyright (c) 2023, FIRST.ORG, INC.",
+          "All rights reserved.",
+          "",
+          "Redistribution and use in source and binary forms, with or without modification, are permitted provided that the ",
+          "following conditions are met:",
+          "1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following ",
+          "   disclaimer.",
+          "2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the ",
+          "   following disclaimer in the documentation and/or other materials provided with the distribution.",
+          "3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote ",
+          "   products derived from this software without specific prior written permission.",
+          "",
+          "THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS 'AS IS' AND ANY EXPRESS OR IMPLIED WARRANTIES, ",
+          "INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE ",
+          "DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, ",
+          "SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR ",
+          "SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, ",
+          "WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE ",
+          "OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
+        ],
+        "properties": {
+          "Automatable": {
+            "$ref": "#/components/schemas/automatableType"
+          },
+          "Recovery": {
+            "$ref": "#/components/schemas/recoveryType"
+          },
+          "Safety": {
+            "$ref": "#/components/schemas/safetyType"
+          },
+          "attackComplexity": {
+            "$ref": "#/components/schemas/external_cvss-v4.0_attackComplexityType"
+          },
+          "attackRequirements": {
+            "$ref": "#/components/schemas/attackRequirementsType"
+          },
+          "attackVector": {
+            "$ref": "#/components/schemas/external_cvss-v4.0_attackVectorType"
+          },
+          "availabilityRequirement": {
+            "$ref": "#/components/schemas/external_cvss-v4.0_ciaRequirementType"
+          },
+          "confidentialityRequirement": {
+            "$ref": "#/components/schemas/external_cvss-v4.0_ciaRequirementType"
+          },
+          "exploitMaturity": {
+            "$ref": "#/components/schemas/exploitMaturityType"
+          },
+          "integrityRequirement": {
+            "$ref": "#/components/schemas/external_cvss-v4.0_ciaRequirementType"
+          },
+          "modifiedAttackComplexity": {
+            "$ref": "#/components/schemas/external_cvss-v4.0_modifiedAttackComplexityType"
+          },
+          "modifiedAttackRequirements": {
+            "$ref": "#/components/schemas/modifiedAttackRequirementsType"
+          },
+          "modifiedAttackVector": {
+            "$ref": "#/components/schemas/external_cvss-v4.0_modifiedAttackVectorType"
+          },
+          "modifiedPrivilegesRequired": {
+            "$ref": "#/components/schemas/external_cvss-v4.0_modifiedPrivilegesRequiredType"
+          },
+          "modifiedSubAvailabilityImpact": {
+            "$ref": "#/components/schemas/modifiedSubIaType"
+          },
+          "modifiedSubConfidentialityImpact": {
+            "$ref": "#/components/schemas/modifiedSubCType"
+          },
+          "modifiedSubIntegrityImpact": {
+            "$ref": "#/components/schemas/modifiedSubIaType"
+          },
+          "modifiedUserInteraction": {
+            "$ref": "#/components/schemas/external_cvss-v4.0_modifiedUserInteractionType"
+          },
+          "modifiedVulnAvailabilityImpact": {
+            "$ref": "#/components/schemas/modifiedVulnCiaType"
+          },
+          "modifiedVulnConfidentialityImpact": {
+            "$ref": "#/components/schemas/modifiedVulnCiaType"
+          },
+          "modifiedVulnIntegrityImpact": {
+            "$ref": "#/components/schemas/modifiedVulnCiaType"
+          },
+          "privilegesRequired": {
+            "$ref": "#/components/schemas/external_cvss-v4.0_privilegesRequiredType"
+          },
+          "providerUrgency": {
+            "$ref": "#/components/schemas/providerUrgencyType"
+          },
+          "subAvailabilityImpact": {
+            "$ref": "#/components/schemas/subCiaType"
+          },
+          "subConfidentialityImpact": {
+            "$ref": "#/components/schemas/subCiaType"
+          },
+          "subIntegrityImpact": {
+            "$ref": "#/components/schemas/subCiaType"
+          },
+          "userInteraction": {
+            "$ref": "#/components/schemas/external_cvss-v4.0_userInteractionType"
+          },
+          "valueDensity": {
+            "$ref": "#/components/schemas/valueDensityType"
+          },
+          "vectorString": {
+            "pattern": "^CVSS:4[.]0/AV:[NALP]/AC:[LH]/AT:[NP]/PR:[NLH]/UI:[NPA]/VC:[HLN]/VI:[HLN]/VA:[HLN]/SC:[HLN]/SI:[HLN]/SA:[HLN](/E:[XAPU])?(/CR:[XHML])?(/IR:[XHML])?(/AR:[XHML])?(/MAV:[XNALP])?(/MAC:[XLH])?(/MAT:[XNP])?(/MPR:[XNLH])?(/MUI:[XNPA])?(/MVC:[XNLH])?(/MVI:[XNLH])?(/MVA:[XNLH])?(/MSC:[XNLH])?(/MSI:[XNLHS])?(/MSA:[XNLHS])?(/S:[XNP])?(/AU:[XNY])?(/R:[XAUI])?(/V:[XDC])?(/RE:[XLMH])?(/U:(X|Clear|Green|Amber|Red))?$",
+            "type": "string"
+          },
+          "version": {
+            "enum": [
+              "4.0"
+            ],
+            "type": "string"
+          },
+          "vulnAvailabilityImpact": {
+            "$ref": "#/components/schemas/vulnCiaType"
+          },
+          "vulnConfidentialityImpact": {
+            "$ref": "#/components/schemas/vulnCiaType"
+          },
+          "vulnIntegrityImpact": {
+            "$ref": "#/components/schemas/vulnCiaType"
+          },
+          "vulnerabilityResponseEffort": {
+            "$ref": "#/components/schemas/vulnerabilityResponseEffortType"
+          }
+        },
+        "required": [
+          "version",
+          "vectorString",
+          "baseScore",
+          "baseSeverity"
+        ],
+        "title": "JSON Schema for Common Vulnerability Scoring System version 4.0",
+        "type": "object"
+      },
+      "decision_points": {
+        "items": {
+          "properties": {
+            "children": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "label": "The \"key\" property of a decision_point that identifies the child decision_point.  The identified decision_point should be declared with its label as provided here.  This is optional for identifying a decision_point using a one-or-two alphabetic characters to identify the child decision_point",
+                    "maxLength": 2,
+                    "type": "string"
+                  },
+                  "label": {
+                    "label": "The \"label\" property of a decision_point that identifies the child decision_point.  The identified decision_point should be declared with its label as provided here",
+                    "maxLength": 255,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "label"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "decision_type": {
+              "enum": [
+                "complex",
+                "simple",
+                "final"
+              ],
+              "type": "string"
+            },
+            "key": {
+              "maxLength": 2,
+              "type": "string"
+            },
+            "label": {
+              "maxLength": 255,
+              "type": "string"
+            },
+            "options": {
+              "items": {
+                "properties": {
+                  "color": {
+                    "maxLength": 127,
+                    "type": "string"
+                  },
+                  "description": {
+                    "maxLength": 65535,
+                    "type": "string"
+                  },
+                  "key": {
+                    "maxLength": 2,
+                    "type": "string"
+                  },
+                  "label": {
+                    "maxLength": 255,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "label",
+                  "description"
+                ],
+                "type": "object"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "label",
+            "decision_type",
+            "options"
+          ],
+          "type": "object"
+        },
+        "minItems": 1,
+        "type": "array"
+      },
+      "exploitCodeMaturityType": {
+        "enum": [
+          "UNPROVEN",
+          "PROOF_OF_CONCEPT",
+          "FUNCTIONAL",
+          "HIGH",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "exploitMaturityType": {
+        "default": "NOT_DEFINED",
+        "enum": [
+          "UNREPORTED",
+          "PROOF_OF_CONCEPT",
+          "ATTACKED",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "exploitabilityType": {
+        "enum": [
+          "UNPROVEN",
+          "PROOF_OF_CONCEPT",
+          "FUNCTIONAL",
+          "HIGH",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.0_ciaRequirementType": {
+        "enum": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.0_ciaType": {
+        "enum": [
+          "NONE",
+          "LOW",
+          "HIGH"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.0_remediationLevelType": {
+        "enum": [
+          "OFFICIAL_FIX",
+          "TEMPORARY_FIX",
+          "WORKAROUND",
+          "UNAVAILABLE",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.0_scoreType": {
+        "maximum": 10,
+        "minimum": 0,
+        "type": "number"
+      },
+      "external_cvss-v3.1_attackComplexityType": {
+        "enum": [
+          "HIGH",
+          "LOW"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.1_attackVectorType": {
+        "enum": [
+          "NETWORK",
+          "ADJACENT_NETWORK",
+          "LOCAL",
+          "PHYSICAL"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.1_ciaRequirementType": {
+        "enum": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.1_ciaType": {
+        "enum": [
+          "NONE",
+          "LOW",
+          "HIGH"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.1_confidenceType": {
+        "enum": [
+          "UNKNOWN",
+          "REASONABLE",
+          "CONFIRMED",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.1_exploitCodeMaturityType": {
+        "enum": [
+          "UNPROVEN",
+          "PROOF_OF_CONCEPT",
+          "FUNCTIONAL",
+          "HIGH",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.1_modifiedAttackComplexityType": {
+        "enum": [
+          "HIGH",
+          "LOW",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.1_modifiedAttackVectorType": {
+        "enum": [
+          "NETWORK",
+          "ADJACENT_NETWORK",
+          "LOCAL",
+          "PHYSICAL",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.1_modifiedCiaType": {
+        "enum": [
+          "NONE",
+          "LOW",
+          "HIGH",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.1_modifiedPrivilegesRequiredType": {
+        "enum": [
+          "HIGH",
+          "LOW",
+          "NONE",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.1_modifiedScopeType": {
+        "enum": [
+          "UNCHANGED",
+          "CHANGED",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.1_modifiedUserInteractionType": {
+        "enum": [
+          "NONE",
+          "REQUIRED",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.1_privilegesRequiredType": {
+        "enum": [
+          "HIGH",
+          "LOW",
+          "NONE"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.1_remediationLevelType": {
+        "enum": [
+          "OFFICIAL_FIX",
+          "TEMPORARY_FIX",
+          "WORKAROUND",
+          "UNAVAILABLE",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.1_scopeType": {
+        "enum": [
+          "UNCHANGED",
+          "CHANGED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.1_scoreType": {
+        "maximum": 10,
+        "minimum": 0,
+        "type": "number"
+      },
+      "external_cvss-v3.1_severityType": {
+        "enum": [
+          "NONE",
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "CRITICAL"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v3.1_userInteractionType": {
+        "enum": [
+          "NONE",
+          "REQUIRED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v4.0_attackComplexityType": {
+        "enum": [
+          "HIGH",
+          "LOW"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v4.0_attackVectorType": {
+        "enum": [
+          "NETWORK",
+          "ADJACENT",
+          "LOCAL",
+          "PHYSICAL"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v4.0_ciaRequirementType": {
+        "default": "NOT_DEFINED",
+        "enum": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v4.0_modifiedAttackComplexityType": {
+        "default": "NOT_DEFINED",
+        "enum": [
+          "HIGH",
+          "LOW",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v4.0_modifiedAttackVectorType": {
+        "default": "NOT_DEFINED",
+        "enum": [
+          "NETWORK",
+          "ADJACENT",
+          "LOCAL",
+          "PHYSICAL",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v4.0_modifiedPrivilegesRequiredType": {
+        "default": "NOT_DEFINED",
+        "enum": [
+          "HIGH",
+          "LOW",
+          "NONE",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v4.0_modifiedUserInteractionType": {
+        "default": "NOT_DEFINED",
+        "enum": [
+          "NONE",
+          "PASSIVE",
+          "ACTIVE",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v4.0_privilegesRequiredType": {
+        "enum": [
+          "HIGH",
+          "LOW",
+          "NONE"
+        ],
+        "type": "string"
+      },
+      "external_cvss-v4.0_userInteractionType": {
+        "enum": [
+          "NONE",
+          "PASSIVE",
+          "ACTIVE"
+        ],
+        "type": "string"
+      },
+      "highScoreType": {
+        "maximum": 8.9,
+        "minimum": 7,
+        "multipleOf": 0.1,
+        "type": "number"
+      },
+      "highSeverityType": {
+        "const": "HIGH"
+      },
+      "lowScoreType": {
+        "maximum": 3.9,
+        "minimum": 0.1,
+        "multipleOf": 0.1,
+        "type": "number"
+      },
+      "lowSeverityType": {
+        "const": "LOW"
+      },
+      "mediumScoreType": {
+        "maximum": 6.9,
+        "minimum": 4,
+        "multipleOf": 0.1,
+        "type": "number"
+      },
+      "mediumSeverityType": {
+        "const": "MEDIUM"
+      },
+      "modifiedAttackComplexityType": {
+        "enum": [
+          "HIGH",
+          "LOW",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "modifiedAttackRequirementsType": {
+        "default": "NOT_DEFINED",
+        "enum": [
+          "NONE",
+          "PRESENT",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "modifiedAttackVectorType": {
+        "enum": [
+          "NETWORK",
+          "ADJACENT_NETWORK",
+          "LOCAL",
+          "PHYSICAL",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "modifiedCiaType": {
+        "enum": [
+          "NONE",
+          "LOW",
+          "HIGH",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "modifiedPrivilegesRequiredType": {
+        "enum": [
+          "HIGH",
+          "LOW",
+          "NONE",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "modifiedScopeType": {
+        "enum": [
+          "UNCHANGED",
+          "CHANGED",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "modifiedSubCType": {
+        "default": "NOT_DEFINED",
+        "enum": [
+          "NEGLIGIBLE",
+          "LOW",
+          "HIGH",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "modifiedSubIaType": {
+        "default": "NOT_DEFINED",
+        "enum": [
+          "NEGLIGIBLE",
+          "LOW",
+          "HIGH",
+          "SAFETY",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "modifiedUserInteractionType": {
+        "enum": [
+          "NONE",
+          "REQUIRED",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "modifiedVulnCiaType": {
+        "default": "NOT_DEFINED",
+        "enum": [
+          "NONE",
+          "LOW",
+          "HIGH",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "noneScoreType": {
+        "maximum": 0,
+        "minimum": 0,
+        "type": "number"
+      },
+      "noneSeverityType": {
+        "const": "NONE"
+      },
+      "privilegesRequiredType": {
+        "enum": [
+          "HIGH",
+          "LOW",
+          "NONE"
+        ],
+        "type": "string"
+      },
+      "providerUrgencyType": {
+        "default": "NOT_DEFINED",
+        "enum": [
+          "CLEAR",
+          "GREEN",
+          "AMBER",
+          "RED",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "recoveryType": {
+        "default": "NOT_DEFINED",
+        "enum": [
+          "AUTOMATIC",
+          "USER",
+          "IRRECOVERABLE",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "remediationLevelType": {
+        "enum": [
+          "OFFICIAL_FIX",
+          "TEMPORARY_FIX",
+          "WORKAROUND",
+          "UNAVAILABLE",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "reportConfidenceType": {
+        "enum": [
+          "UNCONFIRMED",
+          "UNCORROBORATED",
+          "CONFIRMED",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "safetyType": {
+        "default": "NOT_DEFINED",
+        "enum": [
+          "NEGLIGIBLE",
+          "PRESENT",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "scopeType": {
+        "enum": [
+          "UNCHANGED",
+          "CHANGED"
+        ],
+        "type": "string"
+      },
+      "scoreType": {
+        "maximum": 10,
+        "minimum": 0,
+        "type": "number"
+      },
+      "severityType": {
+        "enum": [
+          "NONE",
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "CRITICAL"
+        ],
+        "type": "string"
+      },
+      "ssvc-v2.0.3": {
+        "$id": "https://csrc.nist.gov/schema/nvd/api/2.0/ssvc-v2.0.3.json",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "format": "uri",
+            "type": "string"
+          },
+          "computed": {
+            "type": "string"
+          },
+          "decisionTree": {
+            "$ref": "#/components/schemas/SSVC_Provision_v2.03.schema"
+          },
+          "decisionTreeUrl": {
+            "format": "uri",
+            "type": "string"
+          },
+          "generator": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "patternProperties": {
+                ".*": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": [
+                    "array",
+                    "string"
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "role": {
+            "type": "string"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "options",
+          "role",
+          "version"
+        ],
+        "title": "Computed SSVC score representing the path in the decision tree",
+        "type": "object"
+      },
+      "status": {
+        "enum": [
+          "affected",
+          "unaffected",
+          "unknown"
+        ],
+        "type": "string"
+      },
+      "subCiaType": {
+        "enum": [
+          "NONE",
+          "LOW",
+          "HIGH"
+        ],
+        "type": "string"
+      },
+      "targetDistributionType": {
+        "enum": [
+          "NONE",
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "uriType": {
+        "format": "uri",
+        "maxLength": 2048,
+        "minLength": 1,
+        "type": "string"
+      },
+      "userInteractionType": {
+        "enum": [
+          "NONE",
+          "REQUIRED"
+        ],
+        "type": "string"
+      },
+      "valueDensityType": {
+        "default": "NOT_DEFINED",
+        "enum": [
+          "DIFFUSE",
+          "CONCENTRATED",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      },
+      "version": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      },
+      "vulnCiaType": {
+        "enum": [
+          "NONE",
+          "LOW",
+          "HIGH"
+        ],
+        "type": "string"
+      },
+      "vulnerabilityResponseEffortType": {
+        "default": "NOT_DEFINED",
+        "enum": [
+          "LOW",
+          "MODERATE",
+          "HIGH",
+          "NOT_DEFINED"
+        ],
+        "type": "string"
+      }
+    }
+  },
+  "definitions": {
+    "affected": {
+      "additionalProperties": false,
+      "properties": {
+        "affectedData": {
+          "items": {
+            "$ref": "#/components/schemas/cve_affected_1.0"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "affectedData"
+      ]
+    },
+    "config": {
+      "properties": {
+        "negate": {
+          "type": "boolean"
+        },
+        "nodes": {
+          "items": {
+            "$ref": "#/definitions/node"
+          },
+          "type": "array"
+        },
+        "operator": {
+          "enum": [
+            "AND",
+            "OR"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "nodes"
+      ]
+    },
+    "cpe_match": {
+      "properties": {
+        "criteria": {
+          "type": "string"
+        },
+        "matchCriteriaId": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "versionEndExcluding": {
+          "type": "string"
+        },
+        "versionEndIncluding": {
+          "type": "string"
+        },
+        "versionStartExcluding": {
+          "type": "string"
+        },
+        "versionStartIncluding": {
+          "type": "string"
+        },
+        "vulnerable": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "vulnerable",
+        "criteria",
+        "matchCriteriaId"
+      ],
+      "type": "object"
+    },
+    "cve_id": {
+      "pattern": "^CVE-[0-9]{4}-[0-9]{4,}$",
+      "type": "string"
+    },
+    "cve_item": {
+      "properties": {
+        "affected": {
+          "items": {
+            "$ref": "#/definitions/affected"
+          },
+          "type": "array"
+        },
+        "cisaActionDue": {
+          "format": "date",
+          "type": "string"
+        },
+        "cisaExploitAdd": {
+          "format": "date",
+          "type": "string"
+        },
+        "cisaRequiredAction": {
+          "type": "string"
+        },
+        "cisaVulnerabilityName": {
+          "type": "string"
+        },
+        "configurations": {
+          "items": {
+            "$ref": "#/definitions/config"
+          },
+          "type": "array"
+        },
+        "cveTags": {
+          "items": {
+            "properties": {
+              "sourceIdentifier": {
+                "type": "string"
+              },
+              "tags": {
+                "items": {
+                  "enum": [
+                    "unsupported-when-assigned",
+                    "exclusively-hosted-service",
+                    "disputed"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "descriptions": {
+          "items": {
+            "$ref": "#/definitions/lang_string"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "evaluatorComment": {
+          "type": "string"
+        },
+        "evaluatorImpact": {
+          "type": "string"
+        },
+        "evaluatorSolution": {
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/definitions/cve_id"
+        },
+        "lastModified": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "metrics": {
+          "properties": {
+            "cvssMetricV2": {
+              "items": {
+                "$ref": "#/definitions/cvss-v2"
+              },
+              "type": "array"
+            },
+            "cvssMetricV30": {
+              "items": {
+                "$ref": "#/definitions/cvss-v30"
+              },
+              "type": "array"
+            },
+            "cvssMetricV31": {
+              "items": {
+                "$ref": "#/definitions/cvss-v31"
+              },
+              "type": "array"
+            },
+            "cvssMetricV40": {
+              "items": {
+                "$ref": "#/definitions/cvss-v40"
+              },
+              "type": "array"
+            },
+            "ssvcV203": {
+              "items": {
+                "$ref": "#/definitions/ssvc-v203"
+              },
+              "type": "array"
+            }
+          },
+          "type": "object"
+        },
+        "published": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "references": {
+          "items": {
+            "$ref": "#/definitions/reference"
+          },
+          "type": "array"
+        },
+        "sourceIdentifier": {
+          "type": "string"
+        },
+        "vendorComments": {
+          "items": {
+            "$ref": "#/definitions/vendorComment"
+          },
+          "type": "array"
+        },
+        "vulnStatus": {
+          "type": "string"
+        },
+        "weaknesses": {
+          "items": {
+            "$ref": "#/definitions/weakness"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "published",
+        "lastModified",
+        "references",
+        "descriptions"
+      ],
+      "type": "object"
+    },
+    "cvss-v2": {
+      "additionalProperties": false,
+      "properties": {
+        "acInsufInfo": {
+          "type": "boolean"
+        },
+        "baseSeverity": {
+          "type": "string"
+        },
+        "cvssData": {
+          "$ref": "#/components/schemas/cvss-v2.0"
+        },
+        "exploitabilityScore": {
+          "$ref": "#/definitions/def_subscore"
+        },
+        "impactScore": {
+          "$ref": "#/definitions/def_subscore"
+        },
+        "obtainAllPrivilege": {
+          "type": "boolean"
+        },
+        "obtainOtherPrivilege": {
+          "type": "boolean"
+        },
+        "obtainUserPrivilege": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "Primary",
+            "Secondary"
+          ]
+        },
+        "userInteractionRequired": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "source",
+        "type",
+        "cvssData"
+      ]
+    },
+    "cvss-v30": {
+      "additionalProperties": false,
+      "properties": {
+        "cvssData": {
+          "$ref": "#/components/schemas/cvss-v3.0"
+        },
+        "exploitabilityScore": {
+          "$ref": "#/definitions/def_subscore"
+        },
+        "impactScore": {
+          "$ref": "#/definitions/def_subscore"
+        },
+        "source": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "Primary",
+            "Secondary"
+          ]
+        }
+      },
+      "required": [
+        "source",
+        "type",
+        "cvssData"
+      ]
+    },
+    "cvss-v31": {
+      "additionalProperties": false,
+      "properties": {
+        "cvssData": {
+          "$ref": "#/components/schemas/cvss-v3.1"
+        },
+        "exploitabilityScore": {
+          "$ref": "#/definitions/def_subscore"
+        },
+        "impactScore": {
+          "$ref": "#/definitions/def_subscore"
+        },
+        "source": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "Primary",
+            "Secondary"
+          ]
+        }
+      },
+      "required": [
+        "source",
+        "type",
+        "cvssData"
+      ]
+    },
+    "cvss-v40": {
+      "additionalProperties": false,
+      "properties": {
+        "cvssData": {
+          "$ref": "#/components/schemas/cvss-v4.0"
+        },
+        "source": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "Primary",
+            "Secondary"
+          ]
+        }
+      },
+      "required": [
+        "source",
+        "type",
+        "cvssData"
+      ]
+    },
+    "def_cve_item": {
+      "additionalProperties": false,
+      "properties": {
+        "cve": {
+          "$ref": "#/definitions/cve_item"
+        }
+      },
+      "required": [
+        "cve"
+      ]
+    },
+    "def_subscore": {
+      "maximum": 10,
+      "minimum": 0,
+      "type": "number"
+    },
+    "lang_string": {
+      "additionalProperties": false,
+      "properties": {
+        "lang": {
+          "type": "string"
+        },
+        "value": {
+          "maxLength": 4096,
+          "type": "string"
+        }
+      },
+      "required": [
+        "lang",
+        "value"
+      ],
+      "type": "object"
+    },
+    "node": {
+      "properties": {
+        "cpeMatch": {
+          "items": {
+            "$ref": "#/definitions/cpe_match"
+          },
+          "type": "array"
+        },
+        "negate": {
+          "type": "boolean"
+        },
+        "operator": {
+          "enum": [
+            "AND",
+            "OR"
+          ],
+          "type": "string"
+        }
+      },
+      "required": [
+        "operator",
+        "cpeMatch"
+      ]
+    },
+    "reference": {
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "tags": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "url": {
+          "format": "uri",
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
+    "ssvc-v203": {
+      "additionalProperties": false,
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "ssvcData": {
+          "$ref": "#/components/schemas/ssvc-v2.0.3"
+        }
+      },
+      "required": [
+        "source",
+        "ssvcData"
+      ]
+    },
+    "vendorComment": {
+      "additionalProperties": false,
+      "properties": {
+        "comment": {
+          "type": "string"
+        },
+        "lastModified": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "organization": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "organization",
+        "comment",
+        "lastModified"
+      ],
+      "type": "object"
+    },
+    "weakness": {
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "items": {
+            "$ref": "#/definitions/lang_string"
+          },
+          "minItems": 0,
+          "type": "array"
+        },
+        "source": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "type",
+        "description"
+      ]
+    }
+  },
+  "info": {},
+  "paths": {},
+  "properties": {
+    "format": {
+      "type": "string"
+    },
+    "resultsPerPage": {
+      "type": "integer"
+    },
+    "startIndex": {
+      "type": "integer"
+    },
+    "timestamp": {
+      "format": "date-time",
+      "type": "string"
+    },
+    "totalResults": {
+      "type": "integer"
+    },
+    "version": {
+      "type": "string"
+    },
+    "vulnerabilities": {
+      "items": {
+        "$ref": "#/definitions/def_cve_item"
+      },
+      "type": "array"
+    }
+  }
+}

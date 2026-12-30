@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { difference, intersection, isEqual } from 'lodash';
+import { isEqual } from 'lodash';
 import { isLockAcquisitionError } from '@kbn/lock-manager';
 import { FailedToApplyRequestedChangesError } from './errors/failed_to_apply_requested_changes_error';
 import { FailedToDetermineElasticsearchActionsError } from './errors/failed_to_determine_elasticsearch_actions_error';
@@ -280,12 +280,12 @@ export class State {
   }
 
   changes(startingState: State): Changes {
-    const startingStreams = startingState.all().map((stream) => stream.definition.name);
-    const desiredStreams = this.all().map((stream) => stream.definition.name);
+    const startingStreams = new Set(startingState.streamsByName.keys());
+    const desiredStreams = new Set(this.streamsByName.keys());
 
-    const deleted = difference(startingStreams, desiredStreams);
-    const created = difference(desiredStreams, startingStreams);
-    const updated = intersection(startingStreams, desiredStreams);
+    const deleted = [...startingStreams.difference(desiredStreams)];
+    const created = [...desiredStreams.difference(startingStreams)];
+    const updated = [...startingStreams.intersection(desiredStreams)];
 
     return {
       created,

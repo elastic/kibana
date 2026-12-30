@@ -7,12 +7,17 @@
 
 import { httpServiceMock } from '@kbn/core/public/mocks';
 import type { ToolingLog } from '@kbn/tooling-log';
-import { createAgentBuilderClient, type AgentBuilderClient } from './agent_builder_client';
+import {
+  createAgentBuilderClient,
+  isExecutionAlreadyExistsError,
+  type AgentBuilderClient,
+  type AgentBuilderExecutionsClient,
+} from './agent_builder_client';
 
 describe('createAgentBuilderClient', () => {
   let http: ReturnType<typeof httpServiceMock.createStartContract>;
   let log: ToolingLog;
-  let client: AgentBuilderClient;
+  let client: AgentBuilderClient & AgentBuilderExecutionsClient;
 
   beforeEach(() => {
     http = httpServiceMock.createStartContract();
@@ -187,6 +192,160 @@ describe('createAgentBuilderClient', () => {
       version: '2023-10-31',
     });
     expect(result).toEqual(conversation);
+  });
+
+  describe('turn executions', () => {
+    // Core's HttpHandler hands back streams as the body of a response.
+    const sseStream = (body: string) => ({ response: new Response(body) });
+    const droppedStream = (body: string) => ({
+      response: new Response(
+        // Delivers the events, then fails the next read like a dropped connection.
+        new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(body));
+          },
+          pull(controller) {
+            controller.error(new Error('ECONNRESET'));
+          },
+        })
+      ),
+    });
+
+    it('starts a turn under its execution id and reads it to the end', async () => {
+      http.fetch.mockResolvedValue(
+        sseStream(
+          'event: conversation_id_set\ndata: {"data":{"conversation_id":"conv-9"}}\n\n' +
+            'event: message_complete\ndata: {"data":{}}\n\n' +
+            'event: round_complete\ndata: {"data":{}}\n\n'
+        ) as never
+      );
+
+      const result = await client.startTurn({
+        agentId: 'my-agent',
+        input: 'question',
+        conversationId: 'conv-9',
+        executionId: 'exec-1',
+      });
+
+      expect(http.fetch).toHaveBeenCalledWith(
+        '/api/agent_builder/converse/async',
+        expect.objectContaining({ method: 'POST', rawResponse: true, asResponse: true })
+      );
+      expect(lastRequestBody()).toEqual({
+        agent_id: 'my-agent',
+        connector_id: 'my-connector',
+        input: 'question',
+        conversation_id: 'conv-9',
+        execution_id: 'exec-1',
+      });
+      expect(result).toEqual({
+        terminal: 'round_complete',
+        conversationId: 'conv-9',
+        eventCount: 3,
+      });
+    });
+
+    it('never retries a turn that failed to start', async () => {
+      http.fetch.mockRejectedValue(new Error('socket hang up'));
+
+      await expect(
+        client.startTurn({ agentId: 'my-agent', input: 'q', executionId: 'exec-1' })
+      ).rejects.toThrow('socket hang up');
+      expect(http.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports a stream that ends without a terminal event as dropped', async () => {
+      http.fetch.mockResolvedValue(
+        droppedStream('event: round_started\ndata: {"data":{}}\n\n') as never
+      );
+
+      const result = await client.startTurn({ agentId: 'a', input: 'q', executionId: 'exec-1' });
+
+      expect(result).toEqual({ eventCount: 1, dropped: true });
+    });
+
+    it('reports a stream that dropped after round_complete as dropped', async () => {
+      http.fetch.mockResolvedValue(
+        droppedStream('event: round_complete\ndata: {"data":{}}\n\n') as never
+      );
+
+      const result = await client.startTurn({ agentId: 'a', input: 'q', executionId: 'exec-1' });
+
+      expect(result).toEqual({ terminal: 'round_complete', dropped: true, eventCount: 1 });
+    });
+
+    it('records the error of a turn that failed on the server', async () => {
+      http.fetch.mockResolvedValue(
+        sseStream(
+          'event: error\ndata: {"error":{"code":"internalError","message":"boom"}}\n\n'
+        ) as never
+      );
+
+      const result = await client.startTurn({ agentId: 'a', input: 'q', executionId: 'exec-1' });
+
+      expect(result).toEqual({
+        terminal: 'error',
+        error: { code: 'internalError', message: 'boom' },
+        eventCount: 1,
+      });
+    });
+
+    it('follows an execution from its first event', async () => {
+      http.fetch.mockResolvedValue(
+        sseStream('event: round_complete\ndata: {"data":{}}\n\n') as never
+      );
+
+      const result = await client.followExecution({ executionId: 'exec-1' });
+
+      expect(http.fetch).toHaveBeenCalledWith('/internal/agent_builder/executions/exec-1/follow', {
+        method: 'GET',
+        rawResponse: true,
+        asResponse: true,
+        signal: undefined,
+      });
+      expect(result).toEqual({ terminal: 'round_complete', eventCount: 1 });
+    });
+
+    it('fails a turn whose response has no body to read', async () => {
+      http.fetch.mockResolvedValue({ response: new Response(null) } as never);
+
+      await expect(
+        client.startTurn({ agentId: 'a', input: 'q', executionId: 'exec-1' })
+      ).rejects.toThrow('/api/agent_builder/converse/async returned no response body');
+    });
+
+    it('aborts an execution and waits for the interruption to be recorded', async () => {
+      http.fetch.mockResolvedValue({ acknowledged: true });
+
+      await client.abortExecution('exec-1');
+
+      expect(http.fetch).toHaveBeenCalledWith('/internal/agent_builder/executions/exec-1/abort', {
+        method: 'POST',
+        query: { wait_for_terminal: true },
+      });
+    });
+  });
+
+  describe('isExecutionAlreadyExistsError', () => {
+    // The message KbnClient raises for Agent Builder's response to a repeated execution id.
+    const message =
+      '[POST http://localhost:5601/api/agent_builder/converse/async] 400 Bad Request -- {"statusCode":400,"error":"Bad Request","message":"Execution with id 6f1c2a90-1b7e-4a0e-9d3a-5c2e8f7b1d44 already exists"}';
+
+    it('matches the 400 Agent Builder returns for a repeated execution id', () => {
+      expect(
+        isExecutionAlreadyExistsError(Object.assign(new Error(message), { status: 400 }))
+      ).toBe(true);
+    });
+
+    it('ignores other errors', () => {
+      expect(
+        isExecutionAlreadyExistsError(Object.assign(new Error(message), { status: 500 }))
+      ).toBe(false);
+      expect(
+        isExecutionAlreadyExistsError(Object.assign(new Error('Bad Request'), { status: 400 }))
+      ).toBe(false);
+      expect(isExecutionAlreadyExistsError('Execution with id x already exists')).toBe(false);
+    });
   });
 
   describe('when a follow-up turn hits conversationBusy', () => {

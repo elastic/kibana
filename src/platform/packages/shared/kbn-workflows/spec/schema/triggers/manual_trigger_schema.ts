@@ -7,8 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { z } from '@kbn/zod/v4';
+import { lazySchema, z } from '@kbn/zod/v4';
 
+import { TriggerQuotaSchema } from './trigger_quota_schema';
 import { BaseEventSchema } from '../common/base_event';
 import { JsonModelSchema } from '../common/json_model_schema';
 
@@ -67,10 +68,13 @@ export const WorkflowInputSchema = z.union([
 ]);
 export type WorkflowInput = z.infer<typeof WorkflowInputSchema>;
 
-export const ManualTriggerSchema = z.object({
-  type: z.literal('manual'),
-  inputs: WorkflowInputSchema.optional(),
-});
+export const ManualTriggerSchema = lazySchema(() =>
+  z.object({
+    type: z.literal('manual'),
+    inputs: WorkflowInputSchema.optional(),
+    quota: TriggerQuotaSchema.optional(),
+  })
+);
 export type ManualTrigger = z.infer<typeof ManualTriggerSchema>;
 
 export const ManualTriggerEventSchema = BaseEventSchema.extend({

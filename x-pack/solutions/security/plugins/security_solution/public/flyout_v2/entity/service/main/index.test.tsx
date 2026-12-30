@@ -743,6 +743,59 @@ describe('<Service />', () => {
         );
       });
 
+      it('passes the resolved panel mode to the graph view', () => {
+        fireEvent.click(renderResolved().getByTestId('openGraphView'));
+        expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledWith(
+          expect.objectContaining({ mode: 'resolved' })
+        );
+      });
+
+      it('opens the graph origin entity details in the flyout mode when the graph reports one', () => {
+        fireEvent.click(renderResolved().getByTestId('openGraphView'));
+        const [{ onShowEntity }] = mockFlyoutApi.openEntityGraphView.mock.calls[0];
+
+        onShowEntity({
+          engineType: 'service',
+          entityId: 'origin-entity-id',
+          entityName: 'origin',
+          mode: 'resolved',
+        });
+
+        expect(mockFlyoutApi.openEntityDetailsAsChild).toHaveBeenCalledWith({
+          engineType: 'service',
+          entityId: 'origin-entity-id',
+          entityName: 'origin',
+          scopeId: mockProps.scopeId,
+          origin: 'graph_node',
+          mode: 'resolved',
+        });
+      });
+
+      it('opens a related entity from the graph without a mode', () => {
+        fireEvent.click(renderResolved().getByTestId('openGraphView'));
+        const [{ onShowEntity }] = mockFlyoutApi.openEntityGraphView.mock.calls[0];
+
+        onShowEntity({ engineType: 'user', entityId: 'related-id', entityName: 'related' });
+
+        expect(mockFlyoutApi.openEntityDetailsAsChild).toHaveBeenCalledTimes(1);
+        expect(mockFlyoutApi.openEntityDetailsAsChild.mock.calls[0][0].mode).toBeUndefined();
+      });
+
+      it('downgrades the graph view mode to single when the new entity analytics page is off', () => {
+        mockedUseNewEntityAnalyticsPage.mockReturnValue(false);
+        withStoreRecords(targetRecord);
+        const { getByTestId } = render(
+          <TestProviders>
+            <Service {...mockProps} mode="resolved" />
+          </TestProviders>
+        );
+
+        fireEvent.click(getByTestId('openGraphView'));
+        expect(mockFlyoutApi.openEntityGraphView).toHaveBeenCalledWith(
+          expect.objectContaining({ mode: 'single' })
+        );
+      });
+
       it('opens the graph view and renders the content with the graph entry point it was opened with', () => {
         mockedUseNewEntityAnalyticsPage.mockReturnValue(true);
         withStoreRecords(targetRecord, [aliasRecord]);

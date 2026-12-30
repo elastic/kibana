@@ -270,7 +270,7 @@ describe('getWorkflowExecution', () => {
       expect(result).not.toHaveProperty('admittedProfileUid');
     });
 
-    it('should preserve user effectiveIdentity fields while stripping admittedProfileUid', async () => {
+    it('should preserve user effectiveIdentity fields while stripping activationId and admittedProfileUid', async () => {
       const userEffectiveIdentity = {
         type: 'user' as const,
         mode: 'owner' as const,
@@ -298,7 +298,14 @@ describe('getWorkflowExecution', () => {
         logger: mockLogger,
       });
 
-      expect(result?.effectiveIdentity).toEqual(userEffectiveIdentity);
+      expect(result?.effectiveIdentity).toEqual({
+        type: 'user',
+        mode: 'owner',
+        username: 'alice',
+        realm: 'native',
+        profileUid: 'u_alice',
+      });
+      expect(result?.effectiveIdentity).not.toHaveProperty('activationId');
       expect(result).not.toHaveProperty('admittedProfileUid');
     });
 

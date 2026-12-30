@@ -21,6 +21,7 @@ import type {
 } from '../../shared/common/manifest';
 import {
   isMarkdownFormat,
+  isPagedReferenceFormat,
   isProtocolFormat,
   serializeManifest,
 } from '../../shared/common/manifest';
@@ -100,7 +101,7 @@ const describeCapturedReplacement = ({
   const recordFlags = [
     `--source ${name}=${url}`,
     // `--format` can't name openapi, which is what a source without a format is.
-    ...(isMarkdownFormat(format) ? [`--format ${name}=${format}`] : []),
+    ...(isPagedReferenceFormat(format) ? [`--format ${name}=${format}`] : []),
     ...(pages ?? []).map((prefix) => `--pages ${name}=${prefix}`),
   ].join(' ');
   // Recording validates the manifest before --format applies, so a GraphQL, MCP or JSON-RPC
@@ -108,12 +109,13 @@ const describeCapturedReplacement = ({
   // to change when the replacement isn't one, as --format names Markdown, and recording tells
   // OpenAPI from Swagger by itself.
   const declaresOtherKind =
-    isProtocolFormat(known.format) || (isMarkdownFormat(known.format) && !isMarkdownFormat(format));
+    isProtocolFormat(known.format) ||
+    (isPagedReferenceFormat(known.format) && !isPagedReferenceFormat(format));
   const edits = [
     ...(declaresOtherKind ? [`set "format" to "${format}"`] : []),
     // Recording applies the manifest's pages when no --pages is given, and only to a Markdown
     // reference, so they stay only for a Markdown replacement inspected with --pages of its own.
-    ...(known.pages !== undefined && (!isMarkdownFormat(format) || pages === undefined)
+    ...(known.pages !== undefined && (!isPagedReferenceFormat(format) || pages === undefined)
       ? ['remove "pages"']
       : []),
     // Only GraphQL, MCP and JSON-RPC sources have these, and --inspect only reads the other kinds.
@@ -127,8 +129,8 @@ const describeCapturedReplacement = ({
       : []),
     // A Markdown reference is read from an index and the pages it links to, so it can't be
     // captured from one document.
-    isMarkdownFormat(format)
-      ? `A Markdown reference can't be captured, so it is public: remove "captured" from ${name} too, or drift checks skip it, and record with ${recordFlags}.`
+    isPagedReferenceFormat(format)
+      ? `A ${isMarkdownFormat(format) ? 'Markdown' : 'Tenable.sc or Qualys'} reference can't be captured, so it is public: remove "captured" from ${name} too, or drift checks skip it, and record with ${recordFlags}.`
       : `If ${url} also needs credentials, capture it from there: record with ${recordFlags} --capture ${name}=<file>. If it is public, also remove "captured" from ${name}, or drift checks skip it, and record with ${recordFlags}.`,
   ].join(' ');
 };
@@ -191,8 +193,10 @@ export const inspectVendorApi = async ({
       continue;
     }
     const pages = pageFlags[name] ?? (describes ? known?.pages : undefined);
-    if (!isMarkdownFormat(declaredFormat) && pages !== undefined) {
-      throw new Error(`${name}: --pages only applies to Markdown references; pass --format`);
+    if (!isPagedReferenceFormat(declaredFormat) && pages !== undefined) {
+      throw new Error(
+        `${name}: --pages only applies to Markdown, Tenable.sc and Qualys references; pass --format`
+      );
     }
     log.info(`Loading ${name} from ${url}`);
     const { format, apiVersion, document } = await loadVendorSpec(url, fetchText, {

@@ -27,7 +27,6 @@ const build = (getBooleanValue$: CoreStart['featureFlags']['getBooleanValue$']) 
         query: { filterManager: {}, timefilter: { timefilter: {} } },
         dataViews: {},
       },
-      contentManagement: { client: {} },
       embeddable: {
         getStateTransfer: () => ({ getIncomingEditorState: () => undefined }),
       },

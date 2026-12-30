@@ -274,6 +274,51 @@ export default function ({ getService }: FtrProviderContext) {
       }
     });
 
+    describe('and the item belongs to another artifact list', () => {
+      let trustedAppData: ArtifactTestData;
+
+      beforeEach(async () => {
+        trustedAppData = await endpointArtifactTestResources.createTrustedApp({
+          tags: [buildPerPolicyTag(fleetEndpointPolicy.packagePolicy.id)],
+        });
+      });
+
+      afterEach(async () => {
+        if (trustedAppData) {
+          await trustedAppData.cleanup();
+        }
+      });
+
+      it('should return 404 on [get] for an item of another list', async () => {
+        await endpointPolicyManagerSupertest
+          .get(`${ENDPOINT_LIST_ITEM_URL}?item_id=${trustedAppData.artifact.item_id}`)
+          .set('kbn-xsrf', 'true')
+          .expect(404);
+      });
+
+      it('should return 404 on [put] for an item of another list', async () => {
+        await endpointPolicyManagerSupertest
+          .put(ENDPOINT_LIST_ITEM_URL)
+          .set('kbn-xsrf', 'true')
+          .send(
+            exceptionsGenerator.generateTrustedAppForUpdate({
+              id: trustedAppData.artifact.id,
+              item_id: trustedAppData.artifact.item_id,
+              tags: trustedAppData.artifact.tags,
+              _version: trustedAppData.artifact._version,
+            })
+          )
+          .expect(404);
+      });
+
+      it('should return 404 on [delete] for an item of another list', async () => {
+        await endpointPolicyManagerSupertest
+          .delete(`${ENDPOINT_LIST_ITEM_URL}?item_id=${trustedAppData.artifact.item_id}`)
+          .set('kbn-xsrf', 'true')
+          .expect(404);
+      });
+    });
+
     describe('and user has endpoint exception access but no global artifact access', () => {
       let noGlobalArtifactSupertest: TestAgent;
 

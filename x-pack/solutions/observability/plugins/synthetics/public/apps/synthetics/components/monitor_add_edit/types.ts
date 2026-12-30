@@ -51,6 +51,8 @@ export type FormConfig = MonitorFields & {
   authType: HttpAuthMethod;
   ['schedule.number']: string;
   ['schedule.unit']: string;
+  ['schedule.cron']?: string | null;
+  ['schedule.timezone']?: string;
   ['source.inline']: string;
   [AlertConfigKey.STATUS_ENABLED]: boolean;
   [AlertConfigKey.TLS_ENABLED]: boolean;
@@ -133,6 +135,7 @@ export interface FieldMeta<TFieldKey extends keyof FormConfig> {
     isEdit?: boolean;
   }) => Record<string, any>;
   controlled?: boolean;
+  showErrorBeforeTouch?: boolean;
   required?: boolean;
   customHook?: (value: unknown) => {
     // custom hooks are only supported for controlled components and only supported for determining error validation
@@ -158,6 +161,8 @@ export interface FieldMap {
   [`hosts__icmp`]: FieldMeta<ConfigKey.HOSTS>;
   [ConfigKey.NAME]: FieldMeta<ConfigKey.NAME>;
   ['schedule.number']: FieldMeta<ConfigKey.SCHEDULE>;
+  ['schedule.cron']: FieldMeta<'schedule.cron'>;
+  ['schedule.timezone']: FieldMeta<'schedule.timezone'>;
   [ConfigKey.TAGS]: FieldMeta<ConfigKey.TAGS>;
   [ConfigKey.TIMEOUT]: FieldMeta<ConfigKey.TIMEOUT>;
   [ConfigKey.APM_SERVICE_NAME]: FieldMeta<ConfigKey.APM_SERVICE_NAME>;

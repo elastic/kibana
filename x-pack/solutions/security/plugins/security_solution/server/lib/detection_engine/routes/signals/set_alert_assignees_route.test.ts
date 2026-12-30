@@ -20,7 +20,7 @@ import {
   MAX_ASSIGNEES_PER_OPERATION,
 } from '../../../../../common/workflows/triggers';
 import { MAX_ASSIGNEES_PER_REQUEST } from '../../../../../common/api/detection_engine';
-import { MAX_RUNTIME_FIELDS_PER_REQUEST } from './alert_query_runtime_mappings';
+import { MAX_RUNTIME_FIELDS_PER_REQUEST } from '../../../../utils/alert_query_runtime_mappings';
 
 const openAlertsQuery = {
   bool: { filter: [{ term: { 'kibana.alert.workflow_status': 'open' } }] },

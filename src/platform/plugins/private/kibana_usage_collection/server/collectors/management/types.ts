@@ -106,6 +106,7 @@ export interface UsageStats {
   'securitySolution:enableAttackDiscoveryWorkflows': boolean;
   'securitySolution:enableRuleChangesHistory': boolean;
   'securitySolution:enableAlertZero': boolean;
+  'securitySolution:alertzeroHuntTechnologyGate': boolean;
   'search:includeFrozen': boolean;
   'courier:maxConcurrentShardRequests': number;
   'courier:setRequestPreference': string;

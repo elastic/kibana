@@ -10,9 +10,8 @@ import React from 'react';
 import { Redirect } from 'react-router-dom';
 import { AppHeader } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
-import { SecretsManagement, SecretsUiProvider } from '@kbn/secrets-ui';
-import { useCanManageSecrets, useSecretsApi } from '../../entities/secrets';
-import { useKibana } from '../../hooks/use_kibana';
+import { SecretsManagement } from '@kbn/secrets-ui';
+import { useCanManageSecrets } from '../../entities/secrets';
 import { useWorkflowsBreadcrumbs } from '../../hooks/use_workflow_breadcrumbs/use_workflow_breadcrumbs';
 
 const pageTitle = i18n.translate('workflows.secretsPage.pageTitle', {
@@ -24,8 +23,6 @@ const pageTitle = i18n.translate('workflows.secretsPage.pageTitle', {
  * page sends users who may not manage secrets back to the workflows list.
  */
 export const SecretsPage = React.memo(() => {
-  const { notifications, uiSettings } = useKibana().services;
-  const secretsApi = useSecretsApi();
   const canManageSecrets = useCanManageSecrets();
 
   useWorkflowsBreadcrumbs(pageTitle);
@@ -38,9 +35,7 @@ export const SecretsPage = React.memo(() => {
     <EuiPageTemplate offset={0} restrictWidth={false} data-test-subj="workflowSecretsPage">
       <AppHeader title={pageTitle} spacing="compact" />
       <EuiPageTemplate.Section restrictWidth={false}>
-        <SecretsUiProvider api={secretsApi} notifications={notifications} uiSettings={uiSettings}>
-          <SecretsManagement />
-        </SecretsUiProvider>
+        <SecretsManagement />
       </EuiPageTemplate.Section>
     </EuiPageTemplate>
   );

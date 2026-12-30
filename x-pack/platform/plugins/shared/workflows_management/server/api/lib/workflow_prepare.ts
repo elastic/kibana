@@ -6,6 +6,7 @@
  */
 
 import { randomUUID } from 'crypto';
+import { parseDocument } from 'yaml';
 import type { Logger } from '@kbn/logging';
 import {
   collectIgnoredKibanaFetcherOccurrences,
@@ -13,10 +14,16 @@ import {
   IGNORED_KIBANA_FETCHER_SETTING_MESSAGE,
   transformWorkflowYamlJsontoEsWorkflow,
 } from '@kbn/workflows';
-import type { EsWorkflow, EsWorkflowCreate, WorkflowYaml } from '@kbn/workflows';
-import { InvalidYamlSchemaError, parseYamlToJSONWithoutValidation } from '@kbn/workflows-yaml';
+import type { EsWorkflow, EsWorkflowCreate, RunAsMode, WorkflowYaml } from '@kbn/workflows';
+import {
+  findSecretUses,
+  InvalidYamlSchemaError,
+  isRecord,
+  parseYamlToJSONWithoutValidation,
+} from '@kbn/workflows-yaml';
 import type { z } from '@kbn/zod/v4';
 
+import { findSecretProblems } from '../../../common/lib/find_secret_problems';
 import { generateWorkflowId } from '../../../common/lib/import';
 import { getRunAsModeUnavailableMessage } from '../../../common/lib/validate_service_account_reference';
 import { validateWorkflowYaml } from '../../../common/lib/validate_workflow_yaml';
@@ -76,23 +83,41 @@ export const workflowYamlDeclaresTopLevelEnabled = (yamlString: string): boolean
 
 export { getRunAsModeUnavailableMessage };
 
+export type YamlRunAsReadResult =
+  | { readable: true; value: string | undefined }
+  | { readable: false };
+
 /**
- * Refuses YAML whose `settings.run_as` names a Run as mode. Other schema errors save the workflow
- * as an invalid draft; this one must store nothing, because versions without Run as modes read any
- * `settings.run_as` value as a service account id.
+ * Distinguishes unparseable YAML (`readable: false`) from parseable YAML that omits
+ * `settings.run_as` (`readable: true, value: undefined`).
  */
-export const assertRunAsModeAvailable = (yamlString: string): void => {
+export const readYamlRunAsState = (yamlString: string): YamlRunAsReadResult => {
   const parsed = parseYamlToJSONWithoutValidation(yamlString);
-  if (!parsed.success || parsed.json == null || typeof parsed.json !== 'object') {
-    return;
+  // When the YAML document has syntax errors, the error-tolerant parser can return
+  // truncated, misquoted, or duplicate-key values rather than an intentional Run as change.
+  if (!parsed.success || parsed.document.errors.length > 0) return { readable: false };
+  if (isRecord(parsed.json) && isRecord(parsed.json.settings)) {
+    const value = parsed.json.settings.run_as;
+    if (typeof value === 'string') {
+      return { readable: true, value };
+    }
   }
-  const { settings } = parsed.json as Record<string, unknown>;
-  if (settings == null || typeof settings !== 'object') {
-    return;
-  }
-  const { run_as: runAs } = settings as Record<string, unknown>;
-  const mode = typeof runAs === 'string' ? findRunAsMode(runAs) : undefined;
-  if (mode) {
+  return { readable: true, value: undefined };
+};
+
+/** Invalid drafts have no definition but their YAML still records the selected mode. */
+export const readYamlRunAs = (yamlString: string): string | undefined => {
+  const result = readYamlRunAsState(yamlString);
+  return result.readable ? result.value : undefined;
+};
+
+/** System installs have no authenticated creator who can consent to a mode. */
+export const assertRunAsModeAvailable = (
+  yamlString: string,
+  availableModes?: readonly RunAsMode[]
+): void => {
+  const mode = findRunAsMode(readYamlRunAs(yamlString) ?? '');
+  if (mode && !availableModes?.includes(mode)) {
     throw new InvalidYamlSchemaError(getRunAsModeUnavailableMessage(mode));
   }
 };
@@ -136,8 +161,12 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
   logger?: Logger;
   /** Preserved across a full-document rewrite. Assigned when omitted. */
   workflowUid?: string;
+  /** User saves compare destinations against the OCC revision at write time. */
+  compareRunAsOnWrite?: boolean;
   /** Whether the document is a managed workflow: `managed_only` steps make other workflows invalid. */
   isManaged: boolean;
+  /** Whether the secret rules check the YAML: set while secrets are enabled. */
+  secretsEnabled: boolean;
 }): Promise<{ id: string; workflowData: WorkflowProperties; definition?: WorkflowYaml }> => {
   const {
     id: providedId,
@@ -151,9 +180,10 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
     logger,
     workflowUid,
     isManaged,
+    secretsEnabled,
   } = params;
 
-  assertRunAsModeAvailable(yaml);
+  if (!params.compareRunAsOnWrite) assertRunAsModeAvailable(yaml);
 
   const looseMetadata = extractLooseMetadataFields(yaml);
   let workflowToCreate: EsWorkflowCreate = {
@@ -172,6 +202,7 @@ export const prepareWorkflowDocumentFromYaml = async (params: {
   const validation = await validateWorkflowYaml(yaml, zodSchema, {
     triggerDefinitions,
     isManaged,
+    secretsEnabled,
   });
   if (validation.valid && validation.parsedWorkflow) {
     workflowToCreate = transformWorkflowYamlJsontoEsWorkflow(validation.parsedWorkflow);
@@ -232,15 +263,26 @@ export const applyYamlUpdate = async (params: {
   workflowId?: string;
   /** Whether the updated workflow is managed: `managed_only` steps make other workflows invalid. */
   isManaged: boolean;
+  /** Whether the secret rules check the YAML: set while secrets are enabled. */
+  secretsEnabled: boolean;
 }): Promise<{
   updatedDataPatch: Partial<WorkflowProperties>;
   validationErrors: string[];
   shouldUpdateScheduler: boolean;
 }> => {
-  const { workflowYaml, zodSchema, triggerDefinitions, logger, workflowId, isManaged } = params;
+  const {
+    workflowYaml,
+    zodSchema,
+    triggerDefinitions,
+    logger,
+    workflowId,
+    isManaged,
+    secretsEnabled,
+  } = params;
   const validation = await validateWorkflowYaml(workflowYaml, zodSchema, {
     triggerDefinitions,
     isManaged,
+    secretsEnabled,
   });
   logIgnoredKibanaFetcherOnPersist({
     logger,
@@ -311,13 +353,29 @@ export const keepEnabledUnlessDeclared = (
   return { ...updatedDataPatch, enabled, definition: { ...definition, enabled } };
 };
 
+const getSecretErrors = ({
+  yaml,
+  secretsEnabled,
+}: {
+  yaml: string | undefined;
+  secretsEnabled: boolean;
+}): string[] => {
+  if (!secretsEnabled || yaml === undefined) {
+    return [];
+  }
+  return findSecretProblems(findSecretUses(parseDocument(yaml))).map(({ message }) => message);
+};
+
 /**
  * Builds the storage patch for field-only (non-YAML) updates.
  * Used by updateWorkflow when workflow.yaml is not provided.
+ * With `secretsEnabled`, a rewritten YAML that breaks a secret rule makes the patch invalid, as a
+ * YAML save would.
  */
 export const applyFieldUpdates = (
   workflow: Partial<EsWorkflow>,
-  existingSource: WorkflowProperties
+  existingSource: WorkflowProperties,
+  { secretsEnabled }: { secretsEnabled: boolean }
 ): { patch: Partial<WorkflowProperties>; validationErrors: string[] } => {
   const patch: Partial<WorkflowProperties> = {};
   const validationErrors: string[] = [];
@@ -366,6 +424,14 @@ export const applyFieldUpdates = (
       ...existingSource.definition,
       ...(patch.enabled !== undefined ? { enabled: patch.enabled } : {}),
       ...(patch.tags !== undefined ? { tags: patch.tags } : {}),
+    };
+  }
+
+  const secretErrors = getSecretErrors({ yaml: patch.yaml, secretsEnabled });
+  if (secretErrors.length > 0) {
+    return {
+      patch: { ...patch, definition: null, enabled: false, valid: false, triggerTypes: [] },
+      validationErrors: [...validationErrors, ...secretErrors],
     };
   }
 

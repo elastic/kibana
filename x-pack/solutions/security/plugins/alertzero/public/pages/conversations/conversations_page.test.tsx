@@ -577,16 +577,15 @@ describe('ConversationsPage open in chat', () => {
 
   const chatControl = () => screen.getByTestId('conversationCardOpenInChat');
 
-  it("navigates to the conversation's Agent Builder page with the details flyout open", () => {
-    const { core } = renderPage('/');
+  it("opens the investigation's Agent Builder conversation in the sidebar", () => {
+    const { agentBuilder, core } = renderPage('/');
 
     fireEvent.click(chatControl());
 
     // The chat is the investigation's own Agent Builder conversation, so the card resolves its
-    // proposal to that conversation and its agent — the route is scoped to the agent.
-    expect(core.application.navigateToApp).toHaveBeenCalledWith('agent_builder', {
-      path: '/agents/elastic-ai-agent/conversations/inv-1?openConversationDetails=true&sidebarCollapsed=true',
-    });
+    // proposal to that conversation.
+    expect(agentBuilder.openChat).toHaveBeenCalledWith({ conversationId: 'inv-1' });
+    expect(core.application.navigateToApp).not.toHaveBeenCalled();
   });
 
   it('renders the control as a link so it can be opened in a new tab', () => {
@@ -605,13 +604,12 @@ describe('ConversationsPage open in chat', () => {
     // The agent id is decoration from a conversation read that can fail; the legacy route
     // resolves the agent server-side rather than dropping the link.
     mockProposals({ investigate: [{ ...proposal, conversationAgentId: undefined }] });
-    const { core } = renderPage('/');
+    renderPage('/');
 
-    fireEvent.click(chatControl());
-
-    expect(core.application.navigateToApp).toHaveBeenCalledWith('agent_builder', {
-      path: '/conversations/inv-1?openConversationDetails=true&sidebarCollapsed=true',
-    });
+    expect(chatControl()).toHaveAttribute(
+      'href',
+      '/app/agent_builder/conversations/inv-1?openConversationDetails=true&sidebarCollapsed=true'
+    );
   });
 
   it('does not open the details flyout when the chat control is clicked', () => {

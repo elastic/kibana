@@ -113,6 +113,13 @@ export const FEATURE_CONTROLS_OBJECT_IDS = {
   VISUALIZATION: '75c3e060-1e7c-11e9-8488-65449e65d0ed',
 } as const;
 
+// `type:id` keys of the saved objects bundled in FEATURE_CONTROLS_SECURITY.
+export const FEATURE_CONTROLS_ARCHIVE_OBJECT_KEYS: readonly string[] = [
+  'index-pattern:logstash-*',
+  `visualization:${FEATURE_CONTROLS_OBJECT_IDS.VISUALIZATION}`,
+  'dashboard:i-exist',
+];
+
 export const SAVED_OBJECT_IDS = {
   VISUALIZATION: 'dd7caf20-9efd-11e7-acb3-3dab96693fab',
   VISUALIZATION_FROM_SEARCH: 'a42c0580-3224-11e8-a572-ffca06da1357',

@@ -306,6 +306,7 @@ export const Host: FC<HostProps> = memo(function Host({
         engineType: string | undefined;
         entityId: string;
         entityName: string | undefined;
+        mode?: EntityViewMode;
       },
       origin: FlyoutOrigin
     ) =>
@@ -315,6 +316,7 @@ export const Host: FC<HostProps> = memo(function Host({
         entityName: params.entityName,
         scopeId,
         origin,
+        mode: params.mode,
       }),
     [openEntityDetailsAsChild, scopeId]
   );
@@ -324,6 +326,7 @@ export const Host: FC<HostProps> = memo(function Host({
       engineType: string | undefined;
       entityId: string;
       entityName: string | undefined;
+      mode?: EntityViewMode;
     }) => onShowRelatedEntity(params, FLYOUT_ORIGIN.GRAPH_NODE),
     [onShowRelatedEntity]
   );
@@ -411,6 +414,7 @@ export const Host: FC<HostProps> = memo(function Host({
             flyoutType: FLYOUT_TYPE.HOST,
             origin: FLYOUT_ORIGIN.VISUALIZATIONS_GRAPH,
             entryPoint,
+            mode,
           });
         case EntityDetailsLeftPanelTab.RESOLUTION_GROUP:
           if (!entityStoreEntityId) return;
