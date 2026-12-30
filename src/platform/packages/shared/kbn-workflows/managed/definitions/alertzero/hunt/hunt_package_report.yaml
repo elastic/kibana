@@ -16,24 +16,26 @@ tags:
   - security
   - continuous-threat-hunt
 settings:
-  # Keyed per Investigation, not per report or globally: the Worker's own per-space
-  # concurrency (hunt-continuous-threat-hunt, max 1) only serializes sweeps against each
-  # other, and does nothing for a manual report_ids bypass or a direct invocation of this
-  # workflow racing one. Kept for what it still buys, not for Proposal correctness: two runs on
-  # one Investigation write its coverage knowledge items and read its settlement baseline one
-  # after the other rather than interleaved, and a rerun's look-up does not overlap another's.
+  # Keyed per report, not globally: concurrency groups are per space, and there is one
+  # Investigation per (space, report), so this is per Investigation too, and it still holds for
+  # a skip, which runs with an empty investigation id. The Worker's own per-space concurrency
+  # (hunt-continuous-threat-hunt, max 1) only serializes sweeps against each other, and does
+  # nothing for a manual report_ids bypass or a direct invocation of this workflow racing one.
+  # Kept for what it still buys, not for Proposal correctness: two runs on one Investigation
+  # write its coverage knowledge items and read its settlement baseline one after the other
+  # rather than interleaved, and a rerun's look-up does not overlap another's.
   # It does not close the race over a Proposal itself, and does not need to: dispatch_gate below
   # is workflow.executeAsync, so this workflow releases its slot before any gate has created its
   # Proposal, but each gate creates it under an id derived from what it proposes, and the
   # Proposals service refuses a second create of that id. `queue`, not `drop`, means a racing run
   # still packages (just after the first), rather than being silently lost. The key itself is a
   # template and does resolve (ConcurrencyManager renders it with Liquid against the workflow
-  # context, same as every other concurrency key here): the point is only that
-  # investigationConversationId arrives as an already-rendered, concrete conversation id by the
-  # time this workflow runs, not as a nested template this engine would not re-render -- the same
-  # precedent attack_discovery_review.yaml's attack_discovery_id sets.
+  # context, same as every other concurrency key here): the point is only that reportId
+  # arrives as an already-rendered, concrete id by the time this workflow runs, not as a nested
+  # template this engine would not re-render -- the same precedent
+  # attack_discovery_review.yaml's attack_discovery_id sets.
   concurrency:
-    key: "hunt-package-report-{{ inputs.investigationConversationId }}"
+    key: "hunt-package-report-{{ inputs.reportId }}"
     strategy: queue
     max: 1
 triggers:
@@ -64,7 +66,7 @@ triggers:
           description: Hunt child's result status, one of `success`, `partial`, `retired_incomplete` or `failed`. `partial` and `failed` leave the report eligible for a later sweep; `retired_incomplete` means the report is retired after a gap no rerun can close, so the absence of a hit is settled but not a clean verdict.
         hasConfirmedHit:
           type: boolean
-          description: Whether the hunt cleared the confirmed-hit bar.
+          description: Whether the hunt cleared the confirmed-hit bar. For a hunt that did not finish, whether the report keeps a confirmed hit an earlier run recorded.
         # Number of SSE attachments the hunt child prepared (hunt.yaml's `sse_count` output).
         # `attach_sse`'s foreach swallows a per-item attach failure with `continue`, so without
         # this count, packaging has no way to tell a partial attach (some items landed, some
@@ -110,6 +112,11 @@ triggers:
         tier2_invoked:
           type: boolean
           description: Whether the hunt ran Behavior Hunt, including a Behavior Hunt that failed. Read only for product telemetry. The Worker sends false when unknown, such as a hunt that never reached the coordinator.
+        skip:
+          type: boolean
+          description: >-
+            True when the technology gate ruled the report not applicable. The child does no work, sends no
+            `hunt_report_completed` event and answers `not_applicable`. Absent or false packages as before.
       required:
         - reportId
         - investigationConversationId
@@ -129,6 +136,11 @@ outputs:
   # Worker's run conclusion message.
   - name: summary
     type: string
+  # Behavior Hunt matches that nothing ties to the report, listed on this run's review
+  # recommendation. The Worker's run conclusion says they were flagged for review when this is
+  # above 0.
+  - name: unconfirmed_matches
+    type: number
 consts:
   # Temporary: service accounts have no display name, so the chat would show the raw account
   # id. Remove once they carry one (elastic/security-team#20422).
@@ -141,7 +153,7 @@ steps:
   # run_hunt_coordinator.
   - name: decide_and_package
     type: hunt.packageReport
-    if: "${{ inputs.investigationConversationId != nil and inputs.investigationConversationId != empty }}"
+    if: "${{ inputs.skip != true and inputs.investigationConversationId != nil and inputs.investigationConversationId != empty }}"
     with:
       spaceId: "{{ workflow.spaceId }}"
       reportId: "{{ inputs.reportId }}"
@@ -303,7 +315,9 @@ steps:
     type: data.set
     with:
       package_status: |-
-        {%- if inputs.investigationConversationId == nil or inputs.investigationConversationId == empty -%}
+        {%- if inputs.skip == true -%}
+        not_applicable
+        {%- elsif inputs.investigationConversationId == nil or inputs.investigationConversationId == empty -%}
         run_incomplete
         {%- elsif steps.decide_and_package.output.status != 'packaged' -%}
         run_incomplete
@@ -319,7 +333,8 @@ steps:
         success
         {%- endif -%}
       package_reason: |-
-        {%- if inputs.investigationConversationId == nil or inputs.investigationConversationId == empty -%}
+        {%- if inputs.skip == true -%}
+        {%- elsif inputs.investigationConversationId == nil or inputs.investigationConversationId == empty -%}
         no Investigation available (find_or_create failed upstream; packaging was not called)
         {%- elsif steps.decide_and_package.output.status == 'run_incomplete' -%}
         {{ steps.decide_and_package.output.reason }}
@@ -356,23 +371,34 @@ steps:
         {% assign convergedCount = packaged.converged | size -%}
         {% assign alreadyOpen = packaged.alreadyOpenCount | default: 0 -%}
         {% assign coveredCount = convergedCount | plus: alreadyOpen -%}
-        {% if variables.package_status != 'success' and packaged.status != 'packaged' -%}
+        {% assign unfinished = inputs.coverageGaps | where: 'reason', 'hunt_unfinished' | size -%}
+        {% if unfinished > 0 %}{% assign no_hit_lead = 'The hunt did not finish, so it is unknown whether the environment has a hit.' %}{% else %}{% assign no_hit_lead = 'No confirmed hits this run.' %}{% endif -%}
+        {% if inputs.skip == true -%}
+        Nothing to package: the report was not hunted because the environment has no data for its technology.
+        {% elsif variables.package_status != 'success' and packaged.status != 'packaged' -%}
         Packaging did not complete: {{ variables.package_reason }}. No proposals were created and the Investigation stays open{% if inputs.huntStatus == 'partial' and inputs.hasConfirmedHit != true %}; a later sweep hunts this report again{% else %} for a retry{% endif %}.
+        {% elsif inputs.hasConfirmedHit == true and unfinished > 0 -%}
+        The hunt did not finish, but the report keeps the confirmed hit an earlier run recorded, so packaging left this Investigation, its Proposals and its coverage knowledge as that run left them.
         {% elsif packaged.dismiss == true and variables.dismiss_close_failed == true -%}
-        No confirmed hits, but packaging could not close this Investigation{% if inputs.huntStatus != 'retired_incomplete' %} as benign{% endif %} ({{ steps.dismiss_investigation_if_clean.error.message }}), so it is still open. A manual run targeting this reportId retries the close.
+        {{ no_hit_lead }} Packaging could not close this Investigation{% if inputs.huntStatus != 'retired_incomplete' %} as benign{% endif %} ({{ steps.dismiss_investigation_if_clean.error.message }}), so it is still open. A manual run targeting this reportId retries the close.
         {% elsif packaged.dismissHold == 'open_proposal' -%}
-        No confirmed hits this run, but the Investigation still has a Proposal from an earlier run that is pending or executing, so packaging left it open rather than closing it. Decide the existing Proposal first{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}; recorded {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
+        {{ no_hit_lead }} The Investigation still has a Proposal from an earlier run that is pending or executing, so packaging left it open rather than closing it. Decide the existing Proposal first{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}; recorded {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
         {% elsif packaged.dismissHold == 'check_failed' -%}
-        No confirmed hits this run, but packaging could not verify whether the Investigation has an open Proposal, so it left the Investigation open rather than risk closing it over one{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}; recorded {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
+        {{ no_hit_lead }} Packaging could not verify whether the Investigation has an open Proposal, so it left the Investigation open rather than risk closing it over one{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}; recorded {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
+        {% elsif packaged.dismiss == true and inputs.huntStatus == 'retired_incomplete' and unfinished > 0 -%}
+        {{ no_hit_lead }} Packaging closed this Investigation as other rather than benign, because the report is retired without a finished hunt{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}; recorded {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
         {% elsif packaged.dismiss == true -%}
         {% assign nothing_searched = inputs.coverageGaps | where: 'reason', 'nothing_searched' | size -%}
-        No confirmed hits, so packaging closed this Investigation as {% if inputs.huntStatus == 'retired_incomplete' and nothing_searched > 0 %}other rather than benign, because no search ran and the report is retired without one{% elsif inputs.huntStatus == 'retired_incomplete' %}other rather than benign, because part of the report could not be searched and the report is retired without a full search{% else %}benign{% endif %}{% if inputs.huntStatus == 'retired_incomplete' and nothing_searched == 0 %}{% if inputs.coverageGaps != nil and inputs.coverageGaps != empty %}; the Investigation summary names what was not searched{% endif %}{% endif %}{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}{% if inputs.huntStatus == 'retired_incomplete' %}; recorded{% else %} and recorded{% endif %} {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
+        {% assign gap_count = inputs.coverageGaps | size -%}
+        {% assign unlinked = inputs.coverageGaps | where: 'reason', 'unlinked_to_report' | size -%}
+        No confirmed hits, so packaging closed this Investigation as {% if inputs.huntStatus == 'retired_incomplete' and nothing_searched > 0 %}other rather than benign, because no search ran and the report is retired without one{% elsif inputs.huntStatus == 'retired_incomplete' and unlinked > 0 and unlinked == gap_count %}other rather than benign, because some queries matched events that could not be tied to the report{% elsif inputs.huntStatus == 'retired_incomplete' %}other rather than benign, because part of the report could not be searched{% if unlinked > 0 %}, some queries matched events that could not be tied to the report,{% endif %} and the report is retired without a full search{% else %}benign{% endif %}{% if inputs.huntStatus == 'retired_incomplete' and nothing_searched == 0 %}{% if inputs.coverageGaps != nil and inputs.coverageGaps != empty %}; the Investigation summary names {% if unlinked == gap_count %}them{% elsif unlinked > 0 %}both{% else %}what was not searched{% endif %}{% endif %}{% endif %}{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}{% if inputs.huntStatus == 'retired_incomplete' %}; recorded{% else %} and recorded{% endif %} {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
         {% elsif packaged.mintSuppression == 'check_failed' -%}
         This run found something mint-worthy, but packaging could not verify which Proposals already exist, so no new one was created this time{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}; recorded {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}. The next scheduled sweep will not retry this report on its own -- this run's hunt already marked it hunted -- so a manual run targeting this reportId is what actually retries it.
         {% elsif packaged.proposals == empty and coveredCount > 0 -%}
         This run found something mint-worthy, but every proposal it would have raised already exists, so none was created{% if convergedCount > 0 %}: {{ convergedCount }} {% if convergedCount == 1 %}was{% else %}were{% endif %} raised by another Investigation (the journal says where){% endif %}{% if alreadyOpen > 0 %}{% if convergedCount > 0 %} and {% else %}: {% endif %}{{ alreadyOpen }} {% if alreadyOpen == 1 %}is{% else %}are{% endif %} already open on this Investigation{% endif %}{% if packaged.coverage.written != nil and packaged.coverage.written != empty %}; also recorded {{ packaged.coverage.written | size }} coverage knowledge item{% if packaged.coverage.written.size != 1 %}s{% endif %} for Detection Watch{% endif %}.
         {% else -%}
-        Packaging prepared {{ packaged.proposals | size }} proposal{% if packaged.proposals.size != 1 %}s{% endif %} for analyst review and launched an approval gate for each; the gate is what creates the Proposal.{% if variables.dispatch_failed_count > 0 %} {{ variables.dispatch_failed_count }} of the approval gates failed to launch.{% else %} The Investigation stays open until every gate is decided.{% endif %}
+        {% assign unconfirmed = packaged.unconfirmedMatches | default: 0 -%}
+        {% if unconfirmed > 0 %}{% if inputs.hasConfirmedHit != true %}No confirmed hits this run, but {% endif %}{{ unconfirmed }} {% if unconfirmed == 1 %}match that nothing ties to the report needs{% else %}matches that nothing ties to the report need{% endif %} review. {% endif %}Packaging prepared {{ packaged.proposals | size }} proposal{% if packaged.proposals.size != 1 %}s{% endif %} for analyst review and launched an approval gate for each; the gate is what creates the Proposal.{% if variables.dispatch_failed_count > 0 %} {{ variables.dispatch_failed_count }} of the approval gates failed to launch.{% else %} The Investigation stays open until every gate is decided.{% endif %}
         {% for bullet in packaged.proposalBullets -%}
           {{ bullet }}
         {% endfor -%}
@@ -393,6 +419,7 @@ steps:
   # Telemetry: what the hunt and packaging came to for this report.
   - name: report_report_completed
     type: alertzero.reportWorkerOutcome
+    if: "${{ inputs.skip != true }}"
     on-failure:
       continue: true
     with:
@@ -434,3 +461,4 @@ steps:
       stage: packaging
       reason: "{{ variables.package_reason }}"
       summary: "{{ variables.package_summary }}"
+      unconfirmed_matches: "${{ steps.decide_and_package.output.unconfirmedMatches | default: 0 }}"

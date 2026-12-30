@@ -168,6 +168,14 @@ export class ReportingSavedObjectNotFoundError extends ReportingError {
   }
 }
 
+/** Caused by the user's job params, so it is a user error. */
+export class CsvMissingIndexPatternError extends ReportingError {
+  static code = 'csv_missing_index_pattern_error' as const;
+  public get code(): string {
+    return CsvMissingIndexPatternError.code;
+  }
+}
+
 export abstract class RenderServiceError extends ReportingError {
   public abstract get retryClass(): RenderServiceRetryClass;
 }

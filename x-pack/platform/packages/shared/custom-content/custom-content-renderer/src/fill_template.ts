@@ -6,6 +6,50 @@
  */
 
 import type { ESQLColumn } from '@kbn/es-types';
+import type { FS } from 'liquidjs';
+
+/**
+ * The tags a template may use. Templates have no partials, so the tags that load another template
+ * (`include`, `render`, `layout`, and `block`, which only works with `layout`) are not available,
+ * and neither are `increment` and `decrement`. Any other tag is a parse error.
+ */
+const ALLOWED_TAGS: ReadonlySet<string> = new Set([
+  'assign',
+  'capture',
+  'case',
+  'comment',
+  'for',
+  'if',
+  'unless',
+  'break',
+  'continue',
+  'tablerow',
+  'raw',
+  'echo',
+  'cycle',
+  'liquid',
+  '#',
+]);
+
+const throwFileReadingNotSupported = (filepath: string): never => {
+  throw new Error(`File reading is not supported in templates. Attempted to read: ${filepath}`);
+};
+
+/**
+ * A filesystem with no files. It replaces the default one of liquidjs, which reads from disk on
+ * Node.js and, in its browser build, resolves file tags over the network.
+ */
+const noFilesFs: FS = {
+  exists: async () => false,
+  existsSync: () => false,
+  readFile: async (filepath: string) => throwFileReadingNotSupported(filepath),
+  readFileSync: (filepath: string) => throwFileReadingNotSupported(filepath),
+  resolve: (_dir: string, file: string) => file,
+  contains: async () => false,
+  containsSync: () => false,
+  dirname: () => '',
+  sep: '/',
+};
 
 /**
  * Loaded on demand so liquidjs ships in its own chunk instead of being embedded in every
@@ -14,16 +58,29 @@ import type { ESQLColumn } from '@kbn/es-types';
  */
 const getEngine = async () => {
   const { Liquid } = await import('liquidjs');
-  return new Liquid({
+  const liquid = new Liquid({
     strictFilters: false,
     strictVariables: false,
-    dynamicPartials: false,
-    relativeReference: false,
     outputEscape: 'escape',
     renderLimit: 1_000,
     memoryLimit: 100_000_000,
     parseLimit: 1_000_000,
+    // No file loading: a filesystem with no files and no template roots. `templates` stays unset,
+    // because liquidjs replaces `fs` and resets the roots whenever it is set.
+    fs: noFilesFs,
+    root: [],
+    partials: [],
+    layouts: [],
+    relativeReference: false,
+    dynamicPartials: false,
+    ownPropertyOnly: true,
   });
+  for (const tagName of Object.keys(liquid.tags)) {
+    if (!ALLOWED_TAGS.has(tagName)) {
+      delete liquid.tags[tagName];
+    }
+  }
+  return liquid;
 };
 
 function isFiniteNumber(value: unknown): value is number {

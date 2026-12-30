@@ -155,6 +155,8 @@ export interface SearchWorkflowExecutionsParams {
   startedBefore?: string;
   /** Opaque `search_after` sort values from a prior page. */
   searchAfter?: estypes.FieldValue[];
+  /** Leaves out managed executions, for callers without the managed execution read privilege. */
+  excludeManagedExecutions?: boolean;
 }
 
 export class WorkflowsService {

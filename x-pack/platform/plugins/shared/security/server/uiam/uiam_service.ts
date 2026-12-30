@@ -162,6 +162,15 @@ export type ResolvedUsersResponse = UiamResolvedUsersResponse;
 const RESOLVE_USERS_BATCH_SIZE = 100;
 
 /**
+ * The codes UIAM answers a read of an unknown service account with: a 403 when the account is
+ * gone before authorization, and a 404 when it disappears between authorization and the read.
+ */
+const SERVICE_ACCOUNT_NOT_FOUND_CODES = new Set<string>([
+  UIAM_ERROR_CODES.ORGANIZATION_SERVICE_ACCOUNT_NOT_FOUND,
+  UIAM_ERROR_CODES.SA_NOT_FOUND,
+]);
+
+/**
  * Shape of the `error` object inside a UIAM non-2xx response payload, mirroring
  * UIAM's `ErrorDetails` schema. All fields are optional per the UIAM contract.
  * @see https://github.com/elastic/uiam/blob/main/api/openapi.yaml
@@ -309,9 +318,14 @@ export interface UiamServicePublic {
   /**
    * Fetches one service account via the UIAM service. Only returns the account when its
    * `assumable_by` policy names this Kibana's project. Resolves `null` when UIAM does not know the
-   * account, whether it says so with a 404 or with the 403 it sends for an unknown account.
+   * account, which it says with one of two error codes, on a 403 or a 404. Any other 404 rejects,
+   * because it may be about something else or may not come from UIAM at all. So does a success
+   * without the account's `id` and a boolean `revoked`. `signal` aborts the request.
    */
-  getServiceAccount(serviceAccountId: string): Promise<UiamServiceAccountDetails | null>;
+  getServiceAccount(
+    serviceAccountId: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<UiamServiceAccountDetails | null>;
 
   /**
    * Revokes one service account via the UIAM service. Authorized against the account's
@@ -907,7 +921,10 @@ export class UiamService implements UiamServicePublic {
   /**
    * See {@link UiamServicePublic.getServiceAccount}.
    */
-  async getServiceAccount(serviceAccountId: string): Promise<UiamServiceAccountDetails | null> {
+  async getServiceAccount(
+    serviceAccountId: string,
+    { signal }: { signal?: AbortSignal } = {}
+  ): Promise<UiamServiceAccountDetails | null> {
     try {
       this.#logger.debug(`Attempting to get service account [${serviceAccountId}].`);
 
@@ -920,21 +937,33 @@ export class UiamService implements UiamServicePublic {
             method: 'GET',
             // No credential headers on purpose, for the same reason as `listServiceAccounts`.
             headers: { 'User-Agent': this.#userAgentHeader },
+            signal,
             // @ts-expect-error Undici `fetch` supports `dispatcher` option, see https://github.com/nodejs/undici/pull/1411.
             dispatcher: this.#dispatcher,
           }
         )
       );
 
+      // A 204, a `null` body, or a `revoked` that is not a boolean is not a clear answer either
+      // way, so it fails like any other unclear answer instead of reading as a missing account.
+      if (
+        !response ||
+        typeof response !== 'object' ||
+        typeof response.id !== 'string' ||
+        typeof response.revoked !== 'boolean'
+      ) {
+        throw new Error('UIAM answered with an unexpected response');
+      }
+
       this.#logger.debug(`Successfully got service account [${serviceAccountId}].`);
       return response;
     } catch (err) {
       // An unknown account is an answer rather than a failure, so it resolves rather than throws.
-      if (
-        UiamService.#getErrorCode(err) ===
-          UIAM_ERROR_CODES.ORGANIZATION_SERVICE_ACCOUNT_NOT_FOUND ||
-        (Boom.isBoom(err) && err.output.statusCode === 404)
-      ) {
+      // Only the codes UIAM uses for an unknown account count, whatever the status. A 404 for any
+      // other reason, or from a gateway in front of UIAM, says nothing about the account, and
+      // callers remove bindings when an account is gone.
+      const errorCode = UiamService.#getErrorCode(err);
+      if (errorCode !== undefined && SERVICE_ACCOUNT_NOT_FOUND_CODES.has(errorCode)) {
         this.#logger.debug(`Service account [${serviceAccountId}] was not found.`);
         return null;
       }

@@ -1774,7 +1774,7 @@ exports[`pull_request fragments pull_request/security_solution/gen_ai_evals 1`] 
           },
           "command": ".buildkite/scripts/steps/test/ftr_configs.sh",
           "env": {
-            "FTR_CONFIG": "x-pack/solutions/security/test/security_solution_api_integration/test_suites/genai/evaluations/trial_license_complete_tier/configs/ess.config.ts",
+            "FTR_CONFIG": "x-pack/solutions/security/test_suites/test-suites-security-solution-apis/test_suites/genai/evaluations/trial_license_complete_tier/configs/ess.config.ts",
             "FTR_CONFIG_GROUP_KEY": "ftr-security-solution-gen-ai-evaluations",
             "FTR_SECURITY_GEN_AI": "1",
           },
@@ -2238,34 +2238,6 @@ exports[`pull_request fragments pull_request/security_solution/scout_edr_real_fl
       ],
       "key": "scout-edr-real-fleet-ech",
       "label": "Scout EDR Real Fleet - ECH",
-      "retry": {
-        "automatic": [
-          {
-            "exit_status": -1,
-            "limit": 3,
-          },
-          {
-            "exit_status": "*",
-            "limit": 1,
-          },
-        ],
-      },
-      "timeout_in_minutes": 120,
-    },
-    {
-      "agents": {
-        "diskType": "pd-balanced",
-        "enableNestedVirtualization": true,
-        "machineType": "n2-highmem-4",
-        "preemptible": true,
-        "spotZones": "asia-south2-a,asia-south2-b,asia-south2-c,northamerica-northeast2-a,northamerica-northeast2-b,northamerica-northeast2-c",
-      },
-      "command": ".buildkite/scripts/steps/test/scout_edr_real_fleet.sh serverless",
-      "depends_on": [
-        "build",
-      ],
-      "key": "scout-edr-real-fleet-serverless",
-      "label": "Scout EDR Real Fleet - Serverless",
       "retry": {
         "automatic": [
           {

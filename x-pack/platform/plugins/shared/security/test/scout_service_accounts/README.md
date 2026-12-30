@@ -26,7 +26,7 @@ Scout server configuration. Role loading and service account responses are not m
     expires, so that test waits 65 seconds too.
 
 The config set loads the `service_accounts` test plugin from
-`x-pack/platform/test/security_api_integration/plugins/service_accounts`. It
+`x-pack/platform/test_plugins/security_api_integration/plugins/service_accounts`. It
 binds, unbinds and runs workloads over HTTP. Its bulk route, which changes many
 bindings in one call through `bulkUpdateWorkloadBindings`, is only exercised by
 the stateful bulk binding spec. It also sets UIAM's exchange token

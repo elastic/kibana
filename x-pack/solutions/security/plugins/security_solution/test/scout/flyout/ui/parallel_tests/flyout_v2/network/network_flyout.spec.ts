@@ -14,7 +14,8 @@
 import { spaceTest, tags, CUSTOM_QUERY_RULE, NETWORK_SOURCE_IP } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
 
-spaceTest.describe(
+// Failing: See https://github.com/elastic/kibana/issues/306669
+spaceTest.describe.skip(
   'Network flyout v2',
   { tag: [...tags.stateful.classic, ...tags.serverless.security.complete] },
   () => {

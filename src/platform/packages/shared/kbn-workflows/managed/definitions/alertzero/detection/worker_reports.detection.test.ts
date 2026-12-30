@@ -10,6 +10,7 @@
 import {
   ALERTZERO_COVERAGE_REVIEW_WORKFLOW,
   ALERTZERO_COVERAGE_WORKER_WORKFLOW,
+  ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID,
   ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW,
   ALERTZERO_RULE_TUNING_WORKER_WORKFLOW,
 } from '..';
@@ -20,11 +21,26 @@ import {
   evalGuard,
   INVESTIGATION_ID,
   renderReport,
+  renderValue,
   stepNamed,
   stepsOf,
   topLevelSteps,
 } from '../worker_reports.test_helpers';
 import type { YamlStep } from '../worker_reports.test_helpers';
+
+/** The id the proposal gate returns in these runs. */
+const PROPOSAL_ID = '0b6c1f9e-3a2d-4c5e-8f7a-9d1b2c3e4f5a';
+
+/** Names of the steps that create a proposal, except the proposal to allow analysis. */
+const changeProposalSteps = (steps: YamlStep[]): string[] =>
+  allSteps(steps)
+    .filter(
+      ({ name, type, with: input }) =>
+        type === 'workflow.execute' &&
+        input?.['workflow-id'] === ALERTZERO_CREATE_PROPOSAL_WORKFLOW_ID &&
+        name !== 'propose_entry'
+    )
+    .map(({ name }) => name);
 
 /**
  * The Rule Tuning and Rule Coverage Workers' reports (`alertzero.reportWorkerOutcome`), rendered
@@ -42,8 +58,10 @@ describe('Rule Tuning and Rule Coverage close reports', () => {
         definition: ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW,
         reportStep: 'report_investigation_closed_declined',
       },
+      // An approved action that failed on a stale target closes as `other`, so the report
+      // reads the reason back from the close's output.
       {
-        closeReason: 'resolved',
+        closeReason: '{{ steps.close_investigation_applied.output.metadata.close_reason }}',
         closeStep: 'close_investigation_applied',
         definition: ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW,
         reportStep: 'report_investigation_closed_applied',
@@ -413,7 +431,9 @@ describe('Rule Tuning outcome reports', () => {
       expect(
         renderReport(getReport(), {
           steps: {
-            create_investigation: { output: { conversation_id: INVESTIGATION_ID } },
+            find_or_create_investigation: {
+              output: { investigationConversationId: INVESTIGATION_ID },
+            },
             fetch_rule: {
               output: {
                 enabled: true,
@@ -473,7 +493,9 @@ describe('Rule Tuning outcome reports', () => {
         steps: {
           ...(ruleAvailable
             ? {
-                create_investigation: { output: { conversation_id: INVESTIGATION_ID } },
+                find_or_create_investigation: {
+                  output: { investigationConversationId: INVESTIGATION_ID },
+                },
                 diagnose_rule: {
                   output: { structured_output: { change_type: changeType, confidence } },
                 },
@@ -506,6 +528,7 @@ describe('Rule Tuning outcome reports', () => {
                     applied,
                     approved: decision === 'approved',
                     dismissed: decision === 'dismissed',
+                    proposal_id: PROPOSAL_ID,
                   },
                 },
               }
@@ -538,6 +561,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'approved',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -564,6 +588,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'dismissed',
           entry_gate: 'approved',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -582,6 +607,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'approved',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -606,6 +632,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'undecided',
           entry_gate: 'approved',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -624,6 +651,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'none',
           entry_gate: 'skipped',
           investigation_id: '',
+          proposal_id: '',
           rule_source: '',
           rule_type: '',
           rule_unavailable: true,
@@ -642,6 +670,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'approved',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -661,6 +690,7 @@ describe('Rule Tuning outcome reports', () => {
           decision: 'approved',
           entry_gate: 'skipped',
           investigation_id: INVESTIGATION_ID,
+          proposal_id: PROPOSAL_ID,
           rule_source: 'custom',
           rule_type: 'query',
           rule_unavailable: false,
@@ -701,6 +731,25 @@ describe('Rule Tuning outcome reports', () => {
       ).toEqual(expect.objectContaining({ rule_source: ruleSource }));
     });
 
+    it.each(changeProposalSteps(steps))(
+      'records the proposal id from %s when that step ran',
+      (step) => {
+        expect(
+          renderValue(stepNamed(steps, 'record_proposal_action_decision').with?.proposal_id, {
+            steps: { [step]: { output: { proposalId: PROPOSAL_ID } } },
+          })
+        ).toBe(PROPOSAL_ID);
+      }
+    );
+
+    it('records no proposal id when no proposal step ran', () => {
+      expect(
+        renderValue(stepNamed(steps, 'record_proposal_action_decision').with?.proposal_id, {
+          steps: {},
+        })
+      ).toBe('');
+    });
+
     it('sends no text the model wrote', () => {
       expect(JSON.stringify(report.with)).not.toMatch(
         /summary|fp_pattern|reasoning|proposed_query|title/
@@ -714,22 +763,76 @@ describe('Rule Coverage outcome reports', () => {
     const steps = topLevelSteps(ALERTZERO_COVERAGE_WORKER_WORKFLOW.yaml);
     const report = stepNamed(steps, 'report_worker_run_completed');
 
-    describeReportStep(steps, 'report_worker_run_completed', 'worker_run_completed', 'emit_result');
+    describeReportStep(
+      steps,
+      'report_worker_run_completed',
+      'worker_run_completed',
+      'emit_search_failure'
+    );
+
+    // A failed dependency check ends the run before `report_worker_run_completed`, so the
+    // blocked run is reported on its own, right before the run fails.
+    describeReportStep(
+      steps,
+      'report_worker_blocked',
+      'worker_run_completed',
+      'fail_context_engine_unavailable'
+    );
+
+    it.each([
+      [
+        'Context Engine is unavailable',
+        { check_context_engine: { error: { message: 'HTTP 404' } } },
+        true,
+      ],
+      ['AlertZero is unavailable', { check_alertzero: { error: { message: 'HTTP 503' } } }, true],
+      [
+        'both checks pass',
+        { check_context_engine: { output: {} }, check_alertzero: { output: {} } },
+        false,
+      ],
+    ])('reports a blocked run when %s: %s', (_case, checks, reported) => {
+      expect(evalGuard(stepNamed(steps, 'report_worker_blocked'), { steps: checks })).toBe(
+        reported
+      );
+    });
 
     const MAX_OPEN_CHECKS = 100;
     const BATCH_SIZE = 5;
+
+    // The search step as it looks after a run: its error, or its hits. The sweep's own
+    // `resolve_search_error_type` and `resolve_search_unreadable` expressions turn an error
+    // into the `unreadable` flag.
+    const searchSteps = (pending: number, searchError?: string): Record<string, unknown> => {
+      const search = searchError
+        ? { error: { message: searchError } }
+        : { output: { hits: { hits: [], total: { value: pending } } } };
+      const type = renderValue(stepNamed(steps, 'resolve_search_error_type').with?.type, {
+        steps: { search_pending_indicators: search },
+      });
+      const resolved = {
+        search_pending_indicators: search,
+        resolve_search_error_type: { output: { type } },
+      };
+      const unreadable = renderValue(
+        stepNamed(steps, 'resolve_search_unreadable').with?.unreadable,
+        { steps: resolved }
+      );
+
+      return { ...resolved, resolve_search_unreadable: { output: { unreadable } } };
+    };
 
     const sweepContext = ({
       inFlight = 0,
       lookupFailed = false,
       pending = 0,
-      searchFailed = false,
+      searchError,
       started = 0,
     }: {
       inFlight?: number;
       lookupFailed?: boolean;
       pending?: number;
-      searchFailed?: boolean;
+      searchError?: string;
       started?: number;
     }): Record<string, unknown> => ({
       consts: { no_rows: [] },
@@ -745,9 +848,7 @@ describe('Rule Coverage outcome reports', () => {
           },
         },
         resolve_free_slots: { output: { free: Math.max(MAX_OPEN_CHECKS - inFlight, 0) } },
-        search_pending_indicators: searchFailed
-          ? { error: { message: 'index_not_found_exception' } }
-          : { output: { hits: { hits: [], total: { value: pending } } } },
+        ...searchSteps(pending, searchError),
       },
     });
 
@@ -819,8 +920,34 @@ describe('Rule Coverage outcome reports', () => {
         },
       ],
       [
+        'a missing gaps index, as an empty queue',
+        { searchError: 'index_not_found_exception' },
+        {
+          candidates_found: 0,
+          degraded_reason: 'none',
+          items_dispatched: 0,
+          items_in_flight: '0',
+          lookup_failed: false,
+          run_outcome: 'empty_nothing_pending',
+          source_read_failed: false,
+        },
+      ],
+      [
+        'a closed gaps index, as a failed search',
+        { searchError: 'index_closed_exception' },
+        {
+          candidates_found: 0,
+          degraded_reason: 'dependency_unavailable',
+          items_dispatched: 0,
+          items_in_flight: '0',
+          lookup_failed: false,
+          run_outcome: 'failed_source_unavailable',
+          source_read_failed: true,
+        },
+      ],
+      [
         'a failed search',
-        { searchFailed: true },
+        { searchError: 'search_phase_execution_exception' },
         {
           candidates_found: 0,
           degraded_reason: 'dependency_unavailable',
@@ -896,7 +1023,9 @@ describe('Rule Coverage outcome reports', () => {
       expect(
         renderReport(getReport(), {
           steps: {
-            create_investigation: { output: { conversation_id: INVESTIGATION_ID } },
+            find_or_create_investigation: {
+              output: { investigationConversationId: INVESTIGATION_ID },
+            },
             ...outputs,
           },
         })
@@ -918,6 +1047,7 @@ describe('Rule Coverage outcome reports', () => {
       entry_gate: 'skipped',
       investigation_id: INVESTIGATION_ID,
       ki_processed: false,
+      proposal_id: '',
       rule_created: false,
       rule_source: '',
       rule_type: '',
@@ -929,7 +1059,9 @@ describe('Rule Coverage outcome reports', () => {
     ): Record<string, unknown> => ({
       steps: {
         coverage_check: { output: { structured_output: { verdict } } },
-        create_investigation: verdict ? { output: { conversation_id: INVESTIGATION_ID } } : {},
+        find_or_create_investigation: verdict
+          ? { output: { investigationConversationId: INVESTIGATION_ID } }
+          : {},
         ...stepOutputs,
       },
     });
@@ -949,7 +1081,9 @@ describe('Rule Coverage outcome reports', () => {
               type: 'new_terms',
             },
           },
-          record_decision: { output: { applied: true, approved: true, dismissed: false } },
+          record_decision: {
+            output: { applied: true, approved: true, dismissed: false, proposal_id: PROPOSAL_ID },
+          },
           refetch_rule: { output: { enabled: true, id: 'rule-so-id', type: 'new_terms' } },
           resolve_outcome: {
             output: { enable_approved_not_applied: false, install_approved_not_applied: false },
@@ -957,6 +1091,7 @@ describe('Rule Coverage outcome reports', () => {
         }),
         {
           ...NOTHING_HAPPENED,
+          proposal_id: PROPOSAL_ID,
           applied: true,
           decision: 'approved',
           ki_processed: true,
@@ -1111,6 +1246,24 @@ describe('Rule Coverage outcome reports', () => {
       expect(renderReport(report, context)).toEqual(expected);
     });
 
+    // The rule creation workflow returns the id as `proposal_id`, the gate as `proposalId`.
+    it.each([
+      ...changeProposalSteps(steps).map((step) => [step, 'proposalId']),
+      ['run_rule_creation', 'proposal_id'],
+    ])('records the proposal id from %s when it ran', (step, outputKey) => {
+      expect(
+        renderValue(stepNamed(steps, 'record_decision').with?.proposal_id, {
+          steps: { [step]: { output: { [outputKey]: PROPOSAL_ID } } },
+        })
+      ).toBe(PROPOSAL_ID);
+    });
+
+    it('records no proposal id when no proposal ran', () => {
+      expect(
+        renderValue(stepNamed(steps, 'record_decision').with?.proposal_id, { steps: {} })
+      ).toBe('');
+    });
+
     it('sends the free-text outputs only as flags', () => {
       expect(JSON.stringify(report.with)).not.toMatch(
         /check_error|creation_error|rule_name|rationale|\{\{ steps\.run_rule_creation\.output\.skip_reason \}\}/
@@ -1122,9 +1275,9 @@ describe('Rule Coverage outcome reports', () => {
 describe('Rule Tuning and Rule Coverage managed versions', () => {
   it.each([
     [ALERTZERO_RULE_TUNING_WORKER_WORKFLOW.id, ALERTZERO_RULE_TUNING_WORKER_WORKFLOW.version, 34],
-    [ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW.id, ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW.version, 37],
-    [ALERTZERO_COVERAGE_WORKER_WORKFLOW.id, ALERTZERO_COVERAGE_WORKER_WORKFLOW.version, 6],
-    [ALERTZERO_COVERAGE_REVIEW_WORKFLOW.id, ALERTZERO_COVERAGE_REVIEW_WORKFLOW.version, 8],
+    [ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW.id, ALERTZERO_RULE_TUNING_REVIEW_WORKFLOW.version, 38],
+    [ALERTZERO_COVERAGE_WORKER_WORKFLOW.id, ALERTZERO_COVERAGE_WORKER_WORKFLOW.version, 7],
+    [ALERTZERO_COVERAGE_REVIEW_WORKFLOW.id, ALERTZERO_COVERAGE_REVIEW_WORKFLOW.version, 9],
   ])('bumps %s to the version that carries its reports', (_id, version, expected) => {
     expect(version).toBe(expected);
   });

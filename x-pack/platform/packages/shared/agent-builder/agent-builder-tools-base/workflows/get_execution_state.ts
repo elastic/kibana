@@ -101,24 +101,31 @@ export const toWorkflowExecutionState = (
 };
 
 /**
- * Returns the state of a workflow execution.
+ * Returns the state of a workflow execution, or `null` when it is missing or is a managed
+ * execution that the caller cannot read.
  */
 export const getExecutionState = async ({
   executionId,
   spaceId,
   workflowApi,
   request,
+  canReadManagedExecution,
 }: {
   executionId: string;
   spaceId: string;
   workflowApi: WorkflowApi;
   request: KibanaRequest;
+  /** Called only for a managed execution, so the common path does no extra privilege check. */
+  canReadManagedExecution: () => Promise<boolean>;
 }): Promise<WorkflowExecutionState | null> => {
   const execution = await workflowApi.getWorkflowExecution(executionId, spaceId, {
     includeOutput: true,
     request,
   });
   if (!execution) {
+    return null;
+  }
+  if (execution.managed === true && !(await canReadManagedExecution())) {
     return null;
   }
 

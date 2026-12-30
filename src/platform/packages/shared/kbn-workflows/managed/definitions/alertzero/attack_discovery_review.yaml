@@ -714,9 +714,14 @@ steps:
   # Only on the 409 path: on a first review the add above already wrote this, and
   # `update` versions rather than overwrites, so the superseded verdict stays in
   # the attachment's history.
+  #
+  # Never for a `failed` verdict. That is the absence of a classification, not a
+  # new one, so it must not supersede a completed verdict an earlier review
+  # attached; the failure is journaled and lives in execution history instead.
+  # The literal is `consts.failed_verdict`.
   - name: refresh_verdict
     type: ai.attachment.update
-    if: "${{ steps.attach_verdict.error != null }}"
+    if: "${{ steps.attach_verdict.error != null and steps.resolve_analysis.output.verdict != 'failed' }}"
     with:
       conversation_id: "{{ steps.resolve_investigation_id.output.investigation_id }}"
       attachment_id: analysis-verdict
@@ -724,6 +729,10 @@ steps:
         summary_markdown: "{{ steps.resolve_analysis.output.summary_markdown }}"
         verdict: "{{ steps.resolve_analysis.output.verdict }}"
         rationale_markdown: "${{ steps.resolve_analysis.output.rationale_markdown }}"
+      # `update` defaults to `render_inline: false`, and the timeline draws only
+      # inline events, so without this the new version is stored but the Investigation
+      # keeps showing the first review's card. Same as the add above.
+      render_inline: true
     # Continues for the same reason the add does: a verdict that could not be
     # recorded is not a reason to abandon the review that produced it.
     on-failure:

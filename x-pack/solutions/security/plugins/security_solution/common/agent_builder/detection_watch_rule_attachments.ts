@@ -6,13 +6,17 @@
  */
 
 // The rule cards that the Detection Watch workers (Rule Tuning and Rule Coverage) attach for an
-// existing rule. Must match the id of every `security.rule` attachment in tuning_review.yaml and
-// coverage_review.yaml.
-export const DETECTION_WATCH_RULE_ATTACHMENT_IDS: readonly string[] = [
+// existing rule. Each is a prefix: every `security.rule` attachment in detection/tuning_review.yaml
+// and detection/coverage_review.yaml has one of these ids, or one of them followed by `-` and a
+// suffix (the rule id, the execution id of the review that re-added a card an analyst had
+// removed, or both).
+export const DETECTION_WATCH_RULE_ATTACHMENT_ID_PREFIXES: readonly string[] = [
   'tuned-rule',
   'coverage-rule',
 ];
 
 /** Whether a Detection Watch worker added the rule attachment to an investigation, where a rule changes only through a proposal. */
 export const isDetectionWatchRuleAttachmentId = (attachmentId: string): boolean =>
-  DETECTION_WATCH_RULE_ATTACHMENT_IDS.includes(attachmentId);
+  DETECTION_WATCH_RULE_ATTACHMENT_ID_PREFIXES.some(
+    (prefix) => attachmentId === prefix || attachmentId.startsWith(`${prefix}-`)
+  );

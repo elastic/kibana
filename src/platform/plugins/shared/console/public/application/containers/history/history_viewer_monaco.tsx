@@ -15,6 +15,7 @@ import { CodeEditor, CONSOLE_LANG_ID } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
 import { formatRequestBodyDoc } from '../../../lib/utils';
 import type { DevToolsSettings } from '../../../services';
+import { EDITOR_LINE_HEIGHT_RATIO } from '../../../services';
 import { useResizeCheckerUtils } from '../editor/hooks';
 
 export const HistoryViewer = ({
@@ -64,6 +65,7 @@ export const HistoryViewer = ({
         options={{
           readOnly: true,
           fontSize: settings.fontSize,
+          lineHeight: EDITOR_LINE_HEIGHT_RATIO,
           wordWrap: settings.wrapMode ? 'on' : 'off',
           theme: CONSOLE_THEME_ID,
           automaticLayout: true,

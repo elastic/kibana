@@ -14,6 +14,7 @@
     "@kbn/share-plugin",
     "@kbn/es-ui-shared-plugin",
     "@kbn/core-http-common",
+    "@kbn/core-http-browser",
     "@kbn/i18n",
     "@kbn/rison",
     "@kbn/reporting-export-types-png-common",

@@ -8,7 +8,11 @@
 import { readFileSync, readdirSync, statSync } from 'fs';
 import Path from 'path';
 import { REPO_ROOT } from '@kbn/repo-info';
-import { TI_REPORT_AWS_IAM_PREFIX, TI_REPORT_CANARY_ID } from './constants';
+import {
+  TI_REPORT_AWS_IAM_PREFIX,
+  TI_REPORT_CANARY_ID,
+  TI_REPORT_TECHNIQUES_ONLY_ID,
+} from './constants';
 
 /**
  * Anti-overfit lockdown: the Worker's prompt and definition surfaces must not name the eval
@@ -42,7 +46,9 @@ export const FORBIDDEN_LITERALS: ReadonlyArray<string | RegExp> = [
   'corp-prod-data',
   TI_REPORT_AWS_IAM_PREFIX,
   TI_REPORT_CANARY_ID,
+  TI_REPORT_TECHNIQUES_ONLY_ID,
   'General security awareness reminder',
+  'Advisory note with no searchable indicators',
 ];
 
 const isTestFile = (file: string) => /\.test\.tsx?$/.test(file);

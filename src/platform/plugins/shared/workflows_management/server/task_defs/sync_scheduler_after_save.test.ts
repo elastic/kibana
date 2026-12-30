@@ -11,6 +11,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import type { EsWorkflow } from '@kbn/workflows';
 
 import { syncSchedulerAfterSave } from './sync_scheduler_after_save';
+import { ConcurrentScheduleUpdateError } from '../tasks/concurrent_schedule_update_error';
 import type { WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
 
 const logger = loggerMock.create();
@@ -51,6 +52,7 @@ describe('syncSchedulerAfterSave', () => {
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
       spaceId: 'default',
+      savedYaml: baseWorkflow.yaml,
       request: mockRequest,
       getWorkflow,
       taskScheduler: mockTaskScheduler,
@@ -66,6 +68,7 @@ describe('syncSchedulerAfterSave', () => {
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
       spaceId: 'default',
+      savedYaml: baseWorkflow.yaml,
       request: mockRequest,
       getWorkflow,
       taskScheduler: mockTaskScheduler,
@@ -77,10 +80,124 @@ describe('syncSchedulerAfterSave', () => {
     expect(mockTaskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
   });
 
+  it('leaves the scheduler to a newer save when the stored yaml is no longer the saved one', async () => {
+    await syncSchedulerAfterSave({
+      workflowId: 'wf-1',
+      spaceId: 'default',
+      savedYaml: 'name: Older save',
+      request: mockRequest,
+      getWorkflow: makeGetWorkflow(baseWorkflow),
+      taskScheduler: mockTaskScheduler,
+      logger,
+    });
+
+    expect(mockTaskScheduler.unscheduleWorkflowTasks).not.toHaveBeenCalled();
+    expect(mockTaskScheduler.updateWorkflowTasks).not.toHaveBeenCalled();
+  });
+
+  it('schedules the stored workflow when it still has the saved yaml', async () => {
+    await syncSchedulerAfterSave({
+      workflowId: 'wf-1',
+      spaceId: 'default',
+      savedYaml: baseWorkflow.yaml,
+      request: mockRequest,
+      getWorkflow: makeGetWorkflow(baseWorkflow),
+      taskScheduler: mockTaskScheduler,
+      logger,
+    });
+
+    expect(mockTaskScheduler.updateWorkflowTasks).toHaveBeenCalledWith(
+      baseWorkflow,
+      'default',
+      mockRequest
+    );
+  });
+
+  describe('when another save created the task first', () => {
+    const conflict = () => new ConcurrentScheduleUpdateError('wf-1');
+
+    it('replaces the task again when this save is still the latest', async () => {
+      (mockTaskScheduler.updateWorkflowTasks as jest.Mock).mockRejectedValueOnce(conflict());
+      const getWorkflow = makeGetWorkflow(baseWorkflow);
+
+      await syncSchedulerAfterSave({
+        workflowId: 'wf-1',
+        spaceId: 'default',
+        savedYaml: baseWorkflow.yaml,
+        request: mockRequest,
+        getWorkflow,
+        taskScheduler: mockTaskScheduler,
+        logger,
+      });
+
+      expect(getWorkflow).toHaveBeenCalledTimes(2);
+      expect(mockTaskScheduler.updateWorkflowTasks).toHaveBeenCalledTimes(2);
+    });
+
+    it('leaves the schedule to the newer save when the stored yaml has changed', async () => {
+      (mockTaskScheduler.updateWorkflowTasks as jest.Mock).mockRejectedValueOnce(conflict());
+      const getWorkflow = jest
+        .fn()
+        .mockResolvedValueOnce(baseWorkflow)
+        .mockResolvedValueOnce({ ...baseWorkflow, yaml: 'name: Newer save' });
+
+      await syncSchedulerAfterSave({
+        workflowId: 'wf-1',
+        spaceId: 'default',
+        savedYaml: baseWorkflow.yaml,
+        request: mockRequest,
+        getWorkflow,
+        taskScheduler: mockTaskScheduler,
+        logger,
+      });
+
+      expect(mockTaskScheduler.updateWorkflowTasks).toHaveBeenCalledTimes(1);
+    });
+
+    it('tries again only once', async () => {
+      (mockTaskScheduler.updateWorkflowTasks as jest.Mock)
+        .mockRejectedValueOnce(conflict())
+        .mockRejectedValueOnce(conflict());
+
+      await expect(
+        syncSchedulerAfterSave({
+          workflowId: 'wf-1',
+          spaceId: 'default',
+          savedYaml: baseWorkflow.yaml,
+          request: mockRequest,
+          getWorkflow: makeGetWorkflow(baseWorkflow),
+          taskScheduler: mockTaskScheduler,
+          logger,
+        })
+      ).rejects.toBeInstanceOf(ConcurrentScheduleUpdateError);
+      expect(mockTaskScheduler.updateWorkflowTasks).toHaveBeenCalledTimes(2);
+    });
+
+    it('reports any other error without trying again', async () => {
+      (mockTaskScheduler.updateWorkflowTasks as jest.Mock).mockRejectedValueOnce(
+        new Error('task manager down')
+      );
+
+      await expect(
+        syncSchedulerAfterSave({
+          workflowId: 'wf-1',
+          spaceId: 'default',
+          savedYaml: baseWorkflow.yaml,
+          request: mockRequest,
+          getWorkflow: makeGetWorkflow(baseWorkflow),
+          taskScheduler: mockTaskScheduler,
+          logger,
+        })
+      ).rejects.toThrow('task manager down');
+      expect(mockTaskScheduler.updateWorkflowTasks).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('unschedules when workflow has no definition', async () => {
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
       spaceId: 'default',
+      savedYaml: baseWorkflow.yaml,
       request: mockRequest,
       getWorkflow: makeGetWorkflow({ ...baseWorkflow, definition: undefined }),
       taskScheduler: mockTaskScheduler,
@@ -95,6 +212,7 @@ describe('syncSchedulerAfterSave', () => {
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
       spaceId: 'default',
+      savedYaml: baseWorkflow.yaml,
       request: mockRequest,
       getWorkflow: makeGetWorkflow({ ...baseWorkflow, valid: false }),
       taskScheduler: mockTaskScheduler,
@@ -108,6 +226,7 @@ describe('syncSchedulerAfterSave', () => {
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
       spaceId: 'default',
+      savedYaml: baseWorkflow.yaml,
       request: mockRequest,
       getWorkflow: makeGetWorkflow({ ...baseWorkflow, enabled: false }),
       taskScheduler: mockTaskScheduler,
@@ -121,6 +240,7 @@ describe('syncSchedulerAfterSave', () => {
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
       spaceId: 'default',
+      savedYaml: baseWorkflow.yaml,
       request: mockRequest,
       getWorkflow: makeGetWorkflow({
         ...baseWorkflow,
@@ -138,6 +258,7 @@ describe('syncSchedulerAfterSave', () => {
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
       spaceId: 'default',
+      savedYaml: baseWorkflow.yaml,
       request: mockRequest,
       getWorkflow: makeGetWorkflow(baseWorkflow),
       taskScheduler: mockTaskScheduler,
@@ -156,6 +277,7 @@ describe('syncSchedulerAfterSave', () => {
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
       spaceId: '*',
+      savedYaml: baseWorkflow.yaml,
       request: mockRequest,
       getWorkflow: makeGetWorkflow(baseWorkflow),
       taskScheduler: mockTaskScheduler,
@@ -173,6 +295,7 @@ describe('syncSchedulerAfterSave', () => {
     await syncSchedulerAfterSave({
       workflowId: 'wf-1',
       spaceId: '*',
+      savedYaml: baseWorkflow.yaml,
       request: mockRequest,
       getWorkflow: makeGetWorkflow({ ...baseWorkflow, enabled: false }),
       taskScheduler: mockTaskScheduler,

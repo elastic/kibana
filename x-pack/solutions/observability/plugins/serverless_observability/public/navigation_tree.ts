@@ -237,6 +237,12 @@ export const createNavigationTree = ({
             title: i18n.translate('xpack.serverlessObservability.nav.profiling', {
               defaultMessage: 'Profiling',
             }),
+            // The "add data instructions" and "profiling not enabled" pages are shown instead of the
+            // links below when there is no profiling data (or profiling is disabled). They are not
+            // nav deep links, so without this the parent panel would close on them.
+            getIsActive: ({ pathNameSerialized, prepend }) =>
+              pathNameSerialized.startsWith(prepend('/app/profiling/add-data-instructions')) ||
+              pathNameSerialized.startsWith(prepend('/app/profiling/profiling-not-enabled')),
             children: [
               {
                 title: i18n.translate(

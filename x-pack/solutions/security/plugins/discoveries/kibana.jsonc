@@ -2,7 +2,7 @@
   "type": "plugin",
   "id": "@kbn/discoveries-plugin",
   "owner": [
-    "@elastic/security-threat-hunting"
+    "@elastic/siem-beacon"
   ],
   "group": "security",
   "visibility": "private",

@@ -42,6 +42,8 @@ interface Props {
   updateSysMonitoring: (newValue: boolean) => void;
   validation: ValidationResults;
   isEditing?: boolean;
+  /** Tamper protection state of the saved policy (edit mode only). */
+  isSavedPolicyProtected?: boolean;
   // form error state is passed up to the form
   updateAdvancedSettingsHasErrors: (hasErrors: boolean) => void;
   setInvalidSpaceError: (hasErrors: boolean) => void;
@@ -67,6 +69,7 @@ export const AgentPolicyForm: React.FunctionComponent<Props> = ({
   updateSysMonitoring,
   validation,
   isEditing = false,
+  isSavedPolicyProtected,
   updateAdvancedSettingsHasErrors,
   setInvalidSpaceError,
 }) => {
@@ -186,6 +189,7 @@ export const AgentPolicyForm: React.FunctionComponent<Props> = ({
               validation={validation}
               setInvalidSpaceError={setInvalidSpaceError}
               disabled={isDisabled}
+              isSavedPolicyProtected={isSavedPolicyProtected}
             />
             <>
               <EuiSpacer size="xl" />

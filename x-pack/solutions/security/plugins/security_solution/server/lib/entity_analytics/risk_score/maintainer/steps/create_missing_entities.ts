@@ -11,7 +11,7 @@ import type { EntityUpdateClient, CreateEntityFromSourceRequest } from '@kbn/ent
 import { ENTITY_CREATED_BY } from '@kbn/entity-store/common/domain/definitions/common_fields';
 import type { EntityType } from '../../../../../../common/entity_analytics/types';
 import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';
-import { fetchAlertIdentityDocs } from '../utils/fetch_alert_identity_docs';
+import { fetchAlertIdentityDocs, type EntityIdSource } from '../utils/fetch_alert_identity_docs';
 import type { ScopedLogger } from '../utils/with_log_context';
 
 interface CreateMissingEntitiesParams {
@@ -23,6 +23,8 @@ interface CreateMissingEntitiesParams {
   logger: ScopedLogger;
   /** Base scores whose `id_value` had no entity store record as of `fetchEntitiesByIds`. */
   missingScores: EntityRiskScoreRecord[];
+  /** Where base scoring read EUIDs from; the representative alert lookup follows it. */
+  entityIdSource: EntityIdSource;
   abortSignal?: AbortSignal;
 }
 
@@ -60,6 +62,7 @@ export const createMissingEntities = async ({
   alertFilters,
   logger,
   missingScores,
+  entityIdSource,
   abortSignal,
 }: CreateMissingEntitiesParams): Promise<CreateMissingEntitiesResult> => {
   if (missingScores.length === 0) {
@@ -74,6 +77,7 @@ export const createMissingEntities = async ({
     alertsIndex,
     alertFilters,
     euids,
+    entityIdSource,
     logger,
     abortSignal,
   });

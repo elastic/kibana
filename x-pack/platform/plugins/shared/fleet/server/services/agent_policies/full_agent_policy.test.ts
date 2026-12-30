@@ -1412,6 +1412,55 @@ describe('getFullAgentPolicy', () => {
     });
   });
 
+  describe('uninstall token hash', () => {
+    const mockScoped = jest.fn();
+
+    beforeEach(() => {
+      (appContextService.getMessageSigningService as jest.Mock).mockReturnValue(
+        createMessageSigningServiceMock()
+      );
+      mockScoped.mockReset();
+      mockScoped.mockReturnValue({
+        getHashedTokenForPolicyId: jest.fn().mockResolvedValue('hashed-token'),
+      });
+      jest
+        .spyOn(appContextService, 'getUninstallTokenService')
+        .mockReturnValue({ scoped: mockScoped } as any);
+    });
+
+    afterEach(() => {
+      jest.mocked(appContextService.getUninstallTokenService).mockRestore();
+    });
+
+    it('should read the token from the agent policy space for a cross-space caller', async () => {
+      mockAgentPolicy({ space_ids: ['test-space'] });
+      const agentPolicy = await getFullAgentPolicy(createSavedObjectClientMock(), 'agent-policy', {
+        spaceId: '*',
+      });
+
+      expect(mockScoped).toHaveBeenCalledWith('test-space');
+      expect(agentPolicy!.agent!.protection!.uninstall_token_hash).toEqual('hashed-token');
+    });
+
+    it('should read the token from the client space for a policy shared to all spaces', async () => {
+      const soClient = createSavedObjectClientMock();
+      soClient.getCurrentNamespace.mockReturnValue(undefined);
+      mockAgentPolicy({ space_ids: ['*'] });
+      await getFullAgentPolicy(soClient, 'agent-policy', { spaceId: '*' });
+
+      expect(mockScoped).toHaveBeenCalledWith(undefined);
+    });
+
+    it('should read the token from the client space when no spaceId is given', async () => {
+      const soClient = createSavedObjectClientMock();
+      soClient.getCurrentNamespace.mockReturnValue('client-space');
+      mockAgentPolicy({ space_ids: ['test-space'] });
+      await getFullAgentPolicy(soClient, 'agent-policy');
+
+      expect(mockScoped).toHaveBeenCalledWith('client-space');
+    });
+  });
+
   it('should not populate agent.protection and signed properties for standalone policies', async () => {
     mockAgentPolicy({});
     const agentPolicy = await getFullAgentPolicy(createSavedObjectClientMock(), 'agent-policy', {

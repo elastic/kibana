@@ -12,19 +12,29 @@ import {
   ALERTZERO_ACTION_MEMORY_DUMP_WORKFLOW_ID,
   ALERTZERO_ACTION_SUSPEND_PROCESS_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
-import { buildProposalSubjectKey } from '../../../proposals/dedup';
+import { v5 as uuidv5 } from 'uuid';
+import { buildProposalSubjectKey, PROPOSAL_SUBJECT_UUID_NAMESPACE } from '../../../proposals/dedup';
 import {
   buildActionInput,
+  buildMatchReviewProposal,
   buildProposalSummaryBullets,
   canFillRespondAction,
   collectSubjects,
+  decideMatchHandling,
   decidePackageReport,
+  type MatchRunFacts,
 } from './decide_package_report';
 import {
   MAX_SUMMARY_BULLETS_CHARS,
   MAX_SUMMARY_PROPOSAL_BULLETS,
 } from '../../../../../common/step_types/package_report';
-import type { CurrentRunHost, CurrentRunState, ProcessSelector, Subject } from './types';
+import type {
+  CurrentRunHost,
+  CurrentRunState,
+  ProcessSelector,
+  Subject,
+  UnconfirmedMatch,
+} from './types';
 
 // Fake ids: these exercise the generic fan-out, which governs any fillable action the
 // selection table does not name.
@@ -741,6 +751,32 @@ describe('decidePackageReport', () => {
       expect(keyIn('conv-1')).toEqual(keyIn('conv-1'));
       expect(keyIn('conv-1')).not.toEqual(keyIn('conv-2'));
     });
+
+    it('keeps one analyst recommendation key on an Investigation, whatever a run recommends', () => {
+      const recommendationKey = (
+        state: CurrentRunState,
+        catalog: Parameters<typeof decidePackageReport>[0]['catalog']
+      ) =>
+        decidePackageReport({ conversationId: 'conv-1', state, catalog }).proposals.find(
+          (proposal) => proposal.title === 'Analyst recommendation'
+        )?.subjectKey;
+
+      const keys = [
+        recommendationKey(baseHitState({ hosts: [] }), { ok: true, actions: [isolateHost] }),
+        recommendationKey(
+          baseHitState({
+            runId: 'run-2',
+            techniques: ['T1098.004'],
+            corroboratedTechniques: ['T1098.004'],
+            hosts: [{ name: 'ghost', enrolled: false, capabilities: [] }],
+            users: ['svc-deploy'],
+          }),
+          { ok: false, reason: 'catalog_error' }
+        ),
+      ];
+
+      expect(keys).toEqual([expect.any(String), keys[0]]);
+    });
   });
 
   it('carries subject and hostName on host and process mints', () => {
@@ -1348,5 +1384,82 @@ describe('buildProposalSummaryBullets', () => {
       bullets: [expect.stringContaining('`host-a`')],
       omittedCount: 0,
     });
+  });
+});
+
+describe('decideMatchHandling', () => {
+  const facts = (overrides: Partial<MatchRunFacts>): MatchRunFacts => ({
+    huntStatus: 'retired_incomplete',
+    hasConfirmedHit: false,
+    confirmedFindingsMissing: false,
+    matchCount: 1,
+    reviewFindingsMissing: false,
+    ...overrides,
+  });
+
+  it.each([
+    [
+      'a retired run with a hit and a match opens a review beside the hit',
+      { hasConfirmedHit: true },
+      'review_beside_hit',
+    ],
+    [
+      'a retired run with no hit and a match opens a review without a hit',
+      {},
+      'review_without_hit',
+    ],
+    [
+      'a retired hit run whose review finding is missing packages as today',
+      { hasConfirmedHit: true, reviewFindingsMissing: true },
+      'as_today',
+    ],
+    [
+      'a retired no-hit run whose review finding is missing still reviews without a hit',
+      { reviewFindingsMissing: true },
+      'review_without_hit',
+    ],
+    [
+      'a missing confirmed finding packages as today',
+      { hasConfirmedHit: true, confirmedFindingsMissing: true },
+      'as_today',
+    ],
+    ['a partial run packages as today', { huntStatus: 'partial' }, 'as_today'],
+    ['a retired run with no match packages as today', { matchCount: 0 }, 'as_today'],
+  ] as Array<[string, Partial<MatchRunFacts>, string]>)('%s', (_name, overrides, handling) => {
+    expect(decideMatchHandling(facts(overrides))).toBe(handling);
+  });
+});
+
+describe('buildMatchReviewProposal', () => {
+  const match = (overrides: Partial<UnconfirmedMatch> = {}): UnconfirmedMatch => ({
+    techniqueId: 'T1053.003',
+    rowCount: 2,
+    rowLimitReached: false,
+    ...overrides,
+  });
+  const keyOf = (matches: UnconfirmedMatch[]) =>
+    buildMatchReviewProposal({ conversationId: 'conv-1', matches }).subjectKey;
+
+  it('keeps one recommendation for a rerun that reads every match the same way', () => {
+    expect(keyOf([match(), match({ techniqueId: 'T1003.001' })])).toBe(
+      keyOf([match({ techniqueId: 'T1003.001' }), match()])
+    );
+  });
+
+  it('keys matches that need review by their techniques alone, as before a model checked them', () => {
+    expect(keyOf([match({ techniqueId: 'T1003.001' }), match()])).toBe(
+      uuidv5('conv-1|match_review|T1003.001,T1053.003', PROPOSAL_SUBJECT_UUID_NAMESPACE)
+    );
+  });
+
+  it.each([
+    ['needs review becomes a Suspected hit', {}, { suspectedSeverity: 'high' as const }],
+    [
+      'a Suspected hit changes severity',
+      { suspectedSeverity: 'high' as const },
+      { suspectedSeverity: 'critical' as const },
+    ],
+  ])('opens its own recommendation when %s', (_, before, after) => {
+    expect(keyOf([match(before)])).not.toBe(keyOf([match(after)]));
   });
 });

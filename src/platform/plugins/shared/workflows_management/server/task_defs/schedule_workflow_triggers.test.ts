@@ -38,6 +38,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition: baseDefinition,
+      definitionHash: 'binding-of-the-definition',
       enabled: true,
       valid: true,
       spaceId: 'default',
@@ -51,7 +52,8 @@ describe('scheduleWorkflowTriggers', () => {
       'wf-1',
       'default',
       expect.objectContaining({ type: 'scheduled' }),
-      mockRequest
+      mockRequest,
+      'binding-of-the-definition'
     );
   });
 
@@ -61,6 +63,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition: baseDefinition,
+      definitionHash: 'binding-of-the-definition',
       enabled: false,
       valid: true,
       spaceId: 'default',
@@ -78,6 +81,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition: baseDefinition,
+      definitionHash: 'binding-of-the-definition',
       enabled: true,
       valid: false,
       spaceId: 'default',
@@ -93,6 +97,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition: baseDefinition,
+      definitionHash: 'binding-of-the-definition',
       enabled: true,
       valid: true,
       spaceId: 'default',
@@ -110,6 +115,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition: undefined,
+      definitionHash: 'binding-of-the-definition',
       enabled: true,
       valid: true,
       spaceId: 'default',
@@ -127,6 +133,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition: { ...baseDefinition, triggers: undefined } as any,
+      definitionHash: 'binding-of-the-definition',
       enabled: true,
       valid: true,
       spaceId: 'default',
@@ -145,6 +152,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition: baseDefinition,
+      definitionHash: 'binding-of-the-definition',
       enabled: true,
       valid: true,
       spaceId: 'default',
@@ -171,6 +179,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition,
+      definitionHash: 'binding-of-the-definition',
       enabled: true,
       valid: true,
       spaceId: 'default',
@@ -198,6 +207,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition,
+      definitionHash: 'binding-of-the-definition',
       enabled: true,
       valid: true,
       spaceId: 'default',

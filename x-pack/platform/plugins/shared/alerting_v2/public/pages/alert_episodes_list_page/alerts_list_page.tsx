@@ -45,6 +45,8 @@ import {
   useAdditionalEpisodesDataSource,
 } from '@kbn/alerting-v2-episodes-ui/context/episode_data_source_context';
 import { useFetchAlertingEpisodesQuery } from '@kbn/alerting-v2-episodes-ui/hooks/use_fetch_alerting_episodes_query';
+import { hasFetchError } from '@kbn/alerting-v2-episodes-ui/utils/should_swallow_fetch_error';
+import { EpisodesFetchErrorCallOut } from '@kbn/alerting-v2-episodes-ui/components/episodes_fetch_error_callout';
 import { ALERT_EPISODES_LIST_PAGE_SIZE } from '@kbn/alerting-v2-episodes-ui/constants';
 import { episodeSupportsTimeline } from '@kbn/alerting-v2-episodes-ui/queries/episodes_query';
 import { useInvalidateEpisodeQueries } from '@kbn/alerting-v2-episodes-ui/hooks/use_invalidate_episode_queries';
@@ -154,9 +156,9 @@ const CUSTOM_GRID_COLUMNS_CONFIGURATION: CustomGridColumnsConfiguration = Object
   ])
 );
 
-/*
- * The table has a fixed height, independent of the KPIs and the histogram above it, so the grid
- * always measures a definite height and virtualizes rows.
+/**
+ * Fixed table height below the `m` breakpoint, minimum height above it. Either way the grid gets a
+ * definite height, so it virtualizes rows.
  */
 const TABLE_HEIGHT = 400;
 
@@ -299,6 +301,9 @@ const AlertsListPageContent = () => {
     data: episodesData,
     dataView,
     isLoading,
+    error: episodesError,
+    sourceErrors: episodesSourceErrors,
+    refetch: refetchEpisodes,
   } = useFetchAlertingEpisodesQuery({
     pageSize: ALERT_EPISODES_LIST_PAGE_SIZE,
     services,
@@ -662,7 +667,7 @@ const AlertsListPageContent = () => {
         display: flex;
         flex-direction: column;
         flex-grow: 1;
-        ${logicalCSS('min-height')}: 0;
+        ${logicalCSS('min-height', '0')}
         min-width: 0;
         ${largeMediaQuery} {
           block-size: calc(
@@ -686,7 +691,7 @@ const AlertsListPageContent = () => {
         css={css`
           flex: 1;
           min-width: 0;
-          ${logicalCSS('min-height')}: 0;
+          ${logicalCSS('min-height', '0')}
           overflow-y: auto;
         `}
       >
@@ -723,6 +728,9 @@ const AlertsListPageContent = () => {
             min-width: 0;
             flex-shrink: 0;
             ${logicalCSS('height', `${TABLE_HEIGHT}px`)}
+            ${largeMediaQuery} {
+              flex-grow: 1;
+            }
           `}
         >
           <EuiFlexGroup
@@ -731,14 +739,14 @@ const AlertsListPageContent = () => {
             responsive={false}
             css={css`
               flex-grow: 1;
-              ${logicalCSS('min-height')}: 0;
+              ${logicalCSS('min-height', '0')}
             `}
           >
             <EuiFlexItem
               grow
               css={css`
                 min-width: 0;
-                ${logicalCSS('min-height')}: 0;
+                ${logicalCSS('min-height', '0')}
               `}
             >
               <CellActionsProvider
@@ -749,6 +757,13 @@ const AlertsListPageContent = () => {
                     {i18n.EPISODES_LIST_TABLE_ARIA_LABEL}
                   </span>
                 </EuiScreenReaderOnly>
+                {hasFetchError(episodesError, episodesSourceErrors) && (
+                  <EpisodesFetchErrorCallOut
+                    title={i18n.EPISODES_LIST_FETCH_ERROR}
+                    onRetry={refetchEpisodes}
+                    data-test-subj="alertingV2EpisodesListFetchError"
+                  />
+                )}
                 {!dataView ? (
                   <EuiLoadingSpinner data-test-subj="alertingV2EpisodesListTable-loading" />
                 ) : (

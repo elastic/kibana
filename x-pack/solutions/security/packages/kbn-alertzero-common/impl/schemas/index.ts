@@ -71,6 +71,8 @@ export {
   HuntIocType,
   HuntScope,
   HuntScopeResolution,
+  HuntUnlinkedMatch,
+  HuntUnlinkedMatchValidation,
   IndexScopeStatus,
   IndexScopeWindow,
 } from './components/hunt.gen';
@@ -104,6 +106,10 @@ export {
   WriteHuntEvidenceResponse,
 } from './hunt/write_hunt_evidence_route.gen';
 export {
+  TechnologyGateRequestBody,
+  TechnologyGateResponse,
+} from './hunt/technology_gate_route.gen';
+export {
   HUNT_EVIDENCE_FIELD_KEYS,
   HUNT_EVIDENCE_FIELDS_MAX_KEYS,
   HUNT_EVIDENCE_FIELD_VALUE_MAX,
@@ -116,3 +122,7 @@ export {
   type HuntEvidenceFieldKey,
   type HuntResult,
 } from './hunt/hunt_result';
+export {
+  FindOrCreateWorkerInvestigationRequestBody,
+  FindOrCreateWorkerInvestigationResponse,
+} from './investigations/find_or_create_investigation_route.gen';

@@ -119,7 +119,6 @@ dependsOn:
   - '@kbn/server-route-repository'
   - '@kbn/ml-string-hash'
   - '@kbn/cloud-integration-saml-provider-plugin'
-  - '@kbn/ci-stats-reporter'
   - '@kbn/gen-ai-functional-testing'
   - '@kbn/sse-utils-server'
   - '@kbn/inference-common'
@@ -160,7 +159,6 @@ tags:
   - dev
   - group-platform
   - shared
-  - jest-unit-tests
 fileGroups:
   src:
     - index.d.ts

@@ -59,6 +59,8 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
       upgrading: `${ELASTIC_DOCS}solutions/observability/apm/upgrade`,
       metaData: `${ELASTIC_DOCS}solutions/observability/apm/metadata`,
       overview: `${ELASTIC_DOCS}solutions/observability/apm`,
+      getStarted: `${ELASTIC_DOCS}solutions/observability/apm/get-started`,
+      rumConfiguration: `${ELASTIC_DOCS}solutions/observability/apm/apm-server/configure-real-user-monitoring-rum`,
       tailSamplingPolicies: `${ELASTIC_DOCS}solutions/observability/apm/transaction-sampling`,
       elasticAgent: `${ELASTIC_DOCS}solutions/observability/apm/switch-to-elastic-apm-integration`,
       storageExplorer: `${ELASTIC_DOCS}solutions/observability/apm/storage-explorer`,
@@ -76,6 +78,10 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
     cloud: {
       beatsAndLogstashConfiguration: `${ELASTIC_DOCS}deploy-manage/deploy/elastic-cloud/find-cloud-id`,
       elasticsearchBillingManagingCosts: `${ELASTIC_DOCS}deploy-manage/cloud-organization/billing/elasticsearch-billing-dimensions#elasticsearch-billing-managing-elasticsearch-costs`,
+      syntheticsBillingDimensions: {
+        cloudHosted: `${ELASTIC_DOCS}deploy-manage/cloud-organization/billing/cloud-hosted-deployment-billing-dimensions#synthetics`,
+        serverless: `${ELASTIC_DOCS}deploy-manage/cloud-organization/billing/elastic-observability-billing-dimensions#synthetics-billing`,
+      },
       indexManagement: `${ELASTIC_DOCS}manage-data/lifecycle/index-lifecycle-management/migrate-index-management`,
       cloudConnect: `${ELASTIC_DOCS}deploy-manage/cloud-connect`,
       connectToAutoops: `${ELASTIC_DOCS}deploy-manage/monitor/autoops/cc-autoops-as-cloud-connected`,
@@ -987,6 +993,7 @@ export const getDocLinks = ({ kibanaBranch, buildFlavor }: GetDocLinkOptions): D
       settingsFleetServerHostSettings: `${ELASTIC_DOCS}reference/fleet/fleet-settings#fleet-server-hosts-setting`,
       settingsFleetServerProxySettings: `${ELASTIC_DOCS}reference/kibana/configuration-reference/fleet-settings#fleet-data-visualizer-settings`,
       troubleshooting: `${ELASTIC_DOCS}troubleshoot/ingest/fleet/common-problems`,
+      edotCollectorTroubleshooting: `${ELASTIC_DOCS}troubleshoot/ingest/fleet/common-problems#opentelemetry-collectors-in-fleet`,
       elasticAgent: `${ELASTIC_DOCS}reference/fleet/install-elastic-agents`,
       beatsAgentComparison: `${ELASTIC_DOCS}manage-data/ingest/tools`,
       datastreams: `${ELASTIC_DOCS}reference/fleet/data-streams`,
