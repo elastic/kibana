@@ -73,16 +73,23 @@ function getRequestDescription(error: EsErrors.ResponseError) {
 export interface RetryEsOptions {
   logger?: Logger;
   dataStreamName?: string;
+  /** Allows bounded retries for caller-identified response validation errors. */
+  retryOnError?: (error: Error) => boolean;
 }
 
 export function retryEs<R>(fn: () => Promise<R>, options: RetryEsOptions = {}) {
+  let retryOnErrorAttempts = 0;
+  let retryableEsErrorAttempts = 0;
+
   return pRetry(fn, {
     forever: true,
     minTimeout: minTimeoutMs,
     factor: 2,
     maxTimeout: maxRetryDelayMs,
     onFailedAttempt: (error) => {
-      if (!isRetryableEsClientError(error)) {
+      const isRetryableEsError = isRetryableEsClientError(error);
+      const shouldRetryOnError = !isRetryableEsError && (options.retryOnError?.(error) ?? false);
+      if (!isRetryableEsError && !shouldRetryOnError) {
         throw error;
       }
 
@@ -104,7 +111,16 @@ export function retryEs<R>(fn: () => Promise<R>, options: RetryEsOptions = {}) {
         return;
       }
 
-      if (error.attemptNumber > boundedRetryAttempts) {
+      if (shouldRetryOnError) {
+        retryOnErrorAttempts++;
+        if (retryOnErrorAttempts > boundedRetryAttempts) {
+          throw error;
+        }
+        return;
+      }
+
+      retryableEsErrorAttempts++;
+      if (retryableEsErrorAttempts > boundedRetryAttempts) {
         throw error;
       }
     },
