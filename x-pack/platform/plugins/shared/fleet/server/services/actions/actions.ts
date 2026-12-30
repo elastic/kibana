@@ -249,6 +249,8 @@ export const getActionResultsByIds = async (
     const getActionsResultsResponse = await esClient.search(
       {
         index: AGENT_ACTIONS_RESULTS_INDEX,
+        // The data stream is created with the first result.
+        ignore_unavailable: true,
         from: 0,
         size: ES_SEARCH_LIMIT,
         query: {
