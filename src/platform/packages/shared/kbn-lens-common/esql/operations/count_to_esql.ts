@@ -9,7 +9,7 @@
 
 import { esql } from '@elastic/esql';
 import type { CountIndexPatternColumn } from '../../datasources/operations';
-import { layerFillsEmptyBuckets } from './date_histogram_helpers';
+import { layerFillsEmptyBuckets, needsEmptyBucketWrapper } from './date_histogram_helpers';
 import type { GetSerializedFormatFn, ToEsqlFn } from './types';
 
 export const getCountSerializedFormat: GetSerializedFormatFn<CountIndexPatternColumn> = (
@@ -36,7 +36,7 @@ export const countToESQL: ToEsqlFn<CountIndexPatternColumn> = (
   const count =
     !field || field?.type === 'document' ? 'COUNT(*)' : `COUNT(${esql.col(field.name)})`;
 
-  if (fillsEmptyBuckets && column.params?.emptyAsNull) {
+  if (needsEmptyBucketWrapper(column, layer)) {
     // ES|QL counts an empty bucket as 0, where DSL "Hide zero values" returns null. A filter
     // is appended to the whole expression, so it cannot be combined with the wrapper.
     if (column.filter?.query) return;

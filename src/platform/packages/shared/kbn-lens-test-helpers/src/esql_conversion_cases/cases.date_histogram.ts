@@ -265,7 +265,21 @@ export const buildDateHistogramCases = (): EsqlConversionCase[] => {
         }),
       },
       columnOrder: ['col1', 'col2'],
-      expected: { success: false, reason: 'function_not_supported' },
+      expected: { success: false, reason: 'include_empty_rows_filtered_metric_not_supported' },
+    },
+    {
+      group: 'date_histogram',
+      dataset: ecommerce,
+      description: 'include empty rows with a filtered Sum showing zeros is not convertible',
+      columns: {
+        col1: dateHistogram('order_date', { interval: '1d', includeEmptyRows: true }),
+        col2: metric('sum', 'taxful_total_price', {
+          params: { emptyAsNull: false },
+          filter: { language: 'kuery', query: 'taxful_total_price >= 20' },
+        }),
+      },
+      columnOrder: ['col1', 'col2'],
+      expected: { success: false, reason: 'include_empty_rows_filtered_metric_not_supported' },
     },
     {
       group: 'date_histogram',

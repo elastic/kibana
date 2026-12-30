@@ -9,7 +9,7 @@
 
 import { esql } from '@elastic/esql';
 import type { MetricColumn } from '../../datasources/operations';
-import { layerFillsEmptyBuckets } from './date_histogram_helpers';
+import { needsEmptyBucketWrapper } from './date_histogram_helpers';
 import type { ToEsqlFn } from './types';
 
 const typeToESQLFn: Record<string, string> = {
@@ -35,7 +35,7 @@ export const buildMetricToESQL =
     // ES|QL returns null for the sum of an empty bucket, where DSL returns 0 unless "Hide zero
     // values" is on. A filter is appended to the whole expression, so it cannot be combined
     // with the wrapper.
-    if (type === 'sum' && !column.params?.emptyAsNull && layerFillsEmptyBuckets(layer)) {
+    if (needsEmptyBucketWrapper(column, layer)) {
       if (column.filter?.query) return;
       return { template: `COALESCE(${template}, 0)` };
     }
