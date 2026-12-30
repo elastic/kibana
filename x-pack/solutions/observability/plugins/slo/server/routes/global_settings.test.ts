@@ -6,6 +6,7 @@
  */
 
 import { securityMock } from '@kbn/security-plugin/server/mocks';
+import { SLOResourcesNotInstalled } from '../errors';
 import { getSLOGlobalSettingsRoute, updateSLOGlobalSettingsRoute } from './global_settings';
 
 const GET_ENDPOINT = 'GET /api/observability/slo_settings/global 2023-10-31';
@@ -19,9 +20,17 @@ describe('global SLO settings routes', () => {
         settings: {},
         internal: { defaultRounding: 'w', roundingSchedule: [{ from: null, rounding: 'M' }] },
       }),
+      getRoundingState: jest.fn().mockResolvedValue({
+        requested: undefined,
+        internal: { defaultRounding: 'w', roundingSchedule: [{ from: null, rounding: 'M' }] },
+        version: 'v1',
+      }),
       save: jest.fn(),
     };
-    const taskManager = { runSoon: jest.fn().mockResolvedValue({ id: 'task' }) };
+    const applyRoundingSchedule = jest.fn().mockResolvedValue([{ from: null, rounding: 'M' }]);
+    const resourceInstallState = {
+      runWithInstallLock: jest.fn((callback) => callback(applyRoundingSchedule)),
+    };
     const resources = {
       request: {},
       logger: {},
@@ -35,11 +44,12 @@ describe('global SLO settings routes', () => {
         security: {
           setup: { authz: { mode: { useRbacForRequest: () => false } } },
         },
-        taskManager: { start: jest.fn().mockResolvedValue(taskManager) },
+        taskManager: { start: jest.fn().mockResolvedValue({ runSoon: jest.fn() }) },
       },
+      resourceInstallState,
       getScopedClients: jest.fn().mockResolvedValue({ globalSettingsRepository }),
     };
-    return { globalSettingsRepository, resources, taskManager };
+    return { globalSettingsRepository, resources, resourceInstallState, applyRoundingSchedule };
   };
 
   it('GET resolves the effective settings from the kibana.yml override', async () => {
@@ -63,7 +73,7 @@ describe('global SLO settings routes', () => {
   });
 
   const createRbacResources = () => {
-    const { globalSettingsRepository, resources, taskManager } = createResources();
+    const { globalSettingsRepository, resources, applyRoundingSchedule } = createResources();
     const { authz } = securityMock.createSetup();
     authz.mode.useRbacForRequest.mockReturnValue(true);
     const globally = jest.fn().mockImplementation(async ({ elasticsearch }) => ({
@@ -79,7 +89,7 @@ describe('global SLO settings routes', () => {
       ...resources,
       plugins: { ...resources.plugins, security: { setup: { authz } } },
     };
-    return { globalSettingsRepository, rbacResources, taskManager };
+    return { globalSettingsRepository, rbacResources, applyRoundingSchedule };
   };
 
   it('PUT of the SLI retention requires the SLI index deletion privilege, GET does not', async () => {
@@ -98,7 +108,8 @@ describe('global SLO settings routes', () => {
   });
 
   it('PUT of the SLI index rounding alone does not require the SLI index deletion privilege', async () => {
-    const { globalSettingsRepository, rbacResources, taskManager } = createRbacResources();
+    const { globalSettingsRepository, rbacResources, applyRoundingSchedule } =
+      createRbacResources();
     const sliIndexRounding = { rounding: 'daily' };
 
     await expect(
@@ -108,7 +119,7 @@ describe('global SLO settings routes', () => {
       } as never)
     ).resolves.toBeDefined();
     expect(globalSettingsRepository.save).toHaveBeenCalledWith({ sliIndexRounding });
-    expect(taskManager.runSoon).toHaveBeenCalledWith('slo:resources-reconcile-task:1.0.0');
+    expect(applyRoundingSchedule).toHaveBeenCalledTimes(1);
   });
 
   it('PUT saves and resolves the effective settings from the kibana.yml override', async () => {
@@ -132,5 +143,48 @@ describe('global SLO settings routes', () => {
         }),
       })
     );
+  });
+
+  it('PUT answers 503 and saves nothing when the SLO resource installer lock stays held', async () => {
+    const { globalSettingsRepository, resources, resourceInstallState } = createResources();
+    resourceInstallState.runWithInstallLock.mockRejectedValue(
+      new SLOResourcesNotInstalled('SLO resources are being installed by another process')
+    );
+
+    await expect(
+      updateSLOGlobalSettingsRoute[PUT_ENDPOINT].handler({
+        ...resources,
+        params: { body: { sliIndexRounding: { rounding: 'daily' } } },
+      } as never)
+    ).rejects.toMatchObject({
+      output: { statusCode: 503 },
+      message: 'SLO resources are being installed by another process',
+    });
+    expect(globalSettingsRepository.save).not.toHaveBeenCalled();
+  });
+
+  it('PUT answers 409 and saves nothing when the SLI index rounding schedule is full', async () => {
+    const { globalSettingsRepository, resources, applyRoundingSchedule } = createResources();
+    const roundingSchedule = Array.from({ length: 100 }, (_, index) => ({
+      from: index === 0 ? null : new Date(Date.UTC(2000, 0, index)).toISOString(),
+      rounding: index % 2 === 0 ? 'M' : 'w',
+    }));
+    globalSettingsRepository.getRoundingState.mockResolvedValue({
+      requested: 'weekly',
+      internal: { defaultRounding: 'M', roundingSchedule },
+      version: 'v1',
+    });
+
+    await expect(
+      updateSLOGlobalSettingsRoute[PUT_ENDPOINT].handler({
+        ...resources,
+        params: { body: { sliIndexRounding: { rounding: 'daily' } } },
+      } as never)
+    ).rejects.toMatchObject({
+      output: { statusCode: 409 },
+      message: 'The SLI index rounding schedule is full, the rounding cannot change',
+    });
+    expect(globalSettingsRepository.save).not.toHaveBeenCalled();
+    expect(applyRoundingSchedule).not.toHaveBeenCalled();
   });
 });

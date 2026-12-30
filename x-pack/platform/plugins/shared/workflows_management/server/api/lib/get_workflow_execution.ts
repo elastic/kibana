@@ -21,6 +21,7 @@ import type {
 import { getStepExecutionsByWorkflowExecution } from '@kbn/workflows-execution-engine/server';
 import type { ExecutionsIoClient } from '@kbn/workflows-execution-engine/server/repositories/data_access_layer/implementations/executions_io/executions_io_data_client';
 import { stringifyWorkflowDefinition } from '@kbn/workflows-yaml';
+import { getExecutionStarter, toPublicEffectiveIdentity } from './get_execution_starter';
 import { hydrateExecutionIo } from './hydrate_execution_io';
 import { WORKFLOW_EXECUTION_EMBEDDED_STEPS_MAX_COUNT } from '../../../common';
 
@@ -136,8 +137,8 @@ function transformToWorkflowExecutionDetailDto(
     isTestRun: workflowExecution.isTestRun ?? false,
     stepId: workflowExecution.stepId,
     stepExecutions,
-    effectiveIdentity: workflowExecution.effectiveIdentity,
-    executedBy: workflowExecution.executedBy ?? workflowExecution.createdBy,
+    effectiveIdentity: toPublicEffectiveIdentity(workflowExecution.effectiveIdentity),
+    executedBy: getExecutionStarter(workflowExecution),
     triggeredBy: workflowExecution.triggeredBy,
     yaml,
     traceId: workflowExecution.traceId,

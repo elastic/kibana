@@ -50,6 +50,7 @@
     "@kbn/workflows-management-plugin",
     "@kbn/zod",
     "@kbn/core-logging-server-mocks",
-    "@kbn/agent-builder-common"
+    "@kbn/agent-builder-common",
+    "@kbn/core-http-server-mocks"
   ]
 }

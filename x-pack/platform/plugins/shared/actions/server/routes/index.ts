@@ -13,6 +13,7 @@ import { getAllConnectorsIncludingSystemRoute } from './connector/get_all_system
 import { connectorAuthStatusRoute } from './connector/auth_status';
 import { listTypesRoute } from './connector/list_types';
 import { listTypesWithSystemRoute } from './connector/list_types_system';
+import { getConnectorIconRoute } from './connector/get_icon';
 import { getConnectorSpecRoute } from './connector/get_spec';
 import type { ILicenseState } from '../lib';
 import type { ActionsRequestHandlerContext } from '../types';
@@ -83,6 +84,7 @@ export function defineRoutes(opts: RouteOptions) {
   listTypesWithSystemRoute(router, licenseState);
 
   getConnectorSpecRoute(router, licenseState, actionsConfigUtils);
+  getConnectorIconRoute(router, licenseState);
 
   // Only register when `xpack.actions.inboundEvents.enabled` — absent when off (not 403).
   if (inboundEvents) {
