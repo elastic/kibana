@@ -31,7 +31,7 @@ export const SubmitSampleInputSchema = lazySchema(() =>
         })
         .optional()
         .describe(
-          'Base64-encoded content of the file to analyze (standard alphabet, padded), at most 32 MiB once decoded. Give either fileContent with fileName, or url.'
+          'Base64-encoded content of the file to analyze (standard alphabet, padded), at most 32 MiB once decoded. Give either fileContent with fileName, or url. A workflow stores this content with its execution, as step input.'
         ),
       fileName: z
         .string()
@@ -114,21 +114,34 @@ export const GetSampleMitreAttackInputSchema = lazySchema(() =>
 );
 export type GetSampleMitreAttackInput = z.infer<typeof GetSampleMitreAttackInputSchema>;
 
+const vmrayTag = (description: string) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(100)
+    .refine((value) => !/^\.+$/.test(value), { message: 'tag must not be only dots.' })
+    .describe(description);
+
 export const AddTagInputSchema = lazySchema(() =>
   z
     .object({
       submissionId: vmrayId('VMRay submission id, for example 12345.'),
-      tag: z
-        .string()
-        .trim()
-        .min(1)
-        .max(100)
-        .refine((value) => !/^\.+$/.test(value), { message: 'tag must not be only dots.' })
-        .describe('Tag to add, for example triaged.'),
+      tag: vmrayTag('Tag to add, for example triaged.'),
     })
     .strict()
 );
 export type AddTagInput = z.infer<typeof AddTagInputSchema>;
+
+export const RemoveTagInputSchema = lazySchema(() =>
+  z
+    .object({
+      submissionId: vmrayId('VMRay submission id, for example 12345.'),
+      tag: vmrayTag('Tag to remove, for example triaged.'),
+    })
+    .strict()
+);
+export type RemoveTagInput = z.infer<typeof RemoveTagInputSchema>;
 
 export const ListAnalysesInputSchema = lazySchema(() =>
   z

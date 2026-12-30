@@ -38,7 +38,7 @@ The connector authenticates with a VMRay API key. The key has the permissions of
 VMRay connectors have the following configuration properties:
 
 VMRay URL
-:   The address of your VMRay instance, starting with `https://` and without a path. For VMRay Cloud, use the host of your account, for example `https://cloud.vmray.com`. For a self-hosted appliance, use its address.
+:   The address of your VMRay instance, starting with `https://`. {{kib}} refuses an address with a user name, a password, a path, a query, or a fragment. For VMRay Cloud, use the host of your account, for example `https://cloud.vmray.com`. For a self-hosted appliance, use its address.
 
 API key
 :   The word `api_key`, a space, and your VMRay API key, for example `api_key 1a2b3c4d5e`. VMRay refuses a key without the `api_key` prefix with HTTP 401.
@@ -68,15 +68,22 @@ The VMRay connector provides the following actions. Each action returns VMRay's 
 `submitSample` _(Not exposed to agents)_
 :   Submit a file (`fileContent` in base64, with `fileName`) or a `url` for sandbox analysis. Give one of the two, not both. Returns the new submission and sample IDs. Each call sends the file or URL to VMRay, uses analysis quota, and creates a new submission that the connector can't delete. For these reasons, agents can't run this action.
 
-    Optionally add a `comment`, comma-separated `tags`, and an `archivePassword` for a password-protected archive. {{kib}} stores the archive password in the workflow step, where anyone who can view the step can read it.
+    VMRay [states](https://www.vmray.com/privacy-first-malware-sandbox/) that it doesn't share submitted files, URLs, and reports with third parties or other customers.
+
+    Optionally add a `comment`, comma-separated `tags`, and an `archivePassword` for a password-protected archive.
+
+    In a workflow, {{kib}} stores the step's input with the execution, including the whole file (`fileContent`) and the archive password. Anyone who can view the execution can read them.
 
     If VMRay refuses the sample, the action fails with VMRay's error text.
 
 `getSubmission`
 :   Get a submission by its `submissionId`: whether it's finished (`submission_finished`), its status, its verdict (`submission_verdict`, set once it's finished), its score, its sample ID, and its tags.
 
-`addTag`
-:   Add one `tag` to a submission (`submissionId`), for example to mark it as triaged. To see the tags, use `getSubmission`. The connector has no action to remove a tag.
+`addTag` _(Not exposed to agents)_
+:   Add one `tag` to a submission (`submissionId`), for example to mark it as triaged. To see the tags, use `getSubmission`.
+
+`removeTag` _(Not exposed to agents)_
+:   Remove one `tag` from a submission (`submissionId`), for example to undo `addTag`.
 
 ### Read analysis results [vmray-results]
 

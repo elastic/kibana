@@ -139,6 +139,6 @@
   ".vmray": {
     "category": "permanent",
     "apiType": "no_public_spec",
-    "reason": "VMRay publishes no public machine-readable spec. The User API Reference is HTML served by each VMRay instance (VMRay Cloud or the self-hosted appliance) behind the instance sign-in, and no licence or redistribution terms are stated for it."
+    "reason": "VMRay publishes no public machine-readable spec. Since release 2025.4 the API reference is a Swagger page in the VMRay Knowledge Base; no public download of its OpenAPI file was found, and no licence or redistribution terms are stated for it."
   }
 }

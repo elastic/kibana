@@ -15,6 +15,7 @@ import {
   AddTagInputSchema,
   GetSampleByHashInputSchema,
   ListAnalysesInputSchema,
+  RemoveTagInputSchema,
   SubmitSampleInputSchema,
 } from './types';
 
@@ -39,11 +40,11 @@ const vendorError = (status: number, errorMsg?: string): AxiosError => {
 };
 
 describe('VMRay', () => {
-  const mockClient = { get: jest.fn(), post: jest.fn() };
+  const mockClient = { get: jest.fn(), post: jest.fn(), delete: jest.fn() };
   const ctx = {
     client: mockClient,
-    // A path and a trailing slash on the configured URL are not part of the request URL.
-    config: { url: 'https://vmray.example.com/ui/' },
+    // A trailing slash on the configured URL is not part of the request URL.
+    config: { url: 'https://vmray.example.com/' },
     log: { debug: jest.fn(), error: jest.fn() },
   } as unknown as ActionContext;
 
@@ -65,16 +66,37 @@ describe('VMRay', () => {
       Object.entries(Vmray.actions)
         .filter(([, action]) => !action.isTool)
         .map(([name]) => name)
-    ).toEqual(['submitSample']);
+    ).toEqual(['submitSample', 'addTag', 'removeTag']);
   });
 
   it('accepts only an https instance URL', () => {
     const schema = Vmray.schema;
     expect(schema?.safeParse({ url: 'https://cloud.vmray.com' })?.success).toBe(true);
     expect(schema?.safeParse({ url: 'http://cloud.vmray.com' })?.success).toBe(false);
-    const url = (length: number) => `https://cloud.vmray.com/${'a'.repeat(length - 24)}`;
+    expect(schema?.safeParse({ url: 'cloud.vmray.com' })?.success).toBe(false);
+    const url = (length: number) => `https://${'a'.repeat(length - 8)}`;
     expect(schema?.safeParse({ url: url(2048) })?.success).toBe(true);
     expect(schema?.safeParse({ url: url(2049) })?.success).toBe(false);
+  });
+
+  it.each(['https://cloud.vmray.com/', 'https://vmray.example.com:8443'])(
+    'accepts the instance URL %s',
+    (url) => {
+      expect(Vmray.schema?.safeParse({ url })?.success).toBe(true);
+    }
+  );
+
+  it.each([
+    'https://user:pass@cloud.vmray.com',
+    'https://user@cloud.vmray.com',
+    'https://cloud.vmray.com/ui',
+    'https://cloud.vmray.com?key=1',
+    'https://cloud.vmray.com/?',
+    'https://cloud.vmray.com/#top',
+  ])('refuses the instance URL %s', (url) => {
+    const parsed = Vmray.schema?.safeParse({ url });
+    expect(parsed?.success).toBe(false);
+    expect(parsed?.error?.issues[0].message).toContain('Enter only the address');
   });
 
   describe('test', () => {
@@ -290,8 +312,29 @@ describe('VMRay', () => {
     );
   });
 
-  it.each(['', '   ', '.', '..', 'a'.repeat(101)])('addTag refuses tag %j', (tag) => {
+  it('removeTag deletes the encoded tag', async () => {
+    const body = { result: 'ok', data: {} };
+    mockClient.delete.mockResolvedValue({ data: body });
+    await expect(run('removeTag', { submissionId: 7, tag: ' triaged by/soc ' })).resolves.toEqual(
+      body
+    );
+    expect(mockClient.delete).toHaveBeenCalledWith(
+      `${REST}/submission/7/tag/triaged%20by%2Fsoc`,
+      ACCEPT
+    );
+  });
+
+  it('removeTag names the action, the status and the VMRay text', async () => {
+    mockClient.delete.mockRejectedValue(vendorError(404, 'No such submission'));
+    await expect(run('removeTag', { submissionId: 9, tag: 'triaged' })).rejects.toThrow(
+      'removeTag: Request failed with status code 404: No such submission'
+    );
+    expect(mockClient.delete).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['', '   ', '.', '..', 'a'.repeat(101)])('addTag and removeTag refuse tag %j', (tag) => {
     expect(AddTagInputSchema.safeParse({ submissionId: 7, tag }).success).toBe(false);
+    expect(RemoveTagInputSchema.safeParse({ submissionId: 7, tag }).success).toBe(false);
   });
 
   it('listAnalyses sends _limit only when given', async () => {

@@ -26,6 +26,7 @@ import {
   GetSampleMitreAttackInputSchema,
   GetSubmissionInputSchema,
   ListAnalysesInputSchema,
+  RemoveTagInputSchema,
   SubmitSampleInputSchema,
   type AddTagInput,
   type GetSampleByHashInput,
@@ -33,6 +34,7 @@ import {
   type GetSampleMitreAttackInput,
   type GetSubmissionInput,
   type ListAnalysesInput,
+  type RemoveTagInput,
   type SubmitSampleInput,
 } from './types';
 
@@ -96,6 +98,28 @@ const vmrayPost = async <T>(
   return response.data;
 };
 
+const vmrayDelete = async (
+  ctx: ActionContext,
+  action: string,
+  path: string
+): Promise<VmrayBody> => {
+  const response = await ctx.client
+    .delete<VmrayBody>(`${getRestUrl(ctx)}${path}`, { headers: { Accept: 'application/json' } })
+    .catch(withVendorMessage(action));
+  return response.data;
+};
+
+const tagPath = ({ submissionId, tag }: AddTagInput | RemoveTagInput): string =>
+  `/submission/${submissionId}/tag/${encodeURIComponent(tag)}`;
+
+/** True for an address with nothing after the host and no user name or password in it. */
+const isBareInstanceUrl = (value: string): boolean => {
+  // z.url() already refused a value that is not a URL; refinements still run on it.
+  if (!URL.canParse(value)) return true;
+  const url = new URL(value);
+  return url.pathname === '/' && !url.username && !url.password && !/[?#]/.test(value);
+};
+
 const HASH_TYPES: Record<number, string> = { 32: 'md5', 40: 'sha1', 64: 'sha256' };
 
 /** Printable ASCII only; any other file name goes through VMRay's base64 name field. */
@@ -125,8 +149,6 @@ export const Vmray: ConnectorSpec = {
       defaultMessage:
         'Submit files and URLs to VMRay for sandbox analysis and read verdicts, IOCs and MITRE ATT&CK techniques.',
     }),
-    // New third party connectors default to an enterprise license by policy. The floor
-    // the actions plugin enforces is gold; raise this only, never lower it below gold.
     minimumLicense: 'enterprise',
     isTechnicalPreview: true,
     supportedFeatureIds: ['workflows', 'agentBuilder'],
@@ -165,6 +187,10 @@ export const Vmray: ConnectorSpec = {
         url: z
           .url({ protocol: /^https$/ })
           .max(2048)
+          .refine(isBareInstanceUrl, {
+            message:
+              'Enter only the address of the VMRay instance, for example https://cloud.vmray.com, without a user name, password, path, query or fragment.',
+          })
           .describe('VMRay instance URL')
           .meta({
             widget: 'text',
@@ -265,17 +291,21 @@ export const Vmray: ConnectorSpec = {
     },
 
     addTag: {
-      isTool: true,
+      isTool: false,
       scope: 'write',
       description:
         'Add one tag to a VMRay submission, for example to mark it as triaged. Read the submission with getSubmission to see its tags.',
       input: AddTagInputSchema,
-      handler: async (ctx, input: AddTagInput) =>
-        vmrayPost(
-          ctx,
-          'addTag',
-          `/submission/${input.submissionId}/tag/${encodeURIComponent(input.tag)}`
-        ),
+      handler: async (ctx, input: AddTagInput) => vmrayPost(ctx, 'addTag', tagPath(input)),
+    },
+
+    removeTag: {
+      isTool: false,
+      scope: 'destroy',
+      description:
+        'Remove one tag from a VMRay submission, for example to undo addTag. Read the submission with getSubmission to see its tags.',
+      input: RemoveTagInputSchema,
+      handler: async (ctx, input: RemoveTagInput) => vmrayDelete(ctx, 'removeTag', tagPath(input)),
     },
 
     listAnalyses: {
@@ -301,13 +331,12 @@ export const Vmray: ConnectorSpec = {
     '',
     '### Read an analysis',
     '- Call `getSampleByHash` to find the samples VMRay already knows by hash and reuse their sample ids.',
-    '- Agents cannot submit files or URLs: a workflow or a person submits them, and you read the results with the submission or sample id.',
+    '- Agents cannot submit files or URLs, or change the tags of a submission: a workflow or a person does that, and you read the results with the submission or sample id.',
     '- Analysis is asynchronous: call `getSubmission` until `submission_finished` is true, then read `submission_verdict`.',
     '- With the sample id, `getSampleIOCs` returns the indicators (filter by `verdict`), `getSampleMitreAttack` the ATT&CK techniques, and `listAnalyses` every analysis of the sample.',
     '',
     '### Gotchas',
     '- IOCs and techniques are empty while the analysis runs.',
-    '- `addTag` adds one tag to a submission; a tag cannot be removed through this connector.',
     '- Nothing is retried. A refused call names the action, the HTTP status and the VMRay error text.',
   ].join('\n'),
 
