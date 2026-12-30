@@ -165,7 +165,7 @@ src/core/packages/chrome/sidebar/sidebar-components @elastic/appex-sharedux
 src/core/packages/chrome/sidebar/sidebar-context @elastic/appex-sharedux
 src/core/packages/chrome/sidebar/sidebar-internal @elastic/appex-sharedux
 src/core/packages/chrome/sidebar/sidebar-mocks @elastic/appex-sharedux
-src/core/packages/config/server-internal @elastic/kibana-core
+src/core/packages/config/server @elastic/kibana-core
 src/core/packages/core @elastic/kibana-core
 src/core/packages/custom-branding/browser @elastic/appex-sharedux
 src/core/packages/custom-branding/browser-internal @elastic/appex-sharedux
@@ -175,8 +175,6 @@ src/core/packages/custom-branding/server @elastic/appex-sharedux
 src/core/packages/custom-branding/server-internal @elastic/appex-sharedux
 src/core/packages/custom-branding/server-mocks @elastic/appex-sharedux
 src/core/packages/data-streams/server @elastic/kibana-core
-src/core/packages/data-streams/server-internal @elastic/kibana-core
-src/core/packages/data-streams/server-mocks @elastic/kibana-core
 src/core/packages/deprecations/browser @elastic/kibana-core
 src/core/packages/deprecations/browser-internal @elastic/kibana-core
 src/core/packages/deprecations/browser-mocks @elastic/kibana-core
@@ -203,8 +201,7 @@ src/core/packages/elasticsearch/server @elastic/kibana-core
 src/core/packages/elasticsearch/server-internal @elastic/kibana-core
 src/core/packages/elasticsearch/server-mocks @elastic/kibana-core
 src/core/packages/elasticsearch/server-utils @elastic/kibana-core
-src/core/packages/environment/server-internal @elastic/kibana-core
-src/core/packages/environment/server-mocks @elastic/kibana-core
+src/core/packages/environment/server @elastic/kibana-core
 src/core/packages/execution-context/browser @elastic/kibana-core
 src/core/packages/execution-context/browser-internal @elastic/kibana-core
 src/core/packages/execution-context/browser-mocks @elastic/kibana-core
@@ -249,8 +246,7 @@ src/core/packages/i18n/server-mocks @elastic/kibana-core
 src/core/packages/injected-metadata/browser-internal @elastic/kibana-core
 src/core/packages/injected-metadata/browser-mocks @elastic/kibana-core
 src/core/packages/injected-metadata/common-internal @elastic/kibana-core
-src/core/packages/integrations/browser-internal @elastic/kibana-core
-src/core/packages/integrations/browser-mocks @elastic/kibana-core
+src/core/packages/integrations/browser @elastic/kibana-core
 src/core/packages/lifecycle/browser @elastic/kibana-core
 src/core/packages/lifecycle/browser-internal @elastic/kibana-core
 src/core/packages/lifecycle/browser-mocks @elastic/kibana-core
@@ -269,10 +265,7 @@ src/core/packages/metrics/server @elastic/kibana-core
 src/core/packages/metrics/server-internal @elastic/kibana-core
 src/core/packages/metrics/server-mocks @elastic/kibana-core
 src/core/packages/mount-utils/browser @elastic/kibana-core
-src/core/packages/mount-utils/browser-internal @elastic/kibana-core
 src/core/packages/node/server @elastic/kibana-core
-src/core/packages/node/server-internal @elastic/kibana-core
-src/core/packages/node/server-mocks @elastic/kibana-core
 src/core/packages/notifications/browser @elastic/appex-sharedux
 src/core/packages/notifications/browser-internal @elastic/appex-sharedux
 src/core/packages/notifications/browser-mocks @elastic/appex-sharedux
@@ -289,8 +282,6 @@ src/core/packages/plugins/server @elastic/kibana-core
 src/core/packages/plugins/server-internal @elastic/kibana-core
 src/core/packages/plugins/server-mocks @elastic/kibana-core
 src/core/packages/preboot/server @elastic/kibana-core
-src/core/packages/preboot/server-internal @elastic/kibana-core
-src/core/packages/preboot/server-mocks @elastic/kibana-core
 src/core/packages/pricing/browser @elastic/kibana-core
 src/core/packages/pricing/browser-internal @elastic/kibana-core
 src/core/packages/pricing/browser-mocks @elastic/kibana-core
@@ -2671,6 +2662,9 @@ packages/kbn-eslint-plugin-eslint/rules/no_unsafe_hash.js @elastic/kibana-securi
 /x-pack/platform/packages/shared/response-ops/rule_params/metric_inventory_threshold                     @elastic/nightshift-sre-agent-team
 /x-pack/platform/packages/shared/response-ops/rule_params/metric_threshold                               @elastic/nightshift-sre-agent-team
 /x-pack/platform/packages/shared/response-ops/rule_params/slo_burn_rate                                  @elastic/nightshift-sre-agent-team
+
+# Rule params schema snapshot: any team's rule param change updates it, so it needs no default reviewer.
+/x-pack/platform/plugins/shared/alerting/server/integration_tests/registry_checks/__snapshots__/serverless_upgrade_and_rollback_checks.test.ts.snap
 
 # Spec-based connector auth
 # Shared export lists and new auth types need no default reviewer. Add a team rule for each new type.
