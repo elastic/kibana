@@ -98,7 +98,7 @@ Both actions take a `direction` input. `source`, the default, uses the source-si
 Both actions return the policy, the statement staged, and any warnings from the device.
 
 `blockApplication`
-:   Stage a block for an application by adding it to the match of an existing deny security policy. Use `listApplications` to find the names the device accepts, including the `junos-` entries that ship with Junos OS. An application the device doesn't know fails the next commit. Name a deny policy: adding an application to a permit policy widens what it permits. Not available to agents.
+:   Stage a block for an application by adding it to the match of an existing deny security policy. Use `listApplications` to find the names the device accepts, including the `junos-` entries that ship with Junos OS. An application the device doesn't know fails the next commit. Name a deny policy: adding an application to a permit policy widens what it permits. The policy must already exist in the candidate configuration; the action refuses a name or zone pair it can't find and never creates a policy. Not available to agents.
 
 `unblockApplication`
 :   Stage the removal of an application from the match of a deny security policy. Don't remove the only application a policy matches: a policy with no application match fails the next commit. Not available to agents.
@@ -134,12 +134,12 @@ Neither action is available to agents. The change is only staged until `commitCo
 ### Read policies, applications and the device [juniper-srx-reads]
 
 `listSecurityPolicies`
-:   List the zone-pair security policies on the device, including suspended ones, which carry an inactive flag. The `database` input chooses between the candidate configuration (the default, which includes staged edits) and the committed configuration (what the device enforces now). The zone and name inputs narrow the answer.
+:   List the zone-pair security policies on the device, including suspended ones, which carry an inactive flag, and policies supplied through configuration groups (`apply-groups`). The `database` input chooses between the candidate configuration (the default, which includes staged edits) and the committed configuration (what the device enforces now). The zone and name inputs narrow the answer.
 
     Global policies, which the device keeps under `security policies global`, aren't read. The actions in this connector all identify a policy by its zone pair.
 
 `listApplications`
-:   List the applications and application sets the device knows, including the `junos-` entries that ship with Junos OS. Set `includePredefined` to `false` to leave those entries out. `nameContains` narrows the answer by name.
+:   List the applications and application sets the device knows, including the `junos-` entries that ship with Junos OS. Set `includePredefined` to `false` to leave those entries out. `nameContains` narrows the answer by name. Each application comes with its protocol and ports, including those defined in its terms, which is where most of the `junos-` entries keep them.
 
 `listActiveSessions`
 :   List the live firewall sessions that match an address or prefix. At least one of `sourceIp` and `destinationIp` is required, and a prefix length of 0 is refused, because the device would otherwise list every session on the box. Returns the session identifier, the policy that admitted the session and both endpoints.

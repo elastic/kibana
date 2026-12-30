@@ -11,8 +11,11 @@ import { buildRpc, isInactive, list, text, texts, type XmlElement } from './clie
 
 export interface GetConfigurationOptions {
   database?: 'candidate' | 'committed';
-  /** Also return the applications Junos OS ships, which live in a hidden group. */
-  inheritDefaults?: boolean;
+  /**
+   * Return the configuration as the device applies it: `groups` adds what `apply-groups` supplies,
+   * `defaults` also adds the applications Junos OS ships, which live in a hidden group.
+   */
+  inherit?: 'groups' | 'defaults';
   /** Return the text difference against an earlier committed configuration instead of the tree. */
   compareRollback?: number;
   /** The subtree to read, as nested elements below `<configuration>`. */
@@ -24,7 +27,9 @@ export const getConfigurationBody = (options: GetConfigurationOptions): string =
   buildRpc('get-configuration', {
     $: {
       ...(options.database === undefined ? {} : { database: options.database }),
-      ...(options.inheritDefaults === true ? { inherit: 'defaults' } : {}),
+      ...(options.inherit === undefined
+        ? {}
+        : { inherit: options.inherit === 'groups' ? 'inherit' : 'defaults' }),
       ...(options.compareRollback === undefined
         ? {}
         : { compare: 'rollback', rollback: String(options.compareRollback), format: 'text' }),

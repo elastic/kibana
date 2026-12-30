@@ -36,7 +36,7 @@ export const readActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'List the zone-pair security policies on the SRX, those configured under a from-zone and to-zone pair. Global policies are not read. Reads the configuration, so a suspended policy is still listed with an inactive flag, and the candidate database also shows staged edits that are not committed yet; read the committed database to see what the device enforces now. Returns each policy with its zones, its match, its action and whether it is inactive, plus the count and whether the answer was cut at the limit. Sends one request.',
+      'List the zone-pair security policies on the SRX, those configured under a from-zone and to-zone pair. Global policies are not read. Reads the configuration with inheritance, so policies supplied through configuration groups are included, a suspended policy is still listed with an inactive flag, and the candidate database also shows staged edits that are not committed yet; read the committed database to see what the device enforces now. Returns each policy with its zones, its match, its action and whether it is inactive, plus the count and whether the answer was cut at the limit. Sends one request.',
     input: ListSecurityPoliciesInputSchema,
     handler: async (ctx, input: ListSecurityPoliciesInput) => {
       const reply = await rpcRequest(
@@ -44,6 +44,8 @@ export const readActions: ConnectorSpec['actions'] = {
         'listSecurityPolicies',
         getConfigurationBody({
           database: input.database,
+          // Policies supplied through apply-groups are only in the reply when inheritance is asked for.
+          inherit: 'groups',
           subtree: subtreePath(['security', RPC.policiesSubtree], policiesFilter(input)),
         })
       );
@@ -61,7 +63,7 @@ export const readActions: ConnectorSpec['actions'] = {
     isTool: true,
     scope: 'read',
     description:
-      'List the applications and application sets the SRX knows, so a block can name one that exists. The applications that come with Junos OS are included by default. nameContains is applied by the connector to the answer, because the device has no name filter for this read. Returns each entry with its name, type, protocol, destination port and set members, plus the count and whether the answer was cut at the limit. Sends one request.',
+      'List the applications and application sets the SRX knows, so a block can name one that exists. The applications that come with Junos OS are included by default. nameContains is applied by the connector to the answer, because the device has no name filter for this read. Returns each entry with its name, type, protocol and destination port, its terms (each with its own protocol and ports, where most applications that ship with Junos OS keep them) and set members, plus the count and whether the answer was cut at the limit. Sends one request.',
     input: ListApplicationsInputSchema,
     handler: async (ctx, input: ListApplicationsInput) => {
       const reply = await rpcRequest(
@@ -69,7 +71,7 @@ export const readActions: ConnectorSpec['actions'] = {
         'listApplications',
         getConfigurationBody({
           database: 'committed',
-          inheritDefaults: input.includePredefined,
+          inherit: input.includePredefined ? 'defaults' : 'groups',
           subtree: subtreePath(['applications']),
         })
       );
@@ -82,6 +84,17 @@ export const readActions: ConnectorSpec['actions'] = {
             type: 'application',
             protocol: text(entry.protocol),
             destinationPort: text(entry['destination-port']),
+            // Many applications, including most that ship with Junos OS, define the protocol and
+            // ports in terms instead of on the application itself.
+            terms: list(entry.term).map((termElement) => {
+              const term = termElement as XmlElement;
+              return {
+                name: text(term.name),
+                protocol: text(term.protocol),
+                sourcePort: text(term['source-port']),
+                destinationPort: text(term['destination-port']),
+              };
+            }),
             members: [] as string[],
           };
         }),
@@ -92,6 +105,7 @@ export const readActions: ConnectorSpec['actions'] = {
             type: 'application-set',
             protocol: undefined,
             destinationPort: undefined,
+            terms: [],
             // A set can hold applications and other application sets.
             members: [...list(entry.application), ...list(entry['application-set'])].flatMap(
               (member) => texts((member as XmlElement).name)

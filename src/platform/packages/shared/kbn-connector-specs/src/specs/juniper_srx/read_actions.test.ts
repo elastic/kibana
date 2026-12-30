@@ -30,7 +30,7 @@ describe('listSecurityPolicies', () => {
       toZone: 'untrust',
     });
     expect(sentBodies(ctx)).toEqual([
-      '<get-configuration database="candidate"><configuration><security><policies><policy><from-zone-name>trust</from-zone-name><to-zone-name>untrust</to-zone-name></policy></policies></security></configuration></get-configuration>',
+      '<get-configuration database="candidate" inherit="inherit"><configuration><security><policies><policy><from-zone-name>trust</from-zone-name><to-zone-name>untrust</to-zone-name></policy></policies></security></configuration></get-configuration>',
     ]);
     expect(result).toEqual({
       database: 'candidate',
@@ -118,7 +118,7 @@ describe('listApplications', () => {
         .mockResolvedValue(
           xmlReply(
             CONFIGURATION(
-              `<applications><application><name>SOAR-TEST-APP</name><protocol>tcp</protocol><destination-port>9099</destination-port></application><application><name>junos-http</name></application><application-set><name>SOAR-TEST-APPSET</name><application><name>SOAR-TEST-APP</name></application><application-set><name>SOAR-NESTED</name></application-set></application-set></applications>`
+              `<applications><application><name>SOAR-TEST-APP</name><protocol>tcp</protocol><destination-port>9099</destination-port></application><application><name>SOAR-TERMS-APP</name><term><name>t1</name><alg>ms-rpc</alg><protocol>tcp</protocol><destination-port>135</destination-port></term><term><name>t2</name><protocol>udp</protocol><source-port>1024-65535</source-port><destination-port>135</destination-port></term></application><application><name>junos-http</name></application><application-set><name>SOAR-TEST-APPSET</name><application><name>SOAR-TEST-APP</name></application><application-set><name>SOAR-NESTED</name></application-set></application-set></applications>`
             )
           )
         ),
@@ -128,7 +128,7 @@ describe('listApplications', () => {
       '<get-configuration database="committed" inherit="defaults"><configuration><applications/></configuration></get-configuration>',
     ]);
     expect(result).toEqual({
-      count: 2,
+      count: 3,
       truncated: false,
       applications: [
         {
@@ -136,6 +136,18 @@ describe('listApplications', () => {
           type: 'application',
           protocol: 'tcp',
           destinationPort: '9099',
+          terms: [],
+          members: [],
+        },
+        {
+          name: 'SOAR-TERMS-APP',
+          type: 'application',
+          protocol: undefined,
+          destinationPort: undefined,
+          terms: [
+            { name: 't1', protocol: 'tcp', sourcePort: undefined, destinationPort: '135' },
+            { name: 't2', protocol: 'udp', sourcePort: '1024-65535', destinationPort: '135' },
+          ],
           members: [],
         },
         {
@@ -143,10 +155,25 @@ describe('listApplications', () => {
           type: 'application-set',
           protocol: undefined,
           destinationPort: undefined,
+          terms: [],
           members: ['SOAR-TEST-APP', 'SOAR-NESTED'],
         },
       ],
     });
+  });
+});
+
+describe('listApplications without the predefined applications', () => {
+  it('still reads with group inheritance', async () => {
+    const ctx = mockCtx({
+      request: jest.fn().mockResolvedValue(xmlReply(CONFIGURATION('<applications/>'))),
+    });
+    await expect(runAction('listApplications', ctx, { includePredefined: false })).resolves.toEqual(
+      { count: 0, truncated: false, applications: [] }
+    );
+    expect(sentBodies(ctx)).toEqual([
+      '<get-configuration database="committed" inherit="inherit"><configuration><applications/></configuration></get-configuration>',
+    ]);
   });
 });
 
