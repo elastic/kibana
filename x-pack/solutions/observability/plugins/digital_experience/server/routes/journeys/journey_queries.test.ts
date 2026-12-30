@@ -203,9 +203,28 @@ describe('stepDetailsQuery', () => {
     );
     expect(query).toContain('event_name IN ("action.cart.add")');
     expect(query).toMatch(
-      /STATS events = COUNT\(\*\) BY step, tag = TO_LOWER\(TO_STRING\(attributes\.browser\.tag_name\)\), name = TO_STRING\(attributes\.browser\.element\.attributes\.action\), page/
+      /STATS events = COUNT\(\*\) BY step, tag = TO_LOWER\(TO_STRING\(attributes\.browser\.tag_name\)\), name, name_source, page/
     );
     expect(query).toContain('SORT events DESC');
+  });
+
+  it("names a click by EDOT Browser's name and its source, or else by its data-otel-action", () => {
+    const query = queryOf(
+      stepDetailsQuery({
+        serviceName: 'shop',
+        indices,
+        steps: [{ type: 'click', key: '#buy' }],
+      })
+    );
+
+    expect(query).toContain(
+      'name = COALESCE(TO_STRING(attributes.browser.user_action.name), TO_STRING(attributes.browser.element.attributes.action))'
+    );
+    expect(query).toContain('TO_STRING(attributes.browser.user_action.name) IS NOT NULL');
+    expect(query).toContain('TO_STRING(attributes.browser.user_action.name_source)');
+    expect(query).toContain(
+      'TO_STRING(attributes.browser.element.attributes.action) IS NOT NULL, "attribute"'
+    );
   });
 });
 
@@ -217,6 +236,18 @@ describe('journeyStepsQuery', () => {
     expect(query).toContain('SORT sessions DESC, step ASC');
     expect(query).toContain('LIMIT 100');
     expect(query).not.toContain('attributes.session.id <');
+  });
+
+  it('ranks only the steps of one kind, as many as asked, when given them', () => {
+    const query = queryOf(
+      journeyStepsQuery({ serviceName: 'shop', indices, type: 'click', limit: 5 })
+    );
+
+    expect(query).toContain('WHERE STARTS_WITH(step, "click:")');
+    expect(query).toContain('LIMIT 5');
+    expect(queryOf(journeyStepsQuery({ serviceName: 'shop', indices }))).not.toContain(
+      'STARTS_WITH(step,'
+    );
   });
 
   it('counts them in a slice of the sessions when given one', () => {

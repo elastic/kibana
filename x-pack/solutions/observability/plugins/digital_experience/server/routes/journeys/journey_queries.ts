@@ -31,6 +31,8 @@ import {
   SOURCE_SESSION_ID_FIELD,
   SOURCE_URL_FIELD,
   SOURCE_URL_TEMPLATE_FIELD,
+  SOURCE_USER_ACTION_NAME_FIELD,
+  SOURCE_USER_ACTION_NAME_SOURCE_FIELD,
 } from '../../../common/otel_source_fields';
 import type { OverviewFilters } from '../../../common/overview_filters';
 import { esqlDocumentConditions, esqlFilterEvals } from '../../../common/overview_filters_esql';
@@ -61,6 +63,8 @@ export interface StepDetailsRow {
   events: number;
   tag: string | null;
   name: string | null;
+  /** Where `name` comes from; null for data that predates click names. */
+  name_source: string | null;
   page: string | null;
 }
 
@@ -98,7 +102,11 @@ const sessionScopeConditions = ({ sessionIds, sessionsBelow }: SessionScope): st
     : []),
 ];
 
-/** The `data-otel-action` attribute of a clicked element, which names what the click does. */
+/**
+ * The `data-otel-action` attribute of a clicked element, which names what the click does. EDOT
+ * Browser exports every `data-otel-*` attribute of the element, so data that predates its click
+ * names has this one.
+ */
 const SOURCE_ELEMENT_ACTION_FIELD = attributeField('browser.element.attributes.action');
 const SOURCE_TAG_NAME_FIELD = attributeField(BROWSER_TAG_NAME);
 
@@ -460,17 +468,28 @@ export const journeyQuery = ({
   ).addSetCommand('unmapped_fields', 'nullify');
 };
 
-/** The steps of the most sessions, clicks included, for the anchor picker. */
+/**
+ * The steps of the most sessions, clicks included, for the anchor picker. With a `type`, only the
+ * steps of that kind are ranked, so that a kind with few steps is not crowded out by the others;
+ * `limit` bounds how many are returned.
+ */
 export const journeyStepsQuery = ({
   sessionsBelow,
+  type,
+  limit = JOURNEY_STEP_OPTIONS,
   ...params
-}: JourneyQueryParams & Pick<JourneyStepEventsOptions, 'sessionsBelow'>): ComposerQuery =>
+}: JourneyQueryParams &
+  Pick<JourneyStepEventsOptions, 'sessionsBelow'> & {
+    type?: JourneyStep['type'];
+    limit?: number;
+  }): ComposerQuery =>
   esql(
     [
       ...stepEvents(params, { includeClicks: true, sessionsBelow }),
+      ...(type ? [`| WHERE STARTS_WITH(step, ${JSON.stringify(`${type}:`)})`] : []),
       `| STATS sessions = COUNT_DISTINCT(session) BY step`,
       `| SORT sessions DESC, step ASC`,
-      `| LIMIT ${JOURNEY_STEP_OPTIONS}`,
+      `| LIMIT ${limit}`,
     ].join('\n')
   ).addSetCommand('unmapped_fields', 'nullify');
 
@@ -479,7 +498,8 @@ const STEP_DETAILS_ROWS = 2000;
 
 /**
  * Where the click and action steps of `steps` happened, and on what: each step's element tag,
- * `data-otel-action` name and page, the most frequent combinations first.
+ * readable name and where it comes from, and page, the most frequent combinations first. A click's
+ * name is the one EDOT Browser gives it, or else its `data-otel-action`.
  */
 export const stepDetailsQuery = ({
   steps,
@@ -508,9 +528,16 @@ export const stepDetailsQuery = ({
         ...sessionScopeConditions({ sessionIds, sessionsBelow }),
       ].join(' AND ')}`,
       ...stepEvals(),
+      `| EVAL name = COALESCE(TO_STRING(${SOURCE_USER_ACTION_NAME_FIELD}), TO_STRING(${SOURCE_ELEMENT_ACTION_FIELD})),
+          name_source = CASE(
+            TO_STRING(${SOURCE_USER_ACTION_NAME_FIELD}) IS NOT NULL, TO_STRING(${SOURCE_USER_ACTION_NAME_SOURCE_FIELD}),
+            TO_STRING(${SOURCE_ELEMENT_ACTION_FIELD}) IS NOT NULL, "attribute",
+            null
+          )`,
       `| STATS events = COUNT(*) BY step,
           tag = TO_LOWER(TO_STRING(${SOURCE_TAG_NAME_FIELD})),
-          name = TO_STRING(${SOURCE_ELEMENT_ACTION_FIELD}),
+          name,
+          name_source,
           page`,
       `| SORT events DESC`,
       `| LIMIT ${STEP_DETAILS_ROWS}`,
